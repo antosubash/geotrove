@@ -70,7 +70,10 @@ export default function Accounts({ search, users }: Props) {
                                         )}
                                     </Person>
                                     <Text size="sm" className="sm:hidden">
-                                        {account.stored} · {lastLogin(account)}
+                                        {account.stored} ·{' '}
+                                        {account.last_login_at
+                                            ? `Last sign-in ${lastLogin(account)}`
+                                            : lastLogin(account)}
                                     </Text>
                                 </Table.Cell>
                                 <Table.Cell className="max-sm:hidden">{lastLogin(account)}</Table.Cell>

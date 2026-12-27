@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Uploaded files are converted for the map.
+**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Uploaded files are converted for the map. Administrators disable accounts and see storage use and failed conversions, but no private data.
 
 ## Layout
 
@@ -33,6 +33,8 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
+- A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
+- The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
 - Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. `app/tests/access-levels.json` says which right each person has. Only a change to who may see, edit or manage changes that file, and it is written by hand from the plan.
 - Only the Laravel app publishes a port.
 
