@@ -90,7 +90,9 @@ flowchart TB
 
 ## Large rasters and vectors
 
-The platform keeps the original file untouched and makes a map-ready copy. The largest files are 100 to 300 GB, so everything is designed and tested for 300 GB per file.
+The platform keeps the original file untouched and makes a map-ready copy. The largest files at the institute are 100 to 300 GB, and the design allows for them.
+
+**For now, a file may be at most 1 GB.** The server setting `UPLOAD_MAX_BYTES` holds the limit, so raising it needs no code change. Before it is raised, the large-file run in the build plan is repeated at the new size.
 
 1. The browser or a command-line tool uploads in pieces and resumes after a dropped connection.
 2. A worker checks the file in an isolated container with no network access.

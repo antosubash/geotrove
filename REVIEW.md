@@ -11,7 +11,7 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 - Loses or alters stored data, changes an original or a `ready` version, or breaks an existing database.
 - Shows wrong values, colours or positions on a map without saying so.
 - Gives a wrong result, crashes, hangs or repeats work in a case a user can reach, including dropped connections, retries and requests at the same time.
-- Fails on a 300 GB file, for example by holding it in memory, by failing to resume, or by hitting a limit of S3 or the framework.
+- Fails on a file of the largest allowed size, or could not work at 300 GB later, for example by holding it in memory, by failing to resume, or by hitting a limit of S3 or the framework.
 - Breaks a rule under "Rules that must hold" in `AGENTS.md`, or a shared contract in the build plan.
 - Copies logic that the project, the framework or an installed package already has, where the copies could drift apart.
 - Tells the reader something untrue in the documentation.

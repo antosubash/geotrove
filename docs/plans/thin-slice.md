@@ -17,7 +17,8 @@
 - Every request for a page, tile, part or download checks access itself. No response lets a later request skip the check.
 - Only accounts with a verified email address can own, receive or open datasets.
 - Originals are never modified. A version never changes once its status is `ready`.
-- Files up to 300 GB must work. No code path may hold a whole file in memory.
+- The largest file accepted is set by the environment variable `UPLOAD_MAX_BYTES`, by default 1,000,000,000 (1 GB). No other place in the code or the pages holds this number.
+- The limit will rise to 300 GB later, so no code path may hold a whole file in memory or stop working above 1 GB.
 - Only the Laravel app publishes a port. The converter has no network at all, and each conversion sees only its own files.
 - Tests start from the shared files in `tests/data/` (see its README) and never change them. Anything else a test needs is made from those files or generated. All test data is public or generated. No restricted or personal data in the repository, fixtures or demo instance; openly licensed data keeps its notice in the README.
 - Accepted uploads in this slice: GeoTIFF (`.tif`, `.tiff`) and GeoPackage (`.gpkg`).
@@ -25,7 +26,7 @@
 
 ## Review Focus
 
-1. **A dropped transfer.** Uploads and downloads of 300 GB continue where they stopped, also hours later. Tests: Tasks 3, 7 and 10.
+1. **A dropped transfer.** Uploads and downloads continue where they stopped, also hours later. Tests: Tasks 3, 7 and 10.
 2. **A file that is not what its name says,** such as a renamed ZIP or a truncated GeoTIFF. The version ends as `failed` with a readable reason, and nothing hangs. Test: Task 4.
 3. **A file made to attack GDAL.** It cannot reach the network, storage or anyone else's files. Test: Task 4.
 4. **A raster with no coordinate system.** It fails with "This file has no coordinate system", rather than appearing at 0,0. Test: Task 4.
@@ -222,11 +223,12 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 ### Task 3: Resumable upload
 
 **Files:**
-- Create: `app/src/services/large_files.rs`, handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
+- Create: `app/src/config/uploads.rs`, `app/src/services/large_files.rs`, handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
 - Test: `app/tests/uploads.rs`, `app/resources/js/lib/uploader.test.ts`
 
 **Interfaces:**
 - Consumes: `managed_or_404`
+- Produces: config section `Uploads { max_bytes: u64 }` in `app/src/config/uploads.rs`, read from `UPLOAD_MAX_BYTES`; it is also in `.env.example`, and the upload page receives it as a prop
 - Produces: `POST /datasets/{dataset}/versions` with `{name, size}` → `{version_id, part_size}`
 - Produces: `GET /versions/{version}/parts` → `[{number, size}]`, read from storage with S3 `ListParts`
 - Produces: `PUT /versions/{version}/parts/{n}`, whose body is the part itself
@@ -235,11 +237,13 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 - Produces: `LargeFiles`, with functions to start, list, store a part of, complete and abort a multipart upload, to store a local file, and to read a byte range
 - Produces: `uploadFile(file, versionId, partSize, {onProgress}): Promise<void>`
 
-Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses about 4,500. Parts are numbered from 1, as in S3.
+Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 and 300 GB would use about 4,500. Parts are numbered from 1, as in S3.
 
 - [ ] **Step 1: Write the failing server tests** against SeaweedFS
   - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
-  - rejects a size above 300 GB (300,000,000,000 bytes)
+  - with no setting, accepts 1,000,000,000 bytes and rejects one byte more with "Files can be at most 1 GB"
+  - with `UPLOAD_MAX_BYTES=2000`, rejects 2,001 bytes, and the message names the new limit
+  - the app does not start with a limit that is zero, not a number, or above 10,000 parts of 64 MiB
   - a part is stored under the number in its URL and appears in the list
   - a body above 64 MiB returns 413, and a part number outside 1 to the last part of the announced size returns 404
   - a list of 1,001 parts is complete (S3 returns at most 1,000 at a time; small parts are allowed until completion)
@@ -249,6 +253,7 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
   - `complete` on a `ready` or `failed` version succeeds and changes nothing
   - giving up an upload removes its parts; `uploads:clean` does the same for uploads without a new part for 7 days
 - [ ] **Step 2: Write the failing browser tests**
+  - a file above the limit is refused before anything is sent
   - with parts 1 and 2 already stored, only part 3 onward is sent
   - each request carries the CSRF token
   - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds; after that, the page offers to continue
@@ -343,7 +348,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 
   The job is unique per version, with `timeout = 24.hours()` (the default is 60 seconds), `retry_for = 7.days()` and `max_errors = 3`, because plain `tries` would count each wait for disk space. A bad file, a failed conversion and its own 23-hour limit fail for good at once through `attempt.fail(..)`; only a killed worker or lost storage leads to another attempt. The `failed` method sets the status and the reason. When space is short, the job deletes its folder and releases itself for 10 minutes. A file that could never fit fails with "This file needs more disk space than the server has". An hourly command removes folders and reservations that belong to no waiting or running job.
 - [ ] **Step 9: Run** → PASS.
-- [ ] **Step 10: Try a 5 GB raster and a 5 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
+- [ ] **Step 10: Try a 1 GB raster and a 1 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
 - [ ] **Step 11: Commit.** `git commit -m "convert uploads to map-ready files"`
 
 ### Task 5: Raster tiles
@@ -458,15 +463,15 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 - Create: `tests/e2e/large/make.sh` (with Task 4), `tests/e2e/large/run.sh`, `docs/large-file-results.md`
 
 **Interfaces:**
-- Consumes: the whole slice, on a machine with at least 3 TB of free scratch space
+- Consumes: the whole slice, on a machine with at least 20 GB of free scratch space
 
 - [ ] **Step 1: Write `make.sh SIZE_GB`** to generate a float32 GeoTIFF and a GeoPackage of about that size.
 - [ ] **Step 2: Write `run.sh`.** It uploads, stops the upload halfway and resumes, converts, requests 200 random tiles, then downloads the original, stops halfway, resumes and compares checksums. It records the time of each step, peak memory of each container, peak scratch use, and median and 95th-percentile tile time.
-- [ ] **Step 3: Run at 5 GB.** Fix anything that fails before going larger.
-- [ ] **Step 4: Run at 300 GB.** It passes when:
+- [ ] **Step 3: Run at 100 MB.** Fix anything that fails before going larger.
+- [ ] **Step 4: Run at 1 GB,** the default limit. It passes when:
   - both files reach `ready`
   - the downloaded originals equal the uploaded ones
-  - the app stays under 1 GB of memory
+  - the app stays under 500 MB of memory
   - 95% of tiles arrive within 1 second
 - [ ] **Step 5: Write the results** in `docs/large-file-results.md`. If tippecanoe-rs fails, repeat with the C++ tippecanoe and record both. If raster conversion fails, record where before changing the design.
 - [ ] **Step 6: Commit.** `git commit -m "record large-file results"`
@@ -476,7 +481,11 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 ## Done when
 
 - The browser test in Task 8 and the access matrix in Task 9 pass in CI.
-- The 300 GB run in Task 10 is recorded, with its numbers.
+- The 1 GB run in Task 10 is recorded, with its numbers.
+
+## Before raising the limit
+
+Repeat Task 10 at the new size and record it, then change `UPLOAD_MAX_BYTES`. A run at 300 GB needs a machine with at least 3 TB of free scratch space.
 
 ## Left for release 1
 
