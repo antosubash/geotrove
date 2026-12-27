@@ -4,38 +4,118 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::{Number, Value};
 
-/// How staff sign in with their institute account.
+/// The provider under which accounts of an [`OpenId`] system are linked.
+pub const OPENID: &str = "openid";
+
+/// Microsoft Entra ID.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Institute {
-    /// The one system people may sign in through.
-    pub system: System,
+pub struct Microsoft {
+    tenant: OneOrganisation,
     #[serde(deserialize_with = "filled")]
-    pub client_id: String,
+    client_id: String,
     /// What the button on the sign-in page calls it.
-    #[serde(default = "default_name", deserialize_with = "filled")]
-    pub name: String,
+    #[serde(default = "microsoft_name", deserialize_with = "filled")]
+    name: String,
     /// What marks staff. Without it, signing in makes nobody staff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     staff_claim: Option<StaffClaim>,
 }
 
+/// Google Workspace.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
+pub struct Google {
+    domain: OneDomain,
+    #[serde(deserialize_with = "filled")]
+    client_id: String,
+    /// What the button on the sign-in page calls it.
+    #[serde(default = "google_name", deserialize_with = "filled")]
+    name: String,
+    /// What marks staff. Without it, signing in makes nobody staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    staff_claim: Option<StaffClaim>,
+}
+
+/// Any system that speaks OpenID Connect, such as Keycloak.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenId {
+    authorize_url: SafeUrl,
+    token_url: SafeUrl,
+    user_url: SafeUrl,
+    #[serde(deserialize_with = "filled")]
+    client_id: String,
+    /// What the button on the sign-in page calls it.
+    #[serde(default = "openid_name", deserialize_with = "filled")]
+    name: String,
+    /// What marks staff. Without it, signing in makes nobody staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    staff_claim: Option<StaffClaim>,
+}
+
+/// One system that people may sign in through, whichever kind it is.
+pub struct Institute {
+    pub system: System,
+    pub client_id: String,
+    pub name: String,
+    staff_claim: Option<StaffClaim>,
+}
+
+#[derive(Clone)]
 pub enum System {
     Microsoft {
         tenant: OneOrganisation,
     },
-    /// Google Workspace.
     Google {
         domain: OneDomain,
     },
-    /// Any system that speaks OpenID Connect, such as Keycloak.
     OpenId {
         authorize_url: SafeUrl,
         token_url: SafeUrl,
         user_url: SafeUrl,
     },
+}
+
+impl From<Microsoft> for Institute {
+    fn from(settings: Microsoft) -> Self {
+        Self {
+            system: System::Microsoft {
+                tenant: settings.tenant,
+            },
+            client_id: settings.client_id,
+            name: settings.name,
+            staff_claim: settings.staff_claim,
+        }
+    }
+}
+
+impl From<Google> for Institute {
+    fn from(settings: Google) -> Self {
+        Self {
+            system: System::Google {
+                domain: settings.domain,
+            },
+            client_id: settings.client_id,
+            name: settings.name,
+            staff_claim: settings.staff_claim,
+        }
+    }
+}
+
+impl From<OpenId> for Institute {
+    fn from(settings: OpenId) -> Self {
+        Self {
+            system: System::OpenId {
+                authorize_url: settings.authorize_url,
+                token_url: settings.token_url,
+                user_url: settings.user_url,
+            },
+            client_id: settings.client_id,
+            name: settings.name,
+            staff_claim: settings.staff_claim,
+        }
+    }
 }
 
 impl System {
@@ -44,7 +124,7 @@ impl System {
         match self {
             Self::Microsoft { .. } => Provider::MICROSOFT,
             Self::Google { .. } => Provider::GOOGLE,
-            Self::OpenId { .. } => Provider::new("openid"),
+            Self::OpenId { .. } => Provider::new(OPENID),
         }
     }
 
@@ -79,7 +159,15 @@ impl Institute {
     }
 }
 
-fn default_name() -> String {
+fn microsoft_name() -> String {
+    "Microsoft".to_owned()
+}
+
+fn google_name() -> String {
+    "Google".to_owned()
+}
+
+fn openid_name() -> String {
     "your institute account".to_owned()
 }
 

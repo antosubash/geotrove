@@ -11,34 +11,25 @@ use serde_json::{Value, json};
 
 pub const TENANT: &str = "72f988bf-86f1-41af-91ab-2d7cd011db47";
 
+/// The setting of each system, under its name. The three can be on together.
 pub fn openid() -> Value {
-    json!({
-        "system": { "openid": {
-            "authorize_url": "https://id.example.org/authorize",
-            "token_url": "https://id.example.org/token",
-            "user_url": "https://id.example.org/user",
-        } },
+    json!({ "openid_sign_in": {
+        "authorize_url": "https://id.example.org/authorize",
+        "token_url": "https://id.example.org/token",
+        "user_url": "https://id.example.org/user",
         "client_id": "geotrove",
         "name": "Example Institute",
         "staff_claim": "roles=staff",
-    })
+    } })
 }
 
 pub fn microsoft() -> Value {
-    json!({
-        "system": { "microsoft": { "tenant": TENANT } },
-        "client_id": "geotrove",
-        "staff_claim": "roles=staff",
-    })
+    json!({ "microsoft_sign_in": { "tenant": TENANT, "client_id": "geotrove", "staff_claim": "roles=staff" } })
 }
 
-/// Google, for the accounts of one domain. It sends no roles, so the domain is the staff mark.
+/// For the accounts of one domain. Google sends no roles, so the domain is the staff mark.
 pub fn google() -> Value {
-    json!({
-        "system": { "google": { "domain": "example.org" } },
-        "client_id": "geotrove",
-        "staff_claim": "hd=example.org",
-    })
+    json!({ "google_sign_in": { "domain": "example.org", "client_id": "geotrove", "staff_claim": "hd=example.org" } })
 }
 
 /// The same settings with another value at this place.
@@ -47,16 +38,25 @@ pub fn changed(mut sign_in: Value, place: &str, value: Value) -> Value {
     sign_in
 }
 
-/// Sets up the sign-in as an administrator does, while the app runs.
+/// Sets up a system as an administrator does, while the app runs.
 pub async fn set_up(sign_in: Value) {
+    for name in sign_in.as_object().expect("settings").keys() {
+        store(&name.replace("sign_in", "client_secret"), "a-secret")
+            .await
+            .expect("a secret");
+    }
     set(sign_in).await.expect("settings that fit");
-    let secret = feature::find("institute_client_secret").expect("the setting");
-    settings::store(&secret, "a-secret").await.expect("a secret");
 }
 
 pub async fn set(sign_in: Value) -> laravel::Result<()> {
-    let setting = feature::find("institute_sign_in").expect("the setting");
-    settings::store(&setting, &sign_in.to_string()).await
+    for (name, value) in sign_in.as_object().expect("settings") {
+        store(name, &value.to_string()).await?;
+    }
+    Ok(())
+}
+
+async fn store(name: &str, text: &str) -> laravel::Result<()> {
+    settings::store(&feature::find(name).expect("the setting"), text).await
 }
 
 /// Nobody is signed in, and the sign-in page says why.

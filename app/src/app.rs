@@ -9,6 +9,7 @@ use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
 use crate::services::smtp::SmtpTransport;
+use crate::settings::OPENID;
 use crate::social::InstituteDriver;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -21,7 +22,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_services(|app| {
-            app.social().extend("openid", |_| InstituteDriver);
+            app.social().extend(OPENID, |_| InstituteDriver);
             app.social().extend(Provider::MICROSOFT, |_| InstituteDriver);
             app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })

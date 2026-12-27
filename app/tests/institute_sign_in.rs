@@ -3,15 +3,17 @@ mod support;
 use app::http::handlers::auth::{sessions, verifications};
 use app::http::handlers::datasets;
 use app::models::User;
+use app::settings;
 use laravel::auth::social::{self, FakeUser, Provider};
 use laravel::auth::{ResetPasswordEmail, VerificationEmail};
+use laravel::feature;
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
-use support::institute::{TENANT, assert_refused, changed, google, microsoft, openid, set, set_up};
+use support::institute::{assert_refused, changed, google, microsoft, openid, set_up};
 use support::{in_days, user};
 
 /// Someone at the institute, with the mark that makes them staff.
@@ -116,7 +118,7 @@ async fn only_the_staff_mark_makes_someone_staff(app: Application) -> laravel::R
 async fn the_staff_mark_may_be_a_flag(app: Application) -> laravel::Result<()> {
     set_up(changed(
         openid(),
-        "/staff_claim",
+        "/openid_sign_in/staff_claim",
         json!("https://example.org/employee = true"),
     ))
     .await;
@@ -132,7 +134,7 @@ async fn the_staff_mark_may_be_a_flag(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn without_a_staff_claim_nobody_becomes_staff(app: Application) -> laravel::Result<()> {
-    set_up(changed(openid(), "/staff_claim", Value::Null)).await;
+    set_up(changed(openid(), "/openid_sign_in/staff_claim", Value::Null)).await;
     sign_in(&app, ada()).await.assert_authenticated();
     assert_eq!(account("ada@example.org").await?.staff_until, None);
 
@@ -442,19 +444,84 @@ async fn cancelling_leads_back_to_the_sign_in_page(app: Application) {
 #[laravel::test]
 async fn the_sign_in_page_offers_the_institute(app: Application) {
     set_up(openid()).await;
-    app.get("/login")
-        .await
-        .assert_inertia()
-        .equals("institute.name", "Example Institute")
-        .equals("institute.url", "/auth/openid/redirect");
+    app.get("/login").await.assert_inertia().equals(
+        "institutes",
+        json!([{ "name": "Example Institute", "url": "/auth/openid/redirect" }]),
+    );
+}
+
+#[laravel::test]
+async fn several_systems_are_offered_together(app: Application) -> laravel::Result<()> {
+    for system in [openid(), google(), microsoft()] {
+        set_up(system).await;
+    }
+    app.get("/login").await.assert_inertia().equals(
+        "institutes",
+        json!([
+            { "name": "Microsoft", "url": "/auth/microsoft/redirect" },
+            { "name": "Google", "url": "/auth/google/redirect" },
+            { "name": "Example Institute", "url": "/auth/openid/redirect" },
+        ]),
+    );
+
+    // The same id in two systems is not the same person.
+    let _social = social::fake().with("openid", ada()).with(
+        "google",
+        social::User::fake("ada-1")
+            .verified_email("grace@example.org")
+            .raw(json!({ "hd": "example.org" })),
+    );
+    app.get("/auth/openid/callback").await.assert_authenticated();
+    app.get("/auth/google/callback").await.assert_authenticated();
+    assert_ne!(
+        account("ada@example.org").await?.id,
+        account("grace@example.org").await?.id
+    );
+
+    // Each system has its own secret, so one can be turned off alone.
+    feature::forget(settings::google_client_secret).await?;
+    app.get("/auth/google/redirect").await.assert_not_found();
+    app.get("/auth/openid/redirect").await.assert_redirect();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_account_stays_with_the_system_it_came_from(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
+    set_up(google()).await;
+    sign_in(&app, ada()).await.assert_authenticated();
+    let before = account("ada@example.org").await?;
+    let through_google = async || {
+        let person = social::User::fake("google-1")
+            .verified_email("ada@example.org")
+            .raw(json!({ "hd": "example.org" }));
+        let _social = social::fake().with("google", person);
+        app.get("/auth/google/callback").await
+    };
+
+    let response = through_google().await;
+    assert_refused(
+        &app,
+        &response,
+        "You already have an account here. Log in with Example Institute instead.",
+    )
+    .await;
+    let after = reloaded(&before).await?;
+    assert_eq!(after.provider_id.as_deref(), Some("ada-1"));
+    assert_eq!(after.staff_until, before.staff_until);
+
+    // There is no such button any more.
+    feature::forget(settings::openid_client_secret).await?;
+    let response = through_google().await;
+    assert_refused(&app, &response, TAKEN).await;
+
+    Ok(())
 }
 
 #[laravel::test]
 async fn without_a_provider_there_is_no_institute_sign_in(app: Application) {
-    app.get("/login")
-        .await
-        .assert_inertia()
-        .equals("institute", Value::Null);
+    app.get("/login").await.assert_inertia().equals("institutes", json!([]));
 
     for provider in ["openid", "microsoft", "google"] {
         app.get(format!("/auth/{provider}/redirect")).await.assert_not_found();
@@ -498,110 +565,4 @@ async fn the_shared_user_does_not_show_how_someone_signs_in(app: Application) ->
         .missing("auth.user.staff_by_hand_until");
 
     Ok(())
-}
-
-#[laravel::test]
-async fn a_change_takes_effect_without_a_restart(app: Application) -> laravel::Result<()> {
-    let goes_to = async |provider: &str| {
-        let response = app.get(format!("/auth/{provider}/redirect")).await;
-        response.header("location").unwrap_or_default().to_owned()
-    };
-
-    // Without the secret, the button would lead nowhere.
-    set(openid()).await?;
-    app.get("/login")
-        .await
-        .assert_inertia()
-        .equals("institute", Value::Null);
-    app.get("/auth/openid/redirect").await.assert_not_found();
-
-    set_up(openid()).await;
-    assert!(goes_to("openid").await.starts_with("https://id.example.org/authorize?"));
-
-    let moved = json!("https://new.example.org/authorize");
-    set_up(changed(openid(), "/system/openid/authorize_url", moved)).await;
-    assert!(
-        goes_to("openid")
-            .await
-            .starts_with("https://new.example.org/authorize?")
-    );
-
-    set_up(microsoft()).await;
-    app.get("/auth/openid/redirect").await.assert_not_found();
-    let address = goes_to("microsoft").await;
-    assert!(address.starts_with(&format!(
-        "https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/authorize?"
-    )));
-    app.get("/login")
-        .await
-        .assert_inertia()
-        .equals("institute.name", "your institute account");
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn settings_that_fit_are_accepted(_app: Application) -> laravel::Result<()> {
-    for url in ["http://localhost:8080/token", "https://id.example.org/token?a=b"] {
-        set(changed(openid(), "/system/openid/token_url", json!(url))).await?;
-    }
-
-    // An address may be written in any case, and Google sends it in lower case.
-    set(changed(google(), "/system/google/domain", json!("Example.ORG"))).await?;
-    set(microsoft()).await
-}
-
-#[laravel::test]
-async fn settings_that_cannot_work_are_refused_with_a_reason(_app: Application) {
-    let tenants = [
-        "",
-        "common",
-        "organizations",
-        "consumers",
-        "Common",
-        "example.org",
-        // Everyone with a personal Microsoft account.
-        "9188040d-6c67-4c5b-b112-36a304b66dad",
-        "9188040D-6C67-4C5B-B112-36A304B66DAD",
-    ]
-    .map(|tenant| (microsoft(), "/system/microsoft/tenant", json!(tenant), "`tenant`"));
-    let domains = [
-        "",
-        "example",
-        "*",
-        "@example.org",
-        "https://example.org",
-        "example.org, example.com",
-        "gmail.com",
-    ]
-    .map(|domain| (google(), "/system/google/domain", json!(domain), "`domain`"));
-    let claims =
-        ["staff", "roles=", "=staff", "roles= "].map(|claim| (openid(), "/staff_claim", json!(claim), "`staff_claim`"));
-    // Over these, the secret and the tokens would cross the network in the clear.
-    let addresses = [
-        ("/system/openid/token_url", "http://id.example.org/token"),
-        ("/system/openid/user_url", "http://localhost.example.org/user"),
-        ("/system/openid/authorize_url", "/authorize"),
-        ("/system/openid/authorize_url", ""),
-    ]
-    .map(|(place, url)| (openid(), place, json!(url), "https://"));
-    let others = [
-        ("/system", json!("saml"), "saml"),
-        ("/system", json!({ "openid": {} }), "authorize_url"),
-        ("/client_id", json!(" "), "`client_id`"),
-        ("/name", json!(""), "`name`"),
-    ]
-    .map(|(place, value, reason)| (openid(), place, value, reason));
-
-    for (settings, place, value, reason) in tenants
-        .into_iter()
-        .chain(domains)
-        .chain(claims)
-        .chain(addresses)
-        .chain(others)
-    {
-        let error = set(changed(settings, place, value.clone())).await.unwrap_err();
-        assert_eq!(error.status(), 422);
-        assert!(error.to_string().contains(reason), "{place} = {value}: {error}");
-    }
 }

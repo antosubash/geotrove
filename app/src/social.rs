@@ -1,16 +1,16 @@
-//! Sign-in with an institute account, through the system that the settings name now.
+//! Sign-in with an institute account, through the systems that the settings name now.
 //!
 //! Laravel makes its drivers once, when the app starts, and its Microsoft driver keeps the organisation from then
 //! on. The driver here looks up the system at each sign-in instead, so that a change needs no restart. Laravel's
 //! driver for Google keeps nothing, so that one is used as it is.
 
-use laravel::auth::social::{self, Driver, Email, Error, PendingRedirect, Profile, Tokens};
+use laravel::auth::social::{self, Driver, Email, Error, PendingRedirect, Profile, Provider, Tokens};
 use laravel::config::social::Credentials;
 use laravel::feature;
 use laravel::prelude::Redirect;
 use serde_json::Value;
 
-use crate::settings::{self, Institute, Secret, System};
+use crate::settings::{self, Institute, OPENID, Secret, System};
 
 tokio::task_local! {
     /// The system of the sign-in that is going on. A driver's methods cannot read a setting themselves.
@@ -23,10 +23,33 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    /// Nothing unless both the system and the client's secret are set, so that no button leads nowhere.
-    pub async fn current() -> laravel::Result<Option<Self>> {
-        let institute = feature::value(settings::institute_sign_in).await?;
-        let secret = feature::value(settings::institute_client_secret).await?;
+    /// The systems that are set up now, in the order of their buttons.
+    pub async fn all() -> laravel::Result<Vec<Self>> {
+        let mut all = Vec::new();
+        for provider in [Provider::MICROSOFT, Provider::GOOGLE, Provider::new(OPENID)] {
+            all.extend(Self::with(&provider).await?);
+        }
+
+        Ok(all)
+    }
+
+    /// Nothing unless both the system and its client's secret are set, so that no button leads nowhere.
+    pub async fn with(provider: &Provider) -> laravel::Result<Option<Self>> {
+        let (institute, secret) = match provider.as_str() {
+            "microsoft" => (
+                feature::value(settings::microsoft_sign_in).await?.map(Institute::from),
+                feature::value(settings::microsoft_client_secret).await?,
+            ),
+            "google" => (
+                feature::value(settings::google_sign_in).await?.map(Institute::from),
+                feature::value(settings::google_client_secret).await?,
+            ),
+            OPENID => (
+                feature::value(settings::openid_sign_in).await?.map(Institute::from),
+                feature::value(settings::openid_client_secret).await?,
+            ),
+            _ => return Ok(None),
+        };
 
         Ok(institute
             .zip(secret)
@@ -51,12 +74,14 @@ impl SignIn {
     }
 
     fn pending(&self) -> laravel::Result<PendingRedirect> {
-        Ok(social::provider(self.institute.system.provider()).client(Credentials {
+        let provider = self.institute.system.provider();
+
+        Ok(social::provider(provider.clone()).client(Credentials {
             client_id: self.institute.client_id.clone(),
             client_secret: self
                 .secret
                 .reveal()
-                .map_err(|error| error.context("`institute_client_secret` cannot be read"))?,
+                .map_err(|error| error.context(format!("`{provider}_client_secret` cannot be read")))?,
             redirect: None,
         }))
     }

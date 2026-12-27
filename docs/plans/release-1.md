@@ -307,7 +307,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 
 **Files:** migration, `app/src/settings/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`, `app/tests/institute_systems.rs`
 
-The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). The setting `institute_sign_in` picks one system, or none, and `institute_client_secret` holds the secret, encrypted. Both can change while the app runs. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
+The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). Each of the three systems below has a setting such as `google_sign_in`, and one such as `google_client_secret`, which is stored encrypted. They can be on together, each with its own button, and can change while the app runs. An account belongs to one of them, which alone says whether the person is staff. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
 
 - `microsoft` does what the built-in driver does. `tenant` must be one organisation's id, and an ID token from another one is refused. The setting refuses `common`, `organizations` or `consumers`, because anyone could then become staff.
 - `google` is for Google Workspace, and uses Laravel's own driver. `domain` must be one organisation's domain, and an account without it in the claim `hd` is refused with a message.

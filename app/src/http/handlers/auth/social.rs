@@ -35,12 +35,8 @@ pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Red
     chosen(&provider).await?.redirect()
 }
 
-/// The sign-in that is set up now, if it is the one in the address.
 async fn chosen(provider: &Provider) -> laravel::Result<SignIn> {
-    match SignIn::current().await? {
-        Some(sign_in) if sign_in.institute.system.provider() == *provider => Ok(sign_in),
-        _ => Err(laravel::abort(404)),
-    }
+    SignIn::with(provider).await?.ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn callback(
@@ -71,6 +67,15 @@ pub async fn callback(
     let (user, is_new) = match found {
         Found::Account(user) => (user, false),
         Found::New(user) => (user, true),
+        Found::Elsewhere(provider) => {
+            return Ok(match SignIn::with(&provider).await? {
+                Some(SignIn { institute, .. }) => refused(&format!(
+                    "You already have an account here. Log in with {} instead.",
+                    institute.name
+                )),
+                None => refused(TAKEN),
+            });
+        }
         Found::Refused(why) => return Ok(refused(why)),
     };
 
@@ -93,6 +98,8 @@ fn refused(why: &str) -> Redirect {
 enum Found {
     Account(User),
     New(User),
+    /// The account is linked to another system. It stays with that one, which alone says whether the person is staff.
+    Elsewhere(Provider),
     Refused(&'static str),
 }
 
@@ -147,8 +154,14 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         if !confirmed {
             return Ok(Found::Refused(UNCONFIRMED));
         }
-        if user.has_verified_email() && user.provider_id.is_some() {
-            return Ok(Found::Refused(TAKEN));
+        if user.has_verified_email()
+            && let Some(provider) = &user.provider
+        {
+            return Ok(if *provider == profile.provider {
+                Found::Refused(TAKEN)
+            } else {
+                Found::Elsewhere(provider.clone())
+            });
         }
 
         if !user.has_verified_email() {
