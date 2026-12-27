@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 failed=0
-in_worker() { docker compose exec -T worker sh -c "$1"; }
+in_worker() { docker compose exec -T convert-worker sh -c "$1"; }
 
 # Names the kind, the file, its name in `source/` and the output.
 convert() {

@@ -92,6 +92,20 @@ upload() {
     expect 204 owner POST "/versions/$version/complete"
     echo "$version"
 }
+# Waits until the version's file is converted for the map.
+converted() {
+    local status
+    for _ in $(seq 120); do
+        status=$(sql "SELECT status FROM dataset_versions WHERE id = '$1'")
+        case $status in
+            ready) return 0 ;;
+            failed) break ;;
+        esac
+        sleep 1
+    done
+    echo "The version $1 is not converted: $status" >&2
+    return 1
+}
 
 # --- A system with data ---------------------------------------------------------------------------
 
@@ -111,10 +125,13 @@ unfinished=$(announce "$unfinished_dataset" large.tif 100000000)
 head -c 67108864 /dev/zero >"$work/part"
 expect 204 owner PUT "/versions/$unfinished/parts/1" -H "Content-Type: application/octet-stream" --data-binary "@$work/part"
 
-# TODO(#17): wait for the conversion instead, once it exists.
-printf 'raster' | storage rcat "storage:geotrove/derived/$raster/raster.tif"
-printf 'vector' | storage rcat "storage:geotrove/derived/$vector/vector.pmtiles"
-sql "UPDATE dataset_versions SET status = 'ready' WHERE id IN ('$raster', '$vector')" >/dev/null
+converted "$raster"
+converted "$vector"
+map_files() {
+    storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
+    storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
+}
+maps=$(map_files)
 
 # --- Backups --------------------------------------------------------------------------------------
 
@@ -135,6 +152,7 @@ check "a second backup into the same folder succeeds" bash scripts/backup.sh "$b
 # A dataset is deleted after the database was dumped and before its files are copied.
 doomed_dataset=$(dataset Doomed)
 doomed=$(upload "$doomed_dataset" tests/data/elevation-float32.tif)
+converted "$doomed"
 mkdir "$work/bin"
 real=$(command -v docker)
 cat >"$work/bin/docker" <<SHIM
@@ -143,6 +161,7 @@ if [[ "\$*" == *" rclone lsf "* ]] && [ ! -e "$work/deleted" ]; then
     touch "$work/deleted"
     $real compose exec -T db psql -U geotrove -d geotrove -qc "DELETE FROM dataset_versions WHERE id = '$doomed'" </dev/null
     $real compose run --rm --no-deps -T rclone deletefile "storage:geotrove/originals/$doomed/source.tif" </dev/null
+    $real compose run --rm --no-deps -T rclone deletefile "storage:geotrove/derived/$doomed/raster.tif" </dev/null
 fi
 exec $real "\$@"
 SHIM
@@ -206,7 +225,7 @@ check "a file with only a new time is backed up" bash scripts/backup.sh "$backup
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
-docker compose stop app worker scheduler >/dev/null
+docker compose stop app worker convert-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
 sql 'TRUNCATE users, datasets, dataset_versions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
@@ -248,8 +267,8 @@ done
 for id in "$raster" "$vector"; do
     check "a stranger cannot download version $id" expect 404 stranger GET "/versions/$id/download"
 done
-derived_is_back() { [ "$(storage cat "storage:geotrove/derived/$raster/raster.tif")" = raster ]; }
-check "the map files are back" derived_is_back
+maps_are_back() { [ "$(map_files)" = "$maps" ]; }
+check "the map files are back" maps_are_back
 
 # The storage no longer knows the unfinished upload, and the usual clean-up removes what is left of it.
 unfinished_is_cleaned_up() {
