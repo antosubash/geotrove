@@ -62,11 +62,13 @@ function coordinates(): IControl {
     const said = document.createElement('div');
     let tapped: LngLat | undefined;
 
+    const centreText = (place: LngLat) => `Centre: ${coordinatesText(place.wrap())}`;
+
     const show = (place: LngLat | undefined, { announce = false, centre = false } = {}) => {
         middle.hidden = !centre;
         box.hidden = !place;
         if (place) {
-            box.textContent = `${centre ? 'Centre: ' : ''}${coordinatesText(place.wrap())}`;
+            box.textContent = centre ? centreText(place) : coordinatesText(place.wrap());
             if (announce) said.textContent = box.textContent;
         }
     };
@@ -91,8 +93,9 @@ function coordinates(): IControl {
             map.on('moveend', (event: { originalEvent?: Event }) => {
                 if (event.originalEvent?.type === 'keydown') {
                     show(map.getCenter(), { announce: true, centre: true });
-                } else if (!middle.hidden) {
+                } else if (!middle.hidden && box.textContent !== centreText(map.getCenter())) {
                     // The map has moved on, and the middle that was named is not the middle any more.
+                    said.textContent = '';
                     show(tapped);
                 }
             });

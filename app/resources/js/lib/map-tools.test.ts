@@ -187,15 +187,21 @@ describe('addMapTools', () => {
     });
 
     it('takes the middle away when the map moves in any other way', () => {
-        const { readout, middle, fire } = open();
+        const { map, readout, middle, said, fire } = open();
         fire('click', { lngLat: at(3, 4) });
         fire('moveend', { originalEvent: { type: 'keydown' } });
 
+        // A change of size keeps the middle where it was, as on the way into full screen.
+        fire('moveend', {});
+        expect(middle.hidden).toBe(false);
+
         // A drag, a button or the whole dataset again.
+        map.getCenter = () => at(1, 2);
         fire('moveend', {});
 
         expect(middle.hidden).toBe(true);
         expect(readout.textContent).toBe('4.0000° N, 3.0000° E');
+        expect(said.textContent).toBe('');
     });
 
     it('does not do so after any other move', () => {
