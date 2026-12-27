@@ -484,7 +484,7 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 
 **Withdrawing** hides a ready version and can be undone. Its files do not change. If it is the newest shown version, people who see the dataset find the notice, the date and the reason on its page. The version before it does not take its place, because it may have the same fault. Tiles and downloads answer 410 to them, and still work for those who may edit.
 
-**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version still exists. The owner types the title to confirm.
+**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version was deleted. The owner types the title to confirm.
 
 Whatever adds a row for a dataset turns the error for a dataset deleted a moment before into a 404, with `deletions::gone_is_404`. New files of a version go into one of the three folders above, or `deletions::FOLDERS` has to name theirs.
 

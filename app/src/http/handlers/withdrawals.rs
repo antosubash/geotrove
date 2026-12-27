@@ -17,7 +17,7 @@ pub struct Withdrawal {
 /// Stops serving a version to everyone who may not edit the dataset. Its files stay as they are.
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let mut version = DatasetVersion::managed_or_404(&auth, id).await?;
+    let version = DatasetVersion::managed_or_404(&auth, id).await?;
     let form = request.validate::<Withdrawal>().await?;
     if version.status != Status::Ready {
         return Err(laravel::abort_with(
@@ -26,14 +26,13 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
         ));
     }
 
-    // Asking again keeps the date and the reason that people have already read.
-    if version.withdrawn_at.is_none() {
-        update!(version {
-            withdrawn_at: laravel::now(),
-            withdrawn_reason: form.reason,
-        })
-        .await?;
-    }
+    // Asking again, also at the same moment, keeps the date and the reason that people have already read.
+    let not_yet = DatasetVersion::id.eq(id) & DatasetVersion::withdrawn_at.is_null();
+    update!(DatasetVersion::query().filter(not_yet) {
+        withdrawn_at: laravel::now(),
+        withdrawn_reason: form.reason,
+    })
+    .await?;
 
     Ok(Redirect::back())
 }

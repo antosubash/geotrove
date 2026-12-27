@@ -250,6 +250,18 @@ files_are_gone() {
     return 1
 }
 check "its files leave the storage" files_are_gone
+cat >"$work/bin/docker" <<SHIM
+#!/usr/bin/env bash
+[[ "\$*" != *to_regclass* ]] || exit 1
+exec $real "\$@"
+SHIM
+keeps_the_last_backup() {
+    local before
+    before=$(cat "$backup/database.sha256")
+    ! PATH="$work/bin:$PATH" bash scripts/backup.sh "$backup" >"$work/check.log" 2>&1 &&
+        [ "$(cat "$backup/database.sha256")" = "$before" ]
+}
+check "a backup that cannot read the deletions fails" keeps_the_last_backup
 check "a backup after a deletion succeeds" bash scripts/backup.sh "$backup"
 cp -p "$work/older"/* "$backup"
 check "an older dump with the newer list passes its check" bash scripts/restore.sh --check "$backup"

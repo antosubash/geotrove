@@ -266,6 +266,7 @@ impl World {
             ("grant", grant.id.to_string()),
             ("number", "1".to_owned()),
             ("email", user().await?.email),
+            ("new_email", format!("{}@example.org", laravel::str::uuid7())),
             ("id", people.owner.id.to_string()),
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),

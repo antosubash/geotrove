@@ -15,7 +15,7 @@
         "right": "none",
         "send": {
             "name": "Ada Lovelace",
-            "email": "new@example.org",
+            "email": "{new_email}",
             "password": "correct-horse-battery",
             "password_confirmation": "correct-horse-battery"
         },

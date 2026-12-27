@@ -1,4 +1,5 @@
 use std::fs;
+use std::pin::pin;
 
 use laravel::container::Inject;
 use laravel::prelude::*;
@@ -87,10 +88,7 @@ impl ConvertVersion {
         let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
         let space = scratch.reserve(attempt, bytes).await?;
         let outcome = match has_space(&version, space).await {
-            Ok(true) => tokio::select! {
-                outcome = convert(version, attempt, &files, &scratch) => outcome,
-                () = deleted(attempt.version_id) => Ok(Outcome::Done),
-            },
+            Ok(true) => convert_until_deleted(version, attempt, &files, &scratch).await,
             Ok(false) => Ok(Outcome::Later(10)),
             Err(error) => Err(error),
         };
@@ -103,7 +101,7 @@ impl ConvertVersion {
             Err(error) => laravel::report(error),
         }
 
-        if !exists(attempt.version_id).await? {
+        if deletions::is_deleted(attempt.version_id).await? {
             // This worker may have stored the map after all files of the version were removed.
             return deletions::remove_files(&files, attempt.version_id).await;
         }
@@ -133,20 +131,23 @@ impl ConvertVersion {
     }
 }
 
-async fn exists(version_id: Uuid) -> laravel::Result<bool> {
-    DatasetVersion::query()
-        .filter(DatasetVersion::id.eq(version_id))
-        .exists()
-        .await
-}
-
-/// Waits until the version is deleted, so that its conversion does not go on for hours.
-async fn deleted(version_id: Uuid) {
+/// Converts, and gives up when the version is deleted, so that this does not go on for hours.
+async fn convert_until_deleted(
+    version: DatasetVersion,
+    attempt: scratch::Attempt,
+    files: &LargeFiles,
+    scratch: &Scratch,
+) -> laravel::Result<Outcome> {
+    let mut converting = pin!(convert(version, attempt, files, scratch));
     loop {
-        task::sleep(5.seconds()).await;
-        // A database that does not answer now is no reason to give up a conversion.
-        if matches!(exists(version_id).await, Ok(false)) {
-            return;
+        tokio::select! {
+            outcome = &mut converting => return outcome,
+            () = task::sleep(5.seconds()) => {}
+        }
+        // Not inside `select!`, which would break the query off when the conversion ends first. A database that does
+        // not answer now is no reason to give up a conversion.
+        if matches!(deletions::is_deleted(attempt.version_id).await, Ok(true)) {
+            return Ok(Outcome::Done);
         }
     }
 }

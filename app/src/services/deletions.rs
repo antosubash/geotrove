@@ -70,6 +70,15 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Whether a version was deleted with its dataset. Ask this before removing files, and not whether the version is
+/// missing: a wrong answer to that would remove files that are still needed.
+pub async fn is_deleted(version_id: Uuid) -> laravel::Result<bool> {
+    DatasetDeletion::query()
+        .filter(DatasetDeletion::version_id.eq(version_id))
+        .exists()
+        .await
+}
+
 /// Removes the files of one deleted dataset.
 pub async fn remove_files_of(files: &LargeFiles, dataset_id: Uuid) -> laravel::Result<()> {
     let deletions = DatasetDeletion::query()
