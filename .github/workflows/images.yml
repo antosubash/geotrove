@@ -9,7 +9,7 @@ on:
         description: Version to publish, such as 0.1.0
         type: string
       publish:
-        description: Publish the images, for everyone to see
+        description: Publish the images
         type: boolean
         default: false
   # A change to how images are built and used is tried out. It cannot publish.
@@ -34,13 +34,20 @@ jobs:
       PUBLISH: ${{ inputs.publish }}
       COMPOSE_FILE: docker-compose.yml:docker-compose.images.yml
     steps:
-      # A wrong version fails here, not after the build.
-      - name: Check the version
+      # A run that could not publish fails here, not after the build.
+      - name: Check what to publish
         if: env.PUBLISH == 'true'
-        run: '[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Give a version such as 0.1.0"; exit 1; }'
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Give a version such as 0.1.0"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Only main can be published"; exit 1; }
       - uses: actions/checkout@v7
       - name: Build the images
-        run: COMPOSE_FILE=docker-compose.yml APP_KEY=x DB_PASSWORD=x STORAGE_SECRET_KEY=x docker compose build
+        run: |
+          COMPOSE_FILE=docker-compose.yml APP_KEY=x DB_PASSWORD=x STORAGE_SECRET_KEY=x docker compose build
+          # So that whoever runs an image can get the Compose files that belong to it.
+          for image in geotrove-app geotrove-convert; do
+            echo "FROM $image" | docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" -
+          done
       - name: Start the system from them
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -72,6 +79,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # A required reviewer on this environment, in the repository's settings, makes each publish wait.
+    environment: release
+    # Two runs at once could both find a version free.
+    concurrency:
+      group: publish-images
+      cancel-in-progress: false
     permissions:
       packages: write
     env:
@@ -85,12 +98,21 @@ jobs:
           TOKEN: ${{ github.token }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Publish the images
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           docker load < images.tar.gz
-          # A published version never changes.
+          # A published version never changes. Go on only when the registry clearly says that the
+          # version is free, or that there is no such package yet.
           for image in app convert; do
-            if docker manifest inspect "$REPOSITORY-$image:$VERSION" > /dev/null 2>&1; then
-              echo "$image $VERSION is published already"
+            if tags=$(gh api --paginate "users/$GITHUB_REPOSITORY_OWNER/packages/container/geotrove-$image/versions" \
+              --jq '.[].metadata.container.tags[]' 2> error.log); then
+              if grep -qxF "$VERSION" <<< "$tags"; then
+                echo "$image $VERSION is published already. Use a new number."
+                exit 1
+              fi
+            elif ! grep -q 'HTTP 404' error.log; then
+              cat error.log
               exit 1
             fi
           done
