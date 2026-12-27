@@ -356,7 +356,7 @@ Later: round exact places, for example near homes or nests of rare species, find
 
 Images showed some topics that the design does not cover yet:
 
-- **Withdrawing** ([#27](https://github.com/antosubash/geotrove/issues/27)): an owner should be able to withdraw a shared version or delete a dataset. The page then says it was withdrawn, but only to people who could already see it. This is needed before anything is public.
+- **Withdrawing** ([#27](https://github.com/antosubash/geotrove/issues/27)): done. The [release 1 plan](release-1.md#27-withdraw-and-delete) describes it.
 - **Personal data in attribute tables:** before publishing, list the columns that look personal and ask the owner to confirm.
 - **Reports** should use the same form and screen for datasets.
 - **Owners who leave:** an administrator moves the dataset to a new owner, and the log records it.
