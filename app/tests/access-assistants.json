@@ -8,6 +8,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "none"
     },
@@ -20,6 +22,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "none"
     },
@@ -32,6 +36,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "see",
         "owner": "see"
     },
@@ -44,6 +50,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "edit"
     },
@@ -56,6 +64,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "see"
     },
@@ -68,6 +78,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "see"
     },
@@ -80,6 +92,8 @@
         "project contributor": "see",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "see"
     },
@@ -92,6 +106,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "none"
     },
@@ -104,6 +120,8 @@
         "project contributor": "see",
         "former project contributor": "see",
         "member of another project": "see",
+        "disabled account with a grant": "see",
+        "administrator": "see",
         "colleague": "see",
         "owner": "see"
     },
@@ -116,6 +134,8 @@
         "project contributor": "none",
         "former project contributor": "none",
         "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "none"
     }

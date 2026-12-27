@@ -27,6 +27,10 @@ pub async fn user() -> laravel::Result<User> {
     User::factory().create().await
 }
 
+pub async fn administrator() -> laravel::Result<User> {
+    create!(User::factory() { is_admin: true }).await
+}
+
 pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
     create!(Dataset {
         owner_id: owner.id,
@@ -127,6 +131,12 @@ pub async fn people() -> laravel::Result<People> {
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
     grant(&dataset, &unverified, None).await?;
+    let mut disabled = user().await?;
+    update!(disabled {
+        disabled_at: laravel::now()
+    })
+    .await?;
+    grant(&dataset, &disabled, None).await?;
 
     // Someone else's dataset, shared with someone else, which must not turn up anywhere.
     let mut decoy = dataset_of(&user().await?).await?;
@@ -140,6 +150,7 @@ pub async fn people() -> laravel::Result<People> {
     member(&project, &contributor, Role::Contributor, in_days(1)).await?;
     member(&project, &former, Role::Contributor, in_days(-1)).await?;
     member(&project, &unverified, Role::Contributor, None).await?;
+    member(&project, &disabled, Role::Contributor, None).await?;
     let other = project_of(&user().await?, ProjectAccess::Public).await?;
     member(&other, &elsewhere, Role::Contributor, None).await?;
 
@@ -158,6 +169,8 @@ pub async fn people() -> laravel::Result<People> {
             ("project contributor", Some(contributor)),
             ("former project contributor", Some(former)),
             ("member of another project", Some(elsewhere)),
+            ("disabled account with a grant", Some(disabled)),
+            ("administrator", Some(administrator().await?)),
         ],
     })
 }

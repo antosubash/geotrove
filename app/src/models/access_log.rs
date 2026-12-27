@@ -44,8 +44,13 @@ impl AccessLog {
     /// Writes that a guest opened the page of a dataset, unless that was written for their network in the last hour.
     /// The network itself stays out of the log.
     pub async fn opened_by_guest(network: &str, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
-        if cache::add(&format!("open:{network}:{dataset_id}"), true, 1.hours()).await? {
-            Self::write_opening(None, dataset_id, version_id).await?;
+        let key = format!("open:{network}:{dataset_id}");
+        if cache::add(&key, true, 1.hours()).await?
+            && let Err(error) = Self::write_opening(None, dataset_id, version_id).await
+        {
+            // The next visit tries again.
+            cache::forget(&key).await?;
+            return Err(error);
         }
 
         Ok(())

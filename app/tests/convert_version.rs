@@ -89,6 +89,7 @@ async fn a_conversion_makes_a_version_ready() -> laravel::Result<()> {
         let version = fresh(&version).await?;
         assert_eq!((version.status, &version.failure_reason), (Status::Ready, &None));
         assert_eq!((&version.meta, version.convert_bytes), (&Some(meta()), Some(2000)));
+        assert_eq!(version.derived_bytes, Some("a map".len() as i64));
         let id = version.id;
         let footprint = db::query!("SELECT ST_AsText(footprint) FROM dataset_versions WHERE id = {id}")
             .scalar::<String>()

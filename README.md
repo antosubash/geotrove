@@ -33,6 +33,8 @@ Two settings limit what one network address may ask for in a minute without a co
 
 To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
 
+Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
+
 To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
 
 ```sh

@@ -1,12 +1,13 @@
 use std::num::NonZeroU32;
 
-use laravel::auth::{Auth, MustVerifyEmail};
+use laravel::auth::Auth;
 use laravel::feature;
 use laravel::http::middleware::Throttle;
 use laravel::http::{Middleware, Next, Response, middleware};
 use laravel::prelude::*;
 
 use crate::models::User;
+use crate::policies::Visitor;
 use crate::settings;
 
 /// Counts the map tiles that guests ask for. It answers before anything is looked up, so it says nothing about a dataset.
@@ -25,7 +26,7 @@ pub async fn limit_guest_downloads(auth: Auth<User>, request: Request, next: Nex
     limit_guests(limit, "guest-downloads", &auth, request, next).await
 }
 
-/// Accounts that are not confirmed count by their network address too, or anyone could raise the limit by making more.
+/// Accounts that count as guests, such as those that are not confirmed, are counted by their network address too, or anyone could raise the limit by making more.
 async fn limit_guests(
     limit: Option<NonZeroU32>,
     bucket: &str,
@@ -33,9 +34,8 @@ async fn limit_guests(
     request: Request,
     next: Next,
 ) -> laravel::Result<Response> {
-    let is_confirmed = auth.user().await?.is_some_and(|user| user.has_verified_email());
     match limit {
-        Some(limit) if !is_confirmed => {
+        Some(limit) if Visitor::of(auth).await?.account().is_none() => {
             let network = request.ip_network();
             Throttle::per_minute(limit.get())
                 .bucket(bucket)

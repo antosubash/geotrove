@@ -82,6 +82,7 @@ const EXPIRED: &str = "The sign-in took too long or was already used. Please try
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
      address is yours. Sign in with your password instead.";
+const DISABLED: &str = "This account is disabled. Ask an administrator for help.";
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 
@@ -147,6 +148,33 @@ async fn only_the_staff_mark_makes_someone_staff(app: Application) -> laravel::R
         assert_eq!(user.staff_until, None, "{claims}");
         assert_eq!(user.staff_by_hand_until, month, "{claims}");
     }
+
+    Ok(())
+}
+
+#[laravel::test(app = openid)]
+async fn a_disabled_account_is_refused_and_stays_as_it_is(app: Application) -> laravel::Result<()> {
+    sign_in(&app, ada().raw(json!({}))).await.assert_authenticated();
+    let mut linked = account("ada@example.org").await?;
+    let mut other = create!(User::factory().unverified() { email: "grace@example.org" }).await?;
+    update!(linked {
+        disabled_at: laravel::now(),
+        last_login_at: None::<Timestamp>
+    })
+    .await?;
+    update!(other {
+        disabled_at: laravel::now()
+    })
+    .await?;
+
+    let grace = social::User::fake("grace-1").verified_email("grace@example.org");
+    for person in [ada(), grace] {
+        assert_refused(&app, &sign_in(&app, person).await, DISABLED).await;
+    }
+
+    let (linked, other) = (reloaded(&linked).await?, reloaded(&other).await?);
+    assert_eq!((linked.staff_until, linked.last_login_at), (None, None));
+    assert_eq!((other.email_verified_at, other.provider_id), (None, None));
 
     Ok(())
 }

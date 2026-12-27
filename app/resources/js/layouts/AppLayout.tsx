@@ -1,5 +1,11 @@
 import { Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
-import { ArrowRightStartOnRectangleIcon, Bars2Icon, KeyIcon, MapIcon } from '@fluxui-dev/react/icons';
+import {
+    ArrowRightStartOnRectangleIcon,
+    Bars2Icon,
+    KeyIcon,
+    MapIcon,
+    WrenchScrewdriverIcon,
+} from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
@@ -25,6 +31,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {user && (
                         <Sidebar.Item icon={MapIcon} href="/datasets">
                             Datasets
+                        </Sidebar.Item>
+                    )}
+                    {user?.is_admin && (
+                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
+                            Administration
                         </Sidebar.Item>
                     )}
                 </Sidebar.Nav>
