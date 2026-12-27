@@ -62,6 +62,43 @@ async fn the_list_says_whose_each_dataset_is(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
+async fn the_list_says_what_is_wrong_with_a_file_and_only_the_owner_learns_of_work(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = user().await?;
+    let colleague = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    grant(&dataset, &colleague, None).await?;
+    let state = async |person: &User| {
+        let page = app.get("/datasets").acting_as(person).await;
+        page.assert_inertia().prop("datasets.0.state").cloned()
+    };
+
+    assert_eq!(state(&owner).await, Some(json!(null)));
+
+    let mut ready = version(&dataset, 1, Status::Ready, "a.tif").await?;
+    let mut newer = version(&dataset, 2, Status::Failed, "b.tif").await?;
+    assert_eq!(state(&owner).await, Some(json!("failed")));
+    assert_eq!(state(&colleague).await, Some(json!(null)));
+
+    for (status, said) in [(Status::Converting, "converting"), (Status::Uploading, "uploading")] {
+        update!(newer { status: status }).await?;
+        assert_eq!(state(&owner).await, Some(json!(said)));
+        assert_eq!(state(&colleague).await, Some(json!(null)));
+    }
+
+    newer.delete().await?;
+    update!(ready {
+        withdrawn_at: Some(laravel::now())
+    })
+    .await?;
+    assert_eq!(state(&owner).await, Some(json!("withdrawn")));
+    assert_eq!(state(&colleague).await, Some(json!("withdrawn")));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_dataset_without_a_file_has_nothing_to_download(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let url = format!("/datasets/{}", dataset_of(&owner).await?.id);
