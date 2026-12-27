@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::models::User;
 use crate::services::imports::{self, Use};
 use crate::services::sizes::readable_size;
+use crate::services::uploads;
 use crate::services::zenodo::{self, Record, Zenodo};
 use crate::settings::UploadLimit;
 
@@ -38,15 +39,36 @@ pub async fn create(
     ))
 }
 
+/// The page chooses the first file for the map, so those that are surely map data come first. Any archive,
+/// table or JSON file can be something else.
+fn rank(name: &str) -> u8 {
+    let ending = name
+        .rsplit_once('.')
+        .map_or(String::new(), |(_, ending)| ending.to_ascii_lowercase());
+    match ending.as_str() {
+        "tif" | "tiff" | "gpkg" => 0,
+        "geojson" | "parquet" => 1,
+        _ => 2,
+    }
+}
+
 fn shown(record: &Record, max_bytes: u64) -> Value {
-    let files: Vec<_> = record
+    let mut files: Vec<_> = record
         .files
         .iter()
-        .map(|file| {
+        .map(|file| (file, Use::of(file, max_bytes)))
+        .collect();
+    files.sort_by_key(|(file, becomes)| match becomes {
+        Use::Map(..) => rank(&file.name),
+        Use::Attachment | Use::TooLarge => u8::MAX,
+    });
+    let files: Vec<_> = files
+        .into_iter()
+        .map(|(file, becomes)| {
             json!({
                 "name": file.name,
                 "size": readable_size(file.size.unsigned_abs()),
-                "use": match Use::of(file, max_bytes) {
+                "use": match becomes {
                     Use::Map(..) => "map",
                     Use::Attachment => "attachment",
                     Use::TooLarge => "too_large",
@@ -93,7 +115,7 @@ pub async fn store(
     let kind = match Use::of(map, limit) {
         Use::Map(kind, extension) => (kind, extension),
         Use::TooLarge => invalid!(file => format!("Files can be at most {}", readable_size(limit))),
-        Use::Attachment => invalid!(file => "Choose a GeoTIFF or GeoPackage file"),
+        Use::Attachment => invalid!(file => format!("Choose a {}", uploads::DATA_FILES)),
     };
     let others: Vec<_> = record
         .files

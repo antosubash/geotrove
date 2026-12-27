@@ -59,13 +59,17 @@ awk -F '\t' '
 ' "$folder/files.tsv" - <<<"$stored" ||
     die "Refusing to restore: the storage already holds files that are not in this backup."
 
-# What was deleted since stays deleted.
+# What was deleted since stays deleted. A backup made while photos were stored can also hold photos of an
+# attempt that then failed or was repeated. So under images/ only what `required_files` names is copied,
+# which leaves out every photo of a version that is not ready.
 deleted=$(deletions "$folder")
+required=$(required_files "$folder/database.dump")
 files=$(awk -F '\t' '
     FILENAME == ARGV[1] { deleted[$1] = 1; next }
+    FILENAME == ARGV[2] { named[$2] = 1; next }
     { split($1, parts, "/") }
-    !(parts[2] in deleted) { print $1 }
-' <(deleted_versions "$folder") "$folder/files.tsv")
+    !(parts[2] in deleted) && (parts[1] != "images" || $1 in named) { print $1 }
+' <(deleted_versions "$folder") - "$folder/files.tsv" <<<"$required")
 
 # The files first, so that the database never names one that is not there.
 if [ -n "$files" ]; then

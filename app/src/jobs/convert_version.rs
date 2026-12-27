@@ -13,11 +13,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
-use crate::models::{DatasetVersion, Kind, Meta, Status, table_name};
+use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
 use crate::services::deletions;
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
+use crate::services::uploads::kind_of;
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.convert";
@@ -185,8 +186,28 @@ async fn convert(
 ) -> laravel::Result<Outcome> {
     // Shorter than the job may take, so that there is time to clean up.
     let end: Timestamp = laravel::now().plus(23.hours()).into();
-    fetch(&version, attempt, files, scratch).await?;
-    scratch.write(attempt, "job.json", &json!({ "kind": version.kind }).to_string())?;
+    // The converter reads the original by its ending, and is told the format where the kind does not say it.
+    let (extension, format) = match version.kind {
+        // Stored as `source.photos.zip`, but the converter reads `source.zip`.
+        Kind::Images => ("zip", None),
+        _ => {
+            // The name was checked when the upload began.
+            let (_, extension) = kind_of(DatasetKind::Data, &version.original_name)
+                .ok_or_else(|| laravel::Error::msg("a version has a name that no upload can have"))?;
+            let format = match extension {
+                "tif" | "gpkg" => None,
+                "zip" => Some("shapefile"),
+                other => Some(other),
+            };
+            (extension, format)
+        }
+    };
+    fetch(&version, extension, attempt, files, scratch).await?;
+    let mut order = json!({ "kind": version.kind });
+    if let Some(format) = format {
+        order["format"] = json!(format);
+    }
+    scratch.write(attempt, "job.json", &order.to_string())?;
 
     // A converter that is not there says nothing about the file.
     if !scratch
@@ -238,18 +259,14 @@ async fn convert(
 /// Copies the original to the converter.
 async fn fetch(
     version: &DatasetVersion,
+    extension: &str,
     attempt: scratch::Attempt,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<()> {
-    let name = match version.kind {
-        Kind::Raster => "source.tif",
-        Kind::Vector => "source.gpkg",
-        Kind::Images => "source.zip",
-    };
     let folder = scratch.folder(attempt).join("source");
     fs::create_dir_all(&folder)?;
-    let mut file = tokio::fs::File::create(folder.join(name)).await?;
+    let mut file = tokio::fs::File::create(folder.join(format!("source.{extension}"))).await?;
 
     let mut original = pin!(files.read_whole(&version.original_key, version.size_bytes.unsigned_abs()));
     while let Some(chunk) = original.next().await {

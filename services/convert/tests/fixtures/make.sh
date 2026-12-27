@@ -123,7 +123,10 @@ make("two.shp.zip", shapefile(base, "first/countries") + shapefile(base, "second
 make("latin.shp.zip", shapefile("latin", "latin"))
 make("no-prj.shp.zip", shapefile(base, "countries", ("shp", "shx", "dbf")))
 make("nested.shp.zip", [("inner.zip", "parts/countries.zip")])
-make("escaping.shp.zip", shapefile(base, "../countries") + shapefile(base, "/absolute"))
+make("escaping.shp.zip", shapefile(base, "../countries") + shapefile(base, "/absolute")
+     + shapefile(base, "..\\up") + shapefile(base, "\\rooted"))
+# As some Windows tools write folders.
+make("backslashes.shp.zip", shapefile(base, "maps\\countries"))
 make("no-shapefile.zip", [("readme.txt", "parts/countries.zip")])
 # A million and a half points, each with the same long text: 400 MB, which takes 2 MB in the archive.
 rows = 1_500_000

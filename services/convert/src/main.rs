@@ -47,20 +47,12 @@ fn main() -> ExitCode {
     }
 
     let scratch = PathBuf::from(env::var_os("SCRATCH_DIR").unwrap_or_else(|| "/scratch".into()));
-    let time_limit = match env::var("CONVERT_TIME_LIMIT_SECONDS").map(|text| text.parse()) {
-        Ok(Ok(seconds)) => Duration::from_secs(seconds),
-        Err(env::VarError::NotPresent) => job::TIME_LIMIT,
-        _ => {
-            eprintln!("CONVERT_TIME_LIMIT_SECONDS must be a whole number");
-            return ExitCode::FAILURE;
-        }
-    };
 
     println!("Ready with {version}. Waiting for jobs.");
     let mut running = HashMap::new();
     loop {
         running.retain(|_, job: &mut JoinHandle<()>| !job.is_finished());
-        if let Err(error) = look_for_jobs(&scratch, time_limit, &mut running) {
+        if let Err(error) = look_for_jobs(&scratch, &mut running) {
             eprintln!("Cannot look for jobs: {error}");
         }
         thread::sleep(LOOK_EVERY);
@@ -68,18 +60,14 @@ fn main() -> ExitCode {
 }
 
 /// Goes through all `{version}/{attempt}` folders in scratch.
-fn look_for_jobs(
-    scratch: &Path,
-    time_limit: Duration,
-    running: &mut HashMap<PathBuf, JoinHandle<()>>,
-) -> io::Result<()> {
+fn look_for_jobs(scratch: &Path, running: &mut HashMap<PathBuf, JoinHandle<()>>) -> io::Result<()> {
     for version in folders_in(scratch)? {
         // The worker may delete a folder at any moment.
         for folder in folders_in(&version).unwrap_or_default() {
             if running.contains_key(&folder) {
                 continue;
             }
-            match look_at(&folder, time_limit) {
+            match look_at(&folder) {
                 Ok(Some(job)) => _ = running.insert(folder, job),
                 Ok(None) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -92,7 +80,7 @@ fn look_for_jobs(
 
 /// Decides from the files alone what to do with a folder whose job is not running, so that a
 /// restarted converter comes to the same answer.
-fn look_at(folder: &Path, time_limit: Duration) -> io::Result<Option<JoinHandle<()>>> {
+fn look_at(folder: &Path) -> io::Result<Option<JoinHandle<()>>> {
     if folder.join("stopped").exists() {
         return Ok(None);
     }
@@ -107,9 +95,7 @@ fn look_at(folder: &Path, time_limit: Duration) -> io::Result<Option<JoinHandle<
     }
     fs::create_dir(&work)?;
     let folder = folder.to_owned();
-    thread::Builder::new()
-        .spawn(move || job::run(&folder, time_limit))
-        .map(Some)
+    thread::Builder::new().spawn(move || job::run(&folder)).map(Some)
 }
 
 fn folders_in(folder: &Path) -> io::Result<Vec<PathBuf>> {

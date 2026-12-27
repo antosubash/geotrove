@@ -6,8 +6,8 @@ use std::fs;
 use std::num::NonZeroU64;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app::jobs::ConvertVersion;
@@ -46,6 +46,51 @@ async fn uploaded(app: &Application, owner: &User) -> laravel::Result<DatasetVer
     })
     .await?;
     Ok(version)
+}
+
+#[laravel::test]
+async fn the_converter_is_told_the_format_of_the_file() -> laravel::Result<()> {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = seen.clone();
+    let converter = Converter::start(move |folder| {
+        let files: Vec<_> = fs::read_dir(folder.join("source"))
+            .unwrap()
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        let job = fs::read_to_string(folder.join("job.json")).unwrap();
+        record.lock().unwrap().push((files, job));
+        give(folder, &json!({"ok": false, "reason": "Enough seen"}))
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let owner = user().await?;
+        for (name, source, format) in [
+            ("countries.gpkg", "source.gpkg", None),
+            ("countries.shp.ZIP", "source.zip", Some("shapefile")),
+            ("rivers.json", "source.geojson", Some("geojson")),
+            ("cities.csv", "source.csv", Some("csv")),
+            ("cities.parquet", "source.parquet", Some("parquet")),
+        ] {
+            let mut version = uploaded(&app, &owner).await?;
+            update!(version {
+                kind: Kind::Vector,
+                original_name: name
+            })
+            .await?;
+            send(&version).await?;
+            work(&app).await;
+
+            let (files, job) = seen.lock().unwrap().pop().expect(name);
+            assert_eq!(files, [source], "{name}");
+            let mut expected = json!({ "kind": "vector" });
+            if let Some(format) = format {
+                expected["format"] = json!(format);
+            }
+            assert_eq!(serde_json::from_str::<Value>(&job)?, expected, "{name}");
+        }
+        converter.assert_clean().await
+    })
+    .await
 }
 
 async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> Value {

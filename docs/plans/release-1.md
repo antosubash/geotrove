@@ -310,14 +310,14 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 
 ### #41 Institute sign-in
 
-**Files:** migration, `app/src/config/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`
+**Files:** migration, `app/src/settings/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`
 
-The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). `INSTITUTE_SIGN_IN` picks one provider, or none:
+The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). The setting `institute_sign_in` picks one system, or none, and `institute_client_secret` holds the secret, encrypted. Both can change while the app runs. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
 
-- `microsoft` uses the built-in driver. `MICROSOFT_TENANT` must be one organisation's id. The app refuses to start with `common`, `organizations` or `consumers`, because anyone could then become staff.
-- `openid` uses a small driver of our own for Keycloak and similar systems, set up with the three addresses `OPENID_AUTHORIZE_URL`, `OPENID_TOKEN_URL` and `OPENID_USER_URL`, which must use HTTPS.
+- `microsoft` does what the built-in driver does. `tenant` must be one organisation's id, and an ID token from another one is refused. The setting refuses `common`, `organizations` or `consumers`, because anyone could then become staff.
+- `openid` is for Keycloak and similar systems, set up with the three addresses `authorize_url`, `token_url` and `user_url`, which must use HTTPS.
 
-`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. The built-in Microsoft driver passes this claim on, with all others of the ID token. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+`staff_claim` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
 
 An account whose address nobody confirmed belongs to whoever confirms it. So whatever confirms it, a sign-in, a new password or an invitation, also removes the ways in that were there before: the password, the link to an institute account, and all sessions. Sessions end only when the password changes, so an account without one gets a random one.
 
@@ -521,7 +521,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
 - going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
-- a guest's tiles and downloads have a request limit for each network address, set in the environment
+- a guest's tiles and downloads have a request limit for each network address, which is a setting
 - lowering the level, or making the project private, counts from the next tile on
 
 This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.

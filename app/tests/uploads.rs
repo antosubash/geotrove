@@ -115,16 +115,35 @@ async fn an_upload_becomes_the_original_and_is_sent_to_be_converted(app: Applica
 }
 
 #[laravel::test]
+async fn every_vector_format_is_taken(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+
+    for (name, extension) in [
+        ("countries.shp.ZIP", "zip"),
+        ("rivers.geojson", "geojson"),
+        ("rivers.json", "geojson"),
+        ("cities.csv", "csv"),
+        ("cities.parquet", "parquet"),
+    ] {
+        let version = upload(&app, &owner, name, 5).await?;
+        let key = format!("originals/{}/source.{extension}", version.id);
+        assert_eq!((version.kind, version.original_key), (Kind::Vector, key), "{name}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn other_files_and_impossible_sizes_are_refused(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
 
-    for name in ["countries.shp.zip", "tif", "map.tif.exe", "map"] {
+    for name in ["sea-surface-temperature.nc", "tif", "map.tif.exe", "map"] {
         let refused = announce(&app, &owner, &dataset, name, 5).await;
         assert_eq!(refused.status(), 422, "{name}");
         assert_eq!(
             refused.json()["errors"]["name"][0],
-            "Upload a GeoTIFF or GeoPackage file"
+            "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
         );
     }
     let empty = announce(&app, &owner, &dataset, "map.tif", 0).await;
