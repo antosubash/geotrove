@@ -278,6 +278,79 @@ fn a_mask_becomes_an_alpha_band() {
     assert_eq!(info["bands"][1]["maximum"], 255.0);
 }
 
+fn value_at(file: &str, how: &str, longitude: f64, latitude: f64) -> f64 {
+    let (longitude, latitude) = (longitude.to_string(), latitude.to_string());
+    let output = run(Command::new("gdallocationinfo").args(["-valonly", how, file, &longitude, &latitude]));
+    String::from_utf8(output.stdout).unwrap().trim().parse().unwrap()
+}
+
+#[test]
+fn a_raster_across_longitude_180_keeps_its_detail() {
+    let converter = Converter::start();
+    // The names, the nearest zoom level, a latitude, and longitudes as the source counts them.
+    let cases = [
+        ("across-180.tif", 6, 5.0, [171.0, 179.5, 180.5, 189.0]),
+        ("from-0-to-360.tif", 1, 40.0, [2.0, 170.0, 190.0, 358.0]),
+    ];
+    for (name, zoom, latitude, longitudes) in cases {
+        let attempt = converter.convert(&fixture(name));
+        let meta = attempt.meta();
+        assert_eq!(meta["maxzoom"], zoom, "{name}");
+        assert_close(&json!([meta["bounds"][0], meta["bounds"][2]]), &[-180.0, 180.0], 0.001);
+        for longitude in longitudes {
+            let source = fixture(name);
+            let expected = value_at(source.to_str().unwrap(), "-geoloc", longitude, latitude);
+            let on_map = if longitude > 180.0 {
+                longitude - 360.0
+            } else {
+                longitude
+            };
+            let value = value_at(&attempt.output("raster.tif"), "-wgs84", on_map, latitude);
+            // The nearest pixel may be a neighbour, and the terrain is steep.
+            assert!(
+                (value - expected).abs() < 60.0,
+                "{name} at {longitude}: {value}, not {expected}"
+            );
+        }
+    }
+    let utm = converter.convert(&fixture("across-180-utm.tif"));
+    assert_eq!(utm.meta()["maxzoom"], 9);
+}
+
+#[test]
+fn a_raster_with_a_pole_ends_where_the_web_map_ends() {
+    let converter = Converter::start();
+    let world = converter.convert(&fixture("world.tif")).meta();
+    assert_close(&world["bounds"], &[-180.0, -85.0511, 180.0, 85.0511], 0.001);
+    assert_eq!(world["maxzoom"], 1);
+    let pole = converter.convert(&fixture("pole.tif")).meta();
+    assert_close(
+        &json!([pole["bounds"][0], pole["bounds"][2], pole["bounds"][3]]),
+        &[-180.0, 180.0, 85.0511],
+        0.001,
+    );
+    assert!((45.0..55.0).contains(&pole["bounds"][1].as_f64().unwrap()), "{pole}");
+}
+
+#[test]
+fn only_bands_that_the_map_draws_are_kept() {
+    let converter = Converter::start();
+    let colour = converter.convert(&fixture("six-colour.tif")).meta();
+    assert_eq!((&colour["bands"], &colour["source"]["bands"]), (&json!(3), &json!(6)));
+    let five = converter.convert(&fixture("five.tif"));
+    let meta = five.meta();
+    assert_eq!((&meta["bands"], &meta["alpha"]), (&json!(2), &json!(true)));
+}
+
+#[test]
+fn text_tags_are_emptied() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("accent.tif"));
+    attempt.meta();
+    let info = gdalinfo(&attempt.output("raster.tif"));
+    assert!(!info["metadata"].to_string().contains("Zo"), "{}", info["metadata"]);
+}
+
 #[test]
 fn the_announced_size_is_the_size_of_the_output() {
     let converter = Converter::start();

@@ -19,6 +19,13 @@ gdal_translate -q -scale 0 9000 -9999 -9999 -a_nodata -9999 "$elevation" empty.t
 # Georeferencing without a place: gdalinfo then shows none.
 gdal_translate -q -co PROFILE=BASELINE "$elevation" bare.tif
 gdal_translate -q -a_srs EPSG:4326 bare.tif unplaced.tif
+# Across longitude 180, and from 0 to 360 as climate models have it.
+gdal_translate -q -a_ullr 170 10 190 0 "$elevation" across-180.tif
+gdal_translate -q -a_ullr 0 90 360 -90 "$elevation" from-0-to-360.tif
+gdal_translate -q -a_srs EPSG:32601 -a_ullr 100000 1000000 300000 900000 "$elevation" across-180-utm.tif
+gdal_translate -q -a_ullr -180 90 180 -90 "$elevation" world.tif
+gdal_translate -q -a_srs EPSG:3413 -a_ullr -3000000 3000000 3000000 -3000000 "$elevation" pole.tif
+gdal_translate -q -mo TIFFTAG_ARTIST=Zoë "$elevation" accent.tif
 gdal_translate -q -ot CFloat32 "$elevation" complex.tif
 head -c 300000 "$elevation" >truncated.tif
 gdal_translate -q -a_nodata none "$data/satellite-red-uint16.tif" red-unmarked.tif
@@ -30,6 +37,9 @@ gdal_translate -q impossible.vrt impossible-no-data.tif
 gdal_translate -q -a_nodata none "$data/landcover-classes-uint8.tif" classes-unmarked.tif
 gdal_translate -q -b 1 -b 1 -b 1 -colorinterp_3 alpha -scale_3 0 1 255 255 "$data/satellite-rgb-uint8.tif" alpha.tif
 gdal_translate -q -b 1 -mask 3 --config GDAL_TIFF_INTERNAL_MASK YES -a_nodata none alpha.tif masked.tif
+rgb="$data/satellite-rgb-uint8.tif"
+gdal_translate -q -b 1 -b 2 -b 3 -b 1 -b 2 -b 3 "$rgb" six-colour.tif
+gdal_translate -q -b 3 -b 2 -b 1 -b 1 -b 2 -a_nodata none -colorinterp gray,undefined,undefined,undefined,alpha "$rgb" five.tif
 unzip -q "$data/countries.shp.zip" -d shapefile
 cp "$data/countries.shp.zip" zip.tif
 

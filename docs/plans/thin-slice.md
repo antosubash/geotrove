@@ -289,12 +289,12 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   `stopped` without `result.json` means that the job was cancelled, or that the server was to blame, for example after a restart or with a full disk. The worker may then try again with a new attempt. The converter refuses a file whose `work/` would grow past twice the announced size plus 64 MiB.
 - Produces: `scratch_reservations(version_id, attempt, bytes)`
 - Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source}`; vector `meta` = `{layers:[{name, geometry, fields, source}], minzoom, maxzoom, bounds}`.
-  - `bounds` is `[west, south, east, north]` in degrees.
+  - `bounds` is `[west, south, east, north]` in degrees. A dataset that crosses longitude 180 reaches from -180 to 180.
   - `dtype` is `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`, `float32` or `float64`. `bands` counts the alpha band too.
   - `nodata` is a number, `null`, or a text such as `"NaN"`, which JSON has no number for.
   - `min` and `max` are the 2nd and 98th percentiles of the first band, from an overview, without empty pixels.
   - `geometry` is `point`, `line`, `polygon` or `mixed`. `fields` is `[{name, type}]`, with `number`, `string` or `boolean` as the type. Columns with binary data are not in the tiles, so they are not in `fields`.
-  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows and columns and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
+  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows and columns and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
   - `ConvertVersion` checks these keys and accepts others, because more may follow.
 
 - [x] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
@@ -319,19 +319,24 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 - [x] **Step 5: Implement the raster path.**
 
 ```
-gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
-  -co ZOOM_LEVEL={nearest} -co BLOCKSIZE=256 \
-  -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST {empty pixels} source/source.tif work/raster.tif
+gdal_translate -if GTiff -of VRT {bands} source/source.tif work/picked.vrt
+gdalwarp -of VRT -t_srs EPSG:3857 -r near -te {edges} -tr {pixel} {pixel} {empty pixels} \
+  work/picked.vrt work/warped.vrt
+gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ZOOM_LEVEL={zoom} \
+  -co BLOCKSIZE=256 -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
+  -co RESAMPLING=NEAREST -co ADD_ALPHA=NO {emptied text tags} work/warped.vrt work/raster.tif
 ```
 
   | Source | `{empty pixels}` |
   | --- | --- |
-  | has its own alpha band, or a no-data value that its pixels can hold | `-co ADD_ALPHA=NO` |
-  | decimal values, no no-data value | `-co ADD_ALPHA=NO -a_nodata nan` |
-  | whole numbers, no such no-data value; or any raster with a mask | `-co ADD_ALPHA=YES -a_nodata none` |
+  | has its own alpha band, or a no-data value that its pixels can hold | nothing |
+  | decimal values, no no-data value | `-srcnodata nan -dstnodata nan` |
+  | whole numbers, no such no-data value; or any raster with a mask | `-srcnodata none -dstalpha` |
 
-  `gdalwarp -of VRT` tells the extent and pixel size on the web map without reading a pixel. The nearest zoom level follows from them, and so does the exact size of the output.
+  - `{bands}`: with more than four bands, keep only the ones that are drawn: 1, 2 and 3 if they are red, green and blue, otherwise 1, plus alpha.
+  - `{zoom}` is the zoom level nearest to the size of the raster's middle pixel. `{edges}` are those of all map tiles that the raster touches. Both come from descriptions made by GDAL, without reading a pixel, and give the exact size of the output.
+  - GDAL left alone reduces a raster across longitude 180, or from 0 to 360, to a single tile, because its two ends lie at the two ends of the map. So its extent is measured on a map that is centred on the raster, and the output spans the whole width of the web map.
+  - `{emptied text tags}` are `-mo TIFFTAG_ARTIST=` and the like, because async-tiff cannot read a file with an accent in one of them.
 
   Accept 8, 16 and 32-bit whole numbers and 32 and 64-bit decimals; for anything else, fail with "This file uses a pixel type that is not supported". Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
 - [x] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run:
