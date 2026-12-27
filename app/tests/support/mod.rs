@@ -1,6 +1,7 @@
 //! What several test files share. Each file uses only some of it.
 #![allow(dead_code)]
 
+pub mod institute;
 pub mod levels;
 pub mod raster;
 pub mod vector;

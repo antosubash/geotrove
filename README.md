@@ -48,7 +48,7 @@ If `convert` does not become healthy, the system does not let ordinary programs 
 
 ## Institute sign-in
 
-Staff can sign in with the account they have at the institute. Until it is set up, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is `false`. The button on the sign-in page is there once both settings below are set, without a restart; `name` is what it says. To turn it off again, reset `institute_sign_in`. The callback address to register at the provider is your `APP_URL` followed by `/auth/microsoft/callback` or `/auth/openid/callback`.
+Staff can sign in with the account they have at the institute. Until it is set up, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is `false`. The button on the sign-in page is there once both settings below are set, without a restart; `name` is what it says. To turn it off again, reset `institute_sign_in`. The callback address to register at the provider is your `APP_URL` followed by `/auth/microsoft/callback`, `/auth/google/callback` or `/auth/openid/callback`.
 
 **Who is staff** depends only on `staff_claim`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
 
@@ -66,10 +66,21 @@ Staff can sign in with the account they have at the institute. Until it is set u
    docker compose exec app geotrove settings:set institute_sign_in '{"system": {"microsoft": {"tenant": "11111111-2222-3333-4444-555555555555"}}, "client_id": "…", "name": "Example Institute", "staff_claim": "roles=staff"}'
    ```
 
+**Google Workspace**
+
+1. In the Google Cloud console, choose **Internal** as the audience of the consent screen, and make an OAuth client of the type **Web application** with the callback address.
+2. Give the client secret as above, and then the rest. `domain` is your organisation's primary domain at Google. Personal Google accounts and those of other domains are refused.
+
+   ```sh
+   docker compose exec app geotrove settings:set institute_sign_in '{"system": {"google": {"domain": "example.org"}}, "client_id": "…", "name": "Example Institute", "staff_claim": "hd=example.org"}'
+   ```
+
+   Google does not send roles or groups. `hd=example.org` makes everyone with an account in the domain staff. If guests or partners have accounts there too, leave out `staff_claim`.
+
 **Keycloak and other systems with OpenID Connect**
 
 1. Make a confidential client with the standard flow and the callback address.
-2. Make the staff mark part of the user info. In Keycloak, give the client a mapper of the type **User Realm Role** with the claim name `roles`, and turn on **Multivalued** and **Add to userinfo**.
+2. Make the staff mark part of the user info or the ID token. If both hold it, the user info counts. In Keycloak, give the client a mapper of the type **User Realm Role** with the claim name `roles`, and turn on **Multivalued** and **Add to userinfo**.
 3. Make sure that only the system itself can mark an address as confirmed (`email_verified`), and that it does so for all staff. A confirmed address opens the account that already has it. Someone whose address is not confirmed there can lose the link between the two accounts, and then stop being staff.
 4. Give the client secret as above, and then the rest:
 

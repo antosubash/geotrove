@@ -33,7 +33,11 @@ impl SignIn {
     }
 
     pub fn redirect(&self) -> laravel::Result<Redirect> {
-        let pending = self.pending()?;
+        let mut pending = self.pending()?;
+        if let System::Google { domain } = &self.institute.system {
+            // Google then offers the accounts of this domain first. It is no more than a hint.
+            pending = pending.with([("hd", domain.as_str())]);
+        }
 
         SYSTEM.sync_scope(self.institute.system.clone(), || pending.redirect())
     }
@@ -64,6 +68,7 @@ impl Driver for InstituteDriver {
     fn authorize_url(&self) -> String {
         SYSTEM.with(|system| match system {
             System::Microsoft { tenant } => microsoft(tenant.as_str(), "oauth2/v2.0/authorize"),
+            System::Google { .. } => "https://accounts.google.com/o/oauth2/v2/auth".to_owned(),
             System::OpenId { authorize_url, .. } => authorize_url.as_str().to_owned(),
         })
     }
@@ -71,6 +76,7 @@ impl Driver for InstituteDriver {
     fn token_url(&self) -> String {
         SYSTEM.with(|system| match system {
             System::Microsoft { tenant } => microsoft(tenant.as_str(), "oauth2/v2.0/token"),
+            System::Google { .. } => "https://oauth2.googleapis.com/token".to_owned(),
             System::OpenId { token_url, .. } => token_url.as_str().to_owned(),
         })
     }
@@ -84,9 +90,10 @@ impl Driver for InstituteDriver {
 
         match SYSTEM.get() {
             System::Microsoft { tenant } => microsoft_profile(tenant.as_str(), claims),
+            System::Google { .. } => google_profile(claims),
             System::OpenId { user_url, .. } => {
-                let profile = tokens.user_info(user_url.as_str()).await?;
-                openid_profile(&claims, profile)
+                let details = tokens.user_info(user_url.as_str()).await?.raw;
+                openid_profile(claims, details)
             }
         }
     }
@@ -121,19 +128,58 @@ fn microsoft_profile(tenant: &str, claims: Value) -> Result<Profile, Error> {
     })
 }
 
-fn openid_profile(claims: &Value, profile: Profile) -> Result<Profile, Error> {
+fn google_profile(claims: Value) -> Result<Profile, Error> {
+    if !matches!(
+        claims["iss"].as_str(),
+        Some("https://accounts.google.com" | "accounts.google.com")
+    ) {
+        return Err(Error::Provider("the ID token is not from Google".to_owned()));
+    }
+
+    standard_profile(claims)
+}
+
+/// Joins the ID token with the user details. Some systems put a person's details in only one of them.
+fn openid_profile(mut claims: Value, mut details: Value) -> Result<Profile, Error> {
     // The standard asks for this check, so that nobody gets the details of someone else.
-    if claims["sub"].as_str() != Some(&profile.id) {
+    if claims["sub"] != details["sub"] {
         return Err(Error::Provider(
             "the user details are not for the person in the ID token".to_owned(),
         ));
     }
-    // The standard's own limit, which is also what the column holds.
-    if profile.id.len() > 255 || profile.id.contains('\0') {
-        return Err(Error::Provider(
-            "the user's id is too long or cannot be stored".to_owned(),
-        ));
+
+    if let (Some(claims), Some(details)) = (claims.as_object_mut(), details.as_object_mut()) {
+        // Whether an address is confirmed counts only for the address beside it.
+        if details.contains_key("email") {
+            claims.remove("email_verified");
+        } else {
+            details.remove("email_verified");
+        }
+        claims.append(details);
     }
 
-    Ok(profile)
+    standard_profile(claims)
+}
+
+/// The person in claims with the names from the OpenID Connect standard.
+fn standard_profile(claims: Value) -> Result<Profile, Error> {
+    let text = |name: &str| claims[name].as_str().map(str::to_owned);
+    // The longest id that the standard allows, which is also what the column holds.
+    let Some(id) = text("sub").filter(|id| !id.is_empty() && id.len() <= 255 && !id.contains('\0')) else {
+        return Err(Error::Provider(
+            "the user's id is missing, too long or cannot be stored".to_owned(),
+        ));
+    };
+    // Some systems send it as text.
+    let verified =
+        matches!(&claims["email_verified"], Value::Bool(true)) || claims["email_verified"].as_str() == Some("true");
+
+    Ok(Profile {
+        id,
+        name: text("name"),
+        nickname: None,
+        email: text("email").map(|address| Email { address, verified }),
+        avatar: None,
+        raw: claims,
+    })
 }

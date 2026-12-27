@@ -26,6 +26,10 @@ pub enum System {
     Microsoft {
         tenant: OneOrganisation,
     },
+    /// Google Workspace.
+    Google {
+        domain: OneDomain,
+    },
     /// Any system that speaks OpenID Connect, such as Keycloak.
     OpenId {
         authorize_url: SafeUrl,
@@ -39,7 +43,17 @@ impl System {
     pub fn provider(&self) -> Provider {
         match self {
             Self::Microsoft { .. } => Provider::MICROSOFT,
+            Self::Google { .. } => Provider::GOOGLE,
             Self::OpenId { .. } => Provider::new("openid"),
+        }
+    }
+
+    /// Whether this person belongs to the institute. Google lets everyone choose any of their accounts, also a
+    /// personal one, and names the domain only for accounts that an organisation manages.
+    pub fn admits(&self, claims: &Value) -> bool {
+        match self {
+            Self::Google { domain } => claims["hd"].as_str() == Some(domain.as_str()),
+            Self::Microsoft { .. } | Self::OpenId { .. } => true,
         }
     }
 }
@@ -100,6 +114,37 @@ impl TryFrom<String> for OneOrganisation {
         match text.parse::<Uuid>().map(|id| id.to_string()) {
             Ok(id) if id.eq_ignore_ascii_case(&text) && id != PERSONAL_ACCOUNTS => Ok(Self(id)),
             _ => Err("give the id of your organisation as `tenant`, such as 11111111-2222-3333-4444-555555555555"),
+        }
+    }
+}
+
+/// The domain of one organisation at Google, in lower case as Google sends it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct OneDomain(String);
+
+impl OneDomain {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for OneDomain {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let domain = text.to_ascii_lowercase();
+        let is_domain = domain.contains('.')
+            && domain
+                .split('.')
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        // Personal accounts belong to no organisation, so with these nobody could sign in.
+        let is_personal = matches!(domain.as_str(), "gmail.com" | "googlemail.com");
+
+        if is_domain && !is_personal {
+            Ok(Self(domain))
+        } else {
+            Err("give the domain of your organisation at Google as `domain`, such as example.org")
         }
     }
 }

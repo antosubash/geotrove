@@ -24,6 +24,7 @@ const STAFF_DAYS: i64 = 30;
 
 const CANCELLED: &str = "The sign-in was cancelled.";
 const EXPIRED: &str = "The sign-in took too long or was already used. Please try again.";
+const OTHER_DOMAIN: &str = "This Google account does not belong to the institute. Choose your institute account.";
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
      address is yours. Sign in with your password instead.";
@@ -54,6 +55,9 @@ pub async fn callback(
         Err(social::Error::InvalidState) => return Ok(refused(EXPIRED)),
         Err(error) => return Err(error.into()),
     };
+    if !sign_in.institute.system.admits(&profile.raw) {
+        return Ok(refused(OTHER_DOMAIN));
+    }
     let staff_until = sign_in
         .institute
         .marks_as_staff(&profile.raw)
