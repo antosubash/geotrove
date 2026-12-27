@@ -50,6 +50,11 @@ impl DatasetVersion {
         format!("derived/{}/{}", self.id, self.derived_name())
     }
 
+    /// Where the attribute table of layer `number` of the map is stored.
+    pub fn table_key(&self, number: usize) -> String {
+        format!("derived/{}/{}", self.id, table_name(number))
+    }
+
     /// The converter gives its output the same name.
     pub fn derived_name(&self) -> &'static str {
         match self.kind {
@@ -57,4 +62,9 @@ impl DatasetVersion {
             Kind::Vector => "vector.pmtiles",
         }
     }
+}
+
+/// The converter gives the table it writes the same name.
+pub fn table_name(number: usize) -> String {
+    format!("table-{number}.parquet")
 }

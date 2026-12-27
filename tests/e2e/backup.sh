@@ -130,6 +130,8 @@ converted "$vector"
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
     storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
+    # europe.gpkg has two layers, so this is the last table.
+    storage cat "storage:geotrove/derived/$vector/table-1.parquet" | sha256sum
 }
 maps=$(map_files)
 
@@ -199,15 +201,17 @@ check "a missing file fails the check by name" refuses_damage missing
 check "a changed file fails the check by name" refuses_damage changed
 check "a ready version's file that no list names fails the check too" refuses_damage unlisted
 
+# `$1` is the name of a file that was made from the vector upload.
 lost_in_storage() {
-    local derived=storage:geotrove/derived/$vector/vector.pmtiles status=0
+    local derived=storage:geotrove/derived/$vector/$1 status=0
     storage moveto "$derived" storage:geotrove/aside
     bash scripts/backup.sh "$work/incomplete" >"$work/check.log" 2>&1 || status=$?
     storage moveto storage:geotrove/aside "$derived"
-    [ "$status" -ne 0 ] && grep -q "derived/$vector/vector.pmtiles" "$work/check.log" &&
+    [ "$status" -ne 0 ] && grep -q "derived/$vector/$1" "$work/check.log" &&
         [ ! -e "$work/incomplete/database.dump" ]
 }
-check "a backup of a system that lost a file fails and names it" lost_in_storage
+check "a backup of a system that lost a map fails and names it" lost_in_storage vector.pmtiles
+check "a backup of a system that lost a table fails and names it" lost_in_storage table-1.parquet
 
 # Changes the raster's original in the storage, the way `$1` says. The next backup into the same
 # folder must fail, name the file and leave the last backup whole.

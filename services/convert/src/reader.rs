@@ -2,6 +2,8 @@
 //! this program, so that a crash or a trick reaches no further than it would in GDAL.
 
 mod csv;
+mod geopackage;
+pub mod geoparquet;
 mod parquet;
 
 use std::collections::{HashMap, HashSet};
@@ -24,6 +26,9 @@ pub const CSV_SIZE: &str = "csv-size";
 pub const PARQUET_SIZE: &str = "parquet-size";
 pub const CSV: &str = "csv";
 pub const PARQUET: &str = "parquet";
+pub const CSV_TABLE: &str = "csv-table";
+pub const PARQUET_TABLE: &str = "parquet-table";
+pub const GPKG_TABLE: &str = "gpkg-table";
 pub const UTF_8: &str = "utf-8";
 
 /// The table of a CSV or GeoParquet file, in `work/`. A `.csvt` file beside it names the types.
@@ -128,6 +133,9 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [PARQUET_SIZE, source] => answer(parquet::measure(source)),
         [CSV, source, table] => answer(csv::read(source, table)),
         [PARQUET, source, table] => answer(parquet::read(source, table)),
+        [CSV_TABLE, source, table] => answer(csv::table(source, table)),
+        [PARQUET_TABLE, source, table] => answer(parquet::table(source, table)),
+        [GPKG_TABLE, copy, spec, table] => answer(geopackage::read(copy, spec, table)),
         _ => Err(io::Error::other("unknown reader")),
     }
 }

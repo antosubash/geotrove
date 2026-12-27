@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{raster, vector};
+use crate::{raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 pub const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -95,6 +95,7 @@ fn convert(folder: &Path, time_limit: Duration) -> Result<Value, Failure> {
     };
     fs::create_dir(tools.work().join("tmp"))?;
 
+    let mut tables = 0;
     let (meta, output) = match order.kind {
         Kind::Raster => {
             let plan = raster::plan(&tools)?;
@@ -104,12 +105,17 @@ fn convert(folder: &Path, time_limit: Duration) -> Result<Value, Failure> {
         Kind::Vector => {
             let plan = vector::plan(&tools, order.format.unwrap_or(Format::Gpkg))?;
             tools.wait_for_space(plan.bytes)?;
-            (to_value(vector::convert(&tools, &plan)?)?, vector::OUTPUT)
+            let meta = vector::convert(&tools, &plan)?;
+            vector::write_tables(&tools, &plan, &meta)?;
+            tables = meta.layers();
+            (to_value(meta)?, vector::OUTPUT)
         }
     };
     // What the sandbox left behind may be anything, also a link to another file.
-    if !fs::symlink_metadata(tools.work().join(output))?.is_file() {
-        return Err(io::Error::other("the output is not a plain file").into());
+    for output in (0..tables).map(table::name).chain([output.to_owned()]) {
+        if !fs::symlink_metadata(tools.work().join(output))?.is_file() {
+            return Err(io::Error::other("the output is not a plain file").into());
+        }
     }
     Ok(meta)
 }

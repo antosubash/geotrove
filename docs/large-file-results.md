@@ -20,3 +20,14 @@ The files come from `tests/e2e/large/make.sh`. The queue job fetched each from t
 - The job reserves far more than these files need, above all for the GeoPackage. The estimate stays as it is, because other files needed up to 6.1 times their size, and a full disk would harm the database and the storage. Look at it again before raising the limit.
 
 Uploads, tiles and downloads of large files are still to be measured.
+
+## Attribute tables
+
+Measured on 27 December 2026 with 1.5 million points and six columns. The tables are written after the map, when its temporary files are gone, so they need less room than the map did. The space set aside for vectors stays as it was.
+
+| Upload | Size | Announced | Peak of `work/` | Peak while writing tables |
+| --- | --- | --- | --- | --- |
+| CSV | 187 MB | 937 MB | 714 MB | 246 MB |
+| GeoPackage | 305 MB | 1.5 GB | 587 MB | 380 MB |
+| Zipped Shapefile | 74 MB | 2.7 GB | 593 MB | 380 MB |
+

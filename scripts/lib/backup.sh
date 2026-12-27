@@ -52,8 +52,15 @@ required_files() {
             # An upload that is not finished has no file yet.
             if (status == "uploading") next
             print id "\t" $at["original_key"] "\t" $at["size_bytes"]
-            if (status == "ready")
+            if (status == "ready") {
                 print id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-"
+                # Versions that were converted earlier have no tables, and their facts no count of them.
+                if (match($at["meta"], /"tables": [0-9]+/)) {
+                    tables = substr($at["meta"], RSTART + 10, RLENGTH - 10) + 0
+                    for (table = 0; table < tables; table++)
+                        print id "\tderived/" id "/table-" table ".parquet\t-"
+                }
+            }
         }
         END { if (!found) exit 1 }
     ' || die "Could not read the versions from $1."

@@ -239,3 +239,25 @@ shapefile("cut-utf-8", cut, b"UTF-8")
 # GDAL knows this encoding, and drops what is not part of it.
 shapefile("dropped-letters", "Zürich".encode("latin-1"), b"US-ASCII")
 PY
+
+# Attribute tables
+cat >values.geojson <<'JSON'
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"code":"007","day":"2020/01/02","big":9223372036854775000},"geometry":{"type":"Point","coordinates":[16,48,171]}},
+{"type":"Feature","properties":{"code":"","day":"2020-13-45","big":null},"geometry":null},
+{"type":"Feature","properties":{"code":"z","day":"","big":-1},"geometry":{"type":"Polygon","coordinates":[]}},
+{"type":"Feature","properties":{"code":"+43","day":"today"},"geometry":{"type":"Point","coordinates":[17,47]}}]}
+JSON
+cat >shapes.csv <<'CSV'
+WKT;n;geom_text;day;moment;flag
+"POINT Z (16 48 171)";a;x;2020/02/29;2020/02/29 10:11:12.5+00;true
+"POINT EMPTY";b;;;;false
+"MULTIPOLYGON EMPTY";c;;;;
+;d;;;;
+"CURVEPOLYGON (CIRCULARSTRING (16 48,16.001 48,16.001 48.001,16 48.001,16 48))";e;;;;
+"LINESTRING Z (16 48 1,16.001 48.001 2)";f;;;;
+CSV
+printf '"WKT","String","String","Date","DateTime","Integer(Boolean)"\n' >shapes.csvt
+ogr2ogr -f GPKG -a_srs EPSG:4326 -nln shapes -lco GEOMETRY_NAME=geom shapes.gpkg shapes.csv -oo SEPARATOR=SEMICOLON -oo KEEP_GEOM_COLUMNS=NO -oo EMPTY_STRING_AS_NULL=YES
+ogrinfo -q shapes.gpkg -sql "ALTER TABLE shapes ADD COLUMN photo BLOB" >/dev/null
+printf 'code;count;lon;lat\n007;5;16,5;48\n8;;;\n;-2;17;47\nx y;;200;1\n' >rows.csv

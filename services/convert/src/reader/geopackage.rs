@@ -1,0 +1,126 @@
+//! The table of a layer that GDAL reads. `ogr2ogr` copies the layer to a GeoPackage first, which
+//! keeps every value and shape as it is, and this reads that copy.
+
+use std::fs;
+
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, OpenFlags};
+
+use super::geoparquet::{self, Datum, Kind, Rows};
+use super::{Refusal, refuse};
+use crate::table::Spec;
+
+const DAMAGED: &str = "This file has values that cannot be read";
+const NOT_UTF8: &str = "This file has text that is not valid (UTF-8)";
+
+fn damaged<E>(_: E) -> Refusal {
+    refuse(DAMAGED)
+}
+
+pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
+    let spec: Spec = serde_json::from_slice(&fs::read(spec)?).map_err(std::io::Error::from)?;
+    let database = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(damaged)?;
+
+    // Every column of the copy, apart from the number of the row and the shape.
+    let mut described = database
+        .prepare("SELECT name FROM pragma_table_info('t')")
+        .map_err(damaged)?;
+    let names: Vec<String> = described
+        .query_map([], |row| row.get(0))
+        .and_then(Iterator::collect)
+        .map_err(damaged)?;
+    let names: Vec<&String> = names
+        .iter()
+        .filter(|name| **name != spec.row_column && **name != spec.shape_column)
+        .collect();
+    if names.len() != spec.columns.len() {
+        return Err(refuse(DAMAGED));
+    }
+
+    let mut columns = Vec::new();
+    for (name, (given, kind, sub_type)) in names.iter().zip(&spec.columns) {
+        let mut kind = Kind::of(kind, sub_type.as_deref());
+        if matches!(kind, Kind::Date | Kind::DateTime { .. }) {
+            kind = time_kind(&database, name, kind)?;
+        }
+        columns.push((given.as_str(), kind));
+    }
+    let mut rows = Rows::create(table, &columns, &spec.shape_name, spec.crs.as_ref())?;
+
+    let selected = names.iter().map(|name| quoted(name)).collect::<Vec<_>>();
+    let selected = [vec![quoted(&spec.shape_column)], selected].concat().join(", ");
+    let sql = format!("SELECT {selected} FROM t ORDER BY {}", quoted(&spec.row_column));
+    let mut statement = database.prepare(&sql).map_err(damaged)?;
+    let mut found = statement.query([]).map_err(damaged)?;
+    while let Some(row) = found.next().map_err(damaged)? {
+        let shape = match row.get_ref(0).map_err(damaged)? {
+            ValueRef::Null => None,
+            ValueRef::Blob(blob) => Some(wkb(blob).ok_or_else(|| refuse(DAMAGED))?),
+            _ => return Err(refuse(DAMAGED)),
+        };
+        let mut cells = Vec::with_capacity(columns.len());
+        for number in 1..=columns.len() {
+            cells.push(match row.get_ref(number).map_err(damaged)? {
+                ValueRef::Null => Datum::Null,
+                ValueRef::Integer(value) => Datum::Integer(value),
+                ValueRef::Real(value) => Datum::Real(value),
+                ValueRef::Text(text) => Datum::Text(std::str::from_utf8(text).map_err(|_| refuse(NOT_UTF8))?),
+                ValueRef::Blob(_) => return Err(refuse(DAMAGED)),
+            });
+        }
+        if !rows.add(cells, shape)? {
+            return Err(refuse(DAMAGED));
+        }
+    }
+    rows.finish()?;
+    Ok(())
+}
+
+/// A column of dates or times stays text if any value is not one, or if only some name a zone.
+fn time_kind(database: &Connection, name: &str, kind: Kind) -> Result<Kind, Refusal> {
+    let sql = format!("SELECT {0} FROM t WHERE {0} IS NOT NULL", quoted(name));
+    let mut statement = database.prepare(&sql).map_err(damaged)?;
+    let mut found = statement.query([]).map_err(damaged)?;
+    let (mut zoned, mut unzoned) = (false, false);
+    while let Some(row) = found.next().map_err(damaged)? {
+        let Ok(text) = row.get_ref(0).map_err(damaged)?.as_str() else {
+            return Ok(Kind::Text);
+        };
+        let is_one = match kind {
+            Kind::Date => geoparquet::date(text).is_some(),
+            _ => geoparquet::date_time(text).is_some(),
+        };
+        if !is_one {
+            return Ok(Kind::Text);
+        }
+        if let Some((_, time)) = text.split_once(['T', ' ']) {
+            let is_zoned = time.contains(['Z', '+', '-']);
+            zoned |= is_zoned;
+            unzoned |= !is_zoned;
+        }
+    }
+    Ok(match kind {
+        Kind::Date => Kind::Date,
+        _ if zoned && unzoned => Kind::Text,
+        _ => Kind::DateTime { zoned: !unzoned },
+    })
+}
+
+/// The shape in a GeoPackage blob, which has a header and perhaps a box before the WKB.
+fn wkb(blob: &[u8]) -> Option<&[u8]> {
+    let [b'G', b'P', _, flags, ..] = blob else {
+        return None;
+    };
+    let envelope = match (flags >> 1) & 0b111 {
+        0 => 0,
+        1 => 32,
+        2 | 3 => 48,
+        4 => 64,
+        _ => return None,
+    };
+    blob.get(8 + envelope..)
+}
+
+fn quoted(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
