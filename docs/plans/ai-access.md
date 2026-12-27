@@ -87,7 +87,7 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 | --- | --- | --- |
 | `find_datasets` | `page` | The datasets that the assistant may read, 20 per page |
 | `get_dataset` | `dataset_id` | The details, what the file holds, and links to the page and the download |
-| `preview_dataset` | `dataset_id` | A picture of a raster, 256 by 256 pixels, in the owner's colours, with the box that the whole picture covers |
+| `preview_dataset` | `dataset_id` | A picture of a raster, 256 by 256 pixels, in the owner's colours, with the box that the whole picture covers. Not for vector data or photos |
 
 - **The visitor** is an assistant for every token: `Visitor::as_assistant`. The tools load datasets with `Dataset::seen_or_404` and versions with `DatasetVersion::served_to`.
 - **A hidden dataset** gets the same answer as a missing one, and as a text that is no id: an error of the tool, with a fixed text that names the AI setting.

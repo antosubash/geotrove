@@ -12,6 +12,8 @@ use crate::models::Dataset;
 pub enum Kind {
     Raster,
     Vector,
+    /// An archive of photos, which become rows of `images`.
+    Images,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -35,9 +37,12 @@ pub struct DatasetVersion {
     pub status: Status,
     pub failure_reason: Option<String>,
     pub original_key: String,
+    pub original_deleted_at: Option<Timestamp>,
     pub original_name: String,
     pub size_bytes: i64,
     pub convert_bytes: Option<i64>,
+    /// The size of everything that was made from the original.
+    pub derived_bytes: Option<i64>,
     pub upload_id: Option<String>,
     pub meta: Option<serde_json::Value>,
     /// Set while only those who may edit the dataset get the version's files.
@@ -90,6 +95,8 @@ impl DatasetVersion {
         match self.kind {
             Kind::Raster => "raster.tif",
             Kind::Vector => "vector.pmtiles",
+            // A folder. Its photos are stored one by one, and never under `derived_key`.
+            Kind::Images => "photos",
         }
     }
 }

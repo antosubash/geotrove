@@ -1,7 +1,7 @@
 //! What an assistant gets from the MCP server. `mcp_access.rs` tests who may use its tools.
 mod support;
 
-use app::models::{Dataset, Style, User};
+use app::models::{Dataset, DatasetKind, Kind, Status, Style, User};
 use app::policies::Visitor;
 use app::services::styles;
 use app::services::tokens::{self, Holder};
@@ -245,6 +245,34 @@ async fn a_vector_file_is_described_but_not_drawn(app: Application) -> laravel::
 
     let refused = call(&app, &secret, "preview_dataset", one).await;
     assert!(message(&refused).contains("vector"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn photos_are_described_but_neither_drawn_nor_offered(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let mut dataset = open_dataset(&ada).await?;
+    update!(dataset {
+        kind: DatasetKind::Images
+    })
+    .await?;
+    let mut version = version_of(&dataset).await?;
+    update!(version {
+        kind: Kind::Images,
+        status: Status::Ready
+    })
+    .await?;
+    let secret = assistant(&ada).await?;
+    let one = json!({ "dataset_id": dataset.id });
+
+    let result = call(&app, &secret, "get_dataset", one.clone()).await;
+    let version = &result["structuredContent"]["version"];
+    assert_eq!(version["kind"], "images");
+    // The archive of the originals is never sent, so there is no link to it.
+    assert_eq!((version.get("download"), version.get("file")), (None, None));
+    let refused = call(&app, &secret, "preview_dataset", one).await;
+    assert!(message(&refused).contains("photos"));
 
     Ok(())
 }

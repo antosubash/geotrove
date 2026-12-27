@@ -6,6 +6,8 @@
 //! - `see` for a tool about a dataset. Everyone else gets the answer for a dataset that does not exist.
 //! - `none` for a tool that takes no dataset. Its answer may name only datasets that the assistant may see.
 //!
+//! The token of a disabled account is refused before any tool.
+//!
 //! `send` holds the arguments, with names in braces as in `access-matrix.json`, and `version` is what the dataset
 //! holds. `access_matrix.rs` tries the address `/mcp` itself, with bad tokens and without one.
 mod support;
@@ -20,7 +22,7 @@ use serde_json::Value;
 use support::DECOY;
 use support::assistants::{arrange_for_assistants, assistant_levels};
 use support::levels::Right;
-use support::mcp::{call, tools};
+use support::mcp::{call, send, tools};
 use support::world::{Files, Version, World};
 
 const TOOLS: &str = include_str!("access-tools.json");
@@ -97,6 +99,13 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
                     let token = tokens::issue(person, "Test", holder, may_write, 30).await?;
                     let secret = token.plain_text();
 
+                    if person.disabled_at.is_some() {
+                        assert_eq!(rights[who], Right::None, "{case}");
+                        let request = json!({ "name": name, "arguments": filled(&world, &tool.send) });
+                        let refused = send(&app, secret, "tools/call", request).await;
+                        assert_eq!(refused.status(), 401, "{name} {case}");
+                        continue;
+                    }
                     if tool.right > rights[who] {
                         assert_hidden(&app, &world, secret, &name, &tool, &case).await;
                         continue;

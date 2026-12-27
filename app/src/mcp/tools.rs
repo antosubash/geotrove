@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Geotrove, facts};
-use crate::models::{Dataset, DatasetVersion, Meta};
+use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Meta};
 use crate::services::details::{self, Described};
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
@@ -70,7 +70,7 @@ impl Geotrove {
         description = "Draws a raster dataset as one picture of 256 by 256 pixels, with north at the top, in the \
             colours that its owner chose. Pixels without data are transparent. The picture is in web mercator, and a \
             raster that is not square has transparent room around it. `picture_bounds` is what the whole picture \
-            covers: west, south, east and north in degrees. The picture cannot show a vector dataset.",
+            covers: west, south, east and north in degrees. The picture cannot show a vector dataset or photos.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn preview_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -101,7 +101,8 @@ impl Geotrove {
         let dataset = self.dataset(&asked).await?;
         let Described { mut shown, version, .. } = details::described(&self.visitor, &dataset).await?;
         shown["page"] = laravel::url::to(&format!("/datasets/{}", dataset.id)).into();
-        if let Some(version) = version {
+        // Photos have no such facts, and their archive is never sent.
+        if let Some(version) = version.filter(|version| version.kind != Kind::Images) {
             // The rest of the answer helps without the facts.
             let facts = Meta::of(&version).map_err(laravel::report).ok();
             shown["version"]["file"] = facts.as_ref().map(facts::of).into();
@@ -113,6 +114,12 @@ impl Geotrove {
 
     async fn picture(&self, asked: One) -> laravel::Result<CallToolResult> {
         let dataset = self.dataset(&asked).await?;
+        if dataset.kind == DatasetKind::Images {
+            return Err(laravel::abort_with(
+                422,
+                "This dataset holds photos. Only rasters have a picture here.",
+            ));
+        }
         let version = DatasetVersion::newest_shown(dataset.id)
             .await?
             .ok_or_else(|| laravel::abort_with(409, "This dataset has no file that is ready."))?;
