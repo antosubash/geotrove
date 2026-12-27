@@ -86,7 +86,7 @@ function NewAccount() {
 
 function ExistingAccount() {
     return (
-        <div className="relative">
+        <div className="relative flex flex-col gap-2">
             <Input
                 name="password"
                 type="password"
@@ -100,6 +100,9 @@ function ExistingAccount() {
             <Link href="/forgot-password" variant="subtle" className="absolute end-0 top-0 text-sm">
                 Forgot password?
             </Link>
+            <Text>
+                No password? <Link href="/login">Log in another way</Link>, then open the link from your email again.
+            </Text>
         </div>
     );
 }
