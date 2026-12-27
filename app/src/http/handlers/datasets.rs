@@ -48,7 +48,7 @@ impl NewDataset {
             invalid!(kind => "Only a person can say that photos may be uploaded. Create the collection in the browser.");
         }
         if is_collection && !collections::is_choice(&self.licence) {
-            invalid!(licence => "Choose a licence from the list.");
+            invalid!(licence => collections::refusal());
         }
         if is_collection && !self.rights_confirmed {
             invalid!(rights_confirmed => "Confirm that you may upload these photos.");
@@ -133,7 +133,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let mut dataset = Dataset::editable_or_404(&auth, id).await?;
     let form = request.validate::<Details>().await?;
 
-    details::save(&mut dataset, form).await?;
+    details::save(&Visitor::of(&auth).await?, &mut dataset, form).await?;
 
     Ok(redirect!(show, dataset.id))
 }
