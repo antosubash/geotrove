@@ -6,9 +6,10 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User};
+use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::details::{self, Details, entries};
+use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::sizes::readable_size;
@@ -161,9 +162,23 @@ pub async fn show(
         .first()
         .await?;
     let map = match &ready {
-        Some(version) => map::of(&tiles, files, version).await,
+        Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
     };
+    let attachments = match &ready {
+        Some(version) => imports::attachments_of(version.id).await?,
+        None => Vec::new(),
+    };
+    let attachments: Vec<_> = attachments
+        .iter()
+        .map(|attachment| {
+            json!({
+                "id": attachment.id,
+                "name": attachment.name,
+                "size": readable_size(attachment.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect();
     let file = ready.map(|version| {
         json!({
             "id": version.id,
@@ -182,8 +197,14 @@ pub async fn show(
     } else {
         None
     };
+    // The row stays when an import fails, so it tells that from a failed conversion.
+    let is_import = match &latest {
+        Some(version) => ZenodoImport::find(version.id).await?.is_some(),
+        None => false,
+    };
     let latest = latest.map(|version| {
         json!({
+            "is_import": is_import,
             "status": version.status,
             "name": version.original_name,
             "reason": version.failure_reason,
@@ -210,6 +231,7 @@ pub async fn show(
             }),
             is_owner,
             file,
+            attachments,
             map,
             latest,
             "upload_limit" => json!({ "max_bytes": limit, "max_size": readable_size(limit) }),

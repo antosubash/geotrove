@@ -508,16 +508,16 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 **Interfaces:**
 - Consumes: the whole slice, on a machine with at least 20 GB of free scratch space
 
-- [ ] **Step 1: Write `make.sh SIZE_GB`** to generate a float32 GeoTIFF and a GeoPackage of about that size.
-- [ ] **Step 2: Write `run.sh`.** It uploads, stops the upload halfway and resumes, converts, requests 200 random tiles, then downloads the original, stops halfway, resumes and compares checksums. It records the time of each step, peak memory of each container, peak scratch use, and median and 95th-percentile tile time.
-- [ ] **Step 3: Run at 100 MB.** Fix anything that fails before going larger.
-- [ ] **Step 4: Run at 1 GB,** the default limit. It passes when:
+- [x] **Step 1: Write `make.sh SIZE_GB`** to generate a float32 GeoTIFF and a GeoPackage of about that size.
+- [x] **Step 2: Write `run.sh`.** It uploads, stops the upload halfway and resumes, converts, requests 200 random tiles, then downloads the original, stops halfway, resumes and compares checksums. It records the time of each step, peak memory of each container, peak scratch use, and median and 95th-percentile tile time.
+- [x] **Step 3: Run at 100 MB.** Fix anything that fails before going larger.
+- [x] **Step 4: Run at 1 GB,** the default limit. It passes when:
   - both files reach `ready`
   - the downloaded originals equal the uploaded ones
   - the app stays under 500 MB of memory
   - 95% of tiles arrive within 1 second
-- [ ] **Step 5: Write the results** in `docs/large-file-results.md`. If tippecanoe-rs fails, repeat with the C++ tippecanoe and record both. If raster conversion fails, record where before changing the design.
-- [ ] **Step 6: Commit.** `git commit -m "record large-file results"`
+- [x] **Step 5: Write the results** in `docs/large-file-results.md`. If tippecanoe-rs fails, repeat with the C++ tippecanoe and record both. If raster conversion fails, record where before changing the design.
+- [x] **Step 6: Commit.** `git commit -m "record large-file results"`
 
 ---
 

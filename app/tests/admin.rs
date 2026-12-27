@@ -2,11 +2,11 @@
 
 mod support;
 
-use app::models::{Dataset, DatasetVersion, Status, User};
+use app::models::{Attachment, Dataset, DatasetVersion, Status, User, ZenodoImport};
 use app::policies::Visitor;
 use laravel::auth::ResetPasswordEmail;
 use laravel::mail;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use support::{administrator, comparable, dataset_of, in_days, people, user, version_of, ways_to_ask};
@@ -331,6 +331,36 @@ async fn stored(dataset: &Dataset, number: i32, status: Status, sizes: (i64, Opt
     .await
 }
 
+async fn numbered(dataset: &Dataset, number: i32) -> laravel::Result<DatasetVersion> {
+    DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::number.eq(number))
+        .first_or_fail()
+        .await
+}
+
+async fn attached(version: &DatasetVersion, size: i64) -> laravel::Result<Attachment> {
+    let id = laravel::str::uuid7();
+    create!(Attachment {
+        id: id,
+        version_id: version.id,
+        name: "methods.pdf",
+        size_bytes: size,
+        checksum: "0".repeat(32),
+        key: format!("attachments/{}/{id}/file", version.id),
+    })
+    .await
+}
+
+/// Zenodo's record for a version whose import has not succeeded.
+async fn imported(version: &DatasetVersion) -> laravel::Result<ZenodoImport> {
+    create!(ZenodoImport {
+        version_id: version.id,
+        record_id: 1,
+        checksum: "0".repeat(32),
+    })
+    .await
+}
+
 #[laravel::test]
 async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> laravel::Result<()> {
     let (admin, small, large) = (administrator().await?, user().await?, user().await?);
@@ -342,6 +372,17 @@ async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> lara
     for (number, sizes) in [(2, (3_000_000, Some(1_000_000))), (3, (1_000_000, None))] {
         stored(&dataset_of(&large).await?, number, Status::Ready, sizes).await?;
     }
+
+    // The files of a failed import are removed, and those of a running one have not all arrived.
+    for (number, status) in [(5, Status::Failed), (6, Status::Importing)] {
+        stored(&dataset, number, status, (7_000_000, None)).await?;
+        let version = numbered(&dataset, number).await?;
+        attached(&version, 8_000_000).await?;
+        imported(&version).await?;
+    }
+    let version = numbered(&dataset, 2).await?;
+    attached(&version, 300).await?;
+    attached(&version, 200).await?;
 
     app.get("/admin/storage")
         .acting_as(&admin)
@@ -357,7 +398,7 @@ async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> lara
         .equals("owners.data.1.email", small.email.as_str())
         .equals(
             "owners.data.1.used",
-            json!({ "originals": "3 KB", "derived": "500 bytes", "total": "3.5 KB" }),
+            json!({ "originals": "3.5 KB", "derived": "500 bytes", "total": "4 KB" }),
         )
         .equals("total.total", "5 MB")
         .equals("unmeasured", 1);
@@ -365,7 +406,7 @@ async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> lara
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .equals("users.data.0.stored", "3.5 KB");
+        .equals("users.data.0.stored", "4 KB");
 
     Ok(())
 }
@@ -410,6 +451,28 @@ async fn failed_conversions_name_the_owner_but_not_the_data(app: Application) ->
             assert!(!text.contains(hidden), "{page} shows {hidden}");
         }
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reason_of_a_failed_import_stays_with_the_owner(app: Application) -> laravel::Result<()> {
+    let admin = administrator().await?;
+    let dataset = dataset_of(&user().await?).await?;
+    stored(&dataset, 1, Status::Failed, (2_000, None)).await?;
+    let mut version = numbered(&dataset, 1).await?;
+    update!(version {
+        failure_reason: "secret-site.tif is larger than Zenodo says.".to_owned(),
+    })
+    .await?;
+    imported(&version).await?;
+
+    let page = app.get("/admin/conversions").acting_as(&admin).await;
+    page.assert_inertia()
+        .equals("failures.total", 1)
+        .equals("failures.data.0.imported", true)
+        .equals("failures.data.0.reason", json!(null));
+    assert!(!page.text().contains("secret-site"));
 
     Ok(())
 }

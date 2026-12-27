@@ -9,6 +9,7 @@ interface Failure {
     email: string;
     size: string;
     reason: string | null;
+    imported: boolean;
     failed_at: string;
 }
 
@@ -36,9 +37,7 @@ export default function Conversions({ failures }: Props) {
                             <Table.Row key={index}>
                                 <Table.Cell>
                                     <Person name={failure.owner} email={failure.email} />
-                                    <Text className="mt-1 wrap-anywhere whitespace-normal">
-                                        {failure.reason ?? 'Something went wrong on the server. Its log says more.'}
-                                    </Text>
+                                    <Text className="mt-1 wrap-anywhere whitespace-normal">{reason(failure)}</Text>
                                     <Text size="sm" className="mt-1 sm:hidden">
                                         {failure.size} · {moment(failure.failed_at)}
                                     </Text>
@@ -54,6 +53,14 @@ export default function Conversions({ failures }: Props) {
             )}
         </AdminLayout>
     );
+}
+
+function reason({ reason, imported }: Failure) {
+    if (imported) {
+        return 'The import from Zenodo failed. Only the owner sees why, because the reason can name a file.';
+    }
+
+    return reason ?? 'Something went wrong on the server. Its log says more.';
 }
 
 function moment(time: string) {

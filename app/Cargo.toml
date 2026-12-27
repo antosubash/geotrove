@@ -16,17 +16,21 @@ futures-util = "0.3"
 geotrove-tiles = { version = "0.1.0", path = "../crates/tiles" }
 http-body = "1"
 http-range-header = "0.4"
+html5ever = "0.40"
 laravel-rust = { version = "=0.7.0", features = ["database-postgres", "s3"] }
 lettre = { version = "0.11.27", default-features = false, features = [
+    "serde",
     "smtp-transport",
     "tokio1-rustls",
     "aws-lc-rs",
     "rustls-platform-verifier",
 ] }
+md-5 = "0.11"
 mimalloc = "0.1"
 moka = { version = "0.12", features = ["future"] }
 object_store = "0.14"
 percent-encoding = "2"
+reqwest-ssrf-guard = "0.3"
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, it cannot read the largest numbers as PostgreSQL writes them.

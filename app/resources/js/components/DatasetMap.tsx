@@ -1,21 +1,32 @@
 import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import type { Look, MapVersion, Ramp } from '@/lib/dataset-map';
-import { layerColour } from '@/lib/layer-colour';
 import { fieldsFor, lookFrom } from '@/lib/look';
 import { missingShapes } from '@/lib/missing-shapes';
+import type { Style } from '@/lib/style';
 
 type Loaded = typeof import('@/lib/dataset-map');
 
-const RAMPS: Record<Ramp, { name: string; gradient: string }> = {
+export const RAMPS: Record<Ramp, { name: string; gradient: string }> = {
     viridis: { name: 'Viridis', gradient: 'linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725)' },
     magma: { name: 'Magma', gradient: 'linear-gradient(to right, #000004, #51127c, #b73779, #fc8961, #fcfdbf)' },
     grey: { name: 'Grey', gradient: 'linear-gradient(to right, #000000, #ffffff)' },
 };
 
+type DatasetMapProps = {
+    version: MapVersion;
+    /** A style that the editor tries out. The visitor then has no controls of their own. */
+    preview?: Style | null;
+    /** Gets the map once it is made. */
+    onMap?: (map: Awaited<ReturnType<Loaded['createDatasetMap']>>) => void;
+};
+
 /** Give it the version's id as its `key`, so that another version starts afresh. */
-export default function DatasetMap({ version }: { version: MapVersion }) {
+export default function DatasetMap({ version, preview, onMap }: DatasetMapProps) {
+    const editing = preview !== undefined;
+    const style = editing ? preview : version.style;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createDatasetMap']>> }>();
     const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
@@ -51,6 +62,7 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
             map.on('zoomend', () => setZoom(map.getZoom()));
             setZoom(map.getZoom());
             setDrawn({ library, map });
+            onMap?.(map);
         };
         open().catch((error: unknown) => {
             reportError(error);
@@ -66,6 +78,12 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
     useEffect(() => {
         if (chosen && !problem) drawn?.library.setLook(drawn.map, opened.current, chosen);
     }, [chosen, drawn, problem]);
+
+    // Compared as text, so that a page that asks again does not draw the same again.
+    const styled = JSON.stringify(style);
+    useEffect(() => {
+        if (!problem) drawn?.library.applyStyle(drawn.map, opened.current, JSON.parse(styled) as Style | null);
+    }, [styled, drawn, problem]);
 
     if (problem === 'ended') {
         return (
@@ -86,14 +104,23 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
                 aria-label="Map of the dataset"
                 className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
             />
-            {version.range && (
+            {!editing && version.range && style?.type !== 'classes' && (
                 <Colours
-                    applied={chosen ?? { ...version.range, ramp: 'viridis' }}
+                    applied={
+                        chosen ??
+                        (style?.type === 'ramp'
+                            ? { min: style.min, max: style.max, ramp: style.ramp }
+                            : { ...version.range, ramp: 'viridis' })
+                    }
                     withRamp={version.ramp}
                     onChange={setChosen}
                 />
             )}
-            {version.layers.length > 0 && <Legend layers={version.layers} />}
+            {editing && style?.type === 'ramp' && (
+                <Scale min={style.min} max={style.max} ramp={version.ramp ? style.ramp : null} />
+            )}
+            {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
+            {version.layers.length > 0 && <LayerLegend layers={version.layers} style={style ?? null} />}
             {version.kind === 'vector' &&
                 zoom !== undefined &&
                 missingShapes(version, zoom).map((note) => <Text key={note}>{note}</Text>)}
@@ -165,15 +192,15 @@ function Colours({
     );
 }
 
-function Legend({ layers }: { layers: MapVersion['layers'] }) {
+/** The legend of a preview, which has no fields for its values. */
+function Scale({ min, max, ramp }: { min: number; max: number; ramp: Ramp | null }) {
     return (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1">
-            {layers.map((layer, index) => (
-                <li key={layer.name} className="flex min-w-0 items-center gap-2">
-                    <span className="size-3 shrink-0 rounded-full" style={{ background: layerColour(index) }} />
-                    <Text className="wrap-anywhere">{layer.name}</Text>
-                </li>
-            ))}
-        </ul>
+        <div>
+            {ramp && <div className="h-3 rounded" style={{ background: RAMPS[ramp].gradient }} />}
+            <div className="flex justify-between gap-3">
+                <Text>{min}</Text>
+                <Text>{max}</Text>
+            </div>
+        </div>
     );
 }

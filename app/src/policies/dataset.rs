@@ -10,7 +10,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::Visitor;
-use crate::models::{Dataset, DatasetVersion, Grant, Status, User};
+use crate::models::{Attachment, Dataset, DatasetVersion, Grant, Status, User};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -164,5 +164,15 @@ impl DatasetVersion {
             Some(version) => Ok(version),
             None => Err(laravel::abort(404)),
         }
+    }
+}
+
+impl Attachment {
+    /// An attachment that can be sent, and its version. Whoever may not see the version learns nothing of its attachments.
+    pub async fn served_or_refused(auth: &Auth<User>, id: Uuid) -> laravel::Result<(Self, DatasetVersion)> {
+        let attachment = Self::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+        let version = DatasetVersion::served_or_refused(auth, attachment.version_id).await?;
+
+        Ok((attachment, version))
     }
 }

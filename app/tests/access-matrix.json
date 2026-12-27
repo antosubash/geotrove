@@ -218,6 +218,43 @@
         "version": "raster",
         "answer": 200
     },
+    "GET /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 / with errors"
+    },
+    "GET /attachments/{attachment}/download": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200
+    },
+    "GET /versions/{version}/style": {
+        "right": "edit",
+        "version": "raster",
+        "answer": 200
+    },
+    "PUT /versions/{version}/style": {
+        "right": "edit",
+        "version": "raster",
+        "send": {
+            "type": "ramp",
+            "min": 200,
+            "max": 500
+        },
+        "answer": "302 /versions/{id}/style"
+    },
+    "DELETE /versions/{version}/style": {
+        "right": "edit",
+        "version": "raster",
+        "answer": "302 /versions/{id}/style"
+    },
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "right": "see",
         "version": "raster",

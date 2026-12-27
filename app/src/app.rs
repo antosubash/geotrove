@@ -1,8 +1,9 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia};
 
 use crate::config::institute::Institute;
-use crate::config::mail::Smtp;
+use crate::config::mail::MAILER;
 use crate::config::network::Network;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
@@ -22,9 +23,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_services(|app| {
             app.social()
                 .extend("openid", |config| OpenId(config.section::<Institute>().openid.clone()));
-            app.mail().extend("smtp", async |_app, mailer| {
-                SmtpTransport::new(mailer.settings::<Smtp>()?)
-            });
+            app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
@@ -38,6 +37,14 @@ pub fn configure() -> ApplicationBuilder {
             // Not `X-Forwarded-Host`: many web servers pass it on from the visitor, who could then
             // choose the host in the links of our emails.
             middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
+            // A style names layers, columns and values of a file, which match only with their spaces.
+            middleware.replace(TrimStrings::except([
+                "layers.*.layer",
+                "layers.*.by",
+                "layers.*.label",
+                "layers.*.popup.*",
+                "layers.*.stops.*.value",
+            ]));
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

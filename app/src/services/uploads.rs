@@ -7,7 +7,7 @@ use laravel::{db, storage};
 
 use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetVersion, Kind, Status};
-use crate::services::large_files::{LargeFiles, PART_SIZE, Part};
+use crate::services::large_files::{self, LargeFiles, Part};
 
 /// The kind of data and the file extension to store it under, or `None` for a file we do not take.
 pub fn kind_of(name: &str) -> Option<(Kind, &'static str)> {
@@ -78,11 +78,12 @@ pub async fn start(
 
 /// How many parts the announced size takes.
 pub fn part_count(version: &DatasetVersion) -> u64 {
-    size_of(version).div_ceil(PART_SIZE)
+    large_files::part_count(size_of(version))
 }
 
 /// The parts that have arrived. Once the whole file is stored, that is all of them.
 pub async fn parts(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<Vec<(u64, u64)>> {
+    refuse_import(version)?;
     if version.status == Status::Uploading {
         if let Some(parts) = open_parts(files, version).await? {
             return Ok(parts
@@ -102,6 +103,7 @@ pub async fn parts(files: &LargeFiles, version: &DatasetVersion) -> laravel::Res
 
 /// Joins the parts and sends the file to be converted. Every step may be repeated after a lost answer.
 pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
+    refuse_import(version)?;
     if version.status == Status::Uploading && !is_stored(files, version).await? {
         let joined = join(files, version).await;
         // Another request may have joined them in the meantime.
@@ -225,7 +227,7 @@ async fn is_stored(files: &LargeFiles, version: &DatasetVersion) -> laravel::Res
     Ok(files.size(&version.original_key).await? == Some(size_of(version)))
 }
 
-async fn locked(id: Uuid) -> laravel::Result<Option<DatasetVersion>> {
+pub(super) async fn locked(id: Uuid) -> laravel::Result<Option<DatasetVersion>> {
     DatasetVersion::query()
         .filter(DatasetVersion::id.eq(id))
         .lock_for_update()
@@ -239,14 +241,24 @@ fn size_of(version: &DatasetVersion) -> u64 {
 }
 
 fn part_size(version: &DatasetVersion, number: u64) -> u64 {
-    PART_SIZE.min(size_of(version) - (number - 1) * PART_SIZE)
+    large_files::part_size(size_of(version), number)
 }
 
 /// The answer to a part that comes too late: the file is complete, or the storage no longer has the upload.
 pub async fn too_late(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<laravel::Error> {
+    refuse_import(version)?;
     let is_finished = version.status != Status::Uploading || is_stored(files, version).await?;
 
     Ok(if is_finished { finished() } else { lost() })
+}
+
+/// The server fetches this file itself, so nobody uploads it.
+pub fn refuse_import(version: &DatasetVersion) -> laravel::Result<()> {
+    if version.status == Status::Importing {
+        return Err(laravel::abort_with(409, "This file is being imported."));
+    }
+
+    Ok(())
 }
 
 pub fn finished() -> laravel::Error {

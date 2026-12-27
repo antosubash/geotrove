@@ -13,10 +13,12 @@ struct Failure {
     email: String,
     size_bytes: i64,
     failure_reason: Option<String>,
+    imported: bool,
     failed_at: Timestamp,
 }
 
-/// The reasons come from a fixed list of sentences in the converter and name nothing from the file.
+/// The reasons of the converter come from a fixed list of sentences and name nothing from the file. Those of a failed
+/// import can name a file, so they stay with the owner.
 pub async fn index() -> laravel::Result<Page> {
     let failures = db::table("dataset_versions as v")
         .join("datasets as d", col("d.id").eq(col("v.dataset_id")))
@@ -30,6 +32,9 @@ pub async fn index() -> laravel::Result<Page> {
             "v.failure_reason",
             "v.updated_at as failed_at",
         ])
+        // The row stays when an import fails, and goes when its files have arrived.
+        .left_join("zenodo_imports as i", col("i.version_id").eq(col("v.id")))
+        .add_select([db::raw!("i.version_id is not null").alias("imported")])
         .order_by(col("v.updated_at").desc())
         .order_by("v.id")
         .paginate::<Failure>(PER_PAGE)
@@ -39,7 +44,8 @@ pub async fn index() -> laravel::Result<Page> {
                 "owner": failure.owner,
                 "email": failure.email,
                 "size": readable_size(failure.size_bytes.unsigned_abs()),
-                "reason": failure.failure_reason,
+                "reason": failure.failure_reason.filter(|_| !failure.imported),
+                "imported": failure.imported,
                 "failed_at": failure.failed_at,
             })
         });

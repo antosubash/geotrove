@@ -1,4 +1,4 @@
-//! How much of the storage people use. Unfinished uploads do not count, because nobody knows yet
+//! How much of the storage people use. Unfinished uploads and imports do not count, because nobody knows yet
 //! how much of them has arrived.
 
 use std::collections::HashMap;
@@ -10,6 +10,7 @@ use crate::models::Status;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, FromRow)]
 pub struct StorageUse {
+    /// With the attachments that came with them.
     pub originals: i64,
     /// Map copies and whatever else was made from the originals.
     pub derived: i64,
@@ -58,7 +59,7 @@ pub async fn of_accounts(ids: Vec<u64>) -> laravel::Result<HashMap<u64, StorageU
 /// Everyone who stores something, with the largest first.
 pub async fn largest_first(per_page: u64) -> laravel::Result<Paginator<OwnerUse>> {
     by_owner()
-        .order_by(db::raw!("sum(size_bytes + coalesce(derived_bytes, 0))").desc())
+        .order_by(db::raw!("sum(size_bytes + coalesce(attached.bytes, 0) + coalesce(derived_bytes, 0))").desc())
         .order_by("users.id")
         .paginate(per_page)
         .await
@@ -74,11 +75,23 @@ fn by_owner() -> Builder {
 
 fn files() -> Builder {
     let ready = Status::Ready;
+    let attached = db::table("attachments")
+        .select(("version_id", db::raw!("sum(size_bytes)").alias("bytes")))
+        .group_by(["version_id"]);
 
     db::table("dataset_versions")
-        .filter(col("dataset_versions.status").ne(Status::Uploading))
+        .left_join(
+            db::sub(attached, "attached"),
+            col("attached.version_id").eq(col("dataset_versions.id")),
+        )
+        // This row exists while an import runs, and after it failed, when its files are removed.
+        .left_join(
+            "zenodo_imports as import",
+            col("import.version_id").eq(col("dataset_versions.id")),
+        )
+        .filter(col("import.version_id").is_null() & col("dataset_versions.status").ne(Status::Uploading))
         .select((
-            db::raw!("coalesce(sum(size_bytes), 0)::bigint").alias("originals"),
+            db::raw!("coalesce(sum(size_bytes + coalesce(attached.bytes, 0)), 0)::bigint").alias("originals"),
             db::raw!("coalesce(sum(derived_bytes), 0)::bigint").alias("derived"),
             db::raw!("count(*) filter (where status = {ready} and derived_bytes is null)").alias("unmeasured"),
         ))

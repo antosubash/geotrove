@@ -13,7 +13,7 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, invitations, uploads};
+use crate::services::{conversions, imports, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -30,13 +30,21 @@ pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> 
     Ok(())
 }
 
-/// Send lost conversions again and remove what they left on the scratch disk.
+/// Send lost imports and conversions again, and remove what conversions left on the scratch disk.
 #[command("conversions:clean")]
-pub async fn clean_conversions(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+pub async fn clean_conversions(
+    scratch: Inject<Scratch>,
+    files: Inject<LargeFiles>,
+    console: &mut Console,
+) -> laravel::Result<()> {
     // First, because it also works while the converter does not answer.
+    let imports = imports::send_again().await?;
     let sent = conversions::send_again().await?;
+    imports::remove_leftovers(&files).await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
-    console.success(format!("Conversions sent again: {sent}, cleaned up: {removed}."));
+    console.success(format!(
+        "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}."
+    ));
 
     Ok(())
 }

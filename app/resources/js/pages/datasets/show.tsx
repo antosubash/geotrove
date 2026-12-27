@@ -2,7 +2,7 @@ import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
-import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFile';
+import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
@@ -15,6 +15,7 @@ interface Props {
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
     file: ReadyFile | null;
+    attachments: Attachment[];
     map: MapVersion | null;
     latest: Latest | null;
     upload_limit: UploadLimit;
@@ -22,7 +23,17 @@ interface Props {
     invitations: Invitation[];
 }
 
-export default function Show({ dataset, is_owner, file, map, latest, upload_limit, grants, invitations }: Props) {
+export default function Show({
+    dataset,
+    is_owner,
+    file,
+    attachments,
+    map,
+    latest,
+    upload_limit,
+    grants,
+    invitations,
+}: Props) {
     const canUpload = is_owner && offersUpload(file !== null, latest?.status);
 
     return (
@@ -40,6 +51,11 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                 </div>
 
                 {map && <DatasetMap key={map.version_id} version={map} />}
+                {map && is_owner && (
+                    <Button href={`/versions/${map.version_id}/style`} className="self-start">
+                        Edit map style
+                    </Button>
+                )}
 
                 {dataset.description && (
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
@@ -52,7 +68,7 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                     </Button>
                 )}
 
-                <DatasetFile file={file} latest={latest} />
+                <DatasetFile file={file} attachments={attachments} latest={latest} />
                 {canUpload && (
                     <UploadForm
                         datasetId={dataset.id}
