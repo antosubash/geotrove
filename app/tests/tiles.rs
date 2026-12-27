@@ -12,7 +12,6 @@ use app::services::tiles::Tiles;
 use geotrove_tiles::{Cog, Ramp, Style};
 use laravel::axum::body::Body;
 use laravel::axum::http::Request;
-use laravel::container::Inject;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use object_store::ObjectStoreExt;

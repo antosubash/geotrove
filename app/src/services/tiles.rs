@@ -48,7 +48,7 @@ impl Tiles {
         }
     }
 
-    /// Whether the header of this version is in the cache.
+    /// Whether the header of this version is in the cache. The tests ask this.
     pub async fn holds(&self, version: Uuid) -> bool {
         self.rasters.run_pending_tasks().await;
         self.rasters.contains_key(&version)
