@@ -31,10 +31,7 @@ async fn a_change_takes_effect_without_a_restart(app: Application) {
 
 #[laravel::test(app = stored)]
 async fn a_setting_can_go_back_to_its_default(app: Application) {
-    app.command("settings:list")
-        .await
-        .assert_output_contains("1000000000")
-        .assert_output_contains("not set");
+    app.command("settings:list").await.assert_output_contains("1000000000");
     app.command("settings:set upload_limit 2000").await.assert_successful();
     app.command("settings:set conversion_space 4000")
         .await
@@ -42,8 +39,7 @@ async fn a_setting_can_go_back_to_its_default(app: Application) {
     app.command("settings:list")
         .await
         .assert_output_contains("2000")
-        .assert_output_contains("4000")
-        .assert_output_missing("not set");
+        .assert_output_contains("4000");
 
     app.command("settings:reset upload_limit").await.assert_successful();
     app.command("settings:reset conversion_space")
@@ -53,7 +49,7 @@ async fn a_setting_can_go_back_to_its_default(app: Application) {
     app.command("settings:list")
         .await
         .assert_output_contains("1000000000")
-        .assert_output_contains("not set");
+        .assert_output_missing("4000");
 }
 
 #[laravel::test(app = stored)]

@@ -3,7 +3,7 @@ use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
 use crate::config::institute::Institute;
-use crate::config::mail::Smtp;
+use crate::config::mail::MAILER;
 use crate::config::network::Network;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
@@ -19,13 +19,13 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+            // Lets secret scanners recognise a token that someone published by accident.
+            auth.tokens().prefix("geotrove_");
         })
         .with_services(|app| {
             app.social()
                 .extend("openid", |config| OpenId(config.section::<Institute>().openid.clone()));
-            app.mail().extend("smtp", async |_app, mailer| {
-                SmtpTransport::new(mailer.settings::<Smtp>()?)
-            });
+            app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");

@@ -19,8 +19,8 @@ impl ValidationRule for Storable {
 /// A list typed one per line, counted as it will be stored.
 pub struct Lines {
     split: fn(&str) -> Vec<&str>,
-    count: usize,
-    length: usize,
+    pub count: usize,
+    pub length: usize,
 }
 
 impl Lines {

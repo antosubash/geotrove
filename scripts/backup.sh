@@ -22,9 +22,11 @@ grep -qx db <<<"$running" && grep -qx storage <<<"$running" ||
 exec 9>"$folder/.lock"
 flock -n 9 || die "Another backup into $folder is running."
 
-# The database first: every file of a version that it calls finished is stored by now.
+# The database first: every file of a version that it calls finished is stored by now. Without sessions
+# and access tokens, or a restore would bring back those that ended since.
 docker compose exec -T db pg_dump -U geotrove -d geotrove --format=custom \
     --exclude-table-data=sessions --exclude-table-data=cache --exclude-table-data=cache_locks \
+    --exclude-table-data=personal_access_tokens \
     >"$folder/database.dump.new" </dev/null
 
 # Then the files that are new, or that changed since the last backup. They wait in `incoming/`, so

@@ -25,7 +25,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app::models::{Dataset, DatasetVersion, Grant, Invitation, User};
+use app::models::{Attachment, Dataset, DatasetVersion, Grant, Invitation, User};
 use laravel::auth::MustVerifyEmail;
 use laravel::axum::http::{Method, header};
 use laravel::model::create;
@@ -184,10 +184,11 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 4] = [
+const PUBLIC_ADDRESSES: [&str; 5] = [
     "/{fallback}",
     "/auth/{provider}/callback",
     "/auth/{provider}/redirect",
+    "/tokens/{token}",
     "/verify-email/{id}/{hash}",
 ];
 
@@ -279,6 +280,20 @@ impl World {
                 ),
             };
             values.insert("version", version.id.to_string());
+            // An upload has no attachments.
+            if tile.is_some() {
+                let attachment = create!(Attachment {
+                    version_id: version.id,
+                    name: "legend.txt",
+                    size_bytes: version.size_bytes,
+                    checksum: "",
+                    // Any stored file will do.
+                    key: version.original_key.clone(),
+                })
+                .await?;
+                values.insert("attachment", attachment.id.to_string());
+                private.push(attachment.id.to_string());
+            }
             private.push(version.id.to_string());
             if let Some((z, (x, y))) = tile {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);

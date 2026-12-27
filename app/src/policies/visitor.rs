@@ -1,6 +1,7 @@
-use laravel::auth::{Auth, Authorizable, MustVerifyEmail};
+use laravel::auth::{Auth, Authorizable, MustVerifyEmail, PersonalAccessToken};
 
 use crate::models::User;
+use crate::services::tokens::{self, Holder};
 
 /// Whoever is asking: the account, if there is one, and the way they came in.
 ///
@@ -11,17 +12,24 @@ pub struct Visitor {
     through: Through,
 }
 
-/// The way in. Access tokens will add theirs.
+/// The way in. A token comes with its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Through {
     Browser,
+    Script(i64),
+    Assistant(i64),
 }
 
 impl Authorizable for Visitor {}
 
 impl Visitor {
     pub async fn of(auth: &Auth<User>) -> laravel::Result<Self> {
-        Ok(Self::in_browser(auth.user().await?))
+        let user = auth.user().await?;
+
+        Ok(match (user, auth.token().await?) {
+            (Some(user), Some(token)) => Self::with_token(user, &token),
+            (user, _) => Self::in_browser(user),
+        })
     }
 
     /// A person with all that their account allows. Only for someone other than whoever sent the
@@ -33,21 +41,44 @@ impl Visitor {
         }
     }
 
+    /// The owner of a token, with what the token leaves of their rights.
+    pub fn with_token(user: User, token: &PersonalAccessToken) -> Self {
+        Self {
+            user: Some(user),
+            through: match Holder::of(token) {
+                Holder::Script => Through::Script(token.id),
+                Holder::Assistant => Through::Assistant(token.id),
+            },
+        }
+    }
+
     /// The account, if it may own and receive data. Anyone else counts as a guest.
     pub fn account(&self) -> Option<&User> {
         self.user.as_ref().filter(|user| user.has_verified_email())
     }
 
-    /// The same visitor as the database knows them now. For checks during a long answer.
+    pub fn through(&self) -> Through {
+        self.through
+    }
+
+    /// The same visitor as the database knows them now. For checks during a long answer. Fails if
+    /// their token has ended.
     pub async fn reload(&self) -> laravel::Result<Self> {
         let user = match &self.user {
             Some(user) => user.fresh().await?,
             None => None,
         };
+        let (Through::Script(id) | Through::Assistant(id)) = self.through else {
+            return Ok(Self::in_browser(user));
+        };
 
-        Ok(Self {
-            user,
-            through: self.through,
-        })
+        let ended = || laravel::abort(401);
+        let user = user.ok_or_else(ended)?;
+        let token = PersonalAccessToken::find(&user, id)
+            .await?
+            .filter(|token| !tokens::has_expired(token))
+            .ok_or_else(ended)?;
+
+        Ok(Self::with_token(user, &token))
     }
 }

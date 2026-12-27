@@ -1,0 +1,50 @@
+use laravel::container::Inject;
+use laravel::queue::{Attempt, Queueable, job};
+use laravel::str::Uuid;
+
+use crate::services::imports;
+use crate::services::large_files::LargeFiles;
+use crate::services::zenodo::{Trouble, Zenodo};
+
+/// The name of the job in the queue.
+pub const NAME: &str = "versions.import-zenodo";
+
+/// Fetches the files of a new version from Zenodo.
+#[derive(Queueable)]
+pub struct ImportZenodo {
+    pub version_id: Uuid,
+}
+
+// The waits give a busy Zenodo about five hours. Every attempt continues where the last one stopped.
+#[job(
+    name = "versions.import-zenodo",
+    // Has a worker of its own, so that neither emails nor conversions wait for a slow download.
+    queue = "imports",
+    unique_for = 8.days(),
+    timeout = 24.hours(),
+    retry_for = 7.days(),
+    max_errors = 6,
+    backoff = [1.minutes(), 5.minutes(), 30.minutes(), 1.hours(), 3.hours()],
+)]
+impl ImportZenodo {
+    fn unique_id(&self) -> Uuid {
+        self.version_id
+    }
+
+    pub async fn handle(self, job: &Attempt, zenodo: Inject<Zenodo>, files: Inject<LargeFiles>) -> laravel::Result<()> {
+        match imports::run(&zenodo, &files, self.version_id).await {
+            Err(error) if matches!(error.downcast_ref(), Some(Trouble::Refused(_))) => {
+                job.fail(error);
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
+    async fn failed(self, error: &laravel::Error, files: Inject<LargeFiles>) -> laravel::Result<()> {
+        // Without a reason, the page says that the server is to blame.
+        let reason = error.downcast_ref::<Trouble>().map(ToString::to_string);
+
+        imports::give_up(&files, self.version_id, reason).await
+    }
+}
