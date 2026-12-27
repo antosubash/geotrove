@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { areaOf } from './map-area';
+import { areaOf, boundsOfArea } from './map-area';
 
 test('an area stays as it is', () => {
     expect(areaOf(-10, 36, 30, 70)).toBe('-10,36,30,70');
@@ -17,4 +17,9 @@ test('an area that reaches 180 does not turn inside out', () => {
 
 test('a whole turn or more is the whole globe', () => {
     expect(areaOf(-300, -100, 300, 100)).toBe('-180,-90,180,90');
+});
+
+test('a map fits an area across longitude 180 by counting past it', () => {
+    expect(boundsOfArea('170,-5,-170,5')).toEqual([170, -5, 190, 5]);
+    expect(boundsOfArea('-10,36,30,70')).toEqual([-10, 36, 30, 70]);
 });

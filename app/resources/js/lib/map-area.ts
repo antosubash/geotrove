@@ -11,3 +11,11 @@ export function areaOf(west: number, south: number, east: number, north: number)
         .map((value) => Number(value.toFixed(4)))
         .join(',');
 }
+
+/** The corners that a map fits to show a `bbox`. */
+export function boundsOfArea(bbox: string): [number, number, number, number] {
+    const [west, south, east, north] = bbox.split(',').map(Number) as [number, number, number, number];
+
+    // Across longitude 180 the map counts on past it.
+    return [west, south, east < west ? east + 360 : east, north];
+}

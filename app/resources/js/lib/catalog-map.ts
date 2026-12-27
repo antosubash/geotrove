@@ -4,7 +4,7 @@ import { type GeoJSONSourceSpecification, Map, NavigationControl } from 'maplibr
 
 // Also sets up MapLibre's worker.
 import { countries } from '@/lib/dataset-map';
-import { areaOf } from '@/lib/map-area';
+import { areaOf, boundsOfArea } from '@/lib/map-area';
 
 export interface Outlines {
     type: 'FeatureCollection';
@@ -21,7 +21,13 @@ export interface Found {
     title: string;
 }
 
-export function createCatalogMap(element: HTMLElement, outlines: Outlines, onPick: (found: Found[]) => void) {
+/** `area` is the `bbox` that was searched, or nothing. */
+export function createCatalogMap(
+    element: HTMLElement,
+    outlines: Outlines,
+    area: string | null,
+    onPick: (found: Found[]) => void,
+) {
     const map = new Map({
         container: element,
         style: {
@@ -54,8 +60,9 @@ export function createCatalogMap(element: HTMLElement, outlines: Outlines, onPic
                 },
             ],
         },
-        bounds: boundsOf(outlines),
-        fitBoundsOptions: { padding: 24, maxZoom: 6 },
+        // A searched area stays in view, so that searching it again finds the same.
+        bounds: area ? boundsOfArea(area) : boundsOf(outlines),
+        fitBoundsOptions: area ? {} : { padding: 24, maxZoom: 6 },
         cooperativeGestures: true,
         attributionControl: false,
         dragRotate: false,

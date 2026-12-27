@@ -32,7 +32,12 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
             if (left.signal.aborted || !element.current) {
                 return;
             }
-            map = library.createCatalogMap(element.current, outlines, setPicked);
+            map = library.createCatalogMap(
+                element.current,
+                outlines,
+                new URLSearchParams(query).get('bbox'),
+                setPicked,
+            );
             setDrawn(map);
             setShown({ outlines: outlines.features.length, total: outlines.total });
         };
@@ -66,7 +71,7 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
                     Search this map area
                 </Button>
                 {shown && shown.outlines === 500 && shown.total > 500 && (
-                    <Text>The map shows 500 outlines. Narrow the search to see others.</Text>
+                    <Text>The map shows at most 500 outlines. Narrow the search to see others.</Text>
                 )}
             </div>
             {picked.length > 0 && (
