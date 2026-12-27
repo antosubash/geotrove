@@ -10,9 +10,13 @@ Scripts that measured how well free models find faces and number plates, on 27 D
 | `eval.py` | scores the small models |
 | `combine.py` | compares all models and combinations of them |
 | `sheet.py`, `sheet2.py` | draw what was covered, to judge by eye |
-| `results.txt`, `results-small-models.txt` | what `combine.py` and `eval.py` printed |
+| `results.txt`, `results-small-models.txt` | what `combine.py` and `eval.py` printed; the lines that list each miss are left out |
 
 `score` in `eval.py` counts a face or plate as found when at least half of it is covered, after each box grows by a tenth on every side.
+
+`results.txt` shows OWLv2 at 0.05. `more.py` already drops its boxes below 0.08, so that is the real limit.
+
+The times per photo were read from the runs and are not in the results files. The scripts did not score the DETR plate model, because its classes have no names.
 
 ## Run it again
 

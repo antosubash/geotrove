@@ -344,15 +344,16 @@ Tested on 27 December 2026 with 200 [Open Images](https://storage.googleapis.com
 | Plates | OWLv2 base ensemble | 97% |
 | Plates | YOLO11x plate model, AGPL 3.0 | 85% |
 | Plates | RT-DETRv2 plate model | 82% |
-| Plates | YOLOS, DETR or LPD_YuNet plate model, or the text found on vehicles | at most 76% |
+| Plates | YOLOS or LPD_YuNet plate model, or the text found on vehicles | at most 76% |
 
+- “Found alone” is the best score limit for each model on all 200 photos, with a cap on how much of a photo it may cover. It is not always the limit in the chosen set.
 - The chosen set found 175 of 181 faces and 133 of 135 plates.
 - Models and score limits were chosen on half of the 200 photos. On the other half they found 97% of faces and 97% of plates.
 - On the sample photos it found every marked face and plate. It also covers some things that are neither, and statues and paintings.
 - It takes about 10 seconds a photo on 4 processor cores. A set of small models took 1.3, but found only 93% of faces and 80% of plates.
 - Running every model together adds little and hides much more of each photo.
 - The terms of the photos the models were trained on are not checked.
-- Not tested: running the models from Rust, street view, large photos, and [EgoBlur](https://pypi.org/project/egoblur/), whose model files need an email address and agreement to a licence.
+- Not tested: a DETR plate model, whose classes have no names, running the models from Rust, street view, large photos, and [EgoBlur](https://pypi.org/project/egoblur/), whose model files need an email address and agreement to a licence.
 
 ## What the first version must not forget
 
