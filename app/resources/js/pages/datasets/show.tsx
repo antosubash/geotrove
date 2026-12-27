@@ -3,23 +3,26 @@ import { Head } from '@inertiajs/react';
 
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFile';
+import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
 import AppLayout from '@/layouts/AppLayout';
 import { offersUpload } from '@/lib/offers-upload';
+import type { MapVersion } from '@/lib/dataset-map';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
     file: ReadyFile | null;
+    map: MapVersion | null;
     latest: Latest | null;
     upload_limit: UploadLimit;
     grants: Grant[];
     invitations: Invitation[];
 }
 
-export default function Show({ dataset, is_owner, file, latest, upload_limit, grants, invitations }: Props) {
+export default function Show({ dataset, is_owner, file, map, latest, upload_limit, grants, invitations }: Props) {
     const canUpload = is_owner && offersUpload(file !== null, latest?.status);
 
     return (
@@ -35,6 +38,8 @@ export default function Show({ dataset, is_owner, file, latest, upload_limit, gr
                         {dataset.owner} · {dataset.licence}
                     </Text>
                 </div>
+
+                {map && <DatasetMap key={map.version_id} version={map} />}
 
                 {dataset.description && (
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>

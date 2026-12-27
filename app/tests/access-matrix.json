@@ -1,0 +1,237 @@
+{
+    "GET /": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /register": {
+        "right": "none",
+        "guest": 200,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /register": {
+        "right": "none",
+        "send": {
+            "name": "Ada Lovelace",
+            "email": "new@example.org",
+            "password": "correct-horse-battery",
+            "password_confirmation": "correct-horse-battery"
+        },
+        "guest": "302 /verify-email",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /login": {
+        "right": "none",
+        "guest": 200,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /login": {
+        "right": "none",
+        "send": {
+            "email": "{email}",
+            "password": "password"
+        },
+        "guest": "302 /datasets",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /forgot-password": {
+        "right": "none",
+        "guest": 200,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /forgot-password": {
+        "right": "none",
+        "send": {
+            "email": "{email}"
+        },
+        "guest": "302 /",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /reset-password": {
+        "right": "none",
+        "guest": 404,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /reset-password": {
+        "right": "none",
+        "send": {
+            "token": "{token}",
+            "email": "{email}",
+            "password": "correct-horse-battery",
+            "password_confirmation": "correct-horse-battery"
+        },
+        "guest": "302 / with errors",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /invitations": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
+    },
+    "POST /invitations": {
+        "right": "none",
+        "send": {
+            "token": "{token}"
+        },
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
+    },
+    "POST /logout": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /",
+        "verified": "302 /"
+    },
+    "GET /verify-email": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": 200,
+        "verified": "302 /datasets"
+    },
+    "POST /verify-email": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /",
+        "verified": "302 /datasets"
+    },
+    "GET /verify-email/{id}/{hash}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /verify-email"
+    },
+    "GET /datasets": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /datasets": {
+        "right": "none",
+        "send": {
+            "title": "New dataset",
+            "licence": "CC BY 4.0"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /datasets/{id}"
+    },
+    "GET /datasets/create": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "GET /datasets/{dataset}": {
+        "right": "see",
+        "answer": 200
+    },
+    "GET /datasets/{dataset}/edit": {
+        "right": "edit",
+        "answer": 200
+    },
+    "PATCH /datasets/{dataset}": {
+        "right": "edit",
+        "send": {
+            "title": "New title",
+            "description": "",
+            "licence": "CC BY 4.0"
+        },
+        "answer": "302 /datasets/{id}"
+    },
+    "POST /datasets/{dataset}/grants": {
+        "right": "manage",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /datasets/{dataset}/grants/{grant}": {
+        "right": "manage",
+        "answer": "302 /"
+    },
+    "POST /datasets/{dataset}/invitations": {
+        "right": "manage",
+        "send": {
+            "email": "partner@example.org"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /datasets/{dataset}/invitations/{invitation}": {
+        "right": "manage",
+        "answer": "302 /"
+    },
+    "POST /datasets/{dataset}/versions": {
+        "right": "edit",
+        "send": {
+            "name": "snow.tif",
+            "size": 4
+        },
+        "answer": 200
+    },
+    "GET /versions/{version}/parts": {
+        "right": "edit",
+        "version": "uploading",
+        "answer": 200
+    },
+    "PUT /versions/{version}/parts/{number}": {
+        "right": "edit",
+        "version": "uploading",
+        "send": "part",
+        "answer": 204
+    },
+    "POST /versions/{version}/complete": {
+        "right": "edit",
+        "version": "uploading",
+        "answer": 204
+    },
+    "DELETE /versions/{version}/upload": {
+        "right": "edit",
+        "version": "uploading",
+        "answer": 204
+    },
+    "GET /versions/{version}/download": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200
+    },
+    "GET /versions/{version}/raster/{z}/{x}/{y}": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200
+    },
+    "GET /versions/{version}/vector/{z}/{x}/{y}": {
+        "right": "see",
+        "version": "vector",
+        "answer": 200
+    },
+    "GET /_workflow/resume": {
+        "right": "none",
+        "guest": 403,
+        "unverified": 403,
+        "verified": 403
+    },
+    "POST /_workflow/resume": {
+        "right": "none",
+        "guest": 403,
+        "unverified": 403,
+        "verified": 403
+    },
+    "GET /{fallback}": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
+    }
+}

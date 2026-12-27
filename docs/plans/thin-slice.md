@@ -51,7 +51,7 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 ## Laravel for Rust: what to know
 
 - It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
-- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
+- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404`, `editable_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
 - Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
 - Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore use the `aws-sdk-s3` client of Laravel's own `s3` disk, through `LargeFiles`.
 - It answers 503 when a handler takes over 30 seconds, which includes reading the body, and it limits bodies to 2 MB. The routes for parts and for `complete` need limits of their own.
@@ -148,8 +148,8 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
 - Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, convert_bytes bigint nullable, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
 - Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
-- Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
-- Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition`. It matches nothing for a guest or an unverified account.
+- Produces: `DatasetPolicy::view(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access>`, `::edit(...)` and `::manage(...)`, all denying with `Access::deny_as_not_found()`. [#67](release-1.md#shared-names) replaced the user with a `Visitor`.
+- Produces: `Dataset::visible_to(visitor: &Visitor) -> db::Condition`. It matches nothing for a guest or an unverified account.
 - Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
 - Produces: `DatasetVersion::visible_or_404` and `::managed_or_404` in the same form, for routes that hold only a version id
 
@@ -279,10 +279,10 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   | Path | Written by | Holds |
   | --- | --- | --- |
-  | `job.json` | worker | `{"kind":"raster"\|"vector"}`; written last, because the converter starts when it sees it |
-  | `source/source.tif` or `source/source.gpkg` | worker | the original; read-only in the sandbox |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}`, and `"format"` for the formats of [release 1](release-1.md#46-more-vector-formats); written last, because the converter starts when it sees it |
+  | `source/source.tif` or `source/source.gpkg`, and the other names of release 1 | worker | the original; read-only in the sandbox |
   | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files; the converter makes the folder when it starts the job |
-  | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or 5 times the source for vectors |
+  | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or for vectors 5 times the source, of a zip what it unpacks to, and of a CSV or GeoParquet file what its rows and columns need |
   | `go` | worker | an empty file: the space is reserved, start converting |
   | `result.json` | converter | `{"ok":true,"meta":{…}}` or `{"ok":false,"reason":"…"}` |
   | `cancel` | worker | an empty file: stop this job |
@@ -301,7 +301,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - From zoom level `complete_from` on, no shape is left out because a tile has no room for it. It is `null` if some are left out even at `maxzoom`. Below it, tiles show a selection.
   - `too_small` counts the lines and polygons of a layer, or parts of them, that are smaller than 1/4096 of a tile at `maxzoom`, so that the map may not show them. Places are rounded to that step: 40,075 km / 2^`maxzoom` / 4096 at the equator, which is 38 metres at level 8. Long slivers are not counted. It is `null` if they could not be counted, because a column named `geometry` hides the shape.
   - A page that shows the map says so when shapes are missing at `maxzoom` or below `complete_from`.
-  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
+  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT, or PROJJSON for GeoParquet) if the system has no code.
   - `ConvertVersion` checks these keys and accepts others, because more may follow.
 
 - [x] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
@@ -478,12 +478,12 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 - Consumes: `meta` from Task 4, and the routes from Tasks 2 to 7
 - Produces: `createDatasetMap(element, version): Promise<Map>`
 
-- [ ] **Step 1: Write the failing map test.** When a tile answers 404, the map is removed and the page shows "Your access to this dataset has ended". A 204 changes nothing.
-- [ ] **Step 2: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
-- [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it offers to send an invitation ([release 1](release-1.md#65-invitations)).
-- [ ] **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit.** `git commit -m "add dataset page and sharing"`
+- [x] **Step 1: Write the failing map test.** When a tile answers 404, the map is removed and the page shows "Your access to this dataset has ended". A 204 changes nothing.
+- [x] **Step 2: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
+- [x] **Step 3: Run** → FAIL.
+- [x] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it offers to send an invitation ([release 1](release-1.md#65-invitations)).
+- [x] **Step 5: Run** → PASS.
+- [x] **Step 6: Commit.** `git commit -m "add dataset page and sharing"`
 
 ### Task 9: Access matrix
 
@@ -491,14 +491,14 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 - Create: `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`
 
 **Interfaces:**
-- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner
+- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Since #67 it lists the right that each route needs, and `access-levels.json` lists [who has it](release-1.md#tests-of-access).
 
-- [ ] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets`, `GET /datasets/create` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
-- [ ] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list, and fails naming any route that is missing.
-- [ ] **Step 3: Write `every_route_answers_as_listed`,** which calls each route as each person. For each 404, it also compares status, headers and body with those for an id that does not exist, in HTML, Inertia and JSON.
-- [ ] **Step 4: Prove the guard works.** Add a temporary route `/leak`, run the tests, see `every_route_is_listed` fail naming `/leak`, and remove the route.
-- [ ] **Step 5: Run** → PASS, and make it a required check in CI.
-- [ ] **Step 6: Commit.** `git commit -m "guard every route with the access matrix"`
+- [x] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets`, `GET /datasets/create` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
+- [x] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list, and fails naming any route that is missing.
+- [x] **Step 3: Write `every_route_answers_as_listed`,** which calls each route as each person. For each 404, it also compares status, headers and body with those for an id that does not exist, in HTML, Inertia and JSON.
+- [x] **Step 4: Prove the guard works.** Add a temporary route `/leak`, run the tests, see `every_route_is_listed` fail naming `/leak`, and remove the route. `a_forgotten_route_is_named` repeats this on every run.
+- [x] **Step 5: Run** → PASS, and make it a required check in CI. It runs with the Rust tests, so `All checks` waits for it.
+- [x] **Step 6: Commit.** `git commit -m "guard every route with the access matrix"`
 
 ### Task 10: Large-file run
 

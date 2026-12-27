@@ -27,6 +27,8 @@ check 'rust pages system' app/resources/views/app.html
 check 'rust system' app/src/main.rs docs/design.md
 check 'rust system' app/database/migrations/0001_01_01_000000_create_users_table.rs
 check 'rust' app/tests/uploads.rs crates/tiles/tests/raster.rs services/convert/tests/fixtures/make.sh
+check 'rust pages' app/tests/access-matrix.json app/tests/access_matrix.rs
+check 'rust pages' app/tests/access-levels.json
 check 'system' tests/e2e/network.sh
 check 'rust pages system' app/tests/uploads.rs app/resources/js/app.tsx
 

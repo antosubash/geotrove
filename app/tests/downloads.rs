@@ -13,7 +13,10 @@ use laravel::axum::http::Method;
 use laravel::model::update;
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
-use support::{comparable, dataset_of, delete_original, grant, open, people, user, version_of, version_with};
+use laravel::time::Timestamp;
+use support::{
+    comparable, dataset_of, delete_original, grant, open, people, user, version_of, version_with, ways_to_ask,
+};
 use tempfile::NamedTempFile;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -81,19 +84,9 @@ async fn the_owner_and_colleagues_get_the_original_and_nobody_else_does(app: App
     }
 
     let missing = laravel::str::uuid7().to_string();
-    // Without the current version, Inertia answers 409 and asks for a fresh page.
-    let page = app.get("/login").await.assert_inertia().page().version.clone();
-    let kinds: [&[(&str, &str)]; 3] = [
-        &[("accept", "text/html")],
-        &[("accept", "application/json")],
-        &[
-            ("accept", "text/html"),
-            ("x-inertia", "true"),
-            ("x-inertia-version", page.as_str()),
-        ],
-    ];
+    let kinds = ways_to_ask(&app).await;
     for (who, person) in &people.refused {
-        for headers in kinds {
+        for headers in &kinds {
             let mut answers = Vec::new();
             for id in [&version.id.to_string(), &missing, "not-an-id"] {
                 // A range must not change the answer either.
@@ -298,6 +291,36 @@ async fn a_download_stops_after_the_part_in_which_access_ends(app: Application) 
     let seen = read_numbered(body, first).await;
     delete_original(&version).await?;
     assert_eq!(seen, (PART_SIZE, true, false));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_download_stops_when_the_account_behind_it_ends(app: Application) -> laravel::Result<()> {
+    let dataset = dataset_of(&user().await?).await?;
+    let version = version_with(&app, &dataset, "a.tif", numbered_file(TWO_PARTS)?.path()).await?;
+
+    let mut seen = Vec::new();
+    for removed in [true, false] {
+        let mut colleague = user().await?;
+        grant(&dataset, &colleague, None).await?;
+        let response = open(&app, &colleague, &url(&version)).await;
+        assert_eq!(response.status(), 200);
+        let (body, first) = first_chunk(response.into_body()).await;
+        if removed {
+            colleague.delete().await?;
+        } else {
+            // The grant stays, so this shows that the account itself is loaded again.
+            update!(colleague {
+                email_verified_at: None::<Timestamp>
+            })
+            .await?;
+        }
+        seen.push(read_numbered(body, first).await);
+    }
+
+    delete_original(&version).await?;
+    assert_eq!(seen, [(PART_SIZE, true, false); 2]);
 
     Ok(())
 }

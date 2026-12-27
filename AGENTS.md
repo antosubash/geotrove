@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is downloaded there. Uploaded files are converted for the map, which itself is not there yet.
+**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Uploaded files are converted for the map.
 
 ## Layout
 
@@ -29,19 +29,27 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 **Access**
 
 - Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
-- `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Lists use the same query scope, so a list and a page cannot disagree.
+- `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404` or `managed_or_404`, never as a handler argument.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- Every new route that touches a dataset is tested in the same pull request as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once Task 9 adds the access matrix, the route goes there too.
+- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. `app/tests/access-levels.json` says which right each person has. Only a change to who may see, edit or manage changes that file, and it is written by hand from the plan.
 - Only the Laravel app publishes a port.
+
+**Settings**
+
+- An environment variable is only for a value that cannot change after the start: how the system reaches its database and storage, the app's own key, the address and port it runs at, and where its folders are.
+- Everything else is a setting. It is stored in the database, has a default that works, and takes effect without a restart in the app and in every worker. If a value could change while the system runs, it is a setting, also when a variable would be less work.
+- A pull request that adds an environment variable says why the value cannot change after the start.
+- A setting that holds a secret is stored encrypted and never shown again.
+- Some older variables, and those of the institute sign-in in #77, still break this rule. [#85](https://github.com/antosubash/geotrove/issues/85) moves them. Do not follow their example.
 
 **Data**
 
 - Originals are never modified. A version never changes once it is `ready`.
 - `UPLOAD_MAX_BYTES` sets the largest file, 1 GB by default. Read it from the config, never write the number elsewhere. It will rise to 300 GB, so no code holds a whole file in memory.
 - Uploaded files are hostile until checked. Only the converter opens them with GDAL. It has no network, and each job sees only its own files.
-- Never log a password, session, token or key.
+- Never log a password, session, token or key. A link that holds a secret carries it in the query, never in the path.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
 
 ## Code
@@ -90,6 +98,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `cargo run -p geotrove -- serve` | `app/` | run only the app |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
+| `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
 | `bash tests/e2e/backup.sh` | root | back up and restore a system of its own, which it removes afterwards |

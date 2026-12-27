@@ -156,7 +156,7 @@ async fn the_account_emails_arrive_through_the_mail_server() -> laravel::Result<
         assert_eq!(received.len(), 2, "{received:?}");
         for (email, to, link) in [
             (&received[0], "ada@example.org", "/verify-email/"),
-            (&received[1], "grace@example.org", "/reset-password/"),
+            (&received[1], "grace@example.org", "/reset-password?"),
         ] {
             assert_eq!(email.from, "geotrove@institute.example");
             assert_eq!(email.recipients, [to]);
