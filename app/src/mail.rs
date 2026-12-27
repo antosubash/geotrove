@@ -30,3 +30,20 @@ pub struct InvitationEmail {
     pub url: String,
     pub days: i64,
 }
+
+/// Goes to the address that an account is to get. It names nobody, because an address can be mistyped.
+#[derive(Mailable)]
+#[mail(subject = "Confirm your new email address for {app}")]
+pub struct ConfirmNewAddressEmail {
+    pub app: String,
+    pub url: String,
+    pub minutes: i64,
+}
+
+/// Goes to the address that the account has now, so that its owner can stop someone else.
+#[derive(Mailable)]
+#[mail(subject = "Your email address for {app} is about to change")]
+pub struct AddressChangeEmail {
+    pub app: String,
+    pub new_email: String,
+}

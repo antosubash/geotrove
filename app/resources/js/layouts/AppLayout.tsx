@@ -5,6 +5,7 @@ import {
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
+    UserIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
@@ -87,6 +88,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 function UserMenu() {
     return (
         <Dropdown.Menu>
+            <Dropdown.Item href="/account" icon={UserIcon}>
+                Account
+            </Dropdown.Item>
             <Dropdown.Item href="/tokens" icon={KeyIcon}>
                 Access tokens
             </Dropdown.Item>

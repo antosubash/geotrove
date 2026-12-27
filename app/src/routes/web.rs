@@ -8,8 +8,8 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, assistants, catalog, datasets, downloads, grants, imports, invitations, styles, tiles, tokens,
-    welcome, withdrawals,
+    access_logs, account, assistants, catalog, datasets, downloads, grants, imports, invitations, styles, tiles,
+    tokens, welcome, withdrawals,
 };
 use crate::http::middleware::administrators_only;
 use crate::settings;
@@ -72,6 +72,18 @@ pub fn routes(route: &mut Router) {
             route.get("/datasets", datasets::index);
             route.post("/datasets", datasets::store);
             route.get("/datasets/create", datasets::create);
+
+            route.get("/account", account::show);
+            route.patch("/account", account::update);
+            // One limit for both, because both tell whether a password is right.
+            route
+                .middleware(Throttle::per_minute(6).bucket("account-password"))
+                .group(|route| {
+                    route.put("/account/email", account::update_email);
+                    route.put("/account/password", account::update_password);
+                });
+            route.delete("/account/email", account::cancel_email);
+            route.get("/account/email/confirm", account::confirm_email);
 
             route.get("/tokens", tokens::index);
             route
