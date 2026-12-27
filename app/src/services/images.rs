@@ -12,19 +12,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetVersion, Image, ImageSize, ImageState, Kind, Status};
+use crate::services::collections;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{Attempt, Scratch};
-
-/// The licences that a collection can have. Task 4 of the plan adds which of them allow sharing.
-pub const LICENCES: [&str; 7] = [
-    "All rights reserved",
-    "CC0-1.0",
-    "CC-BY-4.0",
-    "CC-BY-SA-4.0",
-    "CC-BY-NC-4.0",
-    "CC-BY-2.0",
-    "CC-BY-SA-2.0",
-];
 
 pub enum Imported {
     Stored,
@@ -227,7 +217,7 @@ async fn add_rows<'a>(
             return Ok(Added::MustWait);
         }
 
-        let licence = Some(&dataset.licence).filter(|licence| LICENCES.contains(&licence.as_str()));
+        let licence = collections::licence_of_photos(&dataset.licence);
         let mut rows = Vec::new();
         for photo in photos {
             let id = laravel::str::uuid7();

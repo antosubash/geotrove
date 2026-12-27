@@ -1,0 +1,42 @@
+# Update pull requests for the Rust packages, the npm packages and the actions of the workflows.
+# Small updates come in one pull request per ecosystem, so that they do not queue up behind each other.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Laravel is pinned to an exact version and upgraded by hand, in a pull request of its own.
+      - dependency-name: laravel-rust
+    groups:
+      rust:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    ignore:
+      # `vite-plus` needs one exact version of the package that `vite` stands for, so both are
+      # upgraded by hand.
+      - dependency-name: vite
+      - dependency-name: vite-plus
+    groups:
+      pages:
+        update-types: [minor, patch]
+        # These are Laravel's side of the pages, so each is upgraded on its own.
+        exclude-patterns: ["@inertiajs/*", laravel-vite-plugin]
+
+  - package-ecosystem: npm
+    directory: /tests/e2e
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]

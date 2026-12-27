@@ -6,10 +6,11 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, Kind, User, ZenodoImport};
-use crate::policies::{DatasetPolicy, Visitor};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, User, ZenodoImport};
+use crate::policies::{DatasetPolicy, Through, Visitor};
+use crate::services::collections;
 use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
@@ -32,15 +33,33 @@ pub struct NewDataset {
     description: Option<String>,
     #[validate(required, max_length(255), Storable)]
     licence: String,
+    /// Data, unless the form says otherwise.
+    kind: Option<DatasetKind>,
+    /// For photos only: they show people and places, so someone has to have thought about it.
+    #[serde(default)]
+    rights_confirmed: bool,
 }
 
 impl NewDataset {
     /// Creates the dataset for the visitor. It starts private to them.
     pub async fn save(self, visitor: &Visitor) -> laravel::Result<Dataset> {
         let owner = visitor.account().ok_or_else(|| laravel::abort(403))?;
+        let kind = self.kind.unwrap_or(DatasetKind::Data);
+        let is_collection = kind == DatasetKind::Images;
+        if is_collection && matches!(visitor.through(), Through::Assistant(_)) {
+            invalid!(kind => "Only a person can say that photos may be uploaded. Create the collection in the browser.");
+        }
+        if is_collection && !collections::is_choice(&self.licence) {
+            invalid!(licence => "Choose a licence from the list.");
+        }
+        if is_collection && !self.rights_confirmed {
+            invalid!(rights_confirmed => "Confirm that you may upload these photos.");
+        }
 
         create!(Dataset {
             owner_id: owner.id,
+            kind: kind,
+            rights_confirmed_at: is_collection.then(laravel::now),
             title: self.title,
             description: self.description.unwrap_or_default(),
             licence: self.licence,
@@ -77,7 +96,10 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
 }
 
 pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
-    Ok(inertia::render("datasets/create", props! {}))
+    Ok(inertia::render(
+        "datasets/create",
+        props! { "photo_licences" => collections::choices() },
+    ))
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel::Result<Redirect> {
@@ -104,6 +126,8 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "source_url": dataset.source_url,
                 "source_doi": dataset.source_doi,
             }),
+            // Nothing for data, whose owner types the licence.
+            "photo_licences" => (dataset.kind == DatasetKind::Images).then(collections::choices),
         },
     ))
 }
@@ -148,6 +172,10 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
+    if dataset.kind == DatasetKind::Images {
+        // Log who opens a collection as well, once anyone but its owner can.
+        return collection(&auth, &dataset).await;
+    }
     let visitor = Visitor::of(&auth).await?;
     let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
     let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
@@ -182,9 +210,7 @@ pub async fn show(
         .collect();
 
     // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
-    let ready = DatasetVersion::newest_shown(dataset.id)
-        .await?
-        .filter(|version| version.kind != Kind::Images);
+    let ready = DatasetVersion::newest_shown(dataset.id).await?;
     let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
     let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     // The owner's own visits say nothing, and `HEAD` shows nothing.
@@ -221,54 +247,16 @@ pub async fn show(
     });
 
     // Only the owner follows an upload and its conversion, and learns why one failed.
-    let latest = if is_owner {
-        DatasetVersion::query()
-            .filter(DatasetVersion::dataset_id.eq(dataset.id))
-            .order_by(DatasetVersion::number.desc())
-            .first()
-            .await?
+    let latest = if is_owner { latest(&dataset).await? } else { None };
+    // Only for the owner, whose storage the files take.
+    let (storage, unfinished) = if is_owner {
+        (Some(Allowance::of(&owner).await?.shown()), unfinished(&dataset).await?)
     } else {
-        None
+        (None, Vec::new())
     };
-    // They take up the owner's storage, so the owner can discard them.
-    let unfinished = if is_owner {
-        uploads::unfinished(dataset.id).await?
-    } else {
-        Vec::new()
-    };
-    let unfinished: Vec<_> = unfinished
-        .iter()
-        .map(|version| {
-            json!({
-                "id": version.id,
-                "name": version.original_name,
-                "size": readable_size(version.size_bytes.unsigned_abs()),
-            })
-        })
-        .collect();
-    // The row stays when an import fails, so it tells that from a failed conversion.
-    let is_import = match &latest {
-        Some(version) => ZenodoImport::find(version.id).await?.is_some(),
-        None => false,
-    };
-    let latest = latest.map(|version| {
-        json!({
-            "is_import": is_import,
-            "status": version.status,
-            "name": version.original_name,
-            "reason": version.failure_reason,
-        })
-    });
 
     let mut shown = details::shown(&dataset, &owner);
     shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
-    let limit = UploadLimit::current().await?.bytes();
-    // Only for the owner, whose storage the files take.
-    let storage = if is_owner {
-        Some(Allowance::of(&owner).await?.shown())
-    } else {
-        None
-    };
 
     Ok(inertia::render(
         "datasets/show",
@@ -282,9 +270,88 @@ pub async fn show(
             latest,
             storage,
             unfinished,
-            "upload_limit" => json!({ "max_bytes": limit, "max_size": readable_size(limit) }),
+            "upload_limit" => upload_limit().await?,
             grants,
             invitations,
         },
     ))
+}
+
+/// The page of a collection of photos. Until its photos are checked, nobody but the owner gets here.
+async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Page> {
+    let visitor = Visitor::of(auth).await?;
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let photos = collections::summary(&visitor, dataset).await?;
+    let (latest, storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
+        (
+            latest(dataset).await?,
+            Some(Allowance::of(&owner).await?.shown()),
+            unfinished(dataset).await?,
+        )
+    } else {
+        (None, None, Vec::new())
+    };
+
+    Ok(inertia::render(
+        "datasets/collection",
+        props! {
+            "dataset" => details::shown(dataset, &owner),
+            photos,
+            latest,
+            storage,
+            unfinished,
+            "upload_limit" => upload_limit().await?,
+        },
+    ))
+}
+
+/// The newest version, whatever became of it.
+async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    let version = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id))
+        .order_by(DatasetVersion::number.desc())
+        .first()
+        .await?;
+
+    let Some(version) = version else {
+        return Ok(None);
+    };
+    // The row stays when an import fails, so it tells that from a failed conversion.
+    let is_import = ZenodoImport::find(version.id).await?.is_some();
+
+    Ok(Some(json!({
+            "is_import": is_import,
+            "status": version.status,
+            "name": version.original_name,
+            "reason": version.failure_reason,
+            // What an archive held besides new photos.
+            "duplicates": count(&version, "duplicates"),
+            "skipped": count(&version, "skipped"),
+    })))
+}
+
+/// The uploads that take up the owner's storage without having arrived, so that the owner can discard them.
+async fn unfinished(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
+    let versions = uploads::unfinished(dataset.id).await?;
+
+    Ok(versions
+        .iter()
+        .map(|version| {
+            json!({
+                "id": version.id,
+                "name": version.original_name,
+                "size": readable_size(version.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect())
+}
+
+fn count(version: &DatasetVersion, name: &str) -> Option<u64> {
+    version.meta.as_ref()?.get(name)?.as_u64()
+}
+
+async fn upload_limit() -> laravel::Result<Value> {
+    let limit = UploadLimit::current().await?.bytes();
+
+    Ok(json!({ "max_bytes": limit, "max_size": readable_size(limit) }))
 }

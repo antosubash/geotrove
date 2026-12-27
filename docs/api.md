@@ -1,5 +1,7 @@
 # The API
 
+An AI assistant that speaks MCP can use [the MCP server](#the-mcp-server) instead.
+
 A script or an AI assistant can use Geotrove through a JSON API at `/api`. It answers by the same access rules as the pages. The [command line tool](cli.md) uses it for you.
 
 ## Start
@@ -19,7 +21,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | Request | Token | Does |
 | --- | --- | --- |
 | `GET /api/datasets` | read | Lists the datasets you can open, 50 per page. `next_page_url` leads to the next page. |
-| `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. |
+| `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. For a collection of photos also send `kind: "images"` and `rights_confirmed: true`, which says that you may upload them. Its `licence` has to be one of those [below](#collections-of-photos). |
 | `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest ready `version`. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
 | `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
 | `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
@@ -49,6 +51,12 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | 422 | A field is wrong. `errors` names each one. |
 | 429 | Too many requests. A token may send 600 a minute, and a person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
 
+## Collections of photos
+
+A dataset with the `kind` `images` holds photos, and takes zip archives of JPEG files. Only its owner can open it, and it cannot be shared yet. Its archives cannot be downloaded, and the API does not give out its photos.
+
+When you create one or change its `licence`, send exactly one of these: `All rights reserved`, `CC0-1.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`, `CC-BY-NC-4.0`, `CC-BY-2.0`, `CC-BY-SA-2.0` or `Unknown or not the same for all photos`.
+
 ## AI assistants
 
 What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
@@ -56,4 +64,25 @@ What an assistant reads goes to the company that runs it. So a token for an AI a
 - It sees a dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
 - It changes a dataset only while nobody but you can open it.
 - It never shares anything, and never learns who has access.
-- It can create a dataset and upload its file. Until you let assistants read the dataset, it only learns the status of that upload.
+- It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
+
+## The MCP server
+
+AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe and look at datasets at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
+
+1. Create a token for an AI assistant, as above. It needs no right to make changes.
+2. Add the server to the assistant. In Claude Code:
+
+```sh
+claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization: Bearer $TOKEN"
+```
+
+3. On the page of each dataset that it should read, turn on **AI assistants may read this**.
+
+| Tool | Does |
+| --- | --- |
+| `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
+| `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
+| `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
+
+Everyone who comes this way counts as an AI assistant, also with the token of a script. The server only reads so far.

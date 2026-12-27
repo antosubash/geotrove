@@ -127,6 +127,15 @@ async fn a_collection_of_photos_has_the_same_limit(app: Application) -> laravel:
     let refused = announce(&app, &owner, &dataset, "walk.zip", 1_001).await;
     refusal(&refused, "size");
 
+    announce(&app, &owner, &dataset, "walk.zip", 400).await.assert_ok();
+    app.get(format!("/datasets/{}", dataset.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("datasets/collection")
+        .equals("storage.left", "600 bytes")
+        .equals("unfinished.0.name", "walk.zip");
+
     Ok(())
 }
 

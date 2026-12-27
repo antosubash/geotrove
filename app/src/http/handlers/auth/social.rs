@@ -24,9 +24,10 @@ const STAFF_DAYS: i64 = 30;
 
 const CANCELLED: &str = "The sign-in was cancelled.";
 const EXPIRED: &str = "The sign-in took too long or was already used. Please try again.";
+const OTHER_DOMAIN: &str = "This Google account does not belong to the institute. Choose your institute account.";
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
-     address is yours. Sign in with your password instead.";
+     address is yours. Log in the way you did before, or reset your password.";
 const DISABLED: &str = "This account is disabled. Ask an administrator for help.";
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
@@ -35,12 +36,8 @@ pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Red
     chosen(&provider).await?.redirect()
 }
 
-/// The sign-in that is set up now, if it is the one in the address.
 async fn chosen(provider: &Provider) -> laravel::Result<SignIn> {
-    match SignIn::current().await? {
-        Some(sign_in) if sign_in.institute.system.provider() == *provider => Ok(sign_in),
-        _ => Err(laravel::abort(404)),
-    }
+    SignIn::with(provider).await?.ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn callback(
@@ -55,6 +52,9 @@ pub async fn callback(
         Err(social::Error::InvalidState) => return Ok(refused(EXPIRED)),
         Err(error) => return Err(error.into()),
     };
+    if !sign_in.institute.system.admits(&profile.raw) {
+        return Ok(refused(OTHER_DOMAIN));
+    }
     let staff_until = sign_in
         .institute
         .marks_as_staff(&profile.raw)
@@ -68,6 +68,15 @@ pub async fn callback(
     let (user, is_new) = match found {
         Found::Account(user) => (user, false),
         Found::New(user) => (user, true),
+        Found::Elsewhere(provider) => {
+            return Ok(match SignIn::with(&provider).await? {
+                Some(SignIn { institute, .. }) => refused(&format!(
+                    "You already have an account here. Log in with {} instead.",
+                    institute.name
+                )),
+                None => refused(TAKEN),
+            });
+        }
         Found::Refused(why) => return Ok(refused(why)),
     };
 
@@ -90,6 +99,8 @@ fn refused(why: &str) -> Redirect {
 enum Found {
     Account(User),
     New(User),
+    /// The account is linked to another system. It stays with that one, which alone says whether the person is staff.
+    Elsewhere(Provider),
     Refused(&'static str),
 }
 
@@ -150,8 +161,14 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         if user.disabled_at.is_some() {
             return Ok(Found::Refused(DISABLED));
         }
-        if user.has_verified_email() && user.provider_id.is_some() {
-            return Ok(Found::Refused(TAKEN));
+        if user.has_verified_email()
+            && let Some(provider) = &user.provider
+        {
+            return Ok(if *provider == profile.provider {
+                Found::Refused(TAKEN)
+            } else {
+                Found::Elsewhere(provider.clone())
+            });
         }
 
         if !user.has_verified_email() {

@@ -14,6 +14,9 @@ interface Props {
     storage: Storage | null;
     /** The files that the server still waits for. */
     unfinished: Unfinished[];
+    /** Which files it takes. */
+    label?: string;
+    accept?: string;
 }
 
 type State =
@@ -22,7 +25,14 @@ type State =
     | { step: 'stopped'; error: UploadStopped }
     | { step: 'done' };
 
-export default function UploadForm({ datasetId, limit, storage, unfinished }: Props) {
+export default function UploadForm({
+    datasetId,
+    limit,
+    storage,
+    unfinished,
+    label = 'Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file',
+    accept = '.tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet',
+}: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [state, setState] = useState<State>({ step: 'choosing' });
 
@@ -53,9 +63,7 @@ export default function UploadForm({ datasetId, limit, storage, unfinished }: Pr
             forget(datasetId, file);
             setState({ step: 'done' });
             // Shows the conversion that has now started.
-            router.reload({
-                only: ['file', 'withdrawn', 'map', 'latest', 'storage', 'unfinished'],
-            });
+            router.reload({ only: ['file', 'withdrawn', 'map', 'photos', 'latest', 'storage', 'unfinished'] });
         } catch (error) {
             if (left.current?.signal.aborted) {
                 return;
@@ -98,9 +106,9 @@ export default function UploadForm({ datasetId, limit, storage, unfinished }: Pr
 
             <Input
                 type="file"
-                label="Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+                label={label}
                 description={`At most ${limit.max_size}.${room(storage)} Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
-                accept=".tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet"
+                accept={accept}
                 disabled={isSending}
                 onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);

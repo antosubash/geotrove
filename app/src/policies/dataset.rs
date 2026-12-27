@@ -11,7 +11,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Kind, Status, User};
+use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Status, User};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -129,7 +129,12 @@ impl Dataset {
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+        Self::seen_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `visible_or_404` for a visitor who is known already, such as an assistant at `/mcp`.
+    pub async fn seen_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(visitor)).await
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -197,8 +202,10 @@ impl DatasetVersion {
         Ok(())
     }
 
+    /// `served_or_refused` for a visitor who is known already.
+    ///
     /// Access comes first, so that every other answer is only for people who may see the dataset.
-    async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+    pub async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
         // An archive of photos holds every original, so it is never sent, also not to its owner.
         let served = DatasetVersion::kind.ne(Kind::Images);
         let version = Self::matching_or_404(id, Self::visible_to(visitor) & served).await?;
@@ -222,6 +229,35 @@ impl DatasetVersion {
             .await?
         {
             Some(version) => Ok(version),
+            None => Err(laravel::abort(404)),
+        }
+    }
+}
+
+impl Image {
+    /// The photos this visitor may open. Faces are not covered yet, so that is only who manages the collection.
+    /// The photos of an archive that is still being stored may disappear again.
+    pub fn visible_to(visitor: &Visitor) -> Condition {
+        Self::managed_by(visitor) & Image::version.exists_where(DatasetVersion::shown())
+    }
+
+    fn managed_by(visitor: &Visitor) -> Condition {
+        Image::dataset.exists_where(Dataset::managed_by(visitor))
+    }
+
+    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+    }
+
+    /// For the original, and for changes.
+    pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let visitor = Visitor::of(auth).await?;
+        Self::matching_or_404(id, Self::managed_by(&visitor) & Self::visible_to(&visitor)).await
+    }
+
+    async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        match Self::query().filter(Image::id.eq(id) & condition).first().await? {
+            Some(image) => Ok(image),
             None => Err(laravel::abort(404)),
         }
     }
