@@ -6,7 +6,7 @@ use async_tiff::decoder::DecoderRegistry;
 use async_tiff::tags::PlanarConfiguration;
 use async_tiff::{Array, Tile, TileByteRange, TypedArray};
 
-use super::{Cog, Level, RasterError};
+use super::{Class, Cog, Level, RasterError};
 use crate::grid::{TILE, tile_exists};
 
 /// A tile can touch four blocks, or a few more below the smallest overview. A file that would need
@@ -33,6 +33,8 @@ pub struct Window {
     pub(super) palette: Option<Arc<[u16]>>,
     /// Three 8-bit bands, which are colours as they are.
     pub(super) colours: bool,
+    /// The raster holds 32-bit decimals.
+    single: bool,
 }
 
 impl Window {
@@ -49,6 +51,12 @@ impl Window {
     /// One per pixel. 0 where there is no data.
     pub fn alpha(&self) -> &[u8] {
         &self.alpha
+    }
+
+    /// The class of a value. A 32-bit raster holds a class value such as 0.1 rounded.
+    pub(super) fn class_of<'a>(&self, value: f64, classes: &'a [Class]) -> Option<&'a Class> {
+        let held = |class: f64| if self.single { f64::from(class as f32) } else { class };
+        classes.iter().find(|class| held(class.value) == value)
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -153,21 +161,22 @@ impl Sampler {
         let mut values = vec![0.0; TILE * TILE * channels];
         let mut alpha = vec![0u8; TILE * TILE];
         let mut eight_bit = false;
+        let mut single = false;
 
         for block in blocks {
             let at = (block.x() as u32, block.y() as u32);
             let array = block.decode(&decoders)?;
             let pixels = Pixels::new(&array, self.planar)?;
             eight_bit = matches!(array.data(), TypedArray::UInt8(_));
+            single = matches!(array.data(), TypedArray::Float32(_));
             let needed = self.bands.iter().chain(self.alpha_band.iter()).max();
             if needed.is_none_or(|&band| band >= pixels.bands) {
                 return Err(RasterError::Unsupported("a block has too few bands"));
             }
             // GDAL writes the no-data value as text. A 32-bit raster holds it rounded.
-            let nodata = self.nodata.map(|value| match array.data() {
-                TypedArray::Float32(_) => f64::from(value as f32),
-                _ => value,
-            });
+            let nodata = self
+                .nodata
+                .map(|value| if single { f64::from(value as f32) } else { value });
 
             for (row, source_row) in self.rows.iter().enumerate() {
                 let Some(source_row) = source_row.filter(|r| r / self.block.1 == at.1) else {
@@ -206,6 +215,7 @@ impl Sampler {
             values,
             alpha,
             colours: eight_bit && channels == 3,
+            single,
             palette: self.palette,
         })
     }

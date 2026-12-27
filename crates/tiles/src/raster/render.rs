@@ -11,13 +11,23 @@ pub enum Ramp {
     Grey,
 }
 
-/// How values become colours. Colour images and rasters with a colour table ignore it,
-/// except that colour images with more than 8 bits are scaled from `min` to `max`.
+/// The colour of one value of a raster whose numbers stand for classes.
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Class {
+    pub value: f64,
+    pub colour: [u8; 3],
+}
+
+/// How values become colours. Colour images and rasters with a colour table ignore `ramp`,
+/// except that colour images with more than 8 bits are scaled from `min` to `max`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     pub min: f64,
     pub max: f64,
     pub ramp: Ramp,
+    /// If there are any, a single band is drawn in these colours only, and values
+    /// without a class are transparent. Colour images ignore them.
+    pub classes: Vec<Class>,
 }
 
 impl Style {
@@ -54,6 +64,10 @@ pub fn render(window: &Window, style: &Style) -> Vec<u8> {
             continue;
         }
         let colour = match (values, &window.palette) {
+            (&[value], _) if !style.classes.is_empty() => match window.class_of(value, &style.classes) {
+                Some(class) => class.colour,
+                None => continue,
+            },
             (&[r, g, b], _) if window.colours => [r as u8, g as u8, b as u8],
             (&[r, g, b], _) => [r, g, b].map(|v| style.scaled(v)),
             (values, Some(palette)) => from_palette(palette, values[0]),

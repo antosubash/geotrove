@@ -4,7 +4,8 @@ FROM rust:1.100-slim-trixie AS build
 ARG PROFILE=release
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# Locked: the images are built at the same time, and cargo cannot guard a cache that two builds share.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target \
     cargo build --profile $PROFILE --locked -p geotrove-convert && \
     cp target/$([ $PROFILE = dev ] && echo debug || echo $PROFILE)/geotrove-convert /geotrove-convert
