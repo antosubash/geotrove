@@ -2,10 +2,14 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { forget, recall, remember } from './remembered-upload';
 
+let dataset = 0;
+let id: string;
+
 const upload = { versionId: 'v1', partSize: 4 };
 const file = (name = 'map.tif', content = 'hello', lastModified = 1) => new File([content], name, { lastModified });
 
 beforeEach(() => {
+    id = `d${++dataset}`;
     const items = new Map<string, string>();
     vi.stubGlobal('localStorage', {
         getItem: (key: string) => items.get(key) ?? null,
@@ -17,26 +21,37 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 test('the same file continues its upload until it is forgotten', () => {
-    remember('d1', file(), upload);
+    remember(id, file(), upload);
 
-    expect(recall('d1', file())).toEqual(upload);
-    expect(recall('d2', file())).toBeNull();
-    forget('d1');
-    expect(recall('d1', file())).toBeNull();
+    expect(recall(id, file())).toEqual(upload);
+    expect(recall('other', file())).toBeNull();
+    forget(id, file());
+    expect(recall(id, file())).toBeNull();
 });
 
 test('another or a changed file starts anew', () => {
-    remember('d1', file(), upload);
+    remember(id, file(), upload);
 
     for (const other of [file('other.tif'), file('map.tif', 'hello!'), file('map.tif', 'hallo', 2)]) {
-        expect(recall('d1', other)).toBeNull();
+        expect(recall(id, other)).toBeNull();
     }
 });
 
-test('a browser without storage does not fail', () => {
+test('two files of one dataset keep their own uploads', () => {
+    const other = file('other.tif');
+    remember(id, file(), upload);
+    remember(id, other, { versionId: 'v2', partSize: 4 });
+    forget(id, other);
+
+    expect(recall(id, other)).toBeNull();
+    expect(recall(id, file())).toEqual(upload);
+});
+
+test('without storage, an upload continues while the page stays open', () => {
     vi.stubGlobal('localStorage', undefined);
 
-    remember('d1', file(), upload);
-    expect(recall('d1', file())).toBeNull();
-    forget('d1');
+    remember(id, file(), upload);
+    expect(recall(id, file())).toEqual(upload);
+    forget(id, file());
+    expect(recall(id, file())).toBeNull();
 });

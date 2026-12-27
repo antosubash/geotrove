@@ -153,7 +153,7 @@ test('when one part fails for good, the others stop', async () => {
         }
         return stub(url, init);
     });
-    answer = (method) => (method === 'PUT' ? fails(409, 'This upload has ended. Start it again.') : undefined);
+    answer = (method) => (method === 'GET' ? undefined : fails(409, 'This upload has ended. Start it again.'));
 
     const error = await stopped(uploadFile(file(20), 'v1', PART));
 
@@ -190,6 +190,39 @@ test('a lost connection is not taken for an upload that has ended', async () => 
     answer = (_, url) => (url === '/datasets' ? new TypeError('Failed to fetch') : fails(404));
 
     expect((await stopped(uploadFile(file(3), 'v1', PART))).reason).toBe('interrupted');
+});
+
+test('a file that another tab has finished counts as uploaded', async () => {
+    answer = (method) => (method === 'PUT' ? fails(409, 'This upload has already finished.') : undefined);
+
+    await uploadFile(file(20), 'v1', PART);
+    expect(calls.at(-1)?.url).toBe('/versions/v1/complete');
+});
+
+test('an answer that breaks off counts as a lost connection', async () => {
+    const broken = () => new Response('<html>');
+    answer = broken;
+    expect((await stopped(startUpload('d1', file(5), LIMIT))).reason).toBe('interrupted');
+
+    answer = (method) => (method === 'GET' && calls.length < 3 ? broken() : undefined);
+    calls = [];
+    const upload = uploadFile(file(3), 'v1', PART);
+    await vi.runAllTimersAsync();
+    await upload;
+    expect(sent('GET')).toHaveLength(3);
+});
+
+test('an upload can be stopped from outside', async () => {
+    const stop = new AbortController();
+    answer = (method) => (method === 'PUT' ? fails(503) : undefined);
+    const upload = uploadFile(file(3), 'v1', PART, { signal: stop.signal }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(1500);
+    stop.abort();
+    await vi.runAllTimersAsync();
+
+    expect(await upload).toBeInstanceOf(Error);
+    expect(sent('PUT')).toHaveLength(2);
+    expect(sent('POST')).toEqual([]);
 });
 
 test('a token that changed is read again', async () => {

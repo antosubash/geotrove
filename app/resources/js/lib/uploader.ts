@@ -48,7 +48,7 @@ export async function startUpload(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: file.name, size: file.size }),
     });
-    const { version_id, part_size } = (await response.json()) as { version_id: string; part_size: number };
+    const { version_id, part_size } = await jsonOf<{ version_id: string; part_size: number }>(response);
 
     return { versionId: version_id, partSize: part_size };
 }
@@ -58,14 +58,14 @@ export async function uploadFile(
     file: File,
     versionId: string,
     partSize: number,
-    { onProgress }: { onProgress?: (sentBytes: number) => void } = {},
+    { onProgress, signal }: { onProgress?: (sentBytes: number) => void; signal?: AbortSignal } = {},
 ): Promise<void> {
     const url = `/versions/${versionId}`;
     const count = Math.ceil(file.size / partSize);
     const sizeOf = (number: number) => Math.min(partSize, file.size - (number - 1) * partSize);
 
-    const listed = await sendWithRetries(`${url}/parts`);
-    const stored = new Map(((await listed.json()) as StoredPart[]).map((part) => [part.number, part.size]));
+    const parts = await withRetries(async () => jsonOf<StoredPart[]>(await send(`${url}/parts`, { signal })), signal);
+    const stored = new Map(parts.map((part) => [part.number, part.size]));
     const missing = Array.from({ length: count }, (_, index) => index + 1).filter(
         (number) => stored.get(number) !== sizeOf(number),
     );
@@ -74,15 +74,14 @@ export async function uploadFile(
     onProgress?.(sentBytes);
 
     // When one part fails for good, the others stop too.
-    const stop = new AbortController();
+    const failed = new AbortController();
+    const stop = signal ? AbortSignal.any([signal, failed.signal]) : failed.signal;
     const sendParts = async () => {
         for (let number = missing.shift(); number !== undefined; number = missing.shift()) {
+            const part = `${url}/parts/${number}`;
             const start = (number - 1) * partSize;
-            await sendWithRetries(`${url}/parts/${number}`, {
-                method: 'PUT',
-                body: file.slice(start, start + partSize),
-                signal: stop.signal,
-            });
+            const body = file.slice(start, start + partSize);
+            await withRetries(() => send(part, { method: 'PUT', body, signal: stop }), stop);
             sentBytes += sizeOf(number);
             onProgress?.(sentBytes);
         }
@@ -90,27 +89,30 @@ export async function uploadFile(
     try {
         await Promise.all(Array.from({ length: PARTS_AT_ONCE }, sendParts));
     } catch (error) {
-        stop.abort();
-        throw error;
+        failed.abort();
+        // Another tab may have finished the same upload. Completing it tells, and may be repeated.
+        if (!(error instanceof UploadStopped && error.reason === 'ended')) {
+            throw error;
+        }
     }
 
-    await sendWithRetries(`${url}/complete`, { method: 'POST' });
+    await withRetries(() => send(`${url}/complete`, { method: 'POST', signal }), signal);
 }
 
-async function sendWithRetries(url: string, init: RequestInit = {}): Promise<Response> {
+async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     for (const seconds of RETRY_AFTER_SECONDS) {
         try {
-            return await send(url, init);
+            return await attempt();
         } catch (error) {
-            if (init.signal?.aborted || !(error instanceof UploadStopped) || error.reason !== 'interrupted') {
+            if (signal?.aborted || !(error instanceof UploadStopped) || error.reason !== 'interrupted') {
                 throw error;
             }
         }
         await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-        init.signal?.throwIfAborted();
+        signal?.throwIfAborted();
     }
 
-    return send(url, init);
+    return attempt();
 }
 
 async function send(url: string, init: RequestInit): Promise<Response> {
@@ -155,6 +157,15 @@ async function isSignedOut(): Promise<boolean> {
 async function fetchOrStop(url: string, init: RequestInit): Promise<Response> {
     try {
         return await fetch(url, init);
+    } catch {
+        throw new UploadStopped('interrupted', 'The connection was lost.');
+    }
+}
+
+/** The connection can still break while the answer arrives. */
+async function jsonOf<T>(response: Response): Promise<T> {
+    try {
+        return (await response.json()) as T;
     } catch {
         throw new UploadStopped('interrupted', 'The connection was lost.');
     }

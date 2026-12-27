@@ -1,5 +1,5 @@
 import { Button, Callout, Input, Link, Text } from '@fluxui-dev/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { forget, recall, remember } from '@/lib/remembered-upload';
 import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/uploader';
@@ -19,6 +19,14 @@ export default function UploadForm({ datasetId, limit }: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [state, setState] = useState<State>({ step: 'choosing' });
 
+    // Leaving the page stops the upload, or a second one could start for the same file.
+    const left = useRef<AbortController>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        left.current = controller;
+        return () => controller.abort();
+    }, []);
+
     const upload = async (file: File) => {
         setState({ step: 'sending', percent: 0 });
         try {
@@ -28,24 +36,32 @@ export default function UploadForm({ datasetId, limit }: Props) {
                 remember(datasetId, file, target);
             }
             await uploadFile(file, target.versionId, target.partSize, {
+                signal: left.current?.signal,
                 onProgress: (bytes) => setState({ step: 'sending', percent: Math.floor((bytes / file.size) * 100) }),
             });
-            forget(datasetId);
+            forget(datasetId, file);
             setState({ step: 'done' });
         } catch (error) {
+            if (left.current?.signal.aborted) {
+                return;
+            }
             if (!(error instanceof UploadStopped)) {
-                throw error;
+                reportError(error);
+                setState({
+                    step: 'stopped',
+                    error: new UploadStopped('interrupted', 'Something went wrong in your browser.'),
+                });
+                return;
             }
             if (error.reason === 'ended') {
-                forget(datasetId);
+                forget(datasetId, file);
             }
             setState({ step: 'stopped', error });
         }
     };
 
     const isSending = state.step === 'sending';
-    const canContinue =
-        state.step === 'stopped' && (state.error.reason === 'interrupted' || state.error.reason === 'signed-out');
+    const canContinue = state.step === 'stopped' && file !== null && recall(datasetId, file) !== null;
 
     return (
         <form

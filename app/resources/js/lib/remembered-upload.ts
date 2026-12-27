@@ -5,37 +5,40 @@ export interface RememberedUpload {
     partSize: number;
 }
 
-interface Entry extends RememberedUpload {
-    file: string;
-}
-
-const keyOf = (datasetId: string) => `upload:${datasetId}`;
+// For browsers that refuse to store anything: the upload can then continue while the page stays open.
+const openUploads = new Map<string, RememberedUpload>();
 
 // A file that was changed since must not be mixed with the parts of the old one.
-const identityOf = (file: File) => JSON.stringify([file.name, file.size, file.lastModified]);
+const keyOf = (datasetId: string, file: File) =>
+    `upload:${JSON.stringify([datasetId, file.name, file.size, file.lastModified])}`;
 
 export function remember(datasetId: string, file: File, upload: RememberedUpload): void {
+    const key = keyOf(datasetId, file);
+    openUploads.set(key, upload);
     try {
-        localStorage.setItem(keyOf(datasetId), JSON.stringify({ ...upload, file: identityOf(file) } satisfies Entry));
+        localStorage.setItem(key, JSON.stringify(upload));
     } catch {
-        // Without storage, the upload can still continue for as long as the page stays open.
+        // `openUploads` has it.
     }
 }
 
 export function recall(datasetId: string, file: File): RememberedUpload | null {
+    const key = keyOf(datasetId, file);
     try {
-        const entry = JSON.parse(localStorage.getItem(keyOf(datasetId)) ?? 'null') as Entry | null;
+        const stored = JSON.parse(localStorage.getItem(key) ?? 'null') as RememberedUpload | null;
 
-        return entry?.file === identityOf(file) ? { versionId: entry.versionId, partSize: entry.partSize } : null;
+        return stored ?? openUploads.get(key) ?? null;
     } catch {
-        return null;
+        return openUploads.get(key) ?? null;
     }
 }
 
-export function forget(datasetId: string): void {
+export function forget(datasetId: string, file: File): void {
+    const key = keyOf(datasetId, file);
+    openUploads.delete(key);
     try {
-        localStorage.removeItem(keyOf(datasetId));
+        localStorage.removeItem(key);
     } catch {
-        // Nothing was remembered.
+        // Nothing was stored.
     }
 }
