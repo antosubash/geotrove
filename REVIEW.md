@@ -7,11 +7,11 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 **Important** blocks the merge. A finding is Important only if the change does one of these:
 
 - Lets someone see, find or change a dataset they have no access to, or shows that a hidden dataset exists.
-- Weakens security in another way, such as leaking a pass or key, or letting a failed check through.
+- Weakens security in another way, such as leaking a session or key, or letting a failed check through.
 - Loses or alters stored data, changes an original or a `ready` version, or breaks an existing database.
 - Shows wrong values, colours or positions on a map without saying so.
 - Gives a wrong result, crashes, hangs or repeats work in a case a user can reach, including dropped connections, retries and requests at the same time.
-- Fails on a 300 GB file, for example by holding it in memory or by needing a pass to outlast the transfer.
+- Fails on a 300 GB file, for example by holding it in memory by failing to resume, or by hitting a limit of S3 or the framework.
 - Breaks a rule under "Rules that must hold" in `AGENTS.md`, or a shared contract in the build plan.
 - Copies logic that the project, the framework or an installed package already has, where the copies could drift apart.
 - Tells the reader something untrue in the documentation.
@@ -28,11 +28,12 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 
 ## Always check
 
-- Each new or changed app route that touches a dataset is tested as guest, stranger, colleague, colleague with an expired grant, and owner. Once the access matrix exists, the route is in it.
+- Each new or changed route that touches a dataset is tested as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once the access matrix exists, the route is in it.
 - Every refusal for lack of access looks the same as for a missing dataset: status, headers and body, in HTML, Inertia and JSON.
 - Sizes, names, coordinates and tile numbers from outside are checked before use.
 - A file that is damaged, empty or not what its name says ends as `failed` with a readable reason.
-- No-data, NaN and a missing coordinate system are handled.
+- No-data, NaN, padding added by conversion and a missing coordinate system are handled.
+- Lists from S3 are read page by page, and steps that may be repeated after a lost answer are safe to repeat.
 - Work that is cancelled or fails cleans up its temporary files and unfinished uploads.
 - A bug fix has a test that fails without it.
 - Laravel code uses functions that exist in the pinned version of Laravel for Rust.

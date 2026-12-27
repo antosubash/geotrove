@@ -2,7 +2,7 @@
 
 27 December 2026
 
-An open-source platform where a research institute keeps, controls and shows all its public and private GIS data in one place. All server code is Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and rules, and a data service moves and draws the data. “Laravel” below always means Laravel for Rust, not the PHP framework.
+An open-source platform where a research institute keeps, controls and shows all its public and private GIS data in one place. All server code is Rust: one [Laravel for Rust](https://github.com/laravel/rust) app manages people and rules, and moves and draws the data. “Laravel” below always means Laravel for Rust, not the PHP framework.
 
 ## Purpose and scope
 
@@ -36,7 +36,7 @@ Geotrove is the chosen name. All six names below were unused on npm, crates.io a
 | Geoatrium | An open hall with private rooms around it | Atrium is an existing biodiversity system with GIS search |
 | Mapothek | From “mapoteka”, a map library in Polish and Czech | English speakers may need to hear it once |
 
-Geokeep was dropped because an iPhone app uses it, Geovitrine because it is close to ETH Zurich’s GeoVITe, and Geothek because it is already a mapping program. GitHub, Packagist, domain names and trademarks still need checking.
+Geokeep was dropped because an iPhone app uses it, Geovitrine because it is close to ETH Zurich’s GeoVITe, and Geothek because it is already a mapping program. GitHub, domain names and trademarks still need checking.
 
 ## Access
 
@@ -54,36 +54,39 @@ Every upload starts private to its owner. The owner then picks one of five level
 - A dataset can switch to public on a set date, for example when a paper appears.
 - People who cannot find a dataset get “not found”, never “no permission”, so its existence stays hidden.
 - Roles are viewer, editor and owner. Administrators manage accounts, and the log records it if they open private data.
-- Staff sign in with the institute account; outside partners join by invitation.
+- Staff sign in with the institute account; outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
 
 ## Architecture
 
-Only the Laravel app and one data service face the outside. Laravel decides who may open a dataset and signs a pass; the data service refuses any private request without a valid one.
+Only one program faces the outside: the Laravel app. It decides who may open a dataset and also serves the tiles, uploads and downloads, so every request passes the same access check.
 
 ```mermaid
 flowchart TB
-  users["Browser, QGIS, Python, R"]
-  app["Laravel app<br/>accounts, permissions, pages<br/>issues short-lived passes"]
-  data["Data service<br/>checks every pass<br/>tiles, uploads, downloads"]
+  users["Browser, later QGIS, Python, R"]
+  app["Laravel app<br/>accounts, permissions, pages<br/>tiles, uploads, downloads"]
   subgraph internal["Internal network: not reachable from outside"]
     db[("PostgreSQL + PostGIS")]
-    worker["Conversion worker<br/>GDAL, tippecanoe-rs"]
+    worker["Queue worker<br/>moves files to and from scratch"]
     storage[("File storage (S3)<br/>originals, map-ready copies")]
   end
-  users -->|"sign in, browse, manage"| app
-  users -->|"tiles and files, with a pass"| data
+  subgraph offline["No network"]
+    convert["Converter<br/>GDAL, tippecanoe-rs"]
+  end
+  users --> app
   app --> db
+  app <--> storage
   app -->|"conversion jobs"| worker
   worker <--> storage
-  data <--> storage
+  worker <-->|"scratch disk"| convert
 ```
 
-- **Passes** cover one dataset version and last five minutes. Removing someone’s access therefore takes effect within five minutes.
-- **Tiles and rasters** run inside the same data service, so no second tile server can be reached around the check.
+- **Access is checked on every request,** also for each tile and each part of a download. Removing someone’s access therefore takes effect at once. What a person has already downloaded stays with them.
+- **Tile drawing** is a separate library that knows nothing about users. It runs inside the app with a limit on how many tiles are drawn at once, so pages stay fast. If map traffic outgrows one app, several copies can run side by side.
+- **The converter** opens files that strangers may have made, so it has no network and no storage credentials, and each conversion sees only its own files.
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
 - **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia.
-- **Laravel for Rust** is in beta: its first release was on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
+- **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
 ## Large rasters and vectors
 
@@ -106,7 +109,7 @@ Martin cannot draw the rasters: its [raster support](https://maplibre.org/martin
 
 Vector tiles are built with tippecanoe-rs, a Rust port of tippecanoe that works from temporary disk. Faster tools such as manby hold every feature in memory, which rules them out for the largest files. The original C++ tippecanoe takes the same commands and is the fallback. If the raster code proves too slow to finish, TiTiler (Python) can stand in behind the same permission check.
 
-Map copies can roughly double storage, so budget for twice the size of the originals. The worker also needs fast temporary disk, at least 1 TB, to convert a 300 GB file. NetCDF comes in release 2, with a time slider.
+Map copies can roughly double storage, so budget for twice the size of the originals. The worker also needs fast temporary disk to convert a file: small tests used 2.4 to 6.1 times the size of the source, so plan at least 2 TB for a 300 GB file. NetCDF comes in release 2, with a time slider.
 
 ## Data model and screens
 
@@ -148,7 +151,7 @@ Work starts with a thin slice that tests the riskiest parts: one large raster an
 
 | Release | Adds | Done when |
 | --- | --- | --- |
-| 0. Thin slice | Upload, conversion, passes, basic map | A colleague with access sees both maps, and one without access gets “not found” |
+| 0. Thin slice | Upload, conversion, access checks, basic map | A colleague with access sees both maps, and one without access gets “not found” |
 | 1. Usable | The six screens, institute sign-in, Zenodo import | One group keeps its real public data here |
 | 2. Trusted repository | DOIs, access requests, review before publishing, usage statistics, NetCDF, STAC and OGC access for QGIS | Private data moves in, and a paper cites a dataset here |
 | 3. Showcase | Multi-layer maps, stories, dashboards, embeds, AI-drafted metadata | A project presents its results from the platform |
@@ -158,7 +161,7 @@ Work starts with a thin slice that tests the riskiest parts: one large raster an
 AI writes most of the code, so tests and human review carry the trust. Real private data stays out until both checks below pass.
 
 - **Permission tests:** every address in the app is tried as each type of user, for each access level. The build fails if one is missing.
-- **Outside review:** a person with security experience reviews sign-in, passes, uploads and downloads.
+- **Outside review:** a person with security experience reviews sign-in, access checks, uploads, conversion and downloads.
 
 Other rules:
 

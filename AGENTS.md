@@ -1,6 +1,6 @@
 # Agent guide
 
-Geotrove is an open-source platform where a research institute keeps, controls and shows its public and private GIS data. All server code is Rust. A [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and a data service moves and draws the data.
+Geotrove is an open-source platform where a research institute keeps, controls and shows its public and private GIS data. All server code is Rust. A [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
 This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE.md` only imports it.
 
@@ -14,10 +14,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 | Path | Holds |
 | --- | --- |
-| `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages; signs passes |
-| `crates/pass/` | The signed pass, shared by the app and the data service |
-| `services/data/` | Data service: checks passes; uploads, tiles, downloads |
-| `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network |
+| `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
+| `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
+| `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests across services: access matrix, browser, large files |
 
@@ -25,20 +24,20 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 **Access**
 
-- Every upload starts private to its owner.
-- `DatasetPolicy` is the only place in Laravel that decides access. Lists use the same query scope, so a list and a page cannot disagree.
-- Someone who may not see a dataset gets 404 from both services, never 401 or 403, and the same body as for a dataset that does not exist.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, never as a handler argument.
-- The data service answers no request for data without a valid pass. A pass covers one version and one purpose and lasts 300 seconds.
-- Every new app route that touches a dataset is tested in the same pull request as guest, stranger, colleague, colleague with an expired grant, and owner. Once Task 10 adds the access matrix, the route goes there too. Data service routes are tested with valid, wrong and missing passes.
-- Only the Laravel app and the data service publish ports.
+- Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
+- `DatasetPolicy` is the only place that decides access. Lists use the same query scope, so a list and a page cannot disagree.
+- Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404` or `managed_or_404`, never as a handler argument.
+- Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
+- Every new route that touches a dataset is tested in the same pull request as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once Task 9 adds the access matrix, the route goes there too.
+- Only the Laravel app publishes a port.
 
 **Data**
 
 - Originals are never modified. A version never changes once it is `ready`.
 - Files up to 300 GB must work, so no code holds a whole file in memory.
-- Uploaded files are hostile until checked. Only the converter opens them with GDAL.
-- Never log a pass, a key or a query string that holds one.
+- Uploaded files are hostile until checked. Only the converter opens them with GDAL. It has no network, and each job sees only its own files.
+- Never log a password, session, token or key.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
 
 ## Code
@@ -47,6 +46,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - No `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
 - Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`.
 - Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
+- Build pages from Flux for React components before writing your own.
 - Upgrade Laravel in a pull request of its own.
 - Before writing something yourself, look for it first in the standard library or framework, then in a package already installed, then in a new, maintained package with a licence that fits Apache 2.0. Do not wrap a package only to rename it.
 - Keep a file under about 600 lines.
