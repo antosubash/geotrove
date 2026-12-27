@@ -15,6 +15,8 @@ while IFS= read -r path; do
     app/resources/js/* | app/resources/css/*) pages=true system=true ;;
     app/tests/*.rs | crates/*/tests/*.rs | services/*/tests/*) rust=true ;;
     app/*.rs | crates/*.rs | services/*.rs) rust=true system=true ;;
+    # `npm run check` also looks at the format of this file.
+    app/tests/access-matrix.json) rust=true pages=true ;;
     tests/e2e/*) system=true ;;
     *) rust=true pages=true system=true ;;
   esac
