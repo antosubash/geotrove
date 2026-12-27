@@ -64,6 +64,13 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away.
 
+The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
+
+```sh
+docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET_ACCESS_KEY=password \
+  chrislusf/seaweedfs:4.59 mini -dir=/data -bucket=geotrove -master.telemetry=false
+```
+
 | Run | In | To |
 | --- | --- | --- |
 | `cargo test --workspace` | root | run all Rust tests |

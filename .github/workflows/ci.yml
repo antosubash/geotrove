@@ -31,8 +31,18 @@ jobs:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
       DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/geotrove
+      AWS_ENDPOINT: http://127.0.0.1:8333
+      AWS_USE_PATH_STYLE_ENDPOINT: "true"
+      AWS_BUCKET: geotrove
+      AWS_ACCESS_KEY_ID: geotrove
+      AWS_SECRET_ACCESS_KEY: password
     steps:
       - uses: actions/checkout@v7
+      # Not under `services`, which cannot pass a command to the image.
+      - name: Start the storage
+        run: >-
+          docker run -d --name storage -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY
+          chrislusf/seaweedfs:4.59 mini -dir=/data -bucket=geotrove -master.telemetry=false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -41,6 +51,8 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Wait for the storage
+        run: timeout 60 sh -c 'until curl -fsS http://127.0.0.1:8333/healthz; do sleep 1; done'
       - run: cargo test --locked --workspace
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS
