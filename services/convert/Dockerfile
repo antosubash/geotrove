@@ -1,10 +1,13 @@
 # Build from the repository root: docker build -f services/convert/Dockerfile .
 FROM rust:1.100-slim-trixie AS build
+# `dev` builds much faster and runs slower. CI uses it.
+ARG PROFILE=release
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p geotrove-convert && cp target/release/geotrove-convert /geotrove-convert
+    cargo build --profile $PROFILE --locked -p geotrove-convert && \
+    cp target/$([ $PROFILE = dev ] && echo debug || echo $PROFILE)/geotrove-convert /geotrove-convert
 
 FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap gdal-bin && rm -rf /var/lib/apt/lists/*

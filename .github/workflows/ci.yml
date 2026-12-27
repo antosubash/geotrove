@@ -78,6 +78,8 @@ jobs:
           sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
           sed -i "s|^STORAGE_SECRET_KEY=.*|STORAGE_SECRET_KEY=$(openssl rand -hex 24)|" .env
       - run: docker compose build
+        env:
+          BUILD_PROFILE: dev
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
       - name: Show the logs

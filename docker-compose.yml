@@ -3,6 +3,8 @@ x-app: &app
   build:
     context: .
     dockerfile: app/Dockerfile
+    args: &build-args
+      PROFILE: ${BUILD_PROFILE:-release}
   init: true
   restart: unless-stopped
   networks: [public, private]
@@ -18,7 +20,9 @@ x-app: &app
     SESSION_DRIVER: database
     CACHE_STORE: database
     QUEUE_CONNECTION: database
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     MAIL_MAILER: ${MAIL_MAILER:-log}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
     MAIL_FROM_NAME: Geotrove
 
@@ -32,7 +36,8 @@ services:
 
   app:
     <<: *app
-    # Only this machine can reach the port. Put a web server with HTTPS in front to open it to others.
+    # Only this machine can reach the port. To open it to others, put a web server with
+    # HTTPS in front and set APP_URL and TRUSTED_PROXIES.
     ports: ["127.0.0.1:${APP_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -56,6 +61,7 @@ services:
     build:
       context: .
       dockerfile: services/convert/Dockerfile
+      args: *build-args
     init: true
     restart: unless-stopped
     network_mode: none
@@ -63,7 +69,8 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges
-      # Docker's own rules stop bubblewrap from making a sandbox for each job.
+      # Docker's own rules, both of them, stop bubblewrap from making a sandbox for each job. The
+      # first is replaced by one with five more system calls, the second can only be turned off.
       - seccomp:./services/convert/seccomp.json
       - apparmor:unconfined
     volumes: ["scratch:/scratch"]

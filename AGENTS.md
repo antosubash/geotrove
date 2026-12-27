@@ -62,7 +62,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ### Commands
 
-The app's tests need PostgreSQL with PostGIS and a user that may create databases. Set `DATABASE_URL` in `app/.env`, copied from `app/.env.example`. Each test runs in a copy of the database that is thrown away.
+The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away.
 
 | Run | In | To |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ The app's tests need PostgreSQL with PostGIS and a user that may create database
 | `cargo test -p geotrove --test accounts` | root | run one test file of the app |
 | `cargo fmt --all` | root | format |
 | `cargo clippy --workspace --all-targets -- -D warnings` | root | lint |
-| `npm ci`, then `npm run dev` | `app/` | build the pages while you work |
+| `npm ci`, then `npm run dev` | `app/` | run the app, its worker and the page builder, and reload on changes |
 | `npm run check` and `npm run types:check` | `app/` | check the pages |
 | `cargo run -p geotrove -- serve` | `app/` | run only the app |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |

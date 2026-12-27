@@ -1,6 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
+use crate::config::network::Network;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
@@ -17,7 +18,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            middleware.trust_proxies(&config.section::<Network>().trusted_proxies);
+            // Not `X-Forwarded-Host`: many web servers pass it on from the visitor, who could then
+            // choose the host in the links of our emails.
+            middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

@@ -2,6 +2,7 @@ use app::http::handlers::auth::{sessions, verifications};
 use app::http::handlers::datasets;
 use app::models::User;
 use laravel::auth::{ResetPasswordEmail, VerificationEmail};
+use laravel::db;
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -186,4 +187,58 @@ async fn the_shared_user_holds_no_secrets(app: Application) -> laravel::Result<(
         .missing("auth.user.remember_token");
 
     Ok(())
+}
+
+#[laravel::test]
+async fn losing_a_race_for_an_address_reads_like_any_taken_address(app: Application) -> laravel::Result<()> {
+    User::factory().create().await?;
+    // A test runs in one transaction, so two requests cannot race here. This index makes the insert
+    // fail in the same way: the form is fine, but the database refuses a second user.
+    db::query!("CREATE UNIQUE INDEX only_one_user ON users ((true))")
+        .statement()
+        .await?;
+
+    app.post("/register")
+        .form([
+            ("name", "Ada Lovelace"),
+            ("email", "ada@example.org"),
+            ("password", "correct-horse-battery"),
+            ("password_confirmation", "correct-horse-battery"),
+        ])
+        .await
+        .assert_invalid(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+mod behind_a_web_server_with_https {
+    use super::*;
+
+    fn trusting(proxies: &str) -> Application {
+        app::testing::configure()
+            .with_envs([("TRUSTED_PROXIES", proxies)])
+            .create()
+    }
+
+    async fn login_redirect(app: &Application) -> String {
+        app.get("/datasets")
+            .header("host", "gis.example.org")
+            .header("x-forwarded-proto", "https")
+            .header("x-forwarded-host", "evil.example.com")
+            .await
+            .header("location")
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    #[laravel::test]
+    async fn links_use_https_but_never_a_forwarded_host() {
+        assert_eq!(login_redirect(&trusting("*")).await, "https://gis.example.org/login");
+    }
+
+    #[laravel::test]
+    async fn forwarded_headers_are_ignored_by_default() {
+        assert_eq!(login_redirect(&trusting("")).await, "http://gis.example.org/login");
+    }
 }

@@ -7,11 +7,14 @@ COPY app/ ./
 RUN npm run build
 
 FROM rust:1.100-slim-trixie AS build
+# `dev` builds much faster and runs slower. CI uses it.
+ARG PROFILE=release
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p geotrove && cp target/release/geotrove /geotrove
+    cargo build --profile $PROFILE --locked -p geotrove && \
+    cp target/$([ $PROFILE = dev ] && echo debug || echo $PROFILE)/geotrove /geotrove
 
 FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
