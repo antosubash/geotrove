@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User};
+use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Kind, User};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::details::{self, Details, entries};
 use crate::services::large_files::LargeFiles;
@@ -156,7 +156,9 @@ pub async fn show(
 
     // Everyone with access may download a ready version.
     let ready = DatasetVersion::query()
-        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::shown())
+        .filter(
+            DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::shown() & DatasetVersion::kind.ne(Kind::Images),
+        )
         .order_by(DatasetVersion::number.desc())
         .first()
         .await?;

@@ -11,7 +11,7 @@ use laravel::validation::{Validate, ValidationError};
 use crate::models::User;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, invitations, uploads};
+use crate::services::{conversions, images, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -34,6 +34,7 @@ pub async fn clean_conversions(scratch: Inject<Scratch>, console: &mut Console) 
     // First, because it also works while the converter does not answer.
     let sent = conversions::send_again().await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
+    images::clean_up(None).await?;
     console.success(format!("Conversions sent again: {sent}, cleaned up: {removed}."));
 
     Ok(())

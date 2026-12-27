@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetVersion, Kind, Meta, Status};
+use crate::services::images::{self, Imported};
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::scratch::{self, Scratch, Space};
 
@@ -119,6 +120,8 @@ impl ConvertVersion {
         )
         .update()
         .await?;
+        // The hourly clean-up tries again.
+        images::clean_up(Some(id)).await.unwrap_or_else(laravel::report);
 
         Ok(())
     }
@@ -185,6 +188,13 @@ async fn convert(
         Some(Answer::Refused { reason }) => return Err(refused(reason)),
         None => return Err(laravel::Error::msg("the converter stopped without a result")),
     };
+    if version.kind == Kind::Images {
+        return Ok(match images::import(&version, attempt, meta, files, scratch).await? {
+            Imported::Stored | Imported::NotWanted => Outcome::Done,
+            Imported::MustWait => Outcome::Later(1),
+            Imported::Unusable => return Err(refused("This archive could not be read")),
+        });
+    }
     store(version, attempt, meta, files, scratch).await?;
 
     Ok(Outcome::Done)
@@ -200,6 +210,7 @@ async fn fetch(
     let name = match version.kind {
         Kind::Raster => "source.tif",
         Kind::Vector => "source.gpkg",
+        Kind::Images => "source.zip",
     };
     let folder = scratch.folder(attempt).join("source");
     fs::create_dir_all(&folder)?;

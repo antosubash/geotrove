@@ -35,27 +35,50 @@ storage_list() {
 # Prints a line for each file that the versions in a dump need: version id, key and size, or `-`
 # for a file whose size the database does not know.
 required_files() {
-    docker compose exec -T db pg_restore --data-only --table=dataset_versions --file=- <"$1" | awk -F '\t' '
-        /^COPY public\.dataset_versions / {
+    docker compose exec -T db pg_restore --data-only --table=dataset_versions --table=images --file=- <"$1" |
+        awk -F '\t' '
+        /^COPY public\.(dataset_versions|images) / {
             columns = $0
+            sub(/^COPY public\./, "", columns)
+            table = columns
+            sub(/ .*/, "", table)
             sub(/^[^(]*\(/, "", columns)
             sub(/\) FROM stdin;$/, "", columns)
             count = split(columns, names, ", ")
-            for (i = 1; i <= count; i++) at[names[i]] = i
-            copying = 1
+            for (i = 1; i <= count; i++) at[table, names[i]] = i
             next
         }
-        copying && $0 == "\\." { copying = 0; found = 1 }
-        copying {
-            id = $at["id"]
-            status = $at["status"]
+        table != "" && $0 == "\\." { if (table == "dataset_versions") found = 1; table = ""; next }
+        table == "dataset_versions" {
+            id = $at[table, "id"]
+            status = $at[table, "status"]
+            kind = $at[table, "kind"]
             # An upload that is not finished has no file yet.
             if (status == "uploading") next
-            print id "\t" $at["original_key"] "\t" $at["size_bytes"]
+            # An archive is deleted once its photos are stored, and they follow in the table `images`.
+            if (kind == "images") { if (status == "ready") has_photos[id] = 1; next }
+            print id "\t" $at[table, "original_key"] "\t" $at[table, "size_bytes"]
             if (status == "ready")
-                print id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-"
+                print id "\tderived/" id "/" (kind == "raster" ? "raster.tif" : "vector.pmtiles") "\t-"
         }
-        END { if (!found) exit 1 }
+        table == "images" {
+            count_photos++
+            version[count_photos] = $at[table, "version_id"]
+            photo[count_photos] = $at[table, "id"]
+            original[count_photos] = $at[table, "original_key"]
+            run[count_photos] = $at[table, "current_run_id"]
+        }
+        END {
+            if (!found) exit 1
+            split("small medium full", sizes, " ")
+            for (i = 1; i <= count_photos; i++) {
+                if (!(version[i] in has_photos)) continue
+                if (original[i] != "\\N") print version[i] "\t" original[i] "\t-"
+                if (run[i] == "\\N") continue
+                for (size in sizes)
+                    print version[i] "\timages/" photo[i] "/" run[i] "/" sizes[size] ".jpg\t-"
+            }
+        }
     ' || die "Could not read the versions from $1."
 }
 

@@ -72,8 +72,8 @@ flowchart TB
 
 | Table | Columns |
 | --- | --- |
-| `datasets` | gains `kind enum[data,images]`, `project_id nullable`, `agreed_access enum[shared,public] nullable`, `keep_originals bool`, false by default |
-| `dataset_versions` | `kind` gains `images` |
+| `datasets` | gains `kind enum[data,images]`, `project_id nullable`, `agreed_access enum[shared,public] nullable`, `keep_originals bool`, false by default, `rights_confirmed_at nullable` for when the owner confirmed the right to upload |
+| `dataset_versions` | `kind` gains `images`; gains `original_deleted_at nullable` for archives |
 | `users` | gains `is_admin bool`, false by default, changed only by a console command |
 | `access_logs` | gains `image_id nullable`; `user_id`, `version_id` and `bytes_from` become nullable; `action` gains the actions on images |
 | `grants` | gains `role enum[viewer,editor]`, viewer by default |
@@ -90,7 +90,9 @@ flowchart TB
 - **Withheld and hidden by a report are separate.** `withheld_at` is set by a checker, or by an administrator who decides a report, and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
 
-**An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too.
+**An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too. The archive of a failed version is deleted as well, with whatever photos were stored of it; the hourly `conversions:clean` tries again if the storage did not answer. Two archives of one collection are stored one after the other, because the second must know which photos the first one added. `meta` of a ready version is `{"photos": 200, "duplicates": 1, "skipped": 2}`, where `photos` counts the new ones, and `duplicates` also those that the collection had already.
+
+**A backup** holds the originals and copies of the photos of every ready version, but no archive.
 
 **The image service is the converter.** A job for it has `{"kind":"images"}` in `job.json` and the archive as `source/source.zip`; the other files are those of [Task 4 of the thin slice](thin-slice.md#task-4-conversion). `size.json` holds 3 times what the photos unpack to, because a copy of a strongly compressed photo is larger than the photo. `meta` in `result.json` is:
 
@@ -112,7 +114,7 @@ flowchart TB
 - `name` is the file name without its folders. It is for people only.
 - `taken_at` is what the camera's clock showed, without a time zone. It, `position` (longitude, latitude) and `direction` (degrees from north, for some cameras magnetic north) are `null` if the photo does not say. A place at 0,0 counts as none.
 - `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`, or that macOS added.
-- Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone. If all files together need more than the space set aside, the archive is refused.
+- Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone. If all files together need more than the space set aside, the archive is refused. So is one that holds two files with the same path, of any type.
 
 **Storage keys:** `images/{image}/original.jpg` and `images/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 

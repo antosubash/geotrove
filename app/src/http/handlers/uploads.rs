@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, DatasetVersion, Status, User};
+use crate::models::{Dataset, DatasetKind, DatasetVersion, Status, User};
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::sizes::readable_size;
 use crate::services::uploads;
@@ -34,8 +34,11 @@ pub async fn store(
     let dataset = Dataset::editable_or_404(&auth, id).await?;
     let form = request.validate::<NewUpload>().await?;
 
-    let Some(kind) = uploads::kind_of(&form.name) else {
-        invalid!(name => "Upload a GeoTIFF or GeoPackage file");
+    let Some(kind) = uploads::kind_of(dataset.kind, &form.name) else {
+        invalid!(name => match dataset.kind {
+            DatasetKind::Data => "Upload a GeoTIFF or GeoPackage file",
+            DatasetKind::Images => "Upload a zip archive of JPEG photos",
+        });
     };
     if form.size == 0 {
         invalid!(size => "This file is empty");

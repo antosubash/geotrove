@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
-use crate::models::{Dataset, Grant, User};
+use crate::models::{Dataset, DatasetKind, Grant, User};
 use crate::services::invitations;
 
 #[laravel::input]
@@ -20,8 +20,12 @@ pub struct NewGrant {
 
 impl NewGrant {
     /// The checked form, for a dataset of `owner`.
-    pub async fn from(request: &Request, owner: &User) -> laravel::Result<Self> {
+    pub async fn from(request: &Request, dataset: &Dataset, owner: &User) -> laravel::Result<Self> {
         let form = request.validate::<Self>().await?;
+
+        if dataset.kind == DatasetKind::Images {
+            invalid!(email => "Photo collections cannot be shared yet.");
+        }
 
         if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
             invalid!(expires_at => "Choose a date in the future.");
@@ -38,7 +42,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
-    let form = NewGrant::from(&request, &owner).await?;
+    let form = NewGrant::from(&request, &dataset, &owner).await?;
 
     let person = User::query().filter(User::email.eq(&form.email)).first().await?;
     // An unconfirmed address answers like an unknown one, so nobody learns who has started to register.

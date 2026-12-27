@@ -263,6 +263,20 @@ impl LargeFiles {
     /// Gives up every unfinished upload to a path, also those whose id was lost.
     pub async fn abort_unfinished(&self, path: &str) -> laravel::Result<()> {
         let key = self.bucket.key(path)?;
+        // The prefix also finds longer keys.
+        self.abort_where(&key, |found| found == key).await
+    }
+
+    /// Deletes everything whose path starts with that of the folder, also what is still being uploaded.
+    pub async fn delete_folder(&self, path: &str) -> laravel::Result<()> {
+        let prefix = format!("{}/", self.bucket.key(path)?);
+        self.abort_where(&prefix, |_| true).await?;
+        storage::disk("s3")?.delete_directory(path).await?;
+
+        Ok(())
+    }
+
+    async fn abort_where(&self, prefix: &str, is_meant: impl Fn(&str) -> bool) -> laravel::Result<()> {
         let mut unfinished = Vec::new();
         let (mut key_marker, mut upload_marker) = (None, None);
         loop {
@@ -271,15 +285,16 @@ impl LargeFiles {
                 .client
                 .list_multipart_uploads()
                 .bucket(&self.bucket.bucket)
-                .prefix(&key)
+                .prefix(prefix)
                 .set_key_marker(key_marker)
                 .set_upload_id_marker(upload_marker)
                 .send()
                 .await?;
             for upload in page.uploads.unwrap_or_default() {
-                // The prefix also finds longer keys.
-                if upload.key.as_deref() == Some(key.as_str()) {
-                    unfinished.extend(upload.upload_id);
+                if let (Some(key), Some(id)) = (upload.key, upload.upload_id)
+                    && is_meant(&key)
+                {
+                    unfinished.push((key, id));
                 }
             }
             if page.is_truncated != Some(true) {
@@ -288,7 +303,7 @@ impl LargeFiles {
             (key_marker, upload_marker) = (page.next_key_marker, page.next_upload_id_marker);
         }
 
-        for upload_id in unfinished {
+        for (key, upload_id) in unfinished {
             self.abort_key(&key, &upload_id).await?;
         }
 
