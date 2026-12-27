@@ -87,19 +87,23 @@ fn a_zip_that_cannot_be_shown_is_refused() {
         (fixture("renamed.zip"), damaged),
         (
             fixture("no-encoding.shp.zip"),
-            "This file has text in an unknown encoding. Add a .cpg file that names it",
+            "This file has text that cannot be read. Check that its .cpg file names the right encoding",
+        ),
+        (
+            fixture("cut-utf-8.shp.zip"),
+            "This file has text that cannot be read. Check that its .cpg file names the right encoding",
         ),
         (
             fixture("odd-cpg.shp.zip"),
-            "This file has text in an unknown encoding. Add a .cpg file that names it",
+            "This file has text that cannot be read. Check that its .cpg file names the right encoding",
         ),
         (
             fixture("wrong-cpg.shp.zip"),
-            "This file has text in an unknown encoding. Add a .cpg file that names it",
+            "This file has text that cannot be read. Check that its .cpg file names the right encoding",
         ),
         (
             fixture("empty-cpg.shp.zip"),
-            "This file has text in an unknown encoding. Add a .cpg file that names it",
+            "This file has text that cannot be read. Check that its .cpg file names the right encoding",
         ),
         (fixture("many.shp.zip"), "This archive holds more than 100 shapefiles"),
     ]);
@@ -456,4 +460,11 @@ fn a_small_file_that_holds_terabytes_of_text_is_refused() {
         repeating("endless.parquet", 20_000, 1),
         "This file needs far more disk space than its size suggests",
     )]);
+}
+
+#[test]
+fn every_encoding_that_gdal_knows_is_read() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("gbk-cpg.shp.zip"));
+    assert_eq!(first_tile(&attempt)[0].1[0]["properties"]["city"], "东京");
 }

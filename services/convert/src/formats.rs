@@ -141,6 +141,38 @@ fn table_bytes(source: u64, table: &Measure) -> u64 {
     read.max(source.saturating_mul(5))
 }
 
+const UNREADABLE_TEXT: &str =
+    "This file has text that cannot be read. Check that its .cpg file names the right encoding";
+
+/// Why `ogr2ogr` could not copy the shapes of an upload.
+pub fn copy_failed(errors: &str) -> Failure {
+    // Newer GDAL refuses such text itself.
+    Failure::refused(match errors.contains("is not a valid UTF-8 string") {
+        true => UNREADABLE_TEXT,
+        false => "This file is damaged or has shapes that cannot be placed on the map",
+    })
+}
+
+/// Older GDAL keeps the bytes of text in an encoding it does not know, which would show as other
+/// letters. So this looks at what it made of the attributes in `file`.
+pub fn check_text(tools: &Tools, file: &str) -> Result<(), Failure> {
+    const TEXT: &str = "text.csv";
+    let format = Format::Shapefile;
+    if tools
+        .run("ogr2ogr", &["-if", "FlatGeobuf", "-f", "CSV", TEXT, file])?
+        .code
+        != 0
+    {
+        return Err(format.damaged());
+    }
+    let is_utf8: bool = tools.read(format, &[reader::UTF_8, TEXT])?;
+    std::fs::remove_file(tools.work().join(TEXT))?;
+    if !is_utf8 {
+        return Err(Failure::refused(UNREADABLE_TEXT));
+    }
+    Ok(())
+}
+
 /// One layer for each shapefile, named after it, or after its path where names repeat.
 fn shapefiles(
     tools: &Tools,

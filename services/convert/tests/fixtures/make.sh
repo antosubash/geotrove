@@ -218,3 +218,22 @@ for name, cpg in (("odd-cpg", b"ANSI 1252"), ("wrong-cpg", b"UTF-8"), ("empty-cp
         for extension, content in {**parts, "dbf": bytes(unnamed), "cpg": cpg}.items():
             archive.writestr(f"latin.{extension}", content)
 PY
+
+# An encoding that GDAL knows under another name than the usual ones, and a value cut at the width of its field.
+python3 - <<'PY'
+import zipfile
+parts = {e: open(f"latin.{e}", "rb").read() for e in ("shp", "shx", "dbf", "prj")}
+dbf = bytearray(parts["dbf"])
+dbf[29] = 0
+start = int.from_bytes(dbf[8:10], "little") + 1
+width = int.from_bytes(dbf[10:12], "little") - 1
+def shapefile(name, text, cpg):
+    dbf[start : start + width] = text[:width].ljust(width)
+    with zipfile.ZipFile(f"{name}.shp.zip", "w") as archive:
+        for extension, content in {**parts, "dbf": bytes(dbf), "cpg": cpg}.items():
+            archive.writestr(f"latin.{extension}", content)
+shapefile("gbk-cpg", "东京".encode("gbk"), b"GBK")
+# Two of the three bytes of the last character fit.
+cut = ("x" * ((width - 2) % 3) + "東" * width).encode()
+shapefile("cut-utf-8", cut, b"UTF-8")
+PY

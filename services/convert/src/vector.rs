@@ -254,6 +254,9 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
         let Some(copied) = extract(tools, plan.format, input, &file)? else {
             continue;
         };
+        if plan.format == Format::Shapefile {
+            formats::check_text(tools, &file)?;
+        }
         let [west, south, east, north] = on_the_map(copied.extent)
             .ok_or_else(|| Failure::refused("This file has coordinates that are not on the Earth"))?;
         bounds = [
@@ -384,10 +387,9 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
         args.extend(["-where", "OGR_GEOMETRY IS NOT NULL", "-mapFieldType", "Time=String"]);
     }
     args.extend([file, &input.path]);
-    if tools.run("ogr2ogr", &args)?.code != 0 {
-        return Err(Failure::refused(
-            "This file is damaged or has shapes that cannot be placed on the map",
-        ));
+    let copy = tools.run("ogr2ogr", &args)?;
+    if copy.code != 0 {
+        return Err(formats::copy_failed(&copy.errors));
     }
 
     // Without rows, GDAL writes nothing at all.
