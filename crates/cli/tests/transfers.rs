@@ -44,7 +44,11 @@ async fn a_large_file_goes_up_and_comes_down_after_a_break_in_each() -> laravel:
         assert_eq!(version.status, Status::Converting);
         assert_eq!(std::fs::read_dir(machine.path("config/geotrove/uploads"))?.count(), 0);
         // What the worker would do.
-        update!(version { status: Status::Ready }).await?;
+        update!(version {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
 
         let id = version.dataset_id.to_string();
         let download = ["download", &id, "--to", "copy.tif"];
@@ -115,7 +119,11 @@ async fn a_download_keeps_an_existing_file_and_takes_no_path_from_the_server() -
         let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
         let id = version.dataset_id.to_string();
         machine.run(&["download", &id]).await?.failed("ready");
-        update!(version { status: Status::Ready }).await?;
+        update!(version {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
 
         machine.run(&["download", &id]).await?.failed("--force");
         std::fs::write(machine.path("snow.tif"), b"mine")?;
@@ -186,7 +194,11 @@ async fn a_second_run_of_the_same_transfer_is_refused_while_the_first_goes_on() 
         assert_eq!(Dataset::query().count().await?, 1);
 
         let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
-        update!(version { status: Status::Ready }).await?;
+        update!(version {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
         let id = version.dataset_id.to_string();
         let download = ["download", &id, "--to", "copy.tif"];
         let at = Traffic::get(&traffic.down) + MIB;
@@ -226,7 +238,11 @@ async fn a_break_while_waiting_for_the_conversion_sends_nothing_again() -> larav
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         first.kill().await?;
         let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
-        update!(version { status: Status::Ready }).await?;
+        update!(version {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
 
         let again = machine.run(&upload).await?.ok();
         assert!(again.out.contains("Ready"), "{}", again.out);
@@ -285,6 +301,7 @@ async fn a_download_copes_with_long_names_and_says_why_it_cannot_write() -> lara
         let id = version.dataset_id.to_string();
         update!(version {
             status: Status::Ready,
+            released_at: laravel::now(),
             original_name: format!("{}.tif", "é".repeat(200)),
         })
         .await?;
@@ -326,7 +343,11 @@ async fn a_download_is_locked_by_its_file_and_needs_no_configuration_folder() ->
             .await?
             .ok();
         let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
-        update!(version { status: Status::Ready }).await?;
+        update!(version {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
         let id = version.dataset_id.to_string();
 
         // A script that only has the two variables, in a home it cannot write to.

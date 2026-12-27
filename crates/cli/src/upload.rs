@@ -37,6 +37,9 @@ pub struct Upload {
     licence: Option<String>,
     #[arg(long)]
     description: Option<String>,
+    /// What has changed since the last version. Needed once the dataset has shown one.
+    #[arg(long, requires = "dataset")]
+    note: Option<String>,
     /// Wait until the conversion has ended.
     #[arg(long)]
     wait: bool,
@@ -149,7 +152,7 @@ pub async fn run(upload: Upload) -> anyhow::Result<()> {
         // Kept before the file is announced, so that a break never makes a second dataset.
         config::write(&note_path, &current)?;
 
-        match send(&api, &file, &mut current, &note_path).await {
+        match send(&api, &file, upload.note.as_deref(), &mut current, &note_path).await {
             Ok(version) => break (current, version),
             // The server no longer knows this upload, or parts of it.
             Err(error)
@@ -209,11 +212,17 @@ async fn create(api: &Api, upload: &Upload) -> anyhow::Result<String> {
 }
 
 /// Brings the file into the version of the note, which it announces first if there is none.
-async fn send(api: &Api, file: &File, note: &mut Note, note_path: &Path) -> anyhow::Result<String> {
+async fn send(
+    api: &Api,
+    file: &File,
+    change_note: Option<&str>,
+    note: &mut Note,
+    note_path: &Path,
+) -> anyhow::Result<String> {
     let arrived = match &note.version {
         Some(version) => arrived(api, version).await?,
         None => {
-            let announced = json!({ "name": file.name, "size": file.size });
+            let announced = json!({ "name": file.name, "size": file.size, "change_note": change_note });
             let path = format!("datasets/{}/versions", api::id(&note.dataset)?);
             let answer = api.once(Method::POST, &path, &announced).await?;
             let version = answer["version_id"].as_str().context("the server gave no id")?;
@@ -338,6 +347,7 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
         match status["status"].as_str() {
             Some("ready") => {
                 println!("Ready.");
+                mention_release(&status);
                 return Ok(None);
             }
             Some("failed") => return Ok(Some(field(&status, "failure_reason"))),
@@ -345,5 +355,15 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
         }
         pause = (pause * 2).min(10);
         tokio::time::sleep(Duration::from_secs(pause)).await;
+    }
+}
+
+/// Says so when nobody else gets a version yet that is ready.
+pub fn mention_release(version: &Value) {
+    if version["status"] == "ready" && version["released_at"].is_null() {
+        println!(
+            "Not released yet. Others get it after: geotrove release {}",
+            field(version, "id")
+        );
     }
 }
