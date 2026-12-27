@@ -1,6 +1,7 @@
 //! Runs a program that sees the installed programs, the files of its job and nothing else.
 
 use std::collections::BTreeMap;
+use std::env;
 use std::env::consts::ARCH;
 use std::io::{self, BufReader, PipeReader, Read, Write};
 use std::os::fd::OwnedFd;
@@ -16,6 +17,8 @@ use seccompiler::{
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+
+use crate::reader;
 
 const LONGEST_ANSWER: u64 = 16 * 1024 * 1024;
 const LONGEST_ERRORS: u64 = 64 * 1024;
@@ -57,6 +60,8 @@ impl Sandbox<'_> {
         let mut command = bwrap();
         command.arg("--ro-bind").arg(self.source).arg("/source");
         command.arg("--bind").arg(self.work).arg("/work");
+        // This program reads some formats itself.
+        command.arg("--ro-bind").arg(env::current_exe()?).arg(reader::PROGRAM);
         command
             .args(["--chdir", "/work"])
             // Otherwise a job could fill the memory with files.
