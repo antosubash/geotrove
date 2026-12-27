@@ -51,11 +51,16 @@ jobs:
           bash .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
   rust:
-    name: Rust
+    name: Rust ${{ matrix.shard }} of 2
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The tests are most of the job, so two machines take half of them each.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       db:
         image: postgis/postgis:18-3.7
@@ -89,10 +94,15 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
+        if: matrix.shard == 1
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+          # One cache for both halves, which build the same, saved by one of them.
+          shared-key: rust
+          save-if: ${{ matrix.shard == 1 }}
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        if: matrix.shard == 1
       - uses: actions/cache@v5
         id: tippecanoe
         with:
@@ -111,8 +121,10 @@ jobs:
           tool: cargo-nextest@0.9.154
       # Runs the test files side by side, where `cargo test` runs one after another.
       # See .config/nextest.toml. It leaves out the examples in the documentation.
-      - run: cargo nextest run --locked --workspace
+      - run: cargo nextest run --locked --workspace --partition slice:${{ matrix.shard }}/2
       - run: cargo test --locked --workspace --doc
+        if: matrix.shard == 1
+      # On both halves, as each runs tests that read these files.
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS
         working-directory: tests/data
