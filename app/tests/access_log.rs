@@ -2,13 +2,14 @@
 
 mod support;
 
-use app::models::{AccessLog, Action, Dataset, User, Way};
+use app::models::{AccessLog, Action, AgreedAccess, Dataset, User, Way};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
+use support::levels::open;
 use support::{dataset_of, grant, people, user, version_of, version_with};
 
 const ELEVATION: &str = "../tests/data/elevation-float32.tif";
@@ -87,6 +88,30 @@ async fn opening_the_page_is_written_once_an_hour_for_each_person(app: Applicati
     app.travel(2.minutes());
     app.get(url.clone()).acting_as(&people.colleague).await.assert_ok();
     assert_eq!(count().await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn visits_of_guests_are_written_once_an_hour_for_each_network(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    let url = format!("/datasets/{}", people.dataset.id);
+
+    app.get(url.clone()).await.assert_ok();
+    app.get(url.clone()).await.assert_ok();
+    // Nobody has shown that this address is theirs, so the owner is given no name.
+    app.get(url.clone())
+        .acting_as(people.named("unverified account"))
+        .await
+        .assert_ok();
+    let rows = AccessLog::query().get().await?;
+    let seen: Vec<_> = rows.iter().map(|row| (row.user_id, row.action)).collect();
+    assert_eq!(seen, [(None, Action::Open)]);
+
+    app.travel(61.minutes());
+    app.get(url).await.assert_ok();
+    assert_eq!(count().await?, 2);
 
     Ok(())
 }

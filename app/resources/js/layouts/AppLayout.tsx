@@ -2,6 +2,7 @@ import { Brand, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from 
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
+    FolderIcon,
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
@@ -14,7 +15,7 @@ import Mark from '@/components/Mark';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth } = usePage().props;
-    // Guests see the catalog, and later public datasets.
+    // Guests see the catalog and public datasets.
     const user = auth.user;
     const home = user ? '/datasets' : '/catalog';
 
@@ -35,6 +36,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {user && (
                         <Sidebar.Item icon={MapIcon} href="/datasets">
                             Datasets
+                        </Sidebar.Item>
+                    )}
+                    {user && (
+                        <Sidebar.Item icon={FolderIcon} href="/projects">
+                            Projects
                         </Sidebar.Item>
                     )}
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">

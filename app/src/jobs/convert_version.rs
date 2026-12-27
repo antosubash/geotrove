@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::PathBuf;
 use std::pin::pin;
 
 use laravel::container::Inject;
@@ -12,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
-use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status};
+use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
 use crate::services::deletions;
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
@@ -280,17 +281,27 @@ async fn fetch(
 async fn store(
     version: DatasetVersion,
     attempt: scratch::Attempt,
-    value: Value,
+    mut value: Value,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<()> {
-    let output = scratch.folder(attempt).join("work").join(version.derived_name());
-    // The converter checks both too. But what opened the file may have been taken over by it.
-    let is_file = fs::symlink_metadata(&output).is_ok_and(|about| about.is_file());
-    let meta = match Meta::read(version.kind, &value) {
-        Ok(meta) if is_file => meta,
+    let work = scratch.folder(attempt).join("work");
+    let output = work.join(version.derived_name());
+    let meta = Meta::read(version.kind, &value);
+    // A vector map has a table for each of its layers.
+    let tables: Vec<PathBuf> = match &meta {
+        Ok(Meta::Vector(meta)) => (0..meta.layers.len())
+            .map(|number| work.join(table_name(number)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    // The converter checks all of them too. But what opened the file may have been taken over by it.
+    let is_file = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|about| about.is_file());
+    let are_files = is_file(&output) && tables.iter().all(is_file);
+    let meta = match meta {
+        Ok(meta) if are_files => meta,
         result => {
-            tracing::warn!(version = %version.id, is_file, error = ?result.err(), "the converter gave a result that cannot be used");
+            tracing::warn!(version = %version.id, are_files, error = ?result.err(), "the converter gave a result that cannot be used");
             return Err(refused("This file could not be turned into a map"));
         }
     };
@@ -300,8 +311,17 @@ async fn store(
     if status != Some(Status::Converting) || !scratch.is_current(attempt).await? {
         return Ok(());
     }
+    for (number, table) in tables.iter().enumerate() {
+        files.store_file(&version.table_key(number), table).await?;
+    }
     files.store_file(&version.derived_key(), &output).await?;
-    let derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
+    if version.kind == Kind::Vector {
+        value["tables"] = json!(tables.len());
+    }
+    let mut derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
+    for table in &tables {
+        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(table)?.len())?);
+    }
 
     let [west, south, east, north] = meta.extent().bounds;
     let id = version.id;

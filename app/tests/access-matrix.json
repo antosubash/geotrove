@@ -181,6 +181,49 @@
         "unverified": "302 /verify-email",
         "verified": 404
     },
+    "GET /projects": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /projects": {
+        "right": "none",
+        "send": {
+            "name": "Rivers"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /projects/{id}"
+    },
+    "GET /projects/{project}": {
+        "right": "see_project",
+        "answer": 200
+    },
+    "PATCH /projects/{project}": {
+        "right": "manage_project",
+        "send": {
+            "name": "Rivers",
+            "access": "shared"
+        },
+        "answer": "302 /projects/{id}"
+    },
+    "DELETE /projects/{project}": {
+        "right": "manage_project",
+        "answer": "302 /projects"
+    },
+    "POST /projects/{project}/members": {
+        "right": "manage_project",
+        "send": {
+            "email": "{email}",
+            "role": "viewer"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /projects/{project}/members/{member}": {
+        "right": "manage_project",
+        "answer": "302 /"
+    },
     "GET /datasets/{dataset}": {
         "right": "see",
         "answer": 200
@@ -237,6 +280,30 @@
     "DELETE /datasets/{dataset}/invitations/{invitation}": {
         "right": "manage",
         "answer": "302 /"
+    },
+    "GET /datasets/{dataset}/images.geojson": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "GET /images/{image}/{size}": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "GET /images/{image}/original": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "PATCH /images/{image}": {
+        "right": "manage",
+        "version": "images",
+        "send": {
+            "longitude": 16.4,
+            "latitude": 48.2
+        },
+        "answer": "302 /datasets/{id}"
     },
     "POST /datasets/{dataset}/versions": {
         "right": "edit",
@@ -485,5 +552,34 @@
         "guest": 404,
         "unverified": 404,
         "verified": 404
+    },
+    "GET /mcp": {
+        "right": "none",
+        "scope": "read",
+        "guest": 401,
+        "unverified": 401,
+        "verified": 401,
+        "token": 405
+    },
+    "POST /mcp": {
+        "right": "none",
+        "scope": "read",
+        "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/list"
+        },
+        "guest": 401,
+        "unverified": 401,
+        "verified": 401,
+        "token": 200
+    },
+    "DELETE /mcp": {
+        "right": "none",
+        "scope": "read",
+        "guest": 401,
+        "unverified": 401,
+        "verified": 401,
+        "token": 405
     }
 }

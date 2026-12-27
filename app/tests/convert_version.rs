@@ -155,6 +155,100 @@ async fn a_conversion_makes_a_version_ready() -> laravel::Result<()> {
     .await
 }
 
+fn vector_meta(converter_says: Option<u64>) -> Value {
+    let layer = |name: &str| {
+        json!({
+            "name": name, "geometry": "point", "fields": [], "too_small": 0,
+            "source": {"crs": "EPSG:4326", "rows": 1, "columns": []},
+        })
+    };
+    let mut meta = json!({
+        "layers": [layer("one"), layer("two")],
+        "minzoom": 0, "maxzoom": 9, "complete_from": 0, "bounds": [10.0, 45.0, 16.0, 48.0],
+    });
+    if let Some(tables) = converter_says {
+        meta["tables"] = json!(tables);
+    }
+    meta
+}
+
+fn give_vector(folder: &Path, tables: &[usize]) -> bool {
+    fs::write(folder.join("work/vector.pmtiles"), "a map").unwrap();
+    for number in tables {
+        fs::write(
+            folder.join(format!("work/table-{number}.parquet")),
+            format!("table {number}"),
+        )
+        .unwrap();
+    }
+    // What the converter says about the tables is not believed.
+    give(folder, &json!({"ok": true, "meta": vector_meta(Some(7))}))
+}
+
+async fn uploaded_vector(app: &Application) -> laravel::Result<DatasetVersion> {
+    let mut version = uploaded(app, &user().await?).await?;
+    update!(version { kind: Kind::Vector }).await?;
+    Ok(version)
+}
+
+#[laravel::test]
+async fn a_vector_conversion_stores_a_table_for_each_layer() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| give_vector(folder, &[0, 1]));
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_vector(&app).await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, &version.failure_reason), (Status::Ready, &None));
+        assert_eq!(version.meta, Some(vector_meta(Some(2))));
+        let files = app.resolve::<LargeFiles>().await;
+        let id = version.id;
+        for number in 0..2 {
+            let key = format!("derived/{id}/table-{number}.parquet");
+            let stored = files.read(&key, 0..7).await?;
+            assert_eq!(stored.collect().await?.to_vec(), format!("table {number}").as_bytes());
+            storage::disk("s3")?.delete(&key).await?;
+        }
+        storage::disk("s3")?
+            .delete(&format!("derived/{id}/vector.pmtiles"))
+            .await?;
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_table_that_is_missing_or_a_link_ends_as_failed() -> laravel::Result<()> {
+    let cases: [fn(&Path) -> bool; 2] = [
+        |folder| give_vector(folder, &[0]),
+        |folder| {
+            symlink("/etc/passwd", folder.join("work/table-1.parquet")).unwrap();
+            give_vector(folder, &[0])
+        },
+    ];
+    for (number, case) in cases.into_iter().enumerate() {
+        let converter = Converter::start(case);
+        let app = converter.app();
+        app.scope(async || {
+            let version = uploaded_vector(&app).await?;
+            send(&version).await?;
+            work(&app).await;
+
+            let version = fresh(&version).await?;
+            assert_eq!(version.status, Status::Failed, "case {number}");
+            assert_eq!(
+                version.failure_reason.as_deref(),
+                Some("This file could not be turned into a map")
+            );
+            converter.assert_clean().await
+        })
+        .await?;
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_owner_learns_why_a_file_was_refused() -> laravel::Result<()> {
     let converter = Converter::start(|folder| {

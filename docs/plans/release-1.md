@@ -121,7 +121,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, and #29 lets assistants read public datasets in `if_open_to`. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`. `if_open_to` lets assistants read what `by_level` opens to everyone. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
@@ -129,6 +129,7 @@ The access matrix lists each route with the status for each person. With levels 
 
 - `access-matrix.json` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
+- `access-projects.json` says the same for the routes about a project, by what the project allows. Whoever may open its page still sees only the datasets there that `access-levels.json` lets them see.
 
 The test tries every route with every situation and person. Each task adds its situations to `access-levels.json` and `arrange` in `app/tests/support/levels.rs`, and its people to `people` in `app/tests/support/mod.rs`. Some need more of the test itself: #27 and #43 change a version, so `arrange` must also get that; #27 answers 410 to some who see a version, and gives nobody a right to a deleted dataset; and from #40 on, two people may change the same thing, so each needs a fresh one.
 
@@ -156,7 +157,7 @@ For every situation and person, one more test compares the page with the catalog
 | `projects` | `access` gains `internal` | #40 |
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
-| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; empty for versions converted before #49 | #49 |
+| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; for an archive of photos the size of the photos and their copies; empty for versions converted before #49 | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
 | `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
@@ -310,18 +311,19 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 
 ### #41 Institute sign-in
 
-**Files:** migration, `app/src/settings/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`
+**Files:** migration, `app/src/settings/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`, `app/tests/institute_systems.rs`
 
-The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). The setting `institute_sign_in` picks one system, or none, and `institute_client_secret` holds the secret, encrypted. Both can change while the app runs. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
+The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). Each of the three systems below has a setting such as `google_sign_in`, and one such as `google_client_secret`, which is stored encrypted. They can be on together, each with its own button, and can change while the app runs. An account belongs to one of them, which alone says whether the person is staff. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
 
 - `microsoft` does what the built-in driver does. `tenant` must be one organisation's id, and an ID token from another one is refused. The setting refuses `common`, `organizations` or `consumers`, because anyone could then become staff.
-- `openid` is for Keycloak and similar systems, set up with the three addresses `authorize_url`, `token_url` and `user_url`, which must use HTTPS.
+- `google` is for Google Workspace, and uses Laravel's own driver. `domain` must be one organisation's domain, and an account without it in the claim `hd` is refused with a message.
+- `openid` is for Keycloak and similar systems, set up with the three addresses `authorize_url`, `token_url` and `user_url`, which must use HTTPS. A person's details may be in the user info or in the ID token.
 
-`staff_claim` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+`staff_claim` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. Google sends no roles, so there the domain can be the mark. The README says how to set up each.
 
 An account whose address nobody confirmed belongs to whoever confirms it. So whatever confirms it, a sign-in, a new password or an invitation, also removes the ways in that were there before: the password, the link to an institute account, and all sessions. Sessions end only when the password changes, so an account without one gets a random one.
 
-This needs no decision about the institute's own system, unless it offers only SAML. Then this task builds the same thing for test systems, and SAML gets an issue of its own.
+The maintainer decided that any system with OpenID Connect should work, with support for Microsoft and Google. SAML is not planned.
 
 **Tests,** with the framework's fake provider
 
@@ -363,7 +365,9 @@ The scripts can be written now. The test of tiles needs #17, #18 and #19.
 
 **Files:** a new `services/convert/src/table.rs`, `services/convert/src/vector.rs`, `app/src/jobs/convert_version.rs`
 
-**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. It is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system. `ogr2ogr` writes the layer to FlatGeobuf, and our own code writes the Parquet file from it, because GDAL here cannot (see #46). Share the Parquet code with #46.
+**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. The worker records their number as `meta.tables`. A table is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system.
+
+GDAL here cannot write Parquet (see #46), so our own code does. For a GeoPackage, Shapefile or GeoJSON file, `ogr2ogr` first copies the layer to a GeoPackage, which keeps every value that fits the type of its column, and every shape. FlatGeobuf does not: it turns an empty point into the point 0 0, fails on an empty line and drops heights. A GeoParquet or CSV file is read directly, so GeoParquet keeps every type. Curves become straight lines. Column names are those of the map, which differ from the source where a name repeats or holds a line break. A CSV column of numbers stays text if a 64-bit float would change a value. A layer of more than 1998 columns is refused.
 
 **Tests**
 
@@ -443,7 +447,7 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 
 - opening the page writes `open`, once an hour for each person and dataset; the owner's own visits are not written
 - the owner sees name, action, version and time, newest first, 50 to a page; the pieces of one download on one day are one line
-- guests appear as a daily number, without address
+- guests appear as a daily number, without address; it counts one visit an hour for each network address, so people who share one count together
 - the entries of a person whose account is gone stay, without a name
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
@@ -519,7 +523,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
 - going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
-- a guest's tiles and downloads have a request limit for each network address, which is a setting
+- a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on
 
 This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.
@@ -609,7 +613,6 @@ None of these holds up the first tasks.
 
 | Question | Needed for | Until then |
 | --- | --- | --- |
-| Does the institute's sign-in offer OpenID Connect, or is it Microsoft Entra? | using #41 for real | a test provider |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
 | May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |

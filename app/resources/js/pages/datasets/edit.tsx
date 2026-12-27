@@ -1,9 +1,12 @@
 import { Button, Heading, Input, Textarea } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
+import PhotoLicence from '@/components/PhotoLicence';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
+    /** Only for a collection of photos. */
+    photo_licences: string[] | null;
     dataset: {
         id: string;
         title: string;
@@ -18,7 +21,7 @@ interface Props {
     };
 }
 
-export default function Edit({ dataset }: Props) {
+export default function Edit({ dataset, photo_licences }: Props) {
     const url = `/datasets/${dataset.id}`;
 
     return (
@@ -40,14 +43,18 @@ export default function Edit({ dataset }: Props) {
                         maxLength={10000}
                         rows={4}
                     />
-                    <Input
-                        name="licence"
-                        label="Licence"
-                        description="Under which terms others may use the data, such as CC BY 4.0."
-                        defaultValue={dataset.licence}
-                        maxLength={255}
-                        required
-                    />
+                    {photo_licences ? (
+                        <PhotoLicence choices={photo_licences} defaultValue={dataset.licence} />
+                    ) : (
+                        <Input
+                            name="licence"
+                            label="Licence"
+                            description="Under which terms others may use the data, such as CC BY 4.0."
+                            defaultValue={dataset.licence}
+                            maxLength={255}
+                            required
+                        />
+                    )}
                     <Textarea
                         name="keywords"
                         label="Keywords"

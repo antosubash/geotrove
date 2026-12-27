@@ -8,10 +8,10 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, assistants, catalog, datasets, downloads, grants, imports, invitations, styles, tiles, tokens,
-    welcome, withdrawals,
+    access_logs, assistants, catalog, datasets, downloads, grants, images, imports, invitations, projects, styles,
+    tiles, tokens, welcome, withdrawals,
 };
-use crate::http::middleware::administrators_only;
+use crate::http::middleware::{administrators_only, limit_guest_downloads, limit_guest_tiles};
 use crate::settings;
 
 pub fn routes(route: &mut Router) {
@@ -73,6 +73,9 @@ pub fn routes(route: &mut Router) {
             route.post("/datasets", datasets::store);
             route.get("/datasets/create", datasets::create);
 
+            route.get("/projects", projects::index);
+            route.post("/projects", projects::store);
+
             route.get("/tokens", tokens::index);
             route
                 .post("/tokens", tokens::store)
@@ -99,18 +102,34 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(20).bucket("grants"));
     route.delete("/datasets/{dataset}/grants/{grant}", grants::destroy);
 
+    route.get("/datasets/{dataset}/images.geojson", images::index);
+    route.get("/images/{image}/original", images::original);
+    route.get("/images/{image}/{size}", images::show);
+    route.patch("/images/{image}", images::update);
+
     route
         .post("/datasets/{dataset}/invitations", invitations::store)
         .middleware(Throttle::per_minute(20).bucket("invitations"));
     route.delete("/datasets/{dataset}/invitations/{invitation}", invitations::destroy);
 
+    // The same goes for projects.
+    route.get("/projects/{project}", projects::show);
+    route.patch("/projects/{project}", projects::update);
+    route.delete("/projects/{project}", projects::destroy);
+    route
+        .post("/projects/{project}/members", projects::add_member)
+        .middleware(Throttle::per_minute(20).bucket("grants"));
+    route.delete("/projects/{project}/members/{member}", projects::remove_member);
+
     super::uploads::routes(route);
     route
         .get("/versions/{version}/download", downloads::show)
+        .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
     route
         .get("/attachments/{attachment}/download", downloads::attachment)
+        .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
     route.post("/versions/{version}/withdraw", withdrawals::store);
@@ -120,8 +139,10 @@ pub fn routes(route: &mut Router) {
     route.put("/versions/{version}/style", styles::update);
     route.delete("/versions/{version}/style", styles::destroy);
 
-    route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
-    route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+    route.middleware(limit_guest_tiles).group(|route| {
+        route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
+        route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+    });
 
     // No sign-in in front of these either: a guest gets the 404 of a page that does not exist.
     route.prefix("/admin").middleware(administrators_only).group(|route| {

@@ -23,7 +23,7 @@ export default function Storage({ total, unmeasured, owners }: Props) {
                 {total.total}
             </Heading>
             <Text className="mt-1">
-                {total.originals} of originals with their attachments, and {total.derived} made from them for the map.
+                {total.originals} of originals with their attachments, and {total.derived} of map copies and photos.
                 Unfinished uploads and imports are not counted.
             </Text>
             {unmeasured > 0 && (

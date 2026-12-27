@@ -51,11 +51,16 @@ jobs:
           bash .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
   rust:
-    name: Rust
+    name: Rust ${{ matrix.shard }} of ${{ strategy.job-total }}
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The tests are most of the job, so two machines take half of them each.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       db:
         image: postgis/postgis:18-3.7
@@ -89,10 +94,15 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
+        if: matrix.shard == 1
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+          # One cache for both halves, which build the same, saved by one of them.
+          shared-key: rust
+          save-if: ${{ matrix.shard == 1 }}
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        if: matrix.shard == 1
       - uses: actions/cache@v5
         id: tippecanoe
         with:
@@ -106,7 +116,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap gdal-bin unzip
           sudo install ~/tippecanoe/bin/* /usr/local/bin
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: cargo test --locked --workspace
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.154
+      # Runs the test files side by side, where `cargo test` runs one after another.
+      # See .config/nextest.toml. It leaves out the examples in the documentation.
+      - run: cargo nextest run --locked --workspace --partition slice:${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: cargo test --locked --workspace --doc
+        if: matrix.shard == 1
+      # On both halves, as each runs tests that read these files.
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS
         working-directory: tests/data
@@ -149,20 +167,28 @@ jobs:
           sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
           sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
           sed -i "s|^STORAGE_SECRET_KEY=.*|STORAGE_SECRET_KEY=$(openssl rand -hex 24)|" .env
-      - run: docker compose build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      # The browser for the tests is installed while the images build, which takes much longer.
+      - name: Build the images and install the test browser
+        run: |
+          (cd tests/e2e && npm ci && timeout 10m npx playwright install --with-deps chromium) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          built=0
+          docker compose build || built=$?
+          installed=0
+          wait "$browser" || installed=$?
+          cat "$RUNNER_TEMP/browser.log"
+          [ "$built" = 0 ] && [ "$installed" = 0 ]
         env:
           # The slow release build, which people get by default, is checked after each merge that can change it.
           BUILD_PROFILE: ${{ github.event_name == 'pull_request' && 'dev' || 'release' }}
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
       - run: bash tests/e2e/convert.sh
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tests/e2e/package-lock.json
-      - run: npm ci && npx playwright install --with-deps chromium
-        working-directory: tests/e2e
       - name: Upload, draw and share in a browser
         run: npm test
         working-directory: tests/e2e
