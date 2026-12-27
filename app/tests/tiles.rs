@@ -98,10 +98,21 @@ async fn drawn(file: &Path, min: f64, max: f64, ramp: Ramp) -> Vec<u8> {
     let store = Arc::new(LocalFileSystem::new_with_prefix(file.parent().unwrap()).unwrap());
     let cog = Cog::open(store, "raster.tif".into()).await.unwrap();
     let (x, y) = tile_at(ZOOM, LONGITUDE, LATITUDE);
-    geotrove_tiles::tile(&cog, ZOOM, x, y, &Style { min, max, ramp })
-        .await
-        .unwrap()
-        .expect("a tile")
+    geotrove_tiles::tile(
+        &cog,
+        ZOOM,
+        x,
+        y,
+        &Style {
+            min,
+            max,
+            ramp,
+            classes: Vec::new(),
+        },
+    )
+    .await
+    .unwrap()
+    .expect("a tile")
 }
 
 #[laravel::test]
@@ -380,6 +391,7 @@ async fn ask(app: &Application, tiles: &Tiles, version: &DatasetVersion) -> lara
         min: MIN,
         max: MAX,
         ramp: Ramp::Viridis,
+        classes: Vec::new(),
     };
     let files = app.resolve::<LargeFiles>().await;
 

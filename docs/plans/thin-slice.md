@@ -390,7 +390,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 - Produces: `fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow>`
 - Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`, the tile's 256×256 values
 - Produces: `fn render(win: &Window, style: &Style) -> Vec<u8>`, a 256×256 PNG
-- Produces: `struct Style { min: f64, max: f64, ramp: Ramp }`, with `Ramp` = `viridis` (default), `magma` or `grey`
+- Produces: `struct Style { min: f64, max: f64, ramp: Ramp, classes: Vec<Class> }`, with `Ramp` = `viridis` (default), `magma` or `grey`, and `struct Class { value: f64, colour: [u8; 3] }` (see [class colours](release-1.md#66-class-colours))
 
 - [x] **Step 1: Write the failing tests of the crate**
   - `window_spans_four_blocks`: a tile at an overview whose origin is offset by 128 pixels equals the same area read with GDAL
