@@ -194,13 +194,6 @@ impl Tools {
         }
     }
 
-    /// Removes the temporary files that a program leaves behind when it is stopped.
-    pub fn empty_temporary_folder(&self) -> io::Result<()> {
-        let folder = self.work().join("tmp");
-        fs::remove_dir_all(&folder)?;
-        fs::create_dir(folder)
-    }
-
     fn is_cancelled(&self) -> bool {
         self.folder.join("cancel").exists() || !self.folder.exists()
     }

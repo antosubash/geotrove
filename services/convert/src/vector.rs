@@ -166,15 +166,13 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     }
 
     let only_points = layers.iter().all(|layer| layer.geometry == "point");
-    let mut least = least_zoom(bounds, only_points.then_some(shapes));
-    let code = loop {
-        match guess_and_make_tiles(tools, least, &inputs) {
-            // Shapes that lie on top of each other fill tiles beyond what their number suggests.
-            Err(Failure::TooLarge) if least > 0 => least = least.saturating_sub(2),
-            code => break code?,
-        }
-        tools.empty_temporary_folder()?;
-    };
+    let least = least_zoom(bounds, only_points.then_some(shapes));
+    let least = format!("--smallest-maximum-zoom-guess={least}");
+    let mut code = make_tiles(tools, &["-zg", &least, "--extend-zooms-if-still-dropping"], &inputs)?;
+    if code == NO_GUESS {
+        // The first run leaves an unfinished file behind.
+        code = make_tiles(tools, &["-z14", "--force"], &inputs)?;
+    }
     if code != 0 {
         return Err(Failure::refused("This file could not be turned into map tiles"));
     }
@@ -265,21 +263,7 @@ fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<Copied>, F
     }))
 }
 
-fn guess_and_make_tiles(tools: &Tools, least: u32, inputs: &[String]) -> Result<i32, Failure> {
-    let least = format!("--smallest-maximum-zoom-guess={least}");
-    let code = make_tiles(tools, &["-zg", &least, "--extend-zooms-if-still-dropping"], inputs)?;
-    if code == NO_GUESS {
-        return make_tiles(tools, &["-z14"], inputs);
-    }
-    Ok(code)
-}
-
 fn make_tiles(tools: &Tools, zoom: &[&str], inputs: &[String]) -> Result<i32, Failure> {
-    // An earlier run may have left an unfinished file.
-    match fs::remove_file(tools.work().join(OUTPUT)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-        _ => {}
-    }
     let mut args = vec!["--quiet", "--drop-densest-as-needed", "-t", "/work/tmp", "-o", OUTPUT];
     args.extend(zoom);
     for input in inputs {
@@ -364,42 +348,4 @@ fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
         return Err(Failure::refused(DAMAGED));
     }
     finished.json().ok_or_else(|| Failure::refused(DAMAGED))
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fmt::Write;
-    use std::process::Command;
-
-    use super::*;
-
-    #[test]
-    fn shapes_on_top_of_each_other_get_fewer_zoom_levels() {
-        let folder = tempfile::tempdir().unwrap();
-        let tools = Tools::for_test(folder.path(), 6_000_000);
-        // Such as the ranges of species.
-        let mut circles = String::from("WKT;name\n");
-        for number in 0..3000 {
-            let (x, y) = (
-                8.0 + f64::from(number % 60) / 15.0,
-                46.0 + f64::from(number % 50) / 15.0,
-            );
-            let corner = |step: i32| {
-                let angle = f64::from(step % 20) / 10.0 * PI;
-                format!("{} {}", x + 4.0 * angle.cos(), y + 3.0 * angle.sin())
-            };
-            let corners = (0..=20).map(corner).collect::<Vec<_>>().join(",");
-            writeln!(circles, "POLYGON (({corners}));number {number}").unwrap();
-        }
-        fs::write(folder.path().join("circles.csv"), circles).unwrap();
-        let made = Command::new("ogr2ogr")
-            .current_dir(folder.path())
-            .args(["source/source.gpkg", "circles.csv", "-a_srs", "EPSG:4326"])
-            .args(["-oo", "SEPARATOR=SEMICOLON", "-oo", "KEEP_GEOM_COLUMNS=NO"])
-            .status();
-        assert!(made.unwrap().success());
-
-        let meta = plan(&tools).and_then(|plan| convert(&tools, &plan)).ok().unwrap();
-        assert!((4..12).contains(&meta.maxzoom), "{}", meta.maxzoom);
-    }
 }
