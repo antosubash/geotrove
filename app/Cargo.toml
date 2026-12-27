@@ -20,6 +20,7 @@ laravel-rust = { version = "=0.7.0", features = ["database-postgres", "s3"] }
 mimalloc = "0.1"
 moka = { version = "0.12", features = ["future"] }
 object_store = "0.14"
+percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, it cannot read the largest numbers as PostgreSQL writes them.
 serde_json = { version = "1", features = ["float_roundtrip"] }

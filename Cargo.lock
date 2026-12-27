@@ -1739,6 +1739,7 @@ dependencies = [
  "mimalloc",
  "moka",
  "object_store",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sync_wrapper",

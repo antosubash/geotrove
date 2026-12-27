@@ -122,13 +122,21 @@ async fn a_doi_is_kept_without_the_address_around_it(app: Application) -> larave
     let dataset = dataset_of(&owner).await?;
     let url = format!("/datasets/{}", dataset.id);
 
-    for typed in ["https://doi.org/10.5281/zenodo.9", "doi:10.5281/zenodo.9"] {
+    for (typed, kept) in [
+        ("https://doi.org/10.5281/zenodo.9", "10.5281/zenodo.9"),
+        ("http://dx.doi.org/10.5281/zenodo.9", "10.5281/zenodo.9"),
+        ("DOI:10.5281/zenodo.9", "10.5281/zenodo.9"),
+        ("doi.org/10.5281/zenodo.9", "10.5281/zenodo.9"),
+        // A browser's address bar encodes some characters; a DOI typed alone is taken as it is.
+        ("https://DOI.org/10.1002/%3C1%3E2", "10.1002/<1>2"),
+        ("10.1002/a%3Cb", "10.1002/a%3Cb"),
+    ] {
         app.patch(&url)
             .json(changed("source_doi", typed))
             .acting_as(&owner)
             .await
             .assert_redirect_to(&url);
-        assert_eq!(stored(&dataset).await?.source_doi.as_deref(), Some("10.5281/zenodo.9"));
+        assert_eq!(stored(&dataset).await?.source_doi.as_deref(), Some(kept), "{typed}");
     }
 
     Ok(())
