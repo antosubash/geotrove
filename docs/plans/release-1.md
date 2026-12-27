@@ -158,7 +158,7 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
-| `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
+| `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
 | `dataset_versions` | `status` gains `importing` | #50 |
