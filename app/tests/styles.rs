@@ -84,6 +84,9 @@ async fn a_saved_style_is_what_the_next_visitor_sees_first(app: Application) -> 
         .await
         .assert_redirect_to(format!("/versions/{}/style", version.id));
 
+    let saved = VersionStyle::query().first_or_fail().await?;
+    assert_eq!(saved.updated_by, Some(people.owner.id));
+
     let style = shown(&app, &people.colleague, &people.dataset).await;
     assert_eq!(style["layers"][0]["by"], "name");
     assert_eq!(style["layers"][0]["stops"][0]["colour"], "#ff0000");
@@ -365,6 +368,22 @@ async fn a_number_still_matches_when_a_later_file_holds_it_as_text(app: Applicat
 
     let shown = shown(&app, &people.owner, &people.dataset).await;
     assert_eq!(shown["layers"][0]["stops"][0]["value"], "20");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_later_file_takes_nothing_from_a_withdrawn_version(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let mut first = places(&people.dataset, 1, &COLUMNS).await?;
+    save(&app, &people.owner, &first, named()).await;
+    update!(first {
+        withdrawn_at: laravel::now()
+    })
+    .await?;
+    places(&people.dataset, 2, &COLUMNS).await?;
+
+    assert_eq!(shown(&app, &people.colleague, &people.dataset).await, Value::Null);
 
     Ok(())
 }
