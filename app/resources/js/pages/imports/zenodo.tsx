@@ -1,0 +1,143 @@
+import { Badge, Button, Callout, Card, Heading, Input, Link, Radio, Text } from '@fluxui-dev/react';
+import { Form, Head } from '@inertiajs/react';
+
+import AppLayout from '@/layouts/AppLayout';
+
+interface RecordFile {
+    name: string;
+    size: string;
+    use: 'map' | 'attachment' | 'too_large';
+}
+
+interface ZenodoRecord {
+    id: number;
+    title: string;
+    authors: string[];
+    licence: string | null;
+    url: string;
+    files: RecordFile[];
+}
+
+interface Props {
+    /** What was typed into the search field. */
+    typed: string | null;
+    record: ZenodoRecord | null;
+    error: string | null;
+    max_size: string;
+}
+
+export default function Zenodo({ typed, record, error, max_size }: Props) {
+    return (
+        <AppLayout>
+            <Head title="Import from Zenodo" />
+
+            <div className="flex max-w-xl flex-col gap-6">
+                <div>
+                    <Heading size="xl" level={1}>
+                        Import from Zenodo
+                    </Heading>
+                    <Text className="mt-2">
+                        This copies a public record with its details and files. Only you can see the dataset until you
+                        share it.
+                    </Text>
+                </div>
+
+                <Form action="/imports/zenodo" method="get" disableWhileProcessing className="flex flex-col gap-4">
+                    <Input
+                        name="record"
+                        label="Address or DOI of the record"
+                        placeholder="https://zenodo.org/records/…"
+                        defaultValue={typed ?? ''}
+                        required
+                    />
+                    <Button type="submit" variant={record ? 'outline' : 'primary'} className="self-start">
+                        Find record
+                    </Button>
+                </Form>
+
+                {error && <Callout variant="danger" heading={error} />}
+                {record && <Found key={record.id} record={record} maxSize={max_size} />}
+            </div>
+        </AppLayout>
+    );
+}
+
+function Found({ record, maxSize }: { record: ZenodoRecord; maxSize: string }) {
+    const maps = record.files.filter((file) => file.use === 'map');
+    const attachments = record.files.filter((file) => file.use === 'attachment');
+    const tooLarge = record.files.filter((file) => file.use === 'too_large');
+
+    return (
+        <Card className="flex flex-col gap-6">
+            <div>
+                <Heading level={2} size="lg" className="wrap-anywhere">
+                    {record.title}
+                </Heading>
+                <Text className="mt-1 wrap-anywhere">{record.authors.join(', ')}</Text>
+                <Text className="mt-1 wrap-anywhere">
+                    {record.licence ?? 'No licence given'} · <Link href={record.url}>{record.url}</Link>
+                </Text>
+            </div>
+
+            {maps.length === 0 ? (
+                <Callout variant="warning" heading="This record has no file for a map">
+                    <Text>An import needs a GeoTIFF or GeoPackage file of at most {maxSize}.</Text>
+                </Callout>
+            ) : (
+                <Form
+                    action="/imports/zenodo"
+                    method="post"
+                    transform={(data) => ({ ...data, record: record.id })}
+                    disableWhileProcessing
+                    className="flex flex-col gap-6"
+                >
+                    {({ errors }) => (
+                        <>
+                            <Radio.Group
+                                name="file"
+                                label="File for the map"
+                                description="All other files up to the size limit become attachments."
+                                defaultValue={maps[0].name}
+                            >
+                                {maps.map((file) => (
+                                    <Radio key={file.name} value={file.name} label={`${file.name} · ${file.size}`} />
+                                ))}
+                            </Radio.Group>
+
+                            <Files heading="Attachments" files={attachments} />
+                            <Files heading={`Not imported, larger than ${maxSize}`} files={tooLarge} />
+
+                            {errors.record && <Callout variant="danger" heading={errors.record} />}
+                            <Button type="submit" variant="primary" className="self-start">
+                                Import
+                            </Button>
+                        </>
+                    )}
+                </Form>
+            )}
+        </Card>
+    );
+}
+
+function Files({ heading, files }: { heading: string; files: RecordFile[] }) {
+    if (files.length === 0) {
+        return null;
+    }
+
+    return (
+        <div>
+            <Heading level={3}>
+                {heading} <Badge size="sm">{files.length}</Badge>
+            </Heading>
+            <ul className="mt-2 flex flex-col gap-1">
+                {files.map((file) => (
+                    <li key={file.name}>
+                        <Text className="wrap-anywhere">
+                            {file.name} · {file.size}
+                        </Text>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}

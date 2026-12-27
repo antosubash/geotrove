@@ -2,7 +2,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Do not use it for licensed or personal data.
 
 - [Design](docs/design.md)
 - [Build plan for the first slice](docs/plans/thin-slice.md)
@@ -19,6 +19,8 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 To let only invited people create an account, set `REGISTRATION=invited` in `.env` and start the system again. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them.
 
 To send real email, set `MAIL_MAILER` in `.env` to `smtp` and fill in your mail server's settings, or to `resend`. The comments there say how. If a setting is missing or cannot be read, the system does not start, and `docker compose logs migrate` names it. Whether the server takes your email shows only when one is sent: register, then look at `docker compose logs worker`. Once you have fixed the reason for a failure, run `docker compose up -d` so that a changed `.env` takes effect. Then `docker compose exec worker geotrove queue:retry all` sends the failed emails again. If your mail server's certificate comes from your institute's own authority, mount the authority's certificate into `worker` and set `SSL_CERT_FILE` to its path there.
+
+To import from Zenodo, the server must reach `zenodo.org` directly on port 443. It does not use a proxy for this, because it could then not check where the name leads.
 
 If `convert` does not become healthy, the system does not let ordinary programs make sandboxes. Ubuntu 23.10 and later block this. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows it until the next restart, for every program on the machine.
 

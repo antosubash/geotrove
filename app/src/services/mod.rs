@@ -1,10 +1,13 @@
 pub mod conversions;
 pub mod derived_files;
 pub mod details;
+pub mod imports;
 pub mod invitations;
 pub mod large_files;
+pub mod lost_jobs;
 pub mod map;
 pub mod scratch;
 pub mod smtp;
 pub mod tiles;
 pub mod uploads;
+pub mod zenodo;

@@ -7,7 +7,7 @@ use laravel::db::Condition;
 use laravel::model::Relation;
 use laravel::str::Uuid;
 
-use crate::models::{Dataset, DatasetVersion, Grant, User};
+use crate::models::{Attachment, Dataset, DatasetVersion, Grant, User};
 
 pub struct DatasetPolicy;
 
@@ -107,5 +107,15 @@ impl DatasetVersion {
             Some(version) => Ok(version),
             None => Err(laravel::abort(404)),
         }
+    }
+}
+
+impl Attachment {
+    /// The attachment and its version. Whoever may not see the version learns nothing of its attachments.
+    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<(Self, DatasetVersion)> {
+        let attachment = Self::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+        let version = DatasetVersion::visible_or_404(auth, attachment.version_id).await?;
+
+        Ok((attachment, version))
     }
 }

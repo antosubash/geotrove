@@ -294,6 +294,31 @@
         "colleague": 200,
         "owner": 200
     },
+    "GET /imports/zenodo": {
+        "guest": "302 /login",
+        "stranger": 200,
+        "unverified": "302 /verify-email",
+        "expired": 200,
+        "colleague": 200,
+        "owner": 200
+    },
+    "POST /imports/zenodo": {
+        "guest": "302 /login",
+        "stranger": "302 / with errors",
+        "unverified": "302 /verify-email",
+        "expired": "302 / with errors",
+        "colleague": "302 / with errors",
+        "owner": "302 / with errors"
+    },
+    "GET /attachments/{attachment}/download": {
+        "version": "raster",
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 200,
+        "owner": 200
+    },
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "version": "raster",
         "guest": 404,

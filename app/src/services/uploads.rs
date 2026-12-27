@@ -7,7 +7,7 @@ use laravel::{db, storage};
 
 use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetVersion, Kind, Status};
-use crate::services::large_files::{LargeFiles, PART_SIZE, Part};
+use crate::services::large_files::{self, LargeFiles, Part};
 
 /// The kind of data and the file extension to store it under, or `None` for a file we do not take.
 pub fn kind_of(name: &str) -> Option<(Kind, &'static str)> {
@@ -78,7 +78,7 @@ pub async fn start(
 
 /// How many parts the announced size takes.
 pub fn part_count(version: &DatasetVersion) -> u64 {
-    size_of(version).div_ceil(PART_SIZE)
+    large_files::part_count(size_of(version))
 }
 
 /// The parts that have arrived. Once the whole file is stored, that is all of them.
@@ -225,7 +225,7 @@ async fn is_stored(files: &LargeFiles, version: &DatasetVersion) -> laravel::Res
     Ok(files.size(&version.original_key).await? == Some(size_of(version)))
 }
 
-async fn locked(id: Uuid) -> laravel::Result<Option<DatasetVersion>> {
+pub(super) async fn locked(id: Uuid) -> laravel::Result<Option<DatasetVersion>> {
     DatasetVersion::query()
         .filter(DatasetVersion::id.eq(id))
         .lock_for_update()
@@ -239,7 +239,7 @@ fn size_of(version: &DatasetVersion) -> u64 {
 }
 
 fn part_size(version: &DatasetVersion, number: u64) -> u64 {
-    PART_SIZE.min(size_of(version) - (number - 1) * PART_SIZE)
+    large_files::part_size(size_of(version), number)
 }
 
 /// The answer to a part that comes too late: the file is complete, or the storage no longer has the upload.

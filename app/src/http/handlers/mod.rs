@@ -2,6 +2,7 @@ pub mod auth;
 pub mod datasets;
 pub mod downloads;
 pub mod grants;
+pub mod imports;
 pub mod invitations;
 pub mod tiles;
 pub mod uploads;

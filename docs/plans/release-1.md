@@ -2,7 +2,7 @@
 
 **Goal:** One group keeps its real public data in Geotrove. People find it, open it, style it, correct it and share it at the right level, and the institute can run the platform.
 
-**Architecture:** Everything stays in the one Laravel app, with its worker and the converter without network. All new levels, groups and roles are conditions in `app/src/policies/dataset.rs`. No new service is added.
+**Architecture:** Everything stays in the one Laravel app, with its worker and the converter without network. All new levels, groups and roles are conditions in `app/src/policies/dataset.rs`. The only new process is `import-worker`, the same program for a queue of its own (#50).
 
 **Spec:** [docs/design.md](../design.md). The thin slice's [global constraints](thin-slice.md#global-constraints) hold here too, except for the two access levels and the two accepted formats, which this release extends.
 

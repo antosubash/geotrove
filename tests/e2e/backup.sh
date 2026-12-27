@@ -233,7 +233,7 @@ check "a file with only a new time is backed up" bash scripts/backup.sh "$backup
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
-docker compose stop app worker convert-worker scheduler >/dev/null
+docker compose stop app worker convert-worker import-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
 sql 'TRUNCATE users, datasets, dataset_versions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other

@@ -88,7 +88,7 @@ pub fn doi(typed: &str) -> Cow<'_, str> {
 }
 
 /// What follows the prefix, however its letters are written.
-fn strip<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+pub(super) fn strip<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     let (start, rest) = text.split_at_checked(prefix.len())?;
     start.eq_ignore_ascii_case(prefix).then_some(rest)
 }
