@@ -112,6 +112,12 @@ Vector tiles are built with tippecanoe-rs, a Rust port of tippecanoe that works 
 
 Map copies can roughly double storage, so budget for twice the size of the originals. The worker also needs fast temporary disk to convert a file: small tests used 2.4 to 6.1 times the size of the source, so plan at least 3 TB for files of 300 GB. A strongly compressed file can need more; the platform then says so instead of filling the disk. NetCDF comes in release 2, with a time slider.
 
+## Image collections
+
+A dataset can also be a collection of images, such as photos from a survey or Flickr. Others see only copies in which faces, number plates and hidden file data are removed, and which a person has checked. Everyone who can see an image can report it. One public address shows all public images on any map.
+
+Two rules differ from other datasets. A collection can lose an image when someone objects, and originals are deleted 30 days after the check unless the owner keeps them. The [build plan](plans/image-collections.md) has the steps.
+
 ## Data model and screens
 
 A dataset belongs to a project and has numbered versions. A published version never changes; a correction creates a new one.
