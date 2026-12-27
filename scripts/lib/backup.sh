@@ -53,9 +53,11 @@ deleted_versions() {
 # Prints a line for each file that the versions in a dump need: version id, key and size, or `-`
 # for a file whose size the database does not know. A restore leaves out a file under images/ that is not
 # named here, so a new kind of file there has to be added.
+# With `versions` as `$2`, prints instead the versions whose other files a restore copies: every one but those
+# of a failed import, whose files were removed.
 required_files() {
     docker compose exec -T db pg_restore --data-only --table=dataset_versions --table=attachments \
-        --table=zenodo_imports --table=images --file=- <"$1" | awk -F '\t' '
+        --table=zenodo_imports --table=images --file=- <"$1" | awk -F '\t' -v list="${2-}" '
         /^COPY public\.[a-z_]+ \(/ {
             table = $0
             sub(/^COPY public\./, "", table)
@@ -71,7 +73,7 @@ required_files() {
         copying && $0 == "\\." { copying = 0; if (table == "dataset_versions") found = 1; next }
         !copying { next }
         # The files of an import that failed or goes on are not all there.
-        table == "zenodo_imports" { unfinished[$at["version_id"]] = 1 }
+        table == "zenodo_imports" { unfinished[$at["version_id"]] = 1; imported[$at["version_id"]] = 1 }
         table == "attachments" {
             id = $at["version_id"]
             needed[id] = needed[id] id "\t" $at["key"] "\t" $at["size_bytes"] "\n"
@@ -79,6 +81,7 @@ required_files() {
         table == "dataset_versions" {
             id = $at["id"]
             status = $at["status"]
+            state[id] = status
             # An upload that is not finished has no file yet.
             if (status == "uploading") next
             # An archive is deleted once its photos are stored, and they are in the table `images`.
@@ -98,6 +101,10 @@ required_files() {
         }
         END {
             if (!found) exit 1
+            if (list == "versions") {
+                for (id in state) if (!(id in imported && state[id] == "failed")) print id
+                exit
+            }
             for (id in needed) if (!(id in unfinished)) printf "%s", needed[id]
         }
     ' || die "Could not read the versions from $1."
