@@ -11,7 +11,8 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::stream::{Stream, try_stream};
 
-use crate::models::{AccessLog, Action, DatasetVersion, Status, User};
+use crate::models::{AccessLog, Action, DatasetVersion, User};
+use crate::policies::Visitor;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 
 /// Sends the original, or the part of it that the browser still misses.
@@ -21,11 +22,9 @@ pub async fn show(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let version = DatasetVersion::visible_or_404(&auth, id).await?;
-    let user_id = auth.id().await?.ok_or_else(|| laravel::abort(404))?;
-    if version.status != Status::Ready {
-        return Err(laravel::abort_with(409, "This dataset is not ready yet."));
-    }
+    let version = DatasetVersion::served_or_refused(&auth, id).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let user_id = visitor.account().ok_or_else(|| laravel::abort(404))?.id;
     let size = files
         .size(&version.original_key)
         .await?
@@ -61,7 +60,7 @@ pub async fn show(
     let name = version.original_name.clone();
     let response = Response::new(Download::try_stream(
         name,
-        original(files, version, user_id, range.clone()),
+        original(files, version, visitor, range.clone()),
     ))
     .with_status(status)
     .with_header(header::CONTENT_LENGTH, range.end - range.start)
@@ -82,13 +81,13 @@ pub async fn show(
 fn original(
     files: Inject<LargeFiles>,
     version: DatasetVersion,
-    user_id: u64,
+    visitor: Visitor,
     range: Range<u64>,
 ) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
     try_stream! {
         let mut position = range.start;
         while position < range.end {
-            DatasetVersion::still_visible_or_404(user_id, version.id).await?;
+            DatasetVersion::still_served(&visitor, version.id).await?;
 
             let start = position;
             let end = range.end.min(start + PART_SIZE);
