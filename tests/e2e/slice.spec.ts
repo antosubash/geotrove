@@ -1,5 +1,6 @@
 // The whole first slice in a browser: upload, convert, draw, share, and refuse everyone else.
 import { expect, test, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 
 import { account, root } from './accounts.ts';
 
@@ -53,6 +54,8 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         const { page } = owner;
         await page.goto(shared[0]!.url);
         await page.getByRole('link', { name: 'Edit map style' }).click();
+        // The dataset page has a field of the same name, which would take the value while the style page loads.
+        await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
         await page.getByLabel('Lowest value').fill('300');
         await page.getByRole('button', { name: 'Save as default view' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
@@ -68,6 +71,16 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await seeMap(colleague.page, tile);
         });
     }
+    await test.step('a shared dataset, its access log and its style page fit a phone', async () => {
+        const { page } = owner;
+        await page.setViewportSize({ width: 360, height: 740 });
+        const path = new URL(shared[0]!.url).pathname;
+        await fits(page, path);
+        const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
+        await fits(page, style!);
+        await fits(page, `${path}/log`);
+        await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
+    });
     expect([...owner.errors, ...colleague.errors]).toEqual([]);
 
     for (const dataset of shared) {
@@ -77,5 +90,44 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await expect(stranger.page.getByRole('heading', { name: '404' })).toBeVisible();
             expect((await stranger.page.request.get(dataset.tile)).status()).toBe(404);
         });
+    }
+});
+
+async function fits(page: Page, path: string) {
+    expect((await page.goto(path))?.status(), path).toBe(200);
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    const over = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(over, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+}
+
+test('no page scrolls sideways on a phone', async ({ browser }) => {
+    // One account with a long name, as an administrator: registration allows only a few a minute.
+    const { page, email } = await account(browser, 'maximiliana-featherstonehaugh-westmoreland');
+    await page.setViewportSize({ width: 360, height: 740 });
+    execFileSync('docker', ['compose', 'exec', '-T', 'app', 'geotrove', 'accounts:admin', email], { cwd: root });
+
+    await page.goto('/datasets/create');
+    await page.getByLabel('Title').fill(`Snow_depth_${'measured_every_winter_'.repeat(5)}`);
+    await page.getByLabel('Licence').fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
+    await page.getByRole('button', { name: 'Create dataset' }).click();
+    await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
+    const dataset = new URL(page.url()).pathname;
+
+    for (const path of [dataset, `${dataset}/edit`, `${dataset}/log`, '/datasets', '/datasets/create']) {
+        await fits(page, path);
+    }
+    for (const path of ['/catalog', '/tokens', '/imports/zenodo']) {
+        await fits(page, path);
+    }
+    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions']) {
+        await fits(page, path);
+        // The tabs wrap, so that each screen is in sight.
+        const tabs = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
+        await expect(tabs).not.toHaveCount(0);
+        for (const tab of await tabs.all()) {
+            await expect(tab).toBeInViewport({ ratio: 1 });
+        }
     }
 });
