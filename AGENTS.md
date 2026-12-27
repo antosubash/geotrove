@@ -101,6 +101,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
+| `bash tests/e2e/large/run.sh large-files` | root | put those files through a running system of its own and measure it; needs Node |
 | `bash tests/e2e/backup.sh` | root | back up and restore a system of its own, which it removes afterwards |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
