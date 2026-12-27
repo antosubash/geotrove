@@ -133,10 +133,13 @@ map_files() {
 }
 maps=$(map_files)
 
-# The one tile that shows the whole world, so it holds the data. A 204 would mean that nothing was drawn.
-tile() { expect 200 owner GET "/versions/$1/$2/0/0/0" && [ -s "$work/body" ] && cp "$work/body" "$work/$2.tile"; }
-tile "$raster" raster
-tile "$vector" vector
+# A raster tile wholly inside the elevation data, and the one vector tile that shows the whole world.
+raster_tile=/versions/$raster/raster/11/1112/708
+vector_tile=/versions/$vector/vector/0/0/0
+# A 204 would mean that nothing was drawn.
+tile() { expect 200 owner GET "$1" && [ -s "$work/body" ] && cp "$work/body" "$2"; }
+tile "$raster_tile" "$work/raster.tile"
+tile "$vector_tile" "$work/vector.tile"
 
 # --- Backups --------------------------------------------------------------------------------------
 
@@ -260,6 +263,8 @@ docker compose up -d --wait
 
 sign_in owner
 sign_in stranger
+# Otherwise the refusals below would be those of a guest.
+check "the stranger is signed in" expect 200 stranger GET /datasets
 downloads_the_same() {
     expect 200 owner GET "/versions/$1/download" && cmp -s "$work/body" "$2"
 }
@@ -273,12 +278,12 @@ for id in "$raster" "$vector"; do
     check "a stranger cannot download version $id" expect 404 stranger GET "/versions/$id/download"
 done
 draws_the_same() {
-    expect 200 owner GET "/versions/$1/$2/0/0/0" && cmp -s "$work/body" "$work/$2.tile"
+    expect 200 owner GET "$1" && cmp -s "$work/body" "$2"
 }
-check "the owner sees the same raster tile" draws_the_same "$raster" raster
-check "the owner sees the same vector tile" draws_the_same "$vector" vector
-check "a stranger gets no raster tile" expect 404 stranger GET "/versions/$raster/raster/0/0/0"
-check "a stranger gets no vector tile" expect 404 stranger GET "/versions/$vector/vector/0/0/0"
+check "the owner sees the same raster tile" draws_the_same "$raster_tile" "$work/raster.tile"
+check "the owner sees the same vector tile" draws_the_same "$vector_tile" "$work/vector.tile"
+check "a stranger gets no raster tile" expect 404 stranger GET "$raster_tile"
+check "a stranger gets no vector tile" expect 404 stranger GET "$vector_tile"
 maps_are_back() { [ "$(map_files)" = "$maps" ]; }
 check "the map files are back" maps_are_back
 
