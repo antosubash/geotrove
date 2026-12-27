@@ -10,7 +10,8 @@ import { startUpload, uploadFile } from '../../../app/resources/js/lib/uploader.
 
 const folder = process.argv[2];
 const base = process.env.APP_URL ?? 'http://localhost:8000';
-const limit = { max_bytes: Number(process.env.UPLOAD_MAX_BYTES || 1e9), max_size: 'the limit' };
+// The server holds the limit; it refuses a file that is too large.
+const limit = { max_bytes: Infinity, max_size: 'the limit' };
 const SERVICES = ['app', 'worker', 'convert-worker', 'convert', 'db', 'storage'];
 const TILES = 200;
 const TILES_AT_ONCE = 6; // as many as a browser asks one server for
@@ -60,44 +61,40 @@ async function signUp() {
     sql(`UPDATE users SET email_verified_at = now() WHERE email = '${email}'`);
 }
 
-/** The largest working memory of each service, sampled, and the largest use of the scratch space. */
+/** Runs a command in a service until stopped, and hands each line it prints to `read`. */
+function follow(service, command, read) {
+    const child = spawn('docker', ['compose', 'exec', '-T', service, 'sh', '-c', command]);
+    let rest = '';
+    child.stdout.on('data', (data) => {
+        const lines = (rest + data).split('\n');
+        rest = lines.pop();
+        lines.forEach(read);
+    });
+    return child;
+}
+
+/**
+ * Samples the most memory each service's programs held, without the file cache, and the largest use
+ * of the scratch space.
+ */
 function watch() {
     const most = { memory: {}, scratch: 0 };
-    const names = new Map(SERVICES.map((service) => [compose('ps', '-q', service).slice(0, 12), service]));
-    const units = { B: 1, KiB: 2 ** 10, MiB: 2 ** 20, GiB: 2 ** 30 };
-    const lines = (child, read) => {
-        let rest = '';
-        child.stdout.on('data', (data) => {
-            const all = (rest + data).split('\n');
-            rest = all.pop();
-            all.forEach(read);
-        });
-        return child;
-    };
-    const stats = lines(
-        spawn('docker', ['stats', '--format', '{{.ID}} {{.MemUsage}}', ...names.keys()]),
-        (line) => {
-            const found = /([0-9a-f]{12}) ([0-9.]+)([KMG]?i?B) /.exec(line);
-            if (found) {
-                const service = names.get(found[1]);
-                most.memory[service] = Math.max(most.memory[service] ?? 0, found[2] * units[found[3]]);
-            }
-        },
+    const children = SERVICES.map((service) =>
+        follow(
+            service,
+            // The first name is that of cgroup version 2, the second of version 1.
+            "while :; do grep -shE '^(anon|total_rss) ' /sys/fs/cgroup/memory.stat /sys/fs/cgroup/memory/memory.stat; sleep 0.2; done",
+            (line) => (most.memory[service] = Math.max(most.memory[service] ?? 0, Number(line.split(' ')[1]))),
+        ),
     );
-    const du = lines(
-        spawn('docker', [
-            'compose', 'exec', '-T', 'convert-worker', 'sh', '-c',
+    children.push(
+        follow(
+            'convert-worker',
             'while :; do du -sk /scratch 2>/dev/null | cut -f1; sleep 0.2; done',
-        ]),
-        (line) => (most.scratch = Math.max(most.scratch, Number(line) * 1024)),
+            (line) => (most.scratch = Math.max(most.scratch, Number(line) * 1024)),
+        ),
     );
-    return {
-        most,
-        stop: () => {
-            stats.kill();
-            du.kill();
-        },
-    };
+    return { most, stop: () => children.forEach((child) => child.kill()) };
 }
 
 /** The kernel's own record since the service started. It counts the file cache too. */
@@ -245,7 +242,7 @@ async function run(name, kind) {
 
     const derived = Number(sql(`SELECT convert_bytes FROM dataset_versions WHERE id = '${sent.versionId}'`));
     const memory = Object.fromEntries(
-        SERVICES.map((service) => [service, { working: watched.most.memory[service], peak: peak(service) }]),
+        SERVICES.map((service) => [service, { own: watched.most.memory[service], peak: peak(service) }]),
     );
     console.log(`\n${name}: ${MB(file.size)} (${file.size} bytes)`);
     console.log(`  upload: stopped after ${sent.first.toFixed(1)} s with ${MB(sent.sentAtStop)} stored,`,
@@ -256,8 +253,8 @@ async function run(name, kind) {
         `95% within ${drawn.p95.toFixed(0)} ms, slowest ${drawn.slowest.toFixed(0)} ms,`,
         `largest ${Math.round(drawn.largest / 1024)} KiB, ${JSON.stringify(drawn.statuses)}`);
     console.log(`  download: ${got.time.toFixed(1)} s, stopped at ${MB(got.stoppedAt)}; checksum equal`);
-    for (const [service, { working, peak }] of Object.entries(memory)) {
-        console.log(`  memory, ${service}: ${MiB(working)} in use, ${MiB(peak)} with file cache`);
+    for (const [service, { own, peak }] of Object.entries(memory)) {
+        console.log(`  memory, ${service}: ${MiB(own)} held by programs, ${MiB(peak)} with file cache`);
     }
 
     const failures = [];
