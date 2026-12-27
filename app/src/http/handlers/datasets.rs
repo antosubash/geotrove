@@ -17,7 +17,7 @@ use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
-use crate::services::{map, projects};
+use crate::services::{map, openness, projects, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -172,7 +172,39 @@ pub async fn show(
         // Log who opens a collection as well, once anyone but its owner can.
         return collection(&auth, &dataset).await;
     }
-    let visitor = Visitor::of(&auth).await?;
+    let newest = DatasetVersion::newest_shown(dataset.id).await?;
+
+    page_of(&auth, dataset, newest, &tiles, files, &request).await
+}
+
+/// The same page with the version of this number, whose address never changes.
+pub async fn version(
+    auth: Auth<User>,
+    Params((id, number)): Params<(Uuid, i32)>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Page> {
+    let dataset = Dataset::visible_or_404(&auth, id).await?;
+    let version = versions::listed(dataset.id, &Visitor::of(&auth).await?)
+        .filter(DatasetVersion::number.eq(number))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    page_of(&auth, dataset, Some(version), &tiles, files, &request).await
+}
+
+/// The page of a dataset with one of the versions that this person may see.
+async fn page_of(
+    auth: &Auth<User>,
+    dataset: Dataset,
+    version: Option<DatasetVersion>,
+    tiles: &Tiles,
+    files: Inject<LargeFiles>,
+    request: &Request,
+) -> laravel::Result<Page> {
+    let visitor = Visitor::of(auth).await?;
     let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
     let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
@@ -205,17 +237,33 @@ pub async fn show(
         })
         .collect();
 
+    let versions = versions::listed(dataset.id, &visitor).get().await?;
+    let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
+    let shown_version = match &version {
+        Some(version) => {
+            let mut shown = listed(version, can_edit);
+            shown["address"] = route!(self::version, dataset.id, version.number)?.into();
+            Some(shown)
+        }
+        None => None,
+    };
+
     // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
-    let ready = DatasetVersion::newest_shown(dataset.id).await?;
-    let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
-    let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
+    let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
+    let ready = version.filter(|_| withdrawn.is_none() || can_edit);
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         let version_id = ready.as_ref().map(|version| version.id);
         AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, version_id).await?;
     }
+    let to_release = match &ready {
+        Some(version) if can_edit && version.released_at.is_none() && version.withdrawn_at.is_none() => {
+            Some(openness::contents(version).await?)
+        }
+        _ => None,
+    };
     let map = match &ready {
-        Some(version) => map::of(&tiles, files, version, is_owner).await.map(|drawn| drawn.map),
+        Some(version) => map::of(tiles, files, version, is_owner).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
@@ -266,11 +314,29 @@ pub async fn show(
             attachments,
             map,
             latest,
+            "version" => shown_version,
+            versions,
+            to_release,
             "upload_limit" => upload_limit().await?,
             grants,
             invitations,
         },
     ))
+}
+
+/// What the page says about a version. Of a withdrawn one, others learn only that it is.
+fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
+    let is_open = version.withdrawn_at.is_none() || can_edit;
+
+    json!({
+        "number": version.number,
+        "name": is_open.then_some(&version.original_name),
+        "size": is_open.then(|| readable_size(version.size_bytes.unsigned_abs())),
+        "released_at": version.released_at,
+        "withdrawn_at": version.withdrawn_at,
+        "change_note": version.change_note.as_ref().filter(|_| is_open),
+        "checksum": version.checksum.as_ref().filter(|_| is_open),
+    })
 }
 
 /// The page of a collection of photos. Until its photos are checked, nobody but the owner gets here.

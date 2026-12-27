@@ -538,7 +538,7 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 `POST /versions/{version}/release` has a twin in the API, with the scope `write`. An assistant can use it only while nobody but the owner can find the dataset.
 
-The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
+The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors. If the source has a DOI, `Source: https://doi.org/…` follows. It does not replace the address, because it leads to the original and not to a corrected version.
 
 **Tests**
 
