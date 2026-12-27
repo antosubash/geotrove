@@ -165,7 +165,9 @@ describe('addMapTools', () => {
     // A region that appears with its text is often not read out, so it is there from the start.
     it('announces a tap but not every movement of the mouse', () => {
         const { said, fire } = open();
-        expect(said.attributes['role']).toBe('status');
+        expect(said.attributes['aria-live']).toBe('polite');
+        // The style page has a status of its own, which a second one would make unclear.
+        expect(said.attributes).not.toHaveProperty('role');
         expect(said.hidden).toBe(false);
 
         fire('mousemove', { lngLat: at(1, 2) });

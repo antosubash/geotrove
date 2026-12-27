@@ -80,7 +80,8 @@ function coordinates(): IControl {
             middle.className = 'map-middle';
             middle.setAttribute('aria-hidden', 'true');
             said.className = 'sr-only';
-            said.setAttribute('role', 'status');
+            // Not `role="status"`: the pages have their own, and the map's would be a second one.
+            said.setAttribute('aria-live', 'polite');
             show(undefined);
             map.getContainer().append(middle);
             map.getContainer().append(said);
