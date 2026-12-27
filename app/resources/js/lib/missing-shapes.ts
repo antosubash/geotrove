@@ -2,7 +2,13 @@ import type { MapVersion } from '@/lib/dataset-map';
 
 /** What a map of a vector file has to say about shapes that it does not show at this zoom. */
 export function missingShapes(
-    { layers, complete_from }: { layers: { too_small: number | null }[]; complete_from: MapVersion['complete_from'] },
+    {
+        layers,
+        complete_from,
+    }: {
+        layers: Pick<MapVersion['layers'][number], 'too_small' | 'skipped'>[];
+        complete_from: MapVersion['complete_from'];
+    },
     zoom: number,
 ): string[] {
     const notes: string[] = [];
@@ -19,6 +25,13 @@ export function missingShapes(
         notes.push(`${shapes} too small to show on this map.`);
     } else if (layers.some((layer) => layer.too_small === null)) {
         notes.push('Very small shapes may not show on this map.');
+    }
+
+    const skipped = layers.reduce((sum, layer) => sum + (layer.skipped ?? 0), 0);
+    if (skipped > 0) {
+        const rows = skipped === 1 ? '1 row has' : `${skipped} rows have`;
+        const are = skipped === 1 ? 'is' : 'are';
+        notes.push(`${rows} no usable coordinates and ${are} not on the map.`);
     }
 
     return notes;

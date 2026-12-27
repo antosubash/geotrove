@@ -467,7 +467,11 @@ async fn each_kind_of_dataset_takes_its_own_files(app: Application) -> laravel::
     let owner = user().await?;
     let (data, photos) = (dataset_of(&owner).await?, collection(&owner).await?);
     for (dataset, name, message) in [
-        (&data, "walk.zip", "Upload a GeoTIFF or GeoPackage file"),
+        (
+            &data,
+            "photo.jpg",
+            "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file",
+        ),
         (&photos, "snow.tif", "Upload a zip archive of JPEG photos"),
         (&photos, "photo.jpg", "Upload a zip archive of JPEG photos"),
     ] {

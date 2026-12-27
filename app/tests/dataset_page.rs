@@ -147,7 +147,7 @@ async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Applic
     grant(&dataset, &colleague, None).await?;
     let mut ready = version_of(&dataset).await?;
     let layer = json!({
-        "name": "countries", "geometry": "polygon", "fields": [], "too_small": 7,
+        "name": "countries", "geometry": "polygon", "fields": [], "too_small": 7, "skipped": 4,
         "source": {"crs": "EPSG:4326", "rows": 1, "columns": []},
     });
     let facts = json!({ "layers": [layer], "minzoom": 0, "maxzoom": 5, "complete_from": 3, "bounds": BOUNDS });
@@ -174,6 +174,15 @@ async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Applic
             .equals("map.layers.0.geometry", "polygon")
             .equals("map.layers.0.too_small", 7)
             .equals("map.complete_from", 3);
+    }
+
+    // Only the owner learns that rows of their table are not on the map.
+    for (person, skipped) in [(&owner, Some(4)), (&colleague, None)] {
+        app.get(&url)
+            .acting_as(person)
+            .await
+            .assert_inertia()
+            .equals("map.layers.0.skipped", skipped);
     }
 
     Ok(())

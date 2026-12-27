@@ -127,6 +127,22 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                 ids(own).iter().all(|id| sees.contains(id)),
                 "`own_or_shared_with` as {case}"
             );
+
+            // The catalog lists and counts exactly what the pages show.
+            for (url, total) in [("/catalog", "results.total"), ("/catalog/outlines", "total")] {
+                let request = app.get(url);
+                let answer = match person {
+                    Some(person) => request.acting_as(person).await,
+                    None => request.await,
+                };
+                let counted = if url == "/catalog" {
+                    answer.assert_inertia().prop(total).cloned()
+                } else {
+                    answer.json().get(total).cloned()
+                };
+                let counted = counted.and_then(|total| total.as_u64());
+                assert_eq!(counted, Some(sees.len() as u64), "{url} as {case}");
+            }
         }
     }
 

@@ -42,8 +42,8 @@ pub async fn store(
 
     let Some(kind) = uploads::kind_of(dataset.kind, &form.name) else {
         invalid!(name => match dataset.kind {
-            DatasetKind::Data => "Upload a GeoTIFF or GeoPackage file",
-            DatasetKind::Images => "Upload a zip archive of JPEG photos",
+            DatasetKind::Data => format!("Upload a {}", uploads::DATA_FILES),
+            DatasetKind::Images => "Upload a zip archive of JPEG photos".to_owned(),
         });
     };
     if form.size == 0 {

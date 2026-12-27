@@ -2,6 +2,7 @@ mod support;
 
 use std::fs;
 
+use serde_json::json;
 use support::{Attempt, Converter, data, fixture};
 
 #[test]
@@ -53,8 +54,12 @@ fn the_original_is_not_changed() {
 
 #[test]
 fn a_job_past_its_time_limit_is_refused() {
-    let converter = Converter::with_time_limit(Some(0));
-    converter.refuses(&[(data("europe.gpkg"), "This file takes too long to convert")]);
+    let converter = Converter::start();
+    let order = json!({"kind": "vector", "time_limit": 0});
+    let attempt = converter.hand_over(&data("europe.gpkg"), "source.gpkg", &order);
+    attempt.go();
+    let expected = json!({"ok": false, "reason": "This file takes too long to convert"});
+    assert_eq!(attempt.result(), expected);
 }
 
 #[test]

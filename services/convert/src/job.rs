@@ -17,7 +17,7 @@ use crate::sandbox::{Ended, Finished, Sandbox};
 use crate::{images, raster, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
-pub const TIME_LIMIT: Duration = Duration::from_hours(22);
+const TIME_LIMIT: Duration = Duration::from_hours(22);
 
 /// Files that do not grow with the source, such as headers and descriptions.
 const SMALL_FILES: u64 = 64 * 1024 * 1024;
@@ -27,6 +27,8 @@ struct Order {
     kind: Kind,
     /// Left out for a GeoTIFF or a GeoPackage.
     format: Option<Format>,
+    /// How many seconds the job may take. Left out for the usual limit.
+    time_limit: Option<u32>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -69,13 +71,13 @@ pub fn log(folder: &Path, message: impl Display) {
     _ = io::stdout().write_all(line.as_bytes());
 }
 
-pub fn run(folder: &Path, time_limit: Duration) {
+pub fn run(folder: &Path) {
     let refused = |reason: &str| {
         log(folder, reason);
         json!({"ok": false, "reason": reason})
     };
     log(folder, "started");
-    let result = match convert(folder, time_limit) {
+    let result = match convert(folder) {
         Ok(meta) => json!({"ok": true, "meta": meta}),
         Err(Failure::Refused(reason)) => refused(&reason),
         Err(Failure::TooLarge) => refused("This file needs far more disk space than its size suggests"),
@@ -88,8 +90,11 @@ pub fn run(folder: &Path, time_limit: Duration) {
     }
 }
 
-fn convert(folder: &Path, time_limit: Duration) -> Result<Value, Failure> {
+fn convert(folder: &Path) -> Result<Value, Failure> {
     let order: Order = serde_json::from_slice(&fs::read(folder.join("job.json"))?).map_err(io::Error::from)?;
+    let time_limit = order
+        .time_limit
+        .map_or(TIME_LIMIT, |seconds| Duration::from_secs(seconds.into()));
     let tools = Tools {
         folder: folder.to_owned(),
         deadline: Cell::new(Instant::now() + time_limit),

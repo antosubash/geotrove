@@ -166,6 +166,40 @@ async fn nothing_connects_to_the_internal_network(_app: Application) -> laravel:
 }
 
 #[laravel::test]
+async fn the_file_chosen_for_the_map_is_one_that_is_surely_map_data(app: Application) -> laravel::Result<()> {
+    // The page chooses the first file that can be a map.
+    let names = [
+        "metadata.json",
+        "tiles.zip",
+        "stations.csv",
+        "rivers.geojson",
+        "heights.tif",
+        "roads.gpkg",
+    ];
+    let files: Vec<_> = names.iter().map(|name| file(name, TIFF)).collect();
+    let _zenodo = zenodo(record(json!(files)));
+
+    let shown = app
+        .get(format!("{PAGE}?record={ID}"))
+        .acting_as(&user().await?)
+        .await
+        .assert_inertia();
+    let order = [
+        "heights.tif",
+        "roads.gpkg",
+        "rivers.geojson",
+        "metadata.json",
+        "tiles.zip",
+        "stations.csv",
+    ];
+    for (place, name) in order.iter().enumerate() {
+        shown.equals(&format!("record.files.{place}.name"), *name);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_page_shows_what_an_import_brings(app: Application) -> laravel::Result<()> {
     let person = user().await?;
     let large = json!({ "key": "large.tif", "size": 1_000_000_001_i64, "checksum": format!("md5:{}", md5(b"")) });
