@@ -357,8 +357,11 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 
 **Interfaces:**
 - Consumes: `DatasetVersion::visible_or_404`, `meta` from Task 4
+- Produces: `Cog::open(store: Arc<dyn ObjectStore>, path: Path)`, with `cog.levels()` and `cog.level_for(z)`
+- Produces: `async fn tile(cog: &Cog, z: u8, x: u32, y: u32, style: &Style) -> Result<Option<Vec<u8>>, RasterError>`, which the route calls; `None` means there is no data there
+- Produces: `fn tile_exists(z: u8, x: u32, y: u32) -> bool`
 - Produces: `fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow>`
-- Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`
+- Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`, the tile's 256×256 values
 - Produces: `fn render(win: &Window, style: &Style) -> Vec<u8>`, a 256×256 PNG
 - Produces: `struct Style { min: f64, max: f64, ramp: Ramp }`, with `Ramp` = `viridis` (default), `magma` or `grey`
 
@@ -377,8 +380,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
   - after a grant is removed, the next request answers 404, also with `If-None-Match`
   - while 200 tiles are being drawn, `/up` answers within 200 ms
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`. Its zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, rounded. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
-- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. Decode and draw in `spawn_blocking`, with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache of 256 entries, keyed by version, and use it only after the access check.
+- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`, or else the nearest, taking each pixel from the nearest source pixel. The full-resolution zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, and each overview halves it. A GeoTIFF that says its values are points puts its tie point half a pixel inside the corner. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
+- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. `tile` decodes and draws in `spawn_blocking`; call it with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache of 256 entries, keyed by version, and use it only after the access check.
 - [ ] **Step 6: Run** → PASS.
 - [ ] **Step 7: Commit.** `git commit -m "draw raster tiles"`
 
