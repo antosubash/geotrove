@@ -54,7 +54,8 @@ fi
 # The files of the last backup's finished versions never change again.
 : >"$work/fixed"
 if [ -f "$folder/database.dump" ]; then
-    previous=$(required_files "$folder/database.dump")
+    previous=$(required_files "$folder/database.dump") ||
+        die "The last backup's dump is damaged. Keep this folder, and back up into a new one."
     cut -f2 <<<"$previous" >"$work/fixed"
 fi
 

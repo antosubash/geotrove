@@ -8,9 +8,11 @@ Two scripts back up a `docker compose` system and restore it. They run on Linux,
 bash scripts/backup.sh /srv/geotrove-backup
 ```
 
-The system can stay in use. The script dumps the database first and then copies the stored files. Use the same folder every time: files never change, so only new ones are copied. The folder holds one dump, the newest. To go back to older days, keep copies of the folder, or of `database.dump`, `database.sha256` and `deleted.txt` together.
+The system can stay in use. The script dumps the database first and then copies the stored files. Give the script a folder of its own, because it makes the folder readable by you alone. Use the same folder every time: files never change, so only new ones are copied. The folder holds one dump, the newest. To go back to older days, keep copies of the folder, or of `database.dump`, `database.sha256` and `deleted.txt` together.
 
 The script fails, and keeps the last backup as it was, when a file that a finished version needs is not in the storage, or has changed there. It names the file.
+
+The first backup into an old folder after a restore fetches every file again to compare it, so it needs free space for a second copy of them. A new folder avoids that.
 
 An upload that is not finished is not in the backup. After a restore, its owner uploads it again, and the daily clean-up removes what is left of the old one. People sign in again after a restore.
 
