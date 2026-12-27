@@ -4,17 +4,17 @@ import { Form, Head, usePage } from '@inertiajs/react';
 import AuthLayout from '@/layouts/AuthLayout';
 
 interface Props {
-    institute: { name: string; url: string } | null;
+    institutes: { name: string; url: string }[];
 }
 
-export default function Login({ institute }: Props) {
+export default function Login({ institutes }: Props) {
     const { status, errors, registration_open } = usePage().props;
 
     return (
         <AuthLayout
             title="Log in to your account"
             description={
-                institute
+                institutes.length > 0
                     ? 'Use your institute account, or your email and password'
                     : 'Enter your email and password below to log in'
             }
@@ -31,11 +31,15 @@ export default function Login({ institute }: Props) {
             {status && <Callout variant="success" heading={status} className="mb-6" />}
             {errors.institute && <Callout variant="danger" heading={errors.institute} className="mb-6" />}
 
-            {institute && (
+            {institutes.length > 0 && (
                 <>
-                    <Button href={institute.url} className="w-full">
-                        Log in with {institute.name}
-                    </Button>
+                    <div className="flex flex-col gap-3">
+                        {institutes.map(({ name, url }) => (
+                            <Button key={url} href={url} className="w-full">
+                                Log in with {name}
+                            </Button>
+                        ))}
+                    </div>
                     <Separator text="or" className="my-6" />
                 </>
             )}

@@ -30,7 +30,7 @@ Administrators can also change these three on the settings page: `open_registrat
 
 `geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
 
-`REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server`, `institute_client_secret` and `institute_sign_in` before you open it to others, or anyone can register.
+`REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server` and the settings of the institute sign-in before you open it to others, or anyone can register.
 
 To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
 
@@ -54,11 +54,23 @@ If `convert` does not become healthy, the system does not let ordinary programs 
 
 ## Institute sign-in
 
-Staff can sign in with the account they have at the institute. Until it is set up, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is `false`. The button on the sign-in page is there once both settings below are set, without a restart; `name` is what it says. To turn it off again, reset `institute_sign_in`. The callback address to register at the provider is your `APP_URL` followed by `/auth/microsoft/callback` or `/auth/openid/callback`.
+Staff can sign in with the account they have at the institute. Until it is set up, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is `false`.
+
+Microsoft, Google and one other OpenID Connect system can be on at the same time, each with its own button on the sign-in page:
+
+| System | Settings | Callback address to register there, after your `APP_URL` |
+| --- | --- | --- |
+| Microsoft Entra ID | `microsoft_sign_in`, `microsoft_client_secret` | `/auth/microsoft/callback` |
+| Google Workspace | `google_sign_in`, `google_client_secret` | `/auth/google/callback` |
+| Keycloak and others | `openid_sign_in`, `openid_client_secret` | `/auth/openid/callback` |
+
+A button is there once both settings of its system are set, without a restart. It says `Microsoft` or `Google`, or what you give as `name`. Give one for `openid_sign_in`, so that people know which account it means. To turn a system off, reset its `…_sign_in`.
+
+**An account belongs to one system,** the first one that its owner signs in through. If they try another that confirms the same email address, the sign-in page names the right button. With another address, they get a second account. All systems must be ones that you trust to confirm email addresses.
 
 **Who is staff** depends only on `staff_claim`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
 
-**Do not change the system later** without planning for it. Reset `institute_sign_in` first, so that the secret of one system never goes to the other. Accounts are linked by the ids of the system they came from. After a change from one system to the other, linked people can no longer sign in through the institute. If the `openid` addresses point to another system that gives out the same ids, a person there opens the account of someone else.
+**Do not replace a system later** without planning for it. Accounts are linked by the ids of the system they came from. Once it is off, its people can no longer sign in through the institute, also not through another system. If the `openid_sign_in` addresses point to another system that gives out the same ids, a person there opens the account of someone else. Reset `openid_sign_in` before such a change, so that the secret of one system never goes to the other.
 
 **Microsoft Entra ID**
 
@@ -68,19 +80,30 @@ Staff can sign in with the account they have at the institute. Until it is set u
 4. Give the client secret, which is stored encrypted, and then the rest. `tenant` must be your organisation's id.
 
    ```sh
-   docker compose exec app geotrove settings:set institute_client_secret
-   docker compose exec app geotrove settings:set institute_sign_in '{"system": {"microsoft": {"tenant": "11111111-2222-3333-4444-555555555555"}}, "client_id": "…", "name": "Example Institute", "staff_claim": "roles=staff"}'
+   docker compose exec app geotrove settings:set microsoft_client_secret
+   docker compose exec app geotrove settings:set microsoft_sign_in '{"tenant": "11111111-2222-3333-4444-555555555555", "client_id": "…", "staff_claim": "roles=staff"}'
    ```
+
+**Google Workspace**
+
+1. In the Google Cloud console, choose **Internal** as the audience of the consent screen, and make an OAuth client of the type **Web application** with the callback address.
+2. Give `google_client_secret` as above, and then the rest. `domain` is your organisation's domain, as Google sends it in the claim `hd`. Personal Google accounts and those of other domains are refused.
+
+   ```sh
+   docker compose exec app geotrove settings:set google_sign_in '{"domain": "example.org", "client_id": "…", "staff_claim": "hd=example.org"}'
+   ```
+
+   Google does not send roles or groups. `hd=example.org` makes everyone with an account in the domain staff; write the domain in lower case there. If guests or partners have accounts there too, leave out `staff_claim`.
 
 **Keycloak and other systems with OpenID Connect**
 
 1. Make a confidential client with the standard flow and the callback address.
-2. Make the staff mark part of the user info. In Keycloak, give the client a mapper of the type **User Realm Role** with the claim name `roles`, and turn on **Multivalued** and **Add to userinfo**.
+2. Make the staff mark part of the user info or the ID token. If both hold it, the user info counts. In Keycloak, give the client a mapper of the type **User Realm Role** with the claim name `roles`, and turn on **Multivalued** and **Add to userinfo**.
 3. Make sure that only the system itself can mark an address as confirmed (`email_verified`), and that it does so for all staff. A confirmed address opens the account that already has it. Someone whose address is not confirmed there can lose the link between the two accounts, and then stop being staff.
-4. Give the client secret as above, and then the rest:
+4. Give `openid_client_secret` as above, and then the rest:
 
    ```sh
-   docker compose exec app geotrove settings:set institute_sign_in '{"system": {"openid": {"authorize_url": "https://…/auth", "token_url": "https://…/token", "user_url": "https://…/userinfo"}}, "client_id": "…", "name": "Example Institute", "staff_claim": "roles=staff"}'
+   docker compose exec app geotrove settings:set openid_sign_in '{"authorize_url": "https://…/auth", "token_url": "https://…/token", "user_url": "https://…/userinfo", "client_id": "…", "name": "Example Institute", "staff_claim": "roles=staff"}'
    ```
 
    For Keycloak, the three addresses end in `/protocol/openid-connect/auth`, `/token` and `/userinfo`. They must start with `https://`. For tests, `http://localhost` works too, but in Docker that is the container of the app itself.
