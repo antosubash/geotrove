@@ -155,9 +155,9 @@ async fn convert(
     let mut order = json!({ "kind": version.kind });
     // For a GeoTIFF and a GeoPackage the kind says enough.
     let format = match extension {
+        "tif" | "gpkg" => None,
         "zip" => Some("shapefile"),
-        "geojson" | "csv" | "parquet" => Some(extension),
-        _ => None,
+        other => Some(other),
     };
     if let Some(format) = format {
         order["format"] = json!(format);
