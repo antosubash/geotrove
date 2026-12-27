@@ -79,9 +79,9 @@ function open() {
     const [, whole, , coordinates] = fake.controls.map(({ control }) => control);
     const button = whole!.onAdd!(fake.map).children[0]!;
     const readout = coordinates!.onAdd!(fake.map);
-    const middle = fake.container.children[0]!;
+    const [middle, said] = fake.container.children;
 
-    return { ...fake, button, readout, middle };
+    return { ...fake, button, readout, middle: middle!, said: said! };
 }
 
 beforeEach(() => vi.stubGlobal('document', { createElement: element, fullscreenEnabled: true }));
@@ -162,13 +162,16 @@ describe('addMapTools', () => {
         expect(readout.textContent).toBe('4.0000° N, 16.0000° E');
     });
 
+    // A region that appears with its text is often not read out, so it is there from the start.
     it('announces a tap but not every movement of the mouse', () => {
-        const { readout, fire } = open();
+        const { said, fire } = open();
+        expect(said.attributes['role']).toBe('status');
+        expect(said.hidden).toBe(false);
 
         fire('mousemove', { lngLat: at(1, 2) });
-        expect(readout.attributes['aria-live']).toBe('off');
-        fire('click', { lngLat: at(1, 2) });
-        expect(readout.attributes['aria-live']).toBe('polite');
+        expect(said.textContent).toBe('');
+        fire('click', { lngLat: at(3, 4) });
+        expect(said.textContent).toBe('4.0000° N, 3.0000° E');
     });
 
     it('gives the middle of the map, and marks it, after a move with the keyboard', () => {
@@ -181,6 +184,18 @@ describe('addMapTools', () => {
 
         fire('mousemove', { lngLat: at(1, 2) });
         expect(middle.hidden).toBe(true);
+    });
+
+    it('takes the middle away when the map moves in any other way', () => {
+        const { readout, middle, fire } = open();
+        fire('click', { lngLat: at(3, 4) });
+        fire('moveend', { originalEvent: { type: 'keydown' } });
+
+        // A drag, a button or the whole dataset again.
+        fire('moveend', {});
+
+        expect(middle.hidden).toBe(true);
+        expect(readout.textContent).toBe('4.0000° N, 3.0000° E');
     });
 
     it('does not do so after any other move', () => {

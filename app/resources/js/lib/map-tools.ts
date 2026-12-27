@@ -57,15 +57,17 @@ function wholeDataset(bounds: LngLatBoundsLike, fit: FitBoundsOptions): IControl
 function coordinates(): IControl {
     const box = document.createElement('div');
     const middle = document.createElement('div');
+    // Read out, and never hidden: a region that appears with its text is often passed over. The box that is
+    // seen says nothing by itself, as a mouse that moves would be read out all the time.
+    const said = document.createElement('div');
     let tapped: LngLat | undefined;
 
     const show = (place: LngLat | undefined, { announce = false, centre = false } = {}) => {
         middle.hidden = !centre;
         box.hidden = !place;
         if (place) {
-            // A mouse that moves would otherwise be read out all the time.
-            box.setAttribute('aria-live', announce ? 'polite' : 'off');
             box.textContent = `${centre ? 'Centre: ' : ''}${coordinatesText(place.wrap())}`;
+            if (announce) said.textContent = box.textContent;
         }
     };
 
@@ -75,8 +77,11 @@ function coordinates(): IControl {
             box.className = 'maplibregl-ctrl map-coordinates';
             middle.className = 'map-middle';
             middle.setAttribute('aria-hidden', 'true');
+            said.className = 'sr-only';
+            said.setAttribute('role', 'status');
             show(undefined);
             map.getContainer().append(middle);
+            map.getContainer().append(said);
             map.on('mousemove', ({ lngLat }) => show(lngLat));
             map.on('mouseout', () => show(tapped));
             map.on('click', ({ lngLat }) => {
@@ -86,6 +91,9 @@ function coordinates(): IControl {
             map.on('moveend', (event: { originalEvent?: Event }) => {
                 if (event.originalEvent?.type === 'keydown') {
                     show(map.getCenter(), { announce: true, centre: true });
+                } else if (!middle.hidden) {
+                    // The map has moved on, and the middle that was named is not the middle any more.
+                    show(tapped);
                 }
             });
 
@@ -94,6 +102,7 @@ function coordinates(): IControl {
         onRemove() {
             box.remove();
             middle.remove();
+            said.remove();
         },
     };
 }
