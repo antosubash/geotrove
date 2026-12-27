@@ -133,6 +133,11 @@ map_files() {
 }
 maps=$(map_files)
 
+# The one tile that shows the whole world, so it holds the data. A 204 would mean that nothing was drawn.
+tile() { expect 200 owner GET "/versions/$1/$2/0/0/0" && [ -s "$work/body" ] && cp "$work/body" "$work/$2.tile"; }
+tile "$raster" raster
+tile "$vector" vector
+
 # --- Backups --------------------------------------------------------------------------------------
 
 check "a backup made during an upload succeeds" bash scripts/backup.sh "$backup" >"$work/backup.log" 2>&1
@@ -267,6 +272,13 @@ done
 for id in "$raster" "$vector"; do
     check "a stranger cannot download version $id" expect 404 stranger GET "/versions/$id/download"
 done
+draws_the_same() {
+    expect 200 owner GET "/versions/$1/$2/0/0/0" && cmp -s "$work/body" "$work/$2.tile"
+}
+check "the owner sees the same raster tile" draws_the_same "$raster" raster
+check "the owner sees the same vector tile" draws_the_same "$vector" vector
+check "a stranger gets no raster tile" expect 404 stranger GET "/versions/$raster/raster/0/0/0"
+check "a stranger gets no vector tile" expect 404 stranger GET "/versions/$vector/vector/0/0/0"
 maps_are_back() { [ "$(map_files)" = "$maps" ]; }
 check "the map files are back" maps_are_back
 
