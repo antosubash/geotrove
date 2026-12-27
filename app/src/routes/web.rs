@@ -1,9 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, grants, welcome};
+use crate::http::handlers::{datasets, downloads, grants, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -54,6 +54,10 @@ pub fn routes(route: &mut Router) {
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));
     route.delete("/datasets/{dataset}/grants/{grant}", grants::destroy);
+
+    route
+        .get("/versions/{version}/download", downloads::show)
+        .middleware(CacheHeaders::new().private().no_cache());
 
     route.fallback(async || laravel::abort(404));
 }

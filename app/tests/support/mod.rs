@@ -1,6 +1,17 @@
+//! What several test files share. Each file uses only some of it.
+#![allow(dead_code)]
+
+use std::path::Path;
+
 use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
-use laravel::model::create;
+use app::services::large_files::LargeFiles;
+use laravel::axum::body::Body;
+use laravel::axum::http::{Request, Response};
+use laravel::model::{create, update};
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use tower::ServiceExt;
 
 /// A person with a confirmed email address.
 pub async fn user() -> laravel::Result<User> {
@@ -37,4 +48,111 @@ pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
         size_bytes: 1,
     })
     .await
+}
+
+pub fn in_days(days: i64) -> Option<Timestamp> {
+    Some(laravel::now().plus(days.days()).into())
+}
+
+/// Everyone who may ask for a dataset, and who of them may see and manage it.
+pub struct People {
+    pub dataset: Dataset,
+    pub owner: User,
+    pub colleague: User,
+    pub refused: Vec<(&'static str, Option<User>)>,
+}
+
+pub async fn people() -> laravel::Result<People> {
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let (colleague, expired) = (user().await?, user().await?);
+    let unverified = User::factory().unverified().create().await?;
+    grant(&dataset, &colleague, None).await?;
+    grant(&dataset, &expired, in_days(-1)).await?;
+    grant(&dataset, &unverified, None).await?;
+
+    // Someone else's dataset, shared with someone else, which must not turn up anywhere.
+    grant(&dataset_of(&user().await?).await?, &user().await?, None).await?;
+
+    Ok(People {
+        dataset,
+        owner,
+        colleague,
+        refused: vec![
+            ("guest", None),
+            ("stranger", Some(user().await?)),
+            ("unverified account", Some(unverified)),
+            ("colleague with an expired grant", Some(expired)),
+        ],
+    })
+}
+
+/// An answer without what may differ between two requests, to compare the one for a hidden record
+/// with the one for a missing record.
+pub fn comparable(response: &TestResponse, id: &str) -> Vec<String> {
+    // These change with every request, or with the length of the address.
+    let varies = [
+        "x-request-id",
+        "date",
+        "set-cookie",
+        "content-length",
+        "x-ratelimit-remaining",
+    ];
+    let mut headers: Vec<_> = response
+        .headers()
+        .iter()
+        .filter(|(name, _)| !varies.contains(&name.as_str()))
+        .map(|(name, value)| format!("{name}: {}", String::from_utf8_lossy(value.as_bytes())))
+        .collect();
+    headers.sort();
+
+    // The page repeats the address that was asked for; nothing else may differ.
+    [response.status().to_string(), response.text()]
+        .into_iter()
+        .chain(headers)
+        .map(|part| part.replace(id, "ID"))
+        .collect()
+}
+
+/// Asks for a page as a signed-in person and leaves the body unread, as a slow browser would.
+pub async fn open(app: &Application, person: &User, url: &str) -> Response<Body> {
+    let login = app
+        .post("/login")
+        .form([("email", person.email.as_str()), ("password", "password")])
+        .await;
+    let cookies: Vec<_> = login
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok()?.split(';').next())
+        .collect();
+    let request = Request::builder()
+        .uri(url)
+        .header("host", "localhost")
+        .header("cookie", cookies.join("; "))
+        .body(Body::empty())
+        .unwrap();
+
+    app.clone().into_router().oneshot(request).await.unwrap()
+}
+
+/// A version whose original is `file`, under a path that no other test uses.
+pub async fn version_with(
+    app: &Application,
+    dataset: &Dataset,
+    name: &str,
+    file: &Path,
+) -> laravel::Result<DatasetVersion> {
+    let mut version = version_of(dataset).await?;
+    let key = format!("tests/{}", version.id);
+    app.resolve::<LargeFiles>().await.store_file(&key, file).await?;
+    let size = i64::try_from(std::fs::metadata(file)?.len())?;
+    update!(version {
+        original_key: key,
+        original_name: name,
+        size_bytes: size,
+    })
+    .await?;
+
+    Ok(version)
 }
