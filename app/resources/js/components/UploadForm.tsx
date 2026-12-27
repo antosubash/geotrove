@@ -1,4 +1,5 @@
 import { Button, Callout, Input, Link, Text } from '@fluxui-dev/react';
+import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { forget, recall, remember } from '@/lib/remembered-upload';
@@ -41,6 +42,8 @@ export default function UploadForm({ datasetId, limit }: Props) {
             });
             forget(datasetId, file);
             setState({ step: 'done' });
+            // Shows the conversion that has now started.
+            router.reload({ only: ['file', 'latest'] });
         } catch (error) {
             if (left.current?.signal.aborted) {
                 return;
@@ -65,7 +68,7 @@ export default function UploadForm({ datasetId, limit }: Props) {
 
     return (
         <form
-            className="mt-8 flex flex-col gap-4"
+            className="flex flex-col gap-4 self-stretch"
             onSubmit={(event) => {
                 event.preventDefault();
                 if (file) void upload(file);

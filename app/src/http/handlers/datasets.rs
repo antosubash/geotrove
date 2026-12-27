@@ -6,8 +6,8 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::config::uploads::Uploads;
-use crate::models::{Dataset, Grant, User};
+use crate::config::uploads::{Uploads, readable_size};
+use crate::models::{Dataset, DatasetVersion, Grant, Status, User};
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -25,6 +25,7 @@ pub struct NewDataset {
 #[laravel::auth::page(home)]
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     let datasets = Dataset::query()
+        .with(Dataset::owner)
         .filter(Dataset::visible_to(Some(&user)))
         .order_by(Dataset::created_at.desc())
         .get()
@@ -36,12 +37,17 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
             json!({
                 "id": dataset.id,
                 "title": dataset.title,
+                "owner": dataset.owner.name,
                 "is_owner": dataset.owner_id == user.id,
             })
         })
         .collect();
 
     Ok(inertia::render("datasets/index", props! { datasets }))
+}
+
+pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
+    Ok(inertia::render("datasets/create", props! {}))
 }
 
 pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) -> laravel::Result<Redirect> {
@@ -84,6 +90,38 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
         })
         .collect();
 
+    // Everyone with access may download a ready version.
+    let ready = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.eq(Status::Ready))
+        .order_by(DatasetVersion::number.desc())
+        .first()
+        .await?;
+    let file = ready.map(|version| {
+        json!({
+            "id": version.id,
+            "name": version.original_name,
+            "size": readable_size(version.size_bytes.unsigned_abs()),
+        })
+    });
+
+    // Only the owner follows an upload and its conversion, and learns why one failed.
+    let latest = if is_owner {
+        DatasetVersion::query()
+            .filter(DatasetVersion::dataset_id.eq(dataset.id))
+            .order_by(DatasetVersion::number.desc())
+            .first()
+            .await?
+    } else {
+        None
+    };
+    let latest = latest.map(|version| {
+        json!({
+            "status": version.status,
+            "name": version.original_name,
+            "reason": version.failure_reason,
+        })
+    });
+
     Ok(inertia::render(
         "datasets/show",
         props! {
@@ -95,6 +133,8 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
                 "owner": owner.name,
             }),
             is_owner,
+            file,
+            latest,
             "upload_limit" => json!({ "max_bytes": uploads.max_bytes, "max_size": uploads.max_size() }),
             grants,
         },
