@@ -119,16 +119,16 @@ fn a_forgotten_route_is_named(app: Application) {
     }
 }
 
-/// The names in an address that say nothing about a dataset. Any other name hides what it stands for.
-const PUBLIC_NAMES: [&str; 4] = ["{fallback}", "{hash}", "{id}", "{token}"];
+/// The addresses with a name in braces that say nothing about a dataset. All others hide what the
+/// name stands for.
+const PUBLIC_ADDRESSES: [&str; 3] = ["/{fallback}", "/reset-password/{token}", "/verify-email/{id}/{hash}"];
 
 /// The dataset in the matrix is private, so no route may even show that it or a part of it exists.
 #[test]
 fn the_matrix_hides_datasets_and_what_belongs_to_them() {
     for (name, route) in matrix() {
-        let hides = name
-            .split('/')
-            .any(|part| part.starts_with('{') && !PUBLIC_NAMES.contains(&part));
+        let (_, address) = name.split_once(' ').expect("a method and an address");
+        let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address);
         if hides {
             for (who, answer) in [
                 ("guest", &route.guest),
@@ -136,7 +136,11 @@ fn the_matrix_hides_datasets_and_what_belongs_to_them() {
                 ("unverified", &route.unverified),
                 ("expired", &route.expired),
             ] {
-                assert_eq!(*answer, json!(404), "{name} must not exist for: {who}");
+                assert_eq!(
+                    *answer,
+                    json!(404),
+                    "{name} must not exist for: {who}. If it says nothing about a dataset, add it to PUBLIC_ADDRESSES"
+                );
             }
             // Otherwise the request is wrong, and the answers of the others prove nothing.
             assert_ne!(route.owner, json!(404), "{name} must work for the owner");
@@ -403,17 +407,22 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                 let may_see = [&world.people.colleague, &world.people.owner]
                     .iter()
                     .any(|allowed| person.is_some_and(|person| person.id == allowed.id));
-                // Only the owner learns who else has access, but everyone sees their own address.
-                let emails: Vec<_> = world
+                // Only the owner learns who else has access, but everyone sees their own name and address.
+                let others_with_access: Vec<_> = world
                     .everyone(&route)
                     .into_iter()
-                    .filter_map(|(other, user, _)| (who != "owner" && other != who).then_some(user?.email.clone()))
+                    .filter(|(other, ..)| who != "owner" && *other != who)
+                    .filter_map(|(other, user, _)| Some((other, user?)))
+                    // The page of a dataset names its owner.
+                    .flat_map(|(other, user)| [Some(&user.email), (other != "owner").then_some(&user.name)])
+                    .flatten()
+                    .cloned()
                     .collect();
                 let decoy = [DECOY.to_owned()];
                 let mut hidden = others
                     .iter()
                     .chain(&decoy)
-                    .chain(&emails)
+                    .chain(&others_with_access)
                     .chain(world.private.iter().filter(|_| !may_see));
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(
