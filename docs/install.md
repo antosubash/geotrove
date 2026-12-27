@@ -59,6 +59,17 @@ Close registration before others can reach the server. Then only invited people,
 docker compose exec app geotrove settings:set open_registration false
 ```
 
+### Ready-made images
+
+Instead of building, you can run the images of a published version, for x86-64 servers. **None is published yet.** Once one is, add these two lines to `.env`, with its number:
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.images.yml
+GEOTROVE_VERSION=0.1.0
+```
+
+Then start with `docker compose up -d --wait` in place of the command above, without `--build`. Keep the clone, which holds the Compose files and the backup scripts, at the commit that the version was published from.
+
 ## Add HTTPS
 
 ```sh
@@ -108,6 +119,8 @@ Go on only if the backup finished. Make the changes that the difference asks for
 ```sh
 git pull && docker compose up -d --build --wait
 ```
+
+With ready-made images, change `GEOTROVE_VERSION` first and run `git pull && docker compose up -d --wait`.
 
 The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart.
 

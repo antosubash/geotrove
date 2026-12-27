@@ -158,7 +158,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 5. Review any later commit before merging, and update the summary.
 6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI. The outside security review in the design still comes before any real private data.
 
-Never publish a release without the maintainer's go-ahead.
+Never publish a release without the maintainer's go-ahead. That includes running the workflow `Images` with `publish`.
 
 ## Dependencies
 
