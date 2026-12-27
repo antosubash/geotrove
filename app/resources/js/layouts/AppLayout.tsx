@@ -80,7 +80,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 />
                 <Spacer />
                 {user ? (
-                    <Dropdown position="top" align="end">
+                    // Shrinks before the logo, so that a long name does not push the page wider than a phone.
+                    <Dropdown position="top" align="end" className="min-w-0 shrink-[99]">
                         <Dropdown.Trigger>
                             <Profile name={user.name} />
                         </Dropdown.Trigger>
