@@ -487,8 +487,8 @@ async fn each_kind_of_dataset_takes_its_own_files(app: Application) -> laravel::
     for (dataset, name, message) in [
         (
             &data,
-            "photo.jpg",
-            "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file",
+            "photo.JPG",
+            "This is a photo. To add photos, create a new dataset and choose Photos",
         ),
         (&photos, "snow.tif", "Upload a zip archive of JPEG photos"),
         (&photos, "photo.jpg", "Upload a zip archive of JPEG photos"),

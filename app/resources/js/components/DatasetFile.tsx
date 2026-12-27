@@ -33,10 +33,12 @@ interface Props {
     latest: Latest | null;
     /** Then the page says elsewhere why there is no file. */
     isWithdrawn: boolean;
+    /** Then the upload form below says what to do. */
+    canUpload?: boolean;
 }
 
 /** The download of the newest ready file, and for the owner what is happening to a newer one. */
-export default function DatasetFile({ file, attachments, latest, isWithdrawn }: Props) {
+export default function DatasetFile({ file, attachments, latest, isWithdrawn, canUpload }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
             {(latest?.status === 'importing' || latest?.status === 'converting') && <Waiting latest={latest} />}
@@ -69,7 +71,7 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn }: 
                     {attachments.length > 0 && <Attachments attachments={attachments} />}
                 </>
             ) : (
-                !latest && !isWithdrawn && <Text>There is no file to download yet.</Text>
+                !latest && !isWithdrawn && !canUpload && <Text>There is no file to download yet.</Text>
             )}
         </div>
     );

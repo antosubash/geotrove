@@ -36,8 +36,12 @@ pub async fn store(
     let form = request.validate::<NewUpload>().await?;
 
     let Some(kind) = uploads::kind_of(dataset.kind, &form.name) else {
+        let photo = [".jpg", ".jpeg"]
+            .iter()
+            .any(|ending| form.name.to_ascii_lowercase().ends_with(ending));
         invalid!(name => match dataset.kind {
-            DatasetKind::Data => format!("Upload a {}", uploads::DATA_FILES),
+            DatasetKind::Data if photo => "This is a photo. To add photos, create a new dataset and choose Photos".to_owned(),
+            DatasetKind::Data => format!("This kind of file does not work here. Upload a {}", uploads::DATA_FILES),
             DatasetKind::Images => "Upload a zip archive of JPEG photos".to_owned(),
         });
     };

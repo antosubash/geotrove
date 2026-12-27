@@ -98,7 +98,13 @@ export default function Show({
                     </Button>
                 )}
 
-                <DatasetFile file={file} attachments={attachments} latest={latest} isWithdrawn={withdrawn !== null} />
+                <DatasetFile
+                    file={file}
+                    attachments={attachments}
+                    latest={latest}
+                    isWithdrawn={withdrawn !== null}
+                    canUpload={canUpload}
+                />
                 {canUpload && (
                     <UploadForm
                         datasetId={dataset.id}
