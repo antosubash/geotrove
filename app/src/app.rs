@@ -34,10 +34,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_head(|head, _| {
             head.defaults(
                 Head::new()
-                    // Safari and older browsers take the .ico, all others the sharper .svg.
+                    // Older browsers take the .ico. One size, not all it holds, steers the others to the .svg.
                     .icon(Icon::new("/favicon.ico").sizes("48x48"))
                     .icon(Icon::new("/favicon.svg").mime(ImageType::Svg))
                     .apple_touch_icon(Icon::new("/apple-touch-icon.png").sizes("180x180"))
+                    // The page grounds, slate 50 and slate 900: the same as `bg-zinc-50` and `bg-zinc-900`.
                     .theme_color("#f8fafc")
                     .theme_color_for(Media::Dark, "#0f172a"),
             );

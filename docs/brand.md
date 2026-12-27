@@ -14,7 +14,7 @@ The mark is a G on a grid of four by four map cells. The gold cell inside is the
 | [mark-light.svg](brand/mark-light.svg), [mark-dark.svg](brand/mark-dark.svg), [mark-one-colour.svg](brand/mark-one-colour.svg) | where the name already stands nearby, or there is no room for it |
 
 - Leave at least one cell, a quarter of the height of the mark, free on every side.
-- Show the mark at 16, 32, 48 or another multiple of 4 pixels, so that its edges stay sharp. Do not go below 16.
+- Show the mark at 16, 32, 48 or another multiple of 4 pixels, so that its edges stay sharp. Do not go below 16, except in `favicon.ico`, whose smallest icon needs a margin around it.
 - Do not round, tilt, outline or recolour it, and do not move the gold cell.
 - Write the name “Geotrove” in text, with one capital letter.
 
@@ -39,4 +39,4 @@ The icons in `app/public` are for browser tabs and phones. `favicon.svg` changes
 - **Name and page titles:** [Red Hat Display](https://github.com/RedHatOfficial/RedHatFont), bold. The app serves it itself, so no visitor asks another server for it. Its licence is the SIL Open Font License 1.1.
 - **Everything else:** the font of the reader's own system.
 
-The name in the logo files is drawn as shapes, so they need no font. In the app the name is text, because an institute can give its copy another name with `APP_NAME`.
+The name in the logo files is drawn as shapes, so they need no font. In the app the name is text, because `APP_NAME` can change it. The mark stays the same.
