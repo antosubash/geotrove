@@ -11,17 +11,24 @@ publish.workspace = true
 name = "app"
 
 [dependencies]
+async-trait = "0.1"
+futures-util = "0.3"
+geotrove-tiles = { version = "0.1.0", path = "../crates/tiles" }
 http-body = "1"
 http-range-header = "0.4"
 laravel-rust = { version = "=0.7.0", features = ["database-postgres", "s3"] }
 mimalloc = "0.1"
+moka = { version = "0.12", features = ["future"] }
+object_store = "0.14"
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, it cannot read the largest numbers as PostgreSQL writes them.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sync_wrapper = "1"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 base64 = "0.23"
+object_store = "0.14"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "time"] }
 tower = { version = "0.5", features = ["util"] }

@@ -123,7 +123,7 @@ impl FromStr for StaffClaim {
     type Err = &'static str;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        match text.split_once('=') {
+        match text.split_once('=').map(|(name, value)| (name.trim(), value.trim())) {
             Some((name, value)) if !name.is_empty() && !value.is_empty() => Ok(Self {
                 name: name.to_owned(),
                 value: value.to_owned(),
@@ -133,7 +133,7 @@ impl FromStr for StaffClaim {
     }
 }
 
-/// An address that passwords and tokens may be sent to: over HTTPS, or without leaving this machine.
+/// An address that passwords and tokens may be sent to: over HTTPS, or without leaving this machine or container.
 #[derive(Clone, Default)]
 pub struct SafeUrl(pub String);
 

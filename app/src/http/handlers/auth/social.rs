@@ -8,7 +8,7 @@ use laravel::auth::social::{self, Provider};
 use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
 use laravel::config::Section;
 use laravel::db;
-use laravel::hash::PasswordHash;
+use laravel::hash::Password;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -144,9 +144,12 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         }
 
         if !user.has_verified_email() {
+            // Not an empty password: sessions end when the password changes, and an account made
+            // through the institute has none, so its sessions would go on. Nobody knows this one.
+            let password = Password::from(laravel::str::random(64));
             update!(user {
                 name: usable_name(profile, address),
-                password: None::<PasswordHash>,
+                password: &password,
                 email_verified_at: now,
             })
             .await?;

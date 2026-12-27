@@ -22,13 +22,15 @@ If `convert` does not become healthy, the system does not let ordinary programs 
 
 Staff can sign in with the account they have at the institute. Without these settings, people use an email address and a password only. The callback address to register at the provider is your `APP_URL` followed by `/auth/microsoft/callback` or `/auth/openid/callback`.
 
-**Who is staff** depends only on `INSTITUTE_STAFF_CLAIM`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
+**Who is staff** depends only on `INSTITUTE_STAFF_CLAIM`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
+
+**Do not change the system later** without planning for it. Accounts are linked by the ids of the system they came from. After a change to `microsoft` or back, linked people can no longer sign in through the institute. If `OPENID_…` points to another system that gives out the same ids, a person there opens the account of someone else.
 
 **Microsoft Entra ID**
 
 1. Register an app for accounts in your organisation only. Add the callback address as a **Web** redirect URI and make a client secret.
 2. Under **Token configuration**, add the optional claims `email` and `xms_edov` to the ID token. Without `xms_edov`, every address counts as unconfirmed.
-3. Under **App roles**, make a role with the value `staff` and assign it to the group of employees.
+3. Under **App roles**, make a role with the value `staff` and assign it to the employees. Assigning it to a group needs a paid plan (Entra ID P1 or P2).
 4. Set `INSTITUTE_SIGN_IN=microsoft`, `INSTITUTE_STAFF_CLAIM=roles=staff` and the three `MICROSOFT_…` settings. `MICROSOFT_TENANT` must be your organisation's id.
 
 **Keycloak and other systems with OpenID Connect**
@@ -36,7 +38,7 @@ Staff can sign in with the account they have at the institute. Without these set
 1. Make a confidential client with the standard flow and the callback address.
 2. Make the staff mark part of the user info. In Keycloak, give the client a mapper of the type **User Realm Role** with the claim name `roles`, and turn on **Multivalued** and **Add to userinfo**.
 3. Make sure that only the system itself can mark an address as confirmed (`email_verified`). A confirmed address opens the account that already has it.
-4. Set `INSTITUTE_SIGN_IN=openid`, `INSTITUTE_STAFF_CLAIM=roles=staff` and the five `OPENID_…` settings. For Keycloak, the three addresses end in `/protocol/openid-connect/auth`, `/token` and `/userinfo`. They must start with `https://`, except on this machine.
+4. Set `INSTITUTE_SIGN_IN=openid`, `INSTITUTE_STAFF_CLAIM=roles=staff` and the five `OPENID_…` settings. For Keycloak, the three addresses end in `/protocol/openid-connect/auth`, `/token` and `/userinfo`. They must start with `https://`. For tests, `http://localhost` works too, but in Docker that is the container of the app itself.
 
 ## Licence
 

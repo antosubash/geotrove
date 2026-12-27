@@ -7,7 +7,7 @@ mod window;
 use async_tiff::error::AsyncTiffError;
 
 pub use cog::{Cog, Level};
-pub use render::{Ramp, Style, render};
+pub use render::{Class, Ramp, Style, render};
 pub use window::{PixelWindow, Window, read_window, tile_window};
 
 #[derive(Debug, thiserror::Error)]
@@ -30,7 +30,7 @@ pub async fn tile(cog: &Cog, z: u8, x: u32, y: u32, style: &Style) -> Result<Opt
     if window.is_empty() {
         return Ok(None);
     }
-    let style = *style;
+    let style = style.clone();
     Ok(Some(
         tokio::task::spawn_blocking(move || render(&window, &style)).await?,
     ))

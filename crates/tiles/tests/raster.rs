@@ -1,40 +1,9 @@
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use geotrove_tiles::{Cog, Level, Ramp, RasterError, Style, read_window, tile, tile_window};
+use geotrove_tiles::{Cog, Ramp, RasterError, Style, read_window, tile, tile_window};
 use support::*;
-use tempfile::TempDir;
-
-/// A map-ready file made from a shared test file, in a folder of its own.
-fn ready(source: &str, empty_pixels: &[&str]) -> (TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("raster.tif");
-    convert(&data(source), &target, empty_pixels);
-    (dir, target)
-}
-
-/// The same, after changing the source with `gdalwarp` or `gdal_translate` first.
-fn changed(source: &str, program: &str, change: &[&str], empty_pixels: &[&str]) -> (TempDir, PathBuf, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let between = dir.path().join("source.tif");
-    let target = dir.path().join("raster.tif");
-    let mut args = vec!["-q"];
-    args.extend_from_slice(change);
-    let original = data(source);
-    args.extend([path(&original), path(&between)]);
-    gdal(program, &args);
-    convert(&between, &target, empty_pixels);
-    (dir, between, target)
-}
-
-/// Every map tile at `level.zoom` that overlaps the level.
-fn tiles_over(level: &Level) -> Vec<(u32, u32)> {
-    let range = |start: f64, size: u32| (start as u32 / 256)..=((start as u32 + size - 1) / 256);
-    range(level.top, level.height)
-        .flat_map(|y| range(level.left, level.width).map(move |x| (x, y)))
-        .collect()
-}
 
 /// Compares every tile of every level with what GDAL reads there.
 async fn assert_all_levels_match_gdal(cog: &Cog, file: &Path) {
@@ -294,16 +263,8 @@ fn style(ramp: Ramp) -> Style {
         min: 150.0,
         max: 1000.0,
         ramp,
+        classes: Vec::new(),
     }
-}
-
-/// The RGBA pixels of a PNG and its size.
-fn decode(png: &[u8]) -> (Vec<u8>, (u32, u32)) {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
-    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut pixels).unwrap();
-    assert_eq!(info.color_type, png::ColorType::Rgba);
-    (pixels, (info.width, info.height))
 }
 
 /// Draws the first full-resolution tile with data, and returns it with what it was read from.

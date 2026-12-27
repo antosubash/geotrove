@@ -154,7 +154,7 @@ async fn only_the_staff_mark_makes_someone_staff(app: Application) -> laravel::R
 fn with_a_flag_as_staff_claim() -> Application {
     app::testing::configure()
         .with_envs(OPENID)
-        .with_env("INSTITUTE_STAFF_CLAIM", "https://example.org/employee=true")
+        .with_env("INSTITUTE_STAFF_CLAIM", "https://example.org/employee = true")
         .create()
 }
 
@@ -243,7 +243,6 @@ async fn linking_locks_out_whoever_registered_the_address_first(app: Application
     sign_in(&app, ada()).await.assert_authenticated_as(&user);
 
     let linked = reloaded(&user).await?;
-    assert!(linked.password.is_none());
     assert!(linked.email_verified_at.is_some());
     assert_eq!(linked.name, "Ada Lovelace");
 
@@ -371,15 +370,29 @@ async fn whoever_confirms_an_address_takes_it_from_an_unconfirmed_institute_acco
         .assert_redirect_to_route(sessions::create, ());
     assert_refused(&app, &sign_in(&app, mallory()).await, UNCONFIRMED).await;
 
-    // Or by an institute account whose address is confirmed.
-    let mut user = reloaded(&user).await?;
-    update!(user {
-        provider: Provider::new("openid"),
-        provider_id: "mallory-1"
-    })
-    .await?;
+    Ok(())
+}
+
+#[laravel::test(app = openid)]
+async fn a_confirmed_institute_account_ends_the_sessions_of_an_unconfirmed_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let mallory = || social::User::fake("mallory-1").unverified_email("ada@example.org");
+
+    // Neither person has a password, and sessions depend on it.
+    let session = sign_in(&app, mallory()).await;
+    app.get("/verify-email").with_cookies_from(&session).await.assert_ok();
+    let user = account("ada@example.org").await?;
+
     sign_in(&app, ada()).await.assert_authenticated_as(&user);
+
     assert_eq!(reloaded(&user).await?.provider_id.as_deref(), Some("ada-1"));
+    app.get("/datasets")
+        .with_cookies_from(&session)
+        .await
+        .assert_redirect_to_route(sessions::create, ());
+    assert_refused(&app, &sign_in(&app, mallory()).await, UNCONFIRMED).await;
 
     Ok(())
 }
@@ -684,6 +697,7 @@ mod settings {
             (&OPENID, "INSTITUTE_STAFF_CLAIM", "staff"),
             (&OPENID, "INSTITUTE_STAFF_CLAIM", "roles="),
             (&OPENID, "INSTITUTE_STAFF_CLAIM", "=staff"),
+            (&OPENID, "INSTITUTE_STAFF_CLAIM", "roles= "),
             (&OPENID, "OPENID_AUTHORIZE_URL", ""),
             (&OPENID, "OPENID_TOKEN_URL", ""),
             (&OPENID, "OPENID_USER_URL", ""),
