@@ -4,41 +4,61 @@
 
 **Goal:** One large raster and one large vector file can each be uploaded, kept private, shared with one colleague and viewed on a map, while anyone without access gets "not found".
 
-**Architecture:** A Laravel app owns accounts, datasets and access rules, and signs five-minute passes. One Rust data service checks the pass on every request, then accepts upload parts, draws tiles and streams downloads from S3-compatible storage. A converter container with no network turns originals into map-ready files.
+**Architecture:** One Laravel for Rust app does everything a user can reach: accounts, datasets, access rules, uploads, map tiles and downloads. It checks access on every request. The same program, started as a queue worker, moves files between storage and scratch disk. A separate converter with no network turns originals into map-ready files.
 
-**Tech Stack:** Laravel 13, PHP 8.3+, PostgreSQL 16+ with PostGIS, Rust (stable, 1.95 or later), axum, object_store 0.14, async-tiff 0.4, pmtiles 0.28, jsonwebtoken 12, GDAL 3.9+, tippecanoe-rs 2.83, MapLibre GL JS, SeaweedFS for local S3.
+**Tech Stack:** Rust (stable, 1.99 or later), Laravel for Rust 0.7 (crate `laravel-rust`, pinned to an exact version), Inertia with React and TypeScript, Flux for React, PostgreSQL 16+ with PostGIS, aws-sdk-s3, object_store 0.14, async-tiff 0.4, pmtiles 0.28, GDAL 3.9+, tippecanoe-rs 2.83, bubblewrap, MapLibre GL JS, SeaweedFS for local S3.
 
 **Spec:** [docs/design.md](../design.md)
 
 ## Global Constraints
 
 - Every upload starts private to its owner. This slice has only two access levels: private and shared with named people.
-- A person who may not see a dataset gets HTTP 404 from both services, never 401 or 403. The body is the same as for a dataset that does not exist.
-- A pass covers one dataset version and one purpose, and lasts 300 seconds.
+- A person who may not see a dataset gets HTTP 404, never 401 or 403. The answer is the same as for a dataset that does not exist.
+- Every request for a page, tile, part or download checks access itself. No response lets a later request skip the check.
+- Only accounts with a verified email address can own, receive or open datasets.
 - Originals are never modified. A version never changes once its status is `ready`.
-- Files up to 300 GB must work. No code path may hold a whole file in memory.
-- Only the Laravel app and the Rust data service publish ports. The converter has no network at all.
-- Test data is public or generated. No licensed or personal data in the repository, fixtures or demo instance.
+- The largest file accepted is set by the environment variable `UPLOAD_MAX_BYTES`, by default 1,000,000,000 (1 GB). No other place in the code or the pages holds this number.
+- The limit will rise to 300 GB later, so no code path may hold a whole file in memory or stop working above 1 GB.
+- Only the Laravel app publishes a port. The converter has no network at all, and each conversion sees only its own files.
+- Tests start from the shared files in `tests/data/` (see its README) and never change them. Anything else a test needs is made from those files or generated. All test data is public or generated. No restricted or personal data in the repository, fixtures or demo instance; openly licensed data keeps its notice in the README.
 - Accepted uploads in this slice: GeoTIFF (`.tif`, `.tiff`) and GeoPackage (`.gpkg`).
 - Licence: Apache 2.0.
 
 ## Review Focus
 
-1. **A download or upload that outlasts its pass.** A 300 GB transfer takes far longer than five minutes. A started download continues; an upload fetches a new pass before each part. Tests: Tasks 5 and 9.
-2. **A file that is not what its name says,** such as a renamed ZIP or a truncated GeoTIFF. The version ends as `failed` with a readable reason, and nothing hangs. Test: Task 6.
-3. **A raster with no coordinate system.** It fails with "This file has no coordinate system", rather than appearing at 0,0. Test: Task 6.
-4. **Access removed while the map is open.** Tiles stop within five minutes and the page says access has ended. Test: Task 9.
-5. **A raster whose no-data value is NaN, or missing.** NaN is always transparent. Test: Task 7.
+1. **A dropped transfer.** Uploads and downloads continue where they stopped, also hours later. Tests: Tasks 3, 7 and 10.
+2. **A file that is not what its name says,** such as a renamed ZIP or a truncated GeoTIFF. The version ends as `failed` with a readable reason, and nothing hangs. Test: Task 4.
+3. **A file made to attack GDAL.** It cannot reach the network, storage or anyone else's files. Test: Task 4.
+4. **A raster with no coordinate system.** It fails with "This file has no coordinate system", rather than appearing at 0,0. Test: Task 4.
+5. **A raster without a no-data value.** The empty edges that conversion adds are transparent, not drawn as zeros. Tests: Tasks 4 and 5.
+6. **Access removed while the map is open or a download runs.** The next tile and the next 64 MiB are refused, and the page says access has ended. Tests: Tasks 5, 7 and 8.
+7. **Heavy map traffic.** Signing in and opening pages stay fast while many tiles are drawn. Test: Task 5.
 
 ## Decisions already tested
 
 A 32-bit decimal raster in UTM was converted with GDAL's COG driver using `TILING_SCHEME=GoogleMapsCompatible`. Results:
 
-- Each overview matches one web map zoom level exactly, so **the Rust code never reprojects**.
+- Each overview matches one web map zoom level exactly, so **the tile code never reprojects**.
 - Block edges do **not** always match map tile edges on overviews. One map tile can touch up to four blocks, so the renderer must assemble them.
 - 500 random points matched the original to within one pixel.
 
+Further tests on the files in `tests/data/`, with GDAL 3.8.4:
+
+- Conversion pads a raster to whole blocks. Without a no-data value, GDAL fills the padding with 0, which would look like real data. `-a_nodata nan` for decimal rasters and `ADD_ALPHA=YES` for whole-number rasters both keep the padding apart.
+- FlatGeobuf refuses a layer that mixes polygons and multipolygons, which many ordinary GeoPackages do. `-nlt GEOMETRY` accepts it.
+- Conversion needed 2.4 to 6.1 times the size of the source on scratch disk. It depends on how far the raster is enlarged to reach the next zoom level, so a fixed factor is not safe.
+
 manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs, which works from temporary disk. The C++ tippecanoe takes the same options and can replace it.
+
+## Laravel for Rust: what to know
+
+- It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
+- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
+- Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
+- Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore go through `aws-sdk-s3`.
+- It answers 503 when a handler takes over 30 seconds, which includes reading the body, and it limits bodies to 2 MB. The routes for parts and for `complete` need limits of their own.
+- Requests other than `GET` need the CSRF token over plain HTTP. `fetch` does not send it by itself, so the uploader copies the `XSRF-TOKEN` cookie into the `X-XSRF-TOKEN` header.
+- The pages use Flux for React (`@fluxui-dev/react`), as the starter kit does. The kit still targets `laravel-rust` 0.1, so move its code to the pinned version with the crate's `docs/upgrade.md`.
 
 ## File Structure
 
@@ -46,351 +66,412 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 geotrove/
   docker-compose.yml            all services, networks and volumes
   docs/design.md                the design
-  app/                          Laravel application
-    app/Models/                 Dataset, DatasetVersion, Grant, AccessLog
-    app/Policies/DatasetPolicy.php        the only place access is decided
-    app/Services/PassIssuer.php           signs passes
-    app/Services/MultipartUploads.php     starts, lists and completes S3 uploads
-    app/Jobs/ConvertVersion.php           moves files between storage and scratch
-    resources/js/uploader.js              resumable upload in the browser
-    resources/js/dataset-map.js           MapLibre map and pass renewal
-  services/data/                Rust data service (crate geotrove-data)
-    src/pass.rs                 verifies passes
-    src/http.rs                 routes and the uniform 404
-    src/uploads.rs              receives one part
+  Cargo.toml                    workspace of the three crates below
+  app/                          Laravel for Rust application, web and queue worker
+    database/migrations/        tables
+    src/models/                 Dataset, DatasetVersion, Grant, AccessLog
+    src/policies/dataset.rs     the only place access is decided
+    src/services/large_files.rs           multipart uploads and ranged reads on S3
+    src/jobs/convert_version.rs           moves files between storage and scratch
+    src/http/handlers/                    datasets, grants, uploads, tiles, downloads
+    resources/js/lib/uploader.ts          resumable upload in the browser
+    resources/js/lib/dataset-map.ts       MapLibre map
+    resources/js/pages/datasets/          React pages
+  crates/tiles/                 draws tiles from map-ready files (crate geotrove-tiles)
     src/raster/{cog,window,render}.rs
     src/vector.rs               PMTiles
-    src/download.rs             range downloads
-  services/convert/             Rust converter (crate geotrove-convert)
+  services/convert/             converter (crate geotrove-convert)
     src/{main,job,raster,vector}.rs
-  tests/e2e/                    access matrix, value checks, large-file run
+  tests/data/                   ten small public datasets shared by all tests
+  tests/e2e/                    browser test, network check, large-file run
 ```
+
+`crates/tiles` knows nothing about Laravel, users or access. It can be tested alone, and could move to servers of its own if map traffic ever requires it.
 
 ## Shared contracts
 
-**Pass:** a JWT signed with Ed25519 (`EdDSA`). Laravel holds the private key; the data service holds only the public key.
+**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`. The app builds them from the version id and never from a user's input.
 
-| Claim | Value |
-| --- | --- |
-| `iss` / `aud` | `geotrove-app` / `geotrove-data` |
-| `sub` | user id as a string |
-| `ver` | version UUID |
-| `scp` | `tiles`, `download` or `upload` |
-| `key` | storage key, for `download` and `upload` only |
-| `mpu` | S3 multipart upload id, for `upload` only |
-| `name` | file name to save as, for `download` only |
-| `iat` / `exp` | issue time / issue time + 300 |
+**Routes.** All are in the `web` group and use the session. "See" means the owner or someone with a valid grant.
 
-**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`.
-
-**Data service routes**
-
-| Route | Scope | Pass sent as |
+| Route | Who | Task |
 | --- | --- | --- |
-| `GET /health` | none | none |
-| `PUT /uploads/{ver}/parts/{n}` | `upload` | `Authorization: Bearer` |
-| `GET /raster/{ver}/{z}/{x}/{y}.png?min=&max=&ramp=` | `tiles` | `Authorization: Bearer` |
-| `GET /vector/{ver}/{z}/{x}/{y}.mvt` | `tiles` | `Authorization: Bearer` |
-| `GET /download/{ver}?pass=` | `download` | query, because the browser follows a link |
+| `GET /datasets`, `POST /datasets` | signed in and verified | 2 |
+| `GET /datasets/{dataset}` | see | 2 |
+| `POST /datasets/{dataset}/grants`, `DELETE /datasets/{dataset}/grants/{grant}` | owner | 2 |
+| `POST /datasets/{dataset}/versions` | owner | 3 |
+| `GET /versions/{version}/parts` | owner | 3 |
+| `PUT /versions/{version}/parts/{n}` | owner | 3 |
+| `POST /versions/{version}/complete` | owner | 3 |
+| `DELETE /versions/{version}/upload` | owner | 3 |
+| `GET /versions/{version}/raster/{z}/{x}/{y}?min=&max=&ramp=` | see | 5 |
+| `GET /versions/{version}/vector/{z}/{x}/{y}` | see | 6 |
+| `GET /versions/{version}/download` | see | 7 |
+
+Tiles and downloads of a version that is not `ready` answer 409 to people who can see it.
 
 ---
 
-### Task 1: Running skeleton
+### Task 1: Running skeleton and accounts
 
 **Files:**
 - Create: `docker-compose.yml`, `LICENSE`, `.github/workflows/ci.yml`; modify `README.md`, `.gitignore`
-- Create: `app/` (Laravel 13 with its Livewire starter kit), `services/data/`, `services/convert/`
-- Test: `tests/e2e/network.sh`, `services/data/tests/health.rs`
+- Create: `app/` (Laravel for Rust with its official [Flux React starter kit](https://github.com/laravel/laravel-rust-flux-react), whose MIT code covers registration, login and password reset), `crates/tiles/`, `services/convert/`, and the workspace `Cargo.toml`
+- Test: `app/tests/accounts.rs`, `tests/e2e/network.sh`
 
 **Interfaces:**
-- Produces: compose services `app` (port 8000), `data` (port 8080), `worker`, `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `worker` and `convert`; bucket `geotrove`.
-- Produces: `geotrove_data::http::router(state: AppState) -> axum::Router`.
+- Produces: compose services `app` (port 8000), `worker` (the same image, running `queue:work`), `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `worker` and `convert`; bucket `geotrove`.
+- Produces: `GET /up`, Laravel's health route.
 
-- [ ] **Step 1: Write the failing health test**
-
-```rust
-#[tokio::test]
-async fn health_returns_ok() {
-    let res = router(test_state()).oneshot(get("/health")).await.unwrap();
-    assert_eq!(res.status(), 200);
-}
-```
-
-- [ ] **Step 2: Run it.** `cargo test -p geotrove-data` → FAIL, `router` not found.
-- [ ] **Step 3: Implement `router`** and `AppState { store: Arc<AmazonS3>, pass_key: DecodingKey }`. Use the concrete S3 type, because part uploads need its `MultipartStore` trait.
-- [ ] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem.
+- [ ] **Step 1: Write the failing account tests**
+  - `/up` answers 200
+  - a person can register, sign in and sign out
+  - a new account is not verified until its owner opens the link in the email
+  - an unverified account that opens `/datasets` is asked to verify first
+- [ ] **Step 2: Run** `cargo test --test accounts` in `app/` → FAIL.
+- [ ] **Step 3: Implement** from the starter kit, and add email verification as in the crate's `docs/verification.md`.
+- [ ] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `worker`, `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem. The converter runs `bwrap` (bubblewrap) for each job, so check here that it starts inside the container. If it cannot, start one container per job from a small launcher outside the app and the worker, and record that choice in the design.
 - [ ] **Step 5: Write `tests/e2e/network.sh`** asserting that:
   - `docker compose port db 5432` and `docker compose port storage 8333` return nothing
   - `docker compose exec convert getent hosts storage` fails
 - [ ] **Step 6: Run** `docker compose up -d --wait && bash tests/e2e/network.sh && cargo test` → PASS.
-- [ ] **Step 7: Commit.** `git commit -m "add running skeleton"`
+- [ ] **Step 7: Add the build and test commands to `AGENTS.md`,** then commit. `git commit -m "add running skeleton"`
 
 ### Task 2: Datasets and access rules
 
 **Files:**
-- Create: migrations and models `Dataset`, `DatasetVersion`, `Grant`; `app/Policies/DatasetPolicy.php`; `DatasetController`, `GrantController`
-- Test: `app/tests/Feature/DatasetAccessTest.php`
+- Create: migrations and models `Dataset`, `DatasetVersion`, `Grant`; `app/src/policies/dataset.rs`; handlers `datasets` and `grants` in `app/src/http/handlers/`
+- Test: `app/tests/dataset_access.rs`
 
 **Interfaces:**
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
-- Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
-- Produces: `grants(dataset_id, user_id, expires_at nullable)`, unique on the pair
-- Produces: `DatasetPolicy::view(?User $user, Dataset $dataset): Response`, `::manage(...)`, both using `Response::denyAsNotFound()`
-- Produces: `GET /datasets`, `POST /datasets`, `GET /datasets/{dataset}`, `POST|DELETE /datasets/{dataset}/grants`
+- Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, convert_bytes bigint nullable, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
+- Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
+- Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
+- Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition`. It matches nothing for a guest or an unverified account.
+- Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
+- Produces: `DatasetVersion::visible_or_404` and `::managed_or_404` in the same form, for routes that hold only a version id
 
 - [ ] **Step 1: Write the failing tests**
 
-```php
-it('hides a private dataset from everyone but its owner', function () {
-    $dataset = Dataset::factory()->create();
-    $this->actingAs($dataset->owner)->get("/datasets/{$dataset->id}")->assertOk();
-    $this->actingAs(User::factory()->create())->get("/datasets/{$dataset->id}")->assertNotFound();
-    auth()->logout();
-    $this->get("/datasets/{$dataset->id}")->assertNotFound();
-});
+```rust
+use laravel::testing::prelude::*;
 
-it('answers the same for a hidden and a missing dataset', function () {
-    $this->actingAs(User::factory()->create());
-    $hidden  = $this->getJson('/datasets/'.Dataset::factory()->create()->id);
-    $missing = $this->getJson('/datasets/'.Str::uuid());
-    expect($hidden->status())->toBe(404)->and($hidden->json())->toBe($missing->json());
-});
+// `user()`, `dataset_of(&owner)` and `grant(&dataset, &user, expires_at)` are helpers
+// in tests/support/mod.rs that build rows with `create!`. `user()` is verified.
 
-it('honours a grant until it expires', function () {
-    [$dataset, $colleague] = [Dataset::factory()->create(), User::factory()->create()];
-    $dataset->grants()->create(['user_id' => $colleague->id, 'expires_at' => now()->addDay()]);
-    $this->actingAs($colleague)->get("/datasets/{$dataset->id}")->assertOk();
-    $this->travel(2)->days();
-    $this->get("/datasets/{$dataset->id}")->assertNotFound();
-});
+#[laravel::test]
+async fn a_private_dataset_is_hidden_from_everyone_but_its_owner(app: Application) -> laravel::Result<()> {
+    let (owner, stranger) = (user().await?, user().await?);
+    let url = format!("/datasets/{}", dataset_of(&owner).await?.id);
 
-it('does not let a colleague share the dataset further', function () {
-    [$dataset, $colleague] = [Dataset::factory()->create(), User::factory()->create()];
-    $dataset->grants()->create(['user_id' => $colleague->id]);
-    $this->actingAs($colleague)
-        ->post("/datasets/{$dataset->id}/grants", ['email' => 'x@example.org'])->assertNotFound();
-});
+    app.get(&url).acting_as(&owner).await.assert_ok();
+    app.get(&url).acting_as(&stranger).await.assert_not_found();
+    app.get(&url).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_hidden_and_a_missing_dataset_answer_the_same(app: Application) -> laravel::Result<()> {
+    let stranger = user().await?;
+    let hidden = format!("/datasets/{}", dataset_of(&user().await?).await?.id);
+    let missing = format!("/datasets/{}", Uuid::new_v4());
+
+    let hidden = app.get(&hidden).header("accept", "application/json").acting_as(&stranger).await;
+    let missing = app.get(&missing).header("accept", "application/json").acting_as(&stranger).await;
+
+    hidden.assert_not_found();
+    missing.assert_not_found();
+    assert_eq!(hidden.json(), missing.json());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_grant_counts_until_it_expires(app: Application) -> laravel::Result<()> {
+    let (dataset, colleague) = (dataset_of(&user().await?).await?, user().await?);
+    grant(&dataset, &colleague, Some(laravel::now().plus(1.day()))).await?;
+    let url = format!("/datasets/{}", dataset.id);
+
+    app.get(&url).acting_as(&colleague).await.assert_ok();
+    app.travel(2.days());
+    app.get(&url).acting_as(&colleague).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_colleague_cannot_share_the_dataset_further(app: Application) -> laravel::Result<()> {
+    let (dataset, colleague) = (dataset_of(&user().await?).await?, user().await?);
+    grant(&dataset, &colleague, None).await?;
+
+    app.post(&format!("/datasets/{}/grants", dataset.id))
+        .form([("email", "x@example.org")])
+        .acting_as(&colleague)
+        .await
+        .assert_not_found();
+    Ok(())
+}
 ```
 
-- [ ] **Step 2: Run.** `php artisan test --filter=DatasetAccess` → FAIL.
-- [ ] **Step 3: Implement.** `GET /datasets` filters in SQL with the scope `Dataset::visibleTo(User $user)`; the policy calls the same scope, so list and page cannot disagree. Dataset pages do not redirect guests to sign-in, since a redirect would differ from "not found"; the 404 page offers a sign-in link to everyone.
+The code shows what to test. Adjust names to the pinned version where they differ. Repeat the second test for an HTML and an Inertia request.
+
+Also test that an unverified account with a grant gets 404, and that sharing with an unverified account answers the same as sharing with an unknown address.
+- [ ] **Step 2: Run.** `cargo test --test dataset_access`, run in `app/` → FAIL.
+- [ ] **Step 3: Implement.** `GET /datasets` filters in SQL with the scope `Dataset::visible_to`; the policy uses the same scope, so list and page cannot disagree. Dataset pages do not redirect guests to sign-in, since a redirect would differ from "not found"; the 404 page offers a sign-in link to everyone. An id that is not a UUID also gives this 404.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit.** `git commit -m "add datasets and access rules"`
 
-### Task 3: Laravel issues passes
+### Task 3: Resumable upload
 
 **Files:**
-- Create: `app/app/Services/PassIssuer.php`, `PassController`, command `geotrove:keys`, `AccessLog` model and migration
-- Test: `app/tests/Feature/PassTest.php`
+- Create: `app/src/config/uploads.rs`, `app/src/services/large_files.rs`, handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
+- Test: `app/tests/uploads.rs`, `app/resources/js/lib/uploader.test.ts`
 
 **Interfaces:**
-- Consumes: `DatasetPolicy::view`
-- Produces: `PassIssuer::tiles(User, DatasetVersion): string`, `::download(...): string`, `::upload(...): string`
-- Produces: `POST /versions/{version}/passes` with `{scope}` → `{pass, expires_at}`
-- Produces: `access_logs(user_id, dataset_id, version_id, action, created_at)`
-
-- [ ] **Step 1: Write the failing tests**
-  - `it issues a tiles pass that lasts 300 seconds`: decoded claims equal the contract, and `exp - iat === 300`
-  - `it refuses a pass to someone without access`: 404
-  - `it refuses an upload pass to a colleague with a grant`: 404
-  - `it refuses tiles and download passes until the version is ready`: 409 for the owner
-  - `it logs a download pass`: one `access_logs` row with action `download`
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with `firebase/php-jwt`, algorithm `EdDSA`. `geotrove:keys` writes the private key outside the repository and prints the public key.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit.** `git commit -m "issue signed passes"`
-
-### Task 4: The data service checks passes
-
-**Files:**
-- Create: `services/data/src/pass.rs`; modify `services/data/src/http.rs`
-- Test: `services/data/tests/pass.rs`
-
-**Interfaces:**
-- Produces: `enum Scope { Tiles, Download, Upload }`
-- Produces: `struct Claims { sub: String, ver: Uuid, scp: Scope, key: Option<String>, mpu: Option<String>, name: Option<String>, exp: u64 }`
-- Produces: `fn verify(token: &str, key: &DecodingKey, ver: Uuid, scope: Scope) -> Result<Claims, PassError>`
-- Produces: `fn not_found() -> Response`, used for every refusal
-
-- [ ] **Step 1: Write the failing test table.** `verify` accepts a valid pass and rejects each of these:
-
-| Case | Change to a valid pass |
-| --- | --- |
-| expired | `exp` one second ago, with zero leeway |
-| wrong version | another UUID in the path |
-| wrong scope | `tiles` pass on a download |
-| wrong audience or issuer | `aud` or `iss` = `other` |
-| unsigned | header `alg: none` |
-| confused key | `alg: HS256`, signed with the public key's bytes |
-| altered | one byte of the payload changed |
-
-- [ ] **Step 2: Write `every_refusal_looks_the_same`.** For each case, and for no pass at all, the raster route returns 404 with identical headers and body.
-- [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement.** Allow only `EdDSA`, set `leeway = 0`, and require all contract claims. Request logs record the path without its query string.
-- [ ] **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit.** `git commit -m "verify passes in the data service"`
-
-### Task 5: Resumable upload
-
-**Files:**
-- Create: `app/app/Services/MultipartUploads.php`, `UploadController`, `app/resources/js/uploader.js`, `services/data/src/uploads.rs`
-- Test: `app/tests/Feature/UploadTest.php`, `services/data/tests/uploads.rs`, `app/resources/js/uploader.test.js`
-
-**Interfaces:**
-- Consumes: `PassIssuer::upload`, `verify`
+- Consumes: `managed_or_404`
+- Produces: config section `Uploads { max_bytes: u64 }` in `app/src/config/uploads.rs`, read from `UPLOAD_MAX_BYTES`; it is also in `.env.example`, and the upload page receives it as a prop
 - Produces: `POST /datasets/{dataset}/versions` with `{name, size}` → `{version_id, part_size}`
 - Produces: `GET /versions/{version}/parts` → `[{number, size}]`, read from storage with S3 `ListParts`
+- Produces: `PUT /versions/{version}/parts/{n}`, whose body is the part itself
 - Produces: `POST /versions/{version}/complete`, which sets the status to `converting` and dispatches `ConvertVersion`
+- Produces: `DELETE /versions/{version}/upload`, which gives up an unfinished upload and removes its parts
+- Produces: `LargeFiles`, with functions to start, list, store a part of, complete and abort a multipart upload, to store a local file, and to read a byte range
 - Produces: `uploadFile(file, versionId, partSize, {onProgress}): Promise<void>`
 
-Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses about 4,500.
+Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 and 300 GB would use about 4,500. Parts are numbered from 1, as in S3.
 
-- [ ] **Step 1: Write the failing Laravel tests**
-  - rejects `data.zip` with "Upload a GeoTIFF or GeoPackage file"
-  - rejects a size above 300 GB (300,000,000,000 bytes)
-  - `complete` returns 409 when the total size of stored parts differs from the announced size
-- [ ] **Step 2: Write the failing Rust tests** against SeaweedFS
-  - a part is stored and appears in `ListParts`
-  - a body above 64 MiB returns 413
-  - part number 0 or 10,001 returns 404
-- [ ] **Step 3: Write the failing browser tests**
+- [ ] **Step 1: Write the failing server tests** against SeaweedFS
+  - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
+  - with no setting, accepts 1,000,000,000 bytes and rejects one byte more with "Files can be at most 1 GB"
+  - with `UPLOAD_MAX_BYTES=2000`, rejects 2,001 bytes, and the message names the new limit
+  - the app does not start with a limit that is zero, not a number, or above 10,000 parts of 64 MiB
+  - a part is stored under the number in its URL and appears in the list
+  - a body above 64 MiB returns 413, and a part number outside 1 to the last part of the announced size returns 404
+  - a list of 1,001 parts is complete (S3 returns at most 1,000 at a time; small parts are allowed until completion)
+  - `complete` returns 409 when a part is missing or the total differs from the announced size
+  - a part that takes 40 seconds to arrive is stored
+  - `complete` called twice, or again after storage finished but the status was not saved, succeeds and converts once
+  - `complete` on a `ready` or `failed` version succeeds and changes nothing
+  - giving up an upload removes its parts; `uploads:clean` does the same for uploads without a new part for 7 days
+- [ ] **Step 2: Write the failing browser tests**
+  - a file above the limit is refused before anything is sent
   - with parts 1 and 2 already stored, only part 3 onward is sent
-  - a new pass is requested before a part when the current one has under 60 seconds left
-  - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds
-- [ ] **Step 4: Run all three** → FAIL.
-- [ ] **Step 5: Implement.** Laravel starts, lists and completes multipart uploads with the AWS SDK for PHP. Rust only stores one part, with `MultipartStore::put_part` using `key` and `mpu` from the pass. The browser sends 3 parts at a time.
-- [ ] **Step 6: Run** → PASS.
-- [ ] **Step 7: Commit.** `git commit -m "add resumable uploads"`
+  - each request carries the CSRF token
+  - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds; after that, the page offers to continue
+  - when the session has ended, the page asks the person to sign in and then continues
+- [ ] **Step 3: Run both** → FAIL.
+- [ ] **Step 4: Implement** with `aws-sdk-s3`. Read the body as a stream, and set `LimitBody` to 64 MiB and `Timeout` to one hour on the part route; `complete` gets 15 minutes. `complete` first looks for the finished object and skips the storage step if it exists with the right size. Then, in one transaction, it moves the status from `uploading` to `converting` and dispatches the job. If the status is already `converting`, it only dispatches again, in case the job was lost; the job is unique per version. On `ready` or `failed` it does nothing. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
+- [ ] **Step 5: Run** → PASS.
+- [ ] **Step 6: Commit.** `git commit -m "add resumable uploads"`
 
-### Task 6: Conversion
+### Task 4: Conversion
+
+This task is two pull requests: the converter (steps 1 to 6) and the job that runs it (steps 7 to 11).
 
 **Files:**
-- Create: `services/convert/src/{main,job,raster,vector}.rs`, `app/app/Jobs/ConvertVersion.php`
-- Test: `services/convert/tests/convert.rs`, `app/tests/Feature/ConvertVersionTest.php`, `services/convert/tests/fixtures/make.sh`
+- Create: `services/convert/src/{main,job,raster,vector}.rs`, the migration for `scratch_reservations`; fill `app/src/jobs/convert_version.rs`
+- Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
 
 **Interfaces:**
-- Produces: job file `/scratch/{ver}/job.json` = `{"kind":"raster"|"vector","source":"source.tif"}`
-- Produces: `/scratch/{ver}/result.json` = `{"ok":true,"output":"raster.tif","meta":{…}}` or `{"ok":false,"reason":"…"}`, written to a temporary name and then renamed
-- Produces: raster `meta` = `{bands, dtype, nodata, min, max, minzoom, maxzoom, bounds}`; vector `meta` = `{layers:[{name, geometry, fields}], minzoom, maxzoom, bounds}`. `bounds` is `[west, south, east, north]` in degrees; `min` and `max` are the 2nd and 98th percentiles from an overview.
+- Consumes: `LargeFiles` from Task 3
+- Produces: one folder per attempt, `/scratch/{ver}/{attempt}/`, so an old attempt can never disturb a new one:
 
-- [ ] **Step 1: Write `make.sh`** to generate small fixtures: a float32 raster in EPSG:32633 with no-data -9999, one with NaN, a 3-band 8-bit image, a raster without a coordinate system, a truncated GeoTIFF, a ZIP renamed to `.tif`, and a GeoPackage with point and polygon layers in EPSG:3035.
+  | Path | Written by | Holds |
+  | --- | --- | --- |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}` |
+  | `source/source.tif` or `source/source.gpkg` | worker | the original; read-only in the sandbox |
+  | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files |
+  | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or 5 times the source for vectors |
+  | `go` | worker | an empty file: the space is reserved, start converting |
+  | `result.json` | converter | `{"ok":true,"meta":{…}}` or `{"ok":false,"reason":"…"}` |
+  | `cancel` | worker | an empty file: stop this job |
+  | `stopped` | converter | an empty file: all processes of this job have ended |
+
+  Files are written under a temporary name and then renamed. The sandbox sees only `source/` and `work/`.
+- Produces: `scratch_reservations(version_id, attempt, bytes)`
+- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds}`; vector `meta` = `{layers:[{name, geometry, fields}], minzoom, maxzoom, bounds}`. `bounds` is `[west, south, east, north]` in degrees; `min` and `max` are the 2nd and 98th percentiles from an overview, without empty pixels.
+
+- [ ] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
+  - From `elevation-float32.tif`: a copy in EPSG:32633 with no-data -9999, one with NaN, one without a coordinate system and a truncated one.
+  - From `satellite-red-uint16.tif`: a copy without its no-data value.
+  - From `countries.shp.zip`: a copy renamed to `.tif`, and a GeoPackage made with plain `ogr2ogr`, plus a table without geometry, a layer named `roads:2020`, a row without geometry, a layer without rows, a layer with a geometry collection, and a layer with a single point; and a copy without a coordinate system.
+  - `elevation-float32.tif`, `satellite-rgb-uint8.tif` and `europe.gpkg` are used as they are.
 - [ ] **Step 2: Write the failing converter tests**
-  - the float raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
-  - the GeoPackage gives PMTiles containing both layers
-  - no coordinate system → reason is exactly `This file has no coordinate system`
+  - the UTM raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
+  - `elevation-float32.tif`, which has no no-data value, keeps its minimum of 177.5, and its padding is NaN
+  - the 16-bit copy without a no-data value has an alpha band that is 0 in the padding
+  - both GeoPackages give PMTiles with every layer that has geometry, under its own name; rows without geometry and empty layers are left out, and collections are split
+  - a GeoPackage with nothing to draw → reason is exactly `This file has nothing to show on a map`
+  - no coordinate system, raster or vector → reason is exactly `This file has no coordinate system`
   - truncated file and renamed ZIP → reason is exactly `This file is damaged or is not a GeoTIFF`
+  - a job cannot read a file placed in another version's folder
+  - a job past its time limit, or with a `cancel` file, ends with all its child processes and then writes `stopped`
   - the original's checksum is unchanged afterwards
+  - after a restart of the converter, and for a job it never started, `cancel` is answered with `stopped`
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the raster path.**
+- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner writes `stopped` when a job has ended. It also writes it at start-up, and whenever it sees `cancel`, for every folder whose job it is not running, so a restart never leaves the worker waiting. The runner outside the sandbox checks what the job left in `work/` and writes the result.
+- [ ] **Step 5: Implement the raster path.**
 
 ```
-gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
+gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
   -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST source.tif raster.tif
+  -co RESAMPLING=NEAREST {empty pixels} source/source.tif work/raster.tif
 ```
 
-  Force the driver with `-if GTiff`. Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
-- [ ] **Step 5: Implement the vector path.** For each layer, `ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -lco SPATIAL_INDEX=NO`, then one `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t /scratch/{ver}/tmp -o vector.pmtiles -L name:file …`.
-- [ ] **Step 6: Implement `ConvertVersion`.** It streams the original to scratch, writes the job, waits for the result, stores the output, saves `meta` and `footprint`, and sets `ready` or `failed`. It clears scratch in every case. Timeout: 24 hours. It refuses to start with less free scratch space than 3 times the file size.
-- [ ] **Step 7: Write and run the Laravel tests** with a prepared `result.json`: success sets `ready`; failure sets `failed` and shows the reason to the owner; scratch is empty afterwards.
-- [ ] **Step 8: Commit.** `git commit -m "convert uploads to map-ready files"`
+  | Source | `{empty pixels}` |
+  | --- | --- |
+  | has a no-data value or its own alpha band | `-co ADD_ALPHA=NO` |
+  | decimal values, no no-data value | `-co ADD_ALPHA=NO -a_nodata nan` |
+  | whole numbers, no no-data value | `-co ADD_ALPHA=YES` |
 
-### Task 7: Raster tiles
+  Accept 8, 16 and 32-bit whole numbers and 32 and 64-bit decimals; for anything else, fail with "This file uses a pixel type that is not supported". Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
+- [ ] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run:
+
+```
+ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollections \
+  -where "{geometry column} IS NOT NULL" -lco SPATIAL_INDEX=NO \
+  work/layer-{i}.fgb source/source.gpkg {layer}
+```
+
+  Leave out layers that end up without rows. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote the column name for SQL. Refuse a layer whose name starts with `-` with a readable reason.
+- [ ] **Step 7: Write the failing job tests** with a prepared `result.json`
+  - success sets `ready`; failure sets `failed` and shows the reason to the owner
+  - an output that is a symlink or not a plain file, or `meta` that does not fit its type, ends as `failed`
+  - a conversion past its time limit ends as `failed` after one attempt, the converter has written `stopped`, and scratch is empty
+  - a worker killed halfway: the next worker starts a new attempt, ignores a late `result.json` of the old one, and the version ends as `ready`
+  - with too little free scratch space, the job goes back to the queue, and the owner sees "Waiting for disk space"; after 20 such waits it still converts
+- [ ] **Step 8: Implement `ConvertVersion`.**
+  1. Stop if the status is no longer `converting`. Cancel earlier attempts of the version and wait for their `stopped`. If the converter does not answer within 5 minutes, release the job.
+  2. Reserve the source size, plus the space for converting if an earlier attempt saved it. Stream the original to scratch, and wait for `size.json`.
+  3. Save twice that size as `convert_bytes` on the version, reserve it unless that is done, then write `go`. Tests needed up to 1.73 times the size. Reservations count against the disk's total, inside one transaction, so two jobs cannot count on the same space.
+  4. Wait for the result, for at most 23 hours. Store the output with `LargeFiles` in parts of 64 MiB, save `meta` and `footprint`, and set `ready`.
+  5. In every case, write `cancel`, wait for `stopped`, delete the attempt's folder and its reservation.
+
+  The job is unique per version, with `timeout = 24.hours()` (the default is 60 seconds), `retry_for = 7.days()` and `max_errors = 3`, because plain `tries` would count each wait for disk space. A bad file, a failed conversion and its own 23-hour limit fail for good at once through `attempt.fail(..)`; only a killed worker or lost storage leads to another attempt. The `failed` method sets the status and the reason. When space is short, the job deletes its folder and releases itself for 10 minutes. A file that could never fit fails with "This file needs more disk space than the server has". An hourly command removes folders and reservations that belong to no waiting or running job.
+- [ ] **Step 9: Run** → PASS.
+- [ ] **Step 10: Try a 1 GB raster and a 1 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
+- [ ] **Step 11: Commit.** `git commit -m "convert uploads to map-ready files"`
+
+### Task 5: Raster tiles
 
 **Files:**
-- Create: `services/data/src/raster/{cog,window,render}.rs`
-- Test: `services/data/tests/raster.rs`
+- Create: `crates/tiles/src/raster/{cog,window,render}.rs`, handler `tiles`
+- Test: `crates/tiles/tests/raster.rs`, `app/tests/tiles.rs`
 
 **Interfaces:**
+- Consumes: `DatasetVersion::visible_or_404`, `meta` from Task 4
 - Produces: `fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow>`
 - Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`
 - Produces: `fn render(win: &Window, style: &Style) -> Vec<u8>`, a 256×256 PNG
 - Produces: `struct Style { min: f64, max: f64, ramp: Ramp }`, with `Ramp` = `viridis` (default), `magma` or `grey`
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1: Write the failing tests of the crate**
   - `window_spans_four_blocks`: a tile at an overview whose origin is offset by 128 pixels equals the same area read with GDAL
-  - `values_match_gdal`: 500 seeded random points are equal in `raster.tif` read by Rust and read by GDAL, for uint8, int16, uint16 and float32
-  - `nodata_and_nan_are_transparent`: alpha is 0 for -9999 and for NaN when no no-data value is set
-  - `outside_the_raster_is_empty`: a tile outside `bounds` returns 204
-  - `below_the_smallest_overview_still_draws`: zoom 0 returns a PNG, sampled from the smallest overview
-  - `rgb_image_keeps_its_colours`: the 3-band 8-bit fixture is not coloured by a ramp
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.** Pick the overview whose zoom equals `z`. Its zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, rounded. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time. Decode in `spawn_blocking`. Keep opened headers in an in-memory cache of 256 entries, keyed by version.
-- [ ] **Step 4: Send `Cache-Control: private, max-age=300`** and assert it in a test.
-- [ ] **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit.** `git commit -m "draw raster tiles"`
+  - `values_match_gdal`: 500 seeded random points are equal in `raster.tif` read by Rust and read by GDAL, for uint8, int16, uint16 and float32 (int16 is made from `elevation-float32.tif`)
+  - `values_match_the_original`: the same points match the original file to within one pixel
+  - `empty_pixels_are_transparent`: alpha is 0 for -9999, for NaN, and in the padding of both rasters without a no-data value
+  - `outside_the_raster_is_empty`: a tile outside `bounds` gives no image
+  - `below_the_smallest_overview_still_draws`: zoom 0 gives a PNG, sampled from the smallest overview
+  - `rgb_image_keeps_its_colours`: `satellite-rgb-uint8.tif` is not coloured by a ramp
+  - `class_colours_are_used`: `landcover-classes-uint8.tif` is drawn with the colour table in the file
+- [ ] **Step 2: Write the failing tests of the route**
+  - a tile outside the raster answers 204; a zoom, column or row that cannot exist answers 404
+  - the answer has `Cache-Control: private, no-cache` and an `ETag`, and the same request with `If-None-Match` answers 304
+  - after a grant is removed, the next request answers 404, also with `If-None-Match`
+  - while 200 tiles are being drawn, `/up` answers within 200 ms
+- [ ] **Step 3: Run** → FAIL.
+- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`. Its zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, rounded. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
+- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. Decode and draw in `spawn_blocking`, with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache of 256 entries, keyed by version, and use it only after the access check.
+- [ ] **Step 6: Run** → PASS.
+- [ ] **Step 7: Commit.** `git commit -m "draw raster tiles"`
 
-### Task 8: Vector tiles
+### Task 6: Vector tiles
 
 **Files:**
-- Create: `services/data/src/vector.rs`
-- Test: `services/data/tests/vector.rs`
+- Create: `crates/tiles/src/vector.rs`; modify handler `tiles`
+- Test: `crates/tiles/tests/vector.rs`, `app/tests/tiles.rs`
 
 **Interfaces:**
 - Produces: `async fn tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`
 
 - [ ] **Step 1: Write the failing tests**
-  - a known tile from the fixture decodes to its two layer names
-  - an empty tile returns 204
-  - the response has `Content-Type: application/vnd.mapbox-vector-tile`, a `Content-Encoding` matching the archive, and `Cache-Control: private, max-age=300`
+  - a known tile made from `europe.gpkg` decodes to the layers `countries` and `places`
+  - an empty tile answers 204
+  - the answer has `Content-Type: application/vnd.mapbox-vector-tile`, a `Content-Encoding` matching the archive, and the same caching rules as raster tiles
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with the `pmtiles` crate's `object-store` feature. Keep opened archives in a 256-entry cache.
+- [ ] **Step 3: Implement** with the `pmtiles` crate's `object-store` feature. Keep opened archives in a 256-entry cache, used only after the access check.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit.** `git commit -m "serve vector tiles"`
 
-### Task 9: Dataset page, sharing and download
+### Task 7: Downloads
 
 **Files:**
-- Create: `app/resources/views/datasets/{index,show,create}.blade.php`, `app/resources/js/dataset-map.js`, `services/data/src/download.rs`
-- Test: `app/resources/js/dataset-map.test.js`, `services/data/tests/download.rs`, `tests/e2e/slice.spec.ts` (Playwright)
+- Create: handler `downloads`, `AccessLog` model and migration
+- Test: `app/tests/downloads.rs`
 
 **Interfaces:**
-- Consumes: pass route from Task 3, `meta` from Task 6, tile routes from Tasks 7 and 8
-- Produces: `createDatasetMap(element, version): Promise<Map>`, which sends the pass through MapLibre's `transformRequest`
+- Consumes: `LargeFiles` range reads from Task 3
+- Produces: `access_logs(user_id, dataset_id, version_id, action, bytes_from, created_at)`
 
-- [ ] **Step 1: Write the failing download tests**
-  - `Range: bytes=100-199` returns 206 with exactly those 100 bytes
-  - the file name in `Content-Disposition` equals the claim `name`, including `Größe 2020.tif`
-  - a download that starts with one second left on its pass runs to the end
+- [ ] **Step 1: Write the failing tests**
+  - `Range: bytes=100-199` answers 206 with exactly those 100 bytes; a range past the end answers 416
+  - the answer has a strong `ETag`, and `If-Range` with another value answers 200 with the whole file
+  - the file name in `Content-Disposition` equals the original's, including `Größe 2020.tif`
+  - a slow reader that takes 5 minutes gets the whole file
+  - when the grant is removed during a download, the stream stops after the part in progress
+  - each download request writes one row with action `download`
   - memory stays under 200 MB while streaming a 2 GB file
-- [ ] **Step 2: Write the failing map tests**
-  - a new pass is fetched 60 seconds before the old one ends
-  - when renewal returns 404, the map is removed and the page shows "Your access to this dataset has ended"
-- [ ] **Step 3: Write the failing browser test.** The owner uploads both fixtures, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
-- [ ] **Step 4: Run** → FAIL.
-- [ ] **Step 5: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing account; for an unknown email it says "Ask them to create an account first".
-- [ ] **Step 6: Run** → PASS.
-- [ ] **Step 7: Commit.** `git commit -m "add dataset page, sharing and downloads"`
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement.** Stream the file as one 64 MiB range read after another, because a single long read from storage times out. Check access again before each one. The link stays the same, so a browser can resume hours later while the person is signed in.
+- [ ] **Step 4: Run** → PASS.
+- [ ] **Step 5: Commit.** `git commit -m "add downloads"`
 
-### Task 10: Access matrix
+### Task 8: Dataset page and sharing
 
 **Files:**
-- Create: `app/tests/Feature/AccessMatrixTest.php`, `tests/e2e/access-matrix.json`, `services/data/tests/access_matrix.rs`
+- Create: `app/resources/js/pages/datasets/{index,show,create}.tsx`, `app/resources/js/lib/dataset-map.ts`
+- Test: `app/resources/js/lib/dataset-map.test.ts`, `tests/e2e/slice.spec.ts` (Playwright)
 
 **Interfaces:**
-- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, colleague, colleague with an expired grant, and owner
+- Consumes: `meta` from Task 4, and the routes from Tasks 2 to 7
+- Produces: `createDatasetMap(element, version): Promise<Map>`
 
-- [ ] **Step 1: Write the matrix.** Status 404 for guest, stranger and expired colleague on every dataset route. The colleague can view, get tiles and download, and gets 404 on everything else.
-- [ ] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list and with the data service's route table, and fails naming any route that is missing.
-- [ ] **Step 3: Write `every_route_answers_as_listed`,** which calls each route as each person.
+- [ ] **Step 1: Write the failing map test.** When a tile answers 404, the map is removed and the page shows "Your access to this dataset has ended". A 204 changes nothing.
+- [ ] **Step 2: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
+- [ ] **Step 3: Run** → FAIL.
+- [ ] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it says "Ask them to create an account and confirm their email first".
+- [ ] **Step 5: Run** → PASS.
+- [ ] **Step 6: Commit.** `git commit -m "add dataset page and sharing"`
+
+### Task 9: Access matrix
+
+**Files:**
+- Create: `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`
+
+**Interfaces:**
+- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner
+
+- [ ] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
+- [ ] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list, and fails naming any route that is missing.
+- [ ] **Step 3: Write `every_route_answers_as_listed`,** which calls each route as each person. For each 404, it also compares status, headers and body with those for an id that does not exist, in HTML, Inertia and JSON.
 - [ ] **Step 4: Prove the guard works.** Add a temporary route `/leak`, run the tests, see `every_route_is_listed` fail naming `/leak`, and remove the route.
 - [ ] **Step 5: Run** → PASS, and make it a required check in CI.
 - [ ] **Step 6: Commit.** `git commit -m "guard every route with the access matrix"`
 
-### Task 11: Large-file run
+### Task 10: Large-file run
 
 **Files:**
-- Create: `tests/e2e/large/make.sh`, `tests/e2e/large/run.sh`, `docs/large-file-results.md`
+- Create: `tests/e2e/large/make.sh` (with Task 4), `tests/e2e/large/run.sh`, `docs/large-file-results.md`
 
 **Interfaces:**
-- Consumes: the whole slice, on a machine with at least 1 TB of free scratch space
+- Consumes: the whole slice, on a machine with at least 20 GB of free scratch space
 
 - [ ] **Step 1: Write `make.sh SIZE_GB`** to generate a float32 GeoTIFF and a GeoPackage of about that size.
-- [ ] **Step 2: Write `run.sh`.** It uploads, stops the upload halfway and resumes, converts, then requests 200 random tiles. It records upload time, conversion time, peak memory of each container, peak scratch use, and median and 95th-percentile tile time.
-- [ ] **Step 3: Run at 5 GB.** Fix anything that fails before going larger.
-- [ ] **Step 4: Run at 300 GB.** It passes when:
+- [ ] **Step 2: Write `run.sh`.** It uploads, stops the upload halfway and resumes, converts, requests 200 random tiles, then downloads the original, stops halfway, resumes and compares checksums. It records the time of each step, peak memory of each container, peak scratch use, and median and 95th-percentile tile time.
+- [ ] **Step 3: Run at 100 MB.** Fix anything that fails before going larger.
+- [ ] **Step 4: Run at 1 GB,** the default limit. It passes when:
   - both files reach `ready`
-  - the data service stays under 1 GB of memory
+  - the downloaded originals equal the uploaded ones
+  - the app stays under 500 MB of memory
   - 95% of tiles arrive within 1 second
 - [ ] **Step 5: Write the results** in `docs/large-file-results.md`. If tippecanoe-rs fails, repeat with the C++ tippecanoe and record both. If raster conversion fails, record where before changing the design.
 - [ ] **Step 6: Commit.** `git commit -m "record large-file results"`
@@ -399,9 +480,13 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 
 ## Done when
 
-- The browser test in Task 9 and the access matrix in Task 10 pass in CI.
-- The 300 GB run in Task 11 is recorded, with its numbers.
+- The browser test in Task 8 and the access matrix in Task 9 pass in CI.
+- The 1 GB run in Task 10 is recorded, with its numbers.
+
+## Before raising the limit
+
+Repeat Task 10 at the new size and record it, then change `UPLOAD_MAX_BYTES`. A run at 300 GB needs a machine with at least 3 TB of free scratch space.
 
 ## Left for release 1
 
-The other access levels, groups, institute sign-in, the catalog search, the style editor, other file formats, dataset versions beyond the first, Zenodo import and the administration screens.
+The other access levels, groups, institute sign-in, the catalog search, the style editor, other file formats, dataset versions beyond the first, access tokens for scripts and QGIS, Zenodo import and the administration screens.

@@ -1,0 +1,2 @@
+# Test files must stay byte for byte the same, also on Windows.
+tests/data/** -text
