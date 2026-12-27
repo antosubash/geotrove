@@ -20,6 +20,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
+| `scripts/` | Backup and restore of a running system |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests of the whole system: browser, network, large files |
 
@@ -91,6 +92,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
+| `bash tests/e2e/backup.sh` | root | back up and restore a system of its own, which it removes afterwards |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
 ## Working alongside others
