@@ -153,6 +153,11 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
         assert_eq!(stored(full).await?, expected);
         let small = storage::disk("s3")?.get(&format!("{folder}/{run}/small.jpg")).await?;
         assert_eq!(small, b"a small.jpg".as_slice());
+        let mut bytes = 0;
+        for key in stored(full).await?.union(&stored(plain).await?) {
+            bytes += storage::disk("s3")?.get(key).await?.len();
+        }
+        assert_eq!(version.derived_bytes, Some(bytes as i64));
         let runs = db::query!("SELECT count(*) FROM image_runs WHERE image_id = {id}")
             .scalar::<i64>()
             .await?;
