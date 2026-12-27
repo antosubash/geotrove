@@ -13,6 +13,7 @@ pub mod lost_jobs;
 pub mod map;
 pub mod plain_text;
 pub mod projects;
+pub mod questions;
 pub mod scratch;
 pub mod sizes;
 pub mod smtp;

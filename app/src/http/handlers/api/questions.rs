@@ -1,0 +1,60 @@
+use geotrove_tables::{Rows, Summaries};
+use laravel::auth::Auth;
+use laravel::container::Inject;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde::de::DeserializeOwned;
+use serde_json::error::Category;
+
+use crate::models::{DatasetVersion, User};
+use crate::services::large_files::LargeFiles;
+use crate::services::questions::{self, Questions};
+
+/// The rows of a vector file that fit some filters.
+pub async fn rows(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    questions: Inject<Questions>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Json<Rows>> {
+    let (version, asked) = asked(&auth, id, &request).await?;
+
+    Ok(Json(questions.rows(files, &version, asked).await?))
+}
+
+/// Counts, sums and the like of those rows.
+pub async fn summary(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    questions: Inject<Questions>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Json<Summaries>> {
+    let (version, asked) = asked(&auth, id, &request).await?;
+
+    Ok(Json(questions.summary(files, &version, asked).await?))
+}
+
+/// Checks access before the question, or a wrong question would get another answer than 404.
+async fn asked<T: DeserializeOwned>(
+    auth: &Auth<User>,
+    id: Uuid,
+    request: &Request,
+) -> laravel::Result<(DatasetVersion, T)> {
+    let version = DatasetVersion::served_or_refused(auth, id).await?;
+    let asker = match auth.token().await? {
+        Some(token) => format!("token:{}", token.id),
+        None => format!("network:{}", request.ip_network()),
+    };
+    questions::count(&asker).await?;
+
+    // Not `request.json()`, which trims texts: a filter may look for one that starts with a space.
+    let body = request.content().or_abort(400)?;
+    let asked = serde_json::from_slice(&body).map_err(|error| match error.classify() {
+        Category::Data => laravel::abort_with(422, format!("This question cannot be read: {error}")),
+        _ => laravel::abort_with(400, "Send the question as JSON."),
+    })?;
+
+    Ok((version, asked))
+}

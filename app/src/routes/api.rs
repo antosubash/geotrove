@@ -3,7 +3,7 @@ use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
 use super::uploads;
-use crate::http::handlers::api::{datasets, grants, versions};
+use crate::http::handlers::api::{datasets, grants, questions, versions};
 use crate::http::handlers::downloads;
 use crate::http::middleware::{Needs, limit_guest_downloads, limit_requests};
 use crate::services::tokens::{READ, SHARE, WRITE};
@@ -20,6 +20,9 @@ pub fn routes(route: &mut Router) {
                 route.get("/datasets/{dataset}", datasets::show);
                 route.get("/datasets/{dataset}/grants", grants::index);
                 route.get("/versions/{version}", versions::show);
+                // They change nothing. A question does not fit in an address, and may hold what logs should not keep.
+                route.post("/versions/{version}/rows", questions::rows);
+                route.post("/versions/{version}/summary", questions::summary);
                 route
                     .get("/versions/{version}/download", downloads::show)
                     .middleware(limit_guest_downloads);

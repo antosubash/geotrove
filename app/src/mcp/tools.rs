@@ -30,7 +30,7 @@ const PER_PAGE: u64 = 20;
 const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for can open it \
 in Geotrove, its owner has not let AI assistants read it.";
 
-pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> = LazyLock::new(Geotrove::tool_router);
+pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> = LazyLock::new(|| Geotrove::tool_router() + Geotrove::question_router());
 
 // An unknown name is an error, or a misspelled filter would list everything.
 #[derive(Deserialize, JsonSchema)]
@@ -155,7 +155,7 @@ impl Geotrove {
     }
 
     async fn details(&self, asked: One) -> laravel::Result<CallToolResult> {
-        let dataset = self.dataset(&asked).await?;
+        let dataset = self.dataset(&asked.dataset_id).await?;
         let Described { mut shown, version, .. } = details::described(&self.visitor, &dataset).await?;
         shown["page"] = laravel::url::to(&format!("/datasets/{}", dataset.id)).into();
         // Photos have no such facts, and their archive is never sent.
@@ -170,17 +170,14 @@ impl Geotrove {
     }
 
     async fn picture(&self, asked: One) -> laravel::Result<CallToolResult> {
-        let dataset = self.dataset(&asked).await?;
+        let dataset = self.dataset(&asked.dataset_id).await?;
         if dataset.kind == DatasetKind::Images {
             return Err(laravel::abort_with(
                 422,
                 "This dataset holds photos. Only rasters have a picture here.",
             ));
         }
-        let version = DatasetVersion::newest_shown(dataset.id)
-            .await?
-            .ok_or_else(|| laravel::abort_with(409, "This dataset has no file that is ready."))?;
-        let version = DatasetVersion::served_to(&self.visitor, version.id).await?;
+        let version = self.version(&dataset).await?;
         let meta = Meta::of(&version)?;
         let Meta::Raster(raster) = &meta else {
             return Err(laravel::abort_with(
@@ -217,23 +214,32 @@ impl Geotrove {
         Ok(result)
     }
 
-    async fn dataset(&self, asked: &One) -> laravel::Result<Dataset> {
+    pub(super) async fn dataset(&self, id: &str) -> laravel::Result<Dataset> {
         // A text that is no id gets the same answer as an id of nothing.
-        let id: Uuid = asked.dataset_id.parse().map_err(|_| laravel::abort(404))?;
+        let id: Uuid = id.parse().map_err(|_| laravel::abort(404))?;
 
         Dataset::seen_or_404(&self.visitor, id).await
+    }
+
+    /// The version whose file the tools read.
+    pub(super) async fn version(&self, dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+        let version = DatasetVersion::newest_shown(dataset.id)
+            .await?
+            .ok_or_else(|| laravel::abort_with(409, "This dataset has no file that is ready."))?;
+
+        DatasetVersion::served_to(&self.visitor, version.id).await
     }
 }
 
 /// Tells the assistant what went wrong if it can do something about it. Anything else goes to the log only.
-fn finish(result: laravel::Result<CallToolResult>) -> Result<CallToolResult, ErrorData> {
+pub(super) fn finish(result: laravel::Result<CallToolResult>) -> Result<CallToolResult, ErrorData> {
     let error = match result {
         Ok(result) => return Ok(result),
         Err(error) => error,
     };
     let message = if let Some(limit) = error.downcast_ref::<TooManyAttempts>() {
         let seconds = limit.retry_after().as_secs().max(1);
-        format!("Too many pictures. Try again in {seconds} seconds.")
+        format!("You asked for this too often. Try again in {seconds} seconds.")
     } else if error.status() == 404 {
         NOT_FOUND.to_owned()
     } else if error.status().is_client_error() {

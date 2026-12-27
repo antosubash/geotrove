@@ -2100,6 +2100,7 @@ dependencies = [
  "async-trait",
  "base64",
  "futures-util",
+ "geotrove-tables",
  "geotrove-tiles",
  "html5ever",
  "http-body",
