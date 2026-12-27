@@ -7,6 +7,7 @@ use laravel::{db, storage};
 
 use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
+use crate::policies::Visitor;
 use crate::services::large_files::{self, LargeFiles, Part};
 
 /// The files a dataset of data takes, for messages.
@@ -33,6 +34,7 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
 /// Adds the next version of a dataset and opens its upload.
 pub async fn start(
     files: &LargeFiles,
+    visitor: &Visitor,
     dataset: &Dataset,
     name: &str,
     size: i64,
@@ -44,13 +46,7 @@ pub async fn start(
     // The row comes first: it holds the key, so the clean-up finds whatever a crash leaves in the storage.
     let mut version = db::transaction(async |_| {
         // One at a time per dataset, or two uploads could get the same number.
-        Dataset::query()
-            .filter(Dataset::id.eq(dataset.id))
-            .lock_for_update()
-            .first()
-            .await?
-            // Deleted in the meantime.
-            .ok_or_else(|| laravel::abort(404))?;
+        Dataset::locked_or_404(dataset.id, Dataset::filled_by(visitor)).await?;
         let last: Option<i32> = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(dataset.id))
             .max(DatasetVersion::number)

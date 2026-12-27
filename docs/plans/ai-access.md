@@ -142,7 +142,7 @@ An assistant changes at once what only the owner can find or open. Everything el
 | `publish_dataset` | `dataset_id` | Proposes it. Comes when an owner can make a dataset public on its page |
 | `check_proposal` | `proposal_id` | Says whether it is waiting, confirmed, declined or expired. Only for the token that made it |
 
-**Who may.** The token needs the scope `write`, also to propose. `/mcp` asks only for `read`, so each of these tools except `check_proposal` checks `write` itself, before it looks anything up. A token without it gets one fixed error for every id.
+**Who may.** The token needs the scope `write`, also to propose. `/mcp` asks only for `read`, so each of these tools except `check_proposal` checks `write` itself, before it looks anything up. A token without it gets one fixed error for every id, and so does an account without a confirmed address.
 
 One new condition joins the others in `app/src/policies/dataset.rs`:
 
