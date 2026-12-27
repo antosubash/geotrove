@@ -206,10 +206,10 @@ fn values_stay_as_the_file_has_them() {
     );
     // All rows, in the order of the source, also those without a shape or with an empty one.
     let shapes = table.shapes();
-    assert_eq!(
-        shapes.iter().map(Option::is_some).collect::<Vec<_>>(),
-        [true, false, false, true]
-    );
+    assert_eq!(shapes.len(), 4);
+    assert!(shapes[0].is_some() && shapes[1].is_none() && shapes[3].is_some());
+    // GDAL 3.8 reads an empty polygon as no shape, and newer versions as a polygon without rings.
+    assert!(shapes[2].as_ref().is_none_or(|wkb| wkb[5..] == [0; 4]));
     // The height stays.
     assert_eq!(shapes[0].as_ref().unwrap()[..5], [1, 0xe9, 0x03, 0, 0]);
 }
