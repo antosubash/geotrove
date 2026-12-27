@@ -8,8 +8,8 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, account, assistants, catalog, datasets, downloads, grants, imports, invitations, styles, tiles,
-    tokens, welcome, withdrawals,
+    access_logs, account, assistants, catalog, datasets, downloads, grants, images, imports, invitations, styles,
+    tiles, tokens, welcome, withdrawals,
 };
 use crate::http::middleware::administrators_only;
 use crate::settings;
@@ -110,6 +110,11 @@ pub fn routes(route: &mut Router) {
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));
     route.delete("/datasets/{dataset}/grants/{grant}", grants::destroy);
+
+    route.get("/datasets/{dataset}/images.geojson", images::index);
+    route.get("/images/{image}/original", images::original);
+    route.get("/images/{image}/{size}", images::show);
+    route.patch("/images/{image}", images::update);
 
     route
         .post("/datasets/{dataset}/invitations", invitations::store)

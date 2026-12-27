@@ -286,6 +286,30 @@
         "right": "manage",
         "answer": "302 /"
     },
+    "GET /datasets/{dataset}/images.geojson": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "GET /images/{image}/{size}": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "GET /images/{image}/original": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "PATCH /images/{image}": {
+        "right": "manage",
+        "version": "images",
+        "send": {
+            "longitude": 16.4,
+            "latitude": 48.2
+        },
+        "answer": "302 /datasets/{id}"
+    },
     "POST /datasets/{dataset}/versions": {
         "right": "edit",
         "send": {

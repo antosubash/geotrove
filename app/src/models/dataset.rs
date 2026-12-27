@@ -24,6 +24,8 @@ pub struct Dataset {
     pub owner_id: u64,
     #[default]
     pub kind: DatasetKind,
+    /// When the owner confirmed that they may upload the photos of this collection.
+    pub rights_confirmed_at: Option<Timestamp>,
     pub title: String,
     pub description: String,
     pub licence: String,
