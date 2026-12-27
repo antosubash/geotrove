@@ -198,6 +198,10 @@
         },
         "answer": "302 /datasets/{id}"
     },
+    "GET /datasets/{dataset}/log": {
+        "right": "manage",
+        "answer": 200
+    },
     "DELETE /datasets/{dataset}": {
         "right": "manage",
         "send": {
