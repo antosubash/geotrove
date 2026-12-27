@@ -12,6 +12,7 @@ use geozero::wkb::Wkb;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use serde_json::Value;
 
+use super::geoparquet::{Output, free_name};
 use super::{Measure, Refusal, Table, Writer, names, refuse};
 
 /// Few, because a batch is limited in rows and not in bytes, and one value may be large.
@@ -104,6 +105,10 @@ struct Geo {
     shape: String,
     crs: String,
     system: String,
+    /// The `crs` entry itself, which is left out for longitude and latitude on WGS 84.
+    definition: Option<Value>,
+    /// What else the file says about its shapes that stays true in the table.
+    about: Vec<(&'static str, Value)>,
     /// Boxes around the shapes, which help to search the file and mean nothing to a reader.
     covering: Vec<String>,
 }
@@ -164,8 +169,76 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
         shape: shape(&shapes["geometry_types"]),
         crs,
         system,
+        definition: shapes.get("crs").cloned(),
+        about: ["edges", "epoch", "orientation"]
+            .into_iter()
+            .filter_map(|key| Some((key, shapes.get(key)?.clone())))
+            .collect(),
         covering,
     })
+}
+
+/// Writes the attribute table: every row with its values as they are, without binary columns.
+pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
+    let file = open(source)?;
+    let geo = geo(&geo_text(&file)?)?;
+    let (shapes, columns) = columns(&file, &geo)?;
+    let kept: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
+    let fields = file.schema().fields().clone();
+    let shape = free_name(&geo.column, kept.iter().map(|column| column.name.as_str()));
+    let mut described: Vec<Field> = kept
+        .iter()
+        // With its metadata, which marks types such as UUID and JSON.
+        .map(|column| {
+            let field = fields[column.number].as_ref().clone();
+            field.with_name(&column.name).with_nullable(true)
+        })
+        .collect();
+    described.push(Field::new(&shape, DataType::Binary, true));
+    let mut output = Output::create(table, described, &shape, geo.definition.as_ref(), &geo.about)?;
+    for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
+        let batch = batch.map_err(damaged)?;
+        let mut values: Vec<ArrayRef> = kept.iter().map(|column| batch.column(column.number).clone()).collect();
+        values.push(cast(batch.column(shapes), &DataType::Binary).map_err(|_| refuse(NOT_WKB))?);
+        output.write(values)?;
+    }
+    output.finish()?;
+    Ok(())
+}
+
+fn geo_text(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<String, Refusal> {
+    let entries = file.metadata().file_metadata().key_value_metadata();
+    entries
+        .into_iter()
+        .flatten()
+        .find(|entry| entry.key == "geo")
+        .and_then(|entry| entry.value.clone())
+        .ok_or_else(|| refuse(DAMAGED))
+}
+
+/// The number of the column of shapes, and every other column that says something of its own.
+fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(usize, Vec<Column>), Refusal> {
+    let fields = file.schema().fields().clone();
+    let shapes = fields
+        .iter()
+        .position(|field| *field.name() == geo.column)
+        .ok_or_else(|| refuse(DAMAGED))?;
+    let others: Vec<(usize, &Field)> = fields
+        .iter()
+        .enumerate()
+        .filter(|(number, field)| *number != shapes && !geo.covering.contains(field.name()))
+        .map(|(number, field)| (number, field.as_ref()))
+        .collect();
+    let columns = names(others.iter().map(|(_, field)| field.name().clone()))?
+        .into_iter()
+        .zip(others)
+        .map(|(name, (number, field))| Column {
+            number,
+            name,
+            kind: Column::kind(field.data_type()),
+        })
+        .collect();
+    Ok((shapes, columns))
 }
 
 /// Reads all rows without writing them, to know how much room the table needs.
@@ -186,35 +259,8 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
 /// Goes through the file, and gives what it holds and the size of its text.
 fn walk(source: &str, table: Option<&str>) -> Result<(Table, u64), Refusal> {
     let file = open(source)?;
-    let entries = file.metadata().file_metadata().key_value_metadata();
-    let text = entries
-        .into_iter()
-        .flatten()
-        .find(|entry| entry.key == "geo")
-        .and_then(|entry| entry.value.clone())
-        .ok_or_else(|| refuse(DAMAGED))?;
-    let geo = geo(&text)?;
-
-    let fields = file.schema().fields().clone();
-    let shapes = fields
-        .iter()
-        .position(|field| *field.name() == geo.column)
-        .ok_or_else(|| refuse(DAMAGED))?;
-    let others: Vec<(usize, &Field)> = fields
-        .iter()
-        .enumerate()
-        .filter(|(number, field)| *number != shapes && !geo.covering.contains(field.name()))
-        .map(|(number, field)| (number, field.as_ref()))
-        .collect();
-    let columns: Vec<Column> = names(others.iter().map(|(_, field)| field.name().clone()))?
-        .into_iter()
-        .zip(others)
-        .map(|(name, (number, field))| Column {
-            number,
-            name,
-            kind: Column::kind(field.data_type()),
-        })
-        .collect();
+    let geo = geo(&geo_text(&file)?)?;
+    let (shapes, columns) = columns(&file, &geo)?;
     let shown: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
 
     let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();

@@ -1,0 +1,206 @@
+//! How far the owner of a dataset opens it to its project and to everyone.
+
+use std::collections::BTreeSet;
+
+use laravel::db;
+use laravel::model::update;
+use laravel::str::Uuid;
+use laravel::validation::{Sometimes, invalid};
+use serde::Serialize;
+
+use crate::models::{AgreedAccess, Dataset, DatasetKind, DatasetVersion, Meta, Project, Status};
+use crate::policies::Visitor;
+use crate::services::imports;
+use crate::services::sizes::readable_size;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Wish {
+    /// The project that the dataset should be in, or empty for none. Left out, it stays where it is, also in a project
+    /// that its owner cannot open any more.
+    project: Sometimes<Option<Uuid>>,
+    /// Empty or left out, the dataset is held back.
+    agreed_access: Option<AgreedAccess>,
+    /// Going public needs these two: the versions that the owner was shown, and that they agree to open them.
+    #[serde(default)]
+    versions: BTreeSet<Uuid>,
+    #[serde(default)]
+    confirmed: bool,
+}
+
+/// What everyone would get if the dataset were public.
+#[derive(Serialize)]
+pub struct Opening {
+    /// Why it cannot be made public now.
+    pub blocked: Option<&'static str>,
+    pub versions: Vec<OpenVersion>,
+}
+
+#[derive(Serialize)]
+pub struct OpenVersion {
+    id: Uuid,
+    number: i32,
+    name: String,
+    size: String,
+    /// Others get it only once its owner makes it available again, which then asks nothing.
+    withdrawn: bool,
+    /// Of a vector file, with every column. Empty for a raster.
+    layers: Vec<OpenLayer>,
+    attachments: Vec<OpenAttachment>,
+}
+
+#[derive(Serialize)]
+struct OpenLayer {
+    name: String,
+    columns: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct OpenAttachment {
+    name: String,
+    size: String,
+}
+
+/// Lists every file that would open, also of older versions: whoever sees a dataset can download them all. A version
+/// that waits for its release does not open, and whoever releases it sees what is in it then.
+pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
+    let all = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.ne(Status::Failed))
+        .order_by(DatasetVersion::number.desc())
+        .get()
+        .await?;
+    let (released, others): (Vec<_>, Vec<_>) = all.iter().partition(|version| version.released_at.is_some());
+    // The first file opens by itself once it is ready, and nobody would have seen what is in it.
+    let is_expecting = released.is_empty() && others.iter().any(|version| version.status != Status::Ready);
+    let is_withdrawn = released.first().is_some_and(|newest| newest.withdrawn_at.is_some());
+
+    let mut versions = Vec::new();
+    let mut unread = false;
+    for version in released {
+        let layers = match Meta::of(version) {
+            Ok(Meta::Vector(vector)) => vector
+                .layers
+                .into_iter()
+                .map(|layer| OpenLayer {
+                    name: layer.name,
+                    columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
+                })
+                .collect(),
+            Ok(Meta::Raster(_)) => Vec::new(),
+            Err(error) => {
+                laravel::report(error);
+                unread = true;
+                Vec::new()
+            }
+        };
+        let attachments = imports::attachments_of(version.id)
+            .await?
+            .into_iter()
+            .map(|attachment| OpenAttachment {
+                size: readable_size(attachment.size_bytes.unsigned_abs()),
+                name: attachment.name,
+            })
+            .collect();
+        versions.push(OpenVersion {
+            id: version.id,
+            number: version.number,
+            name: version.original_name.clone(),
+            size: readable_size(version.size_bytes.unsigned_abs()),
+            withdrawn: version.withdrawn_at.is_some(),
+            layers,
+            attachments,
+        });
+    }
+
+    let blocked = if dataset.kind == DatasetKind::Images {
+        Some(PHOTOS)
+    } else if is_expecting {
+        Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
+    } else if is_withdrawn {
+        Some("You have withdrawn the file. Make it available again first.")
+    } else if versions.is_empty() {
+        Some("There is no file yet that others could see.")
+    } else if unread {
+        Some("It is not known what is in the file, so it cannot be shown to you first.")
+    } else {
+        None
+    };
+
+    Ok(Opening { blocked, versions })
+}
+
+const PHOTOS: &str = "Photo collections cannot be shared yet.";
+
+/// Does what the owner asks for, or refuses it. Returns what to tell them.
+///
+/// Opening a dataset further, or putting it into a project, needs the right to put datasets there. Without it the answer
+/// is the usual 404, which comes before every other reason, so that nobody learns whether a project exists.
+pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel::Result<&'static str> {
+    db::transaction(async |_| {
+        // The project before the dataset, as when a project is deleted, or two requests could wait for each other.
+        let project = match wish.project.present().copied().flatten() {
+            Some(id) => {
+                Project::query()
+                    .filter(Project::id.eq(id) & Project::contributed_by(visitor))
+                    .lock_for_update()
+                    .first()
+                    .await?
+            }
+            None => None,
+        };
+        // As it is now, and not as the page showed it.
+        let mut dataset = Dataset::query()
+            .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(visitor))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+
+        let project_id = wish.project.present().copied().unwrap_or(dataset.project_id);
+        let agreed = wish.agreed_access;
+        let moves = project_id != dataset.project_id;
+        let opens = moves && agreed.is_some() || agreed > dataset.agreed_access;
+
+        if (moves || opens) && !wish.project.is_missing() && project_id.is_some() && project.is_none() {
+            return Err(laravel::abort(404));
+        }
+        if opens && wish.project.is_missing() {
+            invalid!(project => "Choose a project, or none, to open the dataset further.");
+        }
+        if dataset.kind == DatasetKind::Images && (agreed.is_some() || project_id.is_some()) {
+            invalid!(agreed_access => PHOTOS);
+        }
+        if project_id.is_none() && agreed.is_some() && moves {
+            // What was agreed for the project must not carry over: without one it could open to everyone.
+            invalid!(agreed_access => "A dataset that leaves its project is held back first. Open it again afterwards.");
+        }
+        if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
+            invalid!(agreed_access => "Choose the project whose members should see it.");
+        }
+        if opens && agreed == Some(AgreedAccess::Public) {
+            let opening = opening(&dataset).await?;
+            if let Some(reason) = opening.blocked {
+                invalid!(agreed_access => reason);
+            }
+            if !wish.confirmed {
+                invalid!(confirmed => "Confirm that everyone may see what is listed.");
+            }
+            if wish.versions != opening.versions.iter().map(|version| version.id).collect() {
+                invalid!(confirmed => "The files have changed in the meantime. Look at the list again.");
+            }
+        }
+
+        update!(dataset {
+            project_id: project_id,
+            agreed_access: agreed,
+        })
+        .await?;
+
+        Ok(if moves && project_id.is_none() {
+            "The dataset has left its project and is held back. Only you and the people you share it with can see it."
+        } else {
+            "Saved."
+        })
+    })
+    .await
+}

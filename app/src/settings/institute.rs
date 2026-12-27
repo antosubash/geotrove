@@ -4,29 +4,72 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::{Number, Value};
 
-/// How staff sign in with their institute account.
+/// The provider under which accounts of an [`OpenId`] system are linked.
+pub const OPENID: &str = "openid";
+
+/// Microsoft Entra ID.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Institute {
-    /// The one system people may sign in through.
-    pub system: System,
+pub struct Microsoft {
+    tenant: OneOrganisation,
     #[serde(deserialize_with = "filled")]
-    pub client_id: String,
+    client_id: String,
     /// What the button on the sign-in page calls it.
-    #[serde(default = "default_name", deserialize_with = "filled")]
-    pub name: String,
+    #[serde(default = "microsoft_name", deserialize_with = "filled")]
+    name: String,
     /// What marks staff. Without it, signing in makes nobody staff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     staff_claim: Option<StaffClaim>,
 }
 
+/// Google Workspace.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
+pub struct Google {
+    domain: OneDomain,
+    #[serde(deserialize_with = "filled")]
+    client_id: String,
+    /// What the button on the sign-in page calls it.
+    #[serde(default = "google_name", deserialize_with = "filled")]
+    name: String,
+    /// What marks staff. Without it, signing in makes nobody staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    staff_claim: Option<StaffClaim>,
+}
+
+/// Any system that speaks OpenID Connect, such as Keycloak.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenId {
+    authorize_url: SafeUrl,
+    token_url: SafeUrl,
+    user_url: SafeUrl,
+    #[serde(deserialize_with = "filled")]
+    client_id: String,
+    /// What the button on the sign-in page calls it.
+    #[serde(default = "openid_name", deserialize_with = "filled")]
+    name: String,
+    /// What marks staff. Without it, signing in makes nobody staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    staff_claim: Option<StaffClaim>,
+}
+
+/// One system that people may sign in through, whichever kind it is.
+pub struct Institute {
+    pub system: System,
+    pub client_id: String,
+    pub name: String,
+    staff_claim: Option<StaffClaim>,
+}
+
+#[derive(Clone)]
 pub enum System {
     Microsoft {
         tenant: OneOrganisation,
     },
-    /// Any system that speaks OpenID Connect, such as Keycloak.
+    Google {
+        domain: OneDomain,
+    },
     OpenId {
         authorize_url: SafeUrl,
         token_url: SafeUrl,
@@ -34,12 +77,63 @@ pub enum System {
     },
 }
 
+impl From<Microsoft> for Institute {
+    fn from(settings: Microsoft) -> Self {
+        Self {
+            system: System::Microsoft {
+                tenant: settings.tenant,
+            },
+            client_id: settings.client_id,
+            name: settings.name,
+            staff_claim: settings.staff_claim,
+        }
+    }
+}
+
+impl From<Google> for Institute {
+    fn from(settings: Google) -> Self {
+        Self {
+            system: System::Google {
+                domain: settings.domain,
+            },
+            client_id: settings.client_id,
+            name: settings.name,
+            staff_claim: settings.staff_claim,
+        }
+    }
+}
+
+impl From<OpenId> for Institute {
+    fn from(settings: OpenId) -> Self {
+        Self {
+            system: System::OpenId {
+                authorize_url: settings.authorize_url,
+                token_url: settings.token_url,
+                user_url: settings.user_url,
+            },
+            client_id: settings.client_id,
+            name: settings.name,
+            staff_claim: settings.staff_claim,
+        }
+    }
+}
+
 impl System {
     /// The name that accounts are linked under, so it must never change.
     pub fn provider(&self) -> Provider {
         match self {
             Self::Microsoft { .. } => Provider::MICROSOFT,
-            Self::OpenId { .. } => Provider::new("openid"),
+            Self::Google { .. } => Provider::GOOGLE,
+            Self::OpenId { .. } => Provider::new(OPENID),
+        }
+    }
+
+    /// Whether this person belongs to the institute. Google lets everyone choose any of their accounts, also a
+    /// personal one, and names the domain only for accounts that an organisation manages.
+    pub fn admits(&self, claims: &Value) -> bool {
+        match self {
+            Self::Google { domain } => claims["hd"].as_str() == Some(domain.as_str()),
+            Self::Microsoft { .. } | Self::OpenId { .. } => true,
         }
     }
 }
@@ -65,7 +159,15 @@ impl Institute {
     }
 }
 
-fn default_name() -> String {
+fn microsoft_name() -> String {
+    "Microsoft".to_owned()
+}
+
+fn google_name() -> String {
+    "Google".to_owned()
+}
+
+fn openid_name() -> String {
     "your institute account".to_owned()
 }
 
@@ -100,6 +202,37 @@ impl TryFrom<String> for OneOrganisation {
         match text.parse::<Uuid>().map(|id| id.to_string()) {
             Ok(id) if id.eq_ignore_ascii_case(&text) && id != PERSONAL_ACCOUNTS => Ok(Self(id)),
             _ => Err("give the id of your organisation as `tenant`, such as 11111111-2222-3333-4444-555555555555"),
+        }
+    }
+}
+
+/// The domain of one organisation at Google, in lower case as Google sends it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct OneDomain(String);
+
+impl OneDomain {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for OneDomain {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let domain = text.to_ascii_lowercase();
+        let is_domain = domain.contains('.')
+            && domain
+                .split('.')
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        // Personal accounts belong to no organisation, so with these nobody could sign in.
+        let is_personal = matches!(domain.as_str(), "gmail.com" | "googlemail.com");
+
+        if is_domain && !is_personal {
+            Ok(Self(domain))
+        } else {
+            Err("give the domain of your organisation at Google as `domain`, such as example.org")
         }
     }
 }

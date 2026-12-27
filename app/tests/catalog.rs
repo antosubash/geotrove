@@ -2,13 +2,13 @@
 
 mod support;
 
-use app::models::{Dataset, DatasetVersion, Kind, Status, User};
+use app::models::{Dataset, Kind, Status, User};
 use laravel::db;
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{DECOY, dataset_of, grant, in_days, people, user};
+use support::{DECOY, dataset_of, grant, outlined_version as version, people, user};
 
 async fn named(owner: &User, title: &str, description: &str, keywords: &str) -> laravel::Result<Dataset> {
     let mut dataset = dataset_of(owner).await?;
@@ -19,27 +19,6 @@ async fn named(owner: &User, title: &str, description: &str, keywords: &str) -> 
     })
     .await?;
     Ok(dataset)
-}
-
-/// A version with the given outline: west, south, east and north.
-async fn version(dataset: &Dataset, number: i32, kind: Kind, status: Status, bounds: [f64; 4]) -> laravel::Result<()> {
-    let version = create!(DatasetVersion {
-        dataset_id: dataset.id,
-        number: number,
-        kind: kind,
-        status: status,
-        original_key: "originals/test",
-        original_name: "data.tif",
-        size_bytes: 1,
-        released_at: in_days(0).filter(|_| status == Status::Ready),
-    })
-    .await?;
-    let [west, south, east, north] = bounds;
-    let id = version.id;
-    db::query!("UPDATE dataset_versions SET footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326) WHERE id = {id}")
-        .update()
-        .await?;
-    Ok(())
 }
 
 async fn shown(app: &Application, person: Option<&User>, url: &str) -> laravel::Result<(Vec<String>, u64)> {

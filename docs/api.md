@@ -20,14 +20,14 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 
 | Request | Token | Does |
 | --- | --- | --- |
-| `GET /api/datasets` | read | Lists the datasets you can open, 50 per page. `next_page_url` leads to the next page. |
-| `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. |
+| `GET /api/datasets` | read | Lists the datasets you can open, public ones too, 50 per page. Without a token, only public ones. `next_page_url` leads to the next page. |
+| `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. For a collection of photos also send `kind: "images"` and `rights_confirmed: true`, which says that you may upload them. Its `licence` has to be one of those [below](#collections-of-photos). |
 | `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest released `version`, with the SHA-256 `checksum` of its file. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
 | `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
 | `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
 | `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
 | `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
-| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters. Answers with `version_id` and `part_size`. |
+| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. Answers with `version_id` and `part_size`. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
 | `POST /api/versions/{version}/complete` | write | Ends the upload and starts the conversion. You may repeat it after a lost answer. |
@@ -35,6 +35,8 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `POST /api/versions/{version}/release` | write | Gives a ready version to everyone who sees the dataset. The first one is released by itself, unless an assistant uploaded it and others can find the dataset. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
+
+The owner sees in the access log that you read the details or downloaded the file, and that you did it with a script or an assistant.
 
 ## Answers
 
@@ -50,16 +52,22 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | 413 | A part is larger than `part_size`. |
 | 416 | The `Range` is outside the file. |
 | 422 | A field is wrong. `errors` names each one. |
-| 429 | Too many requests. A token may send 600 a minute, and a person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
+| 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
+
+## Collections of photos
+
+A dataset with the `kind` `images` holds photos, and takes zip archives of JPEG files. Only its owner can open it, and it cannot be shared yet. Its archives cannot be downloaded, and the API does not give out its photos.
+
+When you create one or change its `licence`, send exactly one of these: `All rights reserved`, `CC0-1.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`, `CC-BY-NC-4.0`, `CC-BY-2.0`, `CC-BY-SA-2.0` or `Unknown or not the same for all photos`.
 
 ## AI assistants
 
 What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
 
-- It sees a dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
-- It changes a dataset only while nobody but you can open it.
+- It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
+- It changes a dataset only while nobody but you can open it, and its project could not open it to others either.
 - It never shares anything, and never learns who has access.
-- It can create a dataset and upload its file. Until you let assistants read the dataset, it only learns the status of that upload.
+- It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
 
 ## The MCP server
 
@@ -72,11 +80,11 @@ AI assistants that speak the [Model Context Protocol](https://modelcontextprotoc
 claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization: Bearer $TOKEN"
 ```
 
-3. On the page of each dataset that it should read, turn on **AI assistants may read this**.
+3. On the page of each dataset that it should read, turn on **AI assistants may read this**. It reads public datasets without that.
 
 | Tool | Does |
 | --- | --- |
-| `find_datasets` | Lists the datasets it may read, 20 per page. |
+| `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
 

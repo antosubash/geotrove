@@ -1,0 +1,213 @@
+use laravel::auth::Auth;
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, row, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::validation::{Sometimes, invalid};
+use serde_json::{Value, json};
+
+use crate::models::{Dataset, Project, ProjectAccess, ProjectMember, Role, User};
+use crate::policies::Visitor;
+use crate::services::{accounts, deletions, projects};
+use crate::validation::Storable;
+
+/// Datasets on one page of a project.
+const PER_PAGE: u64 = 20;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewProject {
+    #[validate(required, max_length(255), Storable)]
+    name: String,
+}
+
+/// Only what is sent changes, so that a page from before the project was closed cannot open it again with a new name.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Changes {
+    #[validate(required, max_length(255), Storable)]
+    name: Sometimes<String>,
+    #[validate(required)]
+    access: Sometimes<ProjectAccess>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct NewMember {
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255))]
+    email: String,
+    #[validate(required)]
+    role: Role,
+    /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
+    expires_at: Option<Timestamp>,
+}
+
+/// The projects someone belongs to. Public ones of others are not listed here.
+pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
+    let projects: Vec<_> = Project::query()
+        .filter(Project::belonging_to(&Visitor::of(&auth).await?))
+        .order_by(Project::name.asc())
+        .order_by(Project::id.asc())
+        .get()
+        .await?
+        .iter()
+        .map(|project| {
+            json!({
+                "id": project.id,
+                "name": project.name,
+                "access": project.access,
+                "is_owner": project.owner_id == user.id,
+            })
+        })
+        .collect();
+
+    Ok(inertia::render("projects/index", props! { projects }))
+}
+
+/// Creates a project, which starts private to its owner.
+pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewProject>) -> laravel::Result<Redirect> {
+    let project = create!(Project {
+        name: form.name,
+        owner_id: user.id,
+        access: ProjectAccess::Private,
+    })
+    .await?;
+
+    Ok(redirect!(show, project.id))
+}
+
+pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let project = Project::visible_or_404(&auth, id).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let is_owner = Project::query()
+        .filter(Project::id.eq(id) & Project::managed_by(&visitor))
+        .exists()
+        .await?;
+    let owner = User::find_or_fail(project.owner_id).await?;
+
+    // Without those that the visitor may not see, also in the count. Not even the owner learns about them.
+    let datasets = Dataset::query()
+        .with(Dataset::owner)
+        .filter(Dataset::project_id.eq(id) & Dataset::visible_to(&visitor))
+        .order_by(Dataset::created_at.desc())
+        .order_by(Dataset::id.desc())
+        .paginate(PER_PAGE)
+        .await?
+        .map(|dataset| {
+            json!({
+                "id": dataset.id,
+                "title": dataset.title,
+                "owner": dataset.owner.name,
+            })
+        });
+    // Only the owner learns who else is in it.
+    let members = if is_owner { members_of(id).await? } else { Vec::new() };
+
+    Ok(inertia::render(
+        "projects/show",
+        props! {
+            "project" => json!({
+                "id": project.id,
+                "name": project.name,
+                "access": project.access,
+                "owner": owner.name,
+            }),
+            is_owner,
+            datasets,
+            members,
+        },
+    ))
+}
+
+async fn members_of(project_id: Uuid) -> laravel::Result<Vec<Value>> {
+    let members = ProjectMember::query()
+        .with(ProjectMember::user)
+        .filter(ProjectMember::project_id.eq(project_id))
+        .order_by(ProjectMember::id.asc())
+        .get()
+        .await?;
+
+    Ok(members
+        .iter()
+        .map(|member| {
+            json!({
+                "id": member.id,
+                "name": member.user.name,
+                "email": member.user.email,
+                "role": member.role,
+                "expires_at": member.expires_at,
+            })
+        })
+        .collect())
+}
+
+pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let mut project = Project::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Changes>().await?;
+    let name = form.name.present().cloned().unwrap_or_else(|| project.name.clone());
+    let access = form.access.present().copied().unwrap_or(project.access);
+    update!(project {
+        name: name,
+        access: access,
+    })
+    .await?;
+
+    Ok(redirect!(show, id).with("status", "Saved."))
+}
+
+pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
+    let project = Project::managed_or_404(&auth, id).await?;
+    projects::delete(&project).await?;
+
+    Ok(redirect!(index).with("status", format!("“{}” has been deleted.", project.name)))
+}
+
+/// Adds someone, or changes their role and end date.
+pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    let project = Project::managed_or_404(&auth, id).await?;
+    let form = request.validate::<NewMember>().await?;
+    if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
+        invalid!(expires_at => "Choose a date in the future.");
+    }
+    let Some(person) = accounts::confirmed(&form.email).await? else {
+        invalid!(email => "Nobody has confirmed an account with this address yet.");
+    };
+    if person.id == project.owner_id {
+        invalid!(email => "You own this project, so you already have access.");
+    }
+
+    // One statement, so that doing it twice at once does not fail.
+    let added = ProjectMember::upsert(
+        [row!(ProjectMember {
+            project_id: id,
+            user_id: person.id,
+            role: form.role,
+            expires_at: form.expires_at,
+        })],
+        (ProjectMember::project_id, ProjectMember::user_id),
+        (ProjectMember::role, ProjectMember::expires_at),
+    )
+    .await;
+    deletions::gone_is_404(added)?;
+
+    Ok(Redirect::back().with("status", format!("{} is now a member of this project.", person.name)))
+}
+
+/// Their own datasets stay in the project, as they agreed to.
+pub async fn remove_member(auth: Auth<User>, Params((id, member)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {
+    Project::managed_or_404(&auth, id).await?;
+    // The database counts up to what fits an i64, so take one and refuse the rest as not found.
+    let member = u64::try_from(member).map_err(|_| laravel::abort(404))?;
+    let removed = ProjectMember::query()
+        .filter(ProjectMember::id.eq(member) & ProjectMember::project_id.eq(id))
+        .delete()
+        .await?;
+    if removed == 0 {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(Redirect::back().with("status", "The member has been removed."))
+}

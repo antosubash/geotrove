@@ -15,6 +15,7 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 - Breaks a rule under "Rules that must hold" in `AGENTS.md`, or a shared contract in the build plan.
 - Copies logic that the project, the framework or an installed package already has, where the copies could drift apart.
 - Tells the reader something untrue in the documentation.
+- Leaves something on a page that a person cannot see, reach or use, on a phone or with a keyboard. See [Pages](#pages).
 
 **Nit** is everything else worth saying: naming, wording, style, optional tidying. Report at most five.
 
@@ -39,6 +40,31 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 - No new environment variable holds a value that could change while the system runs. That is a setting, and a variable for it is an Important finding.
 - Laravel code uses functions that exist in the pinned version of Laravel for Rust.
 - The design, the build plan and the READMEs still match the code.
+
+## Pages
+
+Do this when a change adds a page or changes what one shows, also through a shared component, a layout or a stylesheet. Reading the code is not enough: open the page in the running app.
+
+**How**
+
+- Look at 360 (phone), 768 (tablet) and 1280 pixels (desktop) wide. Use a browser that acts as a phone at 360, with touch.
+- Look in the light and the dark theme, at least at phone and desktop width.
+- Use data that strains the page: a long title, a long file name without spaces, an empty list, a long list, a refused form and, where it applies, work that is slow or has failed.
+- Go through the whole task, not only the page: how a person gets there, does it and gets back.
+- Take screenshots at phone and desktop width and look at each one. Do not commit them.
+- Say in the review summary which pages, widths and themes you looked at. If you could not run the app, say that instead.
+
+**Important**
+
+- The page scrolls sideways. A wide table, code block or map scrolls inside its own box, or its rows stack.
+- Text or a control is cut off, covered or off the screen. A dialog or menu that is taller than the screen scrolls and can be closed.
+- An action works only with a mouse, for example on hover.
+- A control is smaller than 24 by 24 CSS pixels and close to another one.
+- A map takes every touch, so that the page cannot be scrolled past it, or its popup does not fit and cannot be closed.
+- A field or an icon button has no name, the focus cannot be seen, or text is too faint to read in either theme (under 4.5 to 1, or 3 to 1 for large text).
+- A refused form does not say what is wrong where the person can see it, or an action can be sent twice while it runs.
+
+**Nit:** spacing, alignment, wording and layout that works but could be nicer. A change of layout or of the steps of a task that is a matter of taste is the maintainer's choice.
 
 ## Do not report
 

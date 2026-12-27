@@ -9,13 +9,13 @@ mod institute;
 mod mail;
 mod secret;
 
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use self::institute::{Institute, System};
+pub use self::institute::{Google, Institute, Microsoft, OPENID, OpenId, System};
 pub use self::mail::{Encryption, MailServer};
 pub use self::secret::Secret;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
@@ -23,10 +23,21 @@ use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 /// What `settings:list` says about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
-        "institute_client_secret" => "The secret of the client in institute_sign_in",
-        "institute_sign_in" => {
-            "How staff sign in with their institute account: system, client_id, and if wanted name and staff_claim. \
-             Works once institute_client_secret is set too. The README has examples. Not set: only with a password"
+        "microsoft_client_secret" => "The secret of the client in microsoft_sign_in",
+        "microsoft_sign_in" => {
+            "Sign-in with Microsoft Entra ID: tenant, client_id, and if wanted name and staff_claim. \
+             Works once microsoft_client_secret is set too. The README has examples. Not set: no such button"
+        }
+        "google_client_secret" => "The secret of the client in google_sign_in",
+        "google_sign_in" => {
+            "Sign-in with Google Workspace: domain, client_id, and if wanted name and staff_claim. \
+             Works once google_client_secret is set too. The README has examples. Not set: no such button"
+        }
+        "openid_client_secret" => "The secret of the client in openid_sign_in",
+        "openid_sign_in" => {
+            "Sign-in with any other OpenID Connect system: authorize_url, token_url, user_url, client_id, and if \
+             wanted name and staff_claim. Works once openid_client_secret is set too. The README has examples. \
+             Not set: no such button"
         }
         "mail_password" => "The password of the user name in mail_server",
         "mail_server" => {
@@ -41,13 +52,23 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
              Not set: the whole disk"
         }
+        "guest_tiles" => {
+            "How many map tiles of public datasets one network address may ask for in a minute without a confirmed account"
+        }
+        "guest_downloads" => {
+            "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
+             a confirmed account"
+        }
         _ => return None,
     })
 }
 
 /// Whether a setting is a [`Secret`], which the commands ask for and never show.
 pub fn is_secret(name: &str) -> bool {
-    matches!(name, "mail_password" | "institute_client_secret")
+    matches!(
+        name,
+        "mail_password" | "microsoft_client_secret" | "google_client_secret" | "openid_client_secret"
+    )
 }
 
 /// Checks and stores a value that someone typed. If it does not fit, the old one stays, and the error has the status 422
@@ -92,12 +113,42 @@ pub fn conversion_space() -> Option<NonZeroU64> {
 }
 
 #[flag]
-pub fn institute_sign_in() -> Option<Institute> {
+pub fn guest_tiles() -> Option<NonZeroU32> {
+    NonZeroU32::new(1200)
+}
+
+#[flag]
+pub fn guest_downloads() -> Option<NonZeroU32> {
+    NonZeroU32::new(60)
+}
+
+#[flag]
+pub fn microsoft_sign_in() -> Option<Microsoft> {
     None
 }
 
 #[flag]
-pub fn institute_client_secret() -> Option<Secret> {
+pub fn microsoft_client_secret() -> Option<Secret> {
+    None
+}
+
+#[flag]
+pub fn google_sign_in() -> Option<Google> {
+    None
+}
+
+#[flag]
+pub fn google_client_secret() -> Option<Secret> {
+    None
+}
+
+#[flag]
+pub fn openid_sign_in() -> Option<OpenId> {
+    None
+}
+
+#[flag]
+pub fn openid_client_secret() -> Option<Secret> {
     None
 }
 

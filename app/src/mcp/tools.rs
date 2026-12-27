@@ -6,6 +6,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use laravel::rate_limit::{self, Limit, TooManyAttempts};
 use laravel::str::Uuid;
+use laravel::validation::ValidationError;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
@@ -15,7 +16,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Geotrove, facts};
-use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Meta};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Kind, Meta};
+use crate::services::catalog::{self, Asked};
 use crate::services::details::{self, Described};
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
@@ -30,13 +32,56 @@ in Geotrove, its owner has not let AI assistants read it.";
 
 pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> = LazyLock::new(Geotrove::tool_router);
 
+// An unknown name is an error, or a misspelled filter would list everything.
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Find {
+    /// Words that are in the title, the description or the keywords, in any order. Put a phrase in double quotes,
+    /// write `or` between two choices, and a minus sign in front of a word to leave out. Whole words only.
+    words: Option<String>,
+    /// A box that the data touches: west, south, east and north in degrees. West is greater than east for a box
+    /// across longitude 180.
+    area: Option<[f64; 4]>,
+    /// The start of a time, such as 2024-05-31. Finds data that is about at least one day from `from` to `to`, and
+    /// either may be left out. Data without a start or an end counts as open on that side.
+    from: Option<String>,
+    /// The end of that time, such as 2024-06-30.
+    to: Option<String>,
+    kind: Option<Shape>,
     /// The page of the list, from 1.
     page: Option<u32>,
 }
 
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Shape {
+    Raster,
+    Vector,
+}
+
+impl Find {
+    /// As the catalog page sends it, so that both check it in one place.
+    fn asked(&self) -> Asked {
+        Asked {
+            q: self.words.clone().unwrap_or_default(),
+            bbox: self
+                .area
+                .map(|area| area.map(|side| side.to_string()).join(","))
+                .unwrap_or_default(),
+            from: self.from.clone().unwrap_or_default(),
+            to: self.to.clone().unwrap_or_default(),
+            kind: match self.kind {
+                None => "",
+                Some(Shape::Raster) => "raster",
+                Some(Shape::Vector) => "vector",
+            }
+            .to_owned(),
+        }
+    }
+}
+
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct One {
     /// The `id` of a dataset, as `find_datasets` gives it.
     dataset_id: String,
@@ -46,7 +91,9 @@ struct One {
 impl Geotrove {
     #[tool(
         title = "Find datasets",
-        description = "Lists the datasets that you may read, newest first, 20 per page.",
+        description = "Finds the datasets that you may read, 20 per page. Without filters it lists all, newest first. With \
+            words, the best match comes first. A dataset has to fit every filter that you give. One without a time or \
+            an outline is not found by that filter.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn find_datasets(&self, Parameters(asked): Parameters<Find>) -> Result<CallToolResult, ErrorData> {
@@ -58,7 +105,7 @@ impl Geotrove {
         description = "Gives the details of one dataset: who made it, its licence, the time and area it covers, and \
             what its file holds, such as the columns of a table or the size of a raster. `typical_range` of a raster \
             leaves out the lowest and highest 2 percent of the first band, so it is not the minimum and maximum. \
-            `page` and `download` are links for the person you work for, who has to be signed in to open them. \
+            `page` and `download` are links for the person you work for, who has to be signed in to open them unless the dataset is public. \
             A collection of photos has neither `file` nor `download`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -82,25 +129,36 @@ impl Geotrove {
 impl Geotrove {
     async fn found(&self, asked: Find) -> laravel::Result<CallToolResult> {
         let page = asked.page.unwrap_or(1).max(1);
-        let datasets = Dataset::query()
+        let filters = asked.asked().filters().map_err(ValidationError::Invalid)?;
+        let datasets = catalog::matching(&self.visitor, &filters)
             .with(Dataset::owner)
-            .filter(Dataset::visible_to(&self.visitor))
-            .order_by(Dataset::created_at.desc())
-            .order_by(Dataset::id.desc())
             .paginate(PER_PAGE)
             .page(u64::from(page))
             .await?;
+        let ids: Vec<_> = datasets.items().iter().map(|dataset| dataset.id).collect();
+        let shown = catalog::shown(&self.visitor, &ids).await?;
+        let rows = datasets.items().iter().map(|dataset| {
+            let version = shown.get(&dataset.id);
+            let mut row = details::listed(dataset);
+            row["kind"] = version.map(|version| version.kind.as_str()).into();
+            row["bounds"] = json!(version.and_then(|version| version.bounds));
+            row["covers_from"] = json!(dataset.covers_from);
+            row["covers_to"] = json!(dataset.covers_to);
+            row
+        });
 
         Ok(CallToolResult::structured(json!({
             "total": datasets.total(),
             "page": page,
-            "datasets": datasets.items().iter().map(details::listed).collect::<Vec<_>>(),
+            "datasets": rows.collect::<Vec<_>>(),
         })))
     }
 
     async fn details(&self, asked: One) -> laravel::Result<CallToolResult> {
         let dataset = self.dataset(&asked).await?;
         let Described { mut shown, version, .. } = details::described(&self.visitor, &dataset).await?;
+        let version_id = version.as_ref().map(|version| version.id);
+        AccessLog::opened(&self.visitor, None, &dataset, version_id).await?;
         shown["page"] = laravel::url::to(&format!("/datasets/{}", dataset.id)).into();
         // Photos have no such facts, and their archive is never sent.
         if let Some(version) = version.filter(|version| version.kind != Kind::Images) {
@@ -147,6 +205,7 @@ impl Geotrove {
         else {
             return Err(laravel::abort_with(422, "This raster has no data to show."));
         };
+        AccessLog::opened(&self.visitor, None, &dataset, Some(version.id)).await?;
         let shown = json!({
             "picture_bounds": drawing.bounds,
             "colours": if range { json!({ "from": drawn.min, "to": drawn.max }) } else { Value::Null },

@@ -86,6 +86,8 @@ async fn the_owner_and_colleagues_get_the_original_and_nobody_else_does(app: App
     let missing = laravel::str::uuid7().to_string();
     let kinds = ways_to_ask(&app).await;
     for (who, person) in &people.refused {
+        // Guests may only ask so often in a minute.
+        app.travel(1.minutes());
         for headers in &kinds {
             let mut answers = Vec::new();
             for id in [&version.id.to_string(), &missing, "not-an-id"] {

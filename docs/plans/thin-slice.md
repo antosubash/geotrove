@@ -13,7 +13,7 @@
 - Every upload starts private to its owner. This slice has only two access levels: private and shared with named people.
 - A person who may not see a dataset gets HTTP 404, never 401 or 403. The answer is the same as for a dataset that does not exist.
 - Every request for a page, tile, part or download checks access itself. No response lets a later request skip the check.
-- Only accounts with a verified email address can own, receive or open datasets.
+- Only accounts with a verified email address can own, receive or open datasets. (Since #29, everyone can open public ones.)
 - Originals are never modified. A version never changes once its status is `ready`.
 - The largest file accepted is set by the setting `upload_limit`, by default 1,000,000,000 (1 GB). No other place in the code or the pages holds this number.
 - The limit will rise to 300 GB later, so no code path may hold a whole file in memory or stop working above 1 GB.
@@ -90,7 +90,7 @@ geotrove/
 
 ## Shared contracts
 
-**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, with the other endings of [release 1](release-1.md#46-more-vector-formats), `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`. The app builds them from the version id and never from a user's input.
+**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, with the other endings of [release 1](release-1.md#46-more-vector-formats), `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`, `derived/{ver}/table-{i}.parquet`. The app builds them from the version id and never from a user's input.
 
 **Routes.** All are in the `web` group and use the session. "See" means the owner or someone with a valid grant.
 
@@ -149,7 +149,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ma
 - Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, convert_bytes bigint nullable, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
 - Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
 - Produces: `DatasetPolicy::view(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access>`, `::edit(...)` and `::manage(...)`, all denying with `Access::deny_as_not_found()`. [#67](release-1.md#shared-names) replaced the user with a `Visitor`.
-- Produces: `Dataset::visible_to(visitor: &Visitor) -> db::Condition`. It matches nothing for a guest or an unverified account.
+- Produces: `Dataset::visible_to(visitor: &Visitor) -> db::Condition`. It matches nothing for a guest or an unverified account. (Since #29, it matches public datasets.)
 - Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
 - Produces: `DatasetVersion::visible_or_404` and `::managed_or_404` in the same form, for routes that hold only a version id
 

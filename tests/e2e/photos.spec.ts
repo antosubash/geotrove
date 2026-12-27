@@ -1,0 +1,73 @@
+// A collection of photos in a browser: upload an archive, see it on a map, and refuse everyone else.
+import { expect, test } from '@playwright/test';
+
+import { account, root } from './accounts.ts';
+import { archiveOf, type Place } from './photos.ts';
+
+const centre: Place = [16.37, 48.21];
+// A ring around some photos at one place, so that the map has them right in its middle.
+const ring = Array.from({ length: 192 }, (_, index): Place => {
+    const angle = (index / 192) * 2 * Math.PI;
+
+    return [centre[0] + 0.03 * Math.cos(angle), centre[1] + 0.02 * Math.sin(angle)];
+});
+const places = [...ring, ...Array.from({ length: 6 }, () => centre), null, null];
+
+test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
+    const owner = await account(browser, 'photographer');
+    const stranger = await account(browser, 'curious');
+    const { page } = owner;
+
+    await test.step('the owner uploads an archive', async () => {
+        await page.goto('/datasets/create');
+        await page.getByRole('radio', { name: 'Photos' }).click();
+        await page.getByLabel('Title').fill('Ring road');
+        await page.getByLabel('Licence').selectOption('CC-BY-4.0');
+        await page.getByRole('checkbox', { name: 'I may upload these photos' }).click();
+        await page.getByRole('button', { name: 'Create dataset' }).click();
+        await expect(page.getByRole('heading', { name: 'Ring road' })).toBeVisible();
+
+        const archive = archiveOf(`${root}tests/data/images/numbered-doors.jpg`, places);
+        await page.getByLabel('Upload a zip archive of JPEG photos').setInputFiles(archive.path);
+        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+        // The page asks again by itself until the photos are stored.
+        await expect(page.getByText('198 photos on the map')).toBeVisible();
+        await expect(page.getByText('2 photos did not say where they were taken.')).toBeVisible();
+        archive.remove();
+    });
+
+    const map = page.getByRole('region', { name: 'Map of the photos' });
+    let photo = '';
+    await test.step('a tap on the map opens the photos of that place', async () => {
+        const opened = page.getByRole('region', { name: 'Photo', exact: true });
+        // The dots appear a moment after the map.
+        await expect(async () => {
+            await map.click();
+            await expect(opened.getByText('1 of 6 here')).toBeVisible({ timeout: 2000 });
+        }).toPass();
+        const image = opened.getByRole('img');
+        await expect(image).toHaveJSProperty('complete', true);
+        expect(await image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+        photo = (await image.getAttribute('src'))!;
+        await opened.getByRole('button', { name: 'Next photo' }).click();
+        await expect(opened.getByText('2 of 6 here')).toBeVisible();
+    });
+
+    await test.step('the owner places a photo that has no place', async () => {
+        await page.getByRole('button', { name: 'Place photo-199.jpg on the map' }).click();
+        await map.click();
+        // The tap filled in the place.
+        await expect(page.getByLabel('Latitude')).toHaveValue(/^48\.2/);
+        await page.getByRole('button', { name: 'Save place' }).click();
+        await expect(page.getByText('199 photos on the map')).toBeVisible();
+        await expect(page.getByText('1 photo did not say where it was taken.')).toBeVisible();
+    });
+    expect(owner.errors).toEqual([]);
+
+    await test.step('someone else finds nothing', async () => {
+        expect((await stranger.page.goto(page.url()))?.status()).toBe(404);
+        for (const address of [photo, photo.replace('medium', 'original'), `${page.url()}/images.geojson`]) {
+            expect((await stranger.page.request.get(address)).status()).toBe(404);
+        }
+    });
+});

@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use app::jobs::ConvertVersion;
-use app::models::{Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, Status, User};
+use app::models::{
+    AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, ProjectAccess, Status, User,
+};
 use app::services::deletions;
 use futures_util::TryStreamExt;
 use laravel::model::update;
@@ -20,7 +22,7 @@ use laravel::time::civil::date;
 use laravel::{db, storage};
 use serde_json::Value;
 use support::converter::{Converter, fresh, give, send, work};
-use support::{dataset_of, grant, user, version_with};
+use support::{dataset_of, grant, project_of, user, version_with};
 
 const COPIES: [&str; 4] = ["original.jpg", "small.jpg", "medium.jpg", "full.jpg"];
 
@@ -155,6 +157,11 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
         assert_eq!(stored(full).await?, expected);
         let small = storage::disk("s3")?.get(&format!("{folder}/{run}/small.jpg")).await?;
         assert_eq!(small, b"a small.jpg".as_slice());
+        let mut bytes = 0;
+        for key in stored(full).await?.union(&stored(plain).await?) {
+            bytes += storage::disk("s3")?.get(key).await?.len();
+        }
+        assert_eq!(version.derived_bytes, Some(bytes as i64));
         let runs = db::query!("SELECT count(*) FROM image_runs WHERE image_id = {id}")
             .scalar::<i64>()
             .await?;
@@ -439,6 +446,19 @@ async fn a_collection_cannot_be_shared(app: Application) -> laravel::Result<()> 
         .acting_as(&colleague)
         .await
         .assert_dont_see(&dataset.title);
+
+    // Nor does a project, or a level that is set somehow.
+    let project = project_of(&colleague, ProjectAccess::Public).await?;
+    let mut dataset = dataset;
+    for project_id in [None, Some(project.id)] {
+        update!(dataset {
+            project_id: project_id,
+            agreed_access: AgreedAccess::Public,
+        })
+        .await?;
+        app.get(&address).await.assert_not_found();
+        app.get(&address).acting_as(&colleague).await.assert_not_found();
+    }
     Ok(())
 }
 

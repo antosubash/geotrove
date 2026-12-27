@@ -8,6 +8,7 @@ mod notes;
 mod raster;
 mod reader;
 mod sandbox;
+mod table;
 mod vector;
 
 use std::collections::HashMap;
