@@ -79,7 +79,8 @@ jobs:
           sed -i "s|^STORAGE_SECRET_KEY=.*|STORAGE_SECRET_KEY=$(openssl rand -hex 24)|" .env
       - run: docker compose build
         env:
-          BUILD_PROFILE: dev
+          # The slow release build, which people get by default, is checked after each merge.
+          BUILD_PROFILE: ${{ github.event_name == 'pull_request' && 'dev' || 'release' }}
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
       - name: Show the logs
