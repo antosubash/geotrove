@@ -118,7 +118,7 @@ async fn a_download_keeps_an_existing_file_and_takes_no_path_from_the_server() -
             .ok();
         let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
         let id = version.dataset_id.to_string();
-        machine.run(&["download", &id]).await?.failed("ready");
+        machine.run(&["download", &id]).await?.failed("released");
         update!(version {
             status: Status::Ready,
             released_at: laravel::now(),

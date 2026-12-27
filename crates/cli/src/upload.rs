@@ -358,9 +358,10 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
     }
 }
 
-/// Says so when nobody else gets a version yet that is ready.
+/// Says so when nobody else gets a version yet that is ready. An assistant that may not read the dataset is not told
+/// whether it is released.
 pub fn mention_release(version: &Value) {
-    if version["status"] == "ready" && version["released_at"].is_null() {
+    if version["status"] == "ready" && version.get("released_at").is_some_and(Value::is_null) {
         println!(
             "Not released yet. Others get it after: geotrove release {}",
             field(version, "id")

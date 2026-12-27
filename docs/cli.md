@@ -35,7 +35,7 @@ geotrove unshare DATASET ben@example.org
 
 `DATASET` and `VERSION` are the ids that `list` and `upload` print. `list`, `show`, `status` and `grants` print JSON with `--json`. `geotrove help upload` explains a command.
 
-The first file of a dataset is shown to others as soon as it is ready. A later one needs `--note`, and only you see it until you `release` it.
+The first file of a dataset is shown to others as soon as it is ready, unless an assistant sent it and others can already find the dataset. A later one needs `--note`, and only you see it until you `release` it.
 
 `share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`.
 
@@ -45,7 +45,7 @@ A command ends with 0 when it worked, 1 when it did not, and 2 when it was typed
 
 Run the same command again.
 
-- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset. With `--wait`, a file that has arrived is not sent again: the tool only waits.
+- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset. An upload that continues keeps its first `--note`. With `--wait`, a file that has arrived is not sent again: the tool only waits.
 - `download` writes to a file that ends in `.part` and asks only for the rest.
 
 Short breaks do not need you: the tool tries again by itself. While a command runs, a second one for the same file is refused.
