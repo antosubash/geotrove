@@ -23,21 +23,6 @@ Research institutes often publish data on Zenodo, where it is safe but hard to e
 
 The project fails if a private dataset leaks, or if uploading is more work than emailing a file.
 
-## Name
-
-Geotrove is the chosen name. All six names below were unused on npm, crates.io and PyPI on 27 December 2026.
-
-| Name | Idea | Watch out for |
-| --- | --- | --- |
-| **Geotrove** | A trove of geodata, as in “treasure trove” | “Geo” names are common |
-| Layerhouse | A house for map layers | Does not say “map” at first glance |
-| Mapharbor | A safe harbour where maps come and go | Spelled harbor or harbour |
-| Terrafolio | A portfolio of the Earth; suits the showcase side | Says less about storing data |
-| Geoatrium | An open hall with private rooms around it | Atrium is an existing biodiversity system with GIS search |
-| Mapothek | From “mapoteka”, a map library in Polish and Czech | English speakers may need to hear it once |
-
-Geokeep was dropped because an iPhone app uses it, Geovitrine because it is close to ETH Zurich’s GeoVITe, and Geothek because it is already a mapping program. GitHub, domain names and trademarks still need checking.
-
 ## Access
 
 Every upload starts private to its owner. The owner then picks one of five levels.
@@ -90,7 +75,7 @@ flowchart TB
 
 ## Large rasters and vectors
 
-The platform keeps the original file untouched and makes a map-ready copy. The largest files at the institute are 100 to 300 GB, and the design allows for them.
+The platform keeps the original file untouched and makes a map-ready copy. The design allows for files of up to 300 GB.
 
 **For now, a file may be at most 1 GB.** The server setting `UPLOAD_MAX_BYTES` holds the limit, so raising it needs no code change. Before it is raised, the large-file run in the build plan is repeated at the new size.
 
@@ -135,18 +120,6 @@ Release 1 has six screens:
 - **Sharing:** the five access levels, people, end dates and the access log.
 - **Administration:** accounts, groups, storage use and failed conversions.
 
-## Approaches
-
-The platform is a new application in Rust, built on Laravel for Rust, taking its feature list from InvenioRDM and GeoLens.
-
-| Approach | Gains | Costs |
-| --- | --- | --- |
-| **New app on Laravel for Rust (chosen)** | Full control of design, access rules and direction; one language | The most work, including security for private data; a framework still in beta |
-| Extend [GeoLens](https://github.com/geolens-io/geolens) | Catalog, maps and permissions already exist | Tied to a young project; Python, not Rust |
-| Extend InvenioRDM | DOIs, versions and archiving already exist | Almost all map features would be new |
-
-GeoLens uses the Apache 2.0 licence, so its design can be studied and its code reused with attribution.
-
 ## Releases
 
 Work starts with a thin slice that tests the riskiest parts: one large raster and one large vector file, each uploaded, kept private, shared with one colleague and viewed on a map.
@@ -175,7 +148,7 @@ Other rules:
 
 - [ ] Name: is Geotrove free on GitHub, as a domain and as a trademark?
 - [ ] Total storage: how much data is there altogether?
-- [ ] Licensed data: most private data is licensed. Signed terms before access are left out for now; revisit before release 2.
+- [ ] Licensed data: should people sign terms before they get access? Left out for now; revisit before release 2.
 - [ ] Hosting: institute servers or a cloud provider?
 - [ ] DOIs: can the library issue them through DataCite?
 - [ ] Upkeep: who maintains the platform after the first year?
@@ -185,4 +158,3 @@ Other rules:
 
 - [Martin: raster file sources](https://maplibre.org/martin/sources-cog-files/)
 - [Laravel for Rust: installation and beta notice](https://laravel.com/rust/docs/installation)
-- [GeoLens README](https://raw.githubusercontent.com/geolens-io/geolens/HEAD/README.md)

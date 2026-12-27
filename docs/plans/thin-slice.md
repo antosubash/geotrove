@@ -1,7 +1,5 @@
 # Geotrove Thin Slice Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** One large raster and one large vector file can each be uploaded, kept private, shared with one colleague and viewed on a map, while anyone without access gets "not found".
 
 **Architecture:** One Laravel for Rust app does everything a user can reach: accounts, datasets, access rules, uploads, map tiles and downloads. It checks access on every request. The same program, started as a queue worker, moves files between storage and scratch disk. A separate converter with no network turns originals into map-ready files.
