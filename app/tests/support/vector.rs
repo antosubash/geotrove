@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use app::models::{Dataset, DatasetVersion, Kind};
 use app::services::large_files::LargeFiles;
+use app::services::questions::PROGRAM;
 use arrow_array::{ArrayRef, Int64Array, RecordBatch, StringArray};
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -88,6 +89,8 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
     })
     .await?;
     store_derived(app, &version, file).await?;
+    // Questions about the table run in the server's program, and this is a test.
+    PROGRAM.get_or_init(|| env!("CARGO_BIN_EXE_geotrove-server").into());
     let (_folder, table) = city_table();
     app.resolve::<LargeFiles>()
         .await

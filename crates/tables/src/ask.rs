@@ -1,7 +1,7 @@
 //! What can be asked. The comments of the fields also tell AI assistants how to ask.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The most rows or groups in one answer, and how many there are if the question does not say.
@@ -16,7 +16,7 @@ pub const MOST_GROUPED: usize = 3;
 pub const MOST_SUMMARIES: usize = 10;
 
 // An unknown name is an error everywhere here, or a misspelled filter would count every row.
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RowsAsked {
     /// Which layer of the file, counted from 1 in the order of its `layers`. Needed if there is more than one.
@@ -32,7 +32,7 @@ pub struct RowsAsked {
     pub limit: Option<usize>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SummaryAsked {
     /// Which layer of the file, counted from 1 in the order of its `layers`. Needed if there is more than one.
@@ -54,7 +54,7 @@ pub struct SummaryAsked {
     pub limit: Option<usize>,
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Filter {
     /// The exact name of a column.
@@ -68,7 +68,7 @@ pub struct Filter {
 
 /// An empty value fits only `empty`. A missing value, a text without characters and "not a number" are all empty.
 /// `contains` is only for texts and ignores upper and lower case. All other tests of texts are exact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Test {
     Equal,
@@ -83,7 +83,7 @@ pub enum Test {
     NotEmpty,
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Sort {
     pub column: String,
@@ -92,7 +92,7 @@ pub struct Sort {
     pub descending: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Summary {
     pub of: Calculation,
@@ -100,7 +100,7 @@ pub struct Summary {
 }
 
 /// Empty values are left out. `count` is how many values are not empty. `sum` and `mean` are only for numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Calculation {
     Count,

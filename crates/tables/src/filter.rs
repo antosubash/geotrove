@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::ask::{self, Filter, MOST_FILTERS, MOST_VALUES, Test};
 use crate::cell::{Cell, Kind};
-use crate::table::Table;
+use crate::table::{Source, Table};
 use crate::{TableError, refused};
 
 /// Filters whose values have the type of their column.
@@ -24,7 +24,7 @@ struct Checked {
 
 impl Filters {
     /// Adds the columns that the filters need to `read`.
-    pub fn check(table: &Table, filters: &[Filter], read: &mut Vec<usize>) -> Result<Self, TableError> {
+    pub fn check(table: &Table<impl Source>, filters: &[Filter], read: &mut Vec<usize>) -> Result<Self, TableError> {
         ask::at_most("filters", filters, MOST_FILTERS)?;
         filters
             .iter()
@@ -124,7 +124,7 @@ fn typed(field: &str, value: &Value, kind: Kind) -> Result<Cell<'static>, TableE
             (value.as_f64().map(|value| Cell::Real(held(value) + 0.0)), "a number")
         }
         Kind::Date => (
-            value.as_str().and_then(Date32Type::parse).map(Cell::Date),
+            value.as_str().and_then(date).map(Cell::Date),
             "a date such as 2024-05-31",
         ),
         Kind::Time { .. } => (
@@ -162,6 +162,12 @@ fn integer(value: &Value) -> Option<Cell<'static>> {
     } else {
         Cell::Real(number)
     })
+}
+
+/// Days since 1970. Without this check, a time would count as its day.
+fn date(text: &str) -> Option<i32> {
+    let is_date = text.len() == 10 && text.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-');
+    is_date.then(|| Date32Type::parse(text))?
 }
 
 /// Microseconds since 1970. A time without a zone counts as UTC, as in the converter.

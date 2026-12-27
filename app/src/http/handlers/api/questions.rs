@@ -1,9 +1,10 @@
-use geotrove_tables::{Rows, Summaries};
+use geotrove_tables::Question;
 use laravel::auth::Auth;
 use laravel::container::Inject;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use serde_json::error::Category;
 
 use crate::models::{AccessLog, Dataset, DatasetVersion, User};
@@ -18,10 +19,10 @@ pub async fn rows(
     questions: Inject<Questions>,
     files: Inject<LargeFiles>,
     request: Request,
-) -> laravel::Result<Json<Rows>> {
+) -> laravel::Result<Json<Value>> {
     let (version, asked) = asked(&auth, id, &request).await?;
 
-    let answer = questions.rows(files, &version, asked).await?;
+    let answer = questions.answer(files, &version, Question::Rows(asked)).await?;
     log(&auth, &version, &request).await?;
 
     Ok(Json(answer))
@@ -34,10 +35,10 @@ pub async fn summary(
     questions: Inject<Questions>,
     files: Inject<LargeFiles>,
     request: Request,
-) -> laravel::Result<Json<Summaries>> {
+) -> laravel::Result<Json<Value>> {
     let (version, asked) = asked(&auth, id, &request).await?;
 
-    let answer = questions.summary(files, &version, asked).await?;
+    let answer = questions.answer(files, &version, Question::Summary(asked)).await?;
     log(&auth, &version, &request).await?;
 
     Ok(Json(answer))

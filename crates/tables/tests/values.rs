@@ -60,9 +60,9 @@ fn odd() -> Written {
     write(columns, 2)
 }
 
-#[tokio::test]
-async fn every_type_is_shown_as_json() {
-    let rows = odd().rows(json!({})).await.unwrap();
+#[test]
+fn every_type_is_shown_as_json() {
+    let rows = odd().rows(json!({})).unwrap();
     let kinds: Vec<&str> = rows
         .columns
         .iter()
@@ -104,8 +104,8 @@ async fn every_type_is_shown_as_json() {
     );
 }
 
-#[tokio::test]
-async fn every_type_can_be_filtered() {
+#[test]
+fn every_type_can_be_filtered() {
     let odd = odd();
     let cases = [
         (filter("flag", "equal", json!(true)), 1),
@@ -130,21 +130,21 @@ async fn every_type_can_be_filtered() {
         (json!({ "column": "flag", "is": "not_empty" }), 2),
     ];
     for (asked, expected) in cases {
-        let rows = odd.rows(json!({ "filters": [asked.clone()] })).await.unwrap();
+        let rows = odd.rows(json!({ "filters": [asked.clone()] })).unwrap();
         assert_eq!(rows.fitting, expected, "{asked}");
         assert_eq!(rows.rows.len() as u64, expected, "{asked}");
     }
 }
 
-#[tokio::test]
-async fn empty_values_come_last_and_are_left_out_of_summaries() {
+#[test]
+fn empty_values_come_last_and_are_left_out_of_summaries() {
     let odd = odd();
     for (descending, expected) in [
         (false, json!([[1], [u64::MAX], [null]])),
         (true, json!([[u64::MAX], [1], [null]])),
     ] {
         let sort = json!({ "column": "huge", "descending": descending });
-        let rows = odd.rows(json!({ "columns": ["huge"], "sort": sort })).await.unwrap();
+        let rows = odd.rows(json!({ "columns": ["huge"], "sort": sort })).unwrap();
         assert_eq!(json!(rows.rows), expected);
     }
     let of = |of: &str, column: &str| json!({ "of": of, "column": column });
@@ -153,7 +153,6 @@ async fn empty_values_come_last_and_are_left_out_of_summaries() {
             of("count", "text"), of("sum", "huge"), of("mean", "single"), of("sum", "real"), of("min", "real"),
             of("max", "day"), of("min", "moment"),
         ] }))
-        .await
         .unwrap();
     let expected = json!([
         2,
@@ -167,19 +166,18 @@ async fn empty_values_come_last_and_are_left_out_of_summaries() {
     assert_eq!(json!(answer.groups[0].summaries), expected);
 }
 
-#[tokio::test]
-async fn small_numbers_are_not_lost_beside_large_ones() {
+#[test]
+fn small_numbers_are_not_lost_beside_large_ones() {
     let values: ArrayRef = Arc::new(Float64Array::from(vec![1e16, 1.0, 1.0, -1e16]));
     let table = write(vec![("n", values)], 2);
     let answer = table
         .summary(json!({ "summaries": [{ "of": "sum", "column": "n" }] }))
-        .await
         .unwrap();
     assert_eq!(answer.groups[0].summaries, [json!(2.0)]);
 }
 
-#[tokio::test]
-async fn a_question_that_does_not_fit_says_where() {
+#[test]
+fn a_question_that_does_not_fit_says_where() {
     let odd = odd();
     let many = |value: Value, count: usize| json!(vec![value; count]);
     let flag = json!({ "column": "flag", "is": "not_empty" });
@@ -202,6 +200,10 @@ async fn a_question_that_does_not_fit_says_where() {
         ),
         (
             json!({ "filters": [filter("huge", "equal", json!("1"))] }),
+            "filters.0.value",
+        ),
+        (
+            json!({ "filters": [filter("day", "more_than", json!("2024-05-31T23:00:00"))] }),
             "filters.0.value",
         ),
         (
@@ -229,7 +231,7 @@ async fn a_question_that_does_not_fit_says_where() {
             "filters.0.value",
         ),
     ] {
-        assert_eq!(refusal(odd.rows(asked.clone()).await).0, field, "{asked}");
+        assert_eq!(refusal(odd.rows(asked.clone())).0, field, "{asked}");
     }
     let sum = json!({ "of": "sum", "column": "text" });
     for (asked, field) in [
@@ -242,7 +244,7 @@ async fn a_question_that_does_not_fit_says_where() {
         ),
         (json!({ "limit": 101 }), "limit"),
     ] {
-        assert_eq!(refusal(odd.summary(asked.clone()).await).0, field, "{asked}");
+        assert_eq!(refusal(odd.summary(asked.clone())).0, field, "{asked}");
     }
 }
 
@@ -262,31 +264,27 @@ fn an_unknown_word_is_an_error() {
     }
 }
 
-#[tokio::test]
-async fn too_much_to_remember_is_refused() {
+#[test]
+fn too_much_to_remember_is_refused() {
     let numbers: ArrayRef = Arc::new(Int64Array::from_iter_values(0..5001));
     let long = "x".repeat(1001);
     let texts: ArrayRef = Arc::new(StringArray::from_iter_values((0..5001).map(|_| &long)));
     let table = write(vec![("number", numbers), ("text", texts)], 1000);
 
-    let (field, message) = refusal(table.summary(json!({ "group_by": ["number"] })).await);
+    let (field, message) = refusal(table.summary(json!({ "group_by": ["number"] })));
     assert_eq!(field, "group_by");
     assert!(message.contains("5000"), "{message}");
     let below = filter("number", "less_than", json!(5000));
     let answer = table
         .summary(json!({ "group_by": ["number"], "filters": [below] }))
-        .await
         .unwrap();
     assert_eq!((answer.group_count, answer.groups.len()), (5000, 20));
 
-    assert_eq!(
-        refusal(table.summary(json!({ "group_by": ["text"] })).await).0,
-        "group_by.0"
-    );
+    assert_eq!(refusal(table.summary(json!({ "group_by": ["text"] }))).0, "group_by.0");
     let longest = json!({ "summaries": [{ "of": "max", "column": "text" }] });
-    assert_eq!(refusal(table.summary(longest).await).0, "summaries.0.column");
+    assert_eq!(refusal(table.summary(longest)).0, "summaries.0.column");
     assert_eq!(
-        refusal(table.rows(json!({ "sort": { "column": "text" } })).await).0,
+        refusal(table.rows(json!({ "sort": { "column": "text" } }))).0,
         "sort.column"
     );
 }

@@ -4,20 +4,19 @@
 #![allow(dead_code)]
 
 use std::fs::File;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
-use std::time::Duration;
 
 use arrow_array::{ArrayRef, BinaryArray, Float64Array, Int64Array, RecordBatch, StringArray};
-use geotrove_tables::{Rows, RowsAsked, Summaries, SummaryAsked, Table, TableError};
-use object_store::local::LocalFileSystem;
+use bytes::Bytes;
+use geotrove_tables::{Rows, RowsAsked, Source, Summaries, SummaryAsked, Table, TableError};
 use parquet::arrow::ArrowWriter;
 use parquet::basic::{Compression, ZstdLevel};
 use parquet::file::properties::WriterProperties;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tokio::time::Instant;
 
 pub fn data(name: &str) -> String {
     format!("{}/../../tests/data/{name}", env!("CARGO_MANIFEST_DIR"))
@@ -53,25 +52,36 @@ impl Written {
         self.folder.path().join("table-0.parquet")
     }
 
-    pub async fn open(&self) -> Result<Table, TableError> {
-        let store = Arc::new(LocalFileSystem::new_with_prefix(self.folder.path()).unwrap());
-        let size = std::fs::metadata(self.path()).unwrap().len();
-        Table::open(store, "table-0.parquet".into(), size, soon()).await
+    pub fn open(&self) -> Result<Table<Stored>, TableError> {
+        Table::open(Stored(std::fs::read(self.path()).unwrap().into()))
     }
 
-    pub async fn rows(&self, asked: Value) -> Result<Rows, TableError> {
+    pub fn rows(&self, asked: Value) -> Result<Rows, TableError> {
         let asked: RowsAsked = serde_json::from_value(asked).unwrap();
-        self.open().await?.answer_rows(&asked, soon()).await
+        self.open()?.answer_rows(&asked)
     }
 
-    pub async fn summary(&self, asked: Value) -> Result<Summaries, TableError> {
+    pub fn summary(&self, asked: Value) -> Result<Summaries, TableError> {
         let asked: SummaryAsked = serde_json::from_value(asked).unwrap();
-        self.open().await?.answer_summary(&asked, soon()).await
+        self.open()?.answer_summary(&asked)
     }
 }
 
-pub fn soon() -> Instant {
-    Instant::now() + Duration::from_secs(60)
+#[derive(Clone)]
+pub struct Stored(Bytes);
+
+impl Source for Stored {
+    fn size(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    fn read(&self, range: Range<u64>) -> std::io::Result<Bytes> {
+        let part = usize::try_from(range.start).unwrap()..usize::try_from(range.end).unwrap();
+        self.0
+            .get(part)
+            .map(|part| self.0.slice_ref(part))
+            .ok_or_else(|| std::io::ErrorKind::UnexpectedEof.into())
+    }
 }
 
 /// Writes a table with a row group for every `group_rows` rows.

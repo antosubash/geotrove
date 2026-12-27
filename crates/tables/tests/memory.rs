@@ -17,8 +17,8 @@ fn peak() -> u64 {
 }
 
 /// The file holds the text once, and 100 000 rows of a megabyte would be 100 GB.
-#[tokio::test]
-async fn a_long_text_that_many_rows_repeat_takes_little_memory() {
+#[test]
+fn a_long_text_that_many_rows_repeat_takes_little_memory() {
     let text = "x".repeat(900_000);
     let few: ArrayRef = Arc::new(StringArray::from_iter_values((0..200).map(|_| &text)));
     let table = write(vec![("text", few)], 200);
@@ -27,7 +27,6 @@ async fn a_long_text_that_many_rows_repeat_takes_little_memory() {
     let before = peak();
     let rows = table
         .rows(json!({ "filters": [filter("text", "equal", json!("x"))], "columns": ["text"] }))
-        .await
         .unwrap();
     assert_eq!(rows.fitting, 0);
     let taken = peak().saturating_sub(before);

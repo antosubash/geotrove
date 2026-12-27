@@ -5,12 +5,11 @@ use std::ops::Range;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::time::Instant;
 
 use crate::ask::{self, MOST_COLUMNS, RowsAsked, Sort};
 use crate::cell::{Cell, Kind, Values};
 use crate::filter::{Filters, place};
-use crate::table::{Column, Fold, Table};
+use crate::table::{Column, Fold, Source, Table};
 use crate::{TableError, refused};
 
 /// A longer text is not kept to sort or group by it.
@@ -26,8 +25,8 @@ pub struct Rows {
     pub rows: Vec<Vec<Value>>,
 }
 
-impl Table {
-    pub async fn answer_rows(&self, asked: &RowsAsked, deadline: Instant) -> Result<Rows, TableError> {
+impl<S: Source> Table<S> {
+    pub fn answer_rows(&self, asked: &RowsAsked) -> Result<Rows, TableError> {
         let limit = ask::limit(asked.limit)?;
         let given = self.given(asked.columns.as_deref())?;
         let mut read = Vec::new();
@@ -43,14 +42,14 @@ impl Table {
             let rows = self.rows();
             (rows, (0..rows.min(limit as u64)).collect())
         } else {
-            let picking = Picking {
+            let mut picking = Picking {
                 filters,
                 sorted,
                 limit,
                 fitting: 0,
                 best: Vec::new(),
             };
-            let picking = self.scan(&read, picking, deadline).await?;
+            self.scan(&read, &mut picking)?;
             let picked: Vec<u64> = picking.best.into_iter().map(|(_, row)| row).collect();
             (picking.fitting, picked)
         };
@@ -58,7 +57,7 @@ impl Table {
         Ok(Rows {
             fitting,
             columns: given.iter().map(|&column| described(&self.columns()[column])).collect(),
-            rows: self.values_of(&given, &picked, deadline).await?,
+            rows: self.values_of(&given, &picked)?,
         })
     }
 
@@ -76,12 +75,7 @@ impl Table {
     }
 
     /// The values of these rows, in the order in which they were picked.
-    async fn values_of(
-        &self,
-        given: &[usize],
-        picked: &[u64],
-        deadline: Instant,
-    ) -> Result<Vec<Vec<Value>>, TableError> {
+    fn values_of(&self, given: &[usize], picked: &[u64]) -> Result<Vec<Vec<Value>>, TableError> {
         let mut in_file = picked.to_vec();
         in_file.sort_unstable();
         let mut showing = Showing {
@@ -89,8 +83,8 @@ impl Table {
             rows: Vec::with_capacity(picked.len()),
         };
         let mut start = 0;
-        for group in 0..self.groups() {
-            let end = start + self.group_rows(group);
+        for (group, rows) in self.group_rows().enumerate() {
+            let end = start + rows;
             let only: Vec<Range<usize>> = in_file
                 .iter()
                 .filter(|row| (start..end).contains(*row))
@@ -100,7 +94,7 @@ impl Table {
                 })
                 .collect();
             if !only.is_empty() && !given.is_empty() {
-                showing = self.group(group, Some(only), given, 0, showing, deadline).await?;
+                self.group(group, Some(only), given, 0, &mut showing)?;
             }
             start = end;
         }
@@ -113,7 +107,7 @@ impl Table {
 }
 
 pub(crate) fn described(column: &Column) -> Value {
-    json!({ "name": Cell::Text(column.name.as_str().into()).shown(column.kind), "type": column.kind() })
+    json!({ "name": column.name, "type": column.kind() })
 }
 
 /// Refuses a value that is too long to be kept while the rest of the table is read.

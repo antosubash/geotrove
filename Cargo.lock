@@ -2186,14 +2186,13 @@ dependencies = [
  "arrow-cast",
  "arrow-schema",
  "bytes",
- "object_store",
  "parquet",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
- "tokio",
 ]
 
 [[package]]

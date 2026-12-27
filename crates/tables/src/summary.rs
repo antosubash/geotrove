@@ -5,13 +5,12 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 use serde_json::Value;
-use tokio::time::Instant;
 
 use crate::ask::{self, Calculation, MOST_GROUPED, MOST_SUMMARIES, SummaryAsked};
 use crate::cell::{Cell, Kind, Values, shown_real};
 use crate::filter::{Filters, place};
 use crate::rows::check_key;
-use crate::table::{Fold, Table};
+use crate::table::{Fold, Source, Table};
 use crate::{TableError, refused};
 
 /// All groups are in memory until the last row is read.
@@ -35,8 +34,8 @@ pub struct Group {
     pub summaries: Vec<Value>,
 }
 
-impl Table {
-    pub async fn answer_summary(&self, asked: &SummaryAsked, deadline: Instant) -> Result<Summaries, TableError> {
+impl<S: Source> Table<S> {
+    pub fn answer_summary(&self, asked: &SummaryAsked) -> Result<Summaries, TableError> {
         let limit = ask::limit(asked.limit)?;
         ask::at_most("group_by", &asked.group_by, MOST_GROUPED)?;
         ask::at_most("summaries", &asked.summaries, MOST_SUMMARIES)?;
@@ -78,7 +77,7 @@ impl Table {
             summing.fitting = self.rows();
             summing.groups[0].rows = self.rows();
         } else {
-            summing = self.scan(&read, summing, deadline).await?;
+            self.scan(&read, &mut summing)?;
         }
         summing.answer(asked.lowest_first, limit)
     }

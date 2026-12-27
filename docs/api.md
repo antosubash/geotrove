@@ -87,6 +87,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 - Infinity and whole numbers beyond 64 bits come as texts, because JSON has no numbers for them.
 - Shapes, lists and other nested values cannot be asked about.
 - One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say. For more, download the file.
+- A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 characters cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
 - A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.
 
 The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. People without a token are counted by their network address.
