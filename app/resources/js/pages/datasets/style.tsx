@@ -1,0 +1,203 @@
+import { Button, Callout, Heading, Input, Select, Separator, Text } from '@fluxui-dev/react';
+import { Head, router } from '@inertiajs/react';
+import type { Map } from 'maplibre-gl';
+import { useRef, useState } from 'react';
+
+import DatasetMap, { RAMPS } from '@/components/DatasetMap';
+import LayerStyleFields from '@/components/LayerStyleFields';
+import StyleRows from '@/components/StyleRows';
+import AppLayout from '@/layouts/AppLayout';
+import type { MapVersion, Ramp } from '@/lib/dataset-map';
+import { draftFrom, payloadFrom, previewOf, type Draft } from '@/lib/style';
+
+interface Props {
+    dataset: { id: string; title: string };
+    map: MapVersion;
+    own_style: boolean;
+    /** What the saved style of an earlier file names that this one does not have. */
+    dropped: string[];
+}
+
+export default function StylePage({ dataset, map, own_style, dropped }: Props) {
+    return (
+        <AppLayout>
+            <Head title={`Map style of ${dataset.title}`} />
+
+            <div className="flex max-w-3xl flex-col gap-6">
+                <div>
+                    <Heading size="xl" level={1}>
+                        Map style
+                    </Heading>
+                    <Text className="mt-2 wrap-anywhere">
+                        Everyone who may open “{dataset.title}” sees the saved style first.
+                    </Text>
+                </div>
+                <Editor key={map.version_id} dataset={dataset} map={map} own_style={own_style} dropped={dropped} />
+            </div>
+        </AppLayout>
+    );
+}
+
+function Editor({ dataset, map, own_style, dropped }: Props) {
+    const [draft, setDraft] = useState(() => draftFrom(map));
+    const [errors, setErrors] = useState<string[]>([]);
+    const [state, setState] = useState<'edited' | 'saving' | 'saved'>('edited');
+    const drawn = useRef<Map>(undefined);
+    const url = `/versions/${map.version_id}/style`;
+    const change = (part: Partial<Draft>) => {
+        setDraft({ ...draft, ...part });
+        setState('edited');
+    };
+    const editable = map.kind === 'vector' || map.range !== null || map.classes;
+
+    const save = () => {
+        setErrors([]);
+        setState('saving');
+        router.put(url, payloadFrom(draft), {
+            preserveScroll: true,
+            onSuccess: () => setState('saved'),
+            onError: (found) => {
+                setErrors([...new Set(Object.values(found))]);
+                setState('edited');
+            },
+        });
+    };
+    const remove = () =>
+        router.delete(url, {
+            preserveScroll: true,
+            // Starts again from what is saved now.
+            onSuccess: () => router.visit(url, { preserveState: false }),
+        });
+
+    const valuesInView = (layer: string) => (column: string) => {
+        const features = drawn.current?.querySourceFeatures('data', { sourceLayer: layer }) ?? [];
+        const values = features.flatMap((feature) => {
+            const value: unknown = feature.properties[column];
+
+            const usable = ['string', 'number', 'boolean'].includes(typeof value) && value !== '';
+
+            return usable ? [String(value as string | number | boolean)] : [];
+        });
+
+        return [...new Set(values)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    };
+
+    return (
+        <>
+            <DatasetMap
+                version={map}
+                preview={previewOf(draft, map)}
+                onMap={(made) => {
+                    drawn.current = made;
+                }}
+            />
+
+            {dropped.length > 0 && (
+                <Callout variant="warning" heading="Part of the earlier style does not fit this file">
+                    {dropped.map((note) => (
+                        <Text key={note} className="wrap-anywhere">
+                            {note}
+                        </Text>
+                    ))}
+                </Callout>
+            )}
+            {!editable && <Text>This file is drawn in its own colours, so there is nothing to change.</Text>}
+
+            {draft.kind !== 'vector' && editable && (
+                <div className="flex flex-col gap-4">
+                    {map.range && map.classes && (
+                        <Select
+                            label="Colour by"
+                            value={draft.kind}
+                            onValueChange={(kind) => change({ kind: kind as Draft['kind'] })}
+                        >
+                            <Select.Option value="ramp">Value range</Select.Option>
+                            <Select.Option value="classes">Classes</Select.Option>
+                        </Select>
+                    )}
+                    {draft.kind === 'ramp' ? (
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                            <Input
+                                type="number"
+                                step="any"
+                                label="Lowest value"
+                                value={draft.min}
+                                onChange={(event) => change({ min: event.target.value })}
+                            />
+                            <Input
+                                type="number"
+                                step="any"
+                                label="Highest value"
+                                value={draft.max}
+                                onChange={(event) => change({ max: event.target.value })}
+                            />
+                            {map.ramp && (
+                                <Select
+                                    label="Colours"
+                                    value={draft.ramp}
+                                    onValueChange={(ramp) => change({ ramp: ramp as Ramp })}
+                                >
+                                    {Object.entries(RAMPS).map(([value, { name }]) => (
+                                        <Select.Option key={value} value={value}>
+                                            {name}
+                                        </Select.Option>
+                                    ))}
+                                </Select>
+                            )}
+                        </div>
+                    ) : (
+                        <>
+                            <Text>Values without a class are not drawn.</Text>
+                            <StyleRows
+                                rows={draft.classes}
+                                value="Value"
+                                add="Add class"
+                                onChange={(classes) => change({ classes })}
+                            />
+                        </>
+                    )}
+                </div>
+            )}
+
+            {draft.kind === 'vector' &&
+                draft.layers.map((layer, index) => (
+                    <div key={layer.layer} className="flex flex-col gap-6">
+                        <Separator />
+                        <LayerStyleFields
+                            layer={map.layers[index]!}
+                            draft={layer}
+                            valuesInView={valuesInView(layer.layer)}
+                            onChange={(changed) =>
+                                change({
+                                    layers: draft.layers.map((other, place) => (place === index ? changed : other)),
+                                })
+                            }
+                        />
+                    </div>
+                ))}
+
+            {errors.length > 0 && (
+                <Callout variant="danger" heading="The style was not saved">
+                    {errors.map((error) => (
+                        <Text key={error} className="wrap-anywhere">
+                            {error}
+                        </Text>
+                    ))}
+                </Callout>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+                {editable && (
+                    <Button variant="primary" onClick={save} disabled={state === 'saving'}>
+                        Save as default view
+                    </Button>
+                )}
+                {own_style && <Button onClick={remove}>Remove saved style</Button>}
+                <Button href={`/datasets/${dataset.id}`} variant="ghost">
+                    Back to the dataset
+                </Button>
+                {state === 'saved' && <Text role="status">Saved.</Text>}
+            </div>
+        </>
+    );
+}
