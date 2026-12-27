@@ -1,0 +1,16 @@
+use laravel::prelude::*;
+
+use crate::http::handlers::admin::{self, accounts, conversions, storage};
+use crate::http::middleware::administrators_only;
+
+pub fn routes(route: &mut Router) {
+    // No sign-in in front of these either: a guest gets the 404 of a page that does not exist.
+    route.prefix("/admin").middleware(administrators_only).group(|route| {
+        route.get("/", admin::show);
+        route.get("/accounts", accounts::index);
+        route.post("/accounts/{user}/disabled", accounts::disable);
+        route.delete("/accounts/{user}/disabled", accounts::enable);
+        route.get("/storage", storage::index);
+        route.get("/conversions", conversions::index);
+    });
+}

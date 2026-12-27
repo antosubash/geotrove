@@ -34,6 +34,7 @@ pub fn routes(route: &mut Router) {
                     .middleware(Authenticate)
                     .middleware(RequireVerifiedEmail);
                 route.patch("/datasets/{dataset}", datasets::update);
+                route.post("/versions/{version}/release", versions::release);
                 uploads::routes(route);
             });
 
