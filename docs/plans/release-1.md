@@ -186,7 +186,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /invitations?token=…`, `POST /invitations` with the token in the form | whoever has the link | #65 |
 | `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback` | guests | #41 |
 | `POST` and `DELETE /versions/{version}/withdraw`, `DELETE /datasets/{dataset}` | manage | #27 |
-| `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
+| `GET` and `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
@@ -521,7 +521,7 @@ Whatever adds a row for a dataset turns the error for a dataset deleted a moment
 The [image plan](image-collections.md#task-2-projects) has the tables, routes and most tests. This plan adds:
 
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
-- going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
+- going public needs a shown version that is not withdrawn and no file still on its way, and a page that lists what becomes visible: every version and attached file, withdrawn ones too, with every column name of a vector file. The owner confirms that list, and the server refuses if it has changed since
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
 - a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on

@@ -4,6 +4,7 @@ pub mod api;
 pub mod assistants;
 pub mod auth;
 pub mod catalog;
+pub mod dataset_projects;
 pub mod datasets;
 pub mod downloads;
 pub mod grants;

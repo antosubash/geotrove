@@ -129,7 +129,7 @@ flowchart TB
 | `GET /projects`, `POST /projects` | signed in and verified | 2 |
 | `GET /projects/{project}` | members; everyone if public | 2 |
 | `PATCH` and `DELETE /projects/{project}`, `POST` and `DELETE` on its members | owner of the project | 2 |
-| `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset. Joining a project or agreeing to more needs to own the project or be a contributor, else 404. Agreeing to less and leaving always work | 2 |
+| `GET` and `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset. Joining a project or agreeing to more needs to own the project or be a contributor, else 404. Agreeing to less and leaving always work | 2 |
 | `GET /datasets/{dataset}/check` | checker | 4 |
 | `POST /images/{image}/check` | checker | 4 |
 | `POST /images/{image}/areas` | checker | 4 |
