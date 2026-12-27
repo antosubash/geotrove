@@ -54,8 +54,6 @@ impl Converter {
 
     /// Hands over a file as the worker does, with `job.json` last.
     pub fn submit(&self, file: &Path) -> Attempt {
-        let name = file.file_name().unwrap().to_str().unwrap();
-        let folder = self.scratch.path().join(name).join("1");
         // The worker leaves out `format` for the two formats of the first slice.
         let (kind, source, format) = match file.extension().unwrap().to_str() {
             Some("gpkg") => ("vector", "source.gpkg", None),
@@ -69,6 +67,17 @@ impl Converter {
         if let Some(format) = format {
             order["format"] = json!(format);
         }
+        self.hand_over(file, source, &order)
+    }
+
+    /// Hands over an archive of photos.
+    pub fn submit_photos(&self, archive: &Path) -> Attempt {
+        self.hand_over(archive, "source.zip", &json!({"kind": "images"}))
+    }
+
+    fn hand_over(&self, file: &Path, source: &str, order: &Value) -> Attempt {
+        let name = file.file_name().unwrap().to_str().unwrap();
+        let folder = self.scratch.path().join(name).join("1");
         fs::create_dir_all(folder.join("source")).unwrap();
         fs::copy(file, folder.join("source").join(source)).unwrap();
         fs::write(folder.join("job.tmp"), order.to_string()).unwrap();

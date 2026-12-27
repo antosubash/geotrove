@@ -160,20 +160,7 @@ async fn other_files_and_impossible_sizes_are_refused(app: Application) -> larav
     Ok(())
 }
 
-fn with_limit(limit: &str) -> laravel::foundation::ApplicationBuilder {
-    app::testing::configure().with_env("UPLOAD_MAX_BYTES", limit)
-}
-
-fn default_limit() -> Application {
-    // An empty setting, as Docker Compose passes it, counts as none.
-    with_limit("").create()
-}
-
-fn small_limit() -> Application {
-    with_limit("2000").create()
-}
-
-#[laravel::test(app = default_limit)]
+#[laravel::test]
 async fn without_a_setting_the_limit_is_1_gb(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
@@ -188,8 +175,9 @@ async fn without_a_setting_the_limit_is_1_gb(app: Application) -> laravel::Resul
     Ok(())
 }
 
-#[laravel::test(app = small_limit)]
+#[laravel::test]
 async fn the_limit_can_be_set(app: Application) -> laravel::Result<()> {
+    app.command("settings:set upload_limit 2000").await.assert_successful();
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
 
@@ -202,16 +190,6 @@ async fn the_limit_can_be_set(app: Application) -> laravel::Result<()> {
         .equals("upload_limit", json!({ "max_bytes": 2000, "max_size": "2 KB" }));
     announce(&app, &owner, &dataset, "map.tif", 2000).await.assert_ok();
     Ok(())
-}
-
-#[test]
-fn the_app_does_not_start_with_a_limit_that_cannot_work() {
-    let most = 10_000 * PART_SIZE;
-    for limit in ["0", "-1", "1 GB", "1.5", &(most + 1).to_string()] {
-        let error = with_limit(limit).try_create().map(drop).unwrap_err().to_string();
-        assert!(error.contains("UPLOAD_MAX_BYTES"), "{limit}: {error}");
-    }
-    assert!(with_limit(&most.to_string()).try_create().is_ok());
 }
 
 #[laravel::test]

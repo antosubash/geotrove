@@ -3,6 +3,7 @@
 
 mod csv;
 mod parquet;
+pub mod photos;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -25,6 +26,9 @@ pub const PARQUET_SIZE: &str = "parquet-size";
 pub const CSV: &str = "csv";
 pub const PARQUET: &str = "parquet";
 pub const UTF_8: &str = "utf-8";
+pub const LIST_PHOTOS: &str = "list-photos";
+pub const UNPACK_PHOTOS: &str = "unpack-photos";
+pub const CLEAN_PHOTO: &str = "clean-photo";
 
 /// The table of a CSV or GeoParquet file, in `work/`. A `.csvt` file beside it names the types.
 pub const TABLE: &str = "read.csv";
@@ -89,6 +93,11 @@ fn refuse(reason: &str) -> Refusal {
 impl Tools {
     /// Runs a reader, which answers with what it found or why it refuses the file.
     pub fn read<T: DeserializeOwned>(&self, format: Format, args: &[&str]) -> Result<T, Failure> {
+        self.read_or(|| format.damaged(), args)
+    }
+
+    /// `damaged` is the answer about a file at which the reader crashes.
+    pub fn read_or<T: DeserializeOwned>(&self, damaged: impl FnOnce() -> Failure, args: &[&str]) -> Result<T, Failure> {
         let finished = self.run(PROGRAM, &[&[COMMAND], args].concat())?;
         let answer: Option<Result<T, String>> = finished.json().filter(|_| finished.code == 0);
         if finished.errors.contains("memory allocation") {
@@ -98,7 +107,7 @@ impl Tools {
             Some(Ok(found)) => Ok(found),
             Some(Err(reason)) => Err(Failure::refused(reason)),
             // It crashed, which a damaged file can bring about.
-            None => Err(format.damaged()),
+            None => Err(damaged()),
         }
     }
 }
@@ -128,6 +137,9 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [PARQUET_SIZE, source] => answer(parquet::measure(source)),
         [CSV, source, table] => answer(csv::read(source, table)),
         [PARQUET, source, table] => answer(parquet::read(source, table)),
+        [LIST_PHOTOS, source] => answer(photos::list(source)),
+        [UNPACK_PHOTOS, source, folder] => answer(photos::unpack(source, folder)),
+        [CLEAN_PHOTO, folder] => answer(photos::clean(folder)),
         _ => Err(io::Error::other("unknown reader")),
     }
 }

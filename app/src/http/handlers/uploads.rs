@@ -1,17 +1,17 @@
 use laravel::auth::Auth;
 use laravel::axum::body::Body;
 use laravel::axum::http::{HeaderMap, header};
-use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::config::uploads::Uploads;
 use crate::models::{Dataset, DatasetVersion, Status, User};
 use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::sizes::readable_size;
 use crate::services::uploads;
+use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -28,7 +28,6 @@ pub async fn store(
     auth: Auth<User>,
     Params(id): Params<Uuid>,
     files: Inject<LargeFiles>,
-    config: Section<Uploads>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
     // Check access before the form, or a wrong form would answer something other than 404.
@@ -41,8 +40,9 @@ pub async fn store(
     if form.size == 0 {
         invalid!(size => "This file is empty");
     }
-    if form.size > config.max_bytes {
-        invalid!(size => format!("Files can be at most {}", config.max_size()));
+    let limit = UploadLimit::current().await?.bytes();
+    if form.size > limit {
+        invalid!(size => format!("Files can be at most {}", readable_size(limit)));
     }
 
     let version = uploads::start(&files, &dataset, &form.name, i64::try_from(form.size)?, kind).await?;

@@ -78,6 +78,18 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         });
     }
 
+    await test.step('the owner saves a style, which the colleague sees first', async () => {
+        const { page } = owner;
+        await page.goto(shared[0]!.url);
+        await page.getByRole('link', { name: 'Edit map style' }).click();
+        await page.getByLabel('Lowest value').fill('300');
+        await page.getByRole('button', { name: 'Save as default view' }).click();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
+
+        await colleague.page.goto(shared[0]!.url);
+        await expect(colleague.page.getByLabel('Lowest value')).toHaveValue('300');
+    });
+
     for (const dataset of shared) {
         await test.step('the colleague sees the map', async () => {
             const tile = drawnTile(colleague.page, dataset.tiles);

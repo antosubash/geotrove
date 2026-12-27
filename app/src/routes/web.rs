@@ -1,24 +1,27 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
+use laravel::feature::RequireFeature;
 use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
 use laravel::prelude::*;
 
-use crate::config::registration::Registration;
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
-use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
+use crate::http::handlers::{datasets, downloads, grants, invitations, styles, tiles, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
+use crate::settings;
 
-pub fn routes(route: &mut Router, registration: Registration) {
+pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        if registration.open {
-            route.get("/register", registrations::create);
-            route
-                .post("/register", registrations::store)
-                .middleware(Throttle::per_minute(6).bucket("register"));
-        }
+        route
+            .middleware(RequireFeature::new(settings::open_registration).otherwise(async || laravel::abort(404)))
+            .group(|route| {
+                route.get("/register", registrations::create);
+                route
+                    .post("/register", registrations::store)
+                    .middleware(Throttle::per_minute(6).bucket("register"));
+            });
 
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
@@ -92,6 +95,10 @@ pub fn routes(route: &mut Router, registration: Registration) {
     route
         .get("/versions/{version}/download", downloads::show)
         .middleware(CacheHeaders::new().private().no_cache());
+
+    route.get("/versions/{version}/style", styles::edit);
+    route.put("/versions/{version}/style", styles::update);
+    route.delete("/versions/{version}/style", styles::destroy);
 
     route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
     route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);

@@ -1,0 +1,78 @@
+//! The style editor, and saving what it made.
+
+use laravel::auth::Auth;
+use laravel::container::Inject;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde_json::json;
+
+use crate::models::{Dataset, DatasetVersion, Meta, Status, User};
+use crate::services::large_files::LargeFiles;
+use crate::services::map;
+use crate::services::styles::{self, StyleForm};
+use crate::services::tiles::Tiles;
+
+pub async fn edit(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Page> {
+    let version = styled_version(&auth, id).await?;
+    let dataset = Dataset::find_or_fail(version.dataset_id).await?;
+    let Some(drawn) = map::of(&tiles, files, &version, false).await else {
+        return Err(laravel::abort_with(409, "This file cannot be shown on a map."));
+    };
+
+    Ok(inertia::render(
+        "datasets/style",
+        props! {
+            "dataset" => json!({ "id": dataset.id, "title": dataset.title }),
+            "map" => drawn.map,
+            "own_style" => drawn.own_style,
+            "dropped" => drawn.dropped,
+            "unread" => drawn.unread,
+        },
+    ))
+}
+
+pub async fn update(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let version = styled_version(&auth, id).await?;
+    let form = request.validate::<StyleForm>().await?;
+    let meta = Meta::of(&version)?;
+    // Which colours a raster takes is only in its file, so this waits for it.
+    let colouring = match meta {
+        Meta::Raster(_) => Some(tiles.colouring(files, &version).await?),
+        Meta::Vector(_) => None,
+    };
+
+    styles::save(version.id, &form.into_style(&meta, colouring)?).await?;
+
+    Ok(redirect!(edit, version.id))
+}
+
+pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
+    let version = styled_version(&auth, id).await?;
+
+    styles::forget(version.id).await?;
+
+    Ok(redirect!(edit, version.id))
+}
+
+/// The version whose style is being changed. Access comes first.
+async fn styled_version(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetVersion> {
+    let version = DatasetVersion::editable_or_404(auth, id).await?;
+    if version.status != Status::Ready {
+        return Err(laravel::abort_with(409, "This dataset is not ready yet."));
+    }
+
+    Ok(version)
+}
