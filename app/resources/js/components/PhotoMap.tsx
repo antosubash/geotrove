@@ -1,0 +1,260 @@
+import { Button, Callout, Heading, Input, Link, Text } from '@fluxui-dev/react';
+import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@fluxui-dev/react/icons';
+import { Form } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+
+import { facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
+
+type Loaded = typeof import('@/lib/photo-map');
+
+interface Props {
+    datasetId: string;
+    /** Changes when the photos on the map have changed. */
+    revision: string;
+    /** A photo that the owner gives a place. */
+    placing: { id: string; name: string } | null;
+    onPlace: (photo: { id: string; name: string } | null) => void;
+}
+
+export default function PhotoMap({ datasetId, revision, placing, onPlace }: Props) {
+    const element = useRef<HTMLDivElement>(null);
+    const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
+    const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
+    const [chosen, setChosen] = useState<Photo[]>([]);
+    const [place, setPlace] = useState({ longitude: '', latitude: '' });
+
+    // The map keeps the functions that it was made with.
+    const isPlacing = useRef(false);
+    isPlacing.current = placing !== null;
+    const current = useRef<string>(undefined);
+    current.current = placing?.id;
+
+    useEffect(() => {
+        const left = new AbortController();
+        const open = async () => {
+            const [library, response] = await Promise.all([
+                // Only pages with a map download the library.
+                import('@/lib/photo-map'),
+                fetch(`/datasets/${datasetId}/images.geojson`, { signal: left.signal }),
+            ]);
+            if (response.status === 404) {
+                setProblem('ended');
+                return;
+            }
+            if (!response.ok) {
+                throw new Error(`The photos could not be loaded: ${response.status}`);
+            }
+            const points = (await response.json()) as PhotoPoints;
+            if (left.signal.aborted || !element.current) {
+                return;
+            }
+            if (drawn) {
+                drawn.library.setPhotos(drawn.map, points);
+                return;
+            }
+            const map = library.createPhotoMap(element.current, points, {
+                onPhotos: setChosen,
+                onPlace: (longitude, latitude) => {
+                    if (isPlacing.current) setPlace({ longitude: String(longitude), latitude: String(latitude) });
+
+                    return isPlacing.current;
+                },
+            });
+            setDrawn({ library, map });
+        };
+        open().catch((error: unknown) => {
+            if (!left.signal.aborted) {
+                reportError(error);
+                setProblem('failed');
+            }
+        });
+
+        return () => left.abort();
+    }, [datasetId, revision]);
+
+    useEffect(() => () => drawn?.map.remove(), [drawn]);
+
+    const prompt = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        setPlace({ longitude: '', latitude: '' });
+        if (placing) {
+            setChosen([]);
+            prompt.current?.focus({ preventScroll: true });
+            prompt.current?.scrollIntoView({ behavior: 'smooth' });
+        }
+    }, [placing?.id]);
+
+    const longitude = Number.parseFloat(place.longitude);
+    const latitude = Number.parseFloat(place.latitude);
+    const isPlace = Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90;
+    useEffect(() => {
+        if (!drawn || !placing || !isPlace) {
+            return;
+        }
+        const marker = drawn.library.markPlace(drawn.map, longitude, latitude);
+
+        return () => {
+            marker.remove();
+        };
+    }, [drawn, placing?.id, longitude, latitude, isPlace]);
+
+    if (problem === 'ended') {
+        return (
+            <Callout variant="danger" heading="Your access to these photos has ended">
+                <Text>If you have been signed out instead, sign in and open this page again.</Text>
+            </Callout>
+        );
+    }
+    if (problem === 'failed') {
+        return <Callout variant="warning" heading="The map cannot be shown. Reload the page to try again." />;
+    }
+
+    return (
+        <div className="flex flex-col gap-4">
+            {placing && (
+                <div ref={prompt} tabIndex={-1} className="scroll-mt-4 outline-none">
+                    <Callout heading="Tap the map where this photo was taken">
+                        <div className="flex items-center gap-4">
+                            <img
+                                src={`/images/${placing.id}/small`}
+                                alt=""
+                                className="h-24 rounded-md bg-zinc-100 dark:bg-zinc-800"
+                            />
+                            <Text className="min-w-0 wrap-anywhere">{placing.name}</Text>
+                        </div>
+                    </Callout>
+                </div>
+            )}
+            <div
+                ref={element}
+                role="region"
+                aria-label="Map of the photos"
+                className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
+            />
+            {placing && (
+                <Form
+                    key={placing.id}
+                    action={`/images/${placing.id}`}
+                    method="patch"
+                    options={{ preserveScroll: true, preserveState: true }}
+                    onSuccess={() => {
+                        // Unless another photo is being placed by now.
+                        if (current.current === placing.id) onPlace(null);
+                    }}
+                    className="flex flex-col gap-4"
+                >
+                    <div className="grid grid-cols-2 gap-3">
+                        <Input
+                            type="number"
+                            step="any"
+                            min={-90}
+                            max={90}
+                            name="latitude"
+                            label="Latitude"
+                            value={place.latitude}
+                            onChange={(event) => setPlace({ ...place, latitude: event.target.value })}
+                            required
+                        />
+                        <Input
+                            type="number"
+                            step="any"
+                            min={-180}
+                            max={180}
+                            name="longitude"
+                            label="Longitude"
+                            value={place.longitude}
+                            onChange={(event) => setPlace({ ...place, longitude: event.target.value })}
+                            required
+                        />
+                    </div>
+                    <div className="flex gap-3">
+                        <Button type="submit" variant="primary">
+                            Save place
+                        </Button>
+                        <Button variant="ghost" onClick={() => onPlace(null)}>
+                            Cancel
+                        </Button>
+                    </div>
+                </Form>
+            )}
+            {chosen.length > 0 && (
+                <ChosenPhoto key={chosen[0]!.id} photos={chosen} onClose={() => setChosen([])} onMove={onPlace} />
+            )}
+        </div>
+    );
+}
+
+/** The photo that was tapped, or one after the other if several are at that place. */
+function ChosenPhoto({
+    photos,
+    onClose,
+    onMove,
+}: {
+    photos: Photo[];
+    onClose: () => void;
+    onMove: (photo: Photo) => void;
+}) {
+    const section = useRef<HTMLElement>(null);
+    // It opens below the map, where a phone may not show it.
+    useEffect(() => section.current?.focus(), []);
+    const [index, setIndex] = useState(0);
+    const photo = photos[index]!;
+    const url = `/images/${photo.id}`;
+    const facts = [
+        photo.taken_at && takenAt(photo.taken_at),
+        typeof photo.direction === 'number' && `Facing ${facing(photo.direction)}`,
+        photo.licence ?? 'Licence unknown',
+    ].filter(Boolean);
+
+    return (
+        <section
+            ref={section}
+            tabIndex={-1}
+            aria-label="Photo"
+            className="flex scroll-mt-4 flex-col gap-3 outline-none"
+        >
+            <div className="flex items-start justify-between gap-3">
+                <Heading level={2} className="min-w-0 wrap-anywhere">
+                    {photo.name}
+                </Heading>
+                <Button size="sm" variant="ghost" icon={XMarkIcon} aria-label="Close the photo" onClick={onClose} />
+            </div>
+            <Link href={`${url}/full`} target="_blank" className="block">
+                {/* A fresh element, so that the last photo does not stand under this name while this one loads. */}
+                <img
+                    key={photo.id}
+                    src={`${url}/medium`}
+                    alt={photo.name}
+                    className="max-h-[70dvh] min-h-40 w-full rounded-lg bg-zinc-100 object-contain dark:bg-zinc-800"
+                />
+            </Link>
+            <Text>{facts.join(' · ')}</Text>
+            <div className="flex flex-wrap items-center gap-3">
+                {photos.length > 1 && (
+                    <>
+                        <Button
+                            icon={ChevronLeftIcon}
+                            aria-label="Previous photo"
+                            disabled={index === 0}
+                            onClick={() => setIndex(index - 1)}
+                        />
+                        <Text>
+                            {index + 1} of {photos.length} here
+                        </Text>
+                        <Button
+                            icon={ChevronRightIcon}
+                            aria-label="Next photo"
+                            disabled={index === photos.length - 1}
+                            onClick={() => setIndex(index + 1)}
+                        />
+                    </>
+                )}
+                {/* A plain link: the browser saves the file, which Inertia cannot. */}
+                <Button href={`${url}/original`} render={<a />} icon={ArrowDownTrayIcon}>
+                    Download original
+                </Button>
+                <Button onClick={() => onMove(photo)}>Move on the map</Button>
+            </div>
+        </section>
+    );
+}

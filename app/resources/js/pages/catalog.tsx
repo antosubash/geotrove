@@ -18,7 +18,7 @@ interface Result {
     title: string;
     excerpt: string;
     owner: string;
-    kind: 'raster' | 'vector' | null;
+    kind: 'raster' | 'vector' | 'images' | null;
     covers_from: string | null;
     covers_to: string | null;
 }
@@ -38,7 +38,7 @@ interface Props {
     };
 }
 
-const KINDS = { raster: 'Raster', vector: 'Vector' };
+const KINDS = { raster: 'Raster', vector: 'Vector', images: 'Photos' };
 
 export default function Catalog({ filters, results }: Props) {
     const { auth, errors } = usePage().props;
