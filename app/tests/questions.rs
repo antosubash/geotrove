@@ -129,7 +129,7 @@ async fn a_question_that_cannot_be_answered_says_why(app: Application) -> larave
         assert!(
             refused["content"][0]["text"]
                 .as_str()
-                .is_some_and(|text| text.contains(says)),
+                .is_some_and(|text| text.starts_with(field) && text.contains(says)),
             "{refused}"
         );
     }

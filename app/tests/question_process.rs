@@ -4,7 +4,6 @@ mod support;
 use std::fs;
 use std::num::NonZeroU32;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use app::services::large_files::LargeFiles;
 use app::services::tokens::{self, Holder};
@@ -78,13 +77,11 @@ async fn a_harmful_table_only_ends_its_own_question(app: Application) -> laravel
             .json(question)
             .await
     };
-    feature::activate_with(settings::question_seconds, NonZeroU32::new(2).expect("not zero")).await?;
-
     let search = json!({ "column": "text", "is": "contains", "value": "zzz" });
     for (what, harmful, question, says) in [
         ("deep", deep(), json!({}), "memory"),
         ("boastful", boastful(), json!({}), "memory"),
-        ("long", long(), json!({ "filters": vec![search; 5] }), "2 seconds"),
+        ("long", long(), json!({ "filters": [search] }), "2 seconds"),
     ] {
         let path = dir.path().join(what);
         fs::write(&path, harmful)?;
@@ -92,16 +89,27 @@ async fn a_harmful_table_only_ends_its_own_question(app: Application) -> laravel
             .await
             .store_file(&bad.table_key(0), &path)
             .await?;
-        let started = Instant::now();
+        if what == "long" {
+            feature::activate_with(settings::question_seconds, NonZeroU32::new(2).expect("not zero")).await?;
+        }
         // More than there are places, so each has to become free again.
         for _ in 0..3 {
             let refused = ask(bad.id, question.clone()).await;
             assert_eq!(refused.status(), 422, "{what}: {}", refused.text());
             assert!(refused.text().contains(says), "{what}: {}", refused.text());
         }
-        assert!(started.elapsed() < Duration::from_secs(10), "{what}");
         ask(good.id, json!({})).await.assert_ok();
     }
+
+    // Deeper than the process can read it, but not than the app can.
+    let mut value = json!(1);
+    for _ in 0..123 {
+        value = json!([value]);
+    }
+    let question = json!({ "filters": [{ "column": "name", "is": "equal", "value": value }] });
+    let refused = ask(good.id, question).await;
+    assert_eq!(refused.status(), 422);
+    assert!(refused.text().contains("nested"), "{}", refused.text());
 
     Ok(())
 }

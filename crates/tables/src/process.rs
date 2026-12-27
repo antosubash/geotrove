@@ -85,8 +85,15 @@ fn answer() -> io::Result<()> {
 
     let mut first = String::new();
     io::stdin().lock().read_line(&mut first)?;
-    let task: Task = serde_json::from_str(&first)?;
-    limit(Resource::Cpu, task.seconds)?;
+    let Ok(task) = serde_json::from_str::<Task>(&first) else {
+        // The server could read it, so only its depth can be wrong: here it stands inside of something else.
+        return say(&Line::Refused {
+            field: "filters".to_owned(),
+            message: "A value is nested too deeply.".to_owned(),
+        });
+    };
+    // A little more than the server waits, so that the server is first and knows the reason.
+    limit(Resource::Cpu, task.seconds.saturating_add(1))?;
 
     say(&match answered(task) {
         Ok(answer) => Line::Answer(answer),

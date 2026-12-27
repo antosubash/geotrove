@@ -1,6 +1,7 @@
 //! The tools that answer questions about the values in a dataset.
 
 use geotrove_tables::{Question, RowsAsked, SummaryAsked};
+use laravel::validation::InvalidInput;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::schemars::{self, JsonSchema};
@@ -78,9 +79,23 @@ impl Geotrove {
         let answer = laravel::resolve::<Questions>()
             .await?
             .answer(files, &version, question)
-            .await?;
+            .await
+            .map_err(with_place)?;
         AccessLog::opened(&self.visitor, None, &dataset, Some(version.id)).await?;
 
         Ok(CallToolResult::structured(answer))
     }
+}
+
+/// A question can name many columns, so a refusal says which part it means, as the API does.
+fn with_place(error: laravel::Error) -> laravel::Error {
+    let Some(invalid) = error.downcast_ref::<InvalidInput>() else {
+        return error;
+    };
+    let messages = invalid.errors().iter();
+    let messages: Vec<_> = messages
+        .flat_map(|(field, messages)| messages.iter().map(move |message| format!("{field}: {message}")))
+        .collect();
+
+    laravel::abort_with(422, messages.join(" "))
 }
