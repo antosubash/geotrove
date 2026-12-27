@@ -133,8 +133,10 @@ async fn a_version_that_is_not_ready_or_not_vector_has_no_tiles(app: Application
 
     for status in [Status::Uploading, Status::Converting, Status::Failed] {
         update!(version { status: status }).await?;
-        let response = app.get(vienna(&version)).acting_as(&people.colleague).await;
+        let response = app.get(vienna(&version)).acting_as(&people.owner).await;
         assert_eq!(response.status(), 409);
+        let response = app.get(vienna(&version)).acting_as(&people.colleague).await;
+        response.assert_not_found();
         app.get(vienna(&version)).await.assert_not_found();
     }
 

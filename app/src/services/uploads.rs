@@ -31,13 +31,21 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
     }
 }
 
+/// A file that someone wants to upload.
+pub struct Announced<'a> {
+    pub name: &'a str,
+    pub size: i64,
+    pub change_note: Option<&'a str>,
+    /// Whether an assistant announced it, so that a person may have to release it.
+    pub needs_release: bool,
+}
+
 /// Adds the next version of a dataset and opens its upload.
 pub async fn start(
     files: &LargeFiles,
     visitor: &Visitor,
     dataset: &Dataset,
-    name: &str,
-    size: i64,
+    file: Announced<'_>,
     (kind, extension): (Kind, &str),
 ) -> laravel::Result<DatasetVersion> {
     let id = laravel::str::uuid7();
@@ -59,8 +67,10 @@ pub async fn start(
             kind: kind,
             status: Status::Uploading,
             original_key: &key,
-            original_name: name,
-            size_bytes: size,
+            original_name: file.name,
+            size_bytes: file.size,
+            change_note: file.change_note,
+            needs_release: file.needs_release,
         })
         .await
     })

@@ -60,7 +60,7 @@ async fn collection(owner: &User) -> laravel::Result<Dataset> {
 async fn uploaded(app: &Application, dataset: &Dataset, number: i32) -> laravel::Result<DatasetVersion> {
     let file = tempfile::NamedTempFile::new()?;
     fs::write(file.path(), "an archive")?;
-    // Every helper makes number 1.
+    // The helper takes the next number, which may be the one that is wanted.
     let id = dataset.id;
     db::query!("UPDATE dataset_versions SET number = number + 100 WHERE dataset_id = {id}")
         .update()
@@ -69,7 +69,8 @@ async fn uploaded(app: &Application, dataset: &Dataset, number: i32) -> laravel:
     update!(version {
         kind: Kind::Images,
         number: number,
-        status: Status::Converting
+        status: Status::Converting,
+        released_at: None,
     })
     .await?;
     Ok(version)
@@ -118,6 +119,7 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
 
         let version = fresh(&version).await?;
         assert_eq!((version.status, &version.failure_reason), (Status::Ready, &None));
+        assert!(version.released_at.is_some());
         assert_eq!(version.meta, Some(json!({"photos": 3, "duplicates": 1, "skipped": 2})));
         assert!(version.original_deleted_at.is_some());
         assert!(!has_archive(&version).await?);

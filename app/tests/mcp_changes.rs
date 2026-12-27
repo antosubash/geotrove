@@ -12,7 +12,7 @@ use laravel::testing::prelude::*;
 use laravel::time::civil::date;
 use serde_json::Value;
 use support::mcp::call;
-use support::{dataset_of, user};
+use support::{dataset_of, user, version_of};
 
 async fn assistant(user: &User) -> laravel::Result<String> {
     let token = tokens::issue(user, "Test", Holder::Assistant, true, 30).await?;
@@ -57,6 +57,21 @@ async fn an_assistant_creates_a_private_dataset(app: Application) -> laravel::Re
     let command = format!("geotrove upload FILE --dataset {}", dataset.id);
     assert_eq!(upload["structuredContent"]["command"], command);
     message(&call(&app, &secret, "get_dataset", one).await);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_command_for_a_corrected_file_asks_for_a_note(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let secret = assistant(&ada).await?;
+    let dataset = open_dataset(&ada).await?;
+    version_of(&dataset).await?;
+
+    let one = json!({ "dataset_id": dataset.id });
+    let upload = call(&app, &secret, "prepare_upload", one).await;
+    let command = format!("geotrove upload FILE --dataset {} --note \"NOTE\"", dataset.id);
+    assert_eq!(upload["structuredContent"]["command"], command, "{upload}");
 
     Ok(())
 }
@@ -180,7 +195,13 @@ async fn a_change_that_comes_after_a_share_is_refused(app: Application) -> larav
 
     let files = app.resolve::<LargeFiles>().await;
     let kind = uploads::kind_of(dataset.kind, "snow.tif").expect("a kind");
-    let late = uploads::start(&files, &visitor, &dataset, "snow.tif", 4, kind).await;
+    let file = uploads::Announced {
+        name: "snow.tif",
+        size: 4,
+        change_note: None,
+        needs_release: true,
+    };
+    let late = uploads::start(&files, &visitor, &dataset, file, kind).await;
     assert_eq!(late.expect_err("shared by now").status(), 404);
 
     Ok(())

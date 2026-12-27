@@ -182,6 +182,11 @@ impl Dataset {
         }
     }
 
+    /// The datasets that someone besides the owner can open, or could by accepting an invitation.
+    pub fn open_to_others() -> Condition {
+        !only_for_its_owner()
+    }
+
     /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`
     /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
@@ -314,15 +319,16 @@ impl Project {
 }
 
 impl DatasetVersion {
-    /// The versions this visitor may open.
+    /// The versions this visitor may open. Until one is released, only those who may edit it learn that it exists.
     pub fn visible_to(visitor: &Visitor) -> Condition {
         DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
+            & (Self::shown() | DatasetVersion::dataset.exists_where(Dataset::edited_by(visitor)))
     }
 
-    /// The versions that pages and lists pick the newest of. It may be withdrawn: an older one does not take its
+    /// The released versions, which pages and lists pick the newest of. It may be withdrawn: an older one does not take its
     /// place, because it may have the same fault.
     pub fn shown() -> Condition {
-        DatasetVersion::status.eq(Status::Ready)
+        DatasetVersion::status.eq(Status::Ready) & DatasetVersion::released_at.is_not_null()
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

@@ -77,7 +77,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 - `access_logs` stores the way in and the id of the token.
 - A token may send 600 requests a minute.
 
-**Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
+**Tests.** `access-matrix/` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
 ## Step 2: command line
 
@@ -88,11 +88,12 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 | `login <address>` | asks for a token without showing it, or reads it from a pipe, tries it and keeps it |
 | `logout` | forgets the address and the token |
 | `list` | every dataset the token can open |
-| `show <dataset>` | its details and newest ready version |
+| `show <dataset>` | its details and newest released version |
 | `edit <dataset>` with `--title`, `--description` or `--licence` | changes those |
-| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion |
+| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion, and `--note` says what has changed since the last version |
 | `status <version>` | how an upload and its conversion are going |
-| `download <dataset>` | fetches the original of the newest ready version; `--to` names the file |
+| `release <version>` | gives a later version to everyone who can open the dataset |
+| `download <dataset>` | fetches the original of the newest released version; `--to` names the file |
 | `grants <dataset>` | who it is shared with |
 | `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
 
@@ -124,7 +125,7 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 - **The access log** gets a line when an assistant reads the details of a dataset or looks at its picture, once an hour for each token. Lists are not written, nor what the owner's own assistant reads.
 - **Searching** uses the query and the checks of the catalog page. A wrong filter is an error, never a list of everything.
 
-**Tests.** `access-matrix.json` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+**Tests.** `access-matrix/` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
 
 ## Step 4: MCP, changes
 
@@ -204,7 +205,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 
 **Tests**
 
-- `access-tools.json` names the right of each tool, `mcp_access.rs` tries each one with a token that may only read, and `access-matrix.json` gains the four routes.
+- `access-tools.json` names the right of each tool, `mcp_access.rs` tries each one with a token that may only read, and `access-matrix/` gains the four routes.
 - An assistant edits a private dataset at once. After the owner shares it, invites someone or agrees to a level, the same call changes nothing and gives a proposal.
 - A share takes effect only after the click: until then the other person gets 404.
 - Asking for a dataset that is hidden, that belongs to someone else or that does not exist gives the same answer.
