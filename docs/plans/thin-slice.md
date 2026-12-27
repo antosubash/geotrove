@@ -121,19 +121,19 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Produces: compose services `app` (port 8000), `worker` (the same image, running `queue:work`), `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `worker` and `convert`; bucket `geotrove`.
 - Produces: `GET /up`, Laravel's health route.
 
-- [ ] **Step 1: Write the failing account tests**
+- [x] **Step 1: Write the failing account tests**
   - `/up` answers 200
   - a person can register, sign in and sign out
   - a new account is not verified until its owner opens the link in the email
   - an unverified account that opens `/datasets` is asked to verify first
-- [ ] **Step 2: Run** `cargo test --test accounts` in `app/` → FAIL.
-- [ ] **Step 3: Implement** from the starter kit, and add email verification as in the crate's `docs/verification.md`.
-- [ ] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `worker`, `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem. The converter runs `bwrap` (bubblewrap) for each job, so check here that it starts inside the container. If it cannot, start one container per job from a small launcher outside the app and the worker, and record that choice in the design.
-- [ ] **Step 5: Write `tests/e2e/network.sh`** asserting that:
+- [x] **Step 2: Run** `cargo test --test accounts` in `app/` → FAIL.
+- [x] **Step 3: Implement** from the starter kit, and add email verification as in the crate's `docs/verification.md`.
+- [x] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `worker`, `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem. The converter runs `bwrap` (bubblewrap) for each job, so check here that it starts inside the container. If it cannot, start one container per job from a small launcher outside the app and the worker, and record that choice in the design.
+- [x] **Step 5: Write `tests/e2e/network.sh`** asserting that:
   - `docker compose port db 5432` and `docker compose port storage 8333` return nothing
   - `docker compose exec convert getent hosts storage` fails
-- [ ] **Step 6: Run** `docker compose up -d --wait && bash tests/e2e/network.sh && cargo test` → PASS.
-- [ ] **Step 7: Add the build and test commands to `AGENTS.md`,** then commit. `git commit -m "add running skeleton"`
+- [x] **Step 6: Run** `docker compose up -d --wait && bash tests/e2e/network.sh && cargo test` → PASS.
+- [x] **Step 7: Add the build and test commands to `AGENTS.md`,** then commit. `git commit -m "add running skeleton"`
 
 ### Task 2: Datasets and access rules
 
@@ -266,7 +266,7 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 
 This task is two pull requests: the converter (steps 1 to 6) and the job that runs it (steps 7 to 11).
 
 **Files:**
-- Create: `services/convert/src/{main,job,raster,vector}.rs`, the migration for `scratch_reservations`; fill `app/src/jobs/convert_version.rs`
+- Create: `services/convert/src/{job,raster,vector}.rs`, the migration for `scratch_reservations`; extend `main.rs` and `sandbox.rs`; fill `app/src/jobs/convert_version.rs`
 - Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
 
 **Interfaces:**
@@ -306,7 +306,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - the original's checksum is unchanged afterwards
   - after a restart of the converter, and for a job it never started, `cancel` is answered with `stopped`
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner writes `stopped` when a job has ended. It also writes it at start-up, and whenever it sees `cancel`, for every folder whose job it is not running, so a restart never leaves the worker waiting. The runner outside the sandbox checks what the job left in `work/` and writes the result.
+- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. Extend `services/convert/src/sandbox.rs`, which Task 1 made. Give `bwrap` a system call filter (`--seccomp`) that stops a job from making namespaces of its own; `--disable-userns` does not work inside the container. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner writes `stopped` when a job has ended. It also writes it at start-up, and whenever it sees `cancel`, for every folder whose job it is not running, so a restart never leaves the worker waiting. The runner outside the sandbox checks what the job left in `work/` and writes the result.
 - [ ] **Step 5: Implement the raster path.**
 
 ```

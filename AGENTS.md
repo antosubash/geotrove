@@ -8,7 +8,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** nothing runs yet. The folders `app/`, `crates/` and `services/` arrive with Task 1 of the build plan.
+**Status:** accounts work, and all services start. Datasets come next, with Task 2 of the build plan.
 
 ## Layout
 
@@ -44,7 +44,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - Format with `rustfmt` and check with Clippy; for the pages, use `npm run check`. Warnings count as errors.
 - No `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
-- Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`.
+- Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`. Short guides to common tasks are in `app/.agents/skills/`.
 - Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
 - Build pages from Flux for React components before writing your own.
 - Upgrade Laravel in a pull request of its own.
@@ -60,7 +60,22 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - While working, run the tests for what you touched. Run the full suite once before opening a pull request. Documentation changes need no test run.
 - Never skip or weaken a test to make it pass.
 
-`sha256sum -c SHA256SUMS`, run in `tests/data/`, checks that the test files are unchanged. Task 1 adds the build and test commands here.
+### Commands
+
+The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away.
+
+| Run | In | To |
+| --- | --- | --- |
+| `cargo test --workspace` | root | run all Rust tests |
+| `cargo test -p geotrove --test accounts` | root | run one test file of the app |
+| `cargo fmt --all` | root | format |
+| `cargo clippy --workspace --all-targets -- -D warnings` | root | lint |
+| `npm ci`, then `npm run dev` | `app/` | run the app, its worker and the page builder, and reload on changes |
+| `npm run check` and `npm run types:check` | `app/` | check the pages |
+| `cargo run -p geotrove -- serve` | `app/` | run only the app |
+| `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
+| `bash tests/e2e/network.sh` | root | check the running system's network rules |
+| `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
 ## Pull requests
 
