@@ -9,6 +9,9 @@ use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::services::large_files::{self, LargeFiles, Part};
 
+/// The files a dataset of data takes, for messages.
+pub const DATA_FILES: &str = "GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file";
+
 /// The kind of data and the file extension to store it under, or `None` for a file that such a dataset does not take.
 pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)> {
     let (_, extension) = name.rsplit_once('.')?;
@@ -16,6 +19,11 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
     match (dataset, extension.to_ascii_lowercase().as_str()) {
         (DatasetKind::Data, "tif" | "tiff") => Some((Kind::Raster, "tif")),
         (DatasetKind::Data, "gpkg") => Some((Kind::Vector, "gpkg")),
+        // A zipped Shapefile. The converter refuses an archive without one.
+        (DatasetKind::Data, "zip") => Some((Kind::Vector, "zip")),
+        (DatasetKind::Data, "geojson" | "json") => Some((Kind::Vector, "geojson")),
+        (DatasetKind::Data, "csv") => Some((Kind::Vector, "csv")),
+        (DatasetKind::Data, "parquet") => Some((Kind::Vector, "parquet")),
         // The backup leaves files of this name out, because they are deleted soon and must not come back.
         (DatasetKind::Images, "zip") => Some((Kind::Images, "photos.zip")),
         _ => None,

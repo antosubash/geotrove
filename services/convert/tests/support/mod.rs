@@ -116,8 +116,10 @@ impl Attempt {
     pub fn wait_for(&self, name: &str) {
         let start = Instant::now();
         while !self.has(name) {
+            // Only guards against a hang. A table of a million rows took more than a minute on a
+            // busy CI runner.
             assert!(
-                start.elapsed() < Duration::from_secs(60),
+                start.elapsed() < Duration::from_secs(180),
                 "{} has no {name}",
                 self.folder.display()
             );
