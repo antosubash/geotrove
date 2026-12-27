@@ -1,7 +1,6 @@
 mod support;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,7 +16,7 @@ use laravel::testing::prelude::*;
 use object_store::ObjectStoreExt;
 use object_store::local::LocalFileSystem;
 use serde_json::json;
-use support::{comparable, dataset_of, grant, people, user, version_of};
+use support::{assert_hidden, dataset_of, grant, people, run, store_derived, tile_at, user, version_of};
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -28,18 +27,6 @@ const LATITUDE: f64 = 48.4;
 /// The range that the version's facts give.
 const MIN: f64 = 150.0;
 const MAX: f64 = 1000.0;
-
-fn run(program: &str, args: &[&str]) {
-    let out = Command::new(program)
-        .args(args)
-        .output()
-        .unwrap_or_else(|error| panic!("{program} is needed for these tests: {error}"));
-    assert!(
-        out.status.success(),
-        "{program}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
 
 /// `elevation-float32.tif` as the converter turns it into raster tiles.
 fn elevation() -> (TempDir, PathBuf) {
@@ -55,14 +42,6 @@ fn elevation() -> (TempDir, PathBuf) {
     (dir, target)
 }
 
-/// The map tile that holds a point.
-fn tile_at(z: u8, longitude: f64, latitude: f64) -> (u32, u32) {
-    let size = f64::from(1u32 << z);
-    let x = (longitude + 180.0) / 360.0 * size;
-    let y = (1.0 - latitude.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0 * size;
-    (x as u32, y as u32)
-}
-
 /// A ready version of `dataset` with `file` as its map-ready copy.
 async fn raster_version(app: &Application, dataset: &Dataset, file: &Path) -> laravel::Result<DatasetVersion> {
     let mut version = version_of(dataset).await?;
@@ -72,16 +51,9 @@ async fn raster_version(app: &Application, dataset: &Dataset, file: &Path) -> la
         "source": {"crs": "EPSG:4326", "bands": 1, "width": 600, "height": 360, "pixel_size": [0.00083, 0.00083]},
     });
     update!(version { meta: facts }).await?;
-    store(app, &version, file).await?;
+    store_derived(app, &version, file).await?;
 
     Ok(version)
-}
-
-async fn store(app: &Application, version: &DatasetVersion, file: &Path) -> laravel::Result<()> {
-    app.resolve::<LargeFiles>()
-        .await
-        .store_file(&version.derived_key(), file)
-        .await
 }
 
 fn url(version: &DatasetVersion, z: u8, x: u32, y: u32) -> String {
@@ -207,53 +179,18 @@ async fn the_owner_and_colleagues_get_tiles_and_nobody_else_does(app: Applicatio
         etag = response.header("etag").unwrap().to_owned();
     }
 
-    let missing = laravel::str::uuid7().to_string();
-    // Without the current version, Inertia answers 409 and asks for a fresh page.
-    let page = app.get("/login").await.assert_inertia().page().version.clone();
-    let kinds: [&[(&str, &str)]; 3] = [
-        &[("accept", "text/html")],
-        &[("accept", "application/json")],
-        &[
-            ("accept", "text/html"),
-            ("x-inertia", "true"),
-            ("x-inertia-version", page.as_str()),
-        ],
-    ];
     let tiles = [
         format!("{ZOOM}/{x}/{y}"),
         format!("{ZOOM}/0/0?min=abc"),
         "0/1/0".to_owned(),
     ];
-    for (who, person) in &people.refused {
-        for headers in kinds {
-            for tile in &tiles {
-                // Knowing the tag of a tile must not change the answer either.
-                for tag in [None, Some(etag.as_str()), Some("*")] {
-                    // The dataset that is hidden, one that does not exist, and no id at all.
-                    let mut answers = Vec::new();
-                    for id in [&version.id.to_string(), &missing, "not-an-id"] {
-                        let mut request = app.get(format!("/versions/{id}/raster/{tile}"));
-                        for (name, value) in headers {
-                            request = request.header(name, value);
-                        }
-                        if let Some(tag) = tag {
-                            request = request.header("if-none-match", tag);
-                        }
-                        if let Some(person) = person {
-                            request = request.acting_as(person);
-                        }
-                        let response = request.await;
-                        assert_eq!(response.status(), 404, "{who} {id} {tile}");
-                        answers.push(comparable(&response, id));
-                    }
-                    assert!(
-                        answers.iter().all(|answer| *answer == answers[0]),
-                        "{who} {headers:?} {tile}"
-                    );
-                }
-            }
-        }
-    }
+    let addresses = |id: &str| {
+        tiles
+            .iter()
+            .map(|tile| format!("/versions/{id}/raster/{tile}"))
+            .collect()
+    };
+    assert_hidden(&app, &people, &version.id.to_string(), &etag, addresses).await;
 
     Ok(())
 }
@@ -310,12 +247,12 @@ async fn a_copy_that_could_not_be_read_is_tried_again(app: Application) -> larav
     let version = raster_version(&app, &dataset_of(&owner).await?, &file).await?;
     let broken = dir.path().join("broken");
     std::fs::write(&broken, "not a raster".repeat(1000))?;
-    store(&app, &version, &broken).await?;
+    store_derived(&app, &version, &broken).await?;
 
     let failed = app.get(inside(&version)).acting_as(&owner).await;
     assert_eq!(failed.status(), 500);
 
-    store(&app, &version, &file).await?;
+    store_derived(&app, &version, &file).await?;
     app.get(inside(&version)).acting_as(&owner).await.assert_ok();
 
     Ok(())
@@ -414,7 +351,7 @@ async fn a_full_cache_makes_room_for_what_was_asked_for_last(app: Application) -
     let first = raster_version(&app, &dataset, &file).await?;
     let mut second = first.clone();
     second.id = laravel::str::uuid7();
-    store(&app, &second, &file).await?;
+    store_derived(&app, &second, &file).await?;
     let store = Arc::new(LocalFileSystem::new_with_prefix(file.parent().unwrap()).unwrap());
     let weight = Cog::open(store, "raster.tif".into()).await.unwrap().memory_bytes();
     // Room for one header, not two.

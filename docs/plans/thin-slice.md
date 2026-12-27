@@ -416,20 +416,20 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 
 **Files:**
 - Create: `crates/tiles/src/vector.rs`; modify handler `tiles`
-- Test: `crates/tiles/tests/vector.rs`, `app/tests/tiles.rs`
+- Test: `crates/tiles/tests/vector.rs`, `app/tests/vector_tiles.rs`
 
 **Interfaces:**
 - Produces: `Archive::open(store: Arc<dyn ObjectStore>, path: Path)`, with `archive.content_encoding()`
 - Produces: `async fn vector_tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`; the bytes are as stored, still compressed
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - a known tile made from `europe.gpkg` decodes to the layers `countries` and `places`
   - an empty tile answers 204
   - the answer has `Content-Type: application/vnd.mapbox-vector-tile`, a `Content-Encoding` matching the archive, and the same caching rules as raster tiles
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with the `pmtiles` crate's `object-store` feature. Keep opened archives in a 256-entry cache, used only after the access check.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit.** `git commit -m "serve vector tiles"`
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** with the `pmtiles` crate's `object-store` feature. Keep opened archives in a 256-entry cache, used only after the access check. An address always gives the same vector tile, so its `ETag` is the version id.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit.** `git commit -m "serve vector tiles"`
 
 ### Task 7: Downloads
 
