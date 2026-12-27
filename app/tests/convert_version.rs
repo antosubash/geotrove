@@ -1,0 +1,501 @@
+//! Runs the job against a stand-in for the converter, which keeps to the contract in the build plan.
+
+mod support;
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::thread;
+use std::time::Duration;
+
+use app::jobs::ConvertVersion;
+use app::models::{DatasetVersion, Kind, Status, User};
+use app::services::large_files::LargeFiles;
+use laravel::model::update;
+use laravel::testing::prelude::*;
+use laravel::{db, storage};
+use serde_json::Value;
+use support::{dataset_of, user, version_with};
+use tempfile::TempDir;
+
+const TIFF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/elevation-float32.tif");
+
+/// Answers in all attempts' folders until it is dropped.
+struct Converter {
+    scratch: TempDir,
+    starts: Arc<AtomicUsize>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Converter {
+    /// `convert` runs once a job may convert. If it returns false, the job goes on until it is cancelled.
+    fn start(convert: impl Fn(&Path) -> bool + Send + 'static) -> Self {
+        let scratch = tempfile::tempdir().unwrap();
+        let (starts, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+        let (folder, counter, stopped) = (scratch.path().to_owned(), starts.clone(), stop.clone());
+        thread::spawn(move || {
+            while !stopped.load(Ordering::Relaxed) {
+                for attempt in attempts(&folder) {
+                    answer(&attempt, &counter, &convert);
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        Self { scratch, starts, stop }
+    }
+
+    fn starts(&self) -> usize {
+        self.starts.load(Ordering::Relaxed)
+    }
+
+    fn app(&self, settings: &[(&'static str, &str)]) -> Application {
+        settings
+            .iter()
+            .fold(app::testing::configure(), |app, (name, value)| {
+                app.with_env(*name, *value)
+            })
+            .with_env("SCRATCH_DIR", self.scratch.path().to_str().unwrap())
+            .with_env("QUEUE_CONNECTION", "database")
+            .create()
+    }
+
+    async fn assert_clean(&self) -> laravel::Result<()> {
+        assert_eq!(fs::read_dir(self.scratch.path())?.count(), 0);
+        let reserved = db::query!("SELECT count(*) FROM scratch_reservations")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(reserved, Some(0));
+        Ok(())
+    }
+}
+
+impl Drop for Converter {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn attempts(scratch: &Path) -> Vec<PathBuf> {
+    let folders = |folder: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        entries.map(|entry| entry.path()).filter(|path| path.is_dir()).collect()
+    };
+    folders(scratch).iter().flat_map(|version| folders(version)).collect()
+}
+
+fn answer(folder: &Path, starts: &AtomicUsize, convert: &impl Fn(&Path) -> bool) {
+    let has = |name: &str| folder.join(name).exists();
+    // The worker may have removed the folder in the meantime.
+    let write = |name: &str, content: &str| fs::write(folder.join(name), content).ok();
+    if has("stopped") {
+        return;
+    }
+    if has("cancel") {
+        write("stopped", "");
+    } else if has("job.json") && !has("work") {
+        starts.fetch_add(1, Ordering::Relaxed);
+        fs::create_dir(folder.join("work")).unwrap();
+        write("size.json", r#"{"bytes":1000}"#);
+    } else if has("work") && has("go") && convert(folder) {
+        write("stopped", "");
+    }
+}
+
+fn meta() -> Value {
+    json!({
+        "bands": 1, "dtype": "float32", "nodata": "NaN", "alpha": false, "min": 1.5, "max": 9.0,
+        "minzoom": 3, "maxzoom": 9, "bounds": [10.0, 45.0, 16.0, 48.0],
+        "source": {"crs": "EPSG:4326", "bands": 1, "width": 6, "height": 3, "pixel_size": [1.0, 1.0]},
+    })
+}
+
+fn give(folder: &Path, result: &Value) -> bool {
+    fs::write(folder.join("result.json"), result.to_string()).unwrap();
+    true
+}
+
+fn succeed(folder: &Path) -> bool {
+    fs::write(folder.join("work/raster.tif"), "a map").unwrap();
+    give(folder, &json!({"ok": true, "meta": meta()}))
+}
+
+async fn uploaded(app: &Application, owner: &User) -> laravel::Result<DatasetVersion> {
+    let mut version = version_with(app, &dataset_of(owner).await?, "snow.tif", Path::new(TIFF)).await?;
+    update!(version {
+        kind: Kind::Raster,
+        status: Status::Converting
+    })
+    .await?;
+    Ok(version)
+}
+
+async fn send(version: &DatasetVersion) -> laravel::Result<()> {
+    let sent = ConvertVersion { version_id: version.id }.dispatch().await?;
+    assert!(sent.is_some());
+    Ok(())
+}
+
+/// Runs what is due now, as a worker does.
+async fn work(app: &Application) {
+    app.command("queue:work --queue=conversions --stop-when-empty")
+        .await
+        .assert_successful();
+}
+
+async fn fresh(version: &DatasetVersion) -> laravel::Result<DatasetVersion> {
+    DatasetVersion::find_or_fail(version.id).await
+}
+
+async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> Value {
+    let page = app
+        .get(format!("/datasets/{}", version.dataset_id))
+        .header("x-inertia", "true")
+        .acting_as(owner)
+        .await;
+    page.json()["props"]["latest"].clone()
+}
+
+async fn waiting_jobs() -> laravel::Result<i64> {
+    Ok(db::query!("SELECT count(*) FROM jobs").scalar().await?.unwrap_or(0))
+}
+
+#[laravel::test]
+async fn a_conversion_makes_a_version_ready() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| {
+        assert_eq!(
+            fs::read(folder.join("source/source.tif")).unwrap(),
+            fs::read(TIFF).unwrap()
+        );
+        assert_eq!(
+            fs::read_to_string(folder.join("job.json")).unwrap(),
+            r#"{"kind":"raster"}"#
+        );
+        succeed(folder)
+    });
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, &version.failure_reason), (Status::Ready, &None));
+        assert_eq!((&version.meta, version.convert_bytes), (&Some(meta()), Some(2000)));
+        let id = version.id;
+        let footprint = db::query!("SELECT ST_AsText(footprint) FROM dataset_versions WHERE id = {id}")
+            .scalar::<String>()
+            .await?;
+        assert_eq!(footprint.as_deref(), Some("POLYGON((10 45,10 48,16 48,16 45,10 45))"));
+        let key = format!("derived/{id}/raster.tif");
+        let stored = app.resolve::<LargeFiles>().await.read(&key, 0..5).await?;
+        assert_eq!(stored.collect().await?.to_vec(), b"a map");
+        storage::disk("s3")?.delete(&key).await?;
+        converter.assert_clean().await?;
+
+        // A job that comes too late changes nothing.
+        send(&version).await?;
+        work(&app).await;
+        assert_eq!((fresh(&version).await?.status, converter.starts()), (Status::Ready, 1));
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn the_owner_learns_why_a_file_was_refused() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| {
+        give(
+            folder,
+            &json!({"ok": false, "reason": "This file has no coordinate system"}),
+        )
+    });
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let owner = user().await?;
+        let version = uploaded(&app, &owner).await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let latest = seen_by(&app, &owner, &version).await;
+        assert_eq!(latest["status"], "failed");
+        assert_eq!(latest["reason"], "This file has no coordinate system");
+        assert_eq!((converter.starts(), waiting_jobs().await?), (1, 0));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn an_output_that_cannot_be_trusted_ends_as_failed() -> laravel::Result<()> {
+    let cases: [fn(&Path) -> bool; 5] = [
+        |folder| {
+            symlink("/etc/passwd", folder.join("work/raster.tif")).unwrap();
+            give(folder, &json!({"ok": true, "meta": meta()}))
+        },
+        |folder| {
+            fs::create_dir(folder.join("work/raster.tif")).unwrap();
+            give(folder, &json!({"ok": true, "meta": meta()}))
+        },
+        |folder| give(folder, &json!({"ok": true, "meta": meta()})),
+        |folder| {
+            succeed(folder);
+            give(folder, &json!({"ok": true, "meta": {"bands": 1}}))
+        },
+        |folder| {
+            succeed(folder);
+            give(folder, &json!({"ok": true, "meta": {"layers": []}}))
+        },
+    ];
+    for (number, case) in cases.into_iter().enumerate() {
+        let converter = Converter::start(case);
+        let app = converter.app(&[]);
+        app.scope(async || {
+            let version = uploaded(&app, &user().await?).await?;
+            send(&version).await?;
+            work(&app).await;
+
+            let version = fresh(&version).await?;
+            assert_eq!(version.status, Status::Failed, "case {number}");
+            assert_eq!(
+                version.failure_reason.as_deref(),
+                Some("This file could not be turned into a map")
+            );
+            converter.assert_clean().await
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_conversion_that_takes_too_long_fails_once() -> laravel::Result<()> {
+    let converting = Arc::new(AtomicBool::new(false));
+    let seen = converting.clone();
+    let converter = Converter::start(move |_| {
+        seen.store(true, Ordering::Relaxed);
+        false
+    });
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        send(&version).await?;
+        let wait = async {
+            while !converting.load(Ordering::Relaxed) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            app.travel(23.hours());
+        };
+        tokio::join!(work(&app), wait);
+
+        let version = fresh(&version).await?;
+        assert_eq!(version.status, Status::Failed);
+        assert_eq!(
+            version.failure_reason.as_deref(),
+            Some("This file takes too long to convert")
+        );
+        assert_eq!(converter.starts(), 1);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_job_starts_again_after_a_worker_was_killed() -> laravel::Result<()> {
+    let hangs = Arc::new(AtomicBool::new(true));
+    let first_hangs = hangs.clone();
+    let converter = Converter::start(move |folder| !first_hangs.load(Ordering::Relaxed) && succeed(folder));
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        // Dropping the job in the middle is what remains of a worker that was killed.
+        let job = async { app.job(ConvertVersion { version_id: version.id }).await };
+        tokio::time::timeout(Duration::from_secs(3), job).await.unwrap_err();
+        let [old] = attempts(converter.scratch.path()).try_into().unwrap();
+        assert!(old.join("go").exists());
+        // It must not count, even if it comes before the next attempt.
+        give(&old, &json!({"ok": false, "reason": "late"}));
+        hangs.store(false, Ordering::Relaxed);
+
+        send(&version).await?;
+        work(&app).await;
+        assert_eq!(fresh(&version).await?.status, Status::Ready);
+        assert_eq!(converter.starts(), 2);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn trouble_on_the_server_is_tried_three_times() -> laravel::Result<()> {
+    // It writes `stopped` without a result.
+    let converter = Converter::start(|_| true);
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let owner = user().await?;
+        let version = uploaded(&app, &owner).await?;
+        send(&version).await?;
+        for attempts in 1..=3 {
+            assert_eq!(fresh(&version).await?.status, Status::Converting);
+            work(&app).await;
+            assert_eq!(converter.starts(), attempts);
+            db::query!("UPDATE jobs SET available_at = created_at").update().await?;
+        }
+        let latest = seen_by(&app, &owner, &version).await;
+        // The page then says that something went wrong on the server.
+        assert_eq!((&latest["status"], &latest["reason"]), (&json!("failed"), &Value::Null));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_job_waits_for_disk_space() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let size = fs::metadata(TIFF)?.len();
+    let app = converter.app(&[("SCRATCH_MAX_BYTES", &(size + 2500).to_string())]);
+    app.scope(async || {
+        let owner = user().await?;
+        let other = uploaded(&app, &owner).await?.id;
+        let (attempt, bytes) = (laravel::str::uuid7(), 1000_i64);
+        db::query!("INSERT INTO scratch_reservations VALUES ({attempt}, {other}, {bytes}, now())")
+            .insert()
+            .await?;
+
+        let version = uploaded(&app, &owner).await?;
+        send(&version).await?;
+        for _ in 0..20 {
+            work(&app).await;
+            assert_eq!(waiting_jobs().await?, 1);
+            db::query!("UPDATE jobs SET available_at = created_at").update().await?;
+        }
+        let latest = seen_by(&app, &owner, &version).await;
+        assert_eq!(latest["status"], "converting");
+        assert_eq!(latest["reason"], "Waiting for disk space");
+        // The size was only known to the first attempt. The others did not even fetch the file.
+        assert_eq!(converter.starts(), 1);
+        assert_eq!(attempts(converter.scratch.path()), Vec::<PathBuf>::new());
+
+        db::query!("DELETE FROM scratch_reservations").delete().await?;
+        work(&app).await;
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, version.failure_reason), (Status::Ready, None));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_file_that_can_never_fit_is_refused() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let size = fs::metadata(TIFF)?.len();
+    let app = converter.app(&[("SCRATCH_MAX_BYTES", &(size + 1999).to_string())]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!(version.status, Status::Failed);
+        assert_eq!(
+            version.failure_reason.as_deref(),
+            Some("This file needs more disk space than the server has")
+        );
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_converter_that_is_away_is_waited_for() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    converter.stop.store(true, Ordering::Relaxed);
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        let sleeps = laravel::task::fake_sleep().and_travel();
+        // The first run starts an attempt, the second cannot end it.
+        for _ in 0..2 {
+            app.job(ConvertVersion { version_id: version.id })
+                .await
+                .assert_released_after(1.minutes());
+        }
+        drop(sleeps);
+        assert_eq!(fresh(&version).await?.status, Status::Converting);
+        assert_eq!(attempts(converter.scratch.path()).len(), 1);
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn whatever_a_job_leaves_behind_is_removed() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| {
+        let made = std::process::Command::new("perl")
+            .current_dir(folder.join("work"))
+            .args(["-e", "for (1..20000) { mkdir 'd'; chdir 'd' }"])
+            .status();
+        assert!(made.unwrap().success());
+        let closed = folder.join("work/closed");
+        fs::create_dir_all(closed.join("inner")).unwrap();
+        symlink(TIFF, closed.join("link")).unwrap();
+        fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o0)).unwrap();
+        succeed(folder)
+    });
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        send(&version).await?;
+        work(&app).await;
+        assert_eq!(fresh(&version).await?.status, Status::Ready);
+        assert!(fs::exists(TIFF)?);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn the_clean_up_finds_lost_conversions() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let owner = user().await?;
+        let (lost, waiting) = (uploaded(&app, &owner).await?, uploaded(&app, &owner).await?);
+        send(&waiting).await?;
+        send(&lost).await?;
+        let id = lost.id.to_string();
+        db::query!("DELETE FROM jobs WHERE payload LIKE concat('%', {id}::text, '%')")
+            .delete()
+            .await?;
+        // The lost job still holds its lock.
+        assert!(ConvertVersion { version_id: lost.id }.dispatch().await?.is_none());
+
+        // One attempt that nobody needs, and one that a job may still use.
+        let folder = |version: &DatasetVersion| {
+            let id = laravel::str::uuid7().to_string();
+            converter.scratch.path().join(version.id.to_string()).join(id)
+        };
+        let (left, used) = (folder(&lost), folder(&waiting));
+        for folder in [&left, &used] {
+            fs::create_dir_all(folder.join("source"))?;
+        }
+
+        // An upload that has just ended may be about to send its job.
+        app.command("conversions:clean").await.assert_successful();
+        assert_eq!(waiting_jobs().await?, 1);
+        assert!(!left.exists() && used.exists());
+
+        app.travel(11.minutes());
+        app.command("conversions:clean").await.assert_successful();
+        assert_eq!(waiting_jobs().await?, 2);
+        app.command("conversions:clean").await.assert_successful();
+        assert_eq!(waiting_jobs().await?, 2);
+
+        app.travel_back();
+        work(&app).await;
+        assert_eq!(fresh(&waiting).await?.status, Status::Ready);
+        Ok(())
+    })
+    .await
+}

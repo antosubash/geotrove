@@ -1694,12 +1694,15 @@ dependencies = [
  "http-range-header",
  "laravel-rust",
  "mimalloc",
+ "rustix",
  "serde",
  "serde_json",
  "sync_wrapper",
  "tempfile",
+ "thiserror",
  "tokio",
  "tower",
+ "tracing",
 ]
 
 [[package]]

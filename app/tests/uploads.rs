@@ -431,6 +431,7 @@ async fn abandoned_uploads_are_removed_after_a_week_without_a_new_part(app: Appl
 /// Through the app's own router, because the test client sends a body all at once.
 #[laravel::test]
 async fn a_part_may_take_longer_than_other_requests(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
     let owner = user().await?;
     let version = upload(&app, &owner, "map.tif", 8).await?;
     let session = app

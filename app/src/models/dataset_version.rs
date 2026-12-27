@@ -43,3 +43,18 @@ pub struct DatasetVersion {
     #[belongs_to]
     pub dataset: BelongsTo<Dataset>,
 }
+
+impl DatasetVersion {
+    /// Where the map-ready copy is stored.
+    pub fn derived_key(&self) -> String {
+        format!("derived/{}/{}", self.id, self.derived_name())
+    }
+
+    /// The converter gives its output the same name.
+    pub fn derived_name(&self) -> &'static str {
+        match self.kind {
+            Kind::Raster => "raster.tif",
+            Kind::Vector => "vector.pmtiles",
+        }
+    }
+}
