@@ -426,7 +426,7 @@ async fn the_second_page_of_a_search_keeps_the_search(app: Application) -> larav
         .assert_inertia()
         .equals(
             "users.next_page_url",
-            "http://localhost:8000/admin/accounts?search=example&page=2",
+            format!("{}/admin/accounts?search=example&page=2", app.config().app.url),
         );
 
     Ok(())
