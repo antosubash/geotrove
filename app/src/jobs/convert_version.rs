@@ -78,6 +78,11 @@ impl ConvertVersion {
             job.release(1.minutes());
             return Ok(());
         }
+        // Asked again once the photos are ready to be stored, but by then the work would be done in vain.
+        if version.kind == Kind::Images && images::must_wait(&version).await? {
+            job.release(1.minutes());
+            return Ok(());
+        }
 
         let attempt = scratch::Attempt {
             version_id: version.id,

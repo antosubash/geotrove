@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Meta, Status, User};
+use crate::models::{Dataset, DatasetVersion, Kind, Meta, Status, User};
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::styles::{self, StyleForm};
@@ -70,6 +70,9 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
 /// The version whose style is being changed. Access comes first.
 async fn styled_version(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetVersion> {
     let version = DatasetVersion::editable_or_404(auth, id).await?;
+    if version.kind == Kind::Images {
+        return Err(laravel::abort(404));
+    }
     if version.status != Status::Ready {
         return Err(laravel::abort_with(409, "This dataset is not ready yet."));
     }

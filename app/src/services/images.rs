@@ -59,19 +59,21 @@ struct Photo {
 impl Photo {
     fn is_usable(&self, work: &Path) -> bool {
         let is_text = !self.name.is_empty() && self.name.chars().count() <= 255 && !self.name.contains('\0');
+        let is_reason = !self.reason.as_ref().is_some_and(|reason| reason.contains('\0'));
         let is_place = self
             .position
             .is_none_or(|[longitude, latitude]| longitude.abs() <= 180.0 && latitude.abs() <= 90.0);
         let is_stored = match (&self.folder, &self.checksum) {
             (Some(folder), Some(checksum)) => {
-                let is_sum = checksum.len() == 64 && checksum.bytes().all(|byte| byte.is_ascii_hexdigit());
+                let is_sum =
+                    checksum.len() == 64 && checksum.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
                 is_sum && self.has_plain_files(work, folder)
             }
             (None, None) => self.reason.is_some(),
             _ => false,
         };
 
-        is_text && is_place && is_stored && self.direction.is_none_or(f64::is_finite)
+        is_text && is_reason && is_place && is_stored && self.direction.is_none_or(f64::is_finite)
     }
 
     /// The converter checks this too. But what opened the photo may have been taken over by it, and a link could
@@ -125,8 +127,12 @@ pub async fn import(
             return Ok(Imported::NotWanted);
         }
         if let Some(folder) = &photo.folder {
-            let has_copies = photo.reason.is_none();
-            if !store(*id, &work.join(folder), has_copies, files).await? {
+            let photo = Stored {
+                id: *id,
+                folder: &work.join(folder),
+                run_id: photo.reason.is_none().then(laravel::str::uuid7),
+            };
+            if !store(&photo, version.id, files).await? {
                 return Ok(Imported::NotWanted);
             }
         }
@@ -159,6 +165,19 @@ pub async fn import(
     clean_up(Some(version.id)).await.unwrap_or_else(laravel::report);
 
     Ok(Imported::Stored)
+}
+
+/// Whether another archive of the collection is being stored. Its photos may still disappear, so nobody can say yet
+/// which ones of this archive are new.
+pub async fn must_wait(version: &DatasetVersion) -> laravel::Result<bool> {
+    Image::query()
+        .filter(
+            Image::dataset_id.eq(version.dataset_id)
+                & Image::version_id.ne(version.id)
+                & Image::version.exists_where(DatasetVersion::status.ne(Status::Ready)),
+        )
+        .exists()
+        .await
 }
 
 /// Whoever adds, removes or completes the photos of a version holds this lock, so that two workers never mix theirs.
@@ -196,16 +215,7 @@ async fn add_rows<'a>(
         if lock_status(version.id).await? != Status::Converting || !scratch.is_current(attempt).await? {
             return Ok(Added::NotWanted);
         }
-        // The photos of an archive that is not ready may still disappear.
-        let is_other_unfinished = Image::query()
-            .filter(
-                Image::dataset_id.eq(dataset.id)
-                    & Image::version_id.ne(version.id)
-                    & Image::version.exists_where(DatasetVersion::status.ne(Status::Ready)),
-            )
-            .exists()
-            .await?;
-        if is_other_unfinished {
+        if must_wait(version).await? {
             return Ok(Added::MustWait);
         }
 
@@ -249,19 +259,18 @@ async fn add_rows<'a>(
     .await
 }
 
-/// Stores the files of one photo. Returns false if its row is gone, because someone else has cleaned up.
-async fn store(id: Uuid, folder: &Path, has_copies: bool, files: &LargeFiles) -> laravel::Result<bool> {
-    let original_key = Image::original_key_of(id);
-    files.store_file(&original_key, &folder.join("original.jpg")).await?;
-    let run_id = has_copies.then(laravel::str::uuid7);
-    if let Some(run_id) = run_id {
-        for size in ImageSize::ALL {
-            let key = Image::copy_key(id, run_id, size);
-            files.store_file(&key, &folder.join(size.file_name())).await?;
-        }
-    }
+/// Stores one photo. Returns false if its row is gone, because someone else has cleaned up.
+async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<bool> {
+    let id = photo.id;
+    let result = store_files(photo, files).await;
 
     let is_there = db::transaction(async |_| {
+        // Whoever cleans up deletes the files first and then the rows, so a row alone says nothing.
+        lock_status(version_id).await?;
+        if result.is_err() {
+            return Image::query().filter(Image::id.eq(id)).exists().await;
+        }
+        let (original_key, run_id) = (Image::original_key_of(id), photo.run_id);
         let now: Timestamp = laravel::now().into();
         let updated = db::query!(
             "UPDATE images SET original_key = {original_key}, current_run_id = {run_id}, updated_at = {now}
@@ -283,9 +292,31 @@ async fn store(id: Uuid, folder: &Path, has_copies: bool, files: &LargeFiles) ->
     .await?;
     if !is_there {
         files.delete_folder(&Image::folder(id)).await?;
+        return Ok(false);
     }
 
-    Ok(is_there)
+    result.map(|()| true)
+}
+
+/// A photo with files, on its way from the scratch disk to the storage.
+struct Stored<'a> {
+    id: Uuid,
+    folder: &'a Path,
+    /// Nothing for a photo without copies.
+    run_id: Option<Uuid>,
+}
+
+async fn store_files(photo: &Stored<'_>, files: &LargeFiles) -> laravel::Result<()> {
+    let original = photo.folder.join("original.jpg");
+    files.store_file(&Image::original_key_of(photo.id), &original).await?;
+    if let Some(run_id) = photo.run_id {
+        for size in ImageSize::ALL {
+            let key = Image::copy_key(photo.id, run_id, size);
+            files.store_file(&key, &photo.folder.join(size.file_name())).await?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Removes what an attempt that did not end well has stored. Returns false, and removes nothing, if the version does

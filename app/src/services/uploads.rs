@@ -16,7 +16,8 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
     match (dataset, extension.to_ascii_lowercase().as_str()) {
         (DatasetKind::Data, "tif" | "tiff") => Some((Kind::Raster, "tif")),
         (DatasetKind::Data, "gpkg") => Some((Kind::Vector, "gpkg")),
-        (DatasetKind::Images, "zip") => Some((Kind::Images, "zip")),
+        // The backup leaves files of this name out, because they are deleted soon and must not come back.
+        (DatasetKind::Images, "zip") => Some((Kind::Images, "photos.zip")),
         _ => None,
     }
 }

@@ -193,7 +193,10 @@ async fn an_archive_waits_while_another_one_is_being_stored() -> laravel::Result
         let version = uploaded(&app, &dataset, 2).await?;
         send(&version).await?;
         work(&app).await;
-        assert_eq!(fresh(&version).await?.status, Status::Converting);
+        assert_eq!(
+            (fresh(&version).await?.status, converter.starts()),
+            (Status::Converting, 0)
+        );
 
         // The other one fails after all, so its photo was not a duplicate.
         let id = other.id;
@@ -249,7 +252,7 @@ async fn a_new_attempt_removes_what_the_last_one_left() -> laravel::Result<()> {
 #[laravel::test]
 async fn an_archive_that_is_refused_leaves_nothing() -> laravel::Result<()> {
     type Case = (fn(&Path) -> bool, &'static str);
-    let cases: [Case; 8] = [
+    let cases: [Case; 10] = [
         (
             |folder| give(folder, &json!({"ok": false, "reason": "This archive holds no photos"})),
             "This archive holds no photos",
@@ -284,6 +287,19 @@ async fn an_archive_that_is_refused_leaves_nothing() -> laravel::Result<()> {
         ),
         (
             |folder| photos(folder, &[with(photo(folder, 0, 'a'), "checksum", json!("short"))]),
+            UNREADABLE,
+        ),
+        (
+            |folder| {
+                photos(
+                    folder,
+                    &[with(photo(folder, 0, 'a'), "checksum", json!("A".repeat(64)))],
+                )
+            },
+            UNREADABLE,
+        ),
+        (
+            |folder| photos(folder, &[with(photo(folder, 0, 'a'), "reason", json!("a\0b"))]),
             UNREADABLE,
         ),
         (
@@ -419,12 +435,16 @@ async fn an_archive_is_never_sent(app: Application) -> laravel::Result<()> {
     let mut version = uploaded(&app, &collection(&owner).await?, 1).await?;
     for status in [Status::Converting, Status::Ready, Status::Failed] {
         update!(version { status: status }).await?;
-        for path in ["download", "tiles/0/0/0.png", "tiles/0/0/0.mvt"] {
+        for path in ["download", "raster/0/0/0", "vector/0/0/0"] {
             app.get(format!("/versions/{}/{path}", version.id))
                 .acting_as(&owner)
                 .await
                 .assert_not_found();
         }
+        app.get(format!("/versions/{}/style", version.id))
+            .acting_as(&owner)
+            .await
+            .assert_not_found();
     }
     support::delete_original(&version).await
 }
@@ -456,5 +476,10 @@ async fn each_kind_of_dataset_takes_its_own_files(app: Application) -> laravel::
         .first_or_fail()
         .await?;
     assert_eq!(version.kind, Kind::Images);
+    // The backup leaves archives out by this name.
+    assert_eq!(
+        version.original_key,
+        format!("originals/{}/source.photos.zip", version.id)
+    );
     Ok(())
 }

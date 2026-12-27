@@ -33,7 +33,8 @@ work=$(mktemp -d)
 rm -rf "${folder:?}/incoming"
 trap 'rm -rf "${work:?}" "${folder:?}/incoming"' EXIT
 mkdir "$folder/incoming"
-storage_list "$folder" >"$work/stored"
+# An archive of photos is deleted once they are stored one by one. In a backup it would stay.
+storage_list "$folder" | awk -F '\t' '$1 !~ /^originals\/[^\/]*\/source\.photos\.zip$/' >"$work/stored"
 touch "$folder/files.tsv"
 awk -F '\t' '
     FILENAME == ARGV[1] { copied[$1 FS $2 FS $3] = 1; next }

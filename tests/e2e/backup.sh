@@ -157,8 +157,14 @@ tile "$vector_tile" "$work/vector.tile"
 
 # --- Backups --------------------------------------------------------------------------------------
 
+# What the storage holds while an archive of photos is being converted.
+archive=originals/00000000-0000-0000-0000-000000000000/source.photos.zip
+storage rcat "storage:geotrove/$archive" <"$work/photos.zip"
 check "a backup made during an upload succeeds" bash scripts/backup.sh "$backup" >"$work/backup.log" 2>&1
 cat "$work/backup.log"
+storage deletefile "storage:geotrove/$archive"
+no_archive() { [ ! -e "$backup/files/$archive" ] && ! grep -q 'photos\.zip' "$backup/files.tsv"; }
+check "the backup holds no archive of photos" no_archive
 no_secret_printed() { ! grep -qF -e "$DB_PASSWORD" -e "$STORAGE_SECRET_KEY" "$work/backup.log"; }
 check "the backup prints no password" no_secret_printed
 only_the_app_has_a_port() {
