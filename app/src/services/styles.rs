@@ -358,15 +358,16 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
 }
 
 /// Stores a checked style. One statement, so that saving twice at once does not fail.
-pub async fn save(version: Uuid, style: &Style) -> laravel::Result<()> {
+pub async fn save(version: Uuid, style: &Style, by: u64) -> laravel::Result<()> {
     let style = serde_json::to_value(style)?;
     VersionStyle::upsert(
         [laravel::model::row!(VersionStyle {
             version_id: version,
             style: style,
+            updated_by: by,
         })],
         [VersionStyle::version_id],
-        [VersionStyle::style],
+        (VersionStyle::style, VersionStyle::updated_by),
     )
     .await?;
 

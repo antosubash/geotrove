@@ -153,7 +153,7 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
 | `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
-| `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
+| `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
 | `project_members` | `user_id` becomes nullable; `group_id nullable`, with the same rules | #40 |

@@ -84,6 +84,9 @@ async fn a_saved_style_is_what_the_next_visitor_sees_first(app: Application) -> 
         .await
         .assert_redirect_to(format!("/versions/{}/style", version.id));
 
+    let saved = VersionStyle::query().first_or_fail().await?;
+    assert_eq!(saved.updated_by, Some(people.owner.id));
+
     let style = shown(&app, &people.colleague, &people.dataset).await;
     assert_eq!(style["layers"][0]["by"], "name");
     assert_eq!(style["layers"][0]["stops"][0]["colour"], "#ff0000");
