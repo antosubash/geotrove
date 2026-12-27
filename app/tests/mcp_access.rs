@@ -100,7 +100,7 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
                     let secret = token.plain_text();
 
                     if person.disabled_at.is_some() {
-                        assert_eq!(rights[who], Right::None, "{case}");
+                        // A guest may see a public dataset, but a bad token gets no answer at all.
                         let request = json!({ "name": name, "arguments": filled(&world, &tool.send) });
                         let refused = send(&app, secret, "tools/call", request).await;
                         assert_eq!(refused.status(), 401, "{name} {case}");

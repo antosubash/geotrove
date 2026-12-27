@@ -14,7 +14,7 @@ pub mod world;
 use std::path::Path;
 use std::process::Command;
 
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
+use app::models::{Dataset, DatasetVersion, Grant, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User};
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
 use laravel::axum::http::{Request, Response};
@@ -48,6 +48,30 @@ pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>
     create!(Grant {
         dataset_id: dataset.id,
         user_id: user.id,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+pub async fn project_of(owner: &User, access: ProjectAccess) -> laravel::Result<Project> {
+    create!(Project {
+        name: "Alpine water",
+        owner_id: owner.id,
+        access: access,
+    })
+    .await
+}
+
+pub async fn member(
+    project: &Project,
+    user: &User,
+    role: Role,
+    expires_at: Option<Timestamp>,
+) -> laravel::Result<ProjectMember> {
+    create!(ProjectMember {
+        project_id: project.id,
+        user_id: user.id,
+        role: role,
         expires_at: expires_at,
     })
     .await
@@ -104,7 +128,10 @@ pub struct People {
     pub dataset: Dataset,
     pub owner: User,
     pub colleague: User,
+    /// Those who get nothing as long as the dataset is held back.
     pub refused: Vec<(&'static str, Option<User>)>,
+    /// The project of some of them. The dataset is not in it yet.
+    pub project: Project,
 }
 
 impl People {
@@ -115,6 +142,13 @@ impl People {
             .map(|(who, person)| (*who, person.as_ref()))
             .chain([("colleague", Some(&self.colleague)), ("owner", Some(&self.owner))])
             .collect()
+    }
+
+    pub fn named(&self, name: &str) -> &User {
+        self.everyone()
+            .into_iter()
+            .find_map(|(who, person)| person.filter(|_| who == name))
+            .expect("one of the people")
     }
 }
 
@@ -138,15 +172,32 @@ pub async fn people() -> laravel::Result<People> {
     update!(decoy { title: DECOY }).await?;
     grant(&decoy, &user().await?, None).await?;
 
+    let (project_owner, viewer, contributor) = (user().await?, user().await?, user().await?);
+    let (former, elsewhere) = (user().await?, user().await?);
+    let project = project_of(&project_owner, ProjectAccess::Shared).await?;
+    member(&project, &viewer, Role::Viewer, None).await?;
+    member(&project, &contributor, Role::Contributor, in_days(1)).await?;
+    member(&project, &former, Role::Contributor, in_days(-1)).await?;
+    member(&project, &unverified, Role::Contributor, None).await?;
+    member(&project, &disabled, Role::Contributor, None).await?;
+    let other = project_of(&user().await?, ProjectAccess::Public).await?;
+    member(&other, &elsewhere, Role::Contributor, None).await?;
+
     Ok(People {
         dataset,
         owner,
         colleague,
+        project,
         refused: vec![
             ("guest", None),
             ("stranger", Some(user().await?)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
+            ("project owner", Some(project_owner)),
+            ("project member", Some(viewer)),
+            ("project contributor", Some(contributor)),
+            ("former project contributor", Some(former)),
+            ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),
             ("administrator", Some(administrator().await?)),
         ],

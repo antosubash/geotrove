@@ -210,11 +210,12 @@ pub async fn show(
     let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
     let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     // The owner's own visits say nothing, and `HEAD` shows nothing.
-    let opened_by = visitor
-        .account()
-        .filter(|_| !is_owner && request.method() != Method::HEAD);
-    if let Some(user) = opened_by {
-        AccessLog::opened(user.id, dataset.id, ready.as_ref().map(|version| version.id)).await?;
+    if !is_owner && request.method() != Method::HEAD {
+        let version_id = ready.as_ref().map(|version| version.id);
+        match visitor.account() {
+            Some(user) => AccessLog::opened(user.id, dataset.id, version_id).await?,
+            None => AccessLog::opened_by_guest(&request.ip_network(), dataset.id, version_id).await?,
+        }
     }
     let map = match &ready {
         Some(version) => map::of(&tiles, files, version, is_owner).await.map(|drawn| drawn.map),

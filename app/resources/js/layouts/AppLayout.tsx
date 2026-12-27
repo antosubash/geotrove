@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth } = usePage().props;
-    // Guests see the catalog, and later public datasets.
+    // Guests see the catalog and public datasets.
     const user = auth.user;
 
     return (
