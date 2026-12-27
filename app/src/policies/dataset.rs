@@ -1,7 +1,7 @@
 //! The only place that decides who may see, edit or manage a dataset.
 //!
 //! Each reason to have a right is one `by_…` function. The conditions `visible_to`, `edited_by` and
-//! `managed_by` join the reasons with "or". Lists, pages, tiles, downloads and the policy all use
+//! `managed_by` join the reasons with "or", and narrow the result for AI assistants. Lists, pages, tiles, downloads and the policy all use
 //! these conditions, so they cannot disagree.
 
 use laravel::auth::{Access, Auth, policy};
@@ -9,8 +9,8 @@ use laravel::db::Condition;
 use laravel::model::Relation;
 use laravel::str::Uuid;
 
-use super::Visitor;
-use crate::models::{Attachment, Dataset, DatasetVersion, Grant, Status, User};
+use super::{Through, Visitor};
+use crate::models::{Attachment, Dataset, DatasetVersion, Grant, Invitation, Status, User};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -58,27 +58,49 @@ fn by_ownership(visitor: &Visitor) -> Condition {
 /// The dataset is shared with the visitor, and the end date has not passed.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => Dataset::grants.exists_where(
-            Grant::user_id.eq(user.id) & (Grant::expires_at.is_null() | Grant::expires_at.gt(laravel::now())),
-        ),
+        Some(user) => Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
         None => nothing(),
     }
+}
+
+/// What an assistant reads goes to the company that runs it, so the owner has to allow that.
+fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
+    match visitor.through() {
+        Through::Browser | Through::Script(_) => reasons,
+        Through::Assistant(_) => reasons & Dataset::open_to_assistants.eq(true),
+    }
+}
+
+/// Nobody but the owner can open the dataset, or could by accepting an invitation.
+fn only_for_its_owner() -> Condition {
+    !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
 }
 
 impl Dataset {
     /// The datasets this visitor may open and find.
     pub fn visible_to(visitor: &Visitor) -> Condition {
-        by_ownership(visitor) | by_grant(visitor)
+        if_open_to(visitor, by_ownership(visitor) | by_grant(visitor))
     }
 
     /// The datasets whose details and files this visitor may change.
     pub fn edited_by(visitor: &Visitor) -> Condition {
-        by_ownership(visitor)
+        let owned = if_open_to(visitor, by_ownership(visitor));
+
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => owned,
+            // Text in one dataset could trick an assistant into copying private data to another that
+            // more people see. The owner makes such a change in the browser.
+            Through::Assistant(_) => owned & only_for_its_owner(),
+        }
     }
 
     /// The datasets this visitor may share, withdraw and delete.
     pub fn managed_by(visitor: &Visitor) -> Condition {
-        by_ownership(visitor)
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => by_ownership(visitor),
+            // Who gets access is for a person to decide.
+            Through::Assistant(_) => nothing(),
+        }
     }
 
     /// The visitor's own list: what they own, and what is shared with them. `visible_to` keeps out
