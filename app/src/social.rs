@@ -1,7 +1,8 @@
 //! Sign-in with an institute account, through the system that the settings name now.
 //!
 //! Laravel makes its drivers once, when the app starts, and its Microsoft driver keeps the organisation from then
-//! on. The driver here looks up the system at each sign-in instead, so that a change needs no restart.
+//! on. The driver here looks up the system at each sign-in instead, so that a change needs no restart. Laravel's
+//! driver for Google keeps nothing, so that one is used as it is.
 
 use laravel::auth::social::{self, Driver, Email, Error, PendingRedirect, Profile, Tokens};
 use laravel::config::social::Credentials;
@@ -61,6 +62,8 @@ impl SignIn {
     }
 }
 
+const NOT_GOOGLE: &str = "Laravel's own driver is the one for Google";
+
 /// Works only within [`SignIn`].
 pub struct InstituteDriver;
 
@@ -68,7 +71,7 @@ impl Driver for InstituteDriver {
     fn authorize_url(&self) -> String {
         SYSTEM.with(|system| match system {
             System::Microsoft { tenant } => microsoft(tenant.as_str(), "oauth2/v2.0/authorize"),
-            System::Google { .. } => "https://accounts.google.com/o/oauth2/v2/auth".to_owned(),
+            System::Google { .. } => unreachable!("{NOT_GOOGLE}"),
             System::OpenId { authorize_url, .. } => authorize_url.as_str().to_owned(),
         })
     }
@@ -76,7 +79,7 @@ impl Driver for InstituteDriver {
     fn token_url(&self) -> String {
         SYSTEM.with(|system| match system {
             System::Microsoft { tenant } => microsoft(tenant.as_str(), "oauth2/v2.0/token"),
-            System::Google { .. } => "https://oauth2.googleapis.com/token".to_owned(),
+            System::Google { .. } => unreachable!("{NOT_GOOGLE}"),
             System::OpenId { token_url, .. } => token_url.as_str().to_owned(),
         })
     }
@@ -90,9 +93,9 @@ impl Driver for InstituteDriver {
 
         match SYSTEM.get() {
             System::Microsoft { tenant } => microsoft_profile(tenant.as_str(), claims),
-            System::Google { .. } => google_profile(claims),
+            System::Google { .. } => unreachable!("{NOT_GOOGLE}"),
             System::OpenId { user_url, .. } => {
-                let details = tokens.user_info(user_url.as_str()).await?.raw;
+                let details = tokens.user_info(user_url.as_str()).await?;
                 openid_profile(claims, details)
             }
         }
@@ -128,32 +131,25 @@ fn microsoft_profile(tenant: &str, claims: Value) -> Result<Profile, Error> {
     })
 }
 
-fn google_profile(claims: Value) -> Result<Profile, Error> {
-    if !matches!(
-        claims["iss"].as_str(),
-        Some("https://accounts.google.com" | "accounts.google.com")
-    ) {
-        return Err(Error::Provider("the ID token is not from Google".to_owned()));
-    }
-
-    standard_profile(claims)
-}
-
 /// Joins the ID token with the user details. Some systems put a person's details in only one of them.
-fn openid_profile(mut claims: Value, mut details: Value) -> Result<Profile, Error> {
+fn openid_profile(mut claims: Value, details: Profile) -> Result<Profile, Error> {
     // The standard asks for this check, so that nobody gets the details of someone else.
-    if claims["sub"] != details["sub"] {
+    if claims["sub"].as_str() != Some(&details.id) {
         return Err(Error::Provider(
             "the user details are not for the person in the ID token".to_owned(),
         ));
     }
 
+    let mut details = details.raw;
     if let (Some(claims), Some(details)) = (claims.as_object_mut(), details.as_object_mut()) {
-        // Whether an address is confirmed counts only for the address beside it.
-        if details.contains_key("email") {
-            claims.remove("email_verified");
-        } else {
-            details.remove("email_verified");
+        details.remove("sub");
+        // An empty field says nothing, so it must not hide what the token says.
+        details.retain(|_, value| !value.is_null() && value != "");
+        // Whether an address is confirmed counts only for that same address.
+        match details.get("email") {
+            None => drop(details.remove("email_verified")),
+            Some(address) if claims.get("email") != Some(address) => drop(claims.remove("email_verified")),
+            Some(_) => {}
         }
         claims.append(details);
     }

@@ -69,13 +69,13 @@ Staff can sign in with the account they have at the institute. Until it is set u
 **Google Workspace**
 
 1. In the Google Cloud console, choose **Internal** as the audience of the consent screen, and make an OAuth client of the type **Web application** with the callback address.
-2. Give the client secret as above, and then the rest. `domain` is your organisation's primary domain at Google. Personal Google accounts and those of other domains are refused.
+2. Give the client secret as above, and then the rest. `domain` is your organisation's domain, as Google sends it in the claim `hd`. Personal Google accounts and those of other domains are refused.
 
    ```sh
    docker compose exec app geotrove settings:set institute_sign_in '{"system": {"google": {"domain": "example.org"}}, "client_id": "…", "name": "Example Institute", "staff_claim": "hd=example.org"}'
    ```
 
-   Google does not send roles or groups. `hd=example.org` makes everyone with an account in the domain staff. If guests or partners have accounts there too, leave out `staff_claim`.
+   Google does not send roles or groups. `hd=example.org` makes everyone with an account in the domain staff; write the domain in lower case there. If guests or partners have accounts there too, leave out `staff_claim`.
 
 **Keycloak and other systems with OpenID Connect**
 

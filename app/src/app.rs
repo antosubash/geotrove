@@ -23,7 +23,6 @@ pub fn configure() -> ApplicationBuilder {
         .with_services(|app| {
             app.social().extend("openid", |_| InstituteDriver);
             app.social().extend(Provider::MICROSOFT, |_| InstituteDriver);
-            app.social().extend(Provider::GOOGLE, |_| InstituteDriver);
             app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })
         .with_routing(|routing, _| {

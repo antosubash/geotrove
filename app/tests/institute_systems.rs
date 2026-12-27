@@ -87,7 +87,8 @@ mod openid_provider {
                 "aud": "geotrove", "sub": "ada-1", "name": "Ada", "email": "ada@example.org", "email_verified": true,
                 "roles": ["staff"],
             }),
-            json!({ "sub": "ada-1" }),
+            // Empty fields say nothing, so they do not hide what the token says.
+            json!({ "sub": "ada-1", "name": "", "email": null, "roles": null }),
         )
         .await
         .assert_authenticated();
@@ -95,6 +96,22 @@ mod openid_provider {
         let user = account("ada@example.org").await?;
         assert_eq!(user.name, "Ada");
         assert!(user.email_verified_at.is_some() && user.staff_until.is_some());
+
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn an_id_may_be_a_number_in_the_user_details(app: Application) -> laravel::Result<()> {
+        set_up(openid()).await;
+
+        answer(
+            &app,
+            json!({ "aud": "geotrove", "sub": "3" }),
+            json!({ "sub": 3, "email": "ada@example.org", "email_verified": true }),
+        )
+        .await
+        .assert_authenticated();
+        assert_eq!(account("ada@example.org").await?.provider_id.as_deref(), Some("3"));
 
         Ok(())
     }
@@ -111,6 +128,18 @@ mod openid_provider {
                 json!({}),
                 named("b@example.org", json!("false")),
                 "b@example.org",
+                false,
+            ),
+            (
+                named("e@example.org", json!(true)),
+                json!({ "email": "e@example.org" }),
+                "e@example.org",
+                true,
+            ),
+            (
+                named("f@example.org", json!(true)),
+                named("f@example.org", json!(false)),
+                "f@example.org",
                 false,
             ),
             (
