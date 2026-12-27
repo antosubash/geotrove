@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the sample photos listed in sources.csv, and checks that they are unchanged.
 # The photos in private/ show real people and number plates, so they are never committed.
-# Needs: curl, uv or Python 3.
+# Needs: curl, sha256sum, and uv or Python 3.
 #
 # Usage: tests/data/images/fetch.sh
 set -euo pipefail

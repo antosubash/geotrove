@@ -1,11 +1,11 @@
 # Sample photos
 
-28 photos for image collections, and for testing that faces and number plates are blurred. No test uses them yet.
+28 photos for image collections, and for trying out the blurring of faces and number plates. No test uses them yet.
 
 - **In this folder:** 8 photos without people or number plates.
 - **In `private/`:** 20 photos, most with real people or number plates. Git ignores this folder, because the repository is public. Run `./fetch.sh` to download them.
 
-Never commit, publish or put in a demo anything from `private/`, blurred or not.
+Use `private/` only for trials by hand on your own machine. Never commit or publish anything from it, blurred or not, and never use it in an automated test, in CI or in a demo.
 
 | Good for testing | Photos |
 | --- | --- |
@@ -25,7 +25,7 @@ Never commit, publish or put in a demo anything from `private/`, blurred or not.
 
 `boxes.csv` holds the faces and plates that Open Images marked by hand. Positions run from 0 to 1, from the top left corner. `is_depiction` is 1 for a statue, toy or painting.
 
-The marks are not complete. `runners`, for example, has clear faces without a mark, and `scooter` a plate. So use them to find what a detector missed, but look at a photo before you count an extra find as a mistake.
+The marks are not complete. `runners`, for example, has clear faces without a mark, and `scooter` a plate. In `jeep`, the marked plate is an empty holder. So use them to find what a detector missed, but look at a photo before you count an extra find as a mistake.
 
 ## What is missing
 
@@ -37,4 +37,4 @@ The marks are not complete. `runners`, for example, has clear faces without a ma
 
 The photos come from Flickr through the validation set of [Open Images](https://storage.googleapis.com/openimages/web/index.html), and are unchanged copies of the files there. Open Images lists each photo as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), but does not guarantee it. `boxes.csv` is an extract of the Open Images annotations, © Google LLC, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The repository's licence covers neither.
 
-A licence from the photographer is not consent from the people in the photo. If someone asks for a photo to be removed, take it out of `sources.csv` and `boxes.csv`.
+A licence from the photographer is not consent from the people in the photo. If someone asks for a photo to be removed, take it out of `sources.csv` and `boxes.csv`, and delete the downloaded copies. For a committed photo, also delete the file and its line in `../SHA256SUMS`; it stays in the git history until that is rewritten.
