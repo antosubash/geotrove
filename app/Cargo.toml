@@ -21,7 +21,7 @@ base64 = "0.23"
 futures-util = "0.3"
 geotrove-tiles = { version = "0.1.0", path = "../crates/tiles" }
 http-body = "1"
-http-range-header = "0.4"
+http-range-header = "1.1"
 html5ever = "0.40"
 laravel-rust = { version = "=0.7.0", features = ["database-postgres", "s3"] }
 lettre = { version = "0.11.27", default-features = false, features = [
