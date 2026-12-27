@@ -1,0 +1,57 @@
+name: Dependencies
+
+# A pull request fails only for a package with a known problem that it adds itself. What `main` already
+# has is checked every day, so a new advisory does not block other work.
+on:
+  pull_request:
+    paths: &files
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - "**/package.json"
+      - "**/package-lock.json"
+      - .github/workflows/**
+  push:
+    branches: [main]
+    paths: *files
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  added:
+    name: No unsafe package added
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+
+  known:
+    name: Known problems
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
+      # Unmaintained packages are listed but do not fail the run.
+      - name: Rust packages
+        run: cargo audit
+      - name: npm packages of the app
+        if: ${{ !cancelled() }}
+        run: npm audit --package-lock-only
+        working-directory: app
+      - name: npm packages of the browser tests
+        if: ${{ !cancelled() }}
+        run: npm audit --package-lock-only
+        working-directory: tests/e2e

@@ -159,6 +159,11 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 Never publish a release without the maintainer's go-ahead.
 
+## Dependencies
+
+- Dependabot opens update pull requests every week. They count although its account has no write access: review them like any other. `laravel-rust` is upgraded by hand, and Dependabot leaves it alone, also for security fixes.
+- The workflow `Dependencies` fails a pull request that adds a package with a known problem. Every day, and after a change to the packages or the workflows, it also checks what `main` has. A failure there blocks no other work. Fix it in a pull request of its own. While it is not fixed, tell the maintainer in private and do not write about it in an issue or a pull request.
+
 ## Choosing a model
 
 | Model | Use it for |
