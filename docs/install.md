@@ -54,11 +54,7 @@ docker compose up -d --build --wait
 
 The first build takes a while, about 10 minutes on 4 cores. If `convert` does not become healthy, see "Prepare the server".
 
-Close registration before others can reach the server. Then only invited people, and staff with an [institute sign-in](../README.md#institute-sign-in), can get an account.
-
-```sh
-docker compose exec app geotrove settings:set open_registration false
-```
+Only invited people, and staff with an [institute sign-in](../README.md#institute-sign-in), can get an account. An administrator can open registration to everyone on the settings page.
 
 ### Ready-made images
 
