@@ -13,6 +13,7 @@ threads-required = "num-test-threads"
 # The longest tests start first, so that none of them runs alone at the end.
 [[profile.default.overrides]]
 filter = """
-test(every_route_answers_as_listed) | test(a_slow_reader_gets_the_whole_file) \
+test(every_route_answers_as_listed) | test(every_token_gets_what_its_scopes_and_its_kind_allow) \
+| test(a_slow_reader_gets_the_whole_file) \
 | test(a_part_may_take_longer_than_other_requests) | test(values_match_gdal) | test(values_match_the_original)"""
 priority = 10
