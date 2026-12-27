@@ -197,6 +197,7 @@ async fn datasets_are_found_by_words_area_time_and_kind(app: Application) -> lar
         (json!({ "area": [0, 10, 1, 5] }), "box"),
         (json!({ "area": [0, 10] }), "length 4"),
         (json!({ "from": "last summer" }), "date"),
+        (json!({ "bbox": [0, 0, 1, 1] }), "`bbox`"),
         (json!({ "kind": "cloud" }), "`raster` or `vector`"),
         (json!({ "words": "a".repeat(201) }), "200"),
     ] {

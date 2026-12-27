@@ -32,7 +32,9 @@ in Geotrove, its owner has not let AI assistants read it.";
 
 pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> = LazyLock::new(Geotrove::tool_router);
 
+// An unknown name is an error, or a misspelled filter would list everything.
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Find {
     /// Words that are in the title, the description or the keywords, in any order. Put a phrase in double quotes,
     /// write `or` between two choices, and a minus sign in front of a word to leave out. Whole words only.
@@ -40,9 +42,10 @@ struct Find {
     /// A box that the data touches: west, south, east and north in degrees. West is greater than east for a box
     /// across longitude 180.
     area: Option<[f64; 4]>,
-    /// The first day of the time that the data is about, such as 2024-05-31.
+    /// The start of a time, such as 2024-05-31. Finds data that is about at least one day from `from` to `to`, and
+    /// either may be left out. Data without a start or an end counts as open on that side.
     from: Option<String>,
-    /// The last day of that time.
+    /// The end of that time, such as 2024-06-30.
     to: Option<String>,
     kind: Option<Shape>,
     /// The page of the list, from 1.
@@ -78,6 +81,7 @@ impl Find {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct One {
     /// The `id` of a dataset, as `find_datasets` gives it.
     dataset_id: String,
