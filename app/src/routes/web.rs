@@ -8,14 +8,18 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, welcome,
-    withdrawals,
+    access_logs, assistants, catalog, datasets, downloads, grants, imports, invitations, styles, tiles, tokens,
+    welcome, withdrawals,
 };
 use crate::http::middleware::administrators_only;
 use crate::settings;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
+
+    // For everyone: each sees what they may, and a guest sees nothing until datasets can be public.
+    route.get("/catalog", catalog::index);
+    route.get("/catalog/outlines", catalog::outlines);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route

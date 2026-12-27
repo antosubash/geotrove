@@ -1,0 +1,20 @@
+{
+    "find_datasets": {
+        "right": "none",
+        "send": {}
+    },
+    "get_dataset": {
+        "right": "see",
+        "version": "vector",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
+    "preview_dataset": {
+        "right": "see",
+        "version": "raster",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    }
+}

@@ -42,6 +42,8 @@ export interface MapVersion {
         name: string;
         geometry: 'point' | 'line' | 'polygon' | 'mixed';
         too_small: number | null;
+        /** Rows of a table that are not on the map, which only the owner is told. */
+        skipped?: number | null;
         fields: { name: string; type: 'number' | 'string' | 'boolean' }[];
     }[];
     /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */
@@ -206,6 +208,16 @@ function tileUrl(scheme: string, version: MapVersion, look?: Look): string {
     return drawn ? `${url}?min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}` : url;
 }
 
+/** The outline of the countries, under whatever a map shows. */
+export const countries: { sources: StyleSpecification['sources']; layers: LayerSpecification[] } = {
+    sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] } },
+    layers: [
+        { id: 'sea', type: 'background', paint: { 'background-color': '#dbe4ea' } },
+        { id: 'land', type: 'fill', source: 'outline', paint: { 'fill-color': '#f4f4f1' } },
+        { id: 'borders', type: 'line', source: 'outline', paint: { 'line-color': '#a1a1aa', 'line-width': 0.8 } },
+    ],
+};
+
 export function datasetStyle(version: MapVersion, scheme: string): StyleSpecification {
     const tiles = { tiles: [tileUrl(scheme, version)], bounds: version.bounds, maxzoom: version.maxzoom };
     const data: SourceSpecification =
@@ -216,11 +228,9 @@ export function datasetStyle(version: MapVersion, scheme: string): StyleSpecific
 
     return {
         version: 8,
-        sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] }, data },
+        sources: { ...countries.sources, data },
         layers: [
-            { id: 'sea', type: 'background', paint: { 'background-color': '#dbe4ea' } },
-            { id: 'land', type: 'fill', source: 'outline', paint: { 'fill-color': '#f4f4f1' } },
-            { id: 'borders', type: 'line', source: 'outline', paint: { 'line-color': '#a1a1aa', 'line-width': 0.8 } },
+            ...countries.layers,
             ...(version.kind === 'raster'
                 ? // Pixels stay sharp, as they are in the file.
                   [{ id: 'data', type: 'raster', source: 'data', paint: { 'raster-resampling': 'nearest' } } as const]

@@ -79,6 +79,52 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 
 **Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
+## Step 2: command line
+
+`crates/cli/` builds `geotrove`. It uses only the [API](../api.md), so the app decides every right. The server's own program is built as `geotrove-server` and is still called `geotrove` in its container.
+
+| Command | Does |
+| --- | --- |
+| `login <address>` | asks for a token without showing it, or reads it from a pipe, tries it and keeps it |
+| `logout` | forgets the address and the token |
+| `list` | every dataset the token can open |
+| `show <dataset>` | its details and newest ready version |
+| `edit <dataset>` with `--title`, `--description` or `--licence` | changes those |
+| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion |
+| `status <version>` | how an upload and its conversion are going |
+| `download <dataset>` | fetches the original of the newest ready version; `--to` names the file |
+| `grants <dataset>` | who it is shared with |
+| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
+
+`list`, `show`, `status` and `grants` also print JSON with `--json`.
+
+**Address and token** are kept in `geotrove/login.json` in the person's configuration folder, which only they can read. `GEOTROVE_URL` and `GEOTROVE_TOKEN` win over it. A token never goes on the command line, is never printed, goes only to the address it was given for, and goes over HTTPS unless the address is this machine. Redirects are not followed.
+
+**Breaks.** A request that broke off is sent again, and `429` is waited out. An upload keeps a note next to the login until the file is complete, so the same command continues it: it asks which parts have arrived and sends the rest. A download writes to a file that ends in `.part` and asks for the rest with `Range`. A second run of the same transfer is refused while the first goes on.
+
+**Text from the server** is printed without control characters, and a downloaded file never gets a path or a hidden name from it. An existing file is kept unless `--force` is given.
+
+**Tests** in `crates/cli/tests/` run the program against the app on a real port, with a proxy between them that breaks connections.
+
+## Step 3: MCP, reading
+
+The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rmcp and keeps nothing between two requests, so each one is checked on its own. Older programs that start with `initialize` work as well.
+
+| Tool | Takes | Gives |
+| --- | --- | --- |
+| `find_datasets` | `page` | The datasets that the assistant may read, 20 per page |
+| `get_dataset` | `dataset_id` | The details, what the file holds, and links to the page and the download |
+| `preview_dataset` | `dataset_id` | A picture of a raster, 256 by 256 pixels, in the owner's colours, with the box that the whole picture covers. Not for vector data or photos |
+
+- **The visitor** is an assistant for every token: `Visitor::as_assistant`. The tools load datasets with `Dataset::seen_or_404` and versions with `DatasetVersion::served_to`.
+- **A hidden dataset** gets the same answer as a missing one, and as a text that is no id: an error of the tool, with a fixed text that names the AI setting.
+- **Text from datasets** only stands in fields of `structuredContent`, and in the same JSON as text. The instructions of the server say that it is data. Error texts never repeat it.
+- **Links** are for the person: they open in the browser, with the person's own sign-in and rights. A token does not open them.
+- **Limits per token:** the 600 requests a minute of the API, and 30 pictures a minute. An answer has at most 20 datasets, or 50 layers with 100 columns each, and at most 200 characters of a name or coordinate system.
+- **Searching** by word, time, type and area joins `find_datasets` with the catalog ([#44](https://github.com/antosubash/geotrove/issues/44)).
+
+**Tests.** `access-matrix.json` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+
 ## Where the code goes
 
 - `app/src/routes/api.rs` and the handlers it needs, for the API. Rules shared with the pages move out of the page handlers instead of being copied.

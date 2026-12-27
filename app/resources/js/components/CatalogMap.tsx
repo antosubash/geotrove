@@ -1,0 +1,90 @@
+import { Button, Callout, Text } from '@fluxui-dev/react';
+import { Link } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+
+import type { Found } from '@/lib/catalog-map';
+
+type Drawn = ReturnType<typeof import('@/lib/catalog-map').createCatalogMap>;
+
+/** Give it the query as its `key`, so that other filters start a new map. */
+export default function CatalogMap({ query, onArea }: { query: string; onArea: (bbox: string) => void }) {
+    const element = useRef<HTMLDivElement>(null);
+    const [drawn, setDrawn] = useState<Drawn>();
+    const [failed, setFailed] = useState(false);
+    const [picked, setPicked] = useState<Found[]>([]);
+    const [shown, setShown] = useState<{ outlines: number; total: number }>();
+
+    useEffect(() => {
+        const left = new AbortController();
+        let map: Drawn | undefined;
+        const open = async () => {
+            const [library, response] = await Promise.all([
+                import('@/lib/catalog-map'),
+                fetch(`/catalog/outlines?${query}`, {
+                    headers: { Accept: 'application/json' },
+                    signal: left.signal,
+                }),
+            ]);
+            if (!response.ok) {
+                throw new Error(`The outlines could not be loaded: ${response.status}`);
+            }
+            const outlines = await response.json();
+            if (left.signal.aborted || !element.current) {
+                return;
+            }
+            map = library.createCatalogMap(
+                element.current,
+                outlines,
+                new URLSearchParams(query).get('bbox'),
+                setPicked,
+            );
+            setDrawn(map);
+            setShown({ outlines: outlines.features.length, total: outlines.total });
+        };
+        open().catch((error: unknown) => {
+            if (!left.signal.aborted) {
+                reportError(error);
+                setFailed(true);
+            }
+        });
+
+        return () => {
+            left.abort();
+            map?.remove();
+        };
+    }, [query]);
+
+    if (failed) {
+        return <Callout variant="warning" heading="The map cannot be shown" className="mt-6" />;
+    }
+
+    return (
+        <div className="mt-6 flex flex-col gap-3">
+            <div
+                ref={element}
+                role="region"
+                aria-label="Map of dataset outlines"
+                className="h-[40dvh] min-h-64 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" disabled={!drawn} onClick={() => drawn && onArea(drawn.area())}>
+                    Search this map area
+                </Button>
+                {shown && shown.outlines === 500 && shown.total > 500 && (
+                    <Text>The map shows at most 500 outlines. Narrow the search to see others.</Text>
+                )}
+            </div>
+            {picked.length > 0 && (
+                <ul className="flex flex-col gap-1" aria-label="Datasets at this place">
+                    {picked.map((dataset) => (
+                        <li key={dataset.id}>
+                            <Link href={`/datasets/${dataset.id}`} className="underline wrap-anywhere">
+                                <Text>{dataset.title}</Text>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}

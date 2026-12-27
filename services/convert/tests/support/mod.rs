@@ -3,6 +3,7 @@
 // Each test file uses only some of this.
 #![allow(dead_code)]
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output};
 use std::sync::OnceLock;
@@ -24,24 +25,18 @@ impl Drop for Converter {
     }
 }
 
-fn start_process(scratch: &Path, time_limit: Option<u64>) -> Child {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_geotrove-convert"));
-    command.env("SCRATCH_DIR", scratch);
-    if let Some(seconds) = time_limit {
-        command.env("CONVERT_TIME_LIMIT_SECONDS", seconds.to_string());
-    }
-    command.spawn().unwrap()
+fn start_process(scratch: &Path) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_geotrove-convert"))
+        .env("SCRATCH_DIR", scratch)
+        .spawn()
+        .unwrap()
 }
 
 impl Converter {
     pub fn start() -> Self {
-        Self::with_time_limit(None)
-    }
-
-    pub fn with_time_limit(seconds: Option<u64>) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         Self {
-            process: start_process(scratch.path(), seconds),
+            process: start_process(scratch.path()),
             scratch,
         }
     }
@@ -49,7 +44,7 @@ impl Converter {
     pub fn restart(&mut self) {
         self.process.kill().unwrap();
         self.process.wait().unwrap();
-        self.process = start_process(self.scratch.path(), None);
+        self.process = start_process(self.scratch.path());
     }
 
     /// Hands over a file as the worker does, with `job.json` last.
@@ -75,7 +70,7 @@ impl Converter {
         self.hand_over(archive, "source.zip", &json!({"kind": "images"}))
     }
 
-    fn hand_over(&self, file: &Path, source: &str, order: &Value) -> Attempt {
+    pub fn hand_over(&self, file: &Path, source: &str, order: &Value) -> Attempt {
         let name = file.file_name().unwrap().to_str().unwrap();
         let folder = self.scratch.path().join(name).join("1");
         fs::create_dir_all(folder.join("source")).unwrap();
@@ -116,8 +111,10 @@ impl Attempt {
     pub fn wait_for(&self, name: &str) {
         let start = Instant::now();
         while !self.has(name) {
+            // Only guards against a hang. A table of a million rows took more than a minute on a
+            // busy CI runner.
             assert!(
-                start.elapsed() < Duration::from_secs(60),
+                start.elapsed() < Duration::from_secs(180),
                 "{} has no {name}",
                 self.folder.display()
             );
@@ -155,16 +152,28 @@ pub fn data(name: &str) -> PathBuf {
 
 pub fn fixture(name: &str) -> PathBuf {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
-    FOLDER
-        .get_or_init(|| {
-            let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(concat!("fixtures-", env!("CARGO_CRATE_NAME")));
-            _ = fs::remove_dir_all(&folder);
-            fs::create_dir_all(&folder).unwrap();
-            let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/make.sh");
-            run(Command::new("bash").arg(script).arg(&folder));
-            folder
-        })
-        .join(name)
+    FOLDER.get_or_init(make_fixtures).join(name)
+}
+
+/// Runs `make.sh` once for each test run. A runner that gives each test a process of its own, as
+/// cargo-nextest does, must not have one test remove the files that another is reading.
+fn make_fixtures() -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(concat!("fixtures-", env!("CARGO_CRATE_NAME")));
+    let lock = File::create(folder.with_extension("lock")).unwrap();
+    lock.lock().unwrap();
+    let made = folder.with_extension("run");
+    let run_id = std::env::var("NEXTEST_RUN_ID").ok();
+    if run_id.is_none() || fs::read_to_string(&made).ok() != run_id {
+        _ = fs::remove_dir_all(&folder);
+        _ = fs::remove_file(&made);
+        fs::create_dir_all(&folder).unwrap();
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/make.sh");
+        run(Command::new("bash").arg(script).arg(&folder));
+        if let Some(run_id) = run_id {
+            fs::write(made, run_id).unwrap();
+        }
+    }
+    folder
 }
 
 pub fn run(command: &mut Command) -> Output {
