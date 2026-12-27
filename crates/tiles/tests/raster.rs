@@ -2,7 +2,7 @@ mod support;
 
 use std::path::Path;
 
-use geotrove_tiles::{Cog, Ramp, RasterError, Style, read_window, tile, tile_window};
+use geotrove_tiles::{Cog, Ramp, RasterError, Shading, Style, read_window, tile, tile_window};
 use support::*;
 
 /// Compares every tile of every level with what GDAL reads there.
@@ -540,4 +540,22 @@ async fn a_file_that_is_not_on_the_map_grid_is_refused() {
     for name in ["satellite-red-uint16.tif", "europe.gpkg", "no-such-file.tif"] {
         assert!(Cog::open(store.clone(), name.into()).await.is_err(), "{name}");
     }
+}
+
+#[tokio::test]
+async fn a_raster_says_what_of_a_style_changes_how_it_looks() {
+    let values = ready("elevation-float32.tif", DECIMAL);
+    let classes = ready("landcover-classes-uint8.tif", HAS_NODATA);
+    let colours = ready("satellite-rgb-uint8.tif", HAS_NODATA);
+    let deep = changed(
+        "satellite-rgb-uint8.tif",
+        "gdal_translate",
+        &["-ot", "UInt16"],
+        HAS_NODATA,
+    );
+
+    assert_eq!(open(&values.1).await.shading(), Shading::Ramp);
+    assert_eq!(open(&classes.1).await.shading(), Shading::Fixed);
+    assert_eq!(open(&colours.1).await.shading(), Shading::Fixed);
+    assert_eq!(open(&deep.2).await.shading(), Shading::Range);
 }

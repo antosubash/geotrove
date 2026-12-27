@@ -478,12 +478,12 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 - Consumes: `meta` from Task 4, and the routes from Tasks 2 to 7
 - Produces: `createDatasetMap(element, version): Promise<Map>`
 
-- [ ] **Step 1: Write the failing map test.** When a tile answers 404, the map is removed and the page shows "Your access to this dataset has ended". A 204 changes nothing.
-- [ ] **Step 2: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
-- [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it offers to send an invitation ([release 1](release-1.md#65-invitations)).
-- [ ] **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit.** `git commit -m "add dataset page and sharing"`
+- [x] **Step 1: Write the failing map test.** When a tile answers 404, the map is removed and the page shows "Your access to this dataset has ended". A 204 changes nothing.
+- [x] **Step 2: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
+- [x] **Step 3: Run** → FAIL.
+- [x] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it offers to send an invitation ([release 1](release-1.md#65-invitations)).
+- [x] **Step 5: Run** → PASS.
+- [x] **Step 6: Commit.** `git commit -m "add dataset page and sharing"`
 
 ### Task 9: Access matrix
 

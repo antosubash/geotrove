@@ -6,7 +6,7 @@ use async_tiff::decoder::DecoderRegistry;
 use async_tiff::tags::PlanarConfiguration;
 use async_tiff::{Array, Tile, TileByteRange, TypedArray};
 
-use super::{Class, Cog, Level, RasterError};
+use super::{Class, Cog, Level, RasterError, Shading};
 use crate::grid::{TILE, tile_exists};
 
 /// A tile can touch four blocks, or a few more below the smallest overview. A file that would need
@@ -138,6 +138,8 @@ pub async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Wi
         alpha_band: cog.alpha_band,
         nodata: cog.nodata,
         palette: cog.palette.clone(),
+        // The one rule for what is drawn as it is, which pages also ask to offer their controls.
+        colours: cog.bands.len() == 3 && cog.shading() == Shading::Fixed,
     };
     tokio::task::spawn_blocking(move || sampler.sample(blocks)).await?
 }
@@ -152,6 +154,7 @@ struct Sampler {
     alpha_band: Option<usize>,
     nodata: Option<f64>,
     palette: Option<Arc<[u16]>>,
+    colours: bool,
 }
 
 impl Sampler {
@@ -160,14 +163,13 @@ impl Sampler {
         let channels = self.bands.len();
         let mut values = vec![0.0; TILE * TILE * channels];
         let mut alpha = vec![0u8; TILE * TILE];
-        let mut eight_bit = false;
         let mut single = false;
 
         for block in blocks {
             let at = (block.x() as u32, block.y() as u32);
             let array = block.decode(&decoders)?;
             let pixels = Pixels::new(&array, self.planar)?;
-            eight_bit = matches!(array.data(), TypedArray::UInt8(_));
+            let eight_bit = matches!(array.data(), TypedArray::UInt8(_));
             single = matches!(array.data(), TypedArray::Float32(_));
             let needed = self.bands.iter().chain(self.alpha_band.iter()).max();
             if needed.is_none_or(|&band| band >= pixels.bands) {
@@ -214,7 +216,7 @@ impl Sampler {
             channels,
             values,
             alpha,
-            colours: eight_bit && channels == 3,
+            colours: self.colours,
             single,
             palette: self.palette,
         })
