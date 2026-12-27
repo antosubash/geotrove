@@ -14,7 +14,7 @@ Issues in the same row can be built at the same time, by different people. "Star
 
 | Start | Issues |
 | --- | --- |
-| **Now,** beside the thin slice | [#64](https://github.com/antosubash/geotrove/issues/64) details, [#65](https://github.com/antosubash/geotrove/issues/65) invitations, [#66](https://github.com/antosubash/geotrove/issues/66) class colours, [#46](https://github.com/antosubash/geotrove/issues/46) formats (converter half), [#41](https://github.com/antosubash/geotrove/issues/41) institute sign-in, [#69](https://github.com/antosubash/geotrove/issues/69) backups (its last test needs #17, #18 and #19) |
+| **Now,** beside the thin slice | [#64](https://github.com/antosubash/geotrove/issues/64) details, [#65](https://github.com/antosubash/geotrove/issues/65) invitations, [#66](https://github.com/antosubash/geotrove/issues/66) class colours, [#46](https://github.com/antosubash/geotrove/issues/46) formats (converter half), [#41](https://github.com/antosubash/geotrove/issues/41) institute sign-in, [#69](https://github.com/antosubash/geotrove/issues/69) backups (its test of tiles needs #17, #18 and #19) |
 | After the conversion job (#17) | #46 (app half), [#47](https://github.com/antosubash/geotrove/issues/47) attribute tables |
 | After the map (#20) and #66 | [#45](https://github.com/antosubash/geotrove/issues/45) style editor |
 | After #17 and #64 | [#50](https://github.com/antosubash/geotrove/issues/50) Zenodo import |
@@ -148,12 +148,12 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
 | `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
-| `dataset_styles` | `dataset_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
+| `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
 | `project_members` | `user_id` becomes nullable; `group_id nullable`, with the same rules | #40 |
 | `groups`, `group_members` | `id, name unique, timestamps`; `group_id, user_id`, unique together | #40 |
-| `users` | `staff_until timestamp nullable` | #40 or #41 |
+| `users` | `staff_until timestamp nullable`, set by sign-in; `staff_by_hand_until timestamp nullable`, set by the command. Someone is staff while either lies ahead | #40 or #41 |
 | `users` | `password` becomes nullable; `provider nullable`, `provider_id nullable`, unique together | #41 |
 | `users` | `is_admin bool`, false by default; `disabled_at nullable` | #49 |
 | `invitations` | `id uuid, dataset_id, email, token_hash unique, invited_by, access_until nullable, expires_at, accepted_at nullable, timestamps`, unique on dataset and email | #65 |
@@ -176,7 +176,7 @@ For every situation and person, one more test compares the page with the catalog
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
-| `GET /datasets/{dataset}/style`, `PUT` and `DELETE` on it | edit (manage until #40) | #45 |
+| `GET /versions/{version}/style`, `PUT` and `DELETE` on it | edit (manage until #40) | #45 |
 | `GET /datasets/{dataset}/log` | manage | #48 |
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
@@ -306,7 +306,7 @@ This needs no decision about the institute's own system, unless it offers only S
 
 - the first sign-in makes an account; the next finds it by provider and id, also after the address changed there
 - each sign-in with the staff claim sets `staff_until` to 30 days from now; signing in with a password does not
-- a guest of the institute's system, who lacks the claim, does not become staff, and someone who lost it stops being staff at the next sign-in
+- a guest of the institute's system, who lacks the claim, does not become staff, and the next sign-in of someone who lost it clears `staff_until`; neither touches `staff_by_hand_until`
 - an address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
 - a confirmed address links an existing account that has no link yet; if that account was never verified, its password is removed
 - an address that the provider has not confirmed never links to an existing account; a new account must confirm it by email
@@ -358,7 +358,7 @@ The scripts can be written now. The test of tiles needs #17, #18 and #19.
 
 **Files:** migration, `app/src/models/style.rs`, handler `styles`, `app/src/http/handlers/tiles.rs`, `app/resources/js/pages/datasets/style.tsx`, `app/resources/js/lib/{dataset-map,style}.ts`, `app/tests/styles.rs`
 
-**Interfaces:** one style for each dataset, checked by the server as a typed struct:
+**Interfaces:** each version can have a style. It can change, unlike the version's files. A version without one uses that of the newest earlier version that is shown and not withdrawn, so a correction keeps its look. The server checks a style as a typed struct:
 
 - raster: `{"type":"ramp","min":…,"max":…,"ramp":"viridis"}` or `{"type":"classes","classes":[{"value":1,"colour":"#1f77b4","label":"Forest"}]}`
 - vector: `{"type":"vector","layers":[{"layer","colour","by","stops":[{"value","colour","label"}],"mode":"single"|"categories"|"steps","label","popup":[fields]}]}`
@@ -369,8 +369,8 @@ The raster tile route gains `classes=1:1f77b4,2:ff7f0e`. At most 64 classes or s
 
 - a saved style is what the next visitor sees first, and changing the view does not save it
 - colours that are not `#rrggbb`, a minimum above the maximum, more than 64 classes, NaN and unknown kinds are refused
-- a style that names a column or layer which the version on the page lacks falls back to the default for that part, and the editor says so
-- the server takes such parts out before it sends the style, so a viewer's answer holds no column, value or label of a version they cannot see; it sends no style with a withdrawn version
+- a style taken over from an earlier version that names a column or layer which this one lacks falls back to the default for that part, and the editor says so
+- a new class and label saved for an unreleased or withdrawn version appear in no answer to a viewer, also not on the page of another version
 - a raster with red, green and blue bands offers no colours to edit
 - two different styles never share an `ETag`; wrong `classes` in the address answer 422, but only to people who see the dataset
 - a popup shows `<img onerror=…>` in an attribute as plain text
@@ -505,7 +505,7 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 **Files:** migration, `app/src/services/uploads.rs`, handlers `versions` and `datasets`, `app/src/policies/dataset.rs`, `app/src/jobs/convert_version.rs` for the checksum, `app/resources/js/pages/datasets/show.tsx`, `app/resources/js/lib/cite.ts`, `app/tests/versions.rs`
 
-`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner and editors can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. The migration sets it for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
 
 The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
 
@@ -526,7 +526,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 **Files:** migrations, `app/src/policies/dataset.rs`, models `Group` and `Grant`, handlers `grants` and `projects`, `Sharing.tsx`, `app/tests/levels.rs`
 
-- **Internal** opens a dataset, or the page of a project, to accounts whose `staff_until` lies ahead. `accounts:staff {email} --days {n}` sets it by hand, so this task does not wait for #41.
+- **Internal** opens a dataset, or the page of a project, to staff. `accounts:staff {email} --days {n}` sets `staff_by_hand_until`, so this task does not wait for #41.
 - **From a date:** once `public_from` has passed, the owner's level counts as public. A project still narrows it. Only the owner sees the date. Choosing it asks for the same confirmation as going public.
 - **Groups:** a grant or a project membership names a person or a group. Staff can share with every group, others only with groups they belong to. #68 adds the page to manage them; until then, tests make them.
 - **Editors** get the edit right. Until now, every grant was a viewer's. If #45, #48 or #23 is merged later than this task, it adds its own test as an editor.
@@ -572,7 +572,7 @@ Two administrators, or one with a second account, can still work together. The r
 - `Visitor::reload` also loads the token again, so an ended token stops a running download.
 - Later tasks of this plan add their own API routes only if #23 is merged. If it is not, #23 adds them.
 - Tools for sharing, publishing and deleting in #53 follow the web app. They need #27 and #29.
-- Uploading a corrected version needs no confirmation, because nobody else sees it before release. Releasing it does. Until #43 is built, the upload itself needs it.
+- Uploading a corrected version needs no confirmation if only the person who uses the assistant may edit the dataset, because nobody else sees it before release. If anyone else may edit it, the upload needs confirming too. Releasing always follows the rule in that plan. Until #43 is built, so does the upload.
 
 ### Last: before real private data
 
