@@ -238,6 +238,19 @@ async fn a_box_finds_what_it_touches(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn an_outline_without_an_area_is_a_line(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let line = named(&owner, "Transect", "", "").await?;
+    version(&line, 1, Kind::Vector, Status::Ready, [100.0, 10.0, 100.0, 20.0]).await?;
+
+    // As a polygon it would have no area, and a map cannot draw that.
+    let body = app.get("/catalog/outlines").acting_as(&owner).await.json();
+    assert_eq!(body["features"][0]["geometry"]["type"], "LineString");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_box_that_is_no_box_is_refused(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     for wrong in [
