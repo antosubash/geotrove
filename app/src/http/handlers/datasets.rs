@@ -161,7 +161,7 @@ pub async fn show(
         .first()
         .await?;
     let map = match &ready {
-        Some(version) => map::of(&tiles, files, version).await,
+        Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
     };
     let file = ready.map(|version| {

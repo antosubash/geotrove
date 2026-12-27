@@ -12,12 +12,12 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
-use sha2::{Digest, Sha256};
 
 use crate::http::handlers::invitations;
 use crate::mail::{InvitationEmail, Inviter};
 use crate::models::{Dataset, Grant, Invitation, User};
 use crate::policies::Visitor;
+use crate::services::hex_sha256;
 
 /// How many days a link works.
 const DAYS: i64 = 14;
@@ -51,7 +51,7 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
             [row!(Invitation {
                 dataset_id: dataset_id,
                 email: email,
-                token_hash: hash(&token),
+                token_hash: hex_sha256(&token),
                 invited_by: offer.as_ref().map(|offer| offer.owner.id),
                 access_until: offer.as_ref().and_then(|offer| offer.access_until),
                 expires_at: laravel::now().plus(DAYS.days()),
@@ -100,11 +100,7 @@ pub async fn open_or_404(token: &str) -> laravel::Result<Invitation> {
 }
 
 fn opens(token: &str) -> Condition {
-    Invitation::token_hash.eq(hash(token)) & Invitation::open()
-}
-
-fn hash(token: &str) -> String {
-    Sha256::digest(token).iter().map(|byte| format!("{byte:02x}")).collect()
+    Invitation::token_hash.eq(hex_sha256(token)) & Invitation::open()
 }
 
 /// What an invited person chose for their account.

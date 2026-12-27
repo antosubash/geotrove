@@ -110,6 +110,11 @@ impl Cog {
         }
     }
 
+    /// Whether a style can give classes their own colours: only a single band has values to name.
+    pub fn takes_classes(&self) -> bool {
+        self.bands.len() == 1
+    }
+
     /// Roughly what keeping this raster open costs.
     pub fn memory_bytes(&self) -> u64 {
         let images = self.tiff.ifds();

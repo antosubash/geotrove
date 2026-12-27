@@ -49,6 +49,11 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                 </div>
 
                 {map && <DatasetMap key={map.version_id} version={map} />}
+                {map && is_owner && (
+                    <Button href={`/versions/${map.version_id}/style`} className="self-start">
+                        Edit map style
+                    </Button>
+                )}
 
                 {dataset.description && (
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
