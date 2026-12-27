@@ -119,9 +119,6 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
         assert_eq!(version.meta, Some(json!({"photos": 3, "duplicates": 1, "skipped": 2})));
         assert!(version.original_deleted_at.is_some());
         assert!(!has_archive(&version).await?);
-        // Two photos with four files each, whose content is their name and a letter in front.
-        let of_one: usize = COPIES.iter().map(|name| name.len() + 2).sum();
-        assert_eq!(version.derived_bytes, Some(i64::try_from(2 * of_one)?));
 
         let rows = images(&dataset).await?;
         let [large, full, plain] = rows.as_slice() else {
@@ -156,6 +153,11 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
         assert_eq!(stored(full).await?, expected);
         let small = storage::disk("s3")?.get(&format!("{folder}/{run}/small.jpg")).await?;
         assert_eq!(small, b"a small.jpg".as_slice());
+        let mut bytes = 0;
+        for key in stored(full).await?.union(&stored(plain).await?) {
+            bytes += storage::disk("s3")?.get(key).await?.len();
+        }
+        assert_eq!(version.derived_bytes, Some(bytes as i64));
         let runs = db::query!("SELECT count(*) FROM image_runs WHERE image_id = {id}")
             .scalar::<i64>()
             .await?;

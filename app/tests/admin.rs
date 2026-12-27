@@ -426,13 +426,6 @@ async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> lara
         attached(&version, 8_000_000).await?;
         imported(&version).await?;
     }
-    // Of a collection only the photos are left, not the archive that brought them.
-    stored(&dataset, 7, Status::Ready, (6_000_000, Some(0))).await?;
-    let mut archive = numbered(&dataset, 7).await?;
-    update!(archive {
-        original_deleted_at: laravel::now()
-    })
-    .await?;
     let version = numbered(&dataset, 2).await?;
     attached(&version, 300).await?;
     attached(&version, 200).await?;
@@ -461,6 +454,30 @@ async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> lara
         .assert_inertia()
         .equals("users.data.0.stored", "4 KB");
 
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_deleted_archive_of_photos_takes_no_storage(app: Application) -> laravel::Result<()> {
+    let (admin, owner) = (administrator().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    // The photos and their copies count as what was made from the archive.
+    stored(&dataset, 2, Status::Ready, (9_000_000, Some(3_000_000))).await?;
+    let mut version = numbered(&dataset, 2).await?;
+    update!(version {
+        original_deleted_at: Some(laravel::now())
+    })
+    .await?;
+
+    app.get("/admin/storage")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals(
+            "owners.data.0.used",
+            json!({ "originals": "0 bytes", "derived": "3 MB", "total": "3 MB" }),
+        )
+        .equals("total.total", "3 MB");
     Ok(())
 }
 

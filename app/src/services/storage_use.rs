@@ -20,7 +20,8 @@ use crate::settings;
 pub struct StorageUse {
     /// With the attachments that came with them.
     pub originals: i64,
-    /// Map copies and whatever else was made from the originals.
+    /// Map copies and whatever else was made from the originals. The photos of an archive count here, because the
+    /// archive itself is deleted.
     pub derived: i64,
     /// Versions from before the size of map copies was written down. `derived` misses them.
     pub unmeasured: i64,
