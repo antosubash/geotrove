@@ -94,7 +94,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | Run | In | To |
 | --- | --- | --- |
 | `cargo test --workspace` | root | run all Rust tests |
-| `cargo nextest run --workspace` | root | run them as CI does, in about half the time |
+| `cargo nextest run --workspace` | root | run them as CI does, much faster; first `cargo install cargo-nextest --version =0.9.154 --locked` |
 | `cargo test -p geotrove --test accounts` | root | run one test file of the app |
 | `cargo fmt --all` | root | format |
 | `cargo clippy --workspace --all-targets -- -D warnings` | root | lint |

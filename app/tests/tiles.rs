@@ -233,6 +233,7 @@ async fn a_copy_that_could_not_be_read_is_tried_again(app: Application) -> larav
 }
 
 #[laravel::test]
+// It runs alone: .config/nextest.toml names it.
 async fn pages_stay_fast_while_many_tiles_are_drawn(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let (_dir, file) = elevation();

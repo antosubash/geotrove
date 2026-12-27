@@ -163,7 +163,7 @@ jobs:
       # The browser for the tests is installed while the images build, which takes much longer.
       - name: Build the images and install the test browser
         run: |
-          (cd tests/e2e && npm ci && npx playwright install --with-deps chromium) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          (cd tests/e2e && npm ci && timeout 10m npx playwright install --with-deps chromium) > "$RUNNER_TEMP/browser.log" 2>&1 &
           browser=$!
           built=0
           docker compose build || built=$?
