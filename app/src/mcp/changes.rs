@@ -20,6 +20,7 @@ use super::tools::{One, finish};
 use crate::http::handlers::datasets::NewDataset;
 use crate::models::Dataset;
 use crate::services::details::{self, Details};
+use crate::services::versions;
 
 /// The same for a dataset that is hidden, for one that someone else decides about, and for one that does not exist.
 const NOT_CHANGEABLE: &str = "There is no dataset with this id that you may change. You can change a dataset if the \
@@ -101,7 +102,8 @@ impl Geotrove {
         title = "Prepare an upload",
         description = "Says how to add a file to a dataset. This changes nothing, and no file goes through this server. \
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
-            uploads it with the `geotrove` program. Put the path of the file in place of FILE.",
+            uploads it with the `geotrove` program. Put the path of the file in place of FILE, and what has changed since the last version in place \
+            of NOTE. A file that needs a note is shown to others only once someone releases it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn prepare_upload(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -152,10 +154,15 @@ impl Geotrove {
     async fn prepared(&self, asked: &One) -> laravel::Result<CallToolResult> {
         self.may_write()?;
         let dataset = Dataset::filled_or_404(&self.visitor, asked.id()?).await?;
+        let note = if versions::needs_note(&dataset).await? {
+            " --note \"NOTE\""
+        } else {
+            ""
+        };
 
         Ok(CallToolResult::structured(json!({
             "page": page(dataset.id),
-            "command": format!("geotrove upload FILE --dataset {}", dataset.id),
+            "command": format!("geotrove upload FILE --dataset {}{note}", dataset.id),
         })))
     }
 

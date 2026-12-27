@@ -62,7 +62,7 @@ struct OpenAttachment {
 }
 
 /// Lists every file that would open, also of older versions: whoever sees a dataset can download them all. A version
-/// that waits for its release does not open, and whoever releases it sees what is in it then.
+/// that waits for its release does not open: releasing it is a step of its own.
 pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     let all = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.ne(Status::Failed))
@@ -118,6 +118,8 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
         Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
     } else if is_withdrawn {
         Some("You have withdrawn the file. Make it available again first.")
+    } else if versions.is_empty() && !others.is_empty() {
+        Some("The file waits for its release. Release it first.")
     } else if versions.is_empty() {
         Some("There is no file yet that others could see.")
     } else if unread {

@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::model::update;
 use laravel::time::Timestamp;
 
-use crate::models::{Dataset, DatasetVersion, Kind, Status};
+use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::policies::Visitor;
 
 /// The moment to store for a version that becomes ready now, or `None` if someone has to look at it first.
@@ -31,8 +31,13 @@ pub async fn release_date(version: &DatasetVersion) -> laravel::Result<Option<Ti
     Ok((!waits).then(|| laravel::now().into()))
 }
 
+/// Whether the next file has to say what has changed. An archive only adds photos, so there is nothing to explain.
+pub async fn needs_note(dataset: &Dataset) -> laravel::Result<bool> {
+    Ok(dataset.kind == DatasetKind::Data && has_released(dataset.id).await?)
+}
+
 /// Whether anything of the dataset was ever released, also if it is withdrawn now.
-pub async fn has_released(dataset_id: laravel::str::Uuid) -> laravel::Result<bool> {
+async fn has_released(dataset_id: laravel::str::Uuid) -> laravel::Result<bool> {
     DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset_id) & DatasetVersion::released_at.is_not_null())
         .exists()

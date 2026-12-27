@@ -383,7 +383,7 @@ async fn nothing_goes_public_that_cannot_be_shown_first(app: Application) -> lar
     Ok(())
 }
 
-/// Its release is a step of its own, which shows what is in it.
+/// Its release is a step of its own.
 #[laravel::test]
 async fn a_corrected_file_that_waits_is_neither_opened_nor_in_the_way(app: Application) -> laravel::Result<()> {
     let (people, first) = ready(&app).await?;

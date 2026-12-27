@@ -27,7 +27,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
 | `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
 | `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
-| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. Answers with `version_id` and `part_size`. |
+| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
 | `POST /api/versions/{version}/complete` | write | Ends the upload and starts the conversion. You may repeat it after a lost answer. |

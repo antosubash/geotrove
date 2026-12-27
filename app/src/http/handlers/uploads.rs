@@ -54,8 +54,7 @@ pub async fn store(
         invalid!(size => format!("Files can be at most {}", readable_size(limit)));
     }
 
-    // An archive only adds photos, so there is nothing to explain.
-    if dataset.kind == DatasetKind::Data && form.change_note.is_none() && versions::has_released(dataset.id).await? {
+    if form.change_note.is_none() && versions::needs_note(&dataset).await? {
         invalid!(change_note => "Say what has changed since the last version.");
     }
 
