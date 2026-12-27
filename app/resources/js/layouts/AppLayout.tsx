@@ -1,18 +1,19 @@
-import { Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
-import { ArrowRightStartOnRectangleIcon, Bars2Icon, MapIcon } from '@fluxui-dev/react/icons';
+import { Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { ArrowRightStartOnRectangleIcon, Bars2Icon, MagnifyingGlassIcon, MapIcon } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth } = usePage().props;
-    const user = auth.user!;
+    // Guests see the catalog, and later public datasets.
+    const user = auth.user;
 
     return (
         <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-900">
             <Sidebar sticky collapsible className="bg-zinc-50 dark:bg-zinc-900">
                 <Sidebar.Header>
                     <Sidebar.Brand
-                        href="/datasets"
+                        href={user ? '/datasets' : '/catalog'}
                         name={name}
                         logo={<span className="font-semibold">{name.charAt(0)}</span>}
                         logoClassName="bg-accent text-accent-foreground"
@@ -21,30 +22,47 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </Sidebar.Header>
 
                 <Sidebar.Nav>
-                    <Sidebar.Item icon={MapIcon} href="/datasets">
-                        Datasets
+                    {user && (
+                        <Sidebar.Item icon={MapIcon} href="/datasets">
+                            Datasets
+                        </Sidebar.Item>
+                    )}
+                    <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
+                        Catalog
                     </Sidebar.Item>
                 </Sidebar.Nav>
 
                 <Sidebar.Spacer />
 
-                <Dropdown position="top" align="start" className="max-lg:hidden">
-                    <Dropdown.Trigger>
-                        <Sidebar.Profile name={user.name} />
-                    </Dropdown.Trigger>
-                    <UserMenu />
-                </Dropdown>
+                {user ? (
+                    <Dropdown position="top" align="start" className="max-lg:hidden">
+                        <Dropdown.Trigger>
+                            <Sidebar.Profile name={user.name} />
+                        </Dropdown.Trigger>
+                        <UserMenu />
+                    </Dropdown>
+                ) : (
+                    <Button href="/login" className="max-lg:hidden">
+                        Log in
+                    </Button>
+                )}
             </Sidebar>
 
             <Header className="bg-white lg:hidden dark:bg-zinc-800">
                 <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
                 <Spacer />
-                <Dropdown position="top" align="end">
-                    <Dropdown.Trigger>
-                        <Profile name={user.name} />
-                    </Dropdown.Trigger>
-                    <UserMenu />
-                </Dropdown>
+                {user ? (
+                    <Dropdown position="top" align="end">
+                        <Dropdown.Trigger>
+                            <Profile name={user.name} />
+                        </Dropdown.Trigger>
+                        <UserMenu />
+                    </Dropdown>
+                ) : (
+                    <Button href="/login" size="sm">
+                        Log in
+                    </Button>
+                )}
             </Header>
 
             <Main inset className="lg:ms-0">

@@ -7,6 +7,22 @@
         "colleague": 200,
         "owner": 200
     },
+    "GET /catalog": {
+        "guest": 200,
+        "stranger": 200,
+        "unverified": 200,
+        "expired": 200,
+        "colleague": 200,
+        "owner": 200
+    },
+    "GET /catalog/outlines": {
+        "guest": 200,
+        "stranger": 200,
+        "unverified": 200,
+        "expired": 200,
+        "colleague": 200,
+        "owner": 200
+    },
     "GET /register": {
         "guest": 200,
         "stranger": "302 /datasets",

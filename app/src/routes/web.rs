@@ -4,11 +4,15 @@ use laravel::prelude::*;
 
 use crate::config::registration::Registration;
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
+use crate::http::handlers::{catalog, datasets, downloads, grants, invitations, tiles, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 
 pub fn routes(route: &mut Router, registration: Registration) {
     route.get("/", welcome::show);
+
+    // For everyone: each sees what they may, and a guest sees nothing until datasets can be public.
+    route.get("/catalog", catalog::index);
+    route.get("/catalog/outlines", catalog::outlines);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         if registration.open {

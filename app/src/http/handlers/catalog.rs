@@ -1,0 +1,118 @@
+use laravel::auth::Auth;
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use laravel::validation::ValidationError;
+use serde_json::{Value, json};
+
+use crate::models::{Dataset, User};
+use crate::services::catalog::{self, Asked};
+
+/// A page of the list.
+const PER_PAGE: u64 = 20;
+/// More outlines than a map can show apart would only slow it down.
+const OUTLINES: u64 = 500;
+/// Enough to tell datasets apart in a list.
+const EXCERPT: usize = 200;
+
+pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+    let asked = request.query::<Asked>().await?;
+    let filters = match asked.filters() {
+        Ok(filters) => filters,
+        // Not back to where the visitor came from: after following a wrong link that could be anywhere, also
+        // the same address again. The whole catalog says what was wrong.
+        Err(errors) => return Ok(redirect!(index).with_errors(errors).into_response()),
+    };
+    let user = auth.user().await?;
+
+    let results = catalog::matching(user.as_ref(), &filters)
+        .with(Dataset::owner)
+        .paginate(PER_PAGE)
+        .await?
+        .with_query_string();
+    let ids: Vec<_> = results.items().iter().map(|dataset| dataset.id).collect();
+    let shown = catalog::shown(&ids).await?;
+    let results = results.map(|dataset| {
+        json!({
+            "id": dataset.id,
+            "title": dataset.title,
+            "excerpt": excerpt(&dataset.description),
+            "owner": dataset.owner.name,
+            "kind": shown.get(&dataset.id).map(|version| &version.kind),
+            "covers_from": dataset.covers_from,
+            "covers_to": dataset.covers_to,
+        })
+    });
+
+    Ok(inertia::render(
+        "catalog",
+        props! {
+            results,
+            "filters" => json!({
+                "q": asked.q,
+                "bbox": asked.bbox,
+                "from": asked.from,
+                "to": asked.to,
+                "kind": asked.kind,
+            }),
+        },
+    )
+    .into_response())
+}
+
+pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Json<Value>> {
+    // For the map's own requests: a wrong filter is a 422.
+    let filters = request
+        .query::<Asked>()
+        .await?
+        .filters()
+        .map_err(ValidationError::Invalid)?;
+    let user = auth.user().await?;
+
+    let total = catalog::matching(user.as_ref(), &filters).count().await?;
+    let datasets = catalog::matching(user.as_ref(), &filters)
+        .filter(catalog::outlined())
+        .limit(OUTLINES)
+        .get()
+        .await?;
+    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let shown = catalog::shown(&ids).await?;
+
+    let features: Vec<_> = datasets
+        .iter()
+        .filter_map(|dataset| {
+            let version = shown.get(&dataset.id)?;
+            Some(json!({
+                "type": "Feature",
+                "geometry": geometry(version.bounds?),
+                "properties": { "id": dataset.id, "title": dataset.title, "kind": version.kind },
+            }))
+        })
+        .collect();
+
+    Ok(Json(
+        json!({ "type": "FeatureCollection", "features": features, "total": total }),
+    ))
+}
+
+/// A box without a size, such as that of a single point, would be a broken polygon.
+fn geometry([west, south, east, north]: [f64; 4]) -> Value {
+    if west == east && south == north {
+        json!({ "type": "Point", "coordinates": [west, south] })
+    } else {
+        let ring = [
+            [west, south],
+            [east, south],
+            [east, north],
+            [west, north],
+            [west, south],
+        ];
+        json!({ "type": "Polygon", "coordinates": [ring] })
+    }
+}
+
+fn excerpt(description: &str) -> String {
+    match description.char_indices().nth(EXCERPT) {
+        Some((end, _)) => format!("{}…", description[..end].trim_end()),
+        None => description.to_owned(),
+    }
+}
