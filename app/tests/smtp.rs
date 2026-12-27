@@ -1,8 +1,11 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use app::config::mail::{Encryption, Smtp};
 use app::models::User;
+use app::services::smtp::SmtpTransport;
 use laravel::foundation::StartupError;
-use laravel::mail::{self, Message};
+use laravel::mail::{self, Message, Transport};
 use laravel::model::create;
 use laravel::queue::Refused;
 use laravel::testing::prelude::*;
@@ -28,6 +31,7 @@ impl Received {
 struct Server {
     port: u16,
     received: Arc<Mutex<Vec<Received>>>,
+    sign_ins: Arc<Mutex<Vec<String>>>,
 }
 
 impl Server {
@@ -38,10 +42,10 @@ impl Server {
             port: listener.local_addr()?.port(),
             ..Self::default()
         };
-        let received = server.received.clone();
+        let shared = server.clone();
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
-                tokio::spawn(serve(socket, answer, received.clone()));
+                tokio::spawn(serve(socket, answer, shared.clone()));
             }
         });
 
@@ -51,9 +55,13 @@ impl Server {
     fn received(&self) -> Vec<Received> {
         self.received.lock().map(|all| all.clone()).unwrap_or_default()
     }
+
+    fn sign_ins(&self) -> Vec<String> {
+        self.sign_ins.lock().map(|all| all.clone()).unwrap_or_default()
+    }
 }
 
-async fn serve(socket: TcpStream, answer: &str, received: Arc<Mutex<Vec<Received>>>) -> std::io::Result<()> {
+async fn serve(socket: TcpStream, answer: &str, server: Server) -> std::io::Result<()> {
     let (read, mut write) = socket.into_split();
     let mut lines = BufReader::new(read).lines();
     let mut email = Received::default();
@@ -62,7 +70,12 @@ async fn serve(socket: TcpStream, answer: &str, received: Arc<Mutex<Vec<Received
     while let Some(line) = lines.next_line().await? {
         let command = line.to_ascii_uppercase();
         let reply = if command.starts_with("EHLO") {
-            "250-test\r\n250 8BITMIME".to_owned()
+            "250-test\r\n250-AUTH PLAIN\r\n250 8BITMIME".to_owned()
+        } else if command.starts_with("AUTH") {
+            if let Ok(mut all) = server.sign_ins.lock() {
+                all.push(line.clone());
+            }
+            "235 OK".to_owned()
         } else if command.starts_with("MAIL FROM:") {
             email.from = address(&line);
             "250 OK".to_owned()
@@ -78,7 +91,7 @@ async fn serve(socket: TcpStream, answer: &str, received: Arc<Mutex<Vec<Received
                 email.data.push_str(line.strip_prefix('.').unwrap_or(&line));
                 email.data.push_str("\r\n");
             }
-            if let Ok(mut all) = received.lock() {
+            if let Ok(mut all) = server.received.lock() {
                 all.push(std::mem::take(&mut email));
             }
             "250 OK".to_owned()
@@ -221,6 +234,55 @@ async fn no_email_leaves_unencrypted_when_the_server_offers_no_encryption() -> l
     }
 
     Ok(())
+}
+
+#[laravel::test]
+async fn a_server_that_says_nothing_does_not_hold_the_worker() -> laravel::Result<()> {
+    // It takes the connection and never speaks, as a server does on port 465 when it is asked for STARTTLS.
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+
+    let app = sending_to(port, "starttls");
+    app.scope(async || {
+        let send = mail::to("ada@example.org").send(Message::new().subject("Hello").text("Hi"));
+        // A queued email's job is cut off after a minute.
+        let sent = tokio::time::timeout(Duration::from_secs(45), send).await;
+        assert!(sent.is_ok_and(|result| result.is_err()));
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn the_user_name_and_password_are_given_to_the_server(app: Application) -> laravel::Result<()> {
+    let server = Server::start("250 OK").await?;
+    // Built by hand, because the settings allow no password without encryption.
+    let transport = SmtpTransport::new(&Smtp {
+        host: "127.0.0.1".into(),
+        port: server.port,
+        encryption: Encryption::None,
+        credentials: Some(("geotrove".into(), "not-a-real-password".into())),
+    })?;
+
+    app.scope(async || {
+        let email = mail::render(Message::new().to("ada@example.org").subject("Hello").text("Hi"))?;
+        transport.send(&email).await?;
+        // "\0geotrove\0not-a-real-password" in base64.
+        assert_eq!(
+            server.sign_ins(),
+            ["AUTH PLAIN AGdlb3Ryb3ZlAG5vdC1hLXJlYWwtcGFzc3dvcmQ="]
+        );
+
+        Ok(())
+    })
+    .await
 }
 
 #[laravel::test]
