@@ -83,6 +83,7 @@ pub fn part_count(version: &DatasetVersion) -> u64 {
 
 /// The parts that have arrived. Once the whole file is stored, that is all of them.
 pub async fn parts(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<Vec<(u64, u64)>> {
+    refuse_import(version)?;
     if version.status == Status::Uploading {
         if let Some(parts) = open_parts(files, version).await? {
             return Ok(parts
@@ -102,6 +103,7 @@ pub async fn parts(files: &LargeFiles, version: &DatasetVersion) -> laravel::Res
 
 /// Joins the parts and sends the file to be converted. Every step may be repeated after a lost answer.
 pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
+    refuse_import(version)?;
     if version.status == Status::Uploading && !is_stored(files, version).await? {
         let joined = join(files, version).await;
         // Another request may have joined them in the meantime.
@@ -247,6 +249,15 @@ pub async fn too_late(files: &LargeFiles, version: &DatasetVersion) -> laravel::
     let is_finished = version.status != Status::Uploading || is_stored(files, version).await?;
 
     Ok(if is_finished { finished() } else { lost() })
+}
+
+/// The server fetches this file itself, so nobody uploads it.
+fn refuse_import(version: &DatasetVersion) -> laravel::Result<()> {
+    if version.status == Status::Importing {
+        return Err(laravel::abort_with(409, "This file is being imported."));
+    }
+
+    Ok(())
 }
 
 pub fn finished() -> laravel::Error {

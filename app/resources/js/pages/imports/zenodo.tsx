@@ -73,7 +73,7 @@ function Found({ record, maxSize }: { record: ZenodoRecord; maxSize: string }) {
                 <Heading level={2} size="lg" className="wrap-anywhere">
                     {record.title}
                 </Heading>
-                <Text className="mt-1 wrap-anywhere">{record.authors.join(', ')}</Text>
+                <Text className="mt-1 wrap-anywhere">{record.authors.join('; ')}</Text>
                 <Text className="mt-1 wrap-anywhere">
                     {record.licence ?? 'No licence given'} · <Link href={record.url}>{record.url}</Link>
                 </Text>

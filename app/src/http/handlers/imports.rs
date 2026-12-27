@@ -86,7 +86,8 @@ pub async fn store(
         Ok(record) => record,
         Err(trouble) => invalid!(record => trouble.to_string()),
     };
-    let Some(map) = record.files.iter().find(|file| file.name == form.file) else {
+    // Laravel removes the spaces around a value.
+    let Some(map) = record.files.iter().find(|file| file.name.trim() == form.file) else {
         invalid!(file => "This record has no such file.");
     };
     let kind = match Use::of(map, uploads.max_bytes) {

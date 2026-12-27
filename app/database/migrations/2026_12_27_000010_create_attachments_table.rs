@@ -21,6 +21,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                 .cascade_on_delete();
             table.big_integer("record_id");
             table.string("checksum").length(32);
+            table.timestamp("files_removed_at").nullable();
         })
         .await?;
 

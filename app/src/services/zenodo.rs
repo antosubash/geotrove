@@ -14,6 +14,7 @@ use laravel::http::client::reqwest::Url;
 use laravel::http::client::reqwest::redirect::Policy;
 use laravel::http::client::{self, Client, StreamedResponse};
 use laravel::stream::{Stream, StreamExt};
+use laravel::task;
 use reqwest_ssrf_guard::Acl;
 use serde::Deserialize;
 
@@ -26,6 +27,9 @@ const DOI_PREFIX: &str = "10.5281/zenodo.";
 
 /// Far more than any record needs, but an answer has to end.
 const LONGEST_ANSWER: usize = 8 * 1024 * 1024;
+
+/// How much HTML of a description is read. A dataset keeps far less, and nesting makes reading slow.
+const LONGEST_HTML: usize = 50_000;
 
 const MOST_REDIRECTS: usize = 5;
 
@@ -151,7 +155,12 @@ impl Zenodo {
             tracing::warn!(record = id, %error, "Zenodo's answer has another form than expected");
             refused("Zenodo's answer could not be read.")
         })?;
-        Record::from(answer)
+        task::spawn_blocking(move || Record::from(answer))
+            .await
+            .map_err(|error| {
+                tracing::error!(record = id, %error, "reading a record failed");
+                refused("Zenodo's answer could not be read.")
+            })?
     }
 
     /// The bytes of a file from `offset` on, as they arrive.
@@ -273,7 +282,10 @@ impl Record {
             authors: lines(metadata.creators.iter().map(|creator| &creator.name)),
             keywords: lines(&metadata.keywords),
             licence: metadata.license.map(|licence| licence_name(&one_line(&licence.id))),
-            doi: doi.or(metadata.doi).map(|doi| one_line(&doi)),
+            doi: doi
+                .or(metadata.doi)
+                .map(|doi| one_line(&doi))
+                .filter(|doi| doi.chars().count() <= 255),
             files,
         })
     }
@@ -321,8 +333,11 @@ pub fn record_id(typed: &str) -> Option<i64> {
 
 /// Text without its HTML, one line per paragraph or list entry.
 fn plain(html: &str) -> String {
-    // Wide enough that it breaks no line itself.
+    let html = &html[..html.floor_char_boundary(LONGEST_HTML)];
     let text = html2text::config::with_decorator(TrivialDecorator::new())
+        // Otherwise each row of a table is filled up to the width of the widest one.
+        .raw_mode(true)
+        // Wide enough that it breaks no line itself.
         .string_from_read(html.as_bytes(), 1_000_000)
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "a description could not be read");

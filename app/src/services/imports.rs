@@ -6,8 +6,10 @@ use std::sync::Arc;
 use laravel::axum::body::{Body, Bytes};
 use laravel::http::client;
 use laravel::model::{create, update};
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::stream::{Stream, StreamExt, try_stream};
+use laravel::time::Timestamp;
 use laravel::{db, storage};
 use md5::{Digest, Md5};
 use tokio::sync::Mutex;
@@ -140,7 +142,8 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
             file,
         };
         if !fetch.run().await? {
-            // The import has ended without this worker. It may just have opened an upload.
+            // The import has ended without this worker. It may just have opened an upload. If it even stored a file,
+            // `remove_leftovers` finds that.
             return files.abort_unfinished(key).await;
         }
     }
@@ -166,25 +169,10 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
 
 /// Ends an import for good and removes what has arrived.
 pub async fn give_up(files: &LargeFiles, version_id: Uuid, reason: Option<String>) -> laravel::Result<()> {
-    db::transaction(async |_| {
-        // The lock makes `run` wait, so it cannot send a file on that is being removed.
+    let ended = db::transaction(async |_| {
         let Some(mut version) = importing(version_id).await? else {
-            return Ok(());
+            return Ok(None);
         };
-        let attachments = attachments_of(version_id).await?;
-        // The files go first. If that fails, the version stays as it is and the hourly clean-up tries again.
-        for key in attachments
-            .iter()
-            .map(|attachment| &attachment.key)
-            .chain([&version.original_key])
-        {
-            files.abort_unfinished(key).await?;
-            storage::disk("s3")?.delete(key).await?;
-        }
-        Attachment::query()
-            .filter(Attachment::version_id.eq(version_id))
-            .delete()
-            .await?;
         // The row in `zenodo_imports` stays: it tells a failed import from a failed conversion.
         update!(version {
             status: Status::Failed,
@@ -192,9 +180,61 @@ pub async fn give_up(files: &LargeFiles, version_id: Uuid, reason: Option<String
         })
         .await?;
 
-        Ok(())
+        Ok(Some(version))
     })
-    .await
+    .await?;
+
+    // Only now, so that another worker on this import sees that it has ended and stores nothing more.
+    match ended {
+        Some(version) => remove_files(files, &version).await,
+        None => Ok(()),
+    }
+}
+
+/// Removes the files of failed imports once more. A worker that had lost its job may have stored one while they were
+/// being removed, or the storage may not have answered. Returns for how many imports.
+pub async fn remove_leftovers(files: &LargeFiles) -> laravel::Result<usize> {
+    let before: Timestamp = laravel::now().minus(1.hours()).into();
+    let imports = ZenodoImport::query()
+        .filter(ZenodoImport::files_removed_at.is_null())
+        .get()
+        .await?;
+
+    let mut removed = 0;
+    for mut import in imports {
+        let version = DatasetVersion::find_or_fail(import.version_id).await?;
+        if version.status != Status::Failed || version.updated_at > before {
+            continue;
+        }
+        // Trouble with one must not keep the others.
+        match remove_files(files, &version).await {
+            Ok(()) => {
+                Attachment::query()
+                    .filter(Attachment::version_id.eq(version.id))
+                    .delete()
+                    .await?;
+                update!(import {
+                    files_removed_at: laravel::now()
+                })
+                .await?;
+                removed += 1;
+            }
+            Err(error) => laravel::report(error),
+        }
+    }
+
+    Ok(removed)
+}
+
+async fn remove_files(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
+    let attachments = attachments_of(version.id).await?;
+    let keys = attachments.iter().map(|attachment| &attachment.key);
+    for key in keys.chain([&version.original_key]) {
+        files.abort_unfinished(key).await?;
+        storage::disk("s3")?.delete(key).await?;
+    }
+
+    Ok(())
 }
 
 /// Sends a new job for each import that waits for one in vain. Returns how many.
@@ -240,6 +280,8 @@ impl Fetch<'_> {
                 return Ok(false);
             }
         }
+        // A second upload may be open if the answer to starting the first one was lost.
+        self.files.abort_unfinished(self.key).await?;
 
         // Read from the storage, because parts may have arrived in an earlier attempt.
         if self.stored_checksum().await? != self.file.checksum {
@@ -256,14 +298,20 @@ impl Fetch<'_> {
     /// Fetches the missing parts over one connection. If it breaks off after at least one part, `run` opens the next.
     async fn fetch_parts(&self) -> laravel::Result<bool> {
         let (upload_id, stored) = self.upload().await?;
-        let offset = (stored * PART_SIZE).min(self.size());
+        let count = large_files::part_count(self.size());
+        if stored == count {
+            // Only the last step was lost. There are no bytes left to ask for.
+            return self.join(&upload_id).await;
+        }
+
+        let offset = stored * PART_SIZE;
         let incoming = self.zenodo.file(self.record_id, &self.file.name, offset).await?;
         let incoming = Arc::new(Mutex::new(Incoming {
             chunks: Box::new(incoming),
             rest: Bytes::new(),
         }));
 
-        for number in stored + 1..=large_files::part_count(self.size()) {
+        for number in stored + 1..=count {
             if !self.is_wanted().await? {
                 return Ok(false);
             }
@@ -282,14 +330,20 @@ impl Fetch<'_> {
                 Err(_) => return Err(Trouble::Passing("The download from Zenodo keeps breaking off.").into()),
             }
         }
-        if incoming.lock().await.next(1).await.is_some() {
+        // An error after the last byte does no harm: size and checksum are still to be checked.
+        if let Some(Ok(_)) = incoming.lock().await.next(1).await {
             let name = &self.file.name;
             return Err(Trouble::Refused(format!("{name} is larger than Zenodo says.")).into());
         }
 
-        let parts = self.files.parts(self.key, &upload_id).await?.unwrap_or_default();
+        self.join(&upload_id).await
+    }
+
+    async fn join(&self, upload_id: &str) -> laravel::Result<bool> {
+        // Without parts, another worker has joined them.
+        let parts = self.files.parts(self.key, upload_id).await?.unwrap_or_default();
         if !parts.is_empty() {
-            self.files.complete(self.key, &upload_id, &parts).await?;
+            self.files.complete(self.key, upload_id, &parts).await?;
         }
 
         Ok(true)
