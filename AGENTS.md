@@ -21,6 +21,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
+| `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests of the whole system: browser, network, large files |
 
