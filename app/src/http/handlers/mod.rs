@@ -1,3 +1,4 @@
+pub mod access_logs;
 pub mod api;
 pub mod assistants;
 pub mod auth;

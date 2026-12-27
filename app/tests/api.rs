@@ -90,7 +90,7 @@ async fn a_script_creates_uploads_shares_and_downloads(app: Application) -> lara
     }
     assert!(received == file);
     let log = AccessLog::query().first_or_fail().await?;
-    assert_eq!((log.user_id, log.through), (ben.id, Way::Script));
+    assert_eq!((log.user_id, log.through), (Some(ben.id), Way::Script));
     assert!(log.token_id.is_some());
 
     let grant = &shared.json()[0]["id"];
