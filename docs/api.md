@@ -75,7 +75,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 
 | Tool | Does |
 | --- | --- |
-| `find_datasets` | Lists the datasets it may read, 20 per page. |
+| `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
 
