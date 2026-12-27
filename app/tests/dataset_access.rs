@@ -9,7 +9,7 @@ use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use support::{comparable, dataset_of, grant, in_days, people, user, version_of};
 
-const CREATE_ACCOUNT_FIRST: &str = "Ask them to create an account and confirm their email first.";
+const NO_ACCOUNT: &str = "Nobody has confirmed an account with this address yet.";
 
 #[laravel::test]
 async fn only_the_owner_and_colleagues_see_a_dataset(app: Application) -> laravel::Result<()> {
@@ -46,6 +46,12 @@ async fn a_hidden_a_missing_and_an_impossible_dataset_answer_the_same(app: Appli
         ("GET", "/datasets/ID".to_owned(), &hidden),
         ("POST", "/datasets/ID/grants".to_owned(), &hidden),
         ("DELETE", format!("/datasets/ID/grants/{}", granted.id), &hidden),
+        ("POST", "/datasets/ID/invitations".to_owned(), &hidden),
+        (
+            "DELETE",
+            format!("/datasets/ID/invitations/{}", laravel::str::uuid7()),
+            &hidden,
+        ),
         ("POST", "/datasets/ID/versions".to_owned(), &hidden),
         ("GET", "/versions/ID/parts".to_owned(), &version),
         ("PUT", "/versions/ID/parts/1".to_owned(), &version),
@@ -318,7 +324,7 @@ async fn unknown_and_unconfirmed_addresses_answer_the_same(app: Application) -> 
             .acting_as(&owner)
             .await;
         assert_eq!(response.status(), 422);
-        assert_eq!(response.json()["errors"]["email"][0], CREATE_ACCOUNT_FIRST);
+        assert_eq!(response.json()["errors"]["email"][0], NO_ACCOUNT);
     }
     app.post(&url)
         .form([("email", owner.email.as_str())])
@@ -390,6 +396,9 @@ async fn an_owner_whose_email_is_not_confirmed_has_no_access() -> laravel::Resul
             app.get(&url),
             app.post(format!("{url}/grants")).form([("email", "x@example.org")]),
             app.delete(format!("{url}/grants/{}", granted.id)),
+            app.post(format!("{url}/invitations"))
+                .form([("email", "x@example.org")]),
+            app.delete(format!("{url}/invitations/{}", laravel::str::uuid7())),
             app.get(format!("/test/visible/{}", version.id)),
             app.get(format!("/test/managed/{}", version.id)),
         ] {

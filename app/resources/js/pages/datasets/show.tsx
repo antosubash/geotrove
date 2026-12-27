@@ -3,7 +3,7 @@ import { Head } from '@inertiajs/react';
 
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFile';
-import Sharing, { type Grant } from '@/components/Sharing';
+import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
 import AppLayout from '@/layouts/AppLayout';
 import { offersUpload } from '@/lib/offers-upload';
@@ -16,9 +16,10 @@ interface Props {
     latest: Latest | null;
     upload_limit: UploadLimit;
     grants: Grant[];
+    invitations: Invitation[];
 }
 
-export default function Show({ dataset, is_owner, file, latest, upload_limit, grants }: Props) {
+export default function Show({ dataset, is_owner, file, latest, upload_limit, grants, invitations }: Props) {
     const canUpload = is_owner && offersUpload(file !== null, latest?.status);
 
     return (
@@ -58,7 +59,7 @@ export default function Show({ dataset, is_owner, file, latest, upload_limit, gr
                 {is_owner && (
                     <>
                         <Separator />
-                        <Sharing datasetId={dataset.id} grants={grants} />
+                        <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
                     </>
                 )}
             </div>
