@@ -101,6 +101,8 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
+    /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
+    pub fn filled_by(visitor: &Visitor) -> Condition;
     /// For the list at `/datasets`: by_ownership | by_grant | by_project. The rest is in the catalog.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition;
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
@@ -423,7 +425,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 **Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`, a new `app/tests/access-levels.json`
 
-Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Uploads, details and styles use `editable_or_404`. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
+Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Details and styles use `editable_or_404`, and uploads `fillable_or_404` since #23. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
 
 **Tests**
 

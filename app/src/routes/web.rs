@@ -1,15 +1,14 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
 use laravel::feature::RequireFeature;
-use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
+use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, uploads, welcome, withdrawals,
+    assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, welcome, withdrawals,
 };
-use crate::services::large_files::PART_SIZE;
 use crate::settings;
 
 pub fn routes(route: &mut Router) {
@@ -97,18 +96,7 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(20).bucket("invitations"));
     route.delete("/datasets/{dataset}/invitations/{invitation}", invitations::destroy);
 
-    route.post("/datasets/{dataset}/versions", uploads::store);
-    route.get("/versions/{version}/parts", uploads::index);
-    route
-        .put("/versions/{version}/parts/{number}", uploads::update)
-        .middleware(LimitBody::bytes(PART_SIZE as usize))
-        .middleware(Timeout::after(1.hours()));
-    route
-        .post("/versions/{version}/complete", uploads::complete)
-        .middleware(Timeout::after(15.minutes()));
-    route
-        .delete("/versions/{version}/upload", uploads::destroy)
-        .middleware(Timeout::after(5.minutes()));
+    super::uploads::routes(route);
     route
         .get("/versions/{version}/download", downloads::show)
         .middleware(CacheHeaders::new().private().no_cache());

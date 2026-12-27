@@ -41,8 +41,15 @@ impl NewGrant {
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let person = give(&dataset, &request).await?;
+
+    Ok(Redirect::back().with("status", format!("{} can now see this dataset.", person.name)))
+}
+
+/// Shares a dataset with the person that the form names. The caller has made sure that the visitor may.
+pub async fn give(dataset: &Dataset, request: &Request) -> laravel::Result<User> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
-    let form = NewGrant::from(&request, &dataset, &owner).await?;
+    let form = NewGrant::from(request, dataset, &owner).await?;
 
     let person = User::query().filter(User::email.eq(&form.email)).first().await?;
     // An unconfirmed address answers like an unknown one, so nobody learns who has started to register.
@@ -60,12 +67,18 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     })
     .await?;
 
-    Ok(Redirect::back().with("status", format!("{} can now see this dataset.", person.name)))
+    Ok(person)
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {
     let dataset = Dataset::managed_or_404(&auth, id).await?;
+    take_back(&dataset, grant).await?;
 
+    Ok(Redirect::back().with("status", "Access removed."))
+}
+
+/// Ends a person's access. The caller has made sure that the visitor may.
+pub async fn take_back(dataset: &Dataset, grant: i64) -> laravel::Result<()> {
     // The database counts up to what fits an i64, so take one and refuse the rest as not found.
     let grant = u64::try_from(grant).map_err(|_| laravel::abort(404))?;
     let grant = Grant::query()
@@ -83,5 +96,5 @@ pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>)
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Access removed."))
+    Ok(())
 }

@@ -83,6 +83,8 @@ async fn send(
             attachment_id: attachment_id,
             action: Action::Download,
             bytes_from: i64::try_from(range.start)?,
+            through: visitor.through().way(),
+            token_id: visitor.token_id(),
         })
         .await?;
     }

@@ -1,8 +1,9 @@
 //! The only place that decides who may see, edit or manage a dataset.
 //!
 //! Each reason to have a right is one `by_…` function. The conditions `visible_to`, `edited_by` and
-//! `managed_by` join the reasons with "or", and narrow the result for AI assistants. Lists, pages, tiles, downloads and the policy all use
-//! these conditions, so they cannot disagree.
+//! `managed_by` join the reasons with "or", and narrow the result for AI assistants. `filled_by` adds the
+//! uploads that an assistant may finish. Lists, pages, tiles, downloads and the policy all use these
+//! conditions, so they cannot disagree.
 
 use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
@@ -80,6 +81,15 @@ fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
 }
 
+/// The visitor is the assistant that created the dataset. It may finish the upload although the
+/// owner has not let assistants read the dataset yet.
+fn by_creation(visitor: &Visitor) -> Condition {
+    match visitor.through() {
+        Through::Assistant(token) => by_ownership(visitor) & Dataset::created_through.eq(token) & only_for_its_owner(),
+        Through::Browser | Through::Script(_) => nothing(),
+    }
+}
+
 impl Dataset {
     /// The datasets this visitor may open and find.
     pub fn visible_to(visitor: &Visitor) -> Condition {
@@ -96,6 +106,11 @@ impl Dataset {
             // more people see. The owner makes such a change in the browser.
             Through::Assistant(_) => owned & only_for_its_owner(),
         }
+    }
+
+    /// The datasets this visitor may upload files to. That does not mean that they may see them.
+    pub fn filled_by(visitor: &Visitor) -> Condition {
+        Self::edited_by(visitor) | by_creation(visitor)
     }
 
     /// The datasets this visitor may share, withdraw and delete.
@@ -119,6 +134,10 @@ impl Dataset {
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
+    }
+
+    pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::filled_by(&Visitor::of(auth).await?)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -153,6 +172,12 @@ impl DatasetVersion {
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let editable = Dataset::edited_by(&Visitor::of(auth).await?);
         Self::matching_or_404(id, DatasetVersion::dataset.exists_where(editable)).await
+    }
+
+    /// For the upload and its status. Whoever gets a version here may not be allowed to see it.
+    pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let fillable = Dataset::filled_by(&Visitor::of(auth).await?);
+        Self::matching_or_404(id, DatasetVersion::dataset.exists_where(fillable)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
