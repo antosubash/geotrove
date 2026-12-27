@@ -64,8 +64,9 @@ function Change({ setting }: { setting: Setting }) {
     const options: VisitOptions = {
         preserveScroll: true,
         onStart: () => setSending(true),
+        // Also called for an error page, which has no settings.
         onSuccess: ({ props }) => {
-            const saved = (props.settings as Setting[]).find(({ name }) => name === setting.name);
+            const saved = (props.settings as Setting[] | undefined)?.find(({ name }) => name === setting.name);
             setTyped(saved?.value ?? '');
             setError(undefined);
         },
@@ -121,11 +122,9 @@ function Change({ setting }: { setting: Setting }) {
             <Button type="submit" variant="primary" disabled={typed.trim() === ''}>
                 Save
             </Button>
-            {setting.value !== null && (
-                <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
-                    Use the default
-                </Button>
-            )}
+            <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
+                Use the default
+            </Button>
         </form>
     );
 }
