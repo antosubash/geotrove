@@ -15,7 +15,7 @@
 - Every request for a page, tile, part or download checks access itself. No response lets a later request skip the check.
 - Only accounts with a verified email address can own, receive or open datasets.
 - Originals are never modified. A version never changes once its status is `ready`.
-- The largest file accepted is set by the environment variable `UPLOAD_MAX_BYTES`, by default 1,000,000,000 (1 GB). No other place in the code or the pages holds this number.
+- The largest file accepted is set by the setting `upload_limit`, by default 1,000,000,000 (1 GB). No other place in the code or the pages holds this number.
 - The limit will rise to 300 GB later, so no code path may hold a whole file in memory or stop working above 1 GB.
 - Only the Laravel app publishes a port. The converter has no network at all, and each conversion sees only its own files.
 - Tests start from the shared files in `tests/data/` (see its README) and never change them. Anything else a test needs is made from those files or generated. All test data is public or generated. No restricted or personal data in the repository, fixtures or demo instance; openly licensed data keeps its notice in the README.
@@ -229,7 +229,7 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 
 **Interfaces:**
 - Consumes: `managed_or_404`
-- Produces: config section `Uploads { max_bytes: u64 }` in `app/src/config/uploads.rs`, read from `UPLOAD_MAX_BYTES`; it is also in `.env.example`, and the upload page receives it as a prop
+- Produces: the setting `upload_limit` in `app/src/settings.rs`, read with `UploadLimit::current()`; the upload page receives it as a prop
 - Produces: `POST /datasets/{dataset}/versions` with `{name, size}` → `{version_id, part_size}`
 - Produces: `GET /versions/{version}/parts` → `[{number, size}]`, read from storage with S3 `ListParts`
 - Produces: `PUT /versions/{version}/parts/{n}`, whose body is the part itself
@@ -244,8 +244,8 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 
 - [x] **Step 1: Write the failing server tests** against SeaweedFS
   - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
   - with no setting, accepts 1,000,000,000 bytes and rejects one byte more with "Files can be at most 1 GB"
-  - with `UPLOAD_MAX_BYTES=2000`, rejects 2,001 bytes, and the message names the new limit
-  - the app does not start with a limit that is zero, not a number, or above 10,000 parts of 64 MiB
+  - with `upload_limit` at 2000, rejects 2,001 bytes, and the message names the new limit
+  - `settings:set` refuses a limit that is zero, not a number, or above 10,000 parts of 64 MiB
   - a part is stored under the number in its URL and appears in the list
   - a body above 64 MiB returns 413, and a part number outside 1 to the last part of the announced size returns 404
   - a list of 1,001 parts is complete (S3 returns at most 1,000 at a time; small parts are allowed until completion)
@@ -376,7 +376,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 - [x] **Step 8: Implement `ConvertVersion`.**
   1. Stop if the status is no longer `converting`. Cancel earlier attempts of the version and wait for their `stopped`. If the converter does not answer within 5 minutes, release the job.
   2. Reserve the source size, plus the space for converting if an earlier attempt saved it. Stream the original to scratch, and wait for `size.json`.
-  3. Save twice that size as `convert_bytes` on the version, reserve it unless that is done, then write `go`. Tests needed up to 1.73 times the size. Reservations count against the disk's total, or against `SCRATCH_MAX_BYTES` if that is less, inside one transaction, so two jobs cannot count on the same space. What is free now must be enough too, because other programs may use the disk.
+  3. Save twice that size as `convert_bytes` on the version, reserve it unless that is done, then write `go`. Tests needed up to 1.73 times the size. Reservations count against the disk's total, or against the setting `conversion_space` if that is less, inside one transaction, so two jobs cannot count on the same space. What is free now must be enough too, because other programs may use the disk.
   4. Wait for the result, for at most 23 hours. Store the output with `LargeFiles` in parts of 64 MiB, save `meta` and `footprint`, and set `ready`.
   5. In every case, write `cancel`, wait for `stopped`, delete the attempt's folder and its reservation.
 
@@ -528,7 +528,7 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 
 ## Before raising the limit
 
-Repeat Task 10 at the new size and record it, then change `UPLOAD_MAX_BYTES`. A run at 300 GB needs a machine with at least 3 TB of free scratch space.
+Repeat Task 10 at the new size and record it, then change `upload_limit`. A run at 300 GB needs a machine with at least 3 TB of free scratch space.
 
 ## Left for release 1
 
