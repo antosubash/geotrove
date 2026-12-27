@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { isOver, until } from '@/lib/access-end';
 import { day } from '@/lib/day';
 import { endOfDay, today } from '@/lib/end-of-day';
 
@@ -144,16 +145,8 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
     );
 }
 
-function until(expiresAt: string): string {
-    return isOver(expiresAt) ? `Access ended on ${day(expiresAt)}` : `Until ${day(expiresAt)}`;
-}
-
 function linkUntil(expiresAt: string): string {
     return isOver(expiresAt)
         ? `The link expired on ${day(expiresAt)}. Invite them again to send a new one.`
         : `Not accepted yet. The link works until ${day(expiresAt)}.`;
-}
-
-function isOver(moment: string): boolean {
-    return new Date(moment).getTime() <= Date.now();
 }
