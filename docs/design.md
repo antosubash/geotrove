@@ -127,7 +127,7 @@ A dataset can belong to a project and has numbered versions. The project can nar
 | Record | Holds |
 | --- | --- |
 | Project | Name, members, program |
-| Dataset | Title, description, licence, owner, access level, keywords, whether AI assistants may read it |
+| Dataset | Title, description, licence, owner, access level, keywords, authors, time covered, source address and DOI, whether AI assistants may read it |
 | Version | Number, files, map-ready copies, change note, DOI when issued |
 | File | Name, size, checksum, format |
 | Grant | Person or group, role, end date |

@@ -70,6 +70,8 @@ geotrove/
     src/models/                 Dataset, DatasetVersion, Grant, AccessLog
     src/policies/dataset.rs     the only place access is decided
     src/services/large_files.rs           multipart uploads and ranged reads on S3
+    src/services/scratch.rs               disk space and folders shared with the converter
+    src/services/conversions.rs           finds lost conversions
     src/jobs/convert_version.rs           moves files between storage and scratch
     src/http/handlers/                    datasets, grants, uploads, tiles, downloads
     resources/js/lib/uploader.ts          resumable upload in the browser
@@ -119,7 +121,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Test: `app/tests/accounts.rs`, `tests/e2e/network.sh`
 
 **Interfaces:**
-- Produces: compose services `app` (port 8000), `worker` and `scheduler` (the same image, running `queue:work` and `schedule:work`), `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `worker` and `convert`; bucket `geotrove`.
+- Produces: compose services `app` (port 8000), `worker`, `convert-worker` and `scheduler` (the same image, running `queue:work`, `queue:work --queue=conversions` and `schedule:work`), `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `convert-worker`, `scheduler` and `convert`; bucket `geotrove`.
 - Produces: `GET /up`, Laravel's health route.
 
 - [x] **Step 1: Write the failing account tests**
@@ -289,13 +291,16 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   Files are written under a temporary name and then renamed. The sandbox sees only `source/` and `work/`.
 
   `stopped` without `result.json` means that the job was cancelled, or that the server was to blame, for example after a restart or with a full disk. The worker may then try again with a new attempt. The converter looks at `work/` every second and refuses a file for which it holds more than twice the announced size plus 64 MiB. No single file there can grow past that at all.
-- Produces: `scratch_reservations(version_id, attempt, bytes)`
-- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source}`; vector `meta` = `{layers:[{name, geometry, fields, source}], minzoom, maxzoom, bounds}`.
+- Produces: `scratch_reservations(attempt uuid, version_id, bytes, created_at)`. Each run of the job makes a new id for its attempt, because the queue counts from 1 again when a lost job is sent again.
+- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source}`; vector `meta` = `{layers:[{name, geometry, fields, too_small, source}], minzoom, maxzoom, complete_from, bounds}`.
   - `bounds` is `[west, south, east, north]` in degrees. A dataset that crosses longitude 180 reaches from -180 to 180.
   - `dtype` is `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`, `float32` or `float64`. `bands` counts the alpha band too.
   - `nodata` is a number, `null`, or a text such as `"NaN"`, which JSON has no number for.
   - `min` and `max` are the 2nd and 98th percentiles of the first band, from an overview, without empty pixels.
   - `geometry` is `point`, `line`, `polygon` or `mixed`. `fields` is `[{name, type}]`, with `number`, `string` or `boolean` as the type. Columns with binary data are not in the tiles, so they are not in `fields`.
+  - From zoom level `complete_from` on, no shape is left out because a tile has no room for it. It is `null` if some are left out even at `maxzoom`. Below it, tiles show a selection.
+  - `too_small` counts the lines and polygons of a layer, or parts of them, that are smaller than 1/4096 of a tile at `maxzoom`, so that the map may not show them. Places are rounded to that step: 40,075 km / 2^`maxzoom` / 4096 at the equator, which is 38 metres at level 8. Long slivers are not counted. It is `null` if they could not be counted, because a column named `geometry` hides the shape.
+  - A page that shows the map says so when shapes are missing at `maxzoom` or below `complete_from`.
   - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT, or PROJJSON for GeoParquet) if the system has no code.
   - `ConvertVersion` checks these keys and accepts others, because more may follow.
 
@@ -357,24 +362,30 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
   work/layer-{i}.fgb source/source.gpkg
 ```
 
-  Leave out layers that end up without rows. Then run `tippecanoe -zg --smallest-maximum-zoom-guess={least} --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. Tippecanoe rounds places to 1/4096 of a tile at the last zoom level, and guesses a low one for a few shapes far apart, which would move them by kilometres. So `{least}` is 14 for a small number of points, and otherwise the deepest level, up to 14, at which the extent has at most 65,536 tiles: 8 for the whole world, where places are right to about 20 metres. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote all names for SQL. `{columns}` leaves out binary data, at which tippecanoe-rs stops.
-- [ ] **Step 7: Write the failing job tests** with a prepared `result.json`
+  Leave out layers that end up without rows. Then run `tippecanoe -zg --smallest-maximum-zoom-guess={least} --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. Tippecanoe rounds places to 1/4096 of a tile at the last zoom level, and guesses a low one for a few shapes far apart, which would move them by kilometres. So `{least}` is 14 for a small number of points, and otherwise the deepest level, up to 14, at which the extent has at most 65,536 tiles: 8 for the whole world, where places are right to about 20 metres. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. All runs have `--no-tiny-polygon-reduction-at-maximum-zoom`, or small polygons would be merged into squares at the last zoom level. The numbers of shapes left out come from the notes (`strategies`) in the metadata of the output. Read them directly: `tippecanoe-decode` first loads the list of all tiles into memory. `--no-tile-stats` keeps the metadata short.
+
+  Thousands of large shapes on top of each other never fit a tile of the usual 500 kB. Each further zoom level then only repeats them, until the space is used up. So if the space runs out, or tippecanoe ends with 100 because it cannot make a tile small enough, empty `work/` but for the copied layers and run it with `-z{least} --maximum-tile-bytes=5000000`, then with two levels fewer each time, down to level 4. The first that fits wins. 60,000 polygons with 20 corners took 1.4 MB in the largest tile, with none left out. Such a map loads more slowly, because its first zoom levels have large tiles too. Fewer levels round places more, so below level 4 the file is refused instead.
+
+  Pass arguments as a list, never through a shell, and quote all names for SQL. `{columns}` leaves out binary data, at which tippecanoe-rs stops.
+- [x] **Step 7: Write the failing job tests** with a prepared `result.json`
   - success sets `ready`; failure sets `failed` and shows the reason to the owner
   - an output that is a symlink or not a plain file, or `meta` that does not fit its type, ends as `failed`
   - a conversion past its time limit ends as `failed` after one attempt, the converter has written `stopped`, and scratch is empty
   - a worker killed halfway: the next worker starts a new attempt, ignores a late `result.json` of the old one, and the version ends as `ready`
   - with too little free scratch space, the job goes back to the queue, and the owner sees "Waiting for disk space"; after 20 such waits it still converts
-- [ ] **Step 8: Implement `ConvertVersion`.**
+- [x] **Step 8: Implement `ConvertVersion`.**
   1. Stop if the status is no longer `converting`. Cancel earlier attempts of the version and wait for their `stopped`. If the converter does not answer within 5 minutes, release the job.
   2. Reserve the source size, plus the space for converting if an earlier attempt saved it. Stream the original to scratch, and wait for `size.json`.
-  3. Save twice that size as `convert_bytes` on the version, reserve it unless that is done, then write `go`. Tests needed up to 1.73 times the size. Reservations count against the disk's total, inside one transaction, so two jobs cannot count on the same space.
+  3. Save twice that size as `convert_bytes` on the version, reserve it unless that is done, then write `go`. Tests needed up to 1.73 times the size. Reservations count against the disk's total, or against `SCRATCH_MAX_BYTES` if that is less, inside one transaction, so two jobs cannot count on the same space. What is free now must be enough too, because other programs may use the disk.
   4. Wait for the result, for at most 23 hours. Store the output with `LargeFiles` in parts of 64 MiB, save `meta` and `footprint`, and set `ready`.
   5. In every case, write `cancel`, wait for `stopped`, delete the attempt's folder and its reservation.
 
-  The job is unique per version, with `timeout = 24.hours()` (the default is 60 seconds), `retry_for = 7.days()` and `max_errors = 3`, because plain `tries` would count each wait for disk space. A bad file, a failed conversion and its own 23-hour limit fail for good at once through `attempt.fail(..)`; only a killed worker or lost storage leads to another attempt. The `failed` method sets the status and the reason. When space is short, the job deletes its folder and releases itself for 10 minutes. A file that could never fit fails with "This file needs more disk space than the server has". An hourly command removes folders and reservations that belong to no waiting or running job. It also sends a new job for a version that is `converting` without one; clear the lock of a lost job first, because it lasts 8 days.
-- [ ] **Step 9: Run** → PASS.
-- [ ] **Step 10: Try a 1 GB raster and a 1 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
-- [ ] **Step 11: Commit.** `git commit -m "convert uploads to map-ready files"`
+  If the converter does not start a job within 5 minutes, release the job; that says nothing about the file. Deleting must not call itself for each level of folders, because a hostile file can leave thousands of them.
+
+  The job has a queue of its own, `conversions`, so that emails never wait for a file that takes hours. It is unique per version, with `timeout = 24.hours()` (the default is 60 seconds), `retry_for = 7.days()` and `max_errors = 3`, because plain `tries` would count each wait for disk space. A bad file, a failed conversion and its own 23-hour limit fail for good at once through `attempt.fail(..)`; only a killed worker or lost storage leads to another attempt. The `failed` method sets the status and the reason. When space is short, the job deletes its folder and releases itself for 10 minutes. A file that could never fit fails with "This file needs more disk space than the server has". An hourly command removes folders and reservations that belong to no waiting or running job. It also sends a new job for a version that is `converting` without one; clear the lock of a lost job first, because it lasts 8 days.
+- [x] **Step 9: Run** → PASS.
+- [x] **Step 10: Try a 1 GB raster and a 1 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
+- [x] **Step 11: Commit.** `git commit -m "convert uploads to map-ready files"`
 
 ### Task 5: Raster tiles
 
@@ -470,7 +481,7 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 - [ ] **Step 1: Write the failing map test.** When a tile answers 404, the map is removed and the page shows "Your access to this dataset has ended". A 204 changes nothing.
 - [ ] **Step 2: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it says "Ask them to create an account and confirm their email first".
+- [ ] **Step 4: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing, verified account; otherwise it offers to send an invitation ([release 1](release-1.md#65-invitations)).
 - [ ] **Step 5: Run** → PASS.
 - [ ] **Step 6: Commit.** `git commit -m "add dataset page and sharing"`
 

@@ -197,6 +197,26 @@ impl Tools {
         }
     }
 
+    /// Removes everything in `work/` whose name does not fit the pattern. What a program left there may
+    /// be made to do harm, such as folders nested without end, so this happens in the sandbox too.
+    pub fn clear_all_but(&self, kept: &str) -> Result<(), Failure> {
+        let sandbox = Sandbox {
+            source: &self.source(),
+            work: &self.work(),
+            largest_file: 0,
+        };
+        let what = [".", "-mindepth", "1", "-maxdepth", "1", "!", "-name", kept];
+        let args = [&what[..], &["-exec", "rm", "-rf", "--", "{}", "+"]].concat();
+        // Not `run`, which would stop it because the folder is full.
+        let must_stop = || self.is_cancelled() || Instant::now() >= self.deadline.get();
+        match sandbox.run("find", &args, must_stop)? {
+            Ended::ByItself(finished) if finished.code == 0 => Ok(()),
+            Ended::Stopped if self.is_cancelled() => Err(Failure::Cancelled),
+            // Only a file that was made for it leaves something that cannot be removed.
+            _ => Err(Failure::TooLarge),
+        }
+    }
+
     fn is_cancelled(&self) -> bool {
         self.folder.join("cancel").exists() || !self.folder.exists()
     }
@@ -223,19 +243,22 @@ fn space_used(folder: &Path) -> io::Result<u64> {
     const BLOCK: u64 = 512;
     let mut bytes = 0;
     let is_gone = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
-    let entries = match fs::read_dir(folder) {
-        Err(error) if is_gone(&error) => return Ok(0),
-        entries => entries?,
-    };
-    for entry in entries {
-        let entry = entry?;
-        let about = match entry.metadata() {
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let entries = match fs::read_dir(folder) {
             Err(error) if is_gone(&error) => continue,
-            about => about?,
+            entries => entries?,
         };
-        bytes += about.blocks() * BLOCK;
-        if about.is_dir() {
-            bytes += space_used(&entry.path())?;
+        for entry in entries {
+            let entry = entry?;
+            let about = match entry.metadata() {
+                Err(error) if is_gone(&error) => continue,
+                about => about?,
+            };
+            bytes += about.blocks() * BLOCK;
+            if about.is_dir() {
+                folders.push(entry.path());
+            }
         }
     }
     Ok(bytes)
@@ -281,5 +304,20 @@ mod tests {
             let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", &script]);
             assert!(matches!(result, Err(Failure::Broken(_))), "{message}");
         }
+    }
+
+    #[test]
+    fn folders_nested_without_end_can_be_cleared() {
+        let folder = tempfile::tempdir().unwrap();
+        let tools = Tools::for_test(folder.path(), 1_000_000_000);
+        let script = "open F, '>layer-0.fgb'; chdir 'tmp'; for (1..20000) { mkdir 'd'; chdir 'd' }";
+        tools.run("perl", &["-e", script]).ok();
+        assert!(tools.work().join("tmp/d/d/d").exists());
+        assert!(tools.clear_all_but("layer-*.fgb").is_ok());
+        let left: Vec<_> = fs::read_dir(tools.work())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["layer-0.fgb"]);
     }
 }

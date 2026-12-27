@@ -1,15 +1,20 @@
 //! Console commands and the schedule.
 
+use laravel::auth::MustVerifyEmail;
 use laravel::console::{Console, command};
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
+use laravel::validation::{Validate, ValidationError};
 
+use crate::models::User;
 use crate::services::large_files::LargeFiles;
-use crate::services::uploads;
+use crate::services::scratch::Scratch;
+use crate::services::{conversions, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
+    schedule.command("conversions:clean").hourly().without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -19,4 +24,52 @@ pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> 
     console.success(format!("Unfinished uploads removed: {removed}."));
 
     Ok(())
+}
+
+/// Send lost conversions again and remove what they left on the scratch disk.
+#[command("conversions:clean")]
+pub async fn clean_conversions(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+    // First, because it also works while the converter does not answer.
+    let sent = conversions::send_again().await?;
+    let removed = conversions::remove_leftovers(&scratch).await?;
+    console.success(format!("Conversions sent again: {sent}, cleaned up: {removed}."));
+
+    Ok(())
+}
+
+#[derive(Validate)]
+struct Invitee {
+    #[validate(required, email, max_length(255))]
+    email: String,
+}
+
+/// Send someone an invitation to create an account, also while `REGISTRATION` is `invited`.
+#[command("accounts:invite")]
+pub async fn invite(
+    /// The email address of the person.
+    email: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let invitee = Invitee {
+        email: email.to_lowercase(),
+    };
+    match invitee.validate().await {
+        Ok(()) => {}
+        Err(ValidationError::Invalid(_)) => {
+            console.error("This is not an email address.");
+            return Ok(1);
+        }
+        Err(ValidationError::Failed(error)) => return Err(error),
+    }
+
+    let person = User::query().filter(User::email.eq(&invitee.email)).first().await?;
+    if person.is_some_and(|person| person.has_verified_email()) {
+        console.error("This person already has an account.");
+        return Ok(1);
+    }
+
+    invitations::invite(&invitee.email, None).await?;
+    console.success(format!("Invitation sent to {}.", invitee.email));
+
+    Ok(0)
 }

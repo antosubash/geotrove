@@ -61,6 +61,9 @@ pub struct RasterSource {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct VectorMeta {
     pub layers: Vec<Layer>,
+    /// From this zoom level on, no shape is left out for lack of room. Nothing if some are left out
+    /// even at the last level, or if it is not known.
+    pub complete_from: Option<u8>,
     #[serde(flatten)]
     pub extent: Extent,
 }
@@ -71,6 +74,9 @@ pub struct Layer {
     pub geometry: Geometry,
     /// The columns that are in the tiles.
     pub fields: Vec<Field>,
+    /// How many shapes, or parts of them, are too small for the last zoom level, so that the map may not show them.
+    /// Nothing if it is not known.
+    pub too_small: Option<u64>,
     pub source: LayerSource,
 }
 

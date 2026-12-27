@@ -1,14 +1,14 @@
 //! Makes map tiles in one PMTiles file.
 
 use std::f64::consts::PI;
-use std::fs::{self, File};
-use std::io::{self, Read};
+use std::fs;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
+use crate::notes::Notes;
 use crate::raster::CoordinateSystem;
 use crate::reader::{self, Table};
 
@@ -18,6 +18,16 @@ const NOTHING_TO_SHOW: &str = "This file has nothing to show on a map";
 
 /// Tippecanoe cannot guess a zoom level, for example from a single point.
 const NO_GUESS: i32 = 110;
+
+/// Tippecanoe could not make a tile small enough, however many shapes it left out.
+const TILE_TOO_LARGE: i32 = 100;
+
+/// How large a compressed tile may be, in bytes, if tiles of the usual 500 kB leave no way to show
+/// all shapes. 60,000 shapes on top of each other take 1.4 MB.
+const LARGEST_TILE: &str = "--maximum-tile-bytes=5000000";
+
+/// Places are rounded to 600 metres there. A map with fewer levels would mislead.
+const COARSEST: u32 = 4;
 
 /// What `ogrinfo -json` says about a file.
 #[derive(Deserialize)]
@@ -180,6 +190,9 @@ pub struct Meta {
     layers: Vec<LayerMeta>,
     minzoom: u8,
     maxzoom: u8,
+    /// Tiles from this zoom level on leave out no shape for lack of room. Nothing if even the last
+    /// level does.
+    complete_from: Option<u8>,
     bounds: [f64; 4],
 }
 
@@ -189,6 +202,9 @@ struct LayerMeta {
     /// `point`, `line`, `polygon`, or `mixed` when the file does not promise one of them.
     geometry: &'static str,
     fields: Vec<FieldMeta>,
+    /// How many lines and polygons, or parts of them, are smaller than the grid of the last zoom level, so that the map
+    /// may not show them. Nothing if they could not be counted.
+    too_small: Option<i64>,
     source: Source,
     /// Rows of a CSV file without usable coordinates.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -230,6 +246,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     };
     let mut layers = Vec::new();
     let mut inputs = Vec::new();
+    let mut copies = Vec::new();
     let mut shapes = 0;
     let mut bounds = [180.0_f64, 90.0, -180.0, -90.0];
     for (number, input) in found.iter().enumerate() {
@@ -253,7 +270,13 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
             source: input.source.clone().unwrap_or_else(|| layer.source()),
             skipped: input.skipped,
             fields: layer.shown_fields().map(Field::meta).collect(),
+            too_small: None,
         });
+        // SQL would take this column for the shape, which has no name in the copy.
+        let hides_shape = layer
+            .shown_fields()
+            .any(|field| field.name.eq_ignore_ascii_case("geometry"));
+        copies.push((!hides_shape).then_some((file, copied.name)));
     }
     if layers.is_empty() {
         return Err(Failure::refused(NOTHING_TO_SHOW));
@@ -265,20 +288,24 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
 
     let only_points = layers.iter().all(|layer| layer.geometry == "point");
     let least = least_zoom(bounds, only_points.then_some(shapes));
-    let least = format!("--smallest-maximum-zoom-guess={least}");
-    let mut code = make_tiles(tools, &["-zg", &least, "--extend-zooms-if-still-dropping"], &inputs)?;
-    if code == NO_GUESS {
-        // The first run leaves an unfinished file behind.
-        code = make_tiles(tools, &["-z14", "--force"], &inputs)?;
-    }
-    if code != 0 {
+    if make_fitting_tiles(tools, least, &inputs)? != 0 {
         return Err(Failure::refused("This file could not be turned into map tiles"));
     }
-    let (minzoom, maxzoom) = zooms(tools)?;
+    let Notes {
+        minzoom,
+        maxzoom,
+        complete_from,
+    } = Notes::read(&tools.work().join(OUTPUT))?;
+    for (layer, copy) in layers.iter_mut().zip(&copies) {
+        if let Some((file, name)) = copy {
+            layer.too_small = too_small(tools, file, name, maxzoom)?;
+        }
+    }
     Ok(Meta {
         layers,
         minzoom,
         maxzoom,
+        complete_from,
         bounds,
     })
 }
@@ -323,6 +350,7 @@ fn least_zoom([west, south, east, north]: [f64; 4], points: Option<i64>) -> u32 
 }
 
 struct Copied {
+    name: String,
     shapes: i64,
     extent: [f64; 4],
 }
@@ -371,33 +399,85 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
     let copied = copied.ok_or_else(|| format.damaged())?.layers.pop();
     Ok(copied.filter(|layer| layer.feature_count > 0).and_then(|layer| {
         Some(Copied {
+            name: layer.name,
             shapes: layer.feature_count,
             extent: layer.geometry_fields.first()?.extent?,
         })
     }))
 }
 
-fn make_tiles(tools: &Tools, zoom: &[&str], inputs: &[String]) -> Result<i32, Failure> {
+/// Gives tippecanoe's exit code.
+fn make_fitting_tiles(tools: &Tools, least: u32, inputs: &[String]) -> Result<i32, Failure> {
+    let guess = format!("--smallest-maximum-zoom-guess={least}");
+    let mut result = make_tiles(tools, &["-zg", &guess, "--extend-zooms-if-still-dropping"], inputs);
+    if matches!(result, Ok(NO_GUESS)) {
+        // The first run leaves an unfinished file behind.
+        result = make_tiles(tools, &["-z14", "--force"], inputs);
+    }
+    // Large shapes on top of each other stay together in every tile, so more zoom levels do not
+    // help, and they need more space each time. Larger tiles hold them all.
+    let mut next = Some(least);
+    while let (Err(Failure::TooLarge) | Ok(TILE_TOO_LARGE), Some(zoom)) = (&result, next) {
+        tools.clear_all_but("layer-*.fgb")?;
+        fs::create_dir(tools.work().join("tmp"))?;
+        result = make_tiles(tools, &[&format!("-z{zoom}"), LARGEST_TILE], inputs);
+        next = zoom.checked_sub(2).filter(|zoom| *zoom >= COARSEST);
+    }
+    result
+}
+
+fn make_tiles(tools: &Tools, options: &[&str], inputs: &[String]) -> Result<i32, Failure> {
     let mut args = vec!["--quiet", "--drop-densest-as-needed", "-t", "/work/tmp", "-o", OUTPUT];
-    args.extend(zoom);
+    // Otherwise several small polygons become one square, also at the last zoom level.
+    args.push("--no-tiny-polygon-reduction-at-maximum-zoom");
+    // Nothing uses the samples of all values, which can be long.
+    args.push("--no-tile-stats");
+    args.extend(options);
     for input in inputs {
         args.extend(["-L", input]);
     }
     tools.run("tippecanoe", &args).map(|finished| finished.code)
 }
 
-/// The smallest and largest zoom level, from the start of a PMTiles file.
-fn zooms(tools: &Tools) -> io::Result<(u8, u8)> {
-    let path = tools.work().join(OUTPUT);
-    if !fs::symlink_metadata(&path)?.is_file() {
-        return Err(io::Error::other("the output is not a plain file"));
+/// Counts the lines and polygons of a copied layer that are smaller than the grid of the last zoom
+/// level, 4096 steps to a tile. Tippecanoe leaves most of them out without a note. This does not count long slivers.
+fn too_small(tools: &Tools, file: &str, layer: &str, maxzoom: u8) -> Result<Option<i64>, Failure> {
+    #[derive(Deserialize)]
+    struct Counted {
+        layers: [Counts; 1],
     }
-    let mut header = [0; 102];
-    File::open(path)?.read_exact(&mut header)?;
-    if !header.starts_with(b"PMTiles\x03") {
-        return Err(io::Error::other("the output is not a PMTiles file"));
+    #[derive(Deserialize)]
+    struct Counts {
+        features: [Row; 1],
     }
-    Ok((header[100], header[101]))
+    #[derive(Deserialize)]
+    struct Row {
+        properties: Count,
+    }
+    #[derive(Deserialize)]
+    struct Count {
+        shapes: i64,
+    }
+    let step = 360.0 / 4096.0 / f64::from(maxzoom).exp2();
+    let sql = format!(
+        "SELECT COUNT(*) AS shapes FROM {} WHERE GeometryType(geometry) NOT LIKE '%POINT%' \
+         AND ST_MaxX(geometry) - ST_MinX(geometry) < {step} \
+         AND ST_MaxY(geometry) - ST_MinY(geometry) < {step} * cos(radians(ST_MinY(geometry)))",
+        quoted(layer)
+    );
+    let args = [
+        "-json",
+        "-features",
+        "-if",
+        "FlatGeobuf",
+        "-dialect",
+        "SQLite",
+        "-sql",
+        &sql,
+        file,
+    ];
+    let counted = tools.run("ogrinfo", &args)?.json::<Counted>();
+    Ok(counted.map(|counted| counted.layers[0].features[0].properties.shapes))
 }
 
 fn geometry(shape: &str) -> &'static str {
@@ -463,4 +543,101 @@ fn info(tools: &Tools, format: Format, path: &str, config: &[&str]) -> Result<In
         return Err(format.damaged());
     }
     finished.json().ok_or_else(|| format.damaged())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write;
+    use std::path::Path;
+    use std::process::Command;
+
+    use super::*;
+
+    /// Many large shapes in one place, such as the ranges of species, each with 20 corners.
+    fn stacked(folder: &Path, shapes: u32, width: f64) {
+        let mut rows = String::from("WKT;name\n");
+        for number in 0..shapes {
+            let x = 8.0 + f64::from(number % 60) / 60.0 * width;
+            let y = 46.0 + f64::from(number % 50) / 50.0 * width;
+            let corner = |step: i32| {
+                let angle = f64::from(step % 20) / 10.0 * PI;
+                format!("{} {}", x + 4.0 * angle.cos(), y + 3.0 * angle.sin())
+            };
+            let corners = (0..=20).map(corner).collect::<Vec<_>>().join(",");
+            writeln!(rows, "POLYGON (({corners}));number {number}").unwrap();
+        }
+        writeln!(rows, "\"LINESTRING (8 46,8.000001 46.000001)\";a metre long").unwrap();
+        fs::write(folder.join("stacked.csv"), rows).unwrap();
+        let made = Command::new("ogr2ogr")
+            .current_dir(folder)
+            .args(["source/source.gpkg", "stacked.csv", "-a_srs", "EPSG:4326"])
+            .args(["-oo", "SEPARATOR=SEMICOLON", "-oo", "KEEP_GEOM_COLUMNS=NO"])
+            .status();
+        assert!(made.unwrap().success());
+    }
+
+    /// The names of all shapes in the tile at the last zoom level that holds longitude 8, latitude 46.
+    fn shapes_in_last_tile(folder: &Path, zoom: u8) -> usize {
+        let across = f64::from(zoom).exp2();
+        let x = (188.0 / 360.0 * across) as u32;
+        let y = ((0.5 - 46_f64.to_radians().tan().asinh() / (2.0 * PI)) * across) as u32;
+        let decoded = Command::new("tippecanoe-decode")
+            .arg(folder.join("work").join(OUTPUT))
+            .args([zoom.to_string(), x.to_string(), y.to_string()])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(decoded.stdout).unwrap();
+        (0..3000)
+            .filter(|number| text.contains(&format!("\"number {number}\"")))
+            .count()
+    }
+
+    #[test]
+    fn shapes_on_top_of_each_other_are_all_on_the_map() {
+        let folder = tempfile::tempdir().unwrap();
+        let tools = Tools::for_test(folder.path(), 6_000_000);
+        stacked(folder.path(), 3000, 1.0);
+
+        let meta = plan(&tools, Format::Gpkg)
+            .and_then(|plan| convert(&tools, &plan))
+            .ok()
+            .unwrap();
+        assert!((4..12).contains(&meta.maxzoom), "{}", meta.maxzoom);
+        assert_eq!(meta.complete_from, Some(0));
+        assert_eq!(meta.layers[0].too_small, Some(1));
+        assert_eq!(shapes_in_last_tile(folder.path(), meta.maxzoom), 3000);
+
+        let input = json!({"file": "layer-0.fgb", "layer": "stacked"}).to_string();
+        let small = ["-z1", "--force", "--maximum-tile-bytes=20000"];
+        assert!(matches!(make_tiles(&tools, &small, &[input]), Ok(0)));
+        assert!(shapes_in_last_tile(folder.path(), 1) < 3000);
+        assert_eq!(Notes::read(&tools.work().join(OUTPUT)).unwrap().complete_from, None);
+    }
+
+    #[test]
+    fn a_file_that_fits_no_zoom_level_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let tools = Tools::for_test(folder.path(), 1_600_000);
+        stacked(folder.path(), 3000, 1.0);
+        let result = plan(&tools, Format::Gpkg).and_then(|plan| convert(&tools, &plan));
+        assert!(matches!(result, Err(Failure::TooLarge)));
+    }
+
+    #[test]
+    fn a_column_named_like_the_shape_gives_no_false_count() {
+        let folder = tempfile::tempdir().unwrap();
+        let tools = Tools::for_test(folder.path(), 100_000_000);
+        stacked(folder.path(), 5, 1.0);
+        let made = Command::new("ogrinfo")
+            .arg(folder.path().join("source/source.gpkg"))
+            .args(["-sql", "ALTER TABLE stacked RENAME COLUMN name TO Geometry"])
+            .output();
+        assert!(made.unwrap().status.success());
+        let meta = plan(&tools, Format::Gpkg)
+            .and_then(|plan| convert(&tools, &plan))
+            .ok()
+            .unwrap();
+        assert_eq!(meta.layers[0].fields[0].name, "Geometry");
+        assert_eq!(meta.layers[0].too_small, None);
+    }
 }

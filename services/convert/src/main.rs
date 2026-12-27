@@ -3,6 +3,7 @@
 mod formats;
 mod grid;
 mod job;
+mod notes;
 mod raster;
 mod reader;
 mod sandbox;

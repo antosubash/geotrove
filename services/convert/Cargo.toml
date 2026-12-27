@@ -12,6 +12,7 @@ arrow-cast = { version = "60", default-features = false }
 arrow-schema = "60"
 command-fds = "0.3.4"
 csv = "1.4.0"
+flate2 = "1.1.11"
 geozero = { version = "0.15.1", default-features = false, features = ["with-wkb", "with-wkt"] }
 libc = "0.2"
 parquet = { version = "60.3.0", default-features = false, features = ["arrow", "snap", "zstd", "flate2-rust_backened", "lz4", "brotli"] }

@@ -34,6 +34,10 @@ fn a_geopackage_keeps_every_layer_with_shapes() {
     assert_eq!(described, expected);
     assert_close(&meta["bounds"], &[-180.0, -90.0, 180.0, 83.645], 0.001);
     assert_eq!(meta["minzoom"], 0);
+    assert_eq!(meta["complete_from"], 0);
+    let too_small: Vec<_> = layers.iter().map(|layer| &layer["too_small"]).collect();
+    // One part of North Korea is a triangle half a metre wide.
+    assert_eq!(too_small, [1, 0, 0, 0, 0, 0]);
 
     let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
     let mut names: Vec<_> = tile.iter().map(|(name, _)| name.as_str()).collect();
