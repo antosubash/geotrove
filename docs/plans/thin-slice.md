@@ -279,7 +279,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   | Path | Written by | Holds |
   | --- | --- | --- |
-  | `job.json` | worker | `{"kind":"raster"\|"vector"}`, and `"format"` for the formats of [release 1](release-1.md#46-more-vector-formats); written last, because the converter starts when it sees it |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}`, and `"format"` for the formats of [release 1](release-1.md#46-more-vector-formats). `"time_limit"` in seconds replaces the usual 22 hours. Written last, because the converter starts when it sees it |
   | `source/source.tif` or `source/source.gpkg`, and the other names of release 1 | worker | the original; read-only in the sandbox |
   | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files; the converter makes the folder when it starts the job |
   | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or for vectors 5 times the source, of a zip what it unpacks to, and of a CSV or GeoParquet file what its rows and columns need |
