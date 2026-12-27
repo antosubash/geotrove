@@ -123,18 +123,18 @@ async fn backup() -> laravel::Result<Found> {
     if backups.backup_failed_at > backups.backup_succeeded_at {
         return Ok(Found::Fault("The last backup failed.".to_owned()));
     }
-    let finished = Found::Fine("A backup has finished.".to_owned());
-    let Some(most) = feature::value(settings::backup_warning).await? else {
-        // Only a backup since the warning began ends it. Otherwise it was about a late one, which nobody asks for now.
-        let row: Option<Row> = db::table("warnings").filter(col("kind").eq("backup")).first().await?;
-        let is_news = row.is_some_and(|row| backups.backup_succeeded_at >= Some(row.since));
-        return Ok(if is_news { finished } else { Found::Off });
-    };
+    let most = feature::value(settings::backup_warning).await?;
     // A new system has this long to make its first one.
     let last = backups.backup_succeeded_at.unwrap_or(backups.installed_at);
-    if last >= Timestamp::from(laravel::now().minus(most.get().hours())) {
-        return Ok(finished);
-    }
+    let late_after = most.filter(|most| last < Timestamp::from(laravel::now().minus(most.get().hours())));
+    let Some(most) = late_after else {
+        let row: Option<Row> = db::table("warnings").filter(col("kind").eq("backup")).first().await?;
+        // A warning can also end because the limit was raised or turned off. Only a backup since it began is news.
+        return Ok(match row.filter(|row| row.ended_at.is_none()) {
+            Some(row) if backups.backup_succeeded_at < Some(row.since) => Found::Off,
+            _ => Found::Fine("A backup has finished.".to_owned()),
+        });
+    };
 
     Ok(Found::Fault(match backups.backup_succeeded_at {
         Some(_) => format!("No backup has finished for more than {} hours.", most.get()),

@@ -274,6 +274,23 @@ async fn a_warning_that_is_turned_off_goes_without_saying_it_is_over(app: Applic
 }
 
 #[laravel::test]
+async fn a_raised_backup_limit_does_not_say_that_a_backup_finished(app: Application) -> laravel::Result<()> {
+    feature::deactivate(settings::disk_warning).await?;
+    administrator().await?;
+    let mail = mail::fake();
+    app.travel(49.hours());
+    check(&app).await;
+    mail.assert_queued_times::<WarningEmail>(1);
+
+    app.command("settings:set backup_warning 200").await.assert_successful();
+    check(&app).await;
+    assert!(open().await?.is_empty());
+    mail.assert_queued_times::<WarningEmail>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_end_says_only_what_is_known(app: Application) -> laravel::Result<()> {
     quiet().await?;
     version_in(Status::Failed, None).await?;
