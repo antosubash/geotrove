@@ -162,15 +162,15 @@ sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, origina
      VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/gone', 'gone.tif', 7, now(), now());
      INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$failed_dataset', 1, '')" >/dev/null
 # What an attempt to store photos leaves when the backup runs during it: files that no row names, of a photo
-# that was dropped, of an older run, and of an archive that then failed.
+# that was dropped, of an older run, and of an archive that is still being stored.
 strays=(
     "images/$photos/00000000-0000-0000-0000-000000000000/original.jpg"
     "images/$photos/$photo_id/00000000-0000-0000-0000-000000000000/full.jpg"
 )
 broken_dataset=$(dataset Broken)
 sql "UPDATE datasets SET kind = 'images' WHERE id = '$broken_dataset'" >/dev/null
-sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, original_deleted_at, created_at, updated_at)
-     VALUES ('$broken_dataset', '$broken_dataset', 1, 'images', 'failed', 'originals/$broken_dataset/source.photos.zip', 'photos.zip', 7, now(), now(), now());
+sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
+     VALUES ('$broken_dataset', '$broken_dataset', 1, 'images', 'converting', 'originals/$broken_dataset/source.photos.zip', 'photos.zip', 7, now(), now());
      INSERT INTO images (id, dataset_id, version_id, name, original_key, state, created_at, updated_at)
      VALUES ('$broken_dataset', '$broken_dataset', '$broken_dataset', 'half.jpg', 'images/$broken_dataset/$broken_dataset/original.jpg', 'waiting', now(), now())" >/dev/null
 strays+=("images/$broken_dataset/$broken_dataset/original.jpg")
@@ -392,7 +392,7 @@ echo legend >"$work/legend"
 check "the attachment is back" stored_is "$attachment" "$work/legend"
 strays_stay_out() {
     local listed key
-    listed=$(storage lsf --recursive --files-only storage:geotrove)
+    listed=$(storage lsf --recursive --files-only storage:geotrove) || return 1
     for key in "${strays[@]}"; do
         ! grep -qxF -- "$key" <<<"$listed" || return 1
     done

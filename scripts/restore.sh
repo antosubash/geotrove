@@ -60,7 +60,8 @@ awk -F '\t' '
     die "Refusing to restore: the storage already holds files that are not in this backup."
 
 # What was deleted since stays deleted. A backup made while photos were stored can also hold photos of an
-# attempt that then failed or was repeated, so under images/ only what the dump names is copied.
+# attempt that then failed or was repeated. So under images/ only what `required_files` names is copied,
+# which leaves out every photo of a version that is not ready.
 deleted=$(deletions "$folder")
 required=$(required_files "$folder/database.dump")
 files=$(awk -F '\t' '
