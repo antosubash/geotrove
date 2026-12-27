@@ -157,6 +157,9 @@ async fn every_way_in_locks_the_account_before_it_counts(app: Application) -> la
         let added = first(|sql| sql.starts_with("insert into \"dataset_versions\""));
         assert!(begun.is_some() && begun < locked, "{queries:#?}");
         assert!(locked < counted && counted < added, "{queries:#?}");
+        // An invitation takes the dataset first and then the account. The other way round, both could wait for ever.
+        let dataset = first(|sql| sql.contains("from \"datasets\"") && sql.contains("for update"));
+        assert!(is_import || (dataset.is_some() && dataset < locked), "{queries:#?}");
     }
 
     Ok(())
@@ -182,11 +185,22 @@ async fn what_counts(app: Application) -> laravel::Result<()> {
 
         // The archive of a collection is deleted once its photos are stored.
         update!(version {
-            original_deleted_at: laravel::now()
+            original_deleted_at: laravel::now(),
+            derived_bytes: (status == Status::Ready).then_some(1_000)
         })
         .await?;
         assert!(takes().await, "{status:?} without its original");
     }
+
+    // Its photos were stored before anyone measured them, so nobody knows better.
+    let owner = user().await?;
+    let mut unmeasured = stored(&dataset_of(&owner).await?, Status::Ready, 9_000).await?;
+    update!(unmeasured {
+        original_deleted_at: laravel::now()
+    })
+    .await?;
+    let refused = announce(&app, &owner, &dataset_of(&owner).await?, "map.tif", 2_000).await;
+    assert!(refusal(&refused, "size").contains("1 KB is left"));
 
     let owner = user().await?;
     let mut withdrawn = stored(&dataset_of(&owner).await?, Status::Ready, 1_000).await?;
@@ -336,6 +350,46 @@ async fn the_owner_sees_how_much_is_left(app: Application) -> laravel::Result<()
         .await
         .assert_inertia()
         .equals("storage", Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_owner_finds_unfinished_uploads_and_makes_room(app: Application) -> laravel::Result<()> {
+    limit_to(&app, 5_000).await;
+    let (owner, colleague) = (user().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    support::grant(&dataset, &colleague, None).await?;
+    announce(&app, &owner, &dataset, "left.tif", 4_000).await.assert_ok();
+    let left = DatasetVersion::query().first_or_fail().await?;
+    // Also beside a newer version that is ready.
+    let mut newer = version_of(&dataset_of(&owner).await?).await?;
+    update!(newer {
+        dataset_id: dataset.id,
+        number: 2
+    })
+    .await?;
+
+    let page = format!("/datasets/{}", dataset.id);
+    let listed = async |person: &User| {
+        let shown = app.get(&page).acting_as(person).await.assert_inertia();
+        shown.page().props["unfinished"].clone()
+    };
+    assert_eq!(
+        listed(&owner).await,
+        json!([{ "id": left.id, "name": "left.tif", "size": "4 KB" }])
+    );
+    assert_eq!(listed(&colleague).await, json!([]));
+    refusal(&announce(&app, &owner, &dataset, "map.tif", 2_000).await, "size");
+
+    app.delete(format!("/versions/{}/upload", left.id))
+        .header("accept", "application/json")
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
+
+    assert_eq!(listed(&owner).await, json!([]));
+    announce(&app, &owner, &dataset, "map.tif", 2_000).await.assert_ok();
 
     Ok(())
 }

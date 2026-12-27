@@ -44,7 +44,6 @@ pub async fn start(
 
     // The row comes first: it holds the key, so the clean-up finds whatever a crash leaves in the storage.
     let mut version = db::transaction(async |_| {
-        storage_use::make_room(dataset.owner_id, size.unsigned_abs(), "size").await?;
         // One at a time per dataset, or two uploads could get the same number.
         Dataset::query()
             .filter(Dataset::id.eq(dataset.id))
@@ -53,6 +52,7 @@ pub async fn start(
             .await?
             // Deleted in the meantime.
             .ok_or_else(|| laravel::abort(404))?;
+        storage_use::make_room(dataset.owner_id, size.unsigned_abs(), "size").await?;
         let last: Option<i32> = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(dataset.id))
             .max(DatasetVersion::number)
@@ -153,6 +153,15 @@ pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::
     }
 
     Ok(())
+}
+
+/// The uploads of a dataset that are still running or were left.
+pub async fn unfinished(dataset_id: Uuid) -> laravel::Result<Vec<DatasetVersion>> {
+    DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset_id) & DatasetVersion::status.eq(Status::Uploading))
+        .order_by(DatasetVersion::number.asc())
+        .get()
+        .await
 }
 
 /// Removes an unfinished upload with everything that has arrived. Returns false if it had finished.

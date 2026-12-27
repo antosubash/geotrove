@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Storage } from '@/components/StorageUse';
+import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import { forget, recall, remember } from '@/lib/remembered-upload';
 import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/uploader';
 
@@ -11,8 +12,8 @@ interface Props {
     limit: UploadLimit;
     /** Nothing for someone who is not the owner. */
     storage: Storage | null;
-    /** The name of a file whose upload the server still waits for. */
-    unfinished?: string;
+    /** The files that the server still waits for. */
+    unfinished: Unfinished[];
 }
 
 type State =
@@ -53,7 +54,7 @@ export default function UploadForm({ datasetId, limit, storage, unfinished }: Pr
             setState({ step: 'done' });
             // Shows the conversion that has now started.
             router.reload({
-                only: ['file', 'withdrawn', 'map', 'latest', 'storage'],
+                only: ['file', 'withdrawn', 'map', 'latest', 'storage', 'unfinished'],
             });
         } catch (error) {
             if (left.current?.signal.aborted) {
@@ -70,6 +71,10 @@ export default function UploadForm({ datasetId, limit, storage, unfinished }: Pr
             if (error.reason === 'ended') {
                 forget(datasetId, file);
             }
+            if (error.reason === 'refused') {
+                // Another upload may have started since the page was opened.
+                router.reload({ only: ['unfinished', 'storage'] });
+            }
             setState({ step: 'stopped', error });
         }
     };
@@ -85,13 +90,10 @@ export default function UploadForm({ datasetId, limit, storage, unfinished }: Pr
                 if (file) void upload(file);
             }}
         >
-            {/* Only before a file is chosen: from then on the form itself says what is happening. */}
-            {unfinished && state.step === 'choosing' && !file && (
-                <Callout variant="warning" heading="An upload is not finished">
-                    <Text className="wrap-anywhere">
-                        To continue with {unfinished}, choose the same file below, in the browser you started it in.
-                    </Text>
-                </Callout>
+            {/* From when a file is chosen, the form itself says what is happening. If there is no room for it, a
+                discarded upload may help. */}
+            {((state.step === 'choosing' && !file) || (state.step === 'stopped' && !canContinue)) && (
+                <UnfinishedUploads uploads={unfinished} canContinue />
             )}
 
             <Input

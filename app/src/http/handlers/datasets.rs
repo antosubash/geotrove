@@ -18,6 +18,7 @@ use crate::services::map;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
+use crate::services::uploads;
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -229,6 +230,22 @@ pub async fn show(
     } else {
         None
     };
+    // They take up the owner's storage, so the owner can discard them.
+    let unfinished = if is_owner {
+        uploads::unfinished(dataset.id).await?
+    } else {
+        Vec::new()
+    };
+    let unfinished: Vec<_> = unfinished
+        .iter()
+        .map(|version| {
+            json!({
+                "id": version.id,
+                "name": version.original_name,
+                "size": readable_size(version.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect();
     // The row stays when an import fails, so it tells that from a failed conversion.
     let is_import = match &latest {
         Some(version) => ZenodoImport::find(version.id).await?.is_some(),
@@ -264,6 +281,7 @@ pub async fn show(
             map,
             latest,
             storage,
+            unfinished,
             "upload_limit" => json!({ "max_bytes": limit, "max_size": readable_size(limit) }),
             grants,
             invitations,

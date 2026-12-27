@@ -129,7 +129,8 @@ pub fn limit_of(user: &User, usual: Option<u64>) -> Option<u64> {
 
 /// Refuses files that the owner has no room for, with a message for this field of the form.
 ///
-/// Call it first in the transaction that adds the version. Until that ends, no other file of the same person is let in.
+/// Call it in the transaction that adds the version. Until that ends, no other file of the same person is let in.
+/// Lock the dataset before, not after: an invitation takes both in that order, and each could wait for the other.
 pub async fn make_room(owner_id: u64, bytes: u64, field: &str) -> laravel::Result<()> {
     let owner = User::query()
         .filter(User::id.eq(owner_id))
@@ -170,8 +171,11 @@ fn files() -> Builder {
 }
 
 /// The size of an original, or nothing once it is deleted: the archive of a collection goes when its photos are stored.
+/// Photos that were stored before anyone measured them count as much as their archive.
 fn original_bytes() -> Expr {
-    db::raw!("case when original_deleted_at is null then size_bytes else 0 end").into_expr()
+    let ready = Status::Ready;
+    let unmeasured = db::raw!("status = {ready} and derived_bytes is null").into_expr();
+    db::raw!("case when original_deleted_at is null or ({unmeasured}) then size_bytes else 0 end").into_expr()
 }
 
 /// Every version, with what it adds up to.

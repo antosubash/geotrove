@@ -7,6 +7,7 @@ import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/com
 import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import type { Storage } from '@/components/StorageUse';
+import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
@@ -34,6 +35,8 @@ interface Props {
     latest: Latest | null;
     /** What the owner stores altogether. Only the owner is told. */
     storage: Storage | null;
+    /** Only the owner is told. */
+    unfinished: Unfinished[];
     upload_limit: UploadLimit;
     grants: Grant[];
     invitations: Invitation[];
@@ -48,6 +51,7 @@ export default function Show({
     map,
     latest,
     storage,
+    unfinished,
     upload_limit,
     grants,
     invitations,
@@ -88,13 +92,10 @@ export default function Show({
                 )}
 
                 <DatasetFile file={file} attachments={attachments} latest={latest} isWithdrawn={withdrawn !== null} />
-                {canUpload && (
-                    <UploadForm
-                        datasetId={dataset.id}
-                        limit={upload_limit}
-                        storage={storage}
-                        unfinished={latest?.status === 'uploading' ? latest.name : undefined}
-                    />
+                {canUpload ? (
+                    <UploadForm datasetId={dataset.id} limit={upload_limit} storage={storage} unfinished={unfinished} />
+                ) : (
+                    <UnfinishedUploads uploads={unfinished} canContinue={false} />
                 )}
 
                 {is_owner && (

@@ -42,3 +42,21 @@ export function forget(datasetId: string, file: File): void {
         // Nothing was stored.
     }
 }
+
+/** For an upload that was discarded, so that its file starts anew. */
+export function forgetVersion(versionId: string): void {
+    for (const [key, upload] of openUploads) {
+        if (upload.versionId === versionId) {
+            openUploads.delete(key);
+        }
+    }
+    try {
+        for (const key of Object.keys(localStorage)) {
+            if (key.startsWith('upload:') && localStorage.getItem(key)?.includes(JSON.stringify(versionId))) {
+                localStorage.removeItem(key);
+            }
+        }
+    } catch {
+        // Nothing was stored.
+    }
+}
