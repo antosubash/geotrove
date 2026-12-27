@@ -1,5 +1,11 @@
 import { Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
-import { ArrowRightStartOnRectangleIcon, Bars2Icon, MagnifyingGlassIcon, MapIcon } from '@fluxui-dev/react/icons';
+import {
+    ArrowRightStartOnRectangleIcon,
+    Bars2Icon,
+    KeyIcon,
+    MagnifyingGlassIcon,
+    MapIcon,
+} from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
@@ -75,6 +81,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 function UserMenu() {
     return (
         <Dropdown.Menu>
+            <Dropdown.Item href="/tokens" icon={KeyIcon}>
+                Access tokens
+            </Dropdown.Item>
             <Dropdown.Item href="/logout" method="post" icon={ArrowRightStartOnRectangleIcon}>
                 Log out
             </Dropdown.Item>

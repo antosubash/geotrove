@@ -5,8 +5,9 @@ mod support;
 use app::models::{Dataset, DatasetVersion};
 use app::policies::{DatasetPolicy, Visitor};
 use laravel::auth::Authorizable;
+use laravel::queue;
 use laravel::testing::prelude::*;
-use support::levels::{Right, arrange, levels};
+use support::levels::{DELETED, Right, arrange, levels};
 use support::{people, version_of};
 
 /// What holds in every situation, and for a dataset that nobody has opened to others.
@@ -27,8 +28,8 @@ async fn the_levels_keep_the_basic_rules(app: Application) -> laravel::Result<()
         for (who, right) in &rights {
             assert_eq!(
                 *right == Right::Manage,
-                who == "owner",
-                "{situation}: only the owner manages, not: {who}"
+                who == "owner" && situation != DELETED,
+                "{situation}: only the owner manages, and nobody once it is deleted, not: {who}"
             );
         }
     }
@@ -42,11 +43,13 @@ async fn the_levels_keep_the_basic_rules(app: Application) -> laravel::Result<()
 
 #[laravel::test]
 async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
+    // Deleting sends a job that needs the storage.
+    let _queue = queue::fake();
     for (situation, rights) in levels() {
         let people = people().await?;
-        arrange(&situation);
         let dataset = &people.dataset;
         let version = version_of(dataset).await?;
+        arrange(&situation, dataset).await?;
 
         for (who, person) in people.everyone() {
             let case = format!("{who} ({situation})");

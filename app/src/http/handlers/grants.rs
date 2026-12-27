@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::models::{Dataset, Grant, User};
-use crate::services::invitations;
+use crate::services::{deletions, invitations};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -52,7 +52,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     db::transaction(async |_| {
         // An open invitation would later set its own end date.
         invitations::close(dataset.id, &person.email).await?;
-        Grant::give(dataset.id, person.id, form.expires_at).await
+        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.expires_at).await)
     })
     .await?;
 

@@ -8,7 +8,7 @@ use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{DECOY, dataset_of, people, user};
+use support::{DECOY, dataset_of, grant, people, user};
 
 async fn named(owner: &User, title: &str, description: &str, keywords: &str) -> laravel::Result<Dataset> {
     let mut dataset = dataset_of(owner).await?;
@@ -302,6 +302,41 @@ async fn kind_and_outline_come_from_the_newest_ready_version(app: Application) -
 
     let page = app.get("/catalog").acting_as(&owner).await;
     page.assert_inertia().equals("results.data.0.kind", "vector");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_withdrawn_version_gives_only_those_who_may_edit_its_outline(app: Application) -> laravel::Result<()> {
+    let (owner, colleague) = (user().await?, user().await?);
+    let dataset = named(&owner, "Faulty", "", "").await?;
+    grant(&dataset, &colleague, None).await?;
+    version(&dataset, 1, Kind::Vector, Status::Ready, [0.0, 0.0, 1.0, 1.0]).await?;
+    version(&dataset, 2, Kind::Raster, Status::Ready, [20.0, 20.0, 21.0, 21.0]).await?;
+    let id = dataset.id;
+    db::query!("UPDATE dataset_versions SET withdrawn_at = now() WHERE dataset_id = {id} AND number = 2")
+        .update()
+        .await?;
+
+    // Neither the withdrawn version nor the one before it, which may have the same fault.
+    for filter in ["?bbox=19,19,22,22", "?bbox=0,0,2,2", "?kind=raster", "?kind=vector"] {
+        assert_eq!(found(&app, &colleague, filter).await?, Vec::<String>::new(), "{filter}");
+        assert_eq!(
+            outlined(&app, Some(&colleague), filter).await,
+            (Vec::new(), 0),
+            "{filter}"
+        );
+    }
+    // It is still listed and counted, without what comes from the version.
+    assert_eq!(found(&app, &colleague, "").await?, ["Faulty"]);
+    assert_eq!(outlined(&app, Some(&colleague), "").await, (Vec::new(), 1));
+    let page = app.get("/catalog").acting_as(&colleague).await;
+    page.assert_inertia().equals("results.data.0.kind", None::<()>);
+
+    assert_eq!(found(&app, &owner, "?bbox=19,19,22,22").await?, ["Faulty"]);
+    assert_eq!(found(&app, &owner, "?kind=raster").await?, ["Faulty"]);
+    assert_eq!(found(&app, &owner, "?bbox=0,0,2,2").await?, Vec::<String>::new());
+    assert_eq!(outlined(&app, Some(&owner), "").await, (vec!["Faulty".to_owned()], 1));
 
     Ok(())
 }

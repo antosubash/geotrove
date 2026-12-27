@@ -4,11 +4,14 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User};
+use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
+use crate::services::deletions;
 use crate::services::details::{self, Details, entries};
+use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::sizes::readable_size;
@@ -100,6 +103,28 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     Ok(redirect!(show, dataset.id))
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct Confirmation {
+    #[validate(required)]
+    title: String,
+}
+
+/// Deletes a dataset for good, once the owner has typed its title.
+pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Confirmation>().await?;
+    // A page shows several spaces as one, so nobody can know how many to type.
+    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
+        invalid!(title => "This is not the title of the dataset.");
+    }
+
+    deletions::delete(&dataset).await?;
+
+    Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))
+}
+
 pub async fn show(
     auth: Auth<User>,
     Params(id): Params<Uuid>,
@@ -107,7 +132,9 @@ pub async fn show(
     files: Inject<LargeFiles>,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
-    let is_owner = Visitor::of(&auth).await?.can(DatasetPolicy::manage, &dataset).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
+    let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
 
     // Only the owner learns who else has access.
@@ -154,16 +181,36 @@ pub async fn show(
         })
         .collect();
 
-    // Everyone with access may download a ready version.
+    // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
     let ready = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::shown())
         .order_by(DatasetVersion::number.desc())
         .first()
         .await?;
+    let withdrawn = ready.as_ref().and_then(|version| {
+        version
+            .withdrawn_at
+            .map(|at| json!({ "at": at, "reason": version.withdrawn_reason }))
+    });
+    let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     let map = match &ready {
         Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
     };
+    let attachments = match &ready {
+        Some(version) => imports::attachments_of(version.id).await?,
+        None => Vec::new(),
+    };
+    let attachments: Vec<_> = attachments
+        .iter()
+        .map(|attachment| {
+            json!({
+                "id": attachment.id,
+                "name": attachment.name,
+                "size": readable_size(attachment.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect();
     let file = ready.map(|version| {
         json!({
             "id": version.id,
@@ -182,8 +229,14 @@ pub async fn show(
     } else {
         None
     };
+    // The row stays when an import fails, so it tells that from a failed conversion.
+    let is_import = match &latest {
+        Some(version) => ZenodoImport::find(version.id).await?.is_some(),
+        None => false,
+    };
     let latest = latest.map(|version| {
         json!({
+            "is_import": is_import,
             "status": version.status,
             "name": version.original_name,
             "reason": version.failure_reason,
@@ -207,9 +260,12 @@ pub async fn show(
                 "covers_to": dataset.covers_to,
                 "source_url": dataset.source_url,
                 "source_doi": dataset.source_doi,
+                "open_to_assistants": is_owner.then_some(dataset.open_to_assistants),
             }),
             is_owner,
             file,
+            withdrawn,
+            attachments,
             map,
             latest,
             "upload_limit" => json!({ "max_bytes": limit, "max_size": readable_size(limit) }),

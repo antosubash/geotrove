@@ -1,7 +1,7 @@
 //! What the catalog finds. Every query starts from what the visitor may see, so that no list, count or
 //! outline can show more than the dataset's page would.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Builder, Condition, IntoExpr};
 use laravel::str::Uuid;
@@ -139,7 +139,7 @@ pub fn matching(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
         (kind, area) => kind.or(area),
     };
     if let Some(shown) = shown {
-        query = query.filter(shown_where(shown));
+        query = query.filter(shown_where(visitor, shown));
     }
 
     // The id keeps the order, and with it the pages, the same between requests.
@@ -159,15 +159,21 @@ fn overlapping(from: Option<Date>, to: Option<Date>) -> Condition {
 }
 
 /// Datasets whose newest shown version fits. The kind and the outline come from it and no other, or they
-/// could give away a version that is not shown.
-fn shown_where(condition: Condition) -> Condition {
+/// could give away a version that is not shown. A withdrawn one gives them only to those who may edit.
+fn shown_where(visitor: &Visitor, condition: Condition) -> Condition {
+    let present: Condition = db::raw!("withdrawn_at IS NULL").into();
+    newest_where(condition.clone() & present) | (Dataset::edited_by(visitor) & newest_where(condition))
+}
+
+/// The condition is about the newest version, so that an older one never takes its place.
+fn newest_where(condition: Condition) -> Condition {
     let dataset = Dataset::id.into_expr();
     let shown = DatasetVersion::shown().into_expr();
     // Read once for the whole query: a subquery for each dataset made large catalogs slow.
     db::raw!(
         "{dataset} IN (
             SELECT dataset_id FROM (
-                SELECT DISTINCT ON (dataset_id) dataset_id, kind, footprint FROM dataset_versions
+                SELECT DISTINCT ON (dataset_id) dataset_id, kind, footprint, withdrawn_at FROM dataset_versions
                 WHERE {shown} ORDER BY dataset_id, number DESC
             ) AS newest WHERE {condition})"
     )
@@ -193,14 +199,15 @@ fn touching([west, south, east, north]: [f64; 4]) -> Condition {
 }
 
 /// Datasets whose shown version has an outline.
-pub fn outlined() -> Condition {
-    shown_where(db::raw!("footprint IS NOT NULL").into())
+pub fn outlined(visitor: &Visitor) -> Condition {
+    shown_where(visitor, db::raw!("footprint IS NOT NULL").into())
 }
 
 #[derive(db::FromRow)]
 struct Row {
     dataset_id: Uuid,
     kind: String,
+    withdrawn: bool,
     west: Option<f64>,
     south: Option<f64>,
     east: Option<f64>,
@@ -215,7 +222,7 @@ pub struct Shown {
 }
 
 /// The shown versions of datasets that the caller has found with `matching`.
-pub async fn shown(ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, Shown>> {
+pub async fn shown(visitor: &Visitor, ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, Shown>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -225,25 +232,43 @@ pub async fn shown(ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, Shown>> {
         .select(["dataset_id"])
         .add_select([
             db::raw!("kind::text").alias("kind"),
+            db::raw!("withdrawn_at IS NOT NULL").alias("withdrawn"),
             db::raw!("ST_XMin(footprint)").alias("west"),
             db::raw!("ST_YMin(footprint)").alias("south"),
             db::raw!("ST_XMax(footprint)").alias("east"),
             db::raw!("ST_YMax(footprint)").alias("north"),
         ])
         .filter(DatasetVersion::dataset_id.is_in(ids.to_vec()) & DatasetVersion::shown())
-        // The newest of each dataset comes last, and so stays.
         .order_by("number")
         .get::<Row>()
         .await?;
 
-    Ok(rows
+    // The newest of each dataset comes last, and so stays.
+    let mut newest: HashMap<_, _> = rows.into_iter().map(|row| (row.dataset_id, row)).collect();
+    let withdrawn: Vec<_> = newest
+        .values()
+        .filter(|row| row.withdrawn)
+        .map(|row| row.dataset_id)
+        .collect();
+    if !withdrawn.is_empty() {
+        let editable: HashSet<_> = Dataset::query()
+            .filter(Dataset::id.is_in(withdrawn) & Dataset::edited_by(visitor))
+            .get()
+            .await?
+            .into_iter()
+            .map(|dataset| dataset.id)
+            .collect();
+        newest.retain(|id, row| !row.withdrawn || editable.contains(id));
+    }
+
+    Ok(newest
         .into_iter()
-        .map(|row| {
+        .map(|(id, row)| {
             let bounds = match (row.west, row.south, row.east, row.north) {
                 (Some(west), Some(south), Some(east), Some(north)) => Some([west, south, east, north]),
                 _ => None,
             };
-            (row.dataset_id, Shown { kind: row.kind, bounds })
+            (id, Shown { kind: row.kind, bounds })
         })
         .collect())
 }

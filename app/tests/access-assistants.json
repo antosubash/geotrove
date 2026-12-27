@@ -1,0 +1,30 @@
+{
+    "held back": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
+    "open to assistants": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "see",
+        "owner": "see"
+    },
+    "open to assistants, shared with nobody": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "none",
+        "owner": "edit"
+    },
+    "open to assistants, someone is invited": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "none",
+        "owner": "see"
+    }
+}

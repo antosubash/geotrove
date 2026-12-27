@@ -27,7 +27,7 @@
         "right": "none",
         "send": {
             "name": "Ada Lovelace",
-            "email": "new@example.org",
+            "email": "{new_email}",
             "password": "correct-horse-battery",
             "password_confirmation": "correct-horse-battery"
         },
@@ -157,6 +157,30 @@
         "unverified": "302 /verify-email",
         "verified": 200
     },
+    "GET /tokens": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /tokens": {
+        "right": "none",
+        "send": {
+            "name": "Nightly import",
+            "holder": "script",
+            "may_write": true,
+            "days": 30
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "DELETE /tokens/{token}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404
+    },
     "GET /datasets/{dataset}": {
         "right": "see",
         "answer": 200
@@ -173,6 +197,20 @@
             "licence": "CC BY 4.0"
         },
         "answer": "302 /datasets/{id}"
+    },
+    "DELETE /datasets/{dataset}": {
+        "right": "manage",
+        "send": {
+            "title": "Snow depth"
+        },
+        "answer": "302 /datasets"
+    },
+    "PUT /datasets/{dataset}/assistants": {
+        "right": "manage",
+        "send": {
+            "open": true
+        },
+        "answer": "302 /"
     },
     "POST /datasets/{dataset}/grants": {
         "right": "manage",
@@ -228,7 +266,39 @@
     "GET /versions/{version}/download": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "send": {
+            "reason": "Wrong unit"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "answer": "302 /"
+    },
+    "GET /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 / with errors"
+    },
+    "GET /attachments/{attachment}/download": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /versions/{version}/style": {
         "right": "edit",
@@ -253,12 +323,14 @@
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /versions/{version}/vector/{z}/{x}/{y}": {
         "right": "see",
         "version": "vector",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /_workflow/resume": {
         "right": "none",

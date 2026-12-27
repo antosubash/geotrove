@@ -31,7 +31,7 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
         .await?
         .with_query_string();
     let ids: Vec<_> = results.items().iter().map(|dataset| dataset.id).collect();
-    let shown = catalog::shown(&ids).await?;
+    let shown = catalog::shown(&visitor, &ids).await?;
     let results = results.map(|dataset| {
         json!({
             "id": dataset.id,
@@ -71,12 +71,12 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
 
     let total = catalog::matching(&visitor, &filters).count().await?;
     let datasets = catalog::matching(&visitor, &filters)
-        .filter(catalog::outlined())
+        .filter(catalog::outlined(&visitor))
         .limit(OUTLINES)
         .get()
         .await?;
     let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
-    let shown = catalog::shown(&ids).await?;
+    let shown = catalog::shown(&visitor, &ids).await?;
 
     let features: Vec<_> = datasets
         .iter()
