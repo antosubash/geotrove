@@ -7,6 +7,7 @@ pub mod models;
 pub mod policies;
 pub mod routes;
 pub mod services;
+mod social;
 pub mod testing;
 mod validation;
 

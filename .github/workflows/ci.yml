@@ -156,6 +156,7 @@ jobs:
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
       - run: bash tests/e2e/convert.sh
+      - run: bash tests/e2e/sign-in.sh
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 100

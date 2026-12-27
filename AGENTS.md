@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, and a ready version is downloaded there. Uploaded files are not converted yet, so none becomes ready: that is Task 4. There is no map yet.
+**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, and a ready version is downloaded there. Uploaded files are not converted yet, so none becomes ready: that is Task 4. There is no map yet.
 
 ## Layout
 
@@ -89,6 +89,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
+| `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
 ## Working alongside others

@@ -1,10 +1,14 @@
-import { Button, Callout, Checkbox, Input, Link } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Input, Link, Separator } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
 
-export default function Login() {
-    const { status } = usePage().props;
+interface Props {
+    institute: { name: string; url: string } | null;
+}
+
+export default function Login({ institute }: Props) {
+    const { status, errors } = usePage().props;
 
     return (
         <AuthLayout
@@ -19,6 +23,16 @@ export default function Login() {
             <Head title="Log in" />
 
             {status && <Callout variant="success" heading={status} className="mb-6" />}
+            {errors.institute && <Callout variant="danger" heading={errors.institute} className="mb-6" />}
+
+            {institute && (
+                <>
+                    <Button href={institute.url} className="w-full">
+                        Log in with {institute.name}
+                    </Button>
+                    <Separator text="or" className="my-6" />
+                </>
+            )}
 
             <Form action="/login" method="post" resetOnError={['password']} className="flex flex-col gap-6">
                 <Input

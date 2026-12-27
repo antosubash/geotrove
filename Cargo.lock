@@ -1690,6 +1690,7 @@ dependencies = [
 name = "geotrove"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "http-body",
  "http-range-header",
  "laravel-rust",
