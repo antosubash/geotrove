@@ -148,6 +148,10 @@ async fn settle_account(email: &str, details: Option<Details>) -> laravel::Resul
         .first()
         .await?;
 
+    if existing.as_ref().is_some_and(|user| user.disabled_at.is_some()) {
+        invalid!(email => "This account is disabled. Ask an administrator for help.");
+    }
+
     match (existing, details) {
         (Some(user), None) if user.has_verified_email() => Ok(user),
         // Anyone could have registered this address, so nothing they chose may stay. A new password

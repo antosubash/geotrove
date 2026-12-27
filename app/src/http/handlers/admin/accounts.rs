@@ -23,7 +23,7 @@ pub async fn index(auth: Auth<User>, Query(Search { search }): Query<Search>) ->
     if !search.is_empty() {
         query = query.filter(User::name.contains(&search) | User::email.contains(&search));
     }
-    let users = query.paginate(PER_PAGE).await?;
+    let users = query.paginate(PER_PAGE).await?.with_query_string();
     let used = storage_use::of_accounts(users.items().iter().map(|user| user.id).collect()).await?;
     let users = users.map(|user| {
         json!({
@@ -42,8 +42,15 @@ pub async fn index(auth: Auth<User>, Query(Search { search }): Query<Search>) ->
     Ok(inertia::render("admin/accounts", props! { search, users }))
 }
 
-pub async fn disable(auth: Auth<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
-    let user = User::find_or_fail(id).await?;
+/// The database counts up to what fits an i64, so the rest is not found either.
+async fn account_or_404(id: i64) -> laravel::Result<User> {
+    let id = u64::try_from(id).map_err(|_| laravel::abort(404))?;
+
+    User::find(id).await?.ok_or_else(|| laravel::abort(404))
+}
+
+pub async fn disable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
+    let user = account_or_404(id).await?;
     let own_id = auth.id().await?;
     if own_id == Some(user.id) {
         return Err(laravel::abort_with(409, "You cannot disable your own account."));
@@ -55,8 +62,8 @@ pub async fn disable(auth: Auth<User>, Params(id): Params<u64>) -> laravel::Resu
     Ok(Redirect::back().with("status", format!("The account of {} is disabled.", user.name)))
 }
 
-pub async fn enable(auth: Auth<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
-    let user = User::find_or_fail(id).await?;
+pub async fn enable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
+    let user = account_or_404(id).await?;
     accounts::enable(&user).await?;
     let own_id = auth.id().await?;
     tracing::info!(user.id = user.id, by = own_id, "account enabled");

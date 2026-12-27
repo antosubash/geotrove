@@ -391,3 +391,33 @@ async fn failed_conversions_name_the_owner_but_not_the_data(app: Application) ->
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_second_page_of_a_search_keeps_the_search(app: Application) -> laravel::Result<()> {
+    let admin = administrator().await?;
+    User::factory().count(51).create().await?;
+
+    app.get("/admin/accounts?search=example")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals(
+            "users.next_page_url",
+            "http://localhost:8000/admin/accounts?search=example&page=2",
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_account_number_that_cannot_exist_is_not_found(app: Application) -> laravel::Result<()> {
+    let admin = administrator().await?;
+    for id in ["-1", "999999999", "18446744073709551615", "abc"] {
+        let address = format!("/admin/accounts/{id}/disabled");
+        app.post(&address).acting_as(&admin).await.assert_not_found();
+        app.delete(&address).acting_as(&admin).await.assert_not_found();
+    }
+
+    Ok(())
+}

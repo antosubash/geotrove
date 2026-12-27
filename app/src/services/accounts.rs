@@ -71,6 +71,7 @@ pub async fn disable(user: &User) -> laravel::Result<()> {
 }
 
 /// Lets the person sign in again. Sessions and remembered browsers from before stay signed out.
+/// This needs the sessions in the database, where the system keeps them.
 pub async fn enable(user: &User) -> laravel::Result<()> {
     db::transaction(async |_| {
         // Here and not in `disable`: a request that was still running then could have saved its
