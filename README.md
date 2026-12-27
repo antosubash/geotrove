@@ -1,13 +1,19 @@
-# Geotrove
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo-light.svg" alt="Geotrove" height="56">
+  </picture>
+</h1>
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Projects open datasets to their members, and an owner can make a dataset public. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe and look at datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Projects open datasets to their members, and an owner can make a dataset public. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe, look at, create and edit datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
 
 - [Install on a server](docs/install.md)
 - [Design](docs/design.md)
 - [API for scripts and AI assistants](docs/api.md)
 - [Command line tool](docs/cli.md)
+- [Logo, colours and type](docs/brand.md)
 - [Build plan for the first slice](docs/plans/thin-slice.md)
 
 ## Try it

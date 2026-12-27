@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{images, raster, table, vector};
+use crate::{cover, images, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -27,6 +27,9 @@ struct Order {
     kind: Kind,
     /// Left out for a GeoTIFF or a GeoPackage.
     format: Option<Format>,
+    /// Only for `cover`.
+    #[serde(default)]
+    photos: Vec<cover::Order>,
     /// How many seconds the job may take. Left out for the usual limit.
     time_limit: Option<u32>,
 }
@@ -38,6 +41,8 @@ enum Kind {
     Vector,
     /// An archive of photos, which becomes many files.
     Images,
+    /// Clean copies of photos, in which something is covered.
+    Cover,
 }
 
 /// Why a job ends without a map.
@@ -120,6 +125,10 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
         Kind::Images => {
             tools.wait_for_space(images::plan(&tools)?)?;
             return Ok(to_value(images::convert(&tools)?)?);
+        }
+        Kind::Cover => {
+            tools.wait_for_space(cover::plan(&tools, &order.photos)?)?;
+            return Ok(to_value(cover::convert(&tools, &order.photos)?)?);
         }
     };
     for output in (0..tables).map(table::name).chain([output.to_owned()]) {

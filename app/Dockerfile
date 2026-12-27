@@ -21,6 +21,10 @@ FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 # The converter runs as the same user, so both can use the files in /scratch.
 RUN useradd --uid 10001 --no-create-home geotrove && install -d -o geotrove -g geotrove /app/storage /scratch
+# Links a published image to the code, and carries the licence with it.
+LABEL org.opencontainers.image.source=https://github.com/antosubash/geotrove org.opencontainers.image.licenses=Apache-2.0 \
+    org.opencontainers.image.title=Geotrove org.opencontainers.image.description="The Geotrove app and its workers"
+COPY LICENSE /usr/share/doc/geotrove/LICENSE
 WORKDIR /app
 COPY --from=build /geotrove /usr/local/bin/geotrove
 COPY app/resources/views resources/views

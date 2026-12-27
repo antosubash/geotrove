@@ -107,9 +107,10 @@ async fn pages_of_other_sites_cannot_ask(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test]
-async fn every_tool_says_that_it_only_reads(app: Application) -> laravel::Result<()> {
+async fn every_tool_says_whether_it_changes_something(app: Application) -> laravel::Result<()> {
     for tool in tools(&app, &assistant(&user().await?).await?).await {
-        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
+        let changes = ["create_dataset", "edit_dataset"].contains(&tool["name"].as_str().expect("a name"));
+        assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{tool}");
         assert!(
             tool["description"].as_str().is_some_and(|text| !text.is_empty()),
             "{tool}"
