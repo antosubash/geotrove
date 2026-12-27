@@ -1,10 +1,12 @@
 use laravel::auth::Auth;
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
+use crate::config::uploads::Uploads;
 use crate::models::{Dataset, Grant, User};
 use crate::validation::Storable;
 
@@ -54,7 +56,7 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) ->
     Ok(redirect!(show, dataset.id))
 }
 
-pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<Uploads>) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     let is_owner = auth.id().await? == Some(dataset.owner_id);
     let owner = User::find_or_fail(dataset.owner_id).await?;
@@ -93,6 +95,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "owner": owner.name,
             }),
             is_owner,
+            "upload_limit" => json!({ "max_bytes": uploads.max_bytes, "max_size": uploads.max_size() }),
             grants,
         },
     ))

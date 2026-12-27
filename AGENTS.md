@@ -9,7 +9,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Datasets can be created and shared by request only, and files uploaded in parts; the forms come with Task 8 of the build plan. Uploaded files are not converted yet: that is Task 4.
+**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. Datasets can be created and shared by request only; those forms come with Task 8 of the build plan. Uploaded files are not converted yet: that is Task 4.
 
 ## Layout
 
@@ -80,6 +80,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `cargo clippy --workspace --all-targets -- -D warnings` | root | lint |
 | `npm ci`, then `npm run dev` | `app/` | run the app, its worker and the page builder, and reload on changes |
 | `npm run check` and `npm run types:check` | `app/` | check the pages |
+| `npm test` | `app/` | test the scripts of the pages |
 | `cargo run -p geotrove -- serve` | `app/` | run only the app |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
