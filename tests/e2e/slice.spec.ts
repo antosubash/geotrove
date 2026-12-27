@@ -54,6 +54,8 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         const { page } = owner;
         await page.goto(shared[0]!.url);
         await page.getByRole('link', { name: 'Edit map style' }).click();
+        // The dataset page has a field of the same name, which would take the value while the style page loads.
+        await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
         await page.getByLabel('Lowest value').fill('300');
         await page.getByRole('button', { name: 'Save as default view' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
