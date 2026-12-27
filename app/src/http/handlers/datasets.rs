@@ -1,4 +1,5 @@
 use laravel::auth::Auth;
+use laravel::axum::http::Method;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
@@ -7,7 +8,7 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::config::uploads::{Uploads, readable_size};
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Status, User};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, Status, User};
 use crate::services::details::{self, Details, entries};
 use crate::validation::Storable;
 
@@ -95,7 +96,12 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     Ok(redirect!(show, dataset.id))
 }
 
-pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<Uploads>) -> laravel::Result<Page> {
+pub async fn show(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    uploads: Section<Uploads>,
+    request: Request,
+) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     let is_owner = auth.id().await? == Some(dataset.owner_id);
     let owner = User::find_or_fail(dataset.owner_id).await?;
@@ -150,6 +156,14 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
         .order_by(DatasetVersion::number.desc())
         .first()
         .await?;
+    // The owner's own visits say nothing, and `HEAD` shows nothing.
+    let visitor = auth
+        .id()
+        .await?
+        .filter(|_| !is_owner && request.method() != Method::HEAD);
+    if let Some(visitor) = visitor {
+        AccessLog::opened(visitor, dataset.id, ready.as_ref().map(|version| version.id)).await?;
+    }
     let file = ready.map(|version| {
         json!({
             "id": version.id,

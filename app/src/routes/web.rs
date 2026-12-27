@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::config::registration::Registration;
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
+use crate::http::handlers::{access_logs, datasets, downloads, grants, invitations, tiles, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 
 pub fn routes(route: &mut Router, registration: Registration) {
@@ -63,6 +63,7 @@ pub fn routes(route: &mut Router, registration: Registration) {
     route.get("/datasets/{dataset}", datasets::show);
     route.patch("/datasets/{dataset}", datasets::update);
     route.get("/datasets/{dataset}/edit", datasets::edit);
+    route.get("/datasets/{dataset}/log", access_logs::index);
     route
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));

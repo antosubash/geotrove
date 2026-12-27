@@ -198,6 +198,14 @@
         "colleague": 404,
         "owner": "302 /datasets/{id}"
     },
+    "GET /datasets/{dataset}/log": {
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": 200
+    },
     "POST /datasets/{dataset}/grants": {
         "send": {
             "email": "{email}"

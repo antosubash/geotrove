@@ -53,7 +53,7 @@ pub async fn show(
             dataset_id: version.dataset_id,
             version_id: version.id,
             action: Action::Download,
-            bytes_from: i64::try_from(range.start)?,
+            bytes_from: Some(i64::try_from(range.start)?),
         })
         .await?;
     }

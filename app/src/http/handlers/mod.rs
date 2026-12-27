@@ -1,3 +1,4 @@
+pub mod access_logs;
 pub mod auth;
 pub mod datasets;
 pub mod downloads;

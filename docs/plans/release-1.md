@@ -428,6 +428,8 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
 
+The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UTC, and the pieces of one download are those of one person and version on that day. The owner's downloads are listed, because every download of data that is not public is logged.
+
 **Done when** the owner sees the entries of their own datasets only.
 
 ### #49 Administration

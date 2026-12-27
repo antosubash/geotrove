@@ -1,0 +1,289 @@
+//! Who opened and downloaded a dataset, as its owner sees it.
+
+mod support;
+
+use app::models::{AccessLog, Action, Dataset, User};
+use laravel::db;
+use laravel::model::create;
+use laravel::prelude::*;
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use serde_json::{Value, json};
+use support::{dataset_of, grant, people, user, version_of, version_with};
+
+const ELEVATION: &str = "../tests/data/elevation-float32.tif";
+
+fn at(text: &str) -> Timestamp {
+    text.parse().expect("a time")
+}
+
+async fn entry(
+    dataset: &Dataset,
+    person: Option<&User>,
+    action: Action,
+    bytes_from: Option<i64>,
+    when: &str,
+) -> laravel::Result<AccessLog> {
+    create!(AccessLog {
+        user_id: person.map(|person| person.id),
+        dataset_id: dataset.id,
+        action: action,
+        bytes_from: bytes_from,
+        created_at: at(when),
+    })
+    .await
+}
+
+async fn entries(app: &Application, owner: &User, dataset: &Dataset, page: &str) -> Value {
+    let page = app
+        .get(format!("/datasets/{}/log{page}", dataset.id))
+        .acting_as(owner)
+        .await
+        .assert_inertia()
+        .component("datasets/log")
+        .page()
+        .clone();
+
+    page.props["entries"].clone()
+}
+
+async fn count() -> laravel::Result<u64> {
+    AccessLog::query().count().await
+}
+
+#[laravel::test]
+async fn opening_the_page_is_written_once_an_hour_for_each_person(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    let version = version_of(dataset).await?;
+    let url = format!("/datasets/{}", dataset.id);
+    let second = user().await?;
+    grant(dataset, &second, None).await?;
+
+    app.get(url.clone()).acting_as(&people.colleague).await.assert_ok();
+    app.get(url.clone()).acting_as(&people.colleague).await.assert_ok();
+    let rows = AccessLog::query().get().await?;
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(
+        (row.user_id, row.dataset_id, row.version_id, row.action, row.bytes_from),
+        (
+            Some(people.colleague.id),
+            dataset.id,
+            Some(version.id),
+            Action::Open,
+            None
+        )
+    );
+
+    app.get(url.clone()).acting_as(&second).await.assert_ok();
+    assert_eq!(count().await?, 2);
+
+    app.travel(59.minutes());
+    app.get(url.clone()).acting_as(&people.colleague).await.assert_ok();
+    assert_eq!(count().await?, 2);
+
+    app.travel(2.minutes());
+    app.get(url.clone()).acting_as(&people.colleague).await.assert_ok();
+    assert_eq!(count().await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn visits_that_show_nothing_and_the_owners_own_are_not_written(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let url = format!("/datasets/{}", people.dataset.id);
+
+    app.get(url.clone()).acting_as(&people.owner).await.assert_ok();
+    app.request(laravel::axum::http::Method::HEAD, url.clone())
+        .acting_as(&people.colleague)
+        .await
+        .assert_ok();
+    for (_, person) in &people.refused {
+        let request = app.get(url.clone());
+        match person {
+            Some(person) => request.acting_as(person).await,
+            None => request.await,
+        }
+        .assert_not_found();
+    }
+    assert_eq!(count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn visits_at_the_same_time_are_written_once(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let url = format!("/datasets/{}", people.dataset.id);
+    let ask = || async { app.get(url.clone()).acting_as(&people.colleague).await };
+
+    let (a, b, c, d) = tokio::join!(ask(), ask(), ask(), ask());
+    for response in [a, b, c, d] {
+        response.assert_ok();
+    }
+    assert_eq!(count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_owner_sees_who_did_what_and_when_newest_first(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    let version = version_with(&app, dataset, "a.tif", std::path::Path::new(ELEVATION)).await?;
+    let url = format!("/datasets/{}", dataset.id);
+    app.get(url).acting_as(&people.colleague).await.assert_ok();
+    app.travel(1.minutes());
+    app.get(format!("/versions/{}/download", version.id))
+        .acting_as(&people.colleague)
+        .await
+        .assert_ok();
+
+    // Another dataset of the same owner has a log of its own.
+    let other = dataset_of(&people.owner).await?;
+    entry(
+        &other,
+        Some(&people.colleague),
+        Action::Open,
+        None,
+        "2026-01-01T10:00:00Z",
+    )
+    .await?;
+
+    let seen = entries(&app, &people.owner, dataset, "").await;
+    let data = seen["data"].as_array().expect("a list");
+    assert_eq!(data.len(), 2, "{seen}");
+    for (row, action) in data.iter().zip(["download", "open"]) {
+        assert_eq!(row["action"], action);
+        assert_eq!(row["name"], people.colleague.name.as_str());
+        assert_eq!(row["guest"], false);
+        assert_eq!(row["version"], 1);
+        assert!(row["at"].as_str().is_some_and(|at| at.parse::<Timestamp>().is_ok()));
+    }
+    assert!(!seen.to_string().contains(&people.colleague.email), "{seen}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn there_are_fifty_lines_to_a_page(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    for minute in 0..51 {
+        let when = format!("2026-03-01T10:{minute:02}:00Z");
+        entry(dataset, Some(&people.colleague), Action::Open, None, &when).await?;
+    }
+
+    let first = entries(&app, &people.owner, dataset, "").await;
+    assert_eq!(first["data"].as_array().map(Vec::len), Some(50));
+    assert_eq!(first["data"][0]["at"], "2026-03-01T10:50:00Z");
+    assert!(first["next_page_url"].as_str().is_some(), "{first}");
+
+    let second = entries(&app, &people.owner, dataset, "?page=2").await;
+    assert_eq!(second["data"].as_array().map(Vec::len), Some(1));
+    assert_eq!(second["data"][0]["at"], "2026-03-01T10:00:00Z");
+    assert_eq!(second["next_page_url"], Value::Null);
+
+    for page in ["?page=0", "?page=x", "?page=-1", "?page=18446744073709551615"] {
+        entries(&app, &people.owner, dataset, page).await;
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_pieces_of_one_download_on_one_day_are_one_line(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    let person = Some(&people.colleague);
+    entry(dataset, person, Action::Download, Some(0), "2026-03-01T09:00:00Z").await?;
+    entry(dataset, person, Action::Download, Some(100), "2026-03-01T11:00:00Z").await?;
+    entry(dataset, person, Action::Download, Some(200), "2026-03-02T09:00:00Z").await?;
+
+    let seen = entries(&app, &people.owner, dataset, "").await;
+    let times: Vec<&Value> = seen["data"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|row| &row["at"])
+        .collect();
+    assert_eq!(times, ["2026-03-02T09:00:00Z", "2026-03-01T11:00:00Z"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_are_a_number_for_each_day(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    for hour in ["08", "09", "10"] {
+        let when = format!("2026-03-01T{hour}:00:00Z");
+        entry(dataset, None, Action::Open, None, &when).await?;
+    }
+    // Two downloads, one of them in two pieces.
+    entry(dataset, None, Action::Download, Some(0), "2026-03-01T11:00:00Z").await?;
+    entry(dataset, None, Action::Download, Some(100), "2026-03-01T11:01:00Z").await?;
+    entry(dataset, None, Action::Download, Some(0), "2026-03-01T12:00:00Z").await?;
+    // Only the rest of one that started the day before.
+    entry(dataset, None, Action::Download, Some(100), "2026-03-02T00:00:01Z").await?;
+
+    let seen = entries(&app, &people.owner, dataset, "").await;
+    let lines: Vec<Value> = seen["data"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|row| json!([row["guest"], row["name"], row["action"], row["times"]]))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            json!([true, null, "download", 1]),
+            json!([true, null, "download", 2]),
+            json!([true, null, "open", 3]),
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_account_that_is_gone_leaves_its_lines_without_a_name(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    let gone = user().await?;
+    entry(dataset, Some(&gone), Action::Download, Some(0), "2026-03-01T09:00:00Z").await?;
+    User::query().filter(User::id.eq(gone.id)).delete().await?;
+
+    let seen = entries(&app, &people.owner, dataset, "").await;
+    assert_eq!(seen["data"].as_array().map(Vec::len), Some(1));
+    assert_eq!(seen["data"][0]["name"], Value::Null);
+    assert_eq!(seen["data"][0]["guest"], false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn nothing_is_sent_if_the_log_cannot_be_written(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = version_with(&app, &people.dataset, "a.tif", std::path::Path::new(ELEVATION)).await?;
+    db::query!("alter table access_logs add constraint refuse check (false) not valid")
+        .statement()
+        .await?;
+
+    let response = app
+        .get(format!("/versions/{}/download", version.id))
+        .acting_as(&people.colleague)
+        .await;
+    assert_eq!(response.status(), 500);
+    assert_ne!(response.bytes().len(), std::fs::metadata(ELEVATION)?.len() as usize);
+    let response = app
+        .get(format!("/datasets/{}", people.dataset.id))
+        .acting_as(&people.colleague)
+        .await;
+    assert_eq!(response.status(), 500);
+    assert!(!response.text().contains("Snow depth"));
+
+    Ok(())
+}
