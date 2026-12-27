@@ -26,7 +26,7 @@ The project fails if a private dataset leaks, or if uploading is more work than 
 
 ## Access
 
-Every upload starts private to its owner. The owner then picks one of five levels.
+Every upload starts private to its owner. The owner then picks one of five levels. Release 1 has four of them; “On request” follows in release 2.
 
 | Level | Who can find it | Who can open it |
 | --- | --- | --- |
@@ -39,8 +39,10 @@ Every upload starts private to its owner. The owner then picks one of five level
 - Access given to a person or group can have an end date.
 - A dataset can switch to public on a set date, for example when a paper appears.
 - People who cannot find a dataset get “not found”, never “no permission”, so its existence stays hidden.
-- Roles are viewer, editor and owner. Administrators manage accounts, and the log records it if they open private data.
-- Staff sign in with the institute account; outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
+- Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.
+- Administrators manage accounts and groups, and see no private data by default. They can open a dataset for one hour with a reason. The log records it, and the owner sees it.
+- An owner can withdraw a version or delete a dataset. This counts from the next request on.
+- Staff sign in with the institute account. Only that, or an administrator's command on the server, makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
 
 ## AI assistants, scripts and the command line
 
@@ -120,7 +122,7 @@ Two rules differ from other datasets. A collection can lose an image when someon
 
 ## Data model and screens
 
-A dataset belongs to a project and has numbered versions. A published version never changes; a correction creates a new one.
+A dataset can belong to a project and has numbered versions. The project can narrow who sees a dataset, but never opens it further than its owner agreed. A published version never changes; a correction creates a new one, which others see once an owner or editor releases it.
 
 | Record | Holds |
 | --- | --- |
@@ -137,10 +139,12 @@ Release 1 has six screens:
 - **Dataset page:** a large map first, then description, citation, files and versions.
 - **Upload:** drop a file, watch the conversion, complete the details.
 - **Style editor:** colours, value range, labels and popups, saved as the default view.
-- **Sharing:** the five access levels, people, end dates and the access log.
+- **Sharing:** the access levels, people, end dates and the access log.
 - **Administration:** accounts, groups, storage use and failed conversions.
 
 ## Releases
+
+The build plans are [thin-slice.md](plans/thin-slice.md) for release 0 and [release-1.md](plans/release-1.md) for release 1.
 
 Work starts with a thin slice that tests the riskiest parts: one large raster and one large vector file, each uploaded, kept private, shared with one colleague and viewed on a map.
 

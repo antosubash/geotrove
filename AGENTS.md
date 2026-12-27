@@ -6,6 +6,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - [docs/design.md](docs/design.md) says what is built and why. Check it before adding a feature, and change it in the same pull request when a decision changes.
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
+- [docs/plans/release-1.md](docs/plans/release-1.md) is the plan for release 1: levels, pages, formats and administration. It shows what can be built at the same time.
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
