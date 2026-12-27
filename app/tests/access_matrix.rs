@@ -184,7 +184,13 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 3] = ["/{fallback}", "/tokens/{token}", "/verify-email/{id}/{hash}"];
+const PUBLIC_ADDRESSES: [&str; 5] = [
+    "/{fallback}",
+    "/auth/{provider}/callback",
+    "/auth/{provider}/redirect",
+    "/tokens/{token}",
+    "/verify-email/{id}/{hash}",
+];
 
 #[test]
 fn every_route_about_a_dataset_needs_a_right() {
@@ -256,6 +262,8 @@ impl World {
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
+            // No sign-in with an institute account is set up here. Its own tests cover the rest.
+            ("provider", "openid".to_owned()),
         ]);
         let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
 
