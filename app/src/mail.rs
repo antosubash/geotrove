@@ -26,7 +26,6 @@ pub struct WarningEmail {
     pub app: String,
     pub subject: String,
     pub message: String,
-    pub is_over: bool,
     pub url: String,
 }
 

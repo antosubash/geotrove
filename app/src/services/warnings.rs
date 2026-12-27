@@ -3,6 +3,7 @@
 //! Each kind has one row in `warnings`, so one fault gives one warning, however often it is found. `health:check` looks
 //! for them, except for failed emails, which the mailer notes as they happen. Nothing here names a dataset or a file.
 
+use laravel::auth::Authorizable;
 use laravel::db::{self, FromRow, col};
 use laravel::feature;
 use laravel::prelude::*;
@@ -12,6 +13,7 @@ use serde::Serialize;
 use crate::http::handlers::admin;
 use crate::mail::WarningEmail;
 use crate::models::{DatasetVersion, Status, User};
+use crate::policies::{AdminPolicy, Visitor};
 use crate::services::scratch::Scratch;
 use crate::settings;
 
@@ -54,9 +56,17 @@ fn title(kind: &str) -> &'static str {
     }
 }
 
+/// What a check found.
+enum Found {
+    Fault(String),
+    /// Nothing is wrong. The sentence says what is known now, for those who were told of a fault.
+    Fine(String),
+    /// Nobody asks any more, so nothing can be said about a fault that was noted before.
+    Off,
+}
+
 #[derive(FromRow)]
 struct Row {
-    message: String,
     since: Timestamp,
     ended_at: Option<Timestamp>,
     emailed_at: Option<Timestamp>,
@@ -85,13 +95,17 @@ pub async fn check(scratch: &Scratch) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn disk(scratch: &Scratch) -> laravel::Result<Option<String>> {
+async fn disk(scratch: &Scratch) -> laravel::Result<Found> {
     let Some(least) = feature::value(settings::disk_warning).await? else {
-        return Ok(None);
+        return Ok(Found::Off);
     };
     let free = scratch.free_percent()?;
 
-    Ok((free < i64::from(least.get())).then(|| format!("Only {free}% of the disk is free.")))
+    Ok(if free < i64::from(least.get()) {
+        Found::Fault(format!("Only {free}% of the disk is free."))
+    } else {
+        Found::Fine(format!("{free}% of the disk is free."))
+    })
 }
 
 #[derive(FromRow)]
@@ -101,49 +115,61 @@ struct Backups {
     backup_failed_at: Option<Timestamp>,
 }
 
-async fn backup() -> laravel::Result<Option<String>> {
+async fn backup() -> laravel::Result<Found> {
     let backups: Option<Backups> = db::table("monitoring").first().await?;
     let Some(backups) = backups else {
-        return Ok(None);
+        return Ok(Found::Off);
     };
     if backups.backup_failed_at > backups.backup_succeeded_at {
-        return Ok(Some("The last backup failed.".to_owned()));
+        return Ok(Found::Fault("The last backup failed.".to_owned()));
     }
+    let finished = Found::Fine("A backup has finished.".to_owned());
     let Some(most) = feature::value(settings::backup_warning).await? else {
-        return Ok(None);
+        // Only a backup since the warning began ends it. Otherwise it was about a late one, which nobody asks for now.
+        let row: Option<Row> = db::table("warnings").filter(col("kind").eq("backup")).first().await?;
+        let is_news = row.is_some_and(|row| backups.backup_succeeded_at >= Some(row.since));
+        return Ok(if is_news { finished } else { Found::Off });
     };
     // A new system has this long to make its first one.
     let last = backups.backup_succeeded_at.unwrap_or(backups.installed_at);
-    let is_late = last < Timestamp::from(laravel::now().minus(most.get().hours()));
+    if last >= Timestamp::from(laravel::now().minus(most.get().hours())) {
+        return Ok(finished);
+    }
 
-    Ok(is_late.then(|| match backups.backup_succeeded_at {
+    Ok(Found::Fault(match backups.backup_succeeded_at {
         Some(_) => format!("No backup has finished for more than {} hours.", most.get()),
         None => "No backup has finished yet.".to_owned(),
     }))
 }
 
-async fn stuck_conversions() -> laravel::Result<Option<String>> {
+async fn stuck_conversions() -> laravel::Result<Found> {
     let Some(most) = feature::value(settings::conversion_warning).await? else {
-        return Ok(None);
+        return Ok(Found::Off);
     };
-    let before: Timestamp = laravel::now().minus(most.get().hours()).into();
+    let hours = most.get();
+    let before: Timestamp = laravel::now().minus(hours.hours()).into();
     let count = DatasetVersion::query()
         .filter(DatasetVersion::status.eq(Status::Converting) & DatasetVersion::updated_at.lt(before))
         .count()
         .await?;
+    if count == 0 {
+        return Ok(Found::Fine(format!(
+            "No conversion has been waiting or running for more than {hours} hours."
+        )));
+    }
+    let what = if count == 1 {
+        "conversion has"
+    } else {
+        "conversions have"
+    };
 
-    Ok((count > 0).then(|| {
-        let what = if count == 1 {
-            "conversion has"
-        } else {
-            "conversions have"
-        };
-        format!("{count} {what} not ended after more than {} hours.", most.get())
-    }))
+    Ok(Found::Fault(format!(
+        "{count} {what} not ended after more than {hours} hours."
+    )))
 }
 
 /// Only those without a reason: where there is one, the file is to blame and its owner reads why.
-async fn failed_conversions() -> laravel::Result<Option<String>> {
+async fn failed_conversions() -> laravel::Result<Found> {
     let after: Timestamp = laravel::now().minus(HOURS_A_FAILURE_COUNTS.hours()).into();
     let count = DatasetVersion::query()
         .filter(
@@ -153,37 +179,49 @@ async fn failed_conversions() -> laravel::Result<Option<String>> {
         )
         .count()
         .await?;
+    // Not that it works again: a failed version stays failed, and nobody may have tried since.
+    if count == 0 {
+        return Ok(Found::Fine(format!(
+            "No conversion or import has failed because of the server in the last {HOURS_A_FAILURE_COUNTS} hours."
+        )));
+    }
+    let what = if count == 1 {
+        "conversion or import"
+    } else {
+        "conversions or imports"
+    };
 
-    Ok((count > 0).then(|| {
-        let what = if count == 1 {
-            "conversion or import"
-        } else {
-            "conversions or imports"
-        };
-        format!("{count} {what} failed in the last {HOURS_A_FAILURE_COUNTS} hours because of the server.")
-    }))
+    Ok(Found::Fault(format!(
+        "{count} {what} failed in the last {HOURS_A_FAILURE_COUNTS} hours because of the server."
+    )))
 }
 
 /// Stores what a check found, and emails the administrators when that is news.
-async fn note(kind: Kind, fault: Option<String>) -> laravel::Result<()> {
+async fn note(kind: Kind, found: Found) -> laravel::Result<()> {
     let name = kind.name();
+    if let Found::Off = found {
+        return forget(name).await;
+    }
     let row: Option<Row> = db::table("warnings").filter(col("kind").eq(name)).first().await?;
     let now: Timestamp = laravel::now().into();
     let is_open = row.as_ref().is_some_and(|row| row.ended_at.is_none());
     let mut emailed_at = row.as_ref().and_then(|row| row.emailed_at);
     let mut announced = row.as_ref().is_some_and(|row| row.announced);
 
-    let Some(message) = fault else {
-        let Some(row) = row.filter(|_| is_open) else {
-            return Ok(());
-        };
-        if announced {
-            email(name, &row.message, true).await?;
-        }
-        db::query!("UPDATE warnings SET ended_at = {now}, announced = false WHERE kind = {name}")
+    let message = match found {
+        Found::Fault(message) => message,
+        Found::Fine(message) if is_open => {
+            if announced {
+                email(name, &message, true).await?;
+            }
+            db::query!(
+                "UPDATE warnings SET message = {message}, ended_at = {now}, announced = false WHERE kind = {name}"
+            )
             .update()
             .await?;
-        return Ok(());
+            return Ok(());
+        }
+        Found::Fine(_) | Found::Off => return Ok(()),
     };
 
     let since = row.filter(|_| is_open).map_or(now, |row| row.since);
@@ -205,12 +243,30 @@ async fn note(kind: Kind, fault: Option<String>) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Removes a warning without a word, because nothing watches for its fault any more.
+async fn forget(kind: &str) -> laravel::Result<()> {
+    db::query!("DELETE FROM warnings WHERE kind = {kind}").delete().await?;
+
+    Ok(())
+}
+
+/// Without a mail server nothing is sent, so an earlier failure says nothing any more.
+pub async fn email_is_off() -> laravel::Result<()> {
+    forget("email").await
+}
+
 /// Returns whether there was anyone to tell.
 async fn email(kind: &str, message: &str, is_over: bool) -> laravel::Result<bool> {
-    let administrators = User::query()
-        .filter(User::is_admin.eq(true) & User::disabled_at.is_null() & User::email_verified_at.is_not_null())
-        .get()
-        .await?;
+    let mut administrators = Vec::new();
+    for user in User::query().filter(User::is_admin.eq(true)).get().await? {
+        // The policy decides who opens the screens, and so who is told what is on them.
+        if Visitor::in_browser(Some(user.clone()))
+            .can(AdminPolicy::administer, ())
+            .await?
+        {
+            administrators.push(user);
+        }
+    }
     let subject = match is_over {
         true => format!("Over: {}", title(kind)),
         false => title(kind).to_owned(),
@@ -221,7 +277,6 @@ async fn email(kind: &str, message: &str, is_over: bool) -> laravel::Result<bool
                 app: laravel::config().app.name.clone(),
                 subject: subject.clone(),
                 message: message.to_owned(),
-                is_over,
                 url: route!(admin::show)?,
             })
             .await?;
@@ -234,9 +289,12 @@ async fn email(kind: &str, message: &str, is_over: bool) -> laravel::Result<bool
 pub async fn email_sent(succeeded: bool) -> laravel::Result<()> {
     let now: Timestamp = laravel::now().into();
     if succeeded {
-        db::query!("UPDATE warnings SET ended_at = {now} WHERE kind = 'email' AND ended_at IS NULL")
-            .update()
-            .await?;
+        db::query!(
+            "UPDATE warnings SET message = 'An email got through.', ended_at = {now}
+             WHERE kind = 'email' AND ended_at IS NULL"
+        )
+        .update()
+        .await?;
         return Ok(());
     }
 

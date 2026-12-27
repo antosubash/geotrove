@@ -254,6 +254,45 @@ async fn administrators_see_the_warnings_in_the_app_and_nobody_else(app: Applica
 }
 
 #[laravel::test]
+async fn a_warning_that_is_turned_off_goes_without_saying_it_is_over(app: Application) -> laravel::Result<()> {
+    quiet().await?;
+    administrator().await?;
+    let mail = mail::fake();
+    version_in(Status::Converting, None).await?;
+    app.travel(25.hours());
+    check(&app).await;
+    mail.assert_queued_times::<WarningEmail>(1);
+
+    feature::deactivate(settings::conversion_warning).await?;
+    check(&app).await;
+    assert!(open().await?.is_empty());
+    mail.assert_queued_times::<WarningEmail>(1);
+    let left: Option<i64> = db::query!("SELECT count(*) FROM warnings").scalar().await?;
+    assert_eq!(left, Some(0));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_end_says_only_what_is_known(app: Application) -> laravel::Result<()> {
+    quiet().await?;
+    version_in(Status::Failed, None).await?;
+    check(&app).await;
+    app.travel(25.hours());
+    check(&app).await;
+
+    let message: Option<String> = db::query!("SELECT message FROM warnings WHERE ended_at IS NOT NULL")
+        .scalar()
+        .await?;
+    assert_eq!(
+        message.as_deref(),
+        Some("No conversion or import has failed because of the server in the last 24 hours.")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_limit_that_cannot_work_is_refused(app: Application) {
     for (setting, value) in [
         ("disk_warning", "0"),

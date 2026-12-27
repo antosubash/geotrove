@@ -25,6 +25,7 @@ impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let Some(server) = feature::value(settings::mail_server).await? else {
             log(email);
+            warnings::email_is_off().await.unwrap_or_else(laravel::report);
             return Ok(SentMessage::default());
         };
         let sent = async {
