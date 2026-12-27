@@ -12,8 +12,8 @@ use laravel::str::Uuid;
 
 use super::{Through, Visitor};
 use crate::models::{
-    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Kind, Project, ProjectAccess,
-    ProjectMember, Status, User,
+    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Project,
+    ProjectAccess, ProjectMember, Status, User,
 };
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
@@ -263,6 +263,35 @@ impl DatasetVersion {
             .await?
         {
             Some(version) => Ok(version),
+            None => Err(laravel::abort(404)),
+        }
+    }
+}
+
+impl Image {
+    /// The photos this visitor may open. Faces are not covered yet, so that is only who manages the collection.
+    /// The photos of an archive that is still being stored may disappear again.
+    pub fn visible_to(visitor: &Visitor) -> Condition {
+        Self::managed_by(visitor) & Image::version.exists_where(DatasetVersion::shown())
+    }
+
+    fn managed_by(visitor: &Visitor) -> Condition {
+        Image::dataset.exists_where(Dataset::managed_by(visitor))
+    }
+
+    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+    }
+
+    /// For the original, and for changes.
+    pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let visitor = Visitor::of(auth).await?;
+        Self::matching_or_404(id, Self::managed_by(&visitor) & Self::visible_to(&visitor)).await
+    }
+
+    async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        match Self::query().filter(Image::id.eq(id) & condition).first().await? {
+            Some(image) => Ok(image),
             None => Err(laravel::abort(404)),
         }
     }

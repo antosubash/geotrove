@@ -10,6 +10,9 @@ interface Props {
     limit: UploadLimit;
     /** The name of a file whose upload the server still waits for. */
     unfinished?: string;
+    /** Which files it takes. */
+    label?: string;
+    accept?: string;
 }
 
 type State =
@@ -18,7 +21,13 @@ type State =
     | { step: 'stopped'; error: UploadStopped }
     | { step: 'done' };
 
-export default function UploadForm({ datasetId, limit, unfinished }: Props) {
+export default function UploadForm({
+    datasetId,
+    limit,
+    unfinished,
+    label = 'Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file',
+    accept = '.tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet',
+}: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [state, setState] = useState<State>({ step: 'choosing' });
 
@@ -45,7 +54,7 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
             forget(datasetId, file);
             setState({ step: 'done' });
             // Shows the conversion that has now started.
-            router.reload({ only: ['file', 'withdrawn', 'map', 'latest'] });
+            router.reload({ only: ['file', 'withdrawn', 'map', 'photos', 'latest'] });
         } catch (error) {
             if (left.current?.signal.aborted) {
                 return;
@@ -87,9 +96,9 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
 
             <Input
                 type="file"
-                label="Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+                label={label}
                 description={`At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
-                accept=".tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet"
+                accept={accept}
                 disabled={isSending}
                 onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);

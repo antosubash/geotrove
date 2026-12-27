@@ -24,7 +24,7 @@ The rest of this plan is a proposal. The names, routes and tables under [Shared 
 | Task | Adds | Waits for |
 | --- | --- | --- |
 | Detection trial | **Done,** see [Trial results](#trial-results) | – |
-| [1. Private collections](#task-1-private-collections) ([#28](https://github.com/antosubash/geotrove/issues/28)) | Archive upload, removal of hidden file data, map for the owner | Tasks 4, 8 and 9 of the thin slice |
+| **Done:** [1. Private collections](#task-1-private-collections) ([#28](https://github.com/antosubash/geotrove/issues/28)) | Archive upload, removal of hidden file data, map for the owner | Tasks 4, 8 and 9 of the thin slice |
 | [2. Projects](#task-2-projects) ([#29](https://github.com/antosubash/geotrove/issues/29)) | Project permissions, first for ordinary datasets, and the public level | Task 9 of the thin slice, and withdrawing a dataset ([#27](https://github.com/antosubash/geotrove/issues/27)) |
 | [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1 |
 | [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting; opens sharing of collections | Task 3 |
@@ -86,7 +86,7 @@ flowchart TB
 `areas` and `unsure` hold boxes from 0 to 1 from the top left corner, as `boxes.csv` in `tests/data/images` does; `unsure` adds a reason to each. They never hold a cut-out of a face.
 
 - **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again, so the database refuses to delete a project that still has datasets. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
-- **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image.
+- **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image. A collection without one licence for all photos says so in `datasets.licence`, and its images have none. A new licence of the collection also goes to the images that had the old one.
 - **Withheld and hidden by a report are separate.** `withheld_at` is set by a checker, or by an administrator who decides a report, and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
 
@@ -125,7 +125,7 @@ flowchart TB
 | `GET /datasets/{dataset}/images.geojson` | see | 1 |
 | `GET /images/{image}/{small\|medium\|full}` | see | 1 |
 | `GET /images/{image}/original` | owner | 1 |
-| `PATCH /images/{image}` | owner; from Task 4 a checker too, for place and date only | 1 |
+| `PATCH /images/{image}` | owner, for the place; from Task 4 a checker too, for place and date only | 1 |
 | `GET /projects`, `POST /projects` | signed in and verified | 2 |
 | `GET /projects/{project}` | members; everyone if public | 2 |
 | `PATCH /projects/{project}`, `POST` and `DELETE` on its members | owner of the project | 2 |

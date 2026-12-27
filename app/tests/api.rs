@@ -1,7 +1,7 @@
 //! What a script or an assistant gets from the API. `access_matrix.rs` tests who may use it.
 mod support;
 
-use app::models::{AccessLog, Dataset, DatasetVersion, Grant, Status, User, Way};
+use app::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Status, User, Way};
 use app::services::tokens::{self, Holder};
 use laravel::model::{create, update};
 use laravel::queue;
@@ -334,5 +334,48 @@ async fn a_withdrawn_version_is_only_announced(app: Application) -> laravel::Res
     assert_eq!(owned["version"]["id"], json!(version.id));
     assert_eq!(owned["withdrawn"]["reason"], "Wrong unit");
 
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_script_creates_a_collection_and_an_assistant_does_not(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (script, assistant) = (
+        secret(&ada, Holder::Script).await?,
+        secret(&ada, Holder::Assistant).await?,
+    );
+    let create = async |token: &str, licence: &str, rights_confirmed: bool| {
+        app.post("/api/datasets")
+            .token(token)
+            .json(json!({
+                "title": "Street trees",
+                "licence": licence,
+                "kind": "images",
+                "rights_confirmed": rights_confirmed,
+            }))
+            .await
+    };
+
+    create(&script, "CC-BY-4.0", false).await.assert_unprocessable();
+    create(&script, "Mine", true).await.assert_unprocessable();
+    // Only a person can say that the photos may be uploaded.
+    create(&assistant, "CC-BY-4.0", true).await.assert_unprocessable();
+    assert_eq!(Dataset::query().count().await?, 0);
+
+    create(&script, "CC-BY-4.0", true).await.assert_created();
+    let dataset = Dataset::query().first_or_fail().await?;
+    assert_eq!(dataset.kind, DatasetKind::Images);
+    assert!(dataset.rights_confirmed_at.is_some());
+
+    // The licence is only changed when it is sent, and then has to be one from the list.
+    let url = format!("/api/datasets/{}", dataset.id);
+    let change = async |change: Value| app.patch(&url).token(&script).json(change).await;
+    change(json!({ "licence": "Mine" })).await.assert_unprocessable();
+    change(json!({ "title": "Trees" })).await.assert_ok();
+    let dataset = Dataset::find_or_fail(dataset.id).await?;
+    assert_eq!(
+        (dataset.title.as_str(), dataset.licence.as_str()),
+        ("Trees", "CC-BY-4.0")
+    );
     Ok(())
 }

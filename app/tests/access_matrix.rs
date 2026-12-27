@@ -16,7 +16,8 @@
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
 //!   created, before the owner lets assistants read it.
-//! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
+//! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one. With
+//!   `images` the dataset is a collection, and `{image}` is a photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
