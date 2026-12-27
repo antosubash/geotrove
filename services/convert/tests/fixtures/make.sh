@@ -25,6 +25,14 @@ gdal_translate -q -a_ullr 0 90 360 -90 "$elevation" from-0-to-360.tif
 gdal_translate -q -a_srs EPSG:32601 -a_ullr 100000 1000000 300000 900000 "$elevation" across-180-utm.tif
 gdal_translate -q -a_ullr -180 90 180 -90 "$elevation" world.tif
 gdal_translate -q -a_srs EPSG:3413 -a_ullr -3000000 3000000 3000000 -3000000 "$elevation" pole.tif
+gdal_translate -q -a_srs EPSG:3413 -a_ullr -800000 800000 800000 -800000 "$elevation" near-pole.tif
+gdal_translate -q -a_ullr 10 87.5 20 83.5 "$elevation" past-the-map.tif
+gdal_translate -q -a_srs '+proj=tmerc +lat_0=48 +lon_0=15 +ellps=GRS80 +units=m' -a_ullr 0 9000 9000 0 "$elevation" named.vrt -of VRT
+sed -i 's|PROJCS\["[^"]*"|PROJCS["Mod\xe8le"|' named.vrt
+gdal_translate -q named.vrt latin-1.tif
+cp "$elevation" own-overviews.tif
+gdaladdo -q own-overviews.tif 4
+gdal_translate -q -a_ullr 10 50 40 49 "$elevation" flat-pixels.tif
 gdal_translate -q -mo TIFFTAG_ARTIST=Zoë "$elevation" accent.tif
 gdal_translate -q -ot CFloat32 "$elevation" complex.tif
 head -c 300000 "$elevation" >truncated.tif
@@ -68,6 +76,16 @@ ogr2ogr shapeless.gpkg shapeless.csv -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON
 ogr2ogr dash.gpkg point.csv -nln point -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON
 # GDAL does not make such a name, but it reads one.
 ogrinfo -q dash.gpkg -sql 'ALTER TABLE "point" RENAME TO "-point"'
+# Weather stations, whose attributes tell where each one should be.
+stations=(-oo X_POSSIBLE_NAMES=LON -oo Y_POSSIBLE_NAMES=LAT -a_srs EPSG:4326 -limit 20)
+ogr2ogr stations.gpkg "$data/weather-stations.csv" "${stations[@]}" -nln stations
+place() { printf 'WKT;name\n%s;x\n' "$2" >"$1.csv" && ogr2ogr "$1.gpkg" "$1.csv" -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON; }
+place past-180 'LINESTRING (190 -20,200 -10)'
+place over-180 'LINESTRING (170 -20,190 -10)'
+place metres 'LINESTRING (500000 5300000,500100 5300100)'
+place bend 'LINESTRING (15 48,15.005 48.004,15.01 48)'
+ogr2ogr latin-1.gpkg point.csv -nln caf_ -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON
+sed -i 's/caf_/caf\xe9/g' latin-1.gpkg
 quietly table.gpkg "$countries" -nln table -nlt NONE
 # A photo column and names that need quotes.
 quietly odd.gpkg "$countries" -limit 5 -nln odd -dialect SQLite \

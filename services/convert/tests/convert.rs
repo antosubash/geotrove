@@ -315,6 +315,16 @@ fn a_raster_across_longitude_180_keeps_its_detail() {
     }
     let utm = converter.convert(&fixture("across-180-utm.tif"));
     assert_eq!(utm.meta()["maxzoom"], 9);
+    for longitude in [179.9, -179.9] {
+        let expected = value_at(
+            fixture("across-180-utm.tif").to_str().unwrap(),
+            "-wgs84",
+            longitude,
+            8.7,
+        );
+        let value = value_at(&utm.output("raster.tif"), "-wgs84", longitude, 8.7);
+        assert!((value - expected).abs() < 60.0, "{longitude}: {value}, not {expected}");
+    }
 }
 
 #[test]
@@ -330,6 +340,11 @@ fn a_raster_with_a_pole_ends_where_the_web_map_ends() {
         0.001,
     );
     assert!((45.0..55.0).contains(&pole["bounds"][1].as_f64().unwrap()), "{pole}");
+    let near = converter.convert(&fixture("near-pole.tif")).meta();
+    assert!((79.0..81.0).contains(&near["bounds"][1].as_f64().unwrap()), "{near}");
+    converter.convert(&fixture("flat-pixels.tif")).meta();
+    let past = converter.convert(&fixture("past-the-map.tif")).meta();
+    assert_close(&past["bounds"], &[10.0, 83.5, 20.0, 85.0511], 0.01);
 }
 
 #[test]
@@ -343,8 +358,22 @@ fn only_bands_that_the_map_draws_are_kept() {
 }
 
 #[test]
+fn overviews_halve_each_time_whatever_the_source_has() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("own-overviews.tif"));
+    attempt.meta();
+    let info = gdalinfo(&attempt.output("raster.tif"));
+    assert_eq!(info["size"], json!([1024, 1024]));
+    assert_eq!(
+        info["bands"][0]["overviews"],
+        json!([{"size": [512, 512]}, {"size": [256, 256]}])
+    );
+}
+
+#[test]
 fn text_tags_are_emptied() {
     let converter = Converter::start();
+    converter.convert(&fixture("latin-1.tif")).meta();
     let attempt = converter.convert(&fixture("accent.tif"));
     attempt.meta();
     let info = gdalinfo(&attempt.output("raster.tif"));
@@ -439,6 +468,48 @@ fn europe_is_moved_to_the_web_map() {
 }
 
 #[test]
+fn a_few_shapes_far_apart_stay_where_they_are() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("stations.gpkg"));
+    assert_eq!(attempt.meta()["maxzoom"], 14);
+    let decoded = run(Command::new("tippecanoe-decode").args(["-z14", "-Z14", &attempt.output("vector.pmtiles")]));
+    let decoded: Value = serde_json::from_slice(&decoded.stdout).unwrap();
+    let layers = decoded["features"].as_array().unwrap().iter();
+    let stations = layers.flat_map(|tile| tile["features"][0]["features"].as_array().unwrap());
+    let mut count = 0;
+    for station in stations {
+        let degrees = |name: &str| station["properties"][name].as_f64().unwrap();
+        // A metre is about 0.00001 degrees.
+        assert_close(
+            &station["geometry"]["coordinates"],
+            &[degrees("LON"), degrees("LAT")],
+            0.00002,
+        );
+        count += 1;
+    }
+    assert!(count >= 20, "{count}");
+
+    let bend = converter.convert(&fixture("bend.gpkg")).meta();
+    assert_eq!(bend["maxzoom"], 14);
+    // Shapes as large as the world would need too many tiles.
+    let europe = converter.convert(&data("europe.gpkg")).meta();
+    assert!(
+        (8..=10).contains(&europe["maxzoom"].as_u64().unwrap()),
+        "{}",
+        europe["maxzoom"]
+    );
+}
+
+#[test]
+fn shapes_past_longitude_180_have_bounds_where_they_are_drawn() {
+    let converter = Converter::start();
+    let past = converter.convert(&fixture("past-180.gpkg")).meta();
+    assert_close(&past["bounds"], &[-170.0, -20.0, -160.0, -10.0], 0.001);
+    let over = converter.convert(&fixture("over-180.gpkg")).meta();
+    assert_close(&over["bounds"], &[-180.0, -20.0, 180.0, -10.0], 0.001);
+}
+
+#[test]
 fn odd_names_and_binary_columns_are_no_problem() {
     let converter = Converter::start();
     let attempt = converter.convert(&fixture("odd.gpkg"));
@@ -487,6 +558,14 @@ fn files_that_cannot_be_shown_are_refused_with_a_reason() {
         ),
         (fixture("empty.tif"), nothing),
         (fixture("table.gpkg"), nothing),
+        (
+            fixture("metres.gpkg"),
+            "This file has coordinates that are not on the Earth",
+        ),
+        (
+            fixture("latin-1.gpkg"),
+            "This file has a layer or column name that is not valid text (UTF-8)",
+        ),
         (fixture("shapeless.gpkg"), nothing),
     ]);
 }

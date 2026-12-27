@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::fmt::Display;
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -130,23 +131,40 @@ impl Tools {
     /// Runs a program in the sandbox, where the folders of the job are `/source` and `/work`.
     /// It may end with any exit code; what remains is an answer about the file.
     pub fn run(&self, program: &str, args: &[&str]) -> Result<Finished, Failure> {
+        let work = self.work();
         let sandbox = Sandbox {
             source: &self.source(),
-            work: &self.work(),
-            largest_file: self.space.get().saturating_sub(size_of_folder(&self.work())?),
+            work: &work,
+            largest_file: self.space.get().saturating_sub(space_used(&work)?),
         };
-        let finished = match sandbox.run(program, args, || self.must_stop())? {
+        let measured = Cell::new(Instant::now());
+        let is_full = Cell::new(false);
+        let must_stop = || {
+            if measured.get().elapsed() > Duration::from_secs(1) {
+                // Files come and go while it looks, so an error here says nothing.
+                is_full.set(space_used(&work).is_ok_and(|bytes| bytes > self.space.get()));
+                measured.set(Instant::now());
+            }
+            is_full.get() || self.is_cancelled() || Instant::now() >= self.deadline.get()
+        };
+        let finished = match sandbox.run(program, args, must_stop)? {
             Ended::ByItself(finished) => finished,
             Ended::Stopped if self.is_cancelled() => return Err(Failure::Cancelled),
+            Ended::Stopped if is_full.get() => return Err(too_large()),
             Ended::Stopped => return Err(Failure::refused("This file takes too long to convert")),
         };
-        if finished.code == 0 {
+        // GDAL may report success although it could not write everything.
+        let is_out_of_space = finished.errors.contains("No space left on device");
+        if finished.code == 0 && !is_out_of_space {
             return Ok(finished);
         }
 
         let message: String = finished.errors.chars().take(2000).collect();
         let code = finished.code;
         log(&self.folder, format!("{program} ended with {code}: {}", message.trim()));
+        if is_out_of_space {
+            return Err(io::Error::from(io::ErrorKind::StorageFull).into());
+        }
         const KILLED: i32 = 128 + 9;
         const FILE_TOO_LARGE: i32 = 128 + 25;
         match code {
@@ -155,15 +173,8 @@ impl Tools {
             // Nothing here kills a job without saying so, which leaves a system short of memory.
             KILLED => Err(io::Error::other("the system killed the program").into()),
             126 | 127 => Err(io::Error::other("the program does not start").into()),
-            _ if finished.errors.contains("No space left on device") => {
-                Err(io::Error::from(io::ErrorKind::StorageFull).into())
-            }
             _ => Ok(finished),
         }
-    }
-
-    fn must_stop(&self) -> bool {
-        self.is_cancelled() || Instant::now() >= self.deadline.get()
     }
 
     fn is_cancelled(&self) -> bool {
@@ -190,16 +201,17 @@ fn too_large() -> Failure {
     Failure::refused("This file needs far more disk space than its size suggests")
 }
 
-fn size_of_folder(folder: &Path) -> io::Result<u64> {
+/// Counts what is on the disk, because some programs make files with large holes.
+fn space_used(folder: &Path) -> io::Result<u64> {
+    const BLOCK: u64 = 512;
     let mut bytes = 0;
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let about = entry.metadata()?;
-        bytes += if about.is_dir() {
-            size_of_folder(&entry.path())?
-        } else {
-            about.len()
-        };
+        bytes += about.blocks() * BLOCK;
+        if about.is_dir() {
+            bytes += space_used(&entry.path())?;
+        }
     }
     Ok(bytes)
 }
@@ -213,4 +225,35 @@ pub fn write(folder: &Path, name: &str, content: &[u8]) -> io::Result<()> {
     let unfinished = folder.join(format!(".{name}.unfinished"));
     fs::write(&unfinished, content)?;
     fs::rename(unfinished, folder.join(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tools(folder: &Path) -> Tools {
+        fs::create_dir_all(folder.join("source")).unwrap();
+        fs::create_dir_all(folder.join("work/tmp")).unwrap();
+        Tools {
+            folder: folder.to_owned(),
+            deadline: Cell::new(Instant::now() + Duration::from_secs(30)),
+            space: Cell::new(1_000_000),
+        }
+    }
+
+    #[test]
+    fn many_small_files_count_together() {
+        let folder = tempfile::tempdir().unwrap();
+        let script = "for i in $(seq 100); do head -c 100000 /dev/zero > tmp/$i; done; sleep 20";
+        let result = tools(folder.path()).run("bash", &["-c", script]);
+        assert!(matches!(result, Err(Failure::Refused(reason)) if reason.contains("disk space")));
+    }
+
+    #[test]
+    fn a_full_disk_is_noticed_although_the_program_reports_success() {
+        let folder = tempfile::tempdir().unwrap();
+        let script = "echo 'write error: No space left on device' >&2";
+        let result = tools(folder.path()).run("bash", &["-c", script]);
+        assert!(matches!(result, Err(Failure::Broken(_))));
+    }
 }

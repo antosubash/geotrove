@@ -15,6 +15,7 @@ use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter, SeccompRule,
 };
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 const LONGEST_ANSWER: u64 = 16 * 1024 * 1024;
 const LONGEST_ERRORS: u64 = 64 * 1024;
@@ -36,6 +37,13 @@ pub struct Finished {
     pub code: i32,
     pub output: Vec<u8>,
     pub errors: String,
+}
+
+impl Finished {
+    /// Uploaded files may name things in other encodings, so this repairs what is not UTF-8.
+    pub fn json<T: DeserializeOwned>(&self) -> Option<T> {
+        serde_json::from_str(&String::from_utf8_lossy(&self.output)).ok()
+    }
 }
 
 pub enum Ended {

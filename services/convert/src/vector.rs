@@ -1,5 +1,6 @@
 //! Makes map tiles in one PMTiles file.
 
+use std::f64::consts::PI;
 use std::fs::{self, File};
 use std::io::{self, Read};
 
@@ -72,6 +73,13 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
         if !system.as_ref().is_some_and(CoordinateSystem::is_on_earth) {
             return Err(Failure::refused("This file has no coordinate system"));
         }
+        // SQL would not find a name in which GDAL's answer had to be repaired.
+        let mut names = layer.fields.iter().map(|field| &field.name).chain([&layer.name]);
+        if names.any(|name| name.contains(char::REPLACEMENT_CHARACTER)) {
+            return Err(Failure::refused(
+                "This file has a layer or column name that is not valid text (UTF-8)",
+            ));
+        }
     }
     let source = fs::metadata(tools.source().join("source.gpkg"))?;
     Ok(Plan {
@@ -125,18 +133,22 @@ struct FieldMeta {
 pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     let mut layers = Vec::new();
     let mut inputs = Vec::new();
+    let mut shapes = 0;
     let mut bounds = [180.0_f64, 90.0, -180.0, -90.0];
     for (number, layer) in plan.layers.iter().enumerate() {
         let file = format!("layer-{number}.fgb");
-        let Some([west, south, east, north]) = extract(tools, layer, &file)? else {
+        let Some(copied) = extract(tools, layer, &file)? else {
             continue;
         };
+        let [west, south, east, north] = on_the_map(copied.extent)
+            .ok_or_else(|| Failure::refused("This file has coordinates that are not on the Earth"))?;
         bounds = [
-            bounds[0].min(west.max(-180.0)),
-            bounds[1].min(south.max(-90.0)),
-            bounds[2].max(east.min(180.0)),
-            bounds[3].max(north.min(90.0)),
+            bounds[0].min(west),
+            bounds[1].min(south),
+            bounds[2].max(east),
+            bounds[3].max(north),
         ];
+        shapes += copied.shapes;
         inputs.push(json!({"file": file, "layer": layer.name}).to_string());
         layers.push(LayerMeta {
             name: layer.name.clone(),
@@ -149,7 +161,10 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
         return Err(Failure::refused(NOTHING_TO_SHOW));
     }
 
-    let mut code = make_tiles(tools, &["-zg", "--extend-zooms-if-still-dropping"], &inputs)?;
+    let only_points = layers.iter().all(|layer| layer.geometry == "point");
+    let least = least_zoom(bounds, only_points.then_some(shapes));
+    let least = format!("--smallest-maximum-zoom-guess={least}");
+    let mut code = make_tiles(tools, &["-zg", &least, "--extend-zooms-if-still-dropping"], &inputs)?;
     if code == NO_GUESS {
         // The first run leaves an unfinished file behind.
         code = make_tiles(tools, &["-z14", "--force"], &inputs)?;
@@ -166,9 +181,53 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     })
 }
 
-/// Copies one layer, in degrees, to a file that tippecanoe reads. Gives its extent, or nothing if
-/// no row has a shape.
-fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<[f64; 4]>, Failure> {
+/// The part of the world map, from -180 to 180, on which tippecanoe draws an extent. Gives nothing
+/// for coordinates that are no degrees.
+fn on_the_map([west, south, east, north]: [f64; 4]) -> Option<[f64; 4]> {
+    // Reprojection leaves the last digits uncertain.
+    const ABOUT: f64 = 1e-6;
+    if west < -360.0 - ABOUT || east > 360.0 + ABOUT || south < -90.0 - ABOUT || north > 90.0 + ABOUT {
+        return None;
+    }
+    let turn = ((west + 180.0 + ABOUT) / 360.0).floor() * 360.0;
+    let (west, east) = match (west - turn, east - turn) {
+        (west, east) if east <= 180.0 + ABOUT => (west.max(-180.0), east.min(180.0)),
+        // It crosses longitude 180, so it has a part at each end of the map.
+        _ => (-180.0, 180.0),
+    };
+    Some([west, south.max(-90.0), east, north.min(90.0)])
+}
+
+/// The last zoom level must be at least this. Tippecanoe guesses it from the distance between
+/// shapes, and rounds places to 1/4096 of a tile there: 10 km for a few shapes far apart. This
+/// goes as deep as a moderate number of tiles allows, at most to a rounding of half a metre.
+fn least_zoom([west, south, east, north]: [f64; 4], points: Option<i64>) -> u32 {
+    const DEEPEST: u32 = 14;
+    const TILES: f64 = 65_536.0;
+    if points.is_some_and(|points| points as f64 * f64::from(DEEPEST) < TILES) {
+        return DEEPEST;
+    }
+    // From 0 at the top of the web map to 1 at its end.
+    let down = |latitude: f64| {
+        let y = latitude.clamp(-85.05, 85.05).to_radians().tan().asinh();
+        0.5 - y / (2.0 * PI)
+    };
+    let (width, height) = ((east - west) / 360.0, down(south) - down(north));
+    let fits = |zoom: &u32| {
+        let across = f64::from(*zoom).exp2();
+        (width * across).ceil().max(1.0) * (height * across).ceil().max(1.0) <= TILES
+    };
+    (0..=DEEPEST).rev().find(fits).unwrap_or_default()
+}
+
+struct Copied {
+    shapes: i64,
+    extent: [f64; 4],
+}
+
+/// Copies one layer, in degrees, to a file that tippecanoe reads. Gives nothing if no row has a
+/// shape.
+fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<Copied>, Failure> {
     let shape = quoted(&layer.geometry_fields[0].name);
     let mut columns = vec![shape.clone()];
     columns.extend(layer.shown_fields().map(|field| quoted(&field.name)));
@@ -192,8 +251,12 @@ fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<[f64; 4]>,
         return Ok(None);
     }
     let copied = info(tools, &["-if", "FlatGeobuf", file])?.layers.pop();
-    let copied = copied.filter(|layer| layer.feature_count > 0);
-    Ok(copied.and_then(|layer| layer.geometry_fields.first()?.extent))
+    Ok(copied.filter(|layer| layer.feature_count > 0).and_then(|layer| {
+        Some(Copied {
+            shapes: layer.feature_count,
+            extent: layer.geometry_fields.first()?.extent?,
+        })
+    }))
 }
 
 fn make_tiles(tools: &Tools, zoom: &[&str], inputs: &[String]) -> Result<i32, Failure> {
@@ -280,5 +343,5 @@ fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
     if finished.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
-    serde_json::from_slice(&finished.output).map_err(|error| Failure::Broken(error.into()))
+    finished.json().ok_or_else(|| Failure::refused(DAMAGED))
 }

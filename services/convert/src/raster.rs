@@ -274,10 +274,22 @@ impl Grid {
     /// map that is cut open on the other side of the Earth.
     fn of(tools: &Tools, source: &Info) -> Result<Self, Failure> {
         let refused = || Failure::refused("This file cannot be placed on the web map");
-        // Some rasters have a pole in the middle, so this then tries halfway to the edge.
-        let mut pixel = Pixel::measure(tools, source.size, 2)?;
-        if pixel.is_none() {
-            pixel = Pixel::measure(tools, source.size, 4)?;
+        let [right, bottom] = source.size.map(|pixels| pixels.saturating_sub(1));
+        // Some rasters have a pole in the middle, so this then tries places nearer to the edges.
+        let places = [
+            (right / 2, bottom / 2),
+            (right / 2, bottom / 4),
+            (right / 2, 0),
+            (right / 2, bottom),
+            (0, 0),
+            (right, bottom),
+        ];
+        let mut pixel = None;
+        for place in places {
+            pixel = Pixel::measure(tools, place)?;
+            if pixel.is_some() {
+                break;
+            }
         }
         let pixel = pixel.ok_or_else(refused)?;
         let zoom = (2.0 * HALF_WORLD / TILE_PIXELS / pixel.size).log2().round();
@@ -285,7 +297,9 @@ impl Grid {
 
         // With the poles in it, a map in small pixels has more rows than GDAL can count.
         let step = pixel.size.max(1.0);
-        let [west, south, east, north] = extent(tools, PICKED, pixel.longitude, Some(step))?.ok_or_else(refused)?;
+        let metres = step.to_string();
+        let [west, south, east, north] =
+            extent(tools, PICKED, pixel.longitude, ["-tr", &metres, &metres])?.ok_or_else(refused)?;
         let margin = if step > pixel.size { step } else { 0.0 };
         let centre = pixel.longitude / 180.0 * HALF_WORLD;
         let (mut west, mut east) = (west + centre - margin, east + centre + margin);
@@ -337,11 +351,10 @@ struct Pixel {
 }
 
 impl Pixel {
-    /// Takes the pixel halfway across, at the given part of the way down. Gives nothing if it is
-    /// beyond the end of the web map.
-    fn measure(tools: &Tools, [width, height]: [u64; 2], part: u64) -> Result<Option<Self>, Failure> {
+    /// Gives nothing if the pixel is beyond the end of the web map.
+    fn measure(tools: &Tools, (x, y): (u64, u64)) -> Result<Option<Self>, Failure> {
         const FILE: &str = "pixel.vrt";
-        let (x, y) = ((width / 2).to_string(), (height / part).to_string());
+        let (x, y) = (x.to_string(), y.to_string());
         let args = ["-of", "VRT", "-srcwin", &x, &y, "1", "1", PICKED, FILE];
         if tools.run("gdal_translate", &args)?.code != 0 {
             return Ok(None);
@@ -358,7 +371,7 @@ impl Pixel {
         if [first, opposite].iter().any(|corner| corner[1].abs() > 85.0) {
             return Ok(None);
         }
-        let Some([west, south, east, north]) = extent(tools, FILE, longitude, None)? else {
+        let Some([west, south, east, north]) = extent(tools, FILE, longitude, ["-ts", "1", "1"])? else {
             return Ok(None);
         };
         let size = ((east - west) * (north - south)).sqrt();
@@ -367,15 +380,12 @@ impl Pixel {
 }
 
 /// West, south, east and north of a file in metres on the web map, if the given longitude were its
-/// middle.
-fn extent(tools: &Tools, file: &str, longitude: f64, step: Option<f64>) -> Result<Option<[f64; 4]>, Failure> {
+/// middle. `pixels` tells GDAL how large its pixels are, or how many there are.
+fn extent(tools: &Tools, file: &str, longitude: f64, pixels: [&str; 3]) -> Result<Option<[f64; 4]>, Failure> {
     const FILE: &str = "extent.vrt";
     let map = format!("+proj=merc +a=6378137 +b=6378137 +lon_0={longitude} +units=m +no_defs");
-    let step = step.map(|step| step.to_string());
     let mut args = vec!["-overwrite", "-of", "VRT", "-t_srs", &map];
-    if let Some(step) = &step {
-        args.extend(["-tr", step, step]);
-    }
+    args.extend(pixels);
     args.extend([file, FILE]);
     if tools.run("gdalwarp", &args)?.code != 0 {
         return Ok(None);
@@ -426,6 +436,8 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
         "BIGTIFF=YES",
         "NUM_THREADS=ALL_CPUS",
         "RESAMPLING=NEAREST",
+        // The tile code needs each overview to halve the one before.
+        "OVERVIEWS=IGNORE_EXISTING",
         // The step before has added one where it is needed.
         "ADD_ALPHA=NO",
     ] {
@@ -458,7 +470,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
 
 /// The 2nd and 98th percentiles of the first band.
 fn value_range(tools: &Tools, output: &Info, first: &Band) -> Result<(f64, f64), Failure> {
-    const SAMPLE: &str = "tmp/sample";
+    const SAMPLE: &str = "sample";
     // GDAL makes a mask from an alpha band only if the pixels are 8 or 16-bit whole numbers.
     let alpha = output.bands.iter().position(Band::is_alpha);
     let counts = alpha.map_or_else(|| "mask".to_owned(), |band| (band + 1).to_string());
@@ -520,5 +532,5 @@ fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
     if finished.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
-    serde_json::from_slice(&finished.output).map_err(|error| Failure::Broken(error.into()))
+    finished.json().ok_or_else(|| Failure::refused(DAMAGED))
 }
