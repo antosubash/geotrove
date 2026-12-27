@@ -13,6 +13,9 @@ async fn every_page_names_icons_that_exist(app: Application) {
         ("/apple-touch-icon.png", "image/png"),
     ] {
         page.assert_see_html(&format!("href=\"{icon}\""));
-        app.get(icon).await.assert_ok().assert_header("content-type", content_type);
+        app.get(icon)
+            .await
+            .assert_ok()
+            .assert_header("content-type", content_type);
     }
 }
