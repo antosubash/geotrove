@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-// A new set of accounts each time, so that the test can run again on the same system.
+// A new set of accounts each time, so that the test can run again on the same system. Registration
+// allows six a minute, and a run takes three.
 const run = Date.now();
 const password = 'a long password for this test';
 
