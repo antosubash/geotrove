@@ -11,7 +11,24 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset. Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page. [`geotrove`](docs/cli.md) does the same from a command line. AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open. People group datasets in projects with members, and owners of a project open it to its members or to everyone. The owner of a dataset puts it into a project or makes it public on a page that lists what opens. Administrators disable accounts and see storage use and failed conversions, but no private data. An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
+**Status:** what works now. Add what you build as a line of its own, so that two pull requests seldom change the same line.
+
+- Accounts and access rules work.
+- Staff can sign in with an institute account.
+- An owner can upload a file on the dataset page, and continue after an interruption.
+- Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
+- A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
+- Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
+- The catalog searches what a person may see, with a map of outlines.
+- Uploaded files are converted for the map.
+- A public record of Zenodo can be imported as a private dataset.
+- Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
+- [`geotrove`](docs/cli.md) does the same from a command line.
+- AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
+- People group datasets in projects with members, and owners of a project open it to its members or to everyone.
+- The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
+- Administrators disable accounts and see storage use and failed conversions, but no private data.
+- An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 
 ## Layout
 
@@ -37,7 +54,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
-- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
+- Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
 - Only the Laravel app publishes a port.
 
 **Settings**
