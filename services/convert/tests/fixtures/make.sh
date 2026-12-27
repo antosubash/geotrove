@@ -34,6 +34,12 @@ gdal_translate -q named.vrt latin-1.tif
 cp "$elevation" own-overviews.tif
 gdaladdo -q own-overviews.tif 4
 gdal_translate -q -a_ullr 10 50 40 49 "$elevation" flat-pixels.tif
+# A Japanese system, whose degrees lie some 400 m away from those of GPS.
+gdal_translate -q -a_srs EPSG:4301 -a_ullr 139.7515969 35.7 139.7582266 35.6967568 "$elevation" tokyo.tif
+# Starts half a pixel before longitude -180, as terrain tiles do.
+gdal_translate -q -a_ullr -180.0083333 10 -170 0 "$elevation" hair-past-180.tif
+gdal_translate -q -of VRT -a_gt 16 -0.01 0 48 0 -0.01 "$elevation" east-to-west.vrt
+gdal_translate -q east-to-west.vrt east-to-west.tif
 gdal_translate -q -mo TIFFTAG_ARTIST=Zoë "$elevation" accent.tif
 gdal_translate -q -ot CFloat32 "$elevation" complex.tif
 head -c 300000 "$elevation" >truncated.tif

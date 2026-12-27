@@ -89,22 +89,28 @@ impl Grid {
         if !system.is_some_and(|system| system.wkt.starts_with("GEOG")) {
             return Ok(None);
         }
-        // They differ if the source counts in another unit or from another meridian. A pole has no
-        // longitude, so this looks at the middle.
+        // They differ if the source counts in another unit, from another meridian, or on another
+        // model of the Earth. A pole has no longitude, so this looks at the middle.
         let [x, y] = source.size.map(|pixels| pixels / 2);
         let is_same = degrees(tools, x, y)?.is_some_and(|[longitude, latitude]| {
-            turned(longitude - left - across * x as f64).abs() < 0.01 && (latitude - top - down * y as f64).abs() < 0.01
+            turned(longitude - left - across * x as f64).abs() < across.abs() / 2.0
+                && (latitude - top - down * y as f64).abs() < down.abs() / 2.0
         });
         if !is_same {
             return Ok(None);
         }
-        let start = turned(left);
-        let (one, other) = (top, top + down * source.size[1] as f64);
+        let [right, bottom] = [
+            left + across * source.size[0] as f64,
+            top + down * source.size[1] as f64,
+        ];
+        // Turns the middle, because the edge may lie a hair beyond longitude 180.
+        let middle = f64::midpoint(left, right);
+        let metres = |longitude: f64| (longitude - middle + turned(middle)) / 180.0 * HALF_WORLD;
         Ok(Some([
-            start / 180.0 * HALF_WORLD,
-            northing(one.min(other)),
-            (start + across * source.size[0] as f64) / 180.0 * HALF_WORLD,
-            northing(one.max(other)),
+            metres(left.min(right)),
+            northing(top.min(bottom)),
+            metres(left.max(right)),
+            northing(top.max(bottom)),
         ]))
     }
 
@@ -185,11 +191,28 @@ fn northing(latitude: f64) -> f64 {
     }
 }
 
+/// Turns metres from the equator on a true Mercator map into those on the web map, which takes the
+/// Earth for a ball.
+fn on_the_web_map(y: f64) -> f64 {
+    const RADIUS: f64 = 6_378_137.0;
+    /// How much the Earth differs from a ball, as WGS 84 says.
+    const ECCENTRICITY: f64 = 0.081_819_190_842_621_49;
+    let mut latitude: f64 = 0.0;
+    // Each round makes the error over 100 times smaller.
+    for _ in 0..8 {
+        let flattening = ECCENTRICITY * (ECCENTRICITY * latitude.sin()).atanh();
+        latitude = (y / RADIUS + flattening).sinh().atan();
+    }
+    northing(latitude.to_degrees())
+}
+
 /// West, south, east and north of the source in metres on the web map, and how far they may be off.
 /// The map is cut open on the other side of the Earth from the given longitude.
 fn extent(tools: &Tools, longitude: f64) -> Result<Option<([f64; 4], f64)>, Failure> {
     const FILE: &str = "extent.vrt";
-    let map = format!("+proj=merc +a=6378137 +b=6378137 +lon_0={longitude} +units=m +no_defs");
+    // Not `webmerc`: with that and another middle, PROJ leaves out the shift from other models of
+    // the Earth.
+    let map = format!("+proj=merc +datum=WGS84 +lon_0={longitude} +units=m +no_defs");
     if tools
         .run("gdalwarp", &["-of", "VRT", "-t_srs", &map, PICKED, FILE])?
         .code
@@ -202,7 +225,12 @@ fn extent(tools: &Tools, longitude: f64) -> Result<Option<([f64; 4], f64)>, Fail
     Ok(warped.geo_transform.and_then(|[west, across, _, north, _, down]| {
         let east = west + across * warped.size[0] as f64;
         let south = north + down * warped.size[1] as f64;
-        let edges = [west + centre, south, east + centre, north];
+        let edges = [
+            west + centre,
+            on_the_web_map(south),
+            east + centre,
+            on_the_web_map(north),
+        ];
         edges.iter().all(|edge| edge.is_finite()).then_some((edges, across))
     }))
 }

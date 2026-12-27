@@ -37,6 +37,8 @@ enum Kind {
 pub enum Failure {
     /// The file is to blame. The owner reads this reason, and nobody tries again.
     Refused(String),
+    /// It takes more disk space than was set aside.
+    TooLarge,
     /// The worker no longer wants the result.
     Cancelled,
     /// The server is to blame. There is no result, so the worker tries again.
@@ -63,13 +65,15 @@ pub fn log(folder: &Path, message: impl Display) {
 }
 
 pub fn run(folder: &Path, time_limit: Duration) {
+    let refused = |reason: &str| {
+        log(folder, reason);
+        json!({"ok": false, "reason": reason})
+    };
     log(folder, "started");
     let result = match convert(folder, time_limit) {
         Ok(meta) => json!({"ok": true, "meta": meta}),
-        Err(Failure::Refused(reason)) => {
-            log(folder, &reason);
-            json!({"ok": false, "reason": reason})
-        }
+        Err(Failure::Refused(reason)) => refused(&reason),
+        Err(Failure::TooLarge) => refused("This file needs far more disk space than its size suggests"),
         Err(Failure::Cancelled) => return log(folder, "cancelled"),
         Err(Failure::Broken(error)) => return log(folder, format!("gave up, {error}")),
     };
@@ -141,8 +145,8 @@ impl Tools {
         let is_full = Cell::new(false);
         let must_stop = || {
             if measured.get().elapsed() > Duration::from_secs(1) {
-                // Files come and go while it looks, so an error here says nothing.
-                is_full.set(space_used(&work).is_ok_and(|bytes| bytes > self.space.get()));
+                // A folder that cannot be measured may hold anything.
+                is_full.set(space_used(&work).map_or(true, |bytes| bytes > self.space.get()));
                 measured.set(Instant::now());
             }
             is_full.get() || self.is_cancelled() || Instant::now() >= self.deadline.get()
@@ -150,11 +154,13 @@ impl Tools {
         let finished = match sandbox.run(program, args, must_stop)? {
             Ended::ByItself(finished) => finished,
             Ended::Stopped if self.is_cancelled() => return Err(Failure::Cancelled),
-            Ended::Stopped if is_full.get() => return Err(too_large()),
+            Ended::Stopped if is_full.get() => return Err(Failure::TooLarge),
             Ended::Stopped => return Err(Failure::refused("This file takes too long to convert")),
         };
         // GDAL may report success although it could not write everything.
-        let is_out_of_space = finished.errors.contains("No space left on device");
+        let is_out_of_space = ["No space left on device", "database or disk is full"]
+            .iter()
+            .any(|message| finished.errors.contains(message));
         if finished.code == 0 && !is_out_of_space {
             return Ok(finished);
         }
@@ -168,13 +174,31 @@ impl Tools {
         const KILLED: i32 = 128 + 9;
         const FILE_TOO_LARGE: i32 = 128 + 25;
         match code {
-            FILE_TOO_LARGE => Err(too_large()),
-            _ if finished.errors.contains("File too large") => Err(too_large()),
+            FILE_TOO_LARGE => Err(Failure::TooLarge),
+            _ if finished.errors.contains("File too large") => Err(Failure::TooLarge),
             // Nothing here kills a job without saying so, which leaves a system short of memory.
             KILLED => Err(io::Error::other("the system killed the program").into()),
             126 | 127 => Err(io::Error::other("the program does not start").into()),
             _ => Ok(finished),
         }
+    }
+
+    #[cfg(test)]
+    pub fn for_test(folder: &Path, space: u64) -> Self {
+        fs::create_dir_all(folder.join("source")).unwrap();
+        fs::create_dir_all(folder.join("work/tmp")).unwrap();
+        Self {
+            folder: folder.to_owned(),
+            deadline: Cell::new(Instant::now() + Duration::from_mins(1)),
+            space: Cell::new(space),
+        }
+    }
+
+    /// Removes the temporary files that a program leaves behind when it is stopped.
+    pub fn empty_temporary_folder(&self) -> io::Result<()> {
+        let folder = self.work().join("tmp");
+        fs::remove_dir_all(&folder)?;
+        fs::create_dir(folder)
     }
 
     fn is_cancelled(&self) -> bool {
@@ -197,17 +221,22 @@ impl Tools {
     }
 }
 
-fn too_large() -> Failure {
-    Failure::refused("This file needs far more disk space than its size suggests")
-}
-
-/// Counts what is on the disk, because some programs make files with large holes.
+/// Counts what is on the disk, because some programs make files with large holes. Files may come
+/// and go while it looks.
 fn space_used(folder: &Path) -> io::Result<u64> {
     const BLOCK: u64 = 512;
     let mut bytes = 0;
-    for entry in fs::read_dir(folder)? {
+    let is_gone = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
+    let entries = match fs::read_dir(folder) {
+        Err(error) if is_gone(&error) => return Ok(0),
+        entries => entries?,
+    };
+    for entry in entries {
         let entry = entry?;
-        let about = entry.metadata()?;
+        let about = match entry.metadata() {
+            Err(error) if is_gone(&error) => continue,
+            about => about?,
+        };
         bytes += about.blocks() * BLOCK;
         if about.is_dir() {
             bytes += space_used(&entry.path())?;
@@ -231,29 +260,30 @@ pub fn write(folder: &Path, name: &str, content: &[u8]) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn tools(folder: &Path) -> Tools {
-        fs::create_dir_all(folder.join("source")).unwrap();
-        fs::create_dir_all(folder.join("work/tmp")).unwrap();
-        Tools {
-            folder: folder.to_owned(),
-            deadline: Cell::new(Instant::now() + Duration::from_secs(30)),
-            space: Cell::new(1_000_000),
-        }
-    }
-
     #[test]
     fn many_small_files_count_together() {
         let folder = tempfile::tempdir().unwrap();
         let script = "for i in $(seq 100); do head -c 100000 /dev/zero > tmp/$i; done; sleep 20";
-        let result = tools(folder.path()).run("bash", &["-c", script]);
-        assert!(matches!(result, Err(Failure::Refused(reason)) if reason.contains("disk space")));
+        let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", script]);
+        assert!(matches!(result, Err(Failure::TooLarge)));
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_measured_counts_as_full() {
+        let folder = tempfile::tempdir().unwrap();
+        let script =
+            "cd tmp; name=$(printf 'x%.0s' $(seq 200)); for i in $(seq 30); do mkdir $name && cd $name; done; sleep 20";
+        let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", script]);
+        assert!(matches!(result, Err(Failure::TooLarge)));
     }
 
     #[test]
     fn a_full_disk_is_noticed_although_the_program_reports_success() {
         let folder = tempfile::tempdir().unwrap();
-        let script = "echo 'write error: No space left on device' >&2";
-        let result = tools(folder.path()).run("bash", &["-c", script]);
-        assert!(matches!(result, Err(Failure::Broken(_))));
+        for message in ["No space left on device", "database or disk is full"] {
+            let script = format!("echo 'write error: {message}' >&2");
+            let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", &script]);
+            assert!(matches!(result, Err(Failure::Broken(_))), "{message}");
+        }
     }
 }

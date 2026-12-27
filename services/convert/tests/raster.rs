@@ -143,6 +143,33 @@ fn a_raster_across_longitude_180_keeps_its_detail() {
 }
 
 #[test]
+fn degrees_are_understood_whatever_they_count_from() {
+    let converter = Converter::start();
+    let shifted = converter.convert(&fixture("tokyo.tif"));
+    let bounds = shifted.meta()["bounds"].clone();
+    assert_close(&bounds, &[139.7484, 35.7000, 139.7550, 35.7032], 0.0002);
+    let source = fixture("tokyo.tif");
+    for (longitude, latitude) in [(139.7485, 35.7031), (139.7549, 35.7001)] {
+        let expected = value_at(source.to_str().unwrap(), "-wgs84", longitude, latitude);
+        let value = value_at(&shifted.output("raster.tif"), "-wgs84", longitude, latitude);
+        assert!((value - expected).abs() < 30.0, "{value}, not {expected}");
+    }
+
+    let hair = converter.convert(&fixture("hair-past-180.tif"));
+    assert!(hair.json("size.json")["bytes"].as_u64().unwrap() < 10_000_000);
+    assert_close(&hair.meta()["bounds"], &[-180.0, 0.0, -170.0, 10.0], 0.001);
+
+    let reversed = converter.convert(&fixture("east-to-west.tif"));
+    assert_close(&reversed.meta()["bounds"], &[10.0, 44.4, 16.0, 48.0], 0.001);
+    let source = fixture("east-to-west.tif");
+    for longitude in [10.5, 15.5] {
+        let expected = value_at(source.to_str().unwrap(), "-wgs84", longitude, 46.0);
+        let value = value_at(&reversed.output("raster.tif"), "-wgs84", longitude, 46.0);
+        assert!((value - expected).abs() < 30.0, "{value}, not {expected}");
+    }
+}
+
+#[test]
 fn a_raster_with_a_pole_ends_where_the_web_map_ends() {
     let converter = Converter::start();
     let world = converter.convert(&fixture("world.tif")).meta();
