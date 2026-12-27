@@ -170,7 +170,7 @@ fn routes(app: &Application) -> Vec<String> {
             let get = methods.contains(&"GET");
             methods
                 .into_iter()
-                // `every_route_answers_as_listed` asks for it together with `GET`.
+                // `routes_answer_as_listed` asks for it together with `GET`.
                 .filter(move |method| !(get && *method == "HEAD"))
                 .map(|method| format!("{method} {}{}", route.domain.as_deref().unwrap_or_default(), route.uri))
         })
@@ -275,8 +275,30 @@ fn a_route_without_a_right_is_refused() {
     assert!(refused(json!({ "right": "none", "guest": 200, "verified": 200 })));
 }
 
+// Each of these takes a share of the routes, so that they run at the same time.
 #[laravel::test]
-async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> {
+async fn every_route_answers_as_listed_1(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 0).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_2(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 1).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_3(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 2).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_4(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 3).await
+}
+
+const SHARES: usize = 4;
+
+async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
     // Nothing converts here.
     let _queue = queue::fake();
     let files = Files::make();
@@ -284,10 +306,13 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
     let mut wrong = Vec::new();
     let (matrix, levels) = (matrix(), levels());
 
-    for ((situation, rights), (route_name, route)) in levels
-        .iter()
-        .flat_map(|level| matrix.iter().map(move |route| (level, route)))
-    {
+    for ((situation, rights), (route_name, route)) in levels.iter().flat_map(|level| {
+        matrix
+            .iter()
+            .skip(share)
+            .step_by(SHARES)
+            .map(move |route| (level, route))
+    }) {
         let (method, uri) = route_name.split_once(' ').expect("a method and an address");
         let name = format!("{route_name} ({situation})");
         let method: Method = method.parse().expect("a method");
@@ -301,13 +326,18 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
             let expected = route.answer_for(person, right, situation);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
-            let others: Vec<String> = Dataset::query()
-                .filter(Dataset::id.ne(world.people.dataset.id))
-                .get()
-                .await?
-                .iter()
-                .map(|dataset| dataset.id.to_string())
-                .collect();
+            // An answer of 404 is compared as a whole below.
+            let others: Vec<String> = if expected == json!(404) {
+                Vec::new()
+            } else {
+                Dataset::query()
+                    .filter(Dataset::id.ne(world.people.dataset.id))
+                    .get()
+                    .await?
+                    .iter()
+                    .map(|dataset| dataset.id.to_string())
+                    .collect()
+            };
 
             if method == Method::GET {
                 let head = answer(
@@ -329,8 +359,10 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
             if got == json!(404) {
                 // Someone who guesses must not learn from any answer whether they are right. A wrong
                 // form must not answer differently either.
+                let mut bodies = vec![None];
+                bodies.extend(body.as_ref().map(Some));
                 for headers in &ways {
-                    for body in [body.as_ref(), None] {
+                    for body in bodies.iter().copied() {
                         app.travel(1.minutes());
                         let mut answers = Vec::new();
                         for address in &addresses {

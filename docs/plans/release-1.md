@@ -121,7 +121,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, and #29 lets assistants read public datasets in `if_open_to`. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`. `if_open_to` lets assistants read what `by_level` opens to everyone. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
@@ -156,7 +156,7 @@ For every situation and person, one more test compares the page with the catalog
 | `projects` | `access` gains `internal` | #40 |
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
-| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; empty for versions converted before #49 | #49 |
+| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; for an archive of photos the size of the photos and their copies; empty for versions converted before #49 | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
 | `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
@@ -444,7 +444,7 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 
 - opening the page writes `open`, once an hour for each person and dataset; the owner's own visits are not written
 - the owner sees name, action, version and time, newest first, 50 to a page; the pieces of one download on one day are one line
-- guests appear as a daily number, without address
+- guests appear as a daily number, without address; it counts one visit an hour for each network address, so people who share one count together
 - the entries of a person whose account is gone stay, without a name
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
@@ -520,7 +520,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
 - going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
-- a guest's tiles and downloads have a request limit for each network address, which is a setting
+- a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on
 
 This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.

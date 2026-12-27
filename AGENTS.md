@@ -30,7 +30,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 **Access**
 
-- Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
+- Every upload starts private to its owner. Only accounts with a verified email address can own or receive datasets, or open those that are not public. Everyone else counts as a guest, and opens what is public.
 - `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404` and `served_to` in the same way. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
@@ -159,6 +159,11 @@ The repository is public. Only issues, comments and pull requests from accounts 
 6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI. The outside security review in the design still comes before any real private data.
 
 Never publish a release without the maintainer's go-ahead.
+
+## Dependencies
+
+- Dependabot opens update pull requests every week. They count although its account has no write access: review them like any other. `laravel-rust`, `vite` and `vite-plus` are upgraded by hand, and Dependabot leaves them alone, also for security fixes.
+- The workflow `Dependencies` fails a pull request that adds a package with a known problem, in its check `No unsafe package added`. It must pass before a merge, like `All checks`. Every day, and after a change to the packages or the workflows, the workflow also checks what `main` has. Its log names nothing, so run `cargo audit` in the root and `npm audit` in `app/` and `tests/e2e/` to see why it failed. A failure there blocks no other work. Fix it in a pull request of its own. While it is not fixed, tell the maintainer in private and do not write about it in an issue or a pull request.
 
 ## Choosing a model
 

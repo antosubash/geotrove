@@ -105,7 +105,7 @@ impl Geotrove {
         description = "Gives the details of one dataset: who made it, its licence, the time and area it covers, and \
             what its file holds, such as the columns of a table or the size of a raster. `typical_range` of a raster \
             leaves out the lowest and highest 2 percent of the first band, so it is not the minimum and maximum. \
-            `page` and `download` are links for the person you work for, who has to be signed in to open them. \
+            `page` and `download` are links for the person you work for, who has to be signed in to open them unless the dataset is public. \
             A collection of photos has neither `file` nor `download`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]

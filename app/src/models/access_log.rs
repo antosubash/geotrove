@@ -41,6 +41,21 @@ pub struct AccessLog {
 }
 
 impl AccessLog {
+    /// Writes that a guest opened the page of a dataset, unless that was written for their network in the last hour.
+    /// The network itself stays out of the log.
+    pub async fn opened_by_guest(network: &str, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
+        let key = format!("open:{network}:{dataset_id}");
+        if cache::add(&key, true, 1.hours()).await?
+            && let Err(error) = Self::write_opening(None, dataset_id, version_id).await
+        {
+            // The next visit tries again.
+            cache::forget(&key).await?;
+            return Err(error);
+        }
+
+        Ok(())
+    }
+
     /// Writes that someone opened the page of a dataset, unless that was written in the last hour.
     pub async fn opened(user_id: u64, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
         // Two tabs that open at once would otherwise both find nothing written.
@@ -57,19 +72,25 @@ impl AccessLog {
                     .exists()
                     .await?;
                 if !written {
-                    create!(AccessLog {
-                        user_id: user_id,
-                        dataset_id: dataset_id,
-                        version_id: version_id,
-                        action: Action::Open,
-                        // Only the page writes this, and only a browser gets the page.
-                        through: Way::Browser,
-                    })
-                    .await?;
+                    Self::write_opening(Some(user_id), dataset_id, version_id).await?;
                 }
 
                 Ok(())
             })
             .await
+    }
+
+    async fn write_opening(user_id: Option<u64>, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
+        create!(AccessLog {
+            user_id: user_id,
+            dataset_id: dataset_id,
+            version_id: version_id,
+            action: Action::Open,
+            // Only the page writes this, and only a browser gets the page.
+            through: Way::Browser,
+        })
+        .await?;
+
+        Ok(())
     }
 }

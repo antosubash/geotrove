@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::levels::arrange;
+use super::levels::{arrange, hold_all_back};
 use super::{People, people, photos, raster, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize)]
@@ -46,6 +46,7 @@ impl World {
         situation: Option<&str>,
         version: Option<Version>,
     ) -> laravel::Result<Self> {
+        hold_all_back().await?;
         let people = people().await?;
         let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
@@ -117,7 +118,7 @@ impl World {
             }
         }
         if let Some(situation) = situation {
-            arrange(situation, dataset).await?;
+            arrange(situation, &people).await?;
         }
 
         Ok(Self {
