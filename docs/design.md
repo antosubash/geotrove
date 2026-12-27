@@ -42,7 +42,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 - Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.
 - Administrators manage accounts and groups, and see no private data by default. They can open a dataset for one hour with a reason. The log records it, and the owner sees it.
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
-- Staff sign in with the institute account. Only that, or an administrator's command on the server, makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
+- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
 
 ## AI assistants, scripts and the command line
 

@@ -14,22 +14,24 @@ Issues in the same row can be built at the same time, by different people. "Star
 
 | Start | Issues |
 | --- | --- |
-| **Now,** beside the thin slice | [#64](https://github.com/antosubash/geotrove/issues/64) details, [#65](https://github.com/antosubash/geotrove/issues/65) invitations, [#66](https://github.com/antosubash/geotrove/issues/66) class colours, [#46](https://github.com/antosubash/geotrove/issues/46) formats (converter half), [#41](https://github.com/antosubash/geotrove/issues/41) institute sign-in, [#69](https://github.com/antosubash/geotrove/issues/69) backups |
+| **Now,** beside the thin slice | [#64](https://github.com/antosubash/geotrove/issues/64) details, [#65](https://github.com/antosubash/geotrove/issues/65) invitations, [#66](https://github.com/antosubash/geotrove/issues/66) class colours, [#46](https://github.com/antosubash/geotrove/issues/46) formats (converter half), [#41](https://github.com/antosubash/geotrove/issues/41) institute sign-in, [#69](https://github.com/antosubash/geotrove/issues/69) backups (its last test needs #17, #18 and #19) |
 | After the conversion job (#17) | #46 (app half), [#47](https://github.com/antosubash/geotrove/issues/47) attribute tables |
 | After the map (#20) and #66 | [#45](https://github.com/antosubash/geotrove/issues/45) style editor |
 | After #17 and #64 | [#50](https://github.com/antosubash/geotrove/issues/50) Zenodo import |
-| After the access matrix (#21) | [#67](https://github.com/antosubash/geotrove/issues/67) policy, [#48](https://github.com/antosubash/geotrove/issues/48) access log, [#49](https://github.com/antosubash/geotrove/issues/49) administration (also needs #17), [#44](https://github.com/antosubash/geotrove/issues/44) catalog (also needs #17 and #64) |
-| After #67 | [#27](https://github.com/antosubash/geotrove/issues/27) withdraw and delete, [#23](https://github.com/antosubash/geotrove/issues/23) tokens and API |
+| After the access matrix (#21) | [#67](https://github.com/antosubash/geotrove/issues/67) policy, [#48](https://github.com/antosubash/geotrove/issues/48) access log, [#44](https://github.com/antosubash/geotrove/issues/44) catalog (also needs #17 and #64) |
+| After #67 | [#27](https://github.com/antosubash/geotrove/issues/27) withdraw and delete (also needs #17), [#23](https://github.com/antosubash/geotrove/issues/23) tokens and API, [#49](https://github.com/antosubash/geotrove/issues/49) administration (also needs #17) |
 | After #27 | [#29](https://github.com/antosubash/geotrove/issues/29) projects and public, [#43](https://github.com/antosubash/geotrove/issues/43) versions (also needs #20 and #64) |
 | After #23 | [#51](https://github.com/antosubash/geotrove/issues/51) command line, [#52](https://github.com/antosubash/geotrove/issues/52) MCP reading |
-| After #29 | [#40](https://github.com/antosubash/geotrove/issues/40) levels, groups and editors |
+| After #29 and #43 | [#40](https://github.com/antosubash/geotrove/issues/40) levels, groups and editors |
 | After #40, #48 and #49 | [#68](https://github.com/antosubash/geotrove/issues/68) groups screen, opening private data |
 | After #52 | [#53](https://github.com/antosubash/geotrove/issues/53) MCP changes (also needs #29), [#55](https://github.com/antosubash/geotrove/issues/55) questions (also needs #47), [#54](https://github.com/antosubash/geotrove/issues/54) chat apps (also needs a reviewed OAuth package) |
 | Last | [#56](https://github.com/antosubash/geotrove/issues/56) outside review and restore on a test server |
 
 [#42](https://github.com/antosubash/geotrove/issues/42) SMTP and [#34](https://github.com/antosubash/geotrove/issues/34) dense layers are already being built, and need nothing from this plan.
 
-**One line runs in order:** #67, #27, #29, #40, #68. Each changes who may see what, so two at once would be hard to review. Do not split this line over several people at the same time. #23 and #43 also touch the policy, each in a function of its own, so they run beside it.
+**One line runs in order:** #67, #27, #29, #40, #68. Each changes who may see what, so two at once would be hard to review. Do not split this line over several people at the same time. #23, #43 and #49 also touch the policy, each in a function of its own, so they run beside it.
+
+**#43, #46, #47 and #49 all change `convert_version.rs`.** Each adds a step of its own. The later one to merge brings in `main` and solves the conflicts.
 
 **A route built before the access matrix exists** is tested as each kind of person in its own pull request, as `AGENTS.md` says. #21 then lists it.
 
@@ -39,9 +41,9 @@ Made while planning, on 27 December 2026. The maintainer can change any of them 
 
 1. **Four levels now, the fifth later.** "On request" needs requests and approvals, which are release 2. Until then nobody can find a dataset that they cannot open.
 2. **A dataset needs no project.** Without one, the level its owner agreed to counts alone. With one, the project can only narrow it.
-3. **An email address never makes someone staff.** Only signing in with the institute account does, or an administrator's command. It lasts 30 days and is renewed by each such sign-in, so people who leave lose access by themselves.
-4. **A corrected version waits until someone releases it.** The first version is shown as soon as it is ready, as today. Later ones could replace public data by mistake, so an owner or editor looks at them first.
-5. **Administrators see no private data by default,** not even titles. They can open a dataset for one hour with a reason, and its owner sees that.
+3. **An email address never makes someone staff.** Only signing in with an institute account that carries the staff mark does, or an administrator's command. A guest account in the institute's system is not staff. It lasts 30 days and is renewed by each such sign-in, so people who leave lose access by themselves.
+4. **A corrected version waits until someone releases it.** As long as none was ever released, a version is shown as soon as it is ready, as today. Later ones could replace public data by mistake, so an owner or editor looks at them first.
+5. **Administrators see no private data by default,** not even titles. They can open a dataset for one hour with a reason, and its owner sees that. They cannot get around this by adding themselves to a group or moving a dataset to themselves.
 6. **A date for going public needs no timer.** The condition compares it with the clock on every request.
 
 ## Access
@@ -93,6 +95,8 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
+    /// For the list at `/datasets`: by_ownership | by_grant | by_project. The rest is in the catalog.
+    pub fn own_or_shared_with(visitor: &Visitor) -> Condition;
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
 }
 impl DatasetVersion {
@@ -128,7 +132,7 @@ The test tries every route with every situation and person. Each task adds its s
 | #49 | | administrator, disabled account with a grant |
 | #68 | opened by an administrator; opening over | that administrator, another administrator |
 
-For every situation and person, one more test compares the page with the dataset list, the catalog, its counts and its outlines. They must agree.
+For every situation and person, one more test compares the page with the catalog, its counts and its outlines. They must agree. `/datasets` must never list a dataset whose page is refused. Until #44 is built, the test uses `visible_to` in place of the catalog.
 
 ## Shared contracts
 
@@ -141,7 +145,7 @@ For every situation and person, one more test compares the page with the dataset
 | `datasets` | `agreed_access` gains `internal`; `public_from timestamp nullable` | #40 |
 | `projects` | `access` gains `internal` | #40 |
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
-| `dataset_versions` | `released_at nullable`, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
+| `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
 | `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
 | `dataset_styles` | `dataset_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
@@ -154,10 +158,10 @@ For every situation and person, one more test compares the page with the dataset
 | `users` | `is_admin bool`, false by default; `disabled_at nullable` | #49 |
 | `invitations` | `id uuid, dataset_id, email, token_hash unique, invited_by, access_until nullable, expires_at, accepted_at nullable, timestamps`, unique on dataset and email | #65 |
 | `access_logs` | `action` gains `open`; `user_id`, `version_id` and `bytes_from` become nullable | #48 or #29 |
-| `access_logs` | `action` gains `admin_open` | #68 |
+| `access_logs` | `action` gains `admin_open`, `group_change` and `owner_change`; `details jsonb nullable` holds the reason and names | #68 |
 | `admin_openings` | `id, user_id, dataset_id, reason, expires_at, created_at` | #68 |
 
-**Storage keys:** `derived/{ver}/table-{i}.parquet`, where `i` is the layer's place in `meta.layers`, from 0. `attachments/{attachment}/file`. Both are built from ids.
+**Storage keys:** `derived/{ver}/table-{i}.parquet`, where `i` is the layer's place in `meta.layers`, from 0. `attachments/{ver}/{attachment}/file`. Both are built from ids.
 
 **Routes.** See, edit and manage are the rights above. Everyone without the right gets the usual 404.
 
@@ -294,13 +298,17 @@ The framework signs people in with OAuth and OpenID Connect (`docs/social-login.
 - `microsoft` uses the built-in driver. `MICROSOFT_TENANT` must be one organisation's id. The app refuses to start with `common`, `organizations` or `consumers`, because anyone could then become staff.
 - `openid` uses a small driver of our own for Keycloak and similar systems, set up with `INSTITUTE_NAME` and the three addresses for authorising, tokens and user details.
 
+`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Check first that the built-in Microsoft driver passes this claim on; if not, read it from the ID token in a driver of our own. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+
 This needs no decision about the institute's own system, unless it offers only SAML. Then this task builds the same thing for test systems, and SAML gets an issue of its own.
 
 **Tests,** with the framework's fake provider
 
 - the first sign-in makes an account; the next finds it by provider and id, also after the address changed there
-- each sign-in sets `staff_until` to 30 days from now; signing in with a password does not
-- a confirmed address links an existing account; if that account was never verified, its password is removed
+- each sign-in with the staff claim sets `staff_until` to 30 days from now; signing in with a password does not
+- a guest of the institute's system, who lacks the claim, does not become staff, and someone who lost it stops being staff at the next sign-in
+- an address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
+- a confirmed address links an existing account that has no link yet; if that account was never verified, its password is removed
 - an address that the provider has not confirmed never links to an existing account; a new account must confirm it by email
 - an account without a password can set one through the reset email
 - cancelling at the provider leads back to sign-in with a message
@@ -312,18 +320,21 @@ This needs no decision about the institute's own system, unless it offers only S
 
 **Files:** `scripts/backup.sh`, `scripts/restore.sh`, `tests/e2e/backup.sh`, `docs/backups.md`
 
-`backup.sh DIR` first dumps the database with `pg_dump`, then copies new files from storage with rclone in a container on the private network. This order matters: files never change, so every file that the dump names is there. `restore.sh DIR` works only on an empty system.
+`backup.sh DIR` first dumps the database with `pg_dump`, then copies new files from storage with rclone in a container on the private network. Last, it writes `dataset_deletions` to a file, once #27 has made that table. Files never change, so every file of a finished version is then either copied or in that list. `restore.sh DIR` works only on an empty system.
 
 **Tests**
 
 - a backup made during an upload restores; the unfinished upload is cleaned up later
 - after a restore into empty volumes, a private raster and vector show the same tiles and downloads, and strangers get 404
-- a backup with a missing or changed file fails its check and names the file
+- a dataset deleted between the dump and the copy does not make the backup fail
+- a backup with any other missing or changed file fails its check and names the file
 - `restore.sh` refuses a system that holds data
 - neither script prints a password or opens a port
-- after #27: a dataset deleted since the backup stays deleted. Each backup writes `dataset_deletions` to a file, and restoring applies the newest one found
+- after #27: a dataset deleted since the backup stays deleted, because restoring applies the newest list found
 
 `docs/backups.md` says that backups hold private data, that `.env` must be kept separately, and how to run both on a schedule.
+
+The scripts can be written now. The test of tiles needs #17, #18 and #19.
 
 **Done when** the restore test runs weekly in CI. Doing it on a real test server is part of #56.
 
@@ -358,7 +369,8 @@ The raster tile route gains `classes=1:1f77b4,2:ff7f0e`. At most 64 classes or s
 
 - a saved style is what the next visitor sees first, and changing the view does not save it
 - colours that are not `#rrggbb`, a minimum above the maximum, more than 64 classes, NaN and unknown kinds are refused
-- a style that names a column or layer which the shown version lacks falls back to the default for that part, and the editor says so
+- a style that names a column or layer which the version on the page lacks falls back to the default for that part, and the editor says so
+- the server takes such parts out before it sends the style, so a viewer's answer holds no column, value or label of a version they cannot see; it sends no style with a withdrawn version
 - a raster with red, green and blue bands offers no colours to edit
 - two different styles never share an `ETag`; wrong `classes` in the address answer 422, but only to people who see the dataset
 - a popup shows `<img onerror=…>` in an attribute as plain text
@@ -447,6 +459,7 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 - until #29, a guest gets an empty catalog, not an error
 - words are found in title, description and keywords; quotes and `-` work; `'`, `%` and `:*` do no harm
 - a box across longitude 180 finds data on both sides; a box that is no box is refused
+- `kind` and the outline come from the same shown version, so neither gives an unreleased one away
 - a time filter finds every dataset that overlaps it, and leaves out those without a time
 - a dataset without a map-ready version is in the list, but has no outline
 - the outline is that of the newest shown version, and there is none while that one is withdrawn (with #27); an unreleased version never changes it (with #43)
@@ -460,7 +473,7 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 
 **Withdrawing** hides a ready version and can be undone. Its files do not change. If it is the newest shown version, people who see the dataset find the notice, the date and the reason on its page. The version before it does not take its place, because it may have the same fault. Tiles and downloads answer 410 to them, and still work for those who may edit.
 
-**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/` and `derived/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. The owner types the title to confirm.
+**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. The owner types the title to confirm.
 
 **Tests**
 
@@ -492,7 +505,7 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 **Files:** migration, `app/src/services/uploads.rs`, handlers `versions` and `datasets`, `app/src/policies/dataset.rs`, `app/src/jobs/convert_version.rs` for the checksum, `app/resources/js/pages/datasets/show.tsx`, `app/resources/js/lib/cite.ts`, `app/tests/versions.rs`
 
-`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it from version 2 on. Version 1 gets `released_at` when it becomes ready. The one exception is an upload by an assistant while others can find the dataset; it waits, whatever its number. The migration sets it for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner and editors can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. The migration sets it for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
 
 The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
 
@@ -500,6 +513,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 - while version 2 is uploading, converting, failed or waiting for release, everyone else sees version 1 and gets 404 for version 2 on every route, and the numbers do not show that it exists
 - an owner or editor sees the preview and releases it; from the next request on, it is what everyone sees
+- after a damaged first upload, the second is shown when ready, and needs no change note
 - version 1 keeps its page, tiles, download and checksum
 - a version that is not ready, or is withdrawn, cannot be released; releasing twice changes nothing
 - when version 2 is withdrawn, the page shows the notice, and version 1 is still available by its number
@@ -512,16 +526,16 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 **Files:** migrations, `app/src/policies/dataset.rs`, models `Group` and `Grant`, handlers `grants` and `projects`, `Sharing.tsx`, `app/tests/levels.rs`
 
-- **Internal** opens a dataset to accounts whose `staff_until` lies ahead. `accounts:staff {email} --days {n}` sets it by hand, so this task does not wait for #41.
+- **Internal** opens a dataset, or the page of a project, to accounts whose `staff_until` lies ahead. `accounts:staff {email} --days {n}` sets it by hand, so this task does not wait for #41.
 - **From a date:** once `public_from` has passed, the owner's level counts as public. A project still narrows it. Only the owner sees the date. Choosing it asks for the same confirmation as going public.
 - **Groups:** a grant or a project membership names a person or a group. Staff can share with every group, others only with groups they belong to. #68 adds the page to manage them; until then, tests make them.
-- **Editors** get the edit right. Until now, every grant was a viewer's.
+- **Editors** get the edit right. Until now, every grant was a viewer's. If #45, #48 or #23 is merged later than this task, it adds its own test as an editor.
 
 **Tests**
 
 - every row and column of [Who can see a dataset](#who-can-see-a-dataset), for lists and pages
 - one second before `public_from` a guest gets 404, at that moment 200, without any job running
-- leaving a project, or its deletion, also clears `public_from`
+- lowering the level, moving to another project, leaving one, or its deletion also clears `public_from`, so an old date never opens a dataset later
 - the date never shows on the page or in the API to anyone but the owner
 - someone with a grant of their own that has ended, and one through a group that has not, still sees the dataset, and the other way round
 - leaving a group ends access from the next request on; deleting a group ends its grants
@@ -542,8 +556,11 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 - the opening is written to the log as `admin_open` with its reason before the first answer, and the owner sees both
 - an opening never counts for a token or an assistant
 - an administrator who loses the role loses the opening at once
-- a dataset can move to another verified account; the old owner loses access, the new owner sees who moved it, and the log records it
+- a dataset can move to another verified account, but not to the administrator who moves it; the old owner loses access and gets an email, and the new owner sees who moved it in the log
+- administrators cannot add themselves to a group; adding anyone writes `group_change` with both names to the log of each dataset that the group reaches, where its owner sees it
 - adding someone to a group shows how many datasets this opens, without naming them
+
+Two administrators, or one with a second account, can still work together. The record names them, but nothing stops them.
 
 **Done when** no administrator can open private data without leaving a record that its owner sees.
 
