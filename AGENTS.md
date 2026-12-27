@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Uploaded files are not converted yet, so none becomes ready: that is Task 4.
+**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Uploaded files are not converted yet, so none becomes ready: that is Task 4.
 
 ## Layout
 
@@ -20,6 +20,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
+| `scripts/` | Backup and restore of a running system |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests of the whole system: browser, network, large files |
 
@@ -89,6 +90,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
+| `bash tests/e2e/backup.sh` | root | back up and restore a system of its own, which it removes afterwards |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
 ## Working alongside others

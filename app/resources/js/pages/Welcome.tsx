@@ -2,7 +2,7 @@ import { Button, Heading, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
 export default function Welcome() {
-    const { name, auth } = usePage().props;
+    const { name, auth, registration_open } = usePage().props;
 
     return (
         <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-zinc-50 p-6 text-center dark:bg-zinc-900">
@@ -23,7 +23,7 @@ export default function Welcome() {
                         <Button href="/login" variant="primary">
                             Log in
                         </Button>
-                        <Button href="/register">Register</Button>
+                        {registration_open && <Button href="/register">Register</Button>}
                     </>
                 )}
             </div>

@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::config::uploads::{Uploads, readable_size};
-use crate::models::{Dataset, DatasetVersion, Grant, Status, User};
+use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Status, User};
 use crate::services::details::{self, Details, entries};
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
@@ -133,6 +133,27 @@ pub async fn show(
         })
         .collect();
 
+    let invitations = if is_owner {
+        Invitation::query()
+            .filter(Invitation::dataset_id.eq(dataset.id) & Invitation::unanswered())
+            .order_by(Invitation::email.asc())
+            .get()
+            .await?
+    } else {
+        Vec::new()
+    };
+    let invitations: Vec<_> = invitations
+        .iter()
+        .map(|invitation| {
+            json!({
+                "id": invitation.id,
+                "email": invitation.email,
+                "access_until": invitation.access_until,
+                "expires_at": invitation.expires_at,
+            })
+        })
+        .collect();
+
     // Everyone with access may download a ready version.
     let ready = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.eq(Status::Ready))
@@ -191,6 +212,7 @@ pub async fn show(
             latest,
             "upload_limit" => json!({ "max_bytes": uploads.max_bytes, "max_size": uploads.max_size() }),
             grants,
+            invitations,
         },
     ))
 }

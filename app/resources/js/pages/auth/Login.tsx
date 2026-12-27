@@ -4,16 +4,18 @@ import { Form, Head, usePage } from '@inertiajs/react';
 import AuthLayout from '@/layouts/AuthLayout';
 
 export default function Login() {
-    const { status } = usePage().props;
+    const { status, registration_open } = usePage().props;
 
     return (
         <AuthLayout
             title="Log in to your account"
             description="Enter your email and password below to log in"
             footer={
-                <>
-                    Don't have an account? <Link href="/register">Sign up</Link>
-                </>
+                registration_open && (
+                    <>
+                        Don't have an account? <Link href="/register">Sign up</Link>
+                    </>
+                )
             }
         >
             <Head title="Log in" />

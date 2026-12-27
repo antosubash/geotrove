@@ -1,0 +1,18 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>You are invited to {{ app }}</h1>
+    {% if inviter %}
+        <p>{{ inviter.name }} ({{ inviter.email }}) wants to share a dataset with you on {{ app }}.</p>
+    {% else %}
+        <p>You can create an account on {{ app }}.</p>
+    {% endif %}
+
+    {{ mail.button("Open the invitation", url) }}
+
+    <p>
+        The link works once, for {{ days }} days. Do not pass it on, because it lets its reader in
+        under your address. If you did not expect this email, you can ignore it.
+    </p>
+{% endblock %}
