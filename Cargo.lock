@@ -2025,7 +2025,7 @@ dependencies = [
  "base64",
  "futures-util",
  "geotrove-tiles",
- "html2text",
+ "html5ever",
  "http-body",
  "http-range-header",
  "laravel-rust",
@@ -2207,18 +2207,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
-]
-
-[[package]]
-name = "html2text"
-version = "0.17.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31e981cc9b710410461bf2e474b54da9ccb2fa3212936295bc5c02cb09f3d3f2"
-dependencies = [
- "html5ever",
- "tendril",
- "thiserror 2.0.24",
- "unicode-width",
 ]
 
 [[package]]

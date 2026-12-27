@@ -6,6 +6,7 @@ pub mod invitations;
 pub mod large_files;
 pub mod lost_jobs;
 pub mod map;
+pub mod plain_text;
 pub mod scratch;
 pub mod smtp;
 pub mod tiles;

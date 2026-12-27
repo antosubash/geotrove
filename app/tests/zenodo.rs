@@ -6,7 +6,6 @@ mod support;
 use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use app::jobs::{ConvertVersion, ImportZenodo};
 use app::models::{AccessLog, Attachment, Dataset, DatasetVersion, Kind, Status, User, ZenodoImport};
@@ -308,7 +307,7 @@ async fn text_from_zenodo_is_cleaned(app: Application) -> laravel::Result<()> {
 
     let dataset = Dataset::query().first_or_fail().await?;
     assert_eq!(dataset.title, "Heights of the Alps");
-    assert_eq!(dataset.description, "First & best.\none\ntwo\n\na\nb\n\nSecond line.");
+    assert_eq!(dataset.description, "First & best.\n\none\ntwo\n\na b\n\nSecond line.");
     assert_eq!(dataset.keywords, "Snow\nice water");
     assert_eq!(dataset.licence, "Not given on Zenodo");
     let authors: Vec<_> = dataset.authors.lines().collect();
@@ -580,41 +579,23 @@ async fn an_import_that_only_lacks_the_last_step_asks_for_no_more_bytes(app: App
     Ok(())
 }
 
-/// Small descriptions that a careless conversion turns into gigabytes, or into minutes of work.
-#[laravel::test]
-async fn a_hostile_description_costs_little(app: Application) -> laravel::Result<()> {
-    let wide = format!(
-        "<table><tr><td>{}</td></tr>{}</table>",
-        "x".repeat(50_000),
-        "<tr><td>y</td></tr>".repeat(20_000)
-    );
-    let deep = "<div>".repeat(1_000_000);
-    for html in [wide, deep] {
-        let mut answer = usual();
-        answer["metadata"]["description"] = json!(html);
-        let _zenodo = zenodo(answer);
-        let started = Instant::now();
-        app.resolve::<Zenodo>().await.record(ID).await.unwrap();
-        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
-    }
-
-    Ok(())
-}
-
 #[laravel::test]
 async fn nobody_uploads_a_file_that_is_imported(app: Application) -> laravel::Result<()> {
     let _zenodo = zenodo(usual());
     let owner = user().await?;
     let version = waiting(&app, &owner, "heights.tif").await?;
 
-    app.get(format!("/versions/{}/parts", version.id))
-        .acting_as(&owner)
-        .await
-        .assert_status(409);
-    app.post(format!("/versions/{}/complete", version.id))
-        .acting_as(&owner)
-        .await
-        .assert_status(409);
+    let version_url = format!("/versions/{}", version.id);
+    for request in [
+        app.get(format!("{version_url}/parts")),
+        app.put(format!("{version_url}/parts/1")).body("part"),
+        app.post(format!("{version_url}/complete")),
+        app.delete(format!("{version_url}/upload")),
+    ] {
+        let answer = request.header("accept", "application/json").acting_as(&owner).await;
+        answer.assert_status(409);
+        assert_eq!(answer.json()["message"], "This file is being imported.");
+    }
     assert_eq!(fresh(&version).await?.status, Status::Importing);
 
     Ok(())

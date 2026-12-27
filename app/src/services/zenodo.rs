@@ -6,7 +6,6 @@
 
 use std::time::Duration;
 
-use html2text::render::TrivialDecorator;
 use laravel::axum::body::Bytes;
 use laravel::axum::http::header;
 use laravel::container::singleton;
@@ -19,6 +18,7 @@ use reqwest_ssrf_guard::Acl;
 use serde::Deserialize;
 
 use crate::services::details::{self, strip};
+use crate::services::plain_text::plain;
 
 const HOST: &str = "zenodo.org";
 
@@ -27,9 +27,6 @@ const DOI_PREFIX: &str = "10.5281/zenodo.";
 
 /// Far more than any record needs, but an answer has to end.
 const LONGEST_ANSWER: usize = 8 * 1024 * 1024;
-
-/// How much HTML of a description is read. A dataset keeps far less, and nesting makes reading slow.
-const LONGEST_HTML: usize = 50_000;
 
 const MOST_REDIRECTS: usize = 5;
 
@@ -329,22 +326,6 @@ pub fn record_id(typed: &str) -> Option<i64> {
         .all(|byte| byte.is_ascii_digit())
         .then(|| number.parse().ok())
         .flatten()
-}
-
-/// Text without its HTML, one line per paragraph or list entry.
-fn plain(html: &str) -> String {
-    let html = &html[..html.floor_char_boundary(LONGEST_HTML)];
-    let text = html2text::config::with_decorator(TrivialDecorator::new())
-        // Otherwise each row of a table is filled up to the width of the widest one.
-        .raw_mode(true)
-        // Wide enough that it breaks no line itself.
-        .string_from_read(html.as_bytes(), 1_000_000)
-        .unwrap_or_else(|error| {
-            tracing::warn!(%error, "a description could not be read");
-            String::new()
-        });
-
-    text.replace('\0', "").trim().to_owned()
 }
 
 /// Text that fits on one line of a list and that the database can store.

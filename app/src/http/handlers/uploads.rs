@@ -116,6 +116,7 @@ pub async fn destroy(
     files: Inject<LargeFiles>,
 ) -> laravel::Result<NoContent> {
     let version = DatasetVersion::editable_or_404(&auth, id).await?;
+    uploads::refuse_import(&version)?;
     if !uploads::give_up(&files, &version).await? {
         return Err(uploads::finished());
     }

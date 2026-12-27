@@ -246,13 +246,14 @@ fn part_size(version: &DatasetVersion, number: u64) -> u64 {
 
 /// The answer to a part that comes too late: the file is complete, or the storage no longer has the upload.
 pub async fn too_late(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<laravel::Error> {
+    refuse_import(version)?;
     let is_finished = version.status != Status::Uploading || is_stored(files, version).await?;
 
     Ok(if is_finished { finished() } else { lost() })
 }
 
 /// The server fetches this file itself, so nobody uploads it.
-fn refuse_import(version: &DatasetVersion) -> laravel::Result<()> {
+pub fn refuse_import(version: &DatasetVersion) -> laravel::Result<()> {
     if version.status == Status::Importing {
         return Err(laravel::abort_with(409, "This file is being imported."));
     }

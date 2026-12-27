@@ -35,8 +35,8 @@ pub async fn clean_conversions(
 ) -> laravel::Result<()> {
     // First, because it also works while the converter does not answer.
     let imports = imports::send_again().await?;
-    imports::remove_leftovers(&files).await?;
     let sent = conversions::send_again().await?;
+    imports::remove_leftovers(&files).await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
     console.success(format!(
         "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}."
