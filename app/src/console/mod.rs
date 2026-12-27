@@ -11,12 +11,14 @@ use laravel::validation::{Validate, ValidationError};
 use crate::models::User;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, invitations, uploads};
+use crate::services::{conversions, deletions, images, imports, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
+    schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
+    schedule.command("deletions:clean").hourly().without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -28,13 +30,31 @@ pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> 
     Ok(())
 }
 
-/// Send lost conversions again and remove what they left on the scratch disk.
+/// Send lost imports and conversions again, and remove what conversions left on the scratch disk.
 #[command("conversions:clean")]
-pub async fn clean_conversions(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+pub async fn clean_conversions(
+    scratch: Inject<Scratch>,
+    files: Inject<LargeFiles>,
+    console: &mut Console,
+) -> laravel::Result<()> {
     // First, because it also works while the converter does not answer.
+    let imports = imports::send_again().await?;
     let sent = conversions::send_again().await?;
+    imports::remove_leftovers(&files).await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
-    console.success(format!("Conversions sent again: {sent}, cleaned up: {removed}."));
+    images::clean_up(None).await?;
+    console.success(format!(
+        "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}."
+    ));
+
+    Ok(())
+}
+
+/// Remove files of deleted datasets that are still in the storage.
+#[command("deletions:clean")]
+pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
+    let done = deletions::clean(&files).await?;
+    console.success(format!("Deleted versions without any files left: {done}."));
 
     Ok(())
 }

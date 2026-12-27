@@ -5,16 +5,27 @@
 //! default does not reach a system that is already in use. If a stored value no longer fits its type, Laravel goes
 //! back to the default. So when a type changes, convert the stored values in a migration.
 
+mod mail;
+mod secret;
+
 use std::num::NonZeroU64;
 
-use laravel::feature::{self, flag};
+use laravel::feature::{self, AnyFlag, flag};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+pub use self::mail::{Encryption, MailServer};
+pub use self::secret::Secret;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
 /// What `settings:list` says about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
+        "mail_password" => "The password of the user name in mail_server",
+        "mail_server" => {
+            "Where email goes: host and from (the sender's address), and if needed port, encryption (starttls, tls or \
+             none) and username. Not set: emails, with their secret links, are only written to the log"
+        }
         "open_registration" => {
             "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
         }
@@ -25,6 +36,37 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// Whether a setting is a [`Secret`], which the commands ask for and never show.
+pub fn is_secret(name: &str) -> bool {
+    name == "mail_password"
+}
+
+/// Checks and stores a value that someone typed. If it does not fit, the old one stays, and the error has the status 422
+/// and a message for that person.
+pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
+    let value = if is_secret(setting.name()) {
+        serde_json::to_value(Secret::new(text)?)?
+    } else {
+        match serde_json::from_str(text) {
+            Ok(value) => value,
+            Err(error) if text.trim_start().starts_with('{') => {
+                return Err(laravel::abort_with(
+                    422,
+                    format!("The value is not written as JSON: {error}"),
+                ));
+            }
+            // A word that is not JSON does not fit any setting. Laravel says so.
+            Err(_) => Value::from(text),
+        }
+    };
+
+    if value == Value::Bool(false) && !setting.is_rich() {
+        feature::deactivate(setting).await
+    } else {
+        feature::activate_with(setting, value).await
+    }
 }
 
 #[flag]
@@ -39,6 +81,16 @@ pub fn upload_limit() -> Option<UploadLimit> {
 
 #[flag]
 pub fn conversion_space() -> Option<NonZeroU64> {
+    None
+}
+
+#[flag]
+pub fn mail_server() -> Option<MailServer> {
+    None
+}
+
+#[flag]
+pub fn mail_password() -> Option<Secret> {
     None
 }
 

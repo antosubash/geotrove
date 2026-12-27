@@ -29,7 +29,7 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
     const style = editing ? preview : version.style;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createDatasetMap']>> }>();
-    const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
+    const [problem, setProblem] = useState<'ended' | 'withdrawn' | 'failed' | null>(null);
     const [zoom, setZoom] = useState<number>();
     // Kept here, so that a choice made while the map still loads is not lost.
     const [chosen, setChosen] = useState<Look>();
@@ -47,9 +47,9 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
             }
             let removed = false;
             const map = await library.createDatasetMap(element.current, opened.current, {
-                onEnded: () => {
+                onEnded: (isWithdrawn) => {
                     removed = true;
-                    setProblem('ended');
+                    setProblem(isWithdrawn ? 'withdrawn' : 'ended');
                 },
             });
             remove = () => {
@@ -89,6 +89,13 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
         return (
             <Callout variant="danger" heading="Your access to this dataset has ended">
                 <Text>If you have been signed out instead, sign in and open this page again.</Text>
+            </Callout>
+        );
+    }
+    if (problem === 'withdrawn') {
+        return (
+            <Callout variant="warning" heading="This file has just been withdrawn">
+                <Text>Open this page again to see when and why.</Text>
             </Callout>
         );
     }

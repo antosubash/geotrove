@@ -1,9 +1,12 @@
 //! What several test files share. Each file uses only some of it.
 #![allow(dead_code)]
 
+pub mod assistants;
+pub mod converter;
 pub mod levels;
 pub mod raster;
 pub mod vector;
+pub mod world;
 
 use std::path::Path;
 use std::process::Command;

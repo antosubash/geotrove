@@ -1,13 +1,15 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
 use laravel::feature::RequireFeature;
-use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
+use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
-use crate::http::handlers::{datasets, downloads, grants, invitations, styles, tiles, uploads, welcome};
-use crate::services::large_files::PART_SIZE;
+use crate::http::handlers::{
+    access_logs, assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, welcome,
+    withdrawals,
+};
 use crate::settings;
 
 pub fn routes(route: &mut Router) {
@@ -64,12 +66,28 @@ pub fn routes(route: &mut Router) {
             route.get("/datasets", datasets::index);
             route.post("/datasets", datasets::store);
             route.get("/datasets/create", datasets::create);
+
+            route.get("/tokens", tokens::index);
+            route
+                .post("/tokens", tokens::store)
+                .middleware(Throttle::per_minute(12).bucket("tokens"));
+            route.delete("/tokens/{token}", tokens::destroy);
+            // Each request asks Zenodo, which limits how often this server may do that.
+            route
+                .get("/imports/zenodo", imports::create)
+                .middleware(Throttle::per_minute(20).bucket("zenodo"));
+            route
+                .post("/imports/zenodo", imports::store)
+                .middleware(Throttle::per_minute(20).bucket("zenodo"));
         });
 
     // No sign-in in front of these: being sent there would tell a guest that the dataset exists.
     route.get("/datasets/{dataset}", datasets::show);
     route.patch("/datasets/{dataset}", datasets::update);
+    route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
+    route.get("/datasets/{dataset}/log", access_logs::index);
+    route.put("/datasets/{dataset}/assistants", assistants::update);
     route
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));
@@ -80,21 +98,17 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(20).bucket("invitations"));
     route.delete("/datasets/{dataset}/invitations/{invitation}", invitations::destroy);
 
-    route.post("/datasets/{dataset}/versions", uploads::store);
-    route.get("/versions/{version}/parts", uploads::index);
-    route
-        .put("/versions/{version}/parts/{number}", uploads::update)
-        .middleware(LimitBody::bytes(PART_SIZE as usize))
-        .middleware(Timeout::after(1.hours()));
-    route
-        .post("/versions/{version}/complete", uploads::complete)
-        .middleware(Timeout::after(15.minutes()));
-    route
-        .delete("/versions/{version}/upload", uploads::destroy)
-        .middleware(Timeout::after(5.minutes()));
+    super::uploads::routes(route);
     route
         .get("/versions/{version}/download", downloads::show)
         .middleware(CacheHeaders::new().private().no_cache());
+
+    route
+        .get("/attachments/{attachment}/download", downloads::attachment)
+        .middleware(CacheHeaders::new().private().no_cache());
+
+    route.post("/versions/{version}/withdraw", withdrawals::store);
+    route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 
     route.get("/versions/{version}/style", styles::edit);
     route.put("/versions/{version}/style", styles::update);
