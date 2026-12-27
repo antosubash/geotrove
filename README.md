@@ -16,7 +16,17 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 3. Open <http://localhost:8000> and register.
 4. Emails are not sent by default. Find the link that confirms your address with `docker compose logs worker`.
 
-To let only invited people create an account, set `REGISTRATION=invited` in `.env` and start the system again. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them.
+`.env` holds only what the system needs to start. Everything that can change later is a setting, and a change needs no restart:
+
+```sh
+docker compose exec app geotrove settings:list
+docker compose exec app geotrove settings:set upload_limit 2000000000
+docker compose exec app geotrove settings:reset upload_limit
+```
+
+`geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
+
+To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them.
 
 To send real email, set `MAIL_MAILER` in `.env` to `smtp` and fill in your mail server's settings, or to `resend`. The comments there say how. If a setting is missing or cannot be read, the system does not start, and `docker compose logs migrate` names it. Whether the server takes your email shows only when one is sent: register, then look at `docker compose logs worker`. Once you have fixed the reason for a failure, run `docker compose up -d` so that a changed `.env` takes effect. Then `docker compose exec worker geotrove queue:retry all` sends the failed emails again. If your mail server's certificate comes from your institute's own authority, mount the authority's certificate into `worker` and set `SSL_CERT_FILE` to its path there.
 

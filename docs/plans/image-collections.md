@@ -38,7 +38,7 @@ Task 3 needs a better plate detector first, because the free ones miss too many 
 | Part | First version | Later |
 | --- | --- | --- |
 | Images | Own ordinary photos, as JPEG with GPS data | Flickr, street view, scraped images, 360°, HEIC |
-| Upload | One archive, within `UPLOAD_MAX_BYTES` | Many archives, table of places |
+| Upload | One archive, within `upload_limit` | Many archives, table of places |
 | Access | Private, shared with named people, or public | Internal, on request, groups |
 | Cleaning | On the ordinary processor | Graphics card, a model we train |
 | Check | A person looks at every image, unsure ones first | All unsure images plus a random sample |

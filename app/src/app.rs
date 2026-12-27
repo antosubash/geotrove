@@ -3,7 +3,6 @@ use laravel::{Application, inertia, model};
 
 use crate::config::mail::Smtp;
 use crate::config::network::Network;
-use crate::config::registration::Registration;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
@@ -23,11 +22,8 @@ pub fn configure() -> ApplicationBuilder {
                 SmtpTransport::new(mailer.settings::<Smtp>()?)
             });
         })
-        .with_routing(|routing, config| {
-            let registration = *config.section::<Registration>();
-            routing
-                .web(move |route| routes::web::routes(route, registration))
-                .health("/up");
+        .with_routing(|routing, _| {
+            routing.web(routes::web::routes).health("/up");
         })
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.

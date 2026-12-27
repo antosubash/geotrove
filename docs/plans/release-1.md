@@ -224,7 +224,7 @@ An owner who shares with an address that has no verified account is offered to i
 
 The page shows who invites, but nothing of the dataset. The address is fixed. Opening the link proves that the person reads that mailbox, so the new account is verified.
 
-`REGISTRATION=open` stays the default. With `REGISTRATION=invited`, `/register` answers 404, and `accounts:invite {email}` on the server invites the first person, without a dataset. For that, `dataset_id` and `invited_by` may be empty.
+Anyone may register by default. With the setting `open_registration` at `false`, `/register` answers 404, and `accounts:invite {email}` on the server invites the first person, without a dataset. For that, `dataset_id` and `invited_by` may be empty.
 
 **Tests**
 
@@ -392,7 +392,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 - only a number leaves the form: `10.5281/zenodo.7254221`, `https://zenodo.org/records/7254221` and `https://doi.org/10.5281/zenodo.7254221` work, and any other host is refused
 - the worker talks only to `zenodo.org`, also when a link or redirect in the answer points elsewhere
-- a file above `UPLOAD_MAX_BYTES` is refused before it is fetched, and a stream longer than announced is stopped
+- a file above `upload_limit` is refused before it is fetched, and a stream longer than announced is stopped
 - a wrong checksum ends as `failed` with a reason, and leaves no file behind
 - a worker that stops halfway continues without a second dataset
 - HTML in the description becomes plain text

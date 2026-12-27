@@ -3,6 +3,7 @@
 mod support;
 
 use std::fs;
+use std::num::NonZeroU64;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,9 +15,10 @@ use app::jobs::ConvertVersion;
 use app::models::{DatasetVersion, Kind, Status, User};
 use app::services::large_files::LargeFiles;
 use app::services::scratch::Scratch;
+use app::settings;
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use laravel::{db, storage};
+use laravel::{db, feature, storage};
 use serde_json::Value;
 use support::{dataset_of, user, version_with};
 use tempfile::TempDir;
@@ -51,12 +53,8 @@ impl Converter {
         self.starts.load(Ordering::Relaxed)
     }
 
-    fn app(&self, settings: &[(&'static str, &str)]) -> Application {
-        settings
-            .iter()
-            .fold(app::testing::configure(), |app, (name, value)| {
-                app.with_env(*name, *value)
-            })
+    fn app(&self) -> Application {
+        app::testing::configure()
             .with_env("SCRATCH_DIR", self.scratch.path().to_str().unwrap())
             .with_env("QUEUE_CONNECTION", "database")
             .create()
@@ -175,7 +173,7 @@ async fn a_conversion_makes_a_version_ready() -> laravel::Result<()> {
         );
         succeed(folder)
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         send(&version).await?;
@@ -212,7 +210,7 @@ async fn the_owner_learns_why_a_file_was_refused() -> laravel::Result<()> {
             &json!({"ok": false, "reason": "This file has no coordinate system"}),
         )
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let owner = user().await?;
         let version = uploaded(&app, &owner).await?;
@@ -251,7 +249,7 @@ async fn an_output_that_cannot_be_trusted_ends_as_failed() -> laravel::Result<()
     ];
     for (number, case) in cases.into_iter().enumerate() {
         let converter = Converter::start(case);
-        let app = converter.app(&[]);
+        let app = converter.app();
         app.scope(async || {
             let version = uploaded(&app, &user().await?).await?;
             send(&version).await?;
@@ -278,7 +276,7 @@ async fn a_conversion_that_takes_too_long_fails_once() -> laravel::Result<()> {
         seen.store(true, Ordering::Relaxed);
         false
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         send(&version).await?;
@@ -307,7 +305,7 @@ async fn a_job_starts_again_after_a_worker_was_killed() -> laravel::Result<()> {
     let hangs = Arc::new(AtomicBool::new(true));
     let first_hangs = hangs.clone();
     let converter = Converter::start(move |folder| !first_hangs.load(Ordering::Relaxed) && succeed(folder));
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         // Dropping the job in the middle is what remains of a worker that was killed.
@@ -357,7 +355,7 @@ async fn a_job_that_was_taken_over_stops_without_an_error() -> laravel::Result<(
         seen.store(true, Ordering::Relaxed);
         false
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         during_a_job(&app, &converting, &version, async || {
@@ -389,7 +387,7 @@ async fn a_map_never_changes_once_it_is_ready() -> laravel::Result<()> {
         seen.store(true, Ordering::Relaxed);
         may_go_on.load(Ordering::Relaxed) && succeed(folder)
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let mut version = uploaded(&app, &user().await?).await?;
         let files = app.resolve::<LargeFiles>().await;
@@ -415,7 +413,7 @@ async fn a_map_never_changes_once_it_is_ready() -> laravel::Result<()> {
 async fn trouble_on_the_server_is_tried_three_times() -> laravel::Result<()> {
     // It writes `stopped` without a result.
     let converter = Converter::start(|_| true);
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let owner = user().await?;
         let version = uploaded(&app, &owner).await?;
@@ -434,12 +432,18 @@ async fn trouble_on_the_server_is_tried_three_times() -> laravel::Result<()> {
     .await
 }
 
+async fn limit_space(bytes: u64) -> laravel::Result<()> {
+    let bytes = NonZeroU64::new(bytes).ok_or_else(|| laravel::Error::msg("no space at all"))?;
+    feature::activate_with(settings::conversion_space, bytes).await
+}
+
 #[laravel::test]
 async fn a_job_waits_for_disk_space() -> laravel::Result<()> {
     let converter = Converter::start(succeed);
     let size = fs::metadata(TIFF)?.len();
-    let app = converter.app(&[("SCRATCH_MAX_BYTES", &(size + 2500).to_string())]);
+    let app = converter.app();
     app.scope(async || {
+        limit_space(size + 2500).await?;
         let owner = user().await?;
         let other = uploaded(&app, &owner).await?.id;
         let (attempt, bytes) = (laravel::str::uuid7(), 1000_i64);
@@ -474,8 +478,9 @@ async fn a_job_waits_for_disk_space() -> laravel::Result<()> {
 async fn a_file_that_can_never_fit_is_refused() -> laravel::Result<()> {
     let converter = Converter::start(succeed);
     let size = fs::metadata(TIFF)?.len();
-    let app = converter.app(&[("SCRATCH_MAX_BYTES", &(size + 1999).to_string())]);
+    let app = converter.app();
     app.scope(async || {
+        limit_space(size + 1999).await?;
         let version = uploaded(&app, &user().await?).await?;
         send(&version).await?;
         work(&app).await;
@@ -495,7 +500,7 @@ async fn a_file_that_can_never_fit_is_refused() -> laravel::Result<()> {
 async fn a_converter_that_is_away_is_waited_for() -> laravel::Result<()> {
     let converter = Converter::start(succeed);
     converter.stop.store(true, Ordering::Relaxed);
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         let sleeps = laravel::task::fake_sleep().and_travel();
@@ -527,7 +532,7 @@ async fn whatever_a_job_leaves_behind_is_removed() -> laravel::Result<()> {
         fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o0)).unwrap();
         succeed(folder)
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         send(&version).await?;
@@ -542,7 +547,7 @@ async fn whatever_a_job_leaves_behind_is_removed() -> laravel::Result<()> {
 #[laravel::test]
 async fn the_clean_up_finds_lost_conversions() -> laravel::Result<()> {
     let converter = Converter::start(succeed);
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let owner = user().await?;
         let (lost, waiting) = (uploaded(&app, &owner).await?, uploaded(&app, &owner).await?);
