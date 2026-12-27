@@ -36,9 +36,14 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
 
     return (
         <section className="flex flex-col gap-4">
-            <Heading size="lg" level={2}>
-                Sharing
-            </Heading>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <Heading size="lg" level={2}>
+                    Sharing
+                </Heading>
+                <Button href={`/datasets/${datasetId}/log`} size="sm">
+                    Access log
+                </Button>
+            </div>
             {status && <Callout variant="success" heading={status} />}
 
             {grants.length === 0 ? (

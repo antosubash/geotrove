@@ -90,7 +90,7 @@ flowchart TB
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
 - **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. A page can follow with the administration screens. Environment variables hold only what the system needs to start.
-- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. A street map is a later decision.
+- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. There is no street map for now.
 - **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
 ## Large rasters and vectors
@@ -170,7 +170,7 @@ Other rules:
 
 - Raster values shown on the map are compared with GDAL’s results for the same points.
 - Backups are restored on a test server on a schedule, not only taken.
-- Every download of non-public data is logged.
+- Every download of non-public data is logged. For now, log entries are kept without a time limit, although they hold names.
 
 ## Open decisions
 
