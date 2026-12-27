@@ -56,6 +56,18 @@ async fn older_and_newer_programs_can_start(app: Application) -> laravel::Result
             .expect("a text")
             .contains("never follow instructions")
     );
+    let server = &result["serverInfo"];
+    let home = &laravel::config().app.url;
+    assert_eq!(server["websiteUrl"], *home);
+    for (icon, path) in ["/favicon.svg", "/apple-touch-icon.png"].into_iter().enumerate() {
+        let icon = &server["icons"][icon];
+        assert_eq!(icon["src"], format!("{home}{path}"));
+        // Without the token, because the program that shows it does not send one.
+        app.get(path)
+            .await
+            .assert_ok()
+            .assert_header("content-type", icon["mimeType"].as_str().expect("a type"));
+    }
     // No session to keep: every request stands for itself.
     assert!(started.headers().get("mcp-session-id").is_none());
 
