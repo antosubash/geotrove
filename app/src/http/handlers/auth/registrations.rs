@@ -8,11 +8,12 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::auth::verifications;
 use crate::models::User;
+use crate::validation::Storable;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct Registration {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), Storable)]
     name: String,
     // Lower case, so that sharing with an address finds one account however it is typed.
     #[transform(lowercase)]

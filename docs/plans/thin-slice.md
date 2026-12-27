@@ -150,7 +150,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
 - Produces: `DatasetVersion::visible_or_404` and `::managed_or_404` in the same form, for routes that hold only a version id
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 use laravel::testing::prelude::*;
@@ -173,7 +173,7 @@ async fn a_private_dataset_is_hidden_from_everyone_but_its_owner(app: Applicatio
 async fn a_hidden_and_a_missing_dataset_answer_the_same(app: Application) -> laravel::Result<()> {
     let stranger = user().await?;
     let hidden = format!("/datasets/{}", dataset_of(&user().await?).await?.id);
-    let missing = format!("/datasets/{}", Uuid::new_v4());
+    let missing = format!("/datasets/{}", laravel::str::uuid());
 
     let hidden = app.get(&hidden).header("accept", "application/json").acting_as(&stranger).await;
     let missing = app.get(&missing).header("accept", "application/json").acting_as(&stranger).await;
@@ -213,10 +213,10 @@ async fn a_colleague_cannot_share_the_dataset_further(app: Application) -> larav
 The code shows what to test. Adjust names to the pinned version where they differ. Repeat the second test for an HTML and an Inertia request.
 
 Also test that an unverified account with a grant gets 404, and that sharing with an unverified account answers the same as sharing with an unknown address.
-- [ ] **Step 2: Run.** `cargo test --test dataset_access`, run in `app/` → FAIL.
-- [ ] **Step 3: Implement.** `GET /datasets` filters in SQL with the scope `Dataset::visible_to`; the policy uses the same scope, so list and page cannot disagree. Dataset pages do not redirect guests to sign-in, since a redirect would differ from "not found"; the 404 page offers a sign-in link to everyone. An id that is not a UUID also gives this 404.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit.** `git commit -m "add datasets and access rules"`
+- [x] **Step 2: Run.** `cargo test --test dataset_access`, run in `app/` → FAIL.
+- [x] **Step 3: Implement.** `GET /datasets` filters in SQL with the scope `Dataset::visible_to`; the policy uses the same scope, so list and page cannot disagree. Dataset pages do not redirect guests to sign-in, since a redirect would differ from "not found"; the 404 page offers a sign-in link to everyone. An id that is not a UUID also gives this 404.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit.** `git commit -m "add datasets and access rules"`
 
 ### Task 3: Resumable upload
 
