@@ -101,7 +101,7 @@ impl Allowance {
 
         Some(format!(
             "This is {} more than you have room for. Of your {} of storage, {} is left. \
-             Unfinished uploads and imports count too.",
+             Unfinished uploads and imports count too. Discard an upload on the page of its dataset.",
             readable_size(missing),
             readable_size(limit),
             readable_size(left),

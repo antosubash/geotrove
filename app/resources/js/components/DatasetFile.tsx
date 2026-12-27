@@ -97,7 +97,7 @@ function Attachments({ attachments }: { attachments: Attachment[] }) {
 
 /** Asks again until the file is ready or has failed. */
 function Waiting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'photos', 'latest'] });
+    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'photos', 'latest', 'storage', 'unfinished'] });
     const isImporting = latest.status === 'importing';
 
     return (

@@ -64,9 +64,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
                 <Spacer />
                 {user ? (
-                    <Dropdown position="top" align="end">
+                    <Dropdown position="top" align="end" className="min-w-0">
                         <Dropdown.Trigger>
-                            <Profile name={user.name} />
+                            <Profile name={user.name} className="min-w-0" />
                         </Dropdown.Trigger>
                         <UserMenu />
                     </Dropdown>

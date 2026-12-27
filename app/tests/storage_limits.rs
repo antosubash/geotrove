@@ -82,7 +82,7 @@ async fn an_upload_that_fits_exactly_is_taken_and_one_byte_more_is_not(app: Appl
     assert_eq!(
         refusal(&refused, "size"),
         "This is 1 byte more than you have room for. Of your 5 KB of storage, 3 KB is left. \
-         Unfinished uploads and imports count too."
+         Unfinished uploads and imports count too. Discard an upload on the page of its dataset."
     );
     assert_eq!(DatasetVersion::query().count().await?, 2);
 
