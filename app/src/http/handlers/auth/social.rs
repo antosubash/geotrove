@@ -28,6 +28,7 @@ const EXPIRED: &str = "The sign-in took too long or was already used. Please try
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
      address is yours. Sign in with your password instead.";
+const DISABLED: &str = "This account is disabled. Ask an administrator for help.";
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 
@@ -102,6 +103,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
             .await?;
 
         if let Some(mut user) = linked {
+            if user.disabled_at.is_some() {
+                return Ok(Found::Refused(DISABLED));
+            }
             let confirms = confirmed && address.as_ref() == Some(&user.email);
             let email_verified_at = user.email_verified_at.or(confirms.then_some(now));
             update!(user {
@@ -138,6 +142,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
 
         if !confirmed {
             return Ok(Found::Refused(UNCONFIRMED));
+        }
+        if user.disabled_at.is_some() {
+            return Ok(Found::Refused(DISABLED));
         }
         if user.has_verified_email() && user.provider_id.is_some() {
             return Ok(Found::Refused(TAKEN));
