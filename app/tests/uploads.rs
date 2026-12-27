@@ -322,7 +322,9 @@ async fn a_finished_version_stays_as_it_is(app: Application) -> laravel::Result<
         update!(version { status: status }).await?;
         complete(&app, &owner, &version).await.assert_no_content();
         assert_eq!(give_up(&app, &owner, &version).await.status(), 409);
-        assert_eq!(put(&app, &owner, &version, "1", b"x").await.status(), 409);
+        let late = put(&app, &owner, &version, "1", b"x").await;
+        assert_eq!(late.status(), 409);
+        assert_eq!(late.json()["message"], "This upload has already finished.");
         assert_eq!(status_of(&version).await?, status);
     }
     queue.assert_nothing_pushed();
@@ -362,7 +364,9 @@ async fn an_upload_that_the_storage_lost_says_so(app: Application) -> laravel::R
         .acting_as(&owner)
         .await;
     assert_eq!(list.status(), 409);
-    assert_eq!(put(&app, &owner, &version, "1", b"hello").await.status(), 409);
+    let late = put(&app, &owner, &version, "1", b"hello").await;
+    assert_eq!(late.status(), 409);
+    assert_eq!(late.json()["message"], "This upload has ended. Start it again.");
     assert_eq!(complete(&app, &owner, &version).await.status(), 409);
     give_up(&app, &owner, &version).await.assert_no_content();
     Ok(())

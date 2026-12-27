@@ -80,7 +80,7 @@ pub async fn update(
         return Err(laravel::abort(404));
     }
     let (Status::Uploading, Some(upload_id)) = (version.status, &version.upload_id) else {
-        return Err(uploads::lost());
+        return Err(uploads::too_late(&files, &version).await?);
     };
     // The storage wants to know the size before the first byte. `LimitBody` has checked that it is not too large.
     let size = headers
@@ -92,7 +92,11 @@ pub async fn update(
         .store_part(&version.original_key, upload_id, number, size, body)
         .await?;
 
-    if stored { Ok(NoContent) } else { Err(uploads::lost()) }
+    if stored {
+        Ok(NoContent)
+    } else {
+        Err(uploads::too_late(&files, &version).await?)
+    }
 }
 
 pub async fn complete(
@@ -113,7 +117,7 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     let version = DatasetVersion::managed_or_404(&auth, id).await?;
     if !uploads::give_up(&files, &version).await? {
-        return Err(laravel::abort_with(409, "This upload has already finished."));
+        return Err(uploads::finished());
     }
 
     Ok(NoContent)

@@ -66,6 +66,8 @@ pub async fn start(
             .await?
         }
         Err(error) => {
+            // The storage may have opened the upload although its answer was lost. If this fails too, the row stays.
+            files.abort_unfinished(&key).await?;
             version.delete().await?;
             return Err(error);
         }
@@ -119,7 +121,8 @@ pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::
             })
             .await?;
         }
-        // Also when it was converting already, in case the job was lost. The queue takes only one per version.
+        // Also when it was converting already, in case the app stopped before it could send the job. The queue takes
+        // only one per version.
         if version.status == Status::Converting {
             ConvertVersion { version_id: version.id }.dispatch().await?;
         }
@@ -239,7 +242,17 @@ fn part_size(version: &DatasetVersion, number: u64) -> u64 {
     PART_SIZE.min(size_of(version) - (number - 1) * PART_SIZE)
 }
 
-/// The answer when the storage no longer has the upload.
-pub fn lost() -> laravel::Error {
+/// The answer to a part that comes too late: the file is complete, or the storage no longer has the upload.
+pub async fn too_late(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<laravel::Error> {
+    let is_finished = version.status != Status::Uploading || is_stored(files, version).await?;
+
+    Ok(if is_finished { finished() } else { lost() })
+}
+
+pub fn finished() -> laravel::Error {
+    laravel::abort_with(409, "This upload has already finished.")
+}
+
+fn lost() -> laravel::Error {
     laravel::abort_with(409, "This upload has ended. Start it again.")
 }
