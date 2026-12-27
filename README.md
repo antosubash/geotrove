@@ -2,7 +2,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Do not use it for licensed or personal data.
 
 - [Design](docs/design.md)
 - [Build plan for the first slice](docs/plans/thin-slice.md)
@@ -41,6 +41,8 @@ docker compose exec worker geotrove mail:test you@example.org
 `encryption` is `starttls` (the default, port 587), `tls` (port 465) or `none` (port 25, only for a server on a network that nobody else is on). Add `port` for another port. A service such as Resend works through its own mail server: `smtp.resend.com`, with the user name `resend` and your key as the password.
 
 If emails failed, `docker compose logs worker` says why. Once you have fixed the reason, `docker compose exec worker geotrove queue:retry all` sends them again. If your mail server's certificate comes from your institute's own authority, mount the authority's certificate into `worker` and set `SSL_CERT_FILE` to its path there.
+
+To import from Zenodo, the server must reach `zenodo.org` directly on port 443. It does not use a proxy for this, because it could then not check where the name leads.
 
 If `convert` does not become healthy, the system does not let ordinary programs make sandboxes. Ubuntu 23.10 and later block this. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows it until the next restart, for every program on the machine.
 
