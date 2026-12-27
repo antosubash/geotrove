@@ -6,7 +6,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, invalid};
 use laravel::{cache, db};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ use super::{accounts, deletions, hex_sha256, tokens};
 use crate::http::handlers::grants::{self, NewGrant};
 use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Project, Proposal, User};
 use crate::policies::Visitor;
+use crate::validation::reasons;
 
 /// How long the owner has to decide.
 const HOURS: i64 = 24;
@@ -157,7 +158,7 @@ pub struct Shown {
     /// What the dataset holds, if more people will see it.
     opens: Option<Opens>,
     /// Why it cannot be confirmed now.
-    blocked: Option<&'static str>,
+    blocked: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -217,10 +218,13 @@ pub async fn shown(user: &User, id: Uuid) -> laravel::Result<(Shown, String)> {
 
 async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> laravel::Result<(Shown, String)> {
     let token = PersonalAccessToken::find(user, proposal.token_id).await?;
+    let mut checked = Ok(());
     let (change, opens) = match serde_json::from_value(proposal.change.clone())? {
         Change::Edit { details } => {
             let form: Details = serde_json::from_value(details)?;
-            let fields = differences(&Settled::of(dataset), &Settled::after(dataset, &form)?)?;
+            let after = Settled::after(dataset, &form);
+            checked = after.check(dataset, &form);
+            let fields = differences(&Settled::of(dataset), &after)?;
             (ShownChange::Edit { fields }, None)
         }
         Change::Share { email, expires_at } => {
@@ -229,6 +233,9 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
+            let form = NewGrant { email, expires_at };
+            checked = form.check(dataset, user);
+            let NewGrant { email, expires_at } = form;
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
@@ -245,13 +252,24 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             (change, None)
         }
     };
+    // The dataset or the time may have made a change impossible. The owner then reads why, and can still decline it.
+    let blocked = match checked {
+        Ok(()) => opens
+            .as_ref()
+            .and_then(|opens| opens.opening.unlisted)
+            .map(str::to_owned),
+        Err(error) => match error.downcast_ref::<InvalidInput>() {
+            Some(invalid) => Some(reasons(invalid)),
+            None => return Err(error),
+        },
+    };
     let shown = Shown {
         id: proposal.id,
         token: token.map(|token| token.name).unwrap_or_default(),
         created_at: proposal.created_at,
         dataset: json!({ "id": dataset.id, "title": dataset.title }),
         change,
-        blocked: opens.as_ref().and_then(|opens| opens.opening.unlisted),
+        blocked,
         opens,
     };
     let seen = hex_sha256(&json!([shown, state_of(dataset).await?]).to_string());
@@ -437,11 +455,14 @@ pub async fn decline(user: &User, id: Uuid) -> laravel::Result<()> {
     waiting_or_404(user, id).await?;
     // A click on the other button may have been faster.
     let open = Proposal::id.eq(id) & Proposal::answered_at.is_null();
-    update!(Proposal::query().filter(open) {
+    let declined = update!(Proposal::query().filter(open) {
         answered_at: laravel::now(),
         confirmed: false,
     })
     .await?;
+    if declined == 0 {
+        return Err(laravel::abort(404));
+    }
 
     Ok(())
 }

@@ -281,7 +281,9 @@ impl Geotrove {
             details::save(&self.visitor, &mut dataset, form).await?;
             return self.details(asked).await;
         }
-        if Settled::after(&dataset, &form)? == Settled::of(&dataset) {
+        let new = Settled::after(&dataset, &form);
+        new.check(&dataset, &form)?;
+        if new == Settled::of(&dataset) {
             invalid!(title => "The dataset has these details already.");
         }
 

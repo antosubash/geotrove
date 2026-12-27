@@ -1,6 +1,9 @@
 //! Changes that an assistant proposes and that take effect only after its person confirms them in the browser.
 mod support;
 
+use std::time::Duration;
+
+use app::mail::InvitationEmail;
 use app::models::{AgreedAccess, Dataset, DatasetVersion, Grant, Invitation, Proposal, Status, User};
 use app::services::deletions;
 use app::services::invitations::{self, Offer};
@@ -9,6 +12,7 @@ use laravel::auth::{NewAccessToken, PersonalAccessToken};
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::civil::date;
 use laravel::{mail, queue};
 use serde_json::Value;
 use support::mcp::call;
@@ -53,8 +57,8 @@ impl Scene {
     /// Proposes something and gives the address of its page.
     async fn propose(&self, tool: &str, arguments: Value) -> String {
         let made = self.call(tool, arguments).await;
+        assert_eq!(made["structuredContent"]["state"], "waiting", "{made}");
         let made = &made["structuredContent"];
-        assert_eq!(made["state"], "waiting", "{made}");
         assert!(
             made["next"]
                 .as_str()
@@ -553,6 +557,103 @@ async fn confirming_while_the_dataset_is_deleted_ends(app: Application) -> larav
         let (answer, deleted) = tokio::join!(scene.confirm(&url, &page["seen"]), deletions::delete(&scene.dataset));
         deleted?;
         assert!([302, 404].contains(&answer.status().as_u16()), "{}", answer.text());
+    }
+
+    Ok(())
+}
+
+/// Someone accepts an earlier invitation at the moment when the owner confirms to share with them. Whoever comes second
+/// waits, and the owner then sees that the dataset has changed.
+#[laravel::test]
+async fn confirming_while_the_invitation_is_accepted_ends(app: Application) -> laravel::Result<()> {
+    for _ in 0..5 {
+        let mail = mail::fake();
+        let scene = Scene::new(app.clone()).await?;
+        let offer = Offer {
+            dataset: &scene.dataset,
+            owner: &scene.ada,
+            access_until: None,
+        };
+        invitations::invite(&scene.grace.email, Some(offer)).await?;
+        let sent = mail.queued::<InvitationEmail>();
+        let (_, token) = sent[0].mailable().url.split_once("token=").expect("a token");
+        let url = scene.share(&scene.grace.email).await;
+        let page = scene.page(&url).await;
+        let (answer, accepted) = tokio::join!(scene.confirm(&url, &page["seen"]), invitations::accept(token, None));
+        accepted?;
+        assert!([302, 422].contains(&answer.status().as_u16()), "{}", answer.text());
+        assert!(scene.grace_sees_it().await);
+    }
+
+    Ok(())
+}
+
+/// Two tabs: what declining says has to be true, also while the change is being confirmed. Which of them comes first is a
+/// matter of time, so this tries many times.
+#[laravel::test]
+async fn confirming_and_declining_at_once_agree(app: Application) -> laravel::Result<()> {
+    for tenths in 0..100 {
+        let scene = Scene::new(app.clone()).await?;
+        let url = scene.share(&scene.grace.email).await;
+        let page = scene.page(&url).await;
+        let declining = async {
+            tokio::time::sleep(Duration::from_micros(tenths * 100)).await;
+            scene.app.delete(&url).acting_as(&scene.ada).await
+        };
+        let (_, declined) = tokio::join!(scene.confirm(&url, &page["seen"]), declining);
+        let shared = scene.grace_sees_it().await;
+        assert_eq!(
+            declined.status(),
+            if shared { 404 } else { 302 },
+            "{tenths} {}",
+            declined.text().chars().take(300).collect::<String>()
+        );
+    }
+
+    Ok(())
+}
+
+/// The page still opens, says why, and the person can get rid of it.
+#[laravel::test]
+async fn a_change_that_became_impossible_can_only_be_declined(app: Application) -> laravel::Result<()> {
+    for (tool, arguments, reason) in [
+        (
+            "share_dataset",
+            json!({ "email": "partner@example.org", "expires_at": in_days(1) }),
+            "Choose a date in the future.",
+        ),
+        (
+            "edit_dataset",
+            json!({ "covers_from": "2024-02-02" }),
+            "The data cannot end before it starts.",
+        ),
+    ] {
+        let mut scene = Scene::new(app.clone()).await?;
+        Grant::give(scene.dataset.id, scene.grace.id, None).await?;
+        let url = scene.propose(tool, arguments).await;
+        update!(scene.dataset {
+            covers_to: Some(date(2023, 1, 1))
+        })
+        .await?;
+        // A share waits as long as its end date is ahead here, so the end comes first.
+        let mut proposal = Proposal::query().order_by(Proposal::id.desc()).first_or_fail().await?;
+        update!(proposal {
+            expires_at: laravel::now().plus(3.days())
+        })
+        .await?;
+        scene.app.travel(2.days());
+
+        let page = scene.page(&url).await;
+        assert_eq!(page["proposal"]["blocked"], reason, "{tool}");
+        let refused = scene.confirm(&url, &page["seen"]).await;
+        assert_eq!(refused.status(), 422, "{}", refused.text());
+        assert!(refused.text().contains(reason), "{}", refused.text());
+        scene
+            .app
+            .delete(&url)
+            .acting_as(&scene.ada)
+            .await
+            .assert_redirect_to("/proposals");
     }
 
     Ok(())

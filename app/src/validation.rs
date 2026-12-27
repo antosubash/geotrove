@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use laravel::validation::{Field, RuleError, ValidationRule};
+use laravel::validation::{Field, InvalidInput, RuleError, ValidationRule};
 
 use crate::services::details::{doi, entries, keywords};
 
@@ -14,6 +14,14 @@ fn text<'a>(field: &'a Field<'_>) -> Option<Cow<'a, str>> {
     let list: Vec<_> = value.as_array()?.iter().filter_map(|entry| entry.as_str()).collect();
 
     Some(list.join("\n").into())
+}
+
+/// Everything that is wrong with a form, for whoever has no form to show it on. All at once, so that one more try is
+/// enough.
+pub fn reasons(invalid: &InvalidInput) -> String {
+    let messages: Vec<_> = invalid.errors().values().flatten().map(ToString::to_string).collect();
+
+    messages.join(" ")
 }
 
 /// Text that PostgreSQL can store. It refuses the NUL character, which would end in an error page.

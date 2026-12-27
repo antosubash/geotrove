@@ -130,7 +130,8 @@ pub async fn save(visitor: &Visitor, dataset: &mut Dataset, form: Details) -> la
 }
 
 async fn save_locked(dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
-    let new = Settled::after(dataset, &form)?;
+    let new = Settled::after(dataset, &form);
+    new.check(dataset, &form)?;
     if dataset.kind == DatasetKind::Images && dataset.licence != new.licence {
         collections::change_licence(dataset.id, &dataset.licence, &new.licence).await?;
     }
@@ -181,43 +182,47 @@ impl Settled {
     }
 
     /// What the details would be with the form. What was not sent stays as it is.
-    pub fn after(dataset: &Dataset, form: &Details) -> laravel::Result<Self> {
-        // Not a rule on the field: `after_or_equal` also refuses an end date when there is no start.
-        let covers_from = form.covers_from.present().copied().unwrap_or(dataset.covers_from);
-        let covers_to = form.covers_to.present().copied().unwrap_or(dataset.covers_to);
-        if let (Some(from), Some(to)) = (covers_from, covers_to)
-            && to < from
-        {
-            invalid!(covers_to => "The data cannot end before it starts.");
-        }
-
-        let licence = form.licence.present().unwrap_or(&dataset.licence).clone();
-        if dataset.kind == DatasetKind::Images && form.licence.present().is_some() && !collections::is_choice(&licence)
-        {
-            invalid!(licence => collections::refusal());
-        }
+    pub fn after(dataset: &Dataset, form: &Details) -> Self {
         let text = |sent: &Sometimes<Option<Entries>>, now: &str| match sent.present() {
             Some(sent) => sent.clone().unwrap_or_default().0,
             None => now.to_owned(),
         };
 
-        Ok(Self {
+        Self {
             title: form.title.present().unwrap_or(&dataset.title).clone(),
             description: match form.description.present() {
                 Some(sent) => sent.clone().unwrap_or_default(),
                 None => dataset.description.clone(),
             },
-            licence,
+            licence: form.licence.present().unwrap_or(&dataset.licence).clone(),
             keywords: keywords(&text(&form.keywords, &dataset.keywords)).join("\n"),
             authors: entries(&text(&form.authors, &dataset.authors)).join("\n"),
-            covers_from,
-            covers_to,
+            covers_from: form.covers_from.present().copied().unwrap_or(dataset.covers_from),
+            covers_to: form.covers_to.present().copied().unwrap_or(dataset.covers_to),
             source_url: form.source_url.present().unwrap_or(&dataset.source_url).clone(),
             source_doi: match form.source_doi.present() {
                 Some(sent) => sent.as_deref().map(|typed| doi(typed).into_owned()),
                 None => dataset.source_doi.clone(),
             },
-        })
+        }
+    }
+
+    /// What depends on the dataset. `self` is what it would be with the form.
+    pub fn check(&self, dataset: &Dataset, form: &Details) -> laravel::Result<()> {
+        // Not a rule on the field: `after_or_equal` also refuses an end date when there is no start.
+        if let (Some(from), Some(to)) = (self.covers_from, self.covers_to)
+            && to < from
+        {
+            invalid!(covers_to => "The data cannot end before it starts.");
+        }
+        if dataset.kind == DatasetKind::Images
+            && form.licence.present().is_some()
+            && !collections::is_choice(&self.licence)
+        {
+            invalid!(licence => collections::refusal());
+        }
+
+        Ok(())
     }
 }
 

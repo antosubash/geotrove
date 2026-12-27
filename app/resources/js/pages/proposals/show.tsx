@@ -58,6 +58,8 @@ const answers: Record<Change['kind'], string> = {
 export default function Show({ proposal, seen }: Props) {
     const { change, dataset, opens, blocked } = proposal;
     const errors = usePage().props.errors as Record<string, string | undefined>;
+    // The field for the title shows its own.
+    const refusal = Object.entries(errors).find(([field]) => field !== 'title')?.[1];
     const form = useForm({ title: '' });
 
     function confirm(event: FormEvent) {
@@ -79,7 +81,7 @@ export default function Show({ proposal, seen }: Props) {
                         <Plain>{dataset.title}</Plain>
                     </Text>
                 </div>
-                {errors.seen && <Callout variant="danger" heading={errors.seen} />}
+                {refusal && <Callout variant="danger" heading={refusal} />}
                 <Callout heading="An AI assistant proposed this">
                     <Callout.Text>
                         It used your token “<Plain>{proposal.token}</Plain>”. Text in a dataset can mislead an
@@ -105,7 +107,7 @@ export default function Show({ proposal, seen }: Props) {
                         error={form.errors.title}
                     />
                 )}
-                {blocked && <Callout variant="warning" heading="You cannot confirm this yet" text={blocked} />}
+                {blocked && <Callout variant="warning" heading="You cannot confirm this now" text={blocked} />}
 
                 <div className="flex flex-wrap gap-3">
                     <Button

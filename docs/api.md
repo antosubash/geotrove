@@ -87,7 +87,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
-| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
+| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. For a dataset that others can open, it gives only the page. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. For any other of yours, it proposes the change. |
 | `share_dataset`, `stop_sharing_dataset` | Proposes to let one person open a dataset, or to end that. |
 | `delete_dataset` | Proposes to delete a dataset. |

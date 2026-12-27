@@ -22,6 +22,7 @@ use crate::services::details::{self, Described};
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
 use crate::services::tiles::Tiles;
+use crate::validation::reasons;
 
 /// Datasets in one answer.
 const PER_PAGE: u64 = 20;
@@ -245,9 +246,7 @@ pub(super) fn finish(result: laravel::Result<CallToolResult>, not_found: &str) -
     } else if error.status() == 404 {
         not_found.to_owned()
     } else if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
-        // All at once, so that one more try is enough.
-        let messages: Vec<_> = invalid.errors().values().flatten().map(ToString::to_string).collect();
-        messages.join(" ")
+        reasons(invalid)
     } else if error.status().is_client_error() {
         error.to_string()
     } else {
