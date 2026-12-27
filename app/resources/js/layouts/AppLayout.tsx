@@ -1,8 +1,9 @@
-import { Brand, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { Brand, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
     KeyIcon,
+    MagnifyingGlassIcon,
     MapIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
@@ -13,14 +14,16 @@ import Mark from '@/components/Mark';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth } = usePage().props;
-    const user = auth.user!;
+    // Guests see the catalog, and later public datasets.
+    const user = auth.user;
+    const home = user ? '/datasets' : '/catalog';
 
     return (
         <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-900">
             <Sidebar sticky collapsible className="bg-zinc-50 dark:bg-zinc-900">
                 <Sidebar.Header>
                     <Sidebar.Brand
-                        href="/datasets"
+                        href={home}
                         name={name}
                         logo={<Mark className="size-6" />}
                         logoClassName="rounded-none"
@@ -29,10 +32,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </Sidebar.Header>
 
                 <Sidebar.Nav>
-                    <Sidebar.Item icon={MapIcon} href="/datasets">
-                        Datasets
+                    {user && (
+                        <Sidebar.Item icon={MapIcon} href="/datasets">
+                            Datasets
+                        </Sidebar.Item>
+                    )}
+                    <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
+                        Catalog
                     </Sidebar.Item>
-                    {user.is_admin && (
+                    {user?.is_admin && (
                         <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
                             Administration
                         </Sidebar.Item>
@@ -41,30 +49,42 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
                 <Sidebar.Spacer />
 
-                <Dropdown position="top" align="start" className="max-lg:hidden">
-                    <Dropdown.Trigger>
-                        <Sidebar.Profile name={user.name} />
-                    </Dropdown.Trigger>
-                    <UserMenu />
-                </Dropdown>
+                {user ? (
+                    <Dropdown position="top" align="start" className="max-lg:hidden">
+                        <Dropdown.Trigger>
+                            <Sidebar.Profile name={user.name} />
+                        </Dropdown.Trigger>
+                        <UserMenu />
+                    </Dropdown>
+                ) : (
+                    <Button href="/login" className="max-lg:hidden">
+                        Log in
+                    </Button>
+                )}
             </Sidebar>
 
             <Header className="bg-white lg:hidden dark:bg-zinc-800">
                 <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
                 <Brand
-                    href="/datasets"
+                    href={home}
                     name={name}
                     logo={<Mark className="size-6" />}
                     logoClassName="rounded-none"
                     className="min-w-0"
                 />
                 <Spacer />
-                <Dropdown position="top" align="end">
-                    <Dropdown.Trigger>
-                        <Profile name={user.name} />
-                    </Dropdown.Trigger>
-                    <UserMenu />
-                </Dropdown>
+                {user ? (
+                    <Dropdown position="top" align="end">
+                        <Dropdown.Trigger>
+                            <Profile name={user.name} />
+                        </Dropdown.Trigger>
+                        <UserMenu />
+                    </Dropdown>
+                ) : (
+                    <Button href="/login" size="sm">
+                        Log in
+                    </Button>
+                )}
             </Header>
 
             <Main inset className="lg:ms-0">

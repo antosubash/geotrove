@@ -74,6 +74,13 @@ fn latin_1_text_with_a_cpg_file_is_read_correctly() {
 }
 
 #[test]
+fn a_zip_with_backslashes_in_its_names_is_read() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("backslashes.shp.zip"));
+    assert_eq!(layers(&attempt), [layer("countries", "polygon", 177)]);
+}
+
+#[test]
 fn a_zip_that_cannot_be_shown_is_refused() {
     let converter = Converter::start();
     let none = "This archive holds no shapefile";

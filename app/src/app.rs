@@ -1,16 +1,16 @@
+use laravel::auth::social::Provider;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType, Media};
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia};
 
-use crate::config::institute::Institute;
 use crate::config::mail::MAILER;
 use crate::config::network::Network;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 use crate::services::accounts::Accounts;
 use crate::services::smtp::SmtpTransport;
-use crate::social::OpenId;
+use crate::social::InstituteDriver;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -24,8 +24,8 @@ pub fn configure() -> ApplicationBuilder {
             auth.tokens().prefix("geotrove_");
         })
         .with_services(|app| {
-            app.social()
-                .extend("openid", |config| OpenId(config.section::<Institute>().openid.clone()));
+            app.social().extend("openid", |_| InstituteDriver);
+            app.social().extend(Provider::MICROSOFT, |_| InstituteDriver);
             app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })
         .with_routing(|routing, _| {

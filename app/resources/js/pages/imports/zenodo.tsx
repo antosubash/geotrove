@@ -81,7 +81,10 @@ function Found({ record, maxSize }: { record: ZenodoRecord; maxSize: string }) {
 
             {maps.length === 0 ? (
                 <Callout variant="warning" heading="This record has no file for a map">
-                    <Text>An import needs a GeoTIFF or GeoPackage file of at most {maxSize}.</Text>
+                    <Text>
+                        An import needs a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file of at
+                        most {maxSize}.
+                    </Text>
                 </Callout>
             ) : (
                 <Form

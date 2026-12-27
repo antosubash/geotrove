@@ -71,12 +71,18 @@ test('a file is announced with its name and size', async () => {
 test('the reason for a refusal comes from the server', async () => {
     answer = () =>
         Response.json(
-            { message: 'Invalid', errors: { name: ['Upload a GeoTIFF or GeoPackage file'] } },
+            {
+                message: 'Invalid',
+                errors: { name: ['Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file'] },
+            },
             { status: 422 },
         );
 
     const error = await stopped(startUpload('d1', file(5), LIMIT));
-    expect([error.reason, error.message]).toEqual(['refused', 'Upload a GeoTIFF or GeoPackage file']);
+    expect([error.reason, error.message]).toEqual([
+        'refused',
+        'Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file',
+    ]);
 });
 
 test('every part is sent with the CSRF token, then the upload is completed', async () => {
