@@ -55,6 +55,7 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 - **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
 - Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
 - Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore go through `aws-sdk-s3`.
+- It answers 503 when a handler takes over 30 seconds, which includes reading the body, and it limits bodies to 2 MB. The routes for parts and for `complete` need limits of their own.
 - Requests other than `GET` need the CSRF token over plain HTTP. `fetch` does not send it by itself, so the uploader copies the `XSRF-TOKEN` cookie into the `X-XSRF-TOKEN` header.
 - The pages use Flux for React (`@fluxui-dev/react`), as the starter kit does. The kit still targets `laravel-rust` 0.1, so move its code to the pinned version with the crate's `docs/upgrade.md`.
 
@@ -128,7 +129,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
   - an unverified account that opens `/datasets` is asked to verify first
 - [ ] **Step 2: Run** `cargo test --test accounts` in `app/` → FAIL.
 - [ ] **Step 3: Implement** from the starter kit, and add email verification as in the crate's `docs/verification.md`.
-- [ ] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `worker`, `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem. The converter runs `bwrap` (bubblewrap) for each job, so check here that it starts inside the container. If it cannot, run each job as a user of its own whose folder no other user can read, and record that choice in the design.
+- [ ] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `worker`, `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem. The converter runs `bwrap` (bubblewrap) for each job, so check here that it starts inside the container. If it cannot, start one container per job from a small launcher outside the app and the worker, and record that choice in the design.
 - [ ] **Step 5: Write `tests/e2e/network.sh`** asserting that:
   - `docker compose port db 5432` and `docker compose port storage 8333` return nothing
   - `docker compose exec convert getent hosts storage` fails
@@ -144,7 +145,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 **Interfaces:**
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
 - Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
-- Produces: `grants(dataset_id, user_id, expires_at nullable)`, unique on the pair
+- Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
 - Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
 - Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition`. It matches nothing for a guest or an unverified account.
 - Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
@@ -221,7 +222,7 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 ### Task 3: Resumable upload
 
 **Files:**
-- Create: `app/src/services/large_files.rs`, handler `uploads`, console command `uploads:clean`, `app/resources/js/lib/uploader.ts`
+- Create: `app/src/services/large_files.rs`, handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
 - Test: `app/tests/uploads.rs`, `app/resources/js/lib/uploader.test.ts`
 
 **Interfaces:**
@@ -243,7 +244,9 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
   - a body above 64 MiB returns 413, and a part number outside 1 to the last part of the announced size returns 404
   - a list of 1,001 parts is complete (S3 returns at most 1,000 at a time; small parts are allowed until completion)
   - `complete` returns 409 when a part is missing or the total differs from the announced size
+  - a part that takes 40 seconds to arrive is stored
   - `complete` called twice, or again after storage finished but the status was not saved, succeeds and converts once
+  - `complete` on a `ready` or `failed` version succeeds and changes nothing
   - giving up an upload removes its parts; `uploads:clean` does the same for uploads without a new part for 7 days
 - [ ] **Step 2: Write the failing browser tests**
   - with parts 1 and 2 already stored, only part 3 onward is sent
@@ -251,46 +254,59 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
   - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds; after that, the page offers to continue
   - when the session has ended, the page asks the person to sign in and then continues
 - [ ] **Step 3: Run both** → FAIL.
-- [ ] **Step 4: Implement** with `aws-sdk-s3`. Read the body as a stream with a limit of 64 MiB, so three parts at a time stay small in memory. `complete` first looks for the finished object: if it exists with the right size, it goes straight on to the status and the job, which is unique per version. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
+- [ ] **Step 4: Implement** with `aws-sdk-s3`. Read the body as a stream, and set `LimitBody` to 64 MiB and `Timeout` to one hour on the part route; `complete` gets 15 minutes. `complete` first looks for the finished object and skips the storage step if it exists with the right size. Then, in one transaction, it moves the status from `uploading` to `converting` and dispatches the job. If the status is already `converting`, it only dispatches again, in case the job was lost; the job is unique per version. On `ready` or `failed` it does nothing. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
 - [ ] **Step 5: Run** → PASS.
 - [ ] **Step 6: Commit.** `git commit -m "add resumable uploads"`
 
 ### Task 4: Conversion
 
 **Files:**
-- Create: `services/convert/src/{main,job,raster,vector}.rs`, `app/src/jobs/convert_version.rs`
+- Create: `services/convert/src/{main,job,raster,vector}.rs`, the migration for `scratch_reservations`; fill `app/src/jobs/convert_version.rs`
 - Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
 
 **Interfaces:**
 - Consumes: `LargeFiles` from Task 3
-- Produces: job file `/scratch/{ver}/job.json` = `{"kind":"raster"|"vector"}`; the source is always `source.tif` or `source.gpkg`
-- Produces: `/scratch/{ver}/result.json` = `{"ok":true,"meta":{…}}` or `{"ok":false,"reason":"…"}`, written to a temporary name and then renamed; the output is always `raster.tif` or `vector.pmtiles`
-- Produces: `/scratch/{ver}/cancel`, an empty file that tells the converter to stop this job
+- Produces: one folder per attempt, `/scratch/{ver}/{attempt}/`, so an old attempt can never disturb a new one:
+
+  | Path | Written by | Holds |
+  | --- | --- | --- |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}` |
+  | `source/source.tif` or `source/source.gpkg` | worker | the original; read-only in the sandbox |
+  | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files |
+  | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or 5 times the source for vectors |
+  | `go` | worker | an empty file: the space is reserved, start converting |
+  | `result.json` | converter | `{"ok":true,"meta":{…}}` or `{"ok":false,"reason":"…"}` |
+  | `cancel` | worker | an empty file: stop this job |
+  | `stopped` | converter | an empty file: all processes of this job have ended |
+
+  Files are written under a temporary name and then renamed. The sandbox sees only `source/` and `work/`.
+- Produces: `scratch_reservations(version_id, attempt, bytes)`
 - Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds}`; vector `meta` = `{layers:[{name, geometry, fields}], minzoom, maxzoom, bounds}`. `bounds` is `[west, south, east, north]` in degrees; `min` and `max` are the 2nd and 98th percentiles from an overview, without empty pixels.
 
 - [ ] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
   - From `elevation-float32.tif`: a copy in EPSG:32633 with no-data -9999, one with NaN, one without a coordinate system and a truncated one.
   - From `satellite-red-uint16.tif`: a copy without its no-data value.
-  - From `countries.shp.zip`: a copy renamed to `.tif`, and a GeoPackage made with plain `ogr2ogr`, plus a table without geometry, a layer named `roads:2020`, and a copy without a coordinate system.
+  - From `countries.shp.zip`: a copy renamed to `.tif`, and a GeoPackage made with plain `ogr2ogr`, plus a table without geometry, a layer named `roads:2020`, a row without geometry, a layer without rows, a layer with a geometry collection, and a layer with a single point; and a copy without a coordinate system.
   - `elevation-float32.tif`, `satellite-rgb-uint8.tif` and `europe.gpkg` are used as they are.
 - [ ] **Step 2: Write the failing converter tests**
   - the UTM raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
   - `elevation-float32.tif`, which has no no-data value, keeps its minimum of 177.5, and its padding is NaN
   - the 16-bit copy without a no-data value has an alpha band that is 0 in the padding
-  - both GeoPackages give PMTiles with every layer that has geometry, under its own name
+  - both GeoPackages give PMTiles with every layer that has geometry, under its own name; rows without geometry and empty layers are left out, and collections are split
+  - a GeoPackage with nothing to draw → reason is exactly `This file has nothing to show on a map`
   - no coordinate system, raster or vector → reason is exactly `This file has no coordinate system`
   - truncated file and renamed ZIP → reason is exactly `This file is damaged or is not a GeoTIFF`
   - a job cannot read a file placed in another version's folder
-  - a job past its time limit, or with a `cancel` file, ends with all its child processes
+  - a job past its time limit, or with a `cancel` file, ends with all its child processes and then writes `stopped`
   - the original's checksum is unchanged afterwards
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the job runner.** Each job runs under `bwrap`, which shows it the programs and `/scratch/{ver}` and nothing else of `/scratch`. It has a time limit of 23 hours, and stopping it kills the whole process group.
+- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner outside the sandbox checks what the job left in `work/` and writes the result.
 - [ ] **Step 5: Implement the raster path.**
 
 ```
 gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
   -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST {empty pixels} source.tif raster.tif
+  -co RESAMPLING=NEAREST {empty pixels} source/source.tif work/raster.tif
 ```
 
   | Source | `{empty pixels}` |
@@ -300,19 +316,31 @@ gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
   | whole numbers, no no-data value | `-co ADD_ALPHA=YES` |
 
   Accept 8, 16 and 32-bit whole numbers and 32 and 64-bit decimals; for anything else, fail with "This file uses a pixel type that is not supported". Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
-- [ ] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run `ogr2ogr -if GPKG -f FlatGeobuf -nlt GEOMETRY -t_srs EPSG:4326 -lco SPATIAL_INDEX=NO layer-{i}.fgb`. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t /scratch/{ver}/tmp -o vector.pmtiles`, with one `-L '{"file":"layer-{i}.fgb","layer":"{name}"}'` per layer. Pass arguments as a list, never through a shell.
+- [ ] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run:
+
+```
+ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollections \
+  -where "{geometry column} IS NOT NULL" -lco SPATIAL_INDEX=NO \
+  work/layer-{i}.fgb source/source.gpkg {layer}
+```
+
+  Leave out layers that end up without rows. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14` instead of `-zg`. Pass arguments as a list, never through a shell, and quote the column name for SQL. Refuse a layer whose name starts with `-` with a readable reason.
 - [ ] **Step 7: Write the failing job tests** with a prepared `result.json`
   - success sets `ready`; failure sets `failed` and shows the reason to the owner
   - an output that is a symlink or not a plain file, or `meta` that does not fit its type, ends as `failed`
-  - a job that times out ends as `failed`, writes `cancel` and leaves scratch empty
-  - a worker killed halfway: the next worker starts the job again and it ends as `ready`
-  - with too little free scratch space, the job goes back to the queue, and the owner sees "Waiting for disk space"
-- [ ] **Step 8: Implement `ConvertVersion`.** It reserves scratch space, streams the original to scratch, writes the job, waits for the result, stores the output with `LargeFiles` in parts of 64 MiB, saves `meta` and `footprint`, and sets `ready`.
-  - It is a queued job, unique per version, with `timeout = 24.hours()`; the default is 60 seconds. Several attempts are allowed, so a killed worker's job starts again from clean scratch.
-  - Its `failed` method sets the status to `failed`, writes `cancel` and clears scratch, because code after an `.await` does not run when a job times out. When a worker starts, it also removes scratch folders that belong to no running job.
-  - The space to reserve is the source size plus twice the uncompressed size of the output raster, or 5 times the file size for vectors. Reservations are rows in the database, so two jobs cannot count on the same space. A file that could never fit fails with "This file needs more disk space than the server has".
+  - a conversion past its time limit ends as `failed` after one attempt, the converter has written `stopped`, and scratch is empty
+  - a worker killed halfway: the next worker starts a new attempt, ignores a late `result.json` of the old one, and the version ends as `ready`
+  - with too little free scratch space, the job goes back to the queue, and the owner sees "Waiting for disk space"; after 20 such waits it still converts
+- [ ] **Step 8: Implement `ConvertVersion`.**
+  1. Cancel earlier attempts of the version and wait for their `stopped`. If the converter does not answer within 5 minutes, release the job.
+  2. Reserve the source size, stream the original to scratch, and wait for `size.json`.
+  3. Reserve 1.1 times that size as well, then write `go`. Reservations count against the disk's total, inside one transaction, so two jobs cannot count on the same space.
+  4. Wait for the result, for at most 23 hours. Store the output with `LargeFiles` in parts of 64 MiB, save `meta` and `footprint`, and set `ready`.
+  5. In every case, write `cancel`, wait for `stopped`, delete the attempt's folder and its reservation.
+
+  The job is unique per version, with `timeout = 24.hours()` (the default is 60 seconds), `retry_for = 7.days()` and `max_errors = 3`, because plain `tries` would count each wait for disk space. A bad file, a failed conversion and its own 23-hour limit fail for good at once through `attempt.fail(..)`; only a killed worker or lost storage leads to another attempt. The `failed` method sets the status and the reason. When space is short, the job deletes its folder and releases itself for 10 minutes. A file that could never fit fails with "This file needs more disk space than the server has". An hourly command removes folders and reservations that belong to no waiting or running job.
 - [ ] **Step 9: Run** → PASS.
-- [ ] **Step 10: Try a 5 GB raster and a 5 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if they differ. Fix what fails before starting on the maps.
+- [ ] **Step 10: Try a 5 GB raster and a 5 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
 - [ ] **Step 11: Commit.** `git commit -m "convert uploads to map-ready files"`
 
 ### Task 5: Raster tiles
@@ -427,7 +455,7 @@ gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
 - Create: `tests/e2e/large/make.sh` (with Task 4), `tests/e2e/large/run.sh`, `docs/large-file-results.md`
 
 **Interfaces:**
-- Consumes: the whole slice, on a machine with at least 2 TB of free scratch space
+- Consumes: the whole slice, on a machine with at least 3 TB of free scratch space
 
 - [ ] **Step 1: Write `make.sh SIZE_GB`** to generate a float32 GeoTIFF and a GeoPackage of about that size.
 - [ ] **Step 2: Write `run.sh`.** It uploads, stops the upload halfway and resumes, converts, requests 200 random tiles, then downloads the original, stops halfway, resumes and compares checksums. It records the time of each step, peak memory of each container, peak scratch use, and median and 95th-percentile tile time.

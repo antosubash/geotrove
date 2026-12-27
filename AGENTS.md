@@ -18,7 +18,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
 | `tests/data/` | Small public datasets shared by all tests |
-| `tests/e2e/` | Tests across services: access matrix, browser, large files |
+| `tests/e2e/` | Tests of the whole system: browser, network, large files |
 
 ## Rules that must hold
 
