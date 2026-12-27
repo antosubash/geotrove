@@ -10,9 +10,10 @@ use base64::prelude::BASE64_STANDARD;
 use laravel::auth::PersonalAccessToken;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+use laravel::time::civil::date;
 use serde_json::Value;
 use support::mcp::{call, send, tools};
-use support::{dataset_of, grant, raster, user, vector, version_of};
+use support::{dataset_of, grant, outlined_version, raster, user, vector, version_of};
 
 async fn assistant(user: &User) -> laravel::Result<String> {
     let token = tokens::issue(user, "Test", Holder::Assistant, false, 30).await?;
@@ -140,6 +141,68 @@ async fn datasets_come_in_pages(app: Application) -> laravel::Result<()> {
     assert_eq!(second["datasets"].as_array().map(Vec::len), Some(1));
     assert_eq!(second["datasets"][0]["title"], "Dataset 0");
     assert_eq!(second["datasets"][0]["owner"], json!(ada.name));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn datasets_are_found_by_words_area_time_and_kind(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (snow, rivers, held_back) = (
+        open_dataset(&ada).await?,
+        open_dataset(&ada).await?,
+        dataset_of(&ada).await?,
+    );
+    for (mut dataset, title, kind, bounds, year) in [
+        (snow, "Snow depth", Kind::Raster, [10.0, 40.0, 20.0, 50.0], 2020),
+        (rivers, "River lines", Kind::Vector, [100.0, 0.0, 110.0, 10.0], 2024),
+        (held_back, "Snow secret", Kind::Raster, [10.0, 40.0, 20.0, 50.0], 2020),
+    ] {
+        update!(dataset {
+            title: title,
+            covers_from: Some(date(year, 1, 1)),
+            covers_to: Some(date(year, 12, 31)),
+        })
+        .await?;
+        outlined_version(&dataset, 1, kind, Status::Ready, bounds).await?;
+    }
+    let secret = assistant(&ada).await?;
+
+    for (filters, expected) in [
+        (json!({ "words": "snow" }), "Snow depth"),
+        (json!({ "area": [15, 45, 16, 46] }), "Snow depth"),
+        (json!({ "area": [105.5, 5, 106, 6] }), "River lines"),
+        (json!({ "from": "2020-06-01", "to": "2020-06-30" }), "Snow depth"),
+        (json!({ "from": "2023-01-01" }), "River lines"),
+        (json!({ "kind": "raster" }), "Snow depth"),
+        (json!({ "words": "river", "kind": "vector", "page": 1 }), "River lines"),
+    ] {
+        let found = call(&app, &secret, "find_datasets", filters.clone()).await["structuredContent"].clone();
+        assert_eq!(found["total"], 1, "{filters}: {found}");
+        assert_eq!(found["datasets"][0]["title"], expected, "{filters}");
+    }
+    let both = json!({ "words": "snow", "kind": "vector" });
+    let nothing = call(&app, &secret, "find_datasets", both).await;
+    assert_eq!(nothing["structuredContent"]["total"], 0);
+
+    let found = call(&app, &secret, "find_datasets", json!({ "words": "snow" })).await;
+    let row = &found["structuredContent"]["datasets"][0];
+    assert_eq!(
+        (&row["kind"], &row["bounds"], &row["covers_from"]),
+        (&json!("raster"), &json!([10.0, 40.0, 20.0, 50.0]), &json!("2020-01-01"))
+    );
+
+    // A wrong filter never quietly lists everything.
+    for (wrong, says) in [
+        (json!({ "area": [0, 10, 1, 5] }), "box"),
+        (json!({ "area": [0, 10] }), "length 4"),
+        (json!({ "from": "last summer" }), "date"),
+        (json!({ "kind": "cloud" }), "`raster` or `vector`"),
+        (json!({ "words": "a".repeat(201) }), "200"),
+    ] {
+        let refused = call(&app, &secret, "find_datasets", wrong.clone()).await;
+        assert!(message(&refused).contains(says), "{wrong}: {refused}");
+    }
 
     Ok(())
 }
