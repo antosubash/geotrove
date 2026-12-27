@@ -193,7 +193,7 @@ pub async fn show(
     });
     let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     let map = match &ready {
-        Some(version) => map::of(&tiles, files, version).await,
+        Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
     };
     let file = ready.map(|version| {
