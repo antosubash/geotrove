@@ -18,7 +18,7 @@
 - Originals are never modified. A version never changes once its status is `ready`.
 - Files up to 300 GB must work. No code path may hold a whole file in memory.
 - Only the Laravel app and the Rust data service publish ports. The converter has no network at all.
-- Test data is public or generated. No licensed or personal data in the repository, fixtures or demo instance.
+- Tests start from the shared files in `tests/data/` (see its README) and never change them. Anything else a test needs is made from those files or generated. All test data is public or generated. No restricted or personal data in the repository, fixtures or demo instance; openly licensed data keeps its notice in the README.
 - Accepted uploads in this slice: GeoTIFF (`.tif`, `.tiff`) and GeoPackage (`.gpkg`).
 - Licence: Apache 2.0.
 
@@ -63,6 +63,7 @@ geotrove/
     src/download.rs             range downloads
   services/convert/             Rust converter (crate geotrove-convert)
     src/{main,job,raster,vector}.rs
+  tests/data/                   ten small public datasets shared by all tests
   tests/e2e/                    access matrix, value checks, large-file run
 ```
 
@@ -246,7 +247,7 @@ it('does not let a colleague share the dataset further', function () {
 Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses about 4,500.
 
 - [ ] **Step 1: Write the failing Laravel tests**
-  - rejects `data.zip` with "Upload a GeoTIFF or GeoPackage file"
+  - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
   - rejects a size above 300 GB (300,000,000,000 bytes)
   - `complete` returns 409 when the total size of stored parts differs from the announced size
 - [ ] **Step 2: Write the failing Rust tests** against SeaweedFS
@@ -273,7 +274,7 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
 - Produces: `/scratch/{ver}/result.json` = `{"ok":true,"output":"raster.tif","meta":{…}}` or `{"ok":false,"reason":"…"}`, written to a temporary name and then renamed
 - Produces: raster `meta` = `{bands, dtype, nodata, min, max, minzoom, maxzoom, bounds}`; vector `meta` = `{layers:[{name, geometry, fields}], minzoom, maxzoom, bounds}`. `bounds` is `[west, south, east, north]` in degrees; `min` and `max` are the 2nd and 98th percentiles from an overview.
 
-- [ ] **Step 1: Write `make.sh`** to generate small fixtures: a float32 raster in EPSG:32633 with no-data -9999, one with NaN, a 3-band 8-bit image, a raster without a coordinate system, a truncated GeoTIFF, a ZIP renamed to `.tif`, and a GeoPackage with point and polygon layers in EPSG:3035.
+- [ ] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks. From `elevation-float32.tif`: a copy in EPSG:32633 with no-data -9999, one with NaN, one without a coordinate system and a truncated one. From `countries.shp.zip`: a copy renamed to `.tif`. The 3-band image is `satellite-rgb-uint8.tif` and the GeoPackage is `europe.gpkg`, both used as they are.
 - [ ] **Step 2: Write the failing converter tests**
   - the float raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
   - the GeoPackage gives PMTiles containing both layers
@@ -309,11 +310,11 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 
 - [ ] **Step 1: Write the failing tests**
   - `window_spans_four_blocks`: a tile at an overview whose origin is offset by 128 pixels equals the same area read with GDAL
-  - `values_match_gdal`: 500 seeded random points are equal in `raster.tif` read by Rust and read by GDAL, for uint8, int16, uint16 and float32
+  - `values_match_gdal`: 500 seeded random points are equal in `raster.tif` read by Rust and read by GDAL, for uint8, int16, uint16 and float32 (int16 is made from `elevation-float32.tif`)
   - `nodata_and_nan_are_transparent`: alpha is 0 for -9999 and for NaN when no no-data value is set
   - `outside_the_raster_is_empty`: a tile outside `bounds` returns 204
   - `below_the_smallest_overview_still_draws`: zoom 0 returns a PNG, sampled from the smallest overview
-  - `rgb_image_keeps_its_colours`: the 3-band 8-bit fixture is not coloured by a ramp
+  - `rgb_image_keeps_its_colours`: `satellite-rgb-uint8.tif` is not coloured by a ramp
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.** Pick the overview whose zoom equals `z`. Its zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, rounded. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time. Decode in `spawn_blocking`. Keep opened headers in an in-memory cache of 256 entries, keyed by version.
 - [ ] **Step 4: Send `Cache-Control: private, max-age=300`** and assert it in a test.
@@ -330,7 +331,7 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 - Produces: `async fn tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`
 
 - [ ] **Step 1: Write the failing tests**
-  - a known tile from the fixture decodes to its two layer names
+  - a known tile made from `europe.gpkg` decodes to the layers `countries` and `places`
   - an empty tile returns 204
   - the response has `Content-Type: application/vnd.mapbox-vector-tile`, a `Content-Encoding` matching the archive, and `Cache-Control: private, max-age=300`
 - [ ] **Step 2: Run** → FAIL.
@@ -356,7 +357,7 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 - [ ] **Step 2: Write the failing map tests**
   - a new pass is fetched 60 seconds before the old one ends
   - when renewal returns 404, the map is removed and the page shows "Your access to this dataset has ended"
-- [ ] **Step 3: Write the failing browser test.** The owner uploads both fixtures, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
+- [ ] **Step 3: Write the failing browser test.** The owner uploads `elevation-float32.tif` and `europe.gpkg`, waits for `ready` and sees both maps. The owner shares them with a colleague, who also sees both maps. A third person gets "not found" on both.
 - [ ] **Step 4: Run** → FAIL.
 - [ ] **Step 5: Implement the pages.** The dataset page puts the map first, then the description, licence and download. Its value-range fields and ramp picker start from `meta.min` and `meta.max`. The owner also sees people with access, an email field, an optional end date and a remove button. Sharing needs an existing account; for an unknown email it says "Ask them to create an account first".
 - [ ] **Step 6: Run** → PASS.
