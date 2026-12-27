@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Geotrove;
 use super::tools::finish;
-use crate::models::DatasetVersion;
+use crate::models::{AccessLog, Dataset, DatasetVersion};
 use crate::services::large_files::LargeFiles;
 use crate::services::questions::{self, Questions};
 
@@ -63,27 +63,40 @@ impl Geotrove {
 
 impl Geotrove {
     async fn rows(&self, asked: AboutRows) -> laravel::Result<CallToolResult> {
-        let (version, questions, files) = self.asked(&asked.dataset_id).await?;
+        let (dataset, version, questions, files) = self.asked(&asked.dataset_id).await?;
+        let answer = questions.rows(files, &version, asked.question).await?;
 
-        answer(questions.rows(files, &version, asked.question).await?)
+        self.answered(&dataset, &version, answer).await
     }
 
     async fn summary(&self, asked: AboutSummary) -> laravel::Result<CallToolResult> {
-        let (version, questions, files) = self.asked(&asked.dataset_id).await?;
+        let (dataset, version, questions, files) = self.asked(&asked.dataset_id).await?;
+        let answer = questions.summary(files, &version, asked.question).await?;
 
-        answer(questions.summary(files, &version, asked.question).await?)
+        self.answered(&dataset, &version, answer).await
     }
 
     /// The version that the question is about, and what answers it.
-    async fn asked(&self, dataset: &str) -> laravel::Result<(DatasetVersion, Inject<Questions>, Inject<LargeFiles>)> {
-        let version = self.version(&self.dataset(dataset).await?).await?;
+    async fn asked(
+        &self,
+        id: &str,
+    ) -> laravel::Result<(Dataset, DatasetVersion, Inject<Questions>, Inject<LargeFiles>)> {
+        let dataset = self.dataset(id).await?;
+        let version = self.version(&dataset).await?;
         let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
         questions::count(&format!("token:{token}")).await?;
 
-        Ok((version, laravel::resolve().await?, laravel::resolve().await?))
+        Ok((dataset, version, laravel::resolve().await?, laravel::resolve().await?))
     }
-}
 
-fn answer(answer: impl Serialize) -> laravel::Result<CallToolResult> {
-    Ok(CallToolResult::structured(serde_json::to_value(answer)?))
+    async fn answered(
+        &self,
+        dataset: &Dataset,
+        version: &DatasetVersion,
+        answer: impl Serialize,
+    ) -> laravel::Result<CallToolResult> {
+        AccessLog::opened(&self.visitor, None, dataset, Some(version.id)).await?;
+
+        Ok(CallToolResult::structured(serde_json::to_value(answer)?))
+    }
 }

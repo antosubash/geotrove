@@ -30,7 +30,8 @@ const PER_PAGE: u64 = 20;
 const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for can open it \
 in Geotrove, its owner has not let AI assistants read it.";
 
-pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> = LazyLock::new(|| Geotrove::tool_router() + Geotrove::question_router());
+pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> =
+    LazyLock::new(|| Geotrove::tool_router() + Geotrove::question_router());
 
 // An unknown name is an error, or a misspelled filter would list everything.
 #[derive(Deserialize, JsonSchema)]

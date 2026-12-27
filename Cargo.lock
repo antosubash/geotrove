@@ -2097,6 +2097,7 @@ dependencies = [
 name = "geotrove"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
  "async-trait",
  "base64",
  "futures-util",
@@ -2111,6 +2112,7 @@ dependencies = [
  "mimalloc",
  "moka",
  "object_store",
+ "parquet",
  "percent-encoding",
  "reqwest-ssrf-guard",
  "rmcp",

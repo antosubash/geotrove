@@ -1,11 +1,19 @@
 //! A vector file, ready for the map.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
 
 use app::models::{Dataset, DatasetVersion, Kind};
+use app::services::large_files::LargeFiles;
+use arrow_array::{ArrayRef, Int64Array, RecordBatch, StringArray};
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use serde_json::json;
+use parquet::arrow::ArrowWriter;
+use parquet::basic::{Compression, ZstdLevel};
+use parquet::file::properties::WriterProperties;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::{run, store_derived, version_of};
@@ -32,6 +40,38 @@ pub fn cities() -> (TempDir, PathBuf) {
     (dir, target)
 }
 
+/// The attribute table of the same cities, as the converter writes it.
+fn city_table() -> (TempDir, PathBuf) {
+    let out = Command::new("ogrinfo")
+        .args(["-json", "-features", "../tests/data/europe.gpkg", "places"])
+        .output()
+        .expect("ogrinfo is needed for these tests");
+    let answer: Value = serde_json::from_slice(&out.stdout).expect("the cities as JSON");
+    let cities = answer["layers"][0]["features"].as_array().expect("a list");
+    let of = |name: &'static str| cities.iter().map(move |city| &city["properties"][name]);
+    let columns: [(&str, ArrayRef); 3] = [
+        ("name", Arc::new(of("name").map(Value::as_str).collect::<StringArray>())),
+        (
+            "country",
+            Arc::new(of("adm0name").map(Value::as_str).collect::<StringArray>()),
+        ),
+        (
+            "people",
+            Arc::new(of("pop_max").map(Value::as_i64).collect::<Int64Array>()),
+        ),
+    ];
+    let rows = RecordBatch::try_from_iter(columns).expect("columns of one length");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("table-0.parquet");
+    let settings = WriterProperties::builder()
+        .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .build();
+    let mut writer = ArrowWriter::try_new(File::create(&path).unwrap(), rows.schema(), Some(settings)).unwrap();
+    writer.write(&rows).unwrap();
+    writer.close().unwrap();
+    (dir, path)
+}
+
 /// A ready version of `dataset` with `file` as its map-ready copy.
 pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -> laravel::Result<DatasetVersion> {
     let mut version = version_of(dataset).await?;
@@ -40,7 +80,7 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
             "name": "places", "geometry": "point", "fields": [],
             "source": {"crs": "EPSG:3035", "rows": 48, "columns": []},
         }],
-        "minzoom": 0, "maxzoom": ZOOM, "bounds": [-25.0, 34.0, 45.0, 72.0],
+        "tables": 1, "minzoom": 0, "maxzoom": ZOOM, "bounds": [-25.0, 34.0, 45.0, 72.0],
     });
     update!(version {
         kind: Kind::Vector,
@@ -48,6 +88,11 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
     })
     .await?;
     store_derived(app, &version, file).await?;
+    let (_folder, table) = city_table();
+    app.resolve::<LargeFiles>()
+        .await
+        .store_file(&version.table_key(0), &table)
+        .await?;
 
     Ok(version)
 }

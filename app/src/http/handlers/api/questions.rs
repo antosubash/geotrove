@@ -6,7 +6,8 @@ use laravel::str::Uuid;
 use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 
-use crate::models::{DatasetVersion, User};
+use crate::models::{AccessLog, Dataset, DatasetVersion, User};
+use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions::{self, Questions};
 
@@ -20,7 +21,10 @@ pub async fn rows(
 ) -> laravel::Result<Json<Rows>> {
     let (version, asked) = asked(&auth, id, &request).await?;
 
-    Ok(Json(questions.rows(files, &version, asked).await?))
+    let answer = questions.rows(files, &version, asked).await?;
+    log(&auth, &version, &request).await?;
+
+    Ok(Json(answer))
 }
 
 /// Counts, sums and the like of those rows.
@@ -33,7 +37,10 @@ pub async fn summary(
 ) -> laravel::Result<Json<Summaries>> {
     let (version, asked) = asked(&auth, id, &request).await?;
 
-    Ok(Json(questions.summary(files, &version, asked).await?))
+    let answer = questions.summary(files, &version, asked).await?;
+    log(&auth, &version, &request).await?;
+
+    Ok(Json(answer))
 }
 
 /// Checks access before the question, or a wrong question would get another answer than 404.
@@ -51,10 +58,18 @@ async fn asked<T: DeserializeOwned>(
 
     // Not `request.json()`, which trims texts: a filter may look for one that starts with a space.
     let body = request.content().or_abort(400)?;
-    let asked = serde_json::from_slice(&body).map_err(|error| match error.classify() {
+    let asked = serde_json::from_slice(body).map_err(|error| match error.classify() {
         Category::Data => laravel::abort_with(422, format!("This question cannot be read: {error}")),
         _ => laravel::abort_with(400, "Send the question as JSON."),
     })?;
 
     Ok((version, asked))
+}
+
+/// Tells the owner who read the data.
+async fn log(auth: &Auth<User>, version: &DatasetVersion, request: &Request) -> laravel::Result<()> {
+    let visitor = Visitor::of(auth).await?;
+    let dataset = Dataset::seen_or_404(&visitor, version.dataset_id).await?;
+
+    AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, Some(version.id)).await
 }

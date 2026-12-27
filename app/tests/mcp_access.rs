@@ -90,6 +90,8 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
         for (situation, rights) in assistant_levels() {
             let world = World::create(&app, &files, None, tool.version).await?;
             arrange_for_assistants(&situation, &world.people).await?;
+            // All refused tokens come from one address, which may send only so many requests a minute.
+            app.travel(1.minutes());
 
             for (who, person) in world.people.everyone() {
                 let Some(person) = person else { continue };
