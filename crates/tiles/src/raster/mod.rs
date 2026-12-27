@@ -6,7 +6,7 @@ mod window;
 
 use async_tiff::error::AsyncTiffError;
 
-pub use cog::{Cog, Level};
+pub use cog::{Cog, Level, Shading};
 pub use render::{Class, Ramp, Style, render};
 pub use window::{PixelWindow, Window, read_window, tile_window};
 

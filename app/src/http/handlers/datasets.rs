@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::config::Section;
+use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
@@ -9,6 +10,9 @@ use serde_json::json;
 use crate::config::uploads::{Uploads, readable_size};
 use crate::models::{Dataset, DatasetVersion, Grant, Status, User};
 use crate::services::details::{self, Details, entries};
+use crate::services::large_files::LargeFiles;
+use crate::services::map;
+use crate::services::tiles::Tiles;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -95,7 +99,13 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     Ok(redirect!(show, dataset.id))
 }
 
-pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<Uploads>) -> laravel::Result<Page> {
+pub async fn show(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    uploads: Section<Uploads>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     let is_owner = auth.id().await? == Some(dataset.owner_id);
     let owner = User::find_or_fail(dataset.owner_id).await?;
@@ -129,6 +139,10 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
         .order_by(DatasetVersion::number.desc())
         .first()
         .await?;
+    let map = match &ready {
+        Some(version) => map::of(&tiles, files, version).await,
+        None => None,
+    };
     let file = ready.map(|version| {
         json!({
             "id": version.id,
@@ -173,6 +187,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
             }),
             is_owner,
             file,
+            map,
             latest,
             "upload_limit" => json!({ "max_bytes": uploads.max_bytes, "max_size": uploads.max_size() }),
             grants,

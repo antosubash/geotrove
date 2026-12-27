@@ -5,7 +5,8 @@ mod support;
 use app::models::{DatasetVersion, Kind, Status, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use support::{dataset_of, grant, user, version_of};
+use serde_json::json;
+use support::{dataset_of, grant, run, store_derived, user, version_of};
 
 async fn version(
     dataset: &app::models::Dataset,
@@ -131,6 +132,104 @@ async fn a_file_that_is_not_ready_is_not_offered(app: Application) -> laravel::R
             .equals("file", None::<()>)
             .equals("latest.status", name);
     }
+
+    Ok(())
+}
+
+/// Where `elevation-float32.tif` lies.
+const BOUNDS: [f64; 4] = [15.29, 48.22, 15.99, 48.69];
+
+#[laravel::test]
+async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Application) -> laravel::Result<()> {
+    let (owner, colleague) = (user().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    grant(&dataset, &colleague, None).await?;
+    let mut ready = version_of(&dataset).await?;
+    let layer = json!({
+        "name": "countries", "geometry": "polygon", "fields": [],
+        "source": {"crs": "EPSG:4326", "rows": 1, "columns": []},
+    });
+    let facts = json!({ "layers": [layer], "minzoom": 0, "maxzoom": 5, "bounds": BOUNDS });
+    update!(ready {
+        kind: Kind::Vector,
+        meta: facts
+    })
+    .await?;
+    let url = format!("/datasets/{}", dataset.id);
+
+    for person in [&owner, &colleague] {
+        app.get(&url)
+            .acting_as(person)
+            .await
+            .assert_inertia()
+            .equals("map.version_id", ready.id.to_string())
+            .equals("map.kind", "vector")
+            .equals("map.bounds", BOUNDS)
+            .equals("map.minzoom", 0)
+            .equals("map.maxzoom", 5)
+            .equals("map.range", None::<()>)
+            .equals("map.ramp", false)
+            .equals("map.layers.0.name", "countries")
+            .equals("map.layers.0.geometry", "polygon");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_raster_of_values_offers_its_range_and_a_colour_ramp(app: Application) -> laravel::Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("raster.tif");
+    #[rustfmt::skip]
+    run("gdal_translate", &[
+        "-q", "-if", "GTiff", "-of", "COG", "-co", "TILING_SCHEME=GoogleMapsCompatible",
+        "-co", "OVERVIEWS=IGNORE_EXISTING", "-co", "ADD_ALPHA=NO", "-a_nodata", "nan",
+        "../tests/data/elevation-float32.tif", file.to_str().unwrap(),
+    ]);
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let mut ready = version_of(&dataset).await?;
+    let facts = json!({
+        "bands": 1, "dtype": "float32", "nodata": "NaN", "alpha": false,
+        "min": 150.0, "max": 1000.0, "minzoom": 9, "maxzoom": 11, "bounds": BOUNDS,
+        "source": {"crs": "EPSG:4326", "bands": 1, "width": 600, "height": 360, "pixel_size": [0.00083, 0.00083]},
+    });
+    update!(ready { meta: facts }).await?;
+    store_derived(&app, &ready, &file).await?;
+
+    app.get(format!("/datasets/{}", dataset.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("map.kind", "raster")
+        .equals("map.range.min", 150.0)
+        .equals("map.range.max", 1000.0)
+        .equals("map.ramp", true)
+        .has_count("map.layers", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn there_is_no_map_without_a_ready_file_and_its_facts(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let mut only = version_of(&dataset).await?;
+    let url = format!("/datasets/{}", dataset.id);
+
+    // Ready, but with no facts: the page still works.
+    let page = app.get(&url).acting_as(&owner).await;
+    page.assert_inertia().equals("map", None::<()>);
+
+    update!(only {
+        status: Status::Converting
+    })
+    .await?;
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("map", None::<()>);
 
     Ok(())
 }

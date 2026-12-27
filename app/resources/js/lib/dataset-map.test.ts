@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+
+import { createDatasetMap, datasetStyle, setLook, type MapVersion } from './dataset-map';
+
+type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
+
+const fake = vi.hoisted(() => ({
+    handlers: new Map<string, unknown>(),
+    maps: [] as { options: any; removed: number; tiles: string[] }[],
+}));
+
+vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
+vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url', () => ({ default: 'worker.js' }));
+vi.mock('maplibre-gl', () => ({
+    addProtocol: (name: string, handler: unknown) => fake.handlers.set(name, handler),
+    removeProtocol: (name: string) => fake.handlers.delete(name),
+    setWorkerUrl: () => {},
+    NavigationControl: class {},
+    Map: class {
+        removed = 0;
+        tiles: string[] = [];
+        private removal: (() => void)[] = [];
+        constructor(readonly options: any) {
+            fake.maps.push(this);
+        }
+        addControl() {}
+        on() {}
+        once(_: string, listener: () => void) {
+            this.removal.push(listener);
+        }
+        getSource() {
+            return { setTiles: (tiles: string[]) => (this.tiles = tiles) };
+        }
+        remove() {
+            this.removed += 1;
+            this.removal.forEach((listener) => listener());
+        }
+    },
+}));
+
+const raster: MapVersion = {
+    version_id: 'v1',
+    kind: 'raster',
+    bounds: [15, 48, 16, 49],
+    minzoom: 9,
+    maxzoom: 11,
+    range: { min: 150, max: 1000 },
+    ramp: true,
+    layers: [],
+};
+const vector: MapVersion = {
+    ...raster,
+    kind: 'vector',
+    minzoom: 0,
+    range: null,
+    ramp: false,
+    layers: [
+        { name: 'places', geometry: 'point' },
+        { name: 'countries', geometry: 'polygon' },
+    ],
+};
+
+async function open(version: MapVersion, onEnded = vi.fn()) {
+    const map = await createDatasetMap({} as HTMLElement, version, { onEnded });
+    const seen = fake.maps.at(-1)!;
+    const scheme = seen.options.style.sources.data.tiles[0].split(':')[0];
+    // Kept, as requests that are under way keep it after the map is gone.
+    const handler = fake.handlers.get(scheme) as Handler;
+    const load = (path: string) => handler({ url: `${scheme}://${path}` }, new AbortController());
+
+    return { map, seen, load, onEnded };
+}
+
+const answer = (status: number, body = '') =>
+    vi.fn(async (_url: string, _init?: RequestInit) => new Response(status === 204 ? null : body, { status }));
+
+beforeEach(() => {
+    fake.maps.length = 0;
+    fake.handlers.clear();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('createDatasetMap', () => {
+    it('asks for tiles by their path on this site', async () => {
+        const fetch = answer(200, 'tile');
+        vi.stubGlobal('fetch', fetch);
+        const { load } = await open(raster);
+
+        const { data } = await load('/versions/v1/raster/9/1/2');
+
+        expect(fetch.mock.calls[0]![0]).toBe('/versions/v1/raster/9/1/2');
+        expect(new TextDecoder().decode(data)).toBe('tile');
+    });
+
+    it('removes the map and says that access ended when a tile is not found', async () => {
+        vi.stubGlobal('fetch', answer(404));
+        const { seen, load, onEnded } = await open(raster);
+
+        await expect(load('/versions/v1/raster/9/1/2')).rejects.toThrow();
+        await expect(load('/versions/v1/raster/9/1/3')).rejects.toThrow();
+
+        expect(seen.removed).toBe(1);
+        expect(onEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it('changes nothing for a place without a tile', async () => {
+        vi.stubGlobal('fetch', answer(204));
+        const rasterMap = await open(raster);
+        const vectorMap = await open(vector);
+
+        // A raster needs a picture, if an empty one. A vector tile may be nothing at all.
+        expect((await rasterMap.load('/t')).data.byteLength).toBeGreaterThan(0);
+        expect((await vectorMap.load('/t')).data.byteLength).toBe(0);
+        expect(rasterMap.seen.removed + vectorMap.seen.removed).toBe(0);
+        expect(rasterMap.onEnded).not.toHaveBeenCalled();
+    });
+
+    it('keeps the map when the server fails for another reason', async () => {
+        vi.stubGlobal('fetch', answer(503));
+        const { seen, load, onEnded } = await open(raster);
+
+        await expect(load('/t')).rejects.toThrow();
+
+        expect(seen.removed).toBe(0);
+        expect(onEnded).not.toHaveBeenCalled();
+    });
+
+    it('asks for raster tiles in the chosen colours', async () => {
+        const { map, seen } = await open(raster);
+
+        setLook(map, raster, { min: 200, max: 300.5, ramp: 'magma' });
+
+        expect(seen.tiles[0]).toMatch(/\/versions\/v1\/raster\/\{z\}\/\{x\}\/\{y\}\?min=200&max=300\.5&ramp=magma$/);
+    });
+});
+
+describe('datasetStyle', () => {
+    it('shows a raster with its own pixels, also zoomed out past its overviews', () => {
+        const style = datasetStyle(raster, 'tiles1');
+
+        expect(style.sources.data).toMatchObject({ type: 'raster', tileSize: 256, maxzoom: 11, bounds: raster.bounds });
+        expect(style.sources.data).not.toHaveProperty('minzoom');
+    });
+
+    it('draws every layer of a vector file, areas below points', () => {
+        const style = datasetStyle(vector, 'tiles1');
+        const drawn = style.layers.flatMap((layer) => ('source-layer' in layer ? [layer['source-layer']] : []));
+
+        expect(style.sources.data).toMatchObject({ type: 'vector', minzoom: 0, maxzoom: 11 });
+        expect(new Set(drawn)).toEqual(new Set(['places', 'countries']));
+        const types = style.layers.slice(3).map((layer) => layer.type);
+        expect(types.lastIndexOf('fill')).toBeLessThan(types.indexOf('circle'));
+    });
+});
+
+describe('the outline of the countries', () => {
+    it('holds only closed rings, or MapLibre draws none of it', async () => {
+        const { default: outline } = await import('@/assets/world.json');
+
+        for (const polygon of outline.geometry.coordinates) {
+            for (const ring of polygon) {
+                expect(ring.length).toBeGreaterThanOrEqual(4);
+                expect(ring.at(-1)).toEqual(ring[0]);
+            }
+        }
+    });
+});

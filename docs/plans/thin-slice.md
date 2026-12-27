@@ -464,7 +464,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 
 ### Task 8: Dataset page and sharing
 
-This task is two pull requests: the pages without a map, then the map (`dataset-map.ts`, its test and the browser test).
+This task is two pull requests: the pages without a map, then the map (`dataset-map.ts`, its test and the browser test). The browser test follows once uploads are converted (Task 4).
 
 **Files:**
 - Create: `app/resources/js/pages/datasets/{index,show,create}.tsx`, `app/resources/js/lib/dataset-map.ts`
