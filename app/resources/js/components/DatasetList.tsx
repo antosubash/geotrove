@@ -22,7 +22,7 @@ export default function DatasetList({ datasets, className = '' }: { datasets: Li
                         <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
                             <Heading className="wrap-anywhere">{dataset.title}</Heading>
                             {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
-                            <Text variant="subtle" className="mt-2 wrap-anywhere">
+                            <Text className="mt-2 wrap-anywhere">
                                 {[
                                     dataset.kind && KINDS[dataset.kind],
                                     years(dataset.covers_from, dataset.covers_to),

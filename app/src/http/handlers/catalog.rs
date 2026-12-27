@@ -67,8 +67,7 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
         .limit(OUTLINES)
         .get()
         .await?;
-    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
-    let shown = catalog::shown(&visitor, &ids).await?;
+    let shown = shown_for(&visitor, &datasets).await?;
 
     let features: Vec<_> = datasets
         .iter()
