@@ -15,6 +15,8 @@ pub struct VersionStyle {
     pub version_id: Uuid,
     /// A [`Style`].
     pub style: Value,
+    /// Who saved it last.
+    pub updated_by: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

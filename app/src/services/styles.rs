@@ -339,6 +339,8 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
         .filter(
             DatasetVersion::dataset_id.eq(version.dataset_id)
                 & DatasetVersion::shown()
+                // What was written for a withdrawn version reaches no viewer through a later one.
+                & DatasetVersion::withdrawn_at.is_null()
                 & DatasetVersion::number.lt(version.number),
         )
         .order_by(DatasetVersion::number.desc())
@@ -360,15 +362,16 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
 }
 
 /// Stores a checked style. One statement, so that saving twice at once does not fail.
-pub async fn save(version: Uuid, style: &Style) -> laravel::Result<()> {
+pub async fn save(version: Uuid, style: &Style, by: u64) -> laravel::Result<()> {
     let style = serde_json::to_value(style)?;
     let saved = VersionStyle::upsert(
         [laravel::model::row!(VersionStyle {
             version_id: version,
             style: style,
+            updated_by: by,
         })],
         [VersionStyle::version_id],
-        [VersionStyle::style],
+        (VersionStyle::style, VersionStyle::updated_by),
     )
     .await;
     deletions::gone_is_404(saved)?;
