@@ -28,7 +28,7 @@ Steps 1 to 4 belong to release 1. Step 5 joins it if the OAuth package below is 
 | See the map | no | a small PNG from `crates/tiles`, for rasters; vectors would need a renderer of their own |
 | Upload | in parts, and resumes | a link to the upload page, or the command to run |
 | Download | in parts, and resumes | a link that checks access when opened |
-| Edit title and description | yes; with a token marked for AI, as under MCP | at once if only the owner can see the dataset, otherwise confirmed by the person in the browser |
+| Edit title and description | yes; with a token marked for AI, as under MCP | at once if only the owner can find or open the dataset, now or from a set date, otherwise confirmed by the person in the browser |
 | Share, publish, delete | after a typed confirmation; with a token marked for AI, as under MCP | prepared, then confirmed by the person in the browser |
 
 Files never travel through MCP. Actions the web app does not have yet reach the other two when it gets them.
@@ -37,15 +37,15 @@ Files never travel through MCP. Actions the web app does not have yet reach the 
 
 - **One access check.** The API and the tools load datasets through the conditions in `DatasetPolicy`'s file, like the pages. They never query datasets on their own.
 - **Two kinds of token:** for a script, or for an AI assistant. Everything that arrives at `/mcp` counts as an assistant, whatever its token says, and so does every connection made through OAuth.
-- **The AI setting is part of the access condition,** so lists, details, previews, links and downloads all follow it. For an assistant, a dataset that is not public and whose owner has not turned the setting on answers exactly like one that does not exist, also when the user owns it.
-- **Only the owner changes the setting,** and only in a browser session. It starts off on every dataset, also on one that an assistant creates, because the person may upload the file without the assistant ever reading it. The connection that created a dataset can finish that upload and see whether it worked, and nothing more until the owner turns the setting on.
+- **The AI setting is part of the access condition,** so lists, details, previews, links and downloads all follow it. For an assistant, a dataset that is not public and whose owner has not turned the setting on answers exactly like one that does not exist, also when the user owns it. The one exception is the upload in the next rule.
+- **Only the owner changes the setting,** and only in a browser session. It starts off on every dataset, also on one that an assistant creates, because the person may upload the file without the assistant ever reading it. The connection that created a dataset can finish that upload and see its status, but no reason for a failure and nothing read from the file, until the owner turns the setting on.
 - **Read or write.** A token without the right for an action is refused with 403, and an expired or unknown token with 401, before any dataset is looked up. The answer is the same for every id, so it says nothing about a dataset. A request to the API without a token is a guest's, and gets the usual 404. `/mcp` answers 401 to every request without a token, which is how chat apps start their sign-in.
-- **Confirming.** Sharing, publishing and deleting by an assistant only store a request. So does any other change to a dataset that someone besides the owner can see, including a new version. Otherwise an assistant tricked by one dataset could copy private data into another that is public. The person sees it in the app with the exact change, and confirms it in a browser session. Access is checked again at that moment. A request expires after a day. Until step 4 builds this, an assistant's token cannot make any change that needs confirming.
+- **Confirming.** Sharing, publishing and deleting by an assistant only store a request. So does any other change to a dataset that someone besides the owner can find or open, now or from a set date, including a new version. Otherwise an assistant tricked by one dataset could copy private data into another that is public. The person sees it in the app with the exact change, and confirms it in a browser session. Access is checked again at that moment. A request expires after a day. Until step 4 builds this, an assistant's token cannot make any change that needs confirming.
 - **Text from datasets is data.** Tools return titles, descriptions and attribute values in fields of their own, never mixed into instructions. No tool fetches an address found in a dataset.
 - **Tokens** are shown once, have an end date, never appear in an address or a log, and can be ended on the account page.
 - **The access log** records the token or connection used.
 - **Limits per token** on requests, rows returned and previews drawn.
-- **The access matrix** gains these visitors: a read-only token, a read-and-write token, an expired token, an assistant with the AI setting off and on, and an ordinary token used at `/mcp`. It also lists every MCP tool, and fails if one is missing.
+- **The access matrix** gains these visitors: a read-only token, a read-and-write token, an expired token, an assistant with the AI setting off and on, an ordinary token used at `/mcp`, and the connection that created a dataset. It also lists every MCP tool, and fails if one is missing.
 
 ## Where the code goes
 
