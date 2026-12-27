@@ -11,7 +11,7 @@ use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Invitation};
 use crate::services::large_files::LargeFiles;
 
 /// The folders in the storage that hold a folder for each version.
-const FOLDERS: [&str; 3] = ["originals", "derived", "attachments"];
+const FOLDERS: [&str; 4] = ["originals", "derived", "attachments", "images"];
 
 /// A request that began before a deletion may still store something afterwards. None takes longer: the
 /// longest is a part of an upload, with one hour.

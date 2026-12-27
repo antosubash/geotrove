@@ -6,16 +6,18 @@ use laravel::time::Timestamp;
 use laravel::{db, storage};
 
 use crate::jobs::ConvertVersion;
-use crate::models::{Dataset, DatasetVersion, Kind, Status};
+use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::services::large_files::{self, LargeFiles, Part};
 
-/// The kind of data and the file extension to store it under, or `None` for a file we do not take.
-pub fn kind_of(name: &str) -> Option<(Kind, &'static str)> {
+/// The kind of data and the file extension to store it under, or `None` for a file that such a dataset does not take.
+pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)> {
     let (_, extension) = name.rsplit_once('.')?;
 
-    match extension.to_ascii_lowercase().as_str() {
-        "tif" | "tiff" => Some((Kind::Raster, "tif")),
-        "gpkg" => Some((Kind::Vector, "gpkg")),
+    match (dataset, extension.to_ascii_lowercase().as_str()) {
+        (DatasetKind::Data, "tif" | "tiff") => Some((Kind::Raster, "tif")),
+        (DatasetKind::Data, "gpkg") => Some((Kind::Vector, "gpkg")),
+        // The backup leaves files of this name out, because they are deleted soon and must not come back.
+        (DatasetKind::Images, "zip") => Some((Kind::Images, "photos.zip")),
         _ => None,
     }
 }

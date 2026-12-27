@@ -101,6 +101,8 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
+    /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
+    pub fn filled_by(visitor: &Visitor) -> Condition;
     /// For the list at `/datasets`: by_ownership | by_grant | by_project. The rest is in the catalog.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition;
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
@@ -154,9 +156,9 @@ For every situation and person, one more test compares the page with the catalog
 | `projects` | `access` gains `internal` | #40 |
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
-| `dataset_versions` | `derived_bytes bigint nullable` | #49 |
+| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; empty for versions converted before #49 | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
-| `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
+| `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
 | `dataset_versions` | `status` gains `importing` | #50 |
@@ -166,7 +168,7 @@ For every situation and person, one more test compares the page with the catalog
 | `groups`, `group_members` | `id, name unique, timestamps`; `group_id, user_id`, unique together | #40 |
 | `users` | `staff_until timestamp nullable`, set by sign-in; `staff_by_hand_until timestamp nullable`, set by the command. Someone is staff while either lies ahead | #40 or #41 |
 | `users` | `password` becomes nullable; `provider nullable`, `provider_id nullable`, unique together | #41 |
-| `users` | `is_admin bool`, false by default; `disabled_at nullable` | #49 |
+| `users` | `is_admin bool`, false by default; `disabled_at nullable`, `last_login_at nullable` | #49 |
 | `invitations` | `id uuid, dataset_id, email, token_hash unique, invited_by, access_until nullable, expires_at, accepted_at nullable, timestamps`, unique on dataset and email | #65 |
 | `access_logs` | `action` gains `open`; `user_id`, `version_id` and `bytes_from` become nullable | #48 or #29 |
 | `access_logs` | `action` gains `admin_open`, `group_change` and `owner_change`; `details jsonb nullable` holds the reason and names | #68 |
@@ -423,7 +425,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 **Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`, a new `app/tests/access-levels.json`
 
-Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Uploads, details and styles use `editable_or_404`. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
+Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Details and styles use `editable_or_404`, and uploads `fillable_or_404` since #23. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
 
 **Tests**
 
@@ -446,13 +448,15 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
 
+The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UTC, and the pieces of one download are those of one person and version on that day. The owner's downloads are listed, because every download of data that is not public is logged.
+
 **Done when** the owner sees the entries of their own datasets only.
 
 ### #49 Administration
 
 **Files:** migration, `app/src/policies/admin.rs`, handlers in `app/src/http/handlers/admin/`, pages in `app/resources/js/pages/admin/`, `app/src/jobs/convert_version.rs` for `derived_bytes`, `app/tests/admin.rs`
 
-`accounts:admin {email}` on the server makes or removes an administrator. No page can. Accounts are listed with name, address, last sign-in, staff date and storage used. Failed conversions are listed with owner, file size, time and reason, but without title or file name.
+`accounts:admin {email}` on the server makes an administrator, and with `--remove` takes the role away. No page can. Accounts are listed with name, address, last sign-in, staff date and storage used. Failed conversions are listed with owner, file size, time and reason, but without title or file name.
 
 **Tests**
 
@@ -518,7 +522,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a guest's tiles and downloads have a request limit for each network address, set in the environment
 - lowering the level, or making the project private, counts from the next tile on
 
-This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download be logged without a person.
+This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.
 
 **Done when** a guest opens a public dataset, and nothing else.
 
@@ -608,7 +612,6 @@ None of these holds up the first tasks.
 | Does the institute's sign-in offer OpenID Connect, or is it Microsoft Entra? | using #41 for real | a test provider |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
-| How long are access logs kept? They hold names. | real private data | they are kept |
 | May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |
 
 The others in [#60](https://github.com/antosubash/geotrove/issues/60) do not touch this release.

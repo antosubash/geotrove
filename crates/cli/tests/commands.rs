@@ -1,0 +1,199 @@
+//! What the program does against the app. `transfers.rs` breaks its uploads and downloads.
+mod support;
+
+use app::models::{Dataset, Grant};
+use laravel::model::update;
+use serde_json::Value;
+use support::{Machine, application, person, script_token, serve};
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).expect("JSON")
+}
+
+#[laravel::test]
+async fn a_person_logs_in_creates_lists_shows_edits_and_logs_out() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let token = script_token(&ada).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        std::fs::write(machine.path("snow.tif"), b"not really a raster")?;
+
+        machine.run(&["list"]).await?.failed("login");
+        let login = machine.run_with(&["login", &server], &format!("{token}\n")).await?.ok();
+        assert!(!login.out.contains(&token) && !login.err.contains(&token));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let kept = std::fs::metadata(machine.path("config/geotrove/login.json"))?;
+            assert_eq!(kept.permissions().mode() & 0o777, 0o600);
+        }
+
+        let upload = machine
+            .run(&["upload", "snow.tif", "--title", "Snow depth", "--licence", "CC BY 4.0"])
+            .await?
+            .ok();
+        let dataset: Dataset = Dataset::query().first().await?.expect("a dataset");
+        let id = dataset.id.to_string();
+        assert!(upload.out.contains(&id), "{}", upload.out);
+
+        let listed = machine.run(&["list"]).await?.ok();
+        assert!(listed.out.contains(&id) && listed.out.contains("Snow depth"));
+        assert_eq!(
+            json(&machine.run(&["list", "--json"]).await?.ok().out)[0]["id"],
+            id.as_str()
+        );
+
+        machine
+            .run(&["edit", &id, "--title", "Snow height", "--description", "Winter 2026"])
+            .await?
+            .ok();
+        let shown = machine.run(&["show", &id]).await?.ok();
+        assert!(shown.out.contains("Snow height") && shown.out.contains("Winter 2026"));
+        let shown = json(&machine.run(&["show", &id, "--json"]).await?.ok().out);
+        assert_eq!(
+            (&shown["title"], &shown["licence"]),
+            (&"Snow height".into(), &"CC BY 4.0".into())
+        );
+
+        machine.run(&["logout"]).await?.ok();
+        assert!(!machine.path("config/geotrove/login.json").exists());
+        machine.run(&["list"]).await?.failed("login");
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_dataset_is_shared_only_after_the_address_is_typed_again() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let ben = person("ben@example.org").await?;
+        let dataset = laravel::model::create!(Dataset {
+            owner_id: ada.id,
+            title: "Snow depth",
+            description: "",
+            licence: "CC BY 4.0",
+        })
+        .await?;
+        let id = dataset.id.to_string();
+        let token = script_token(&ada).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], &token).await?.ok();
+
+        for answer in ["", "yes\n", "someone@example.org\n"] {
+            let refused = machine.run_with(&["share", &id, "ben@example.org"], answer).await?;
+            refused.failed("Nothing was changed");
+        }
+        assert_eq!(Grant::query().count().await?, 0);
+
+        machine
+            .run_with(
+                &["share", &id, "ben@example.org", "--until", "2099-01-31"],
+                "ben@example.org\n",
+            )
+            .await?
+            .ok();
+        let grant: Grant = Grant::query().first().await?.expect("a grant");
+        assert_eq!(grant.user_id, ben.id);
+        assert!(grant.expires_at.is_some());
+        let grants = machine.run(&["grants", &id]).await?.ok();
+        assert!(grants.out.contains("ben@example.org"));
+
+        machine
+            .run_with(&["unshare", &id, "ben@example.org"], "no\n")
+            .await?
+            .failed("Nothing was changed");
+        machine
+            .run_with(&["unshare", &id, "ben@example.org"], "ben@example.org\n")
+            .await?
+            .ok();
+        assert_eq!(Grant::query().count().await?, 0);
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn text_from_the_server_cannot_steer_the_terminal() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let mut dataset = laravel::model::create!(Dataset {
+            owner_id: ada.id,
+            title: "Snow",
+            description: "",
+            licence: "CC BY 4.0",
+        })
+        .await?;
+        update!(dataset {
+            title: "Snow\u{1b}]0;owned\u{7}\u{9b}2J\u{202e}depth"
+        })
+        .await?;
+        let token = script_token(&ada).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], &token).await?.ok();
+
+        for args in [&["list"][..], &["list", "--json"], &["show", &dataset.id.to_string()]] {
+            let out = machine.run(args).await?.ok().out;
+            let odd = out.chars().find(|c| (c.is_control() && *c != '\n') || *c == '\u{202e}');
+            assert_eq!(odd, None, "{args:?}: {out:?}");
+            assert!(out.contains("depth"), "{args:?}: {out:?}");
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_token_is_only_sent_where_it_belongs() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let token = script_token(&ada).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+
+        // In the clear to another machine.
+        machine
+            .run_with(&["login", "http://geotrove.example.org"], &token)
+            .await?
+            .failed("https");
+        // A token the server does not know is not kept.
+        machine
+            .run_with(&["login", &server], "geotrove_wrong")
+            .await?
+            .failed("token");
+        assert!(!machine.path("config/geotrove/login.json").exists());
+
+        machine.run_with(&["login", &server], &token).await?.ok();
+        // The kept token is not for another address.
+        let elsewhere = server.replace("127.0.0.1", "localhost");
+        let output = machine
+            .command(&["list"])
+            .env("GEOTROVE_URL", &elsewhere)
+            .output()
+            .await?;
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("GEOTROVE_TOKEN"));
+        // Both from the environment need no login.
+        let other = Machine::new()?;
+        let output = other
+            .command(&["list"])
+            .env("GEOTROVE_URL", &server)
+            .env("GEOTROVE_TOKEN", &token)
+            .output()
+            .await?;
+        assert_eq!(output.status.code(), Some(0));
+
+        Ok(())
+    })
+    .await
+}

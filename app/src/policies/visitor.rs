@@ -1,6 +1,6 @@
 use laravel::auth::{Auth, Authorizable, MustVerifyEmail, PersonalAccessToken};
 
-use crate::models::User;
+use crate::models::{User, Way};
 use crate::services::tokens::{self, Holder};
 
 /// Whoever is asking: the account, if there is one, and the way they came in.
@@ -18,6 +18,17 @@ pub enum Through {
     Browser,
     Script(i64),
     Assistant(i64),
+}
+
+impl Through {
+    /// As the access log writes it.
+    pub fn way(self) -> Way {
+        match self {
+            Self::Browser => Way::Browser,
+            Self::Script(_) => Way::Script,
+            Self::Assistant(_) => Way::Assistant,
+        }
+    }
 }
 
 impl Authorizable for Visitor {}
@@ -54,11 +65,20 @@ impl Visitor {
 
     /// The account, if it may own and receive data. Anyone else counts as a guest.
     pub fn account(&self) -> Option<&User> {
-        self.user.as_ref().filter(|user| user.has_verified_email())
+        self.user
+            .as_ref()
+            .filter(|user| user.has_verified_email() && user.disabled_at.is_none())
     }
 
     pub fn through(&self) -> Through {
         self.through
+    }
+
+    pub fn token_id(&self) -> Option<i64> {
+        match self.through {
+            Through::Browser => None,
+            Through::Script(id) | Through::Assistant(id) => Some(id),
+        }
     }
 
     /// The same visitor as the database knows them now. For checks during a long answer. Fails if
@@ -68,7 +88,7 @@ impl Visitor {
             Some(user) => user.fresh().await?,
             None => None,
         };
-        let (Through::Script(id) | Through::Assistant(id)) = self.through else {
+        let Some(id) = self.token_id() else {
             return Ok(Self::in_browser(user));
         };
 

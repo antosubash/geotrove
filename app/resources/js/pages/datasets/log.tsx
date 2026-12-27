@@ -1,0 +1,97 @@
+import { Button, Heading, Table, Text } from '@fluxui-dev/react';
+import { Head } from '@inertiajs/react';
+
+import AppLayout from '@/layouts/AppLayout';
+
+interface Line {
+    action: 'download' | 'open';
+    name: string | null;
+    guest: boolean;
+    version: number | null;
+    through: 'browser' | 'script' | 'assistant';
+    attached: boolean;
+    attachment: string | null;
+    at: string;
+    times: number;
+}
+
+interface Props {
+    dataset: { id: string; title: string };
+    entries: { data: Line[]; prev_page_url: string | null; next_page_url: string | null };
+}
+
+export default function Log({ dataset, entries }: Props) {
+    return (
+        <AppLayout>
+            <Head title={`Access log of ${dataset.title}`} />
+
+            <div className="flex max-w-3xl flex-col gap-6">
+                <div>
+                    <Heading size="xl" level={1}>
+                        Access log
+                    </Heading>
+                    <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
+                </div>
+
+                <Text>
+                    Who opened the page or downloaded the file, newest first. Your own visits to the page are not
+                    listed.
+                </Text>
+
+                {entries.data.length === 0 ? (
+                    <Text>Nothing to show.</Text>
+                ) : (
+                    <Table>
+                        <Table.Columns>
+                            <Table.Column>Who</Table.Column>
+                            <Table.Column>What</Table.Column>
+                            <Table.Column>When</Table.Column>
+                        </Table.Columns>
+                        <Table.Rows>
+                            {entries.data.map((line, index) => (
+                                <Table.Row key={index}>
+                                    <Table.Cell variant="strong" className="whitespace-normal wrap-anywhere">
+                                        {who(line)}
+                                    </Table.Cell>
+                                    <Table.Cell className="whitespace-normal">{what(line)}</Table.Cell>
+                                    <Table.Cell className="whitespace-normal">{when(line)}</Table.Cell>
+                                </Table.Row>
+                            ))}
+                        </Table.Rows>
+                    </Table>
+                )}
+
+                <div className="flex flex-wrap gap-3">
+                    {entries.prev_page_url && <Button href={entries.prev_page_url}>Newer</Button>}
+                    {entries.next_page_url && <Button href={entries.next_page_url}>Older</Button>}
+                    <Button href={`/datasets/${dataset.id}`} variant="ghost">
+                        Back to the dataset
+                    </Button>
+                </div>
+            </div>
+        </AppLayout>
+    );
+}
+
+function who(line: Line): string {
+    if (line.guest) return 'Guests';
+
+    return line.name ?? 'A deleted account';
+}
+
+function what(line: Line): string {
+    const action = line.action === 'download' ? 'Downloaded' : 'Opened';
+    const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
+    const version = line.version === null ? '' : ` version ${line.version}`;
+    const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
+    const times = line.times > 1 ? `, ${line.times} times` : '';
+
+    return `${action}${file}${version}${way}${times}`;
+}
+
+/** Guests are counted for a whole day in UTC, so their lines have no time. */
+function when(line: Line): string {
+    return line.guest
+        ? new Date(line.at).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+        : new Date(line.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}

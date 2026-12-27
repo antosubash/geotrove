@@ -1,8 +1,9 @@
 //! The only place that decides who may see, edit or manage a dataset.
 //!
 //! Each reason to have a right is one `by_…` function. The conditions `visible_to`, `edited_by` and
-//! `managed_by` join the reasons with "or", and narrow the result for AI assistants. Lists, pages, tiles, downloads and the policy all use
-//! these conditions, so they cannot disagree.
+//! `managed_by` join the reasons with "or", and narrow the result for AI assistants. `filled_by` adds the
+//! uploads that an assistant may finish. Lists, pages, tiles, downloads and the policy all use these
+//! conditions, so they cannot disagree.
 
 use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
@@ -10,7 +11,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{Attachment, Dataset, DatasetVersion, Grant, Invitation, Status, User};
+use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Kind, Status, User};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -55,10 +56,14 @@ fn by_ownership(visitor: &Visitor) -> Condition {
     }
 }
 
-/// The dataset is shared with the visitor, and the end date has not passed.
+/// The dataset is shared with the visitor, and the end date has not passed. Photos cannot be shared
+/// before their faces are covered and someone has checked them, so a grant never opens a collection.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
+        Some(user) => {
+            Dataset::kind.eq(DatasetKind::Data)
+                & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active())
+        }
         None => nothing(),
     }
 }
@@ -74,6 +79,15 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
 /// Nobody but the owner can open the dataset, or could by accepting an invitation.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
+}
+
+/// The visitor is the assistant that created the dataset. It may finish the upload although the
+/// owner has not let assistants read the dataset yet.
+fn by_creation(visitor: &Visitor) -> Condition {
+    match visitor.through() {
+        Through::Assistant(token) => by_ownership(visitor) & Dataset::created_through.eq(token) & only_for_its_owner(),
+        Through::Browser | Through::Script(_) => nothing(),
+    }
 }
 
 impl Dataset {
@@ -92,6 +106,11 @@ impl Dataset {
             // more people see. The owner makes such a change in the browser.
             Through::Assistant(_) => owned & only_for_its_owner(),
         }
+    }
+
+    /// The datasets this visitor may upload files to. That does not mean that they may see them.
+    pub fn filled_by(visitor: &Visitor) -> Condition {
+        Self::edited_by(visitor) | by_creation(visitor)
     }
 
     /// The datasets this visitor may share, withdraw and delete.
@@ -115,6 +134,10 @@ impl Dataset {
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
+    }
+
+    pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::filled_by(&Visitor::of(auth).await?)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -151,6 +174,12 @@ impl DatasetVersion {
         Self::matching_or_404(id, DatasetVersion::dataset.exists_where(editable)).await
     }
 
+    /// For the upload and its status. Whoever gets a version here may not be allowed to see it.
+    pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let fillable = Dataset::filled_by(&Visitor::of(auth).await?);
+        Self::matching_or_404(id, DatasetVersion::dataset.exists_where(fillable)).await
+    }
+
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let managed = Dataset::managed_by(&Visitor::of(auth).await?);
         Self::matching_or_404(id, DatasetVersion::dataset.exists_where(managed)).await
@@ -170,7 +199,9 @@ impl DatasetVersion {
 
     /// Access comes first, so that every other answer is only for people who may see the dataset.
     async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
-        let version = Self::matching_or_404(id, Self::visible_to(visitor)).await?;
+        // An archive of photos holds every original, so it is never sent, also not to its owner.
+        let served = DatasetVersion::kind.ne(Kind::Images);
+        let version = Self::matching_or_404(id, Self::visible_to(visitor) & served).await?;
         if version.status != Status::Ready {
             return Err(laravel::abort_with(409, "This dataset is not ready yet."));
         }

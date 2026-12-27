@@ -3,6 +3,17 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
+    "held back, shared with nobody": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "none"
     },
@@ -10,6 +21,8 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "see",
         "owner": "see"
     },
@@ -17,6 +30,8 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "edit"
     },
@@ -24,6 +39,8 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "see"
     }

@@ -4,6 +4,8 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "see",
         "owner": "manage"
     },
@@ -12,6 +14,8 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "see",
         "owner": "manage"
     },
@@ -20,6 +24,8 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
         "colleague": "none",
         "owner": "none"
     }

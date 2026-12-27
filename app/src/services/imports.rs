@@ -15,7 +15,7 @@ use md5::{Digest, Md5};
 use tokio::sync::Mutex;
 
 use crate::jobs::{ConvertVersion, ImportZenodo, import_zenodo};
-use crate::models::{Attachment, Dataset, DatasetVersion, Kind, Status, User, ZenodoImport};
+use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
 use crate::services::{details, lost_jobs, uploads};
@@ -41,7 +41,7 @@ impl Use {
             return Self::TooLarge;
         }
 
-        match uploads::kind_of(&file.name) {
+        match uploads::kind_of(DatasetKind::Data, &file.name) {
             Some((kind, extension)) if file.size > 0 && file.name.chars().count() <= LONGEST_LINE => {
                 Self::Map(kind, extension)
             }
