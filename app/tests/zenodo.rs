@@ -1,4 +1,5 @@
-//! Imports from a stand-in for Zenodo. `fixtures/zenodo-record.json` is what Zenodo itself answered for one record.
+//! Imports from a stand-in for Zenodo. `fixtures/zenodo-record.json` is what Zenodo itself answered
+//! on 27 December 2026 for the record 7254221. Only the names of its authors are invented.
 
 mod support;
 
@@ -255,6 +256,36 @@ async fn a_record_becomes_a_private_dataset(app: Application) -> laravel::Result
         .await?;
     assert_eq!(jobs, Some(1));
     zenodo.assert_not_sent(|request| !request.url().starts_with("https://zenodo.org/api/records/7254221"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_real_answer_is_understood(app: Application) -> laravel::Result<()> {
+    let answer: Value = serde_json::from_str(RECORD)?;
+    let _zenodo = zenodo(answer.clone());
+
+    let record = app.resolve::<Zenodo>().await.record(ID).await?;
+    assert_eq!(record.id, ID);
+    assert_eq!(record.title, "ESA WorldCover 10 m 2021 v200");
+    assert!(record.description.contains("Land Cover Classification System"));
+    assert!(
+        !record.description.contains("<p>") && !record.description.contains("&nbsp;"),
+        "{}",
+        record.description
+    );
+    assert_eq!(record.authors.len(), 16);
+    assert_eq!(record.keywords.len(), 6);
+    assert_eq!(record.licence.as_deref(), Some("CC BY 4.0"));
+    assert_eq!(record.doi.as_deref(), Some("10.5281/zenodo.7254221"));
+    let files = answer["files"].as_array().unwrap();
+    assert!(!files.is_empty());
+    assert_eq!(record.files.len(), files.len());
+    for (file, sent) in record.files.iter().zip(files) {
+        assert_eq!(json!(file.name), sent["key"]);
+        assert_eq!(json!(file.size), sent["size"]);
+        assert_eq!(json!(format!("md5:{}", file.checksum)), sent["checksum"]);
+    }
 
     Ok(())
 }
