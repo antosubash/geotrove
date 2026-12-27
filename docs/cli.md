@@ -1,0 +1,48 @@
+# The command line tool
+
+`geotrove` finds, uploads, downloads and shares datasets from a terminal. It uses the [API](api.md), so it can do what your token allows and nothing more.
+
+## Install
+
+There is no release yet. With Rust installed, build it from a copy of this repository:
+
+```sh
+cargo install --path crates/cli --locked
+```
+
+## Log in
+
+1. In the app, open **Access tokens** in the menu under your name and create a token. For an agent that runs commands for you, choose a token for an AI assistant.
+2. Run `geotrove login https://geotrove.example.org` and paste the token when asked.
+
+The address must use `https`, except for a server on your own machine. The token is kept in `geotrove/login.json` in your configuration folder (`~/.config`, or `%APPDATA%` on Windows). On Linux and macOS, only you can read it. `geotrove logout` removes it. A script can set `GEOTROVE_URL` and `GEOTROVE_TOKEN` instead.
+
+## Use
+
+```sh
+geotrove list
+geotrove show DATASET
+geotrove upload snow.tif --title "Snow depth" --licence "CC BY 4.0" --wait
+geotrove upload snow-2027.tif --dataset DATASET
+geotrove status VERSION
+geotrove download DATASET --to snow.tif
+geotrove edit DATASET --description "Measured every winter."
+geotrove share DATASET ben@example.org --until 2027-01-31
+geotrove grants DATASET
+geotrove unshare DATASET ben@example.org
+```
+
+`DATASET` and `VERSION` are the ids that `list` and `upload` print. `list`, `show`, `status` and `grants` print JSON with `--json`. `geotrove help upload` explains a command.
+
+`share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`.
+
+A command ends with 0 when it worked, 1 when it did not, and 2 when it was typed wrongly. Results go to standard output, and progress, questions and errors to standard error.
+
+## After a break
+
+Run the same command again.
+
+- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset.
+- `download` writes to a file that ends in `.part` and asks only for the rest.
+
+Short breaks do not need you: the tool tries again by itself.
