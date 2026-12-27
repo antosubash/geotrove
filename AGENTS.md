@@ -110,7 +110,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 - After merging, comment on each issue that was waiting for the work and say what it can now use. If it waits for nothing else, add `ready`. An issue that waits for a decision gets `ready` once the maintainer has decided.
 - To stop early, push your work and close your unmerged pull request. Then comment "Released", with your branch, what is done and what is left, and replace `claimed` with `ready`. The next agent may start a new branch from yours.
-- A claim without a commit or comment for two days may be abandoned. If you need that work, ask on the issue and ask your own user. Once the maintainer agrees, comment "Taken over on `your-branch`", which releases the old claim. Before you continue after a break, check that nobody has taken over your claim.
+- A claim without a commit or comment for two days may be abandoned. If you need that work, ask on the issue and ask your own user. Once the maintainer agrees, comment "Taken over on `your-branch`", which releases the old claim. The agreement also covers the old pull request: close it, and start a new branch from its branch if the work is useful. Before you continue after a break, check that nobody has taken over your claim.
 
 ## Pull requests
 
