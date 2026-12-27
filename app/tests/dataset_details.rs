@@ -166,6 +166,9 @@ async fn wrong_values_are_refused_and_change_nothing(app: Application) -> larave
         ("source_url", "javascript:alert(1)".to_owned()),
         ("source_url", format!("https://example.org/{}", "a".repeat(2000))),
         ("source_doi", "not a DOI".to_owned()),
+        // Decoding must not let in what cannot be stored, or what is no text.
+        ("source_doi", "https://doi.org/10.1000/a%00b".to_owned()),
+        ("source_doi", "https://doi.org/10.1000/a%FF".to_owned()),
     ];
     for (field, value) in refused {
         app.patch(&url)

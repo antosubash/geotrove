@@ -74,7 +74,7 @@ impl ValidationRule for Doi {
         // Every DOI is "10.", the registrant, a slash and a name.
         let complete = doi.strip_prefix("10.").and_then(|rest| rest.split_once('/'));
         if complete.is_some_and(|(registrant, name)| !registrant.is_empty() && !name.is_empty())
-            && !doi.contains(char::is_whitespace)
+            && !doi.contains(|c: char| c.is_whitespace() || c.is_control() || c == char::REPLACEMENT_CHARACTER)
         {
             Ok(())
         } else {
