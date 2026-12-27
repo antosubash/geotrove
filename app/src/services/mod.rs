@@ -6,6 +6,7 @@ pub mod invitations;
 pub mod large_files;
 pub mod map;
 pub mod scratch;
+pub mod sizes;
 pub mod smtp;
 pub mod tiles;
 pub mod uploads;

@@ -1,5 +1,7 @@
 //! Console commands and the schedule.
 
+mod settings;
+
 use laravel::auth::MustVerifyEmail;
 use laravel::console::{Console, command};
 use laravel::prelude::*;
@@ -53,7 +55,7 @@ struct Invitee {
     email: String,
 }
 
-/// Send someone an invitation to create an account, also while `REGISTRATION` is `invited`.
+/// Send someone an invitation to create an account, also while `open_registration` is false.
 #[command("accounts:invite")]
 pub async fn invite(
     /// The email address of the person.

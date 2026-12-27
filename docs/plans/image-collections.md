@@ -26,19 +26,19 @@ The rest of this plan is a proposal. The names, routes and tables under [Shared 
 | Detection trial | **Done,** see [Trial results](#trial-results) | – |
 | [1. Private collections](#task-1-private-collections) ([#28](https://github.com/antosubash/geotrove/issues/28)) | Archive upload, removal of hidden file data, map for the owner | Tasks 4, 8 and 9 of the thin slice |
 | [2. Projects](#task-2-projects) ([#29](https://github.com/antosubash/geotrove/issues/29)) | Project permissions, first for ordinary datasets, and the public level | Task 9 of the thin slice, and withdrawing a dataset ([#27](https://github.com/antosubash/geotrove/issues/27)) |
-| [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1, and a decision on the detection models |
+| [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1 |
 | [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting; opens sharing of collections | Task 3 |
 | [5. Reports](#task-5-reports) ([#32](https://github.com/antosubash/geotrove/issues/32)) | Reports by signed-in people, the reports screen | Tasks 2 and 4 |
 | [6. Public address](#task-6-public-address) ([#33](https://github.com/antosubash/geotrove/issues/33)) | The public list, reports by guests | Tasks 2, 4 and 5 |
 
 Tasks 1 and 2 can run side by side. Until Task 4 is built, a collection can be neither shared with people nor opened by a project. Whichever of Tasks 2 and 4 comes second connects the two and tests it.
 
-Task 3 needs a better plate detector first, because the free ones miss too many plates.
+Task 3 uses the [chosen models](#detection-models).
 
 | Part | First version | Later |
 | --- | --- | --- |
 | Images | Own ordinary photos, as JPEG with GPS data | Flickr, street view, scraped images, 360°, HEIC |
-| Upload | One archive, within `UPLOAD_MAX_BYTES` | Many archives, table of places |
+| Upload | One archive, within `upload_limit` | Many archives, table of places |
 | Access | Private, shared with named people, or public | Internal, on request, groups |
 | Cleaning | On the ordinary processor | Graphics card, a model we train |
 | Check | A person looks at every image, unsure ones first | All unsure images plus a random sample |
@@ -91,6 +91,28 @@ flowchart TB
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
 
 **An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too.
+
+**The image service is the converter.** A job for it has `{"kind":"images"}` in `job.json` and the archive as `source/source.zip`; the other files are those of [Task 4 of the thin slice](thin-slice.md#task-4-conversion). `size.json` holds 3 times what the photos unpack to, because a copy of a strongly compressed photo is larger than the photo. `meta` in `result.json` is:
+
+```json
+{
+  "photos": [
+    {
+      "name": "bridge.jpg", "folder": "photos/0", "checksum": "…", "width": 4000, "height": 3000,
+      "taken_at": "2024-05-31T14:03:09", "position": [16.37, 48.21], "direction": 275.5
+    },
+    { "name": "broken.jpg", "folder": "photos/1", "checksum": "…", "reason": "This photo is damaged or is not a JPEG file" }
+  ],
+  "duplicates": 1,
+  "skipped": 2
+}
+```
+
+- `folder` is in `work/` and holds `original.jpg`, and `full.jpg`, `medium.jpg` and `small.jpg` unless there is a `reason`. The longest side is 1,280 pixels in `medium` and 320 in `small`; smaller photos are not enlarged. `folder` and `checksum` (SHA-256) are `null` for a photo that could not be unpacked.
+- `name` is the file name without its folders. It is for people only.
+- `taken_at` is what the camera's clock showed, without a time zone. It, `position` (longitude, latitude) and `direction` (degrees from north, for some cameras magnetic north) are `null` if the photo does not say. A place at 0,0 counts as none.
+- `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`, or that macOS added.
+- Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone. If all files together need more than the space set aside, the archive is refused.
 
 **Storage keys:** `images/{image}/original.jpg` and `images/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 
@@ -170,7 +192,7 @@ No model finds every face, so cleaning is a model plus a check by a person, and 
 - **Faces and plates** are covered with a solid or coarse block in the pixels. A light blur can sometimes be undone.
 - **Hidden file data,** such as GPS, serial numbers, the owner's name and a small preview, does not carry over, because the clean copy is written new from the pixels. Rotation and colour profile are applied first.
 - **Names in titles, tags and file names** stay with the owner. Only credit that the licence requires is shown.
-- **The image service runs like the converter:** without network, with one sandbox per batch. Task 1 builds it for unpacking and clean copies, and Task 3 adds the models. Reuse the converter's sandbox and its hand-over through the scratch disk.
+- **The image service runs like the converter:** without network, with sandboxes that see one batch only. In Task 1 each photo has its own, so that a photo which crashes the reader does not stop the others. Task 1 builds it for unpacking and clean copies, and Task 3 adds the models. Reuse the converter's sandbox and its hand-over through the scratch disk.
 - **Later,** a better model can run over the clean copies again, also when the originals are gone.
 
 ### Unsure images
@@ -182,7 +204,7 @@ A face that the model misses entirely has no score, so the score alone is not en
 - faces are very small, blurred or cut off at the edge
 - later: a second model, or the same one on an enlarged copy, finds something else
 
-The checker sees the area outlined and the reason in words, most doubtful first. Each decision is kept, to learn which reasons are useful. The trial shows that these flags miss most photos with an uncovered plate, so they set the order of the check and do not replace it.
+The checker sees the area outlined and the reason in words, most doubtful first. Each decision is kept, to learn which reasons are useful. In the first trial these flags missed most photos with an uncovered plate. They have not been tried with the chosen models. So they set the order of the check and do not replace it.
 
 ### Checking and removing
 
@@ -315,28 +337,45 @@ Automated tests use the committed photos and staged or generated ones, never tho
 
 **Done when** the list opens in QGIS and on another website.
 
+## Detection models
+
+Decided on 27 December 2026. All three say Apache 2.0 on their model cards.
+
+| Finds | Model | Used with |
+| --- | --- | --- |
+| Faces | [Grounding DINO base](https://huggingface.co/IDEA-Research/grounding-dino-base) | the words “human face”, score 0.2 and up |
+| Plates | [OWLv2 base ensemble](https://huggingface.co/google/owlv2-base-patch16-ensemble) | the words “license plate”, score 0.08 and up |
+| Plates | [RT-DETRv2 plate model](https://huggingface.co/justjuu/rtdetr-v2-license-plate-detection) | score 0.7 and up |
+
+A plate is covered when either plate model finds it. A face box over 60% of the photo is dropped, and a plate box over 30%. Each box grows by a tenth on every side.
+
+Models should run from Rust, for example with [ort](https://crates.io/crates/ort). This is not tried yet. If it fails, a small Python program inside the sandbox is the fallback, an exception like GDAL. Do not use [Ultralytics YOLO](https://pypi.org/project/ultralytics/): its AGPL 3.0 does not fit this project.
+
 ## Trial results
 
-Free models find most faces, but miss too many number plates. Both still need a person to check each image.
+The chosen models find nearly all marked faces and plates. A person still needs to check each image.
 
-Tested on 27 December 2026 with 200 [Open Images](https://storage.googleapis.com/openimages/web/index.html) photos, with 181 marked faces and 135 marked plates, and the 28 sample photos of [tests/data/images](../../tests/data/images/README.md). No photo is larger than 1,024 pixels. Settings were picked on the same photos, so real results are likely somewhat worse.
+Tested on 27 December 2026 with 200 [Open Images](https://storage.googleapis.com/openimages/web/index.html) photos, with 181 marked faces and 135 marked plates, and the 28 sample photos of [tests/data/images](../../tests/data/images/README.md). No photo is larger than 1,024 pixels. The scripts are in [tools/blur-trial](../../tools/blur-trial/README.md).
 
-| What | Method | Found |
+| Finds | Model | Found alone |
 | --- | --- | --- |
-| Faces | YuNet alone | 88% |
-| Faces | YuNet and CenterFace, each also on an enlarged copy | 93% |
-| Plates | LPD_YuNet alone, trained on Chinese plates | 45% |
-| Plates | Text found on vehicles, plus LPD_YuNet | 80% |
-| Plates | Cover every whole vehicle | 100%, but hides 39% of the average photo |
+| Faces | Grounding DINO base | 97% |
+| Faces | SCRFD 34G, for non-commercial research only | 94% |
+| Faces | YuNet | 91% |
+| Faces | CenterFace | 90% |
+| Plates | OWLv2 base ensemble | 97% |
+| Plates | YOLO11x plate model, AGPL 3.0 | 85% |
+| Plates | RT-DETRv2 plate model | 82% |
+| Plates | YOLOS or LPD_YuNet plate model, or the text found on vehicles | at most 76% |
 
-- Faces of 32 pixels or more: 95% found. Smaller ones: 15 of 20.
-- The full set of models took about 1.3 seconds a photo on 4 processor cores.
-- In the sample photos it missed two side-on faces, and plates on a bus and two cars. It covered statues and a painting, which should stay sharp.
-- The unsure flags caught 8 of 9 photos with a missed face, but only 8 of 26 with a missed plate. They also flagged 111 of the 200 photos.
-- The code and models used are under MIT or Apache 2.0. The terms of the photos they were trained on are not checked.
-- Not tested: running the models from Rust, street view, large photos, and [EgoBlur](https://pypi.org/project/egoblur/), whose model files need an email address and agreement to a licence.
-
-Other candidates are [RF-DETR](https://pypi.org/project/rfdetr/) (Apache 2.0), which we would train ourselves, and not [Ultralytics YOLO](https://pypi.org/project/ultralytics/), whose AGPL 3.0 does not fit this project. Models should run from Rust, for example with [ort](https://crates.io/crates/ort). If that fails, a small Python program inside the sandbox is the fallback, an exception like GDAL.
+- “Found alone” is the best score limit for each model on all 200 photos, with a cap on how much of a photo it may cover. It is not always the limit in the chosen set.
+- The chosen set found 175 of 181 faces and 133 of 135 plates.
+- Models and score limits were chosen on half of the 200 photos. On the other half they found 97% of faces and 97% of plates.
+- On the sample photos it found every marked face and plate. It also covers some things that are neither, and statues and paintings.
+- It takes about 10 seconds a photo on 4 processor cores. A set of small models took 1.3, but found only 93% of faces and 80% of plates.
+- Running every model together adds little and hides much more of each photo.
+- The terms of the photos the models were trained on are not checked.
+- Not tested: a DETR plate model, whose classes have no names, running the models from Rust, street view, large photos, and [EgoBlur](https://pypi.org/project/egoblur/), whose model files need an email address and agreement to a licence.
 
 ## What the first version must not forget
 

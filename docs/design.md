@@ -88,6 +88,7 @@ flowchart TB
 - **The converter** opens files that strangers may have made, so it has no network and no storage credentials, and each conversion sees only its own files. Each job runs in a bubblewrap sandbox inside the converter's container, with a system call filter that stops it from making namespaces of its own. For this, the container gets a few more system calls than Docker allows by default, listed at the end of `services/convert/seccomp.json`, and runs without Docker's AppArmor profile, because that forbids mounting. It has no root rights and none of Docker's default capabilities. The server must let ordinary programs create user namespaces, which recent Ubuntu versions block by default.
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
+- **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. A page can follow with the administration screens. Environment variables hold only what the system needs to start. The values for email are still to move ([#85](https://github.com/antosubash/geotrove/issues/85)).
 - **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. A street map is a later decision.
 - **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
@@ -95,7 +96,7 @@ flowchart TB
 
 The platform keeps the original file untouched and makes a map-ready copy. The design allows for files of up to 300 GB.
 
-**For now, a file may be at most 1 GB.** The server setting `UPLOAD_MAX_BYTES` holds the limit, so raising it needs no code change. Before it is raised, the large-file run in the build plan is repeated at the new size.
+**For now, a file may be at most 1 GB.** The setting `upload_limit` holds the limit, so raising it needs neither a code change nor a restart. Before it is raised, the large-file run in the build plan is repeated at the new size.
 
 1. The browser or a command-line tool uploads in pieces and resumes after a dropped connection.
 2. A worker checks the file in an isolated container with no network access.
