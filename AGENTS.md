@@ -9,7 +9,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created, shared and downloaded from its pages. Uploaded files are not converted yet: that is Task 4. There is no map yet.
+**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, and a ready version is downloaded there. Uploaded files are not converted yet, so none becomes ready: that is Task 4. There is no map yet.
 
 ## Layout
 

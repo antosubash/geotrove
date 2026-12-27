@@ -5,6 +5,7 @@ import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFi
 import Sharing, { type Grant } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
 import AppLayout from '@/layouts/AppLayout';
+import { offersUpload } from '@/lib/offers-upload';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
@@ -17,8 +18,7 @@ interface Props {
 }
 
 export default function Show({ dataset, is_owner, file, latest, upload_limit, grants }: Props) {
-    // Further versions of a dataset are not offered yet, so the form is only there while there is no good file.
-    const canUpload = is_owner && !file && latest?.status !== 'converting';
+    const canUpload = is_owner && offersUpload(file !== null, latest?.status);
 
     return (
         <AppLayout>
@@ -39,7 +39,13 @@ export default function Show({ dataset, is_owner, file, latest, upload_limit, gr
                 )}
 
                 <DatasetFile file={file} latest={latest} />
-                {canUpload && <UploadForm datasetId={dataset.id} limit={upload_limit} />}
+                {canUpload && (
+                    <UploadForm
+                        datasetId={dataset.id}
+                        limit={upload_limit}
+                        unfinished={latest?.status === 'uploading' ? latest.name : undefined}
+                    />
+                )}
 
                 {is_owner && (
                     <>

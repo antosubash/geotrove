@@ -19,13 +19,6 @@ export interface Latest {
 export default function DatasetFile({ file, latest }: { file: ReadyFile | null; latest: Latest | null }) {
     return (
         <div className="flex flex-col items-start gap-4">
-            {latest?.status === 'uploading' && (
-                <Callout variant="warning" heading="An upload is not finished" className="self-stretch">
-                    <Text className="wrap-anywhere">
-                        To continue with {latest.name}, choose the same file below, in the browser you started it in.
-                    </Text>
-                </Callout>
-            )}
             {latest?.status === 'converting' && <Converting latest={latest} />}
             {latest?.status === 'failed' && (
                 <Callout variant="danger" heading="The file could not be converted" className="self-stretch">

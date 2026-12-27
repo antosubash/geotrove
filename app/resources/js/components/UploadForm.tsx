@@ -8,6 +8,8 @@ import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/
 interface Props {
     datasetId: string;
     limit: UploadLimit;
+    /** The name of a file whose upload the server still waits for. */
+    unfinished?: string;
 }
 
 type State =
@@ -16,7 +18,7 @@ type State =
     | { step: 'stopped'; error: UploadStopped }
     | { step: 'done' };
 
-export default function UploadForm({ datasetId, limit }: Props) {
+export default function UploadForm({ datasetId, limit, unfinished }: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [state, setState] = useState<State>({ step: 'choosing' });
 
@@ -74,6 +76,15 @@ export default function UploadForm({ datasetId, limit }: Props) {
                 if (file) void upload(file);
             }}
         >
+            {/* Only before a file is chosen: from then on the form itself says what is happening. */}
+            {unfinished && state.step === 'choosing' && !file && (
+                <Callout variant="warning" heading="An upload is not finished">
+                    <Text className="wrap-anywhere">
+                        To continue with {unfinished}, choose the same file below, in the browser you started it in.
+                    </Text>
+                </Callout>
+            )}
+
             <Input
                 type="file"
                 label="Upload a GeoTIFF or GeoPackage"
