@@ -15,7 +15,7 @@ use crate::validation::Storable;
 /// The most classes of a raster, and the most stops or popup columns of a layer.
 pub const MOST: usize = 64;
 /// Far more layers than a map can show apart.
-const MOST_LAYERS: usize = 256;
+const MOST_LAYERS: usize = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -36,7 +36,7 @@ pub struct StyleForm {
     ramp: Option<RampName>,
     #[validate(max_items(64))]
     classes: Option<Vec<ClassForm>>,
-    #[validate(max_items(256), distinct(layer))]
+    #[validate(max_items(1000), distinct(layer))]
     layers: Option<Vec<LayerForm>>,
 }
 
@@ -283,7 +283,10 @@ fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, &'s
     for mut stop in stops {
         let text = match &stop.value {
             Value::String(text) => text.clone(),
-            other => other.to_string(),
+            // `20` and not `20.0`, for a column that holds its numbers as text now.
+            other => other
+                .as_f64()
+                .map_or_else(|| other.to_string(), |number| number.to_string()),
         };
         stop.value = match kind {
             FieldType::String => Value::String(text),

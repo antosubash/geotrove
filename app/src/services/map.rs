@@ -62,7 +62,7 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
                         "too_small": layer.too_small,
                         "fields": layer.fields.iter().map(|field| json!({
                             "name": field.name,
-                            "type": field.kind.name(),
+                            "type": field.kind,
                         })).collect::<Vec<_>>(),
                     })
                 })

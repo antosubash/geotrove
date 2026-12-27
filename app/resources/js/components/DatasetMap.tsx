@@ -119,7 +119,7 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
             {editing && style?.type === 'ramp' && (
                 <Scale min={style.min} max={style.max} ramp={version.ramp ? style.ramp : null} />
             )}
-            {style?.type === 'classes' && version.classes && <ClassLegend classes={style.classes} />}
+            {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
             {version.layers.length > 0 && <LayerLegend layers={version.layers} style={style ?? null} />}
             {version.kind === 'vector' &&
                 zoom !== undefined &&

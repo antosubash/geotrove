@@ -44,25 +44,29 @@ export default function StylePage(props: Props) {
 function Editor({ dataset, map, own_style, dropped, unread }: Props) {
     const [draft, setDraft] = useState(() => draftFrom(map));
     const [errors, setErrors] = useState<string[]>([]);
-    const [state, setState] = useState<'edited' | 'saving' | 'saved'>('edited');
+    const [saving, setSaving] = useState(false);
+    const [saved, setSaved] = useState(false);
+    // Counted, so that a change made while a save is under way is not called saved.
+    const edits = useRef(0);
     const drawn = useRef<Map>(undefined);
     const url = `/versions/${map.version_id}/style`;
     const change = (part: Partial<Draft>) => {
         setDraft({ ...draft, ...part });
-        setState('edited');
+        edits.current += 1;
+        setSaved(false);
     };
     const editable = map.kind === 'vector' || map.range !== null || map.classes;
 
     const save = () => {
         setErrors([]);
-        setState('saving');
+        setSaving(true);
+        const sent = edits.current;
         router.put(url, payloadFrom(draft), {
             preserveScroll: true,
-            onSuccess: () => setState('saved'),
-            onError: (found) => {
-                setErrors([...new Set(Object.values(found))]);
-                setState('edited');
-            },
+            onSuccess: () => setSaved(sent === edits.current),
+            onError: (found) => setErrors([...new Set(Object.values(found))]),
+            // Also after a failure that is no refusal, or the button would stay off.
+            onFinish: () => setSaving(false),
         });
     };
     const remove = () =>
@@ -196,7 +200,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
 
             <div className="flex flex-wrap items-center gap-3">
                 {editable && (
-                    <Button variant="primary" onClick={save} disabled={state === 'saving'}>
+                    <Button variant="primary" onClick={save} disabled={saving}>
                         Save as default view
                     </Button>
                 )}
@@ -204,7 +208,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                 <Button href={`/datasets/${dataset.id}`} variant="ghost">
                     Back to the dataset
                 </Button>
-                {state === 'saved' && <Text role="status">Saved.</Text>}
+                {saved && <Text role="status">Saved.</Text>}
             </div>
         </>
     );

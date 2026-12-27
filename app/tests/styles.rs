@@ -330,3 +330,41 @@ async fn classes_in_a_tile_address_are_checked_after_access(app: Application) ->
 
     Ok(())
 }
+
+#[laravel::test]
+async fn names_and_values_keep_the_spaces_that_the_file_has(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = places(&people.dataset, 1, &[("name ", "string")]).await?;
+    let style = json!({ "type": "vector", "layers": [{
+        "layer": "places", "mode": "categories", "by": "name ",
+        "stops": [{ "value": "Wien ", "colour": "#000000" }],
+        "label": "name ", "popup": ["name "],
+    }]});
+
+    save(&app, &people.owner, &version, style).await;
+
+    let layer = shown(&app, &people.owner, &people.dataset).await["layers"][0].clone();
+    assert_eq!(layer["by"], "name ");
+    assert_eq!(layer["stops"][0]["value"], "Wien ");
+    assert_eq!(layer["label"], "name ");
+    assert_eq!(layer["popup"], json!(["name "]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_number_still_matches_when_a_later_file_holds_it_as_text(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let first = places(&people.dataset, 1, &[("code", "number")]).await?;
+    let style = json!({ "type": "vector", "layers": [{
+        "layer": "places", "mode": "categories", "by": "code",
+        "stops": [{ "value": "20", "colour": "#000000" }],
+    }]});
+    save(&app, &people.owner, &first, style).await;
+    places(&people.dataset, 2, &[("code", "string")]).await?;
+
+    let shown = shown(&app, &people.owner, &people.dataset).await;
+    assert_eq!(shown["layers"][0]["stops"][0]["value"], "20");
+
+    Ok(())
+}

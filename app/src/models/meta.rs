@@ -96,23 +96,12 @@ pub struct Field {
     pub kind: FieldType,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FieldType {
     Number,
     String,
     Boolean,
-}
-
-impl FieldType {
-    /// As the converter writes it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Number => "number",
-            Self::String => "string",
-            Self::Boolean => "boolean",
-        }
-    }
 }
 
 /// The original layer.
