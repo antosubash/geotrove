@@ -94,8 +94,10 @@ fn answer(folder: &Path, starts: &AtomicUsize, convert: &impl Fn(&Path) -> bool)
     if has("cancel") {
         write("stopped", "");
     } else if has("job.json") && !has("work") {
+        if fs::create_dir(folder.join("work")).is_err() {
+            return;
+        }
         starts.fetch_add(1, Ordering::Relaxed);
-        fs::create_dir(folder.join("work")).unwrap();
         write("size.json", r#"{"bytes":1000}"#);
     } else if has("work") && has("go") && convert(folder) {
         write("stopped", "");
