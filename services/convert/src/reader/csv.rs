@@ -44,7 +44,9 @@ impl Kind {
             value.parse::<i64>().is_ok() && !value.starts_with('+') && (digits == "0" || !digits.starts_with('0'));
         // `01.11` and `12e4` are codes too. A sign marks a measurement, also with zeros before it.
         let is_padded = value.len() > 1 && value.starts_with('0') && value.as_bytes()[1].is_ascii_digit();
-        let is_fraction = value.contains('.') && !is_padded && number(&value).is_some();
+        // Programs write `1e-05` and `2E+02` on their own, and codes have no signed exponent.
+        let is_written_as_number = value.contains('.') || ["e-", "e+", "E-", "E+"].iter().any(|e| value.contains(e));
+        let is_fraction = is_written_as_number && !is_padded && number(&value).is_some();
         self.is_empty = false;
         self.is_integer &= is_integer;
         self.is_number &= is_integer || is_fraction;
@@ -183,15 +185,19 @@ fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Resul
 
 /// Counts the rows and columns, before there is room for the table.
 pub fn measure(source: &str) -> Result<Measure, Refusal> {
-    let (mut all, mut columns) = (0_u64, 0);
-    rows(source, delimiter(source)?, |_, fields| {
+    let (mut all, mut columns, mut names) = (0_u64, 0, 0);
+    rows(source, delimiter(source)?, |row, fields| {
         all += 1;
         columns = fields.len() as u64;
+        if row == 0 {
+            names = fields.iter().map(|name| name.len() as u64).sum();
+        }
         Ok(())
     })?;
     Ok(Measure {
         rows: all.saturating_sub(1),
         columns,
+        names,
         bytes: std::fs::metadata(source)?.len(),
     })
 }

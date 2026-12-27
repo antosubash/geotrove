@@ -202,3 +202,19 @@ with zipfile.ZipFile("umlaut.shp.zip", "w") as archive:
         archive.writestr(Unflagged(f"größe.{extension}"), parts[extension])
     archive.write("latin.cpg", "größe.cpg")
 PY
+
+# Few rows spread over the world, with many columns: each tile repeats all the names.
+awk 'BEGIN { printf "lon,lat"; for (c = 0; c < 100; c++) printf ",indicator_%d", c; print ""
+    for (i = 0; i < 4500; i++) { printf "%d.%d,%d.%d", (i * 137) % 359 - 179, i % 10, (i * 53) % 169 - 84, i % 7; for (c = 0; c < 100; c++) printf ",%d", c % 10; print "" } }' >wide.csv
+printf 'lon,lat,small,large\n15,48,0.05,1\n16,48,1e-05,2E+02\n' >exponents.csv
+printf 'lon,lat,"Population\n2020",name\n15,48,7,a\n' >broken-name.csv
+python3 - <<'PY'
+import zipfile
+parts = {e: open(f"latin.{e}", "rb").read() for e in ("shp", "shx", "dbf", "prj")}
+unnamed = bytearray(parts["dbf"])
+unnamed[29] = 0
+for name, cpg in (("odd-cpg", b"ANSI 1252"), ("wrong-cpg", b"UTF-8"), ("empty-cpg", b""), ("named-cpg", b"1252")):
+    with zipfile.ZipFile(f"{name}.shp.zip", "w") as archive:
+        for extension, content in {**parts, "dbf": bytes(unnamed), "cpg": cpg}.items():
+            archive.writestr(f"latin.{extension}", content)
+PY

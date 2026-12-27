@@ -28,6 +28,9 @@ const TABLE_OPTIONS: &[&str] = &[
     "MAX_LINE_SIZE=-1",
 ];
 
+/// About as many tiles as the deepest zoom level of a map and those above it have together.
+const MOST_TILES: u64 = 100_000;
+
 /// Uploads rarely shrink to less than this, so an archive that claims more is not believed.
 const MOST_EXPANSION: u64 = 20;
 
@@ -126,10 +129,15 @@ pub fn find(tools: &Tools, format: Format) -> Result<Found, Failure> {
 /// writes a repeated value only once, so this counts what was read and not what was uploaded.
 fn table_bytes(source: u64, table: &Measure) -> u64 {
     let each_row = 100 + 20 * table.columns;
+    // Each tile names every column again. Points that lie far apart get a tile of their own at most
+    // zoom levels.
+    let tiles = table.rows.saturating_mul(15).min(MOST_TILES);
+    let each_tile = table.names.saturating_add(16 * table.columns);
     let read = table
         .bytes
         .saturating_mul(3)
-        .saturating_add(table.rows.saturating_mul(each_row));
+        .saturating_add(table.rows.saturating_mul(each_row))
+        .saturating_add(tiles.saturating_mul(each_tile));
     read.max(source.saturating_mul(5))
 }
 

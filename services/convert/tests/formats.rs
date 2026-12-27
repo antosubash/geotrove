@@ -89,6 +89,18 @@ fn a_zip_that_cannot_be_shown_is_refused() {
             fixture("no-encoding.shp.zip"),
             "This file has text in an unknown encoding. Add a .cpg file that names it",
         ),
+        (
+            fixture("odd-cpg.shp.zip"),
+            "This file has text in an unknown encoding. Add a .cpg file that names it",
+        ),
+        (
+            fixture("wrong-cpg.shp.zip"),
+            "This file has text in an unknown encoding. Add a .cpg file that names it",
+        ),
+        (
+            fixture("empty-cpg.shp.zip"),
+            "This file has text in an unknown encoding. Add a .cpg file that names it",
+        ),
         (fixture("many.shp.zip"), "This archive holds more than 100 shapefiles"),
     ]);
 }
@@ -401,5 +413,47 @@ fn a_file_that_takes_too_much_memory_is_refused() {
     converter.refuses(&[(
         repeating("greedy.parquet", 32, 200),
         "This file needs more memory to read than the converter has",
+    )]);
+}
+
+#[test]
+fn a_latin_1_file_whose_cpg_names_its_encoding_is_read() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("named-cpg.shp.zip"));
+    assert_eq!(first_tile(&attempt)[0].1[0]["properties"]["city"], "Zürich");
+}
+
+#[test]
+fn a_wide_table_gets_the_room_it_needs() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("wide.csv")).meta();
+    assert_eq!(meta["layers"][0]["source"]["rows"], 4500);
+}
+
+#[test]
+fn small_and_large_numbers_written_with_an_exponent_are_numbers() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("exponents.csv")).meta();
+    let columns = &meta["layers"][0]["source"]["columns"];
+    assert_eq!(columns[2]["type"], "Real");
+    assert_eq!(columns[3]["type"], "Real");
+}
+
+#[test]
+fn a_line_break_in_a_column_name_loses_no_column() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("broken-name.csv"));
+    let properties = &first_tile(&attempt)[0].1[0]["properties"];
+    assert_eq!(properties["Population 2020"], 7, "{properties}");
+    assert_eq!(properties["name"], "a");
+}
+
+/// Refused soon, although reading all of it would take hours.
+#[test]
+fn a_small_file_that_holds_terabytes_of_text_is_refused() {
+    let converter = Converter::start();
+    converter.refuses(&[(
+        repeating("endless.parquet", 20_000, 1),
+        "This file needs far more disk space than its size suggests",
     )]);
 }

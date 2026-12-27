@@ -16,6 +16,10 @@ use super::{Measure, Refusal, Table, Writer, names, refuse};
 
 /// Few, because a batch is limited in rows and not in bytes, and one value may be large.
 const ROWS_AT_ONCE: usize = 32;
+/// A repeated value takes almost no room in the file, so its text is counted no further than this
+/// many times the size of the file, or a gigabyte.
+const MOST_EXPANSION: u64 = 100;
+const TOO_LARGE: &str = "This file needs far more disk space than its size suggests";
 const DAMAGED: &str = "This file is damaged or is not a GeoParquet file";
 const NO_SYSTEM: &str = "This file has no coordinate system";
 const ODD_SYSTEM: &str = "This file names its coordinate system in a way that is not supported";
@@ -170,6 +174,7 @@ pub fn measure(source: &str) -> Result<Measure, Refusal> {
     Ok(Measure {
         rows: table.rows.try_into().map_err(damaged)?,
         columns: table.columns.len() as u64,
+        names: table.columns.iter().map(|(name, _)| name.len() as u64).sum(),
         bytes,
     })
 }
@@ -214,6 +219,10 @@ fn walk(source: &str, table: Option<&str>) -> Result<(Table, u64), Refusal> {
 
     let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();
     let mut writer = Writer::create(table, &header)?;
+    let most = std::fs::metadata(source)?
+        .len()
+        .saturating_mul(MOST_EXPANSION)
+        .max(1 << 30);
     let mut rows = 0;
     for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
@@ -243,6 +252,10 @@ fn walk(source: &str, table: Option<&str>) -> Result<(Table, u64), Refusal> {
             )?;
         }
         rows += i64::try_from(batch.num_rows()).map_err(damaged)?;
+        // Before the room is reserved, nothing else stops a file that goes on for hours.
+        if table.is_none() && writer.bytes > most {
+            return Err(refuse(TOO_LARGE));
+        }
     }
     let bytes = writer.finish()?;
     let found = Table {

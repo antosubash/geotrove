@@ -49,6 +49,8 @@ pub struct Archive {
 pub struct Measure {
     pub rows: u64,
     pub columns: u64,
+    /// The length of all column names together.
+    pub names: u64,
     /// The size of all values as text.
     pub bytes: u64,
 }
@@ -175,9 +177,23 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
         for (_, size) in ["shp", "shx", "dbf"].into_iter().filter_map(part) {
             bytes = bytes.saturating_add(*size);
         }
-        if let (Some(&(number, _)), None) = (part("dbf"), part("cpg")) {
+        if let Some(&(number, _)) = part("dbf") {
+            let named = match part("cpg") {
+                Some(&(cpg, _)) => {
+                    let mut text = String::new();
+                    let entry = archive.by_index(cpg).map_err(|_| damaged())?;
+                    // Whatever is not text names no encoding.
+                    _ = entry.take(64).read_to_string(&mut text);
+                    Some(is_known_encoding(&text))
+                }
+                None => None,
+            };
+            if named == Some(true) {
+                continue;
+            }
             let entry = archive.by_index(number).map_err(|_| damaged())?;
-            if !is_readable(entry).map_err(|_| damaged())? {
+            // A `.cpg` that GDAL does not know takes the place of what the `.dbf` itself says.
+            if !is_readable(entry, named.is_none()).map_err(|_| damaged())? {
                 return Err(refuse(UNKNOWN_ENCODING));
             }
         }
@@ -189,14 +205,30 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
     })
 }
 
+/// Whether a `.cpg` file names an encoding that GDAL turns into UTF-8. UTF-8 itself is left to
+/// be checked, because GDAL takes its word for it.
+fn is_known_encoding(cpg: &str) -> bool {
+    let name = cpg.trim().to_ascii_uppercase();
+    let page = |number: &str| matches!(number.parse(), Ok(437 | 850 | 852 | 866 | 1250..=1258));
+    let part = |number: &str| matches!(number.parse(), Ok(1..=16));
+    name == "LATIN1"
+        || page(&name)
+        || ["CP", "WINDOWS-"]
+            .iter()
+            .any(|prefix| name.strip_prefix(prefix).is_some_and(page))
+        || ["8859-", "ISO-8859-"]
+            .iter()
+            .any(|prefix| name.strip_prefix(prefix).is_some_and(part))
+}
+
 /// Whether GDAL reads the text of a `.dbf` file right: it names its encoding, or it is UTF-8.
 /// Without that, GDAL keeps the bytes as they are.
-fn is_readable(dbf: impl Read) -> io::Result<bool> {
+fn is_readable(dbf: impl Read, byte_counts: bool) -> io::Result<bool> {
     let mut dbf = BufReader::new(dbf);
     let mut header = [0; 32];
     dbf.read_exact(&mut header)?;
     // Byte 29 names the encoding, and bytes 8 and 9 say where the rows begin.
-    if header[29] != 0 {
+    if byte_counts && header[29] != 0 {
         return Ok(true);
     }
     let start = u64::from(u16::from_le_bytes([header[8], header[9]]));
@@ -227,6 +259,8 @@ fn names(given: impl Iterator<Item = String>) -> Result<Vec<String>, Refusal> {
         if number >= MOST_COLUMNS - 1 {
             return Err(refuse("This file has too many columns"));
         }
+        // GDAL 3.8 drops the columns after a name with a line break.
+        let name = name.replace(['\r', '\n'], " ");
         let name = if name.is_empty() {
             format!("field_{}", number + 1)
         } else {
