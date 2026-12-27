@@ -74,7 +74,7 @@ export default function UploadForm({ datasetId, limit }: Props) {
             <Input
                 type="file"
                 label="Upload a GeoTIFF or GeoPackage"
-                description={`At most ${limit.max_size}. If the upload stops, choose the same file again to continue.`}
+                description={`At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
                 accept=".tif,.tiff,.gpkg"
                 disabled={isSending}
                 onChange={(event) => {
@@ -92,7 +92,7 @@ export default function UploadForm({ datasetId, limit }: Props) {
                             <Link href="/login" target="_blank">
                                 Sign in
                             </Link>{' '}
-                            in a new tab, then continue here.
+                            in a new tab, then come back here.
                         </Text>
                     )}
                 </Callout>
