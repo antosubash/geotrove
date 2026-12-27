@@ -8,8 +8,10 @@ publish.workspace = true
 
 [dependencies]
 async-tiff = { version = "0.4", default-features = false, features = ["object_store"] }
+bytes = "1"
 colorous = "1"
 object_store = "0.14"
+pmtiles = { version = "0.28", default-features = false, features = ["object-store"] }
 png = "0.18"
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
