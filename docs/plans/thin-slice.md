@@ -144,7 +144,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 
 **Interfaces:**
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
-- Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
+- Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, convert_bytes bigint nullable, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
 - Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
 - Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
 - Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition`. It matches nothing for a guest or an unverified account.
@@ -260,6 +260,8 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
 
 ### Task 4: Conversion
 
+This task is two pull requests: the converter (steps 1 to 6) and the job that runs it (steps 7 to 11).
+
 **Files:**
 - Create: `services/convert/src/{main,job,raster,vector}.rs`, the migration for `scratch_reservations`; fill `app/src/jobs/convert_version.rs`
 - Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
@@ -299,8 +301,9 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
   - a job cannot read a file placed in another version's folder
   - a job past its time limit, or with a `cancel` file, ends with all its child processes and then writes `stopped`
   - the original's checksum is unchanged afterwards
+  - after a restart of the converter, and for a job it never started, `cancel` is answered with `stopped`
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner outside the sandbox checks what the job left in `work/` and writes the result.
+- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner writes `stopped` when a job has ended. It also writes it at start-up, and whenever it sees `cancel`, for every folder whose job it is not running, so a restart never leaves the worker waiting. The runner outside the sandbox checks what the job left in `work/` and writes the result.
 - [ ] **Step 5: Implement the raster path.**
 
 ```
@@ -324,7 +327,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
   work/layer-{i}.fgb source/source.gpkg {layer}
 ```
 
-  Leave out layers that end up without rows. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14` instead of `-zg`. Pass arguments as a list, never through a shell, and quote the column name for SQL. Refuse a layer whose name starts with `-` with a readable reason.
+  Leave out layers that end up without rows. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote the column name for SQL. Refuse a layer whose name starts with `-` with a readable reason.
 - [ ] **Step 7: Write the failing job tests** with a prepared `result.json`
   - success sets `ready`; failure sets `failed` and shows the reason to the owner
   - an output that is a symlink or not a plain file, or `meta` that does not fit its type, ends as `failed`
@@ -332,9 +335,9 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
   - a worker killed halfway: the next worker starts a new attempt, ignores a late `result.json` of the old one, and the version ends as `ready`
   - with too little free scratch space, the job goes back to the queue, and the owner sees "Waiting for disk space"; after 20 such waits it still converts
 - [ ] **Step 8: Implement `ConvertVersion`.**
-  1. Cancel earlier attempts of the version and wait for their `stopped`. If the converter does not answer within 5 minutes, release the job.
-  2. Reserve the source size, stream the original to scratch, and wait for `size.json`.
-  3. Reserve 1.1 times that size as well, then write `go`. Reservations count against the disk's total, inside one transaction, so two jobs cannot count on the same space.
+  1. Stop if the status is no longer `converting`. Cancel earlier attempts of the version and wait for their `stopped`. If the converter does not answer within 5 minutes, release the job.
+  2. Reserve the source size, plus the space for converting if an earlier attempt saved it. Stream the original to scratch, and wait for `size.json`.
+  3. Save twice that size as `convert_bytes` on the version, reserve it unless that is done, then write `go`. Tests needed up to 1.73 times the size. Reservations count against the disk's total, inside one transaction, so two jobs cannot count on the same space.
   4. Wait for the result, for at most 23 hours. Store the output with `LargeFiles` in parts of 64 MiB, save `meta` and `footprint`, and set `ready`.
   5. In every case, write `cancel`, wait for `stopped`, delete the attempt's folder and its reservation.
 
