@@ -41,6 +41,8 @@ pub struct DatasetVersion {
     pub original_name: String,
     pub size_bytes: i64,
     pub convert_bytes: Option<i64>,
+    /// The size of everything that was made from the original.
+    pub derived_bytes: Option<i64>,
     pub upload_id: Option<String>,
     pub meta: Option<serde_json::Value>,
     /// Set while only those who may edit the dataset get the version's files.

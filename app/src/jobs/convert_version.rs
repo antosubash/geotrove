@@ -284,13 +284,14 @@ async fn store(
         return Ok(());
     }
     files.store_file(&version.derived_key(), &output).await?;
+    let derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
 
     let [west, south, east, north] = meta.extent().bounds;
     let id = version.id;
     let now: Timestamp = laravel::now().into();
     db::query!(
         "UPDATE dataset_versions
-         SET status = 'ready', meta = {value}, failure_reason = NULL, updated_at = {now},
+         SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL, updated_at = {now},
              footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
          WHERE id = {id} AND status = 'converting'"
     )
