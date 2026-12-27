@@ -1,6 +1,7 @@
 //! What several test files share. Each file uses only some of it.
 #![allow(dead_code)]
 
+pub mod levels;
 pub mod raster;
 pub mod vector;
 
@@ -68,6 +69,17 @@ pub struct People {
     pub owner: User,
     pub colleague: User,
     pub refused: Vec<(&'static str, Option<User>)>,
+}
+
+impl People {
+    /// Everyone, with those who may change something last.
+    pub fn everyone(&self) -> Vec<(&'static str, Option<&User>)> {
+        self.refused
+            .iter()
+            .map(|(who, person)| (*who, person.as_ref()))
+            .chain([("colleague", Some(&self.colleague)), ("owner", Some(&self.owner))])
+            .collect()
+    }
 }
 
 pub async fn people() -> laravel::Result<People> {

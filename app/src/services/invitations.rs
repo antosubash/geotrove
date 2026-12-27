@@ -3,6 +3,7 @@
 //! The link goes only to the invited address, so whoever opens it reads that mailbox. This is what
 //! confirms the address of the account. The person who invites never gets to see the link.
 
+use laravel::auth::social::Provider;
 use laravel::auth::{MustVerifyEmail, RememberToken};
 use laravel::db::{self, Condition};
 use laravel::hash::PasswordHash;
@@ -16,6 +17,7 @@ use sha2::{Digest, Sha256};
 use crate::http::handlers::invitations;
 use crate::mail::{InvitationEmail, Inviter};
 use crate::models::{Dataset, Grant, Invitation, User};
+use crate::policies::Visitor;
 
 /// How many days a link works.
 const DAYS: i64 = 14;
@@ -156,6 +158,9 @@ async fn settle_account(email: &str, details: Option<Details>) -> laravel::Resul
                 name: details.name,
                 password: details.password,
                 remember_token: None::<RememberToken>,
+                provider: None::<Provider>,
+                provider_id: None::<String>,
+                staff_until: None::<Timestamp>,
                 email_verified_at: laravel::now(),
             })
             .await?;
@@ -192,7 +197,7 @@ async fn still_offered(invitation: &Invitation) -> laravel::Result<Option<Uuid>>
     };
     let inviter = User::find(invited_by).await?;
     let offered = Dataset::query()
-        .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(inviter.as_ref()))
+        .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(&Visitor::in_browser(inviter)))
         .exists()
         .await?;
 

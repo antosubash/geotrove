@@ -110,9 +110,9 @@ flowchart TB
 
 - `folder` is in `work/` and holds `original.jpg`, and `full.jpg`, `medium.jpg` and `small.jpg` unless there is a `reason`. The longest side is 1,280 pixels in `medium` and 320 in `small`; smaller photos are not enlarged. `folder` and `checksum` (SHA-256) are `null` for a photo that could not be unpacked.
 - `name` is the file name without its folders. It is for people only.
-- `taken_at` is what the camera's clock showed, without a time zone. It, `position` (longitude, latitude) and `direction` (degrees from north) are `null` if the photo does not say. A place at 0,0 counts as none.
-- `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`.
-- Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone.
+- `taken_at` is what the camera's clock showed, without a time zone. It, `position` (longitude, latitude) and `direction` (degrees from north, for some cameras magnetic north) are `null` if the photo does not say. A place at 0,0 counts as none.
+- `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`, or that macOS added.
+- Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone. If all files together need more than the space set aside, the archive is refused.
 
 **Storage keys:** `images/{image}/original.jpg` and `images/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 

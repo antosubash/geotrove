@@ -192,6 +192,10 @@ fn a_photo_without_a_usable_place_says_so() {
             with_exif(&photo, &place(([16, 0, 0], "E"), ([0, 0, 0], "N"))),
         ),
         (
+            "short-month.jpg",
+            with_exif(&photo, &[(Tag::DateTimeOriginal, text("2023:02:29 14:03:09"))]),
+        ),
+        (
             "bad-time.jpg",
             with_exif(&photo, &[(Tag::DateTimeOriginal, text("2024:13:31 14:03:09"))]),
         ),
@@ -408,6 +412,40 @@ fn a_photo_that_does_not_unpack_as_announced_is_damaged() {
 }
 
 #[test]
+fn a_damaged_entry_does_not_hide_the_others() {
+    let folder = Folder::new();
+    let photos = ["speed-sign.jpg", "brick-wall.jpg"].map(sample);
+    let files: [(&str, &[u8]); 4] = [
+        ("first.jpg", &photos[0]),
+        ("notes.txt", b"hello"),
+        ("damaged.jpg", b"x"),
+        ("last.jpg", &photos[1]),
+    ];
+    let path = folder.archive("photos.zip", &files);
+    let mut archive = fs::read(&path).unwrap();
+    let starts: Vec<_> = (0..archive.len() - 4)
+        .filter(|&at| archive[at..].starts_with(b"PK\x03\x04"))
+        .collect();
+    for start in &starts[1..3] {
+        archive[*start..start + 4].fill(0);
+    }
+    fs::write(&path, archive).unwrap();
+
+    let converter = Converter::start();
+    let attempt = converter.submit_photos(&path);
+    attempt.go();
+    let meta = attempt.meta();
+    assert_eq!(meta["photos"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        find(&meta, "damaged.jpg")["reason"],
+        "This photo is damaged in the archive"
+    );
+    for name in ["first.jpg", "last.jpg"] {
+        assert!(find(&meta, name)["reason"].is_null());
+    }
+}
+
+#[test]
 fn an_archive_that_cannot_be_used_is_refused_with_a_reason() {
     let folder = Folder::new();
     let names: Vec<_> = (0..2001).map(|number| format!("{number}.jpg")).collect();
@@ -430,8 +468,20 @@ fn an_archive_that_cannot_be_used_is_refused_with_a_reason() {
         ),
         (broken, "This file is damaged or is not a zip archive"),
     ];
+    // Writers do not make such an archive, so this renames one of two photos.
+    let twice = folder.archive("twice.zip", &[("a.jpg", b"x"), ("b.jpg", b"y")]);
+    let mut bytes = fs::read(&twice).unwrap();
+    for at in 0..bytes.len() - 5 {
+        if bytes[at..].starts_with(b"b.jpg") {
+            bytes[at] = b'a';
+        }
+    }
+    fs::write(&twice, bytes).unwrap();
     let converter = Converter::start();
-    for (archive, reason) in cases {
+    for (archive, reason) in cases.into_iter().chain([(
+        twice,
+        "This archive holds two files with the same name in the same folder",
+    )]) {
         let attempt = converter.submit_photos(&archive);
         attempt.go();
         assert_eq!(attempt.result(), json!({"ok": false, "reason": reason}));

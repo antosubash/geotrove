@@ -15,6 +15,7 @@ use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
+use zip::read::ZipFileEntry;
 use zune_core::bytestream::ZCursor;
 use zune_core::colorspace::ColorSpace;
 use zune_core::options::DecoderOptions;
@@ -24,7 +25,7 @@ use super::{Refusal, refuse};
 
 /// Where the photos are unpacked to, in `work/`. Each gets a folder with a number as its name.
 pub const FOLDER: &str = "photos";
-const ORIGINAL: &str = "original.jpg";
+pub const ORIGINAL: &str = "original.jpg";
 
 /// The name, the longest side in pixels and the JPEG quality of each copy, from large to small.
 pub const COPIES: [(&str, Option<u32>, u8); 3] =
@@ -60,7 +61,8 @@ pub struct Entry {
 
 #[derive(Serialize, Deserialize)]
 pub struct Stored {
-    pub folder: String,
+    /// The name of its folder.
+    pub number: usize,
     pub checksum: String,
 }
 
@@ -73,7 +75,7 @@ pub struct Copied {
     pub taken_at: Option<String>,
     /// Longitude and latitude.
     pub position: Option<[f64; 2]>,
-    /// Where the camera looked, in degrees clockwise from north.
+    /// Where the camera looked, in degrees clockwise from north. Some cameras mean magnetic north.
     pub direction: Option<f64>,
 }
 
@@ -83,8 +85,10 @@ fn damaged() -> Refusal {
 
 /// The name of a photo without its folders, or `None` for anything else. It is only ever shown, and
 /// never decides where a file goes.
-fn photo_name(raw: &[u8]) -> Option<String> {
-    let path = String::from_utf8_lossy(raw);
+fn photo_name(entry: &ZipFileEntry) -> Option<String> {
+    let path = entry
+        .name()
+        .unwrap_or_else(|_| String::from_utf8_lossy(entry.name_raw()));
     let name = path.rsplit(['/', '\\']).next()?;
     let (_, ending) = name.rsplit_once('.')?;
     let is_photo = ["jpg", "jpeg"].contains(&ending.to_ascii_lowercase().as_str());
@@ -99,15 +103,22 @@ fn photo_name(raw: &[u8]) -> Option<String> {
 pub(super) fn list(source: &str) -> Result<Contents, Refusal> {
     let file = File::open(source)?;
     let archive_bytes = file.metadata()?.len();
-    let mut archive = ZipArchive::new(file).map_err(|_| damaged())?;
+    let archive = ZipArchive::new(file).map_err(|_| damaged())?;
     let mut contents = Contents {
         photos: 0,
         bytes: 0,
         archive_bytes,
     };
+    // The reader keeps only the last of them.
+    if archive.has_duplicate_names() {
+        return Err(refuse(
+            "This archive holds two files with the same name in the same folder",
+        ));
+    }
     for number in 0..archive.len() {
-        let entry = archive.by_index_raw(number).map_err(|_| damaged())?;
-        if photo_name(entry.name_raw()).is_some() {
+        // From the table of contents alone, so that one damaged photo does not hide the others.
+        let entry = archive.by_index_data(number).map_err(|_| damaged())?;
+        if photo_name(&entry).is_some() {
             contents.photos += 1;
             contents.bytes = contents.bytes.saturating_add(entry.size().min(MOST_BYTES));
         }
@@ -125,30 +136,33 @@ pub(super) fn unpack(source: &str, folder: &str) -> Result<Unpacked, Refusal> {
     };
     let mut seen = HashSet::new();
     for number in 0..archive.len() {
-        let raw = archive.by_index_raw(number).map_err(|_| damaged())?;
-        let Some(name) = photo_name(raw.name_raw()) else {
-            unpacked.skipped += usize::from(!raw.is_dir());
+        let entry = archive.by_index_data(number).map_err(|_| damaged())?;
+        let Some(name) = photo_name(&entry) else {
+            unpacked.skipped += usize::from(!entry.is_dir());
             continue;
         };
-        let (is_locked, size) = (raw.encrypted(), raw.size());
-        drop(raw);
+        let (is_locked, size) = (entry.encrypted(), entry.size());
         let stored = if is_locked {
             Err("This photo is protected with a password".to_owned())
         } else if size > MOST_BYTES {
             Err("This photo is larger than 100 MB".to_owned())
         } else {
-            store(&mut archive, number, size, &format!("{folder}/{number}"))?
+            store(&mut archive, number, size, &photo_folder(folder, number))?
         };
         if let Ok(stored) = &stored
             && !seen.insert(stored.checksum.clone())
         {
-            fs::remove_dir_all(&stored.folder)?;
+            fs::remove_dir_all(photo_folder(folder, number))?;
             unpacked.duplicates += 1;
             continue;
         }
         unpacked.photos.push(Entry { name, stored });
     }
     Ok(unpacked)
+}
+
+fn photo_folder(folder: &str, number: usize) -> String {
+    format!("{folder}/{number}")
 }
 
 /// Unpacks one photo. The inner error is about the photo, the outer one about the disk.
@@ -178,10 +192,7 @@ fn store(archive: &mut ZipArchive<File>, number: usize, size: u64, folder: &str)
         written += read as u64;
     }
     let checksum = checksum.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(Ok(Stored {
-        folder: folder.to_owned(),
-        checksum,
-    }))
+    Ok(Ok(Stored { number, checksum }))
 }
 
 /// Writes the copies of the photo in `folder` next to it.
@@ -309,9 +320,15 @@ fn taken_at(exif: &Exif) -> Option<String> {
         return None;
     };
     let time = exif::DateTime::from_ascii(texts.first()?).ok()?;
+    let days = match time.month {
+        4 | 6 | 9 | 11 => 30,
+        2 if time.year % 4 == 0 && (time.year % 100 != 0 || time.year % 400 == 0) => 29,
+        2 => 28,
+        _ => 31,
+    };
     let is_possible = time.year > 0
         && (1..=12).contains(&time.month)
-        && (1..=31).contains(&time.day)
+        && (1..=days).contains(&time.day)
         && time.hour < 24
         && time.minute < 60
         && time.second < 60;

@@ -1,13 +1,22 @@
-//! Tries every route as every kind of person. `access-matrix.json` lists what each of them gets.
+//! Tries every route in every situation of a dataset, as every kind of person.
 //!
-//! A new route goes into that file, or the build fails. Its key is the method and the address as in
-//! `routes/web.rs`. Then comes the answer for each person: a status, or a status and the page that
-//! it leads to, plus `with errors` if the form was refused. Two more fields are optional:
+//! `access-matrix.json` lists the routes. A new route goes into that file, or the build fails. Its
+//! key is the method and the address as in `routes/web.rs`. `right` says what a person needs:
+//!
+//! - `see`, `edit` or `manage` for a route about a dataset. `answer` is what people with that right
+//!   get. Everyone else gets 404.
+//! - `none` for any other route. `guest`, `unverified` and `verified` are the answers for someone
+//!   without an account, with an unconfirmed address, and with a confirmed one.
+//!
+//! An answer is a status, or a status and the page that it leads to, plus `with errors` if the form
+//! was refused. Two more fields are optional:
 //!
 //! - `send` is the body of the request.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
 //!
 //! `World::create` holds the value of each `{name}` in an address or a body.
+//!
+//! The right of each person comes from `access-levels.json`, which `support/levels.rs` explains.
 //!
 //! The health check at `/up` and the files in `public/` are the same for everyone, and are not in
 //! Laravel's list of routes.
@@ -17,6 +26,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use app::models::{Dataset, DatasetVersion, Grant, Invitation, User};
+use laravel::auth::MustVerifyEmail;
 use laravel::axum::http::{Method, header};
 use laravel::model::create;
 use laravel::queue;
@@ -25,23 +35,73 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
+use support::levels::{Right, arrange, levels};
 use support::{DECOY, People, comparable, people, raster, tile_at, user, vector, ways_to_ask};
 use tempfile::TempDir;
 
 const MATRIX: &str = include_str!("access-matrix.json");
 
-/// What each person gets. A person who is left out is an error.
-#[derive(Clone, Deserialize)]
+#[derive(Deserialize)]
+#[serde(tag = "right", rename_all = "snake_case")]
+enum Route {
+    None(Open),
+    See(Guarded),
+    Edit(Guarded),
+    Manage(Guarded),
+}
+
+/// A route that is not about a dataset.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Route {
+struct Open {
     guest: Value,
-    stranger: Value,
     unverified: Value,
-    expired: Value,
-    colleague: Value,
-    owner: Value,
+    verified: Value,
+    send: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Guarded {
+    answer: Value,
     send: Option<Value>,
     version: Option<Version>,
+}
+
+impl Route {
+    fn guarded(&self) -> Option<(Right, &Guarded)> {
+        match self {
+            Self::None(_) => None,
+            Self::See(route) => Some((Right::See, route)),
+            Self::Edit(route) => Some((Right::Edit, route)),
+            Self::Manage(route) => Some((Right::Manage, route)),
+        }
+    }
+
+    fn send(&self) -> Option<&Value> {
+        match self {
+            Self::None(route) => route.send.as_ref(),
+            Self::See(route) | Self::Edit(route) | Self::Manage(route) => route.send.as_ref(),
+        }
+    }
+
+    fn version(&self) -> Option<Version> {
+        self.guarded().and_then(|(_, route)| route.version)
+    }
+
+    fn answer_for(&self, person: Option<&User>, has: Right) -> Value {
+        match self {
+            Self::None(route) => match person {
+                None => route.guest.clone(),
+                Some(person) if person.has_verified_email() => route.verified.clone(),
+                Some(_) => route.unverified.clone(),
+            },
+            Self::See(route) if has >= Right::See => route.answer.clone(),
+            Self::Edit(route) if has >= Right::Edit => route.answer.clone(),
+            Self::Manage(route) if has >= Right::Manage => route.answer.clone(),
+            _ => json!(404),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -53,7 +113,7 @@ enum Version {
 }
 
 fn matrix() -> BTreeMap<String, Route> {
-    serde_json::from_str(MATRIX).expect("access-matrix.json lists an answer for every person")
+    serde_json::from_str(MATRIX).expect("access-matrix.json names a right and its answers for every route")
 }
 
 /// Every method and address that the app answers, as Laravel itself lists them.
@@ -81,7 +141,9 @@ fn routes(app: &Application) -> Vec<String> {
 fn differences(app: &Application) -> Vec<String> {
     let (matrix, routes) = (matrix(), routes(app));
     let missing = routes.iter().filter(|route| !matrix.contains_key(*route)).map(|route| {
-        format!("`{route}` is not in app/tests/access-matrix.json. Add it there with the answer for each person.")
+        format!(
+            "`{route}` is not in app/tests/access-matrix.json. Add it there with the right it needs and its answer."
+        )
     });
     let gone = matrix
         .keys()
@@ -122,31 +184,39 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 3] = ["/{fallback}", "/reset-password/{token}", "/verify-email/{id}/{hash}"];
+const PUBLIC_ADDRESSES: [&str; 4] = [
+    "/{fallback}",
+    "/auth/{provider}/callback",
+    "/auth/{provider}/redirect",
+    "/verify-email/{id}/{hash}",
+];
 
-/// The dataset in the matrix is private, so no route may even show that it or a part of it exists.
 #[test]
-fn the_matrix_hides_datasets_and_what_belongs_to_them() {
+fn every_route_about_a_dataset_needs_a_right() {
     for (name, route) in matrix() {
         let (_, address) = name.split_once(' ').expect("a method and an address");
         let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address);
-        if hides {
-            for (who, answer) in [
-                ("guest", &route.guest),
-                ("stranger", &route.stranger),
-                ("unverified", &route.unverified),
-                ("expired", &route.expired),
-            ] {
-                assert_eq!(
-                    *answer,
-                    json!(404),
-                    "{name} must not exist for: {who}. If it says nothing about a dataset, add it to PUBLIC_ADDRESSES"
-                );
-            }
+        assert_eq!(
+            hides,
+            route.guarded().is_some(),
+            "{name} needs the right to see, edit or manage, unless its address is in PUBLIC_ADDRESSES"
+        );
+        if let Some((_, route)) = route.guarded() {
             // Otherwise the request is wrong, and the answers of the others prove nothing.
-            assert_ne!(route.owner, json!(404), "{name} must work for the owner");
+            assert_ne!(route.answer, json!(404), "{name} must work for those with the right");
         }
     }
+}
+
+#[test]
+fn a_route_without_a_right_is_refused() {
+    let refused = |route: Value| serde_json::from_value::<Route>(route).is_err();
+
+    assert!(!refused(json!({ "right": "see", "answer": 200 })));
+    assert!(refused(json!({ "answer": 200 })));
+    assert!(refused(json!({ "right": "see" })));
+    assert!(refused(json!({ "right": "see", "answer": 200, "guest": 200 })));
+    assert!(refused(json!({ "right": "none", "guest": 200, "verified": 200 })));
 }
 
 /// Someone with an open invitation to the dataset. Only its owner learns about them.
@@ -161,8 +231,14 @@ struct World {
 }
 
 impl World {
-    async fn create(app: &Application, files: &Files, version: Option<Version>) -> laravel::Result<Self> {
+    async fn create(
+        app: &Application,
+        files: &Files,
+        situation: &str,
+        version: Option<Version>,
+    ) -> laravel::Result<Self> {
         let people = people().await?;
+        arrange(situation);
         let dataset = &people.dataset;
         let grant = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
@@ -185,6 +261,8 @@ impl World {
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
+            // No sign-in with an institute account is set up here. Its own tests cover the rest.
+            ("provider", "openid".to_owned()),
         ]);
         let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
 
@@ -212,29 +290,6 @@ impl World {
             values,
             private,
         })
-    }
-
-    /// Everyone, with those who may change something last.
-    fn everyone<'a>(&'a self, route: &'a Route) -> Vec<(&'static str, Option<&'a User>, &'a Value)> {
-        let mut everyone: Vec<_> = self
-            .people
-            .refused
-            .iter()
-            .map(|(who, person)| {
-                let answer = match *who {
-                    "guest" => &route.guest,
-                    "stranger" => &route.stranger,
-                    "unverified account" => &route.unverified,
-                    "colleague with an expired grant" => &route.expired,
-                    other => panic!("access-matrix.json has no answer for: {other}"),
-                };
-                (*who, person.as_ref(), answer)
-            })
-            .collect();
-        everyone.push(("colleague", Some(&self.people.colleague), &route.colleague));
-        everyone.push(("owner", Some(&self.people.owner), &route.owner));
-
-        everyone
     }
 
     fn fill(&self, text: &str) -> String {
@@ -355,20 +410,26 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
     };
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
+    let (matrix, levels) = (matrix(), levels());
 
-    for (name, route) in matrix() {
-        let (method, uri) = name.split_once(' ').expect("a method and an address");
+    for ((situation, rights), (route_name, route)) in levels
+        .iter()
+        .flat_map(|level| matrix.iter().map(move |route| (level, route)))
+    {
+        let (method, uri) = route_name.split_once(' ').expect("a method and an address");
+        let name = format!("{route_name} ({situation})");
         let method: Method = method.parse().expect("a method");
-        let world = World::create(&app, &files, route.version).await?;
+        let world = World::create(&app, &files, situation, route.version()).await?;
         let body = route
-            .send
-            .as_ref()
+            .send()
             .map(|body| serde_json::from_str::<Value>(&world.fill(&body.to_string())))
             .transpose()?;
         let addresses = world.addresses(uri);
         let address = &addresses[0];
 
-        for (who, person, expected) in world.everyone(&route) {
+        for (who, person) in world.people.everyone() {
+            let right = rights[who];
+            let expected = route.answer_for(person, right);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             let others: Vec<String> = Dataset::query()
@@ -382,13 +443,13 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
             if method == Method::GET {
                 let head = answer(&app, &ask(&app, &Method::HEAD, address, &ways[0], None, person).await);
                 // Some handlers of Laravel refuse `HEAD` for everyone, which tells nobody anything.
-                if head != *expected && head != json!(405) {
+                if head != expected && head != json!(405) {
                     wrong.push(format!("{name} as {who}: {head} for HEAD instead of {expected}"));
                 }
             }
             let response = ask(&app, &method, address, &ways[0], body.as_ref(), person).await;
             let got = answer(&app, &response);
-            if got != *expected {
+            if got != expected {
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
                 continue;
             }
@@ -416,27 +477,25 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                 }
             } else {
                 let text = response.text();
-                let may_see = [&world.people.colleague, &world.people.owner]
-                    .iter()
-                    .any(|allowed| person.is_some_and(|person| person.id == allowed.id));
                 // Only the owner learns who else has access, but everyone sees their own name and address.
                 let others_with_access: Vec<_> = world
-                    .everyone(&route)
+                    .people
+                    .everyone()
                     .into_iter()
-                    .filter(|(other, ..)| who != "owner" && *other != who)
-                    .filter_map(|(other, user, _)| Some((other, user?)))
+                    .filter(|(other, _)| right < Right::Manage && *other != who)
+                    .filter_map(|(other, user)| Some((other, user?)))
                     // The page of a dataset names its owner.
                     .flat_map(|(other, user)| [Some(&user.email), (other != "owner").then_some(&user.name)])
                     .flatten()
                     .cloned()
-                    .chain((who != "owner").then(|| INVITED.to_owned()))
+                    .chain((right < Right::Manage).then(|| INVITED.to_owned()))
                     .collect();
                 let decoy = [DECOY.to_owned()];
                 let mut hidden = others
                     .iter()
                     .chain(&decoy)
                     .chain(&others_with_access)
-                    .chain(world.private.iter().filter(|_| !may_see));
+                    .chain(world.private.iter().filter(|_| right < Right::See));
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(
                         "{name} as {who}: the answer shows {secret}, which is hidden from them"

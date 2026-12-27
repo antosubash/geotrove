@@ -151,7 +151,11 @@ pub fn check_copy(format: Format, copy: &Finished) -> Result<(), Failure> {
     let dropped = format == Format::Shapefile && copy.errors.contains("couldn't be converted correctly");
     // Newer GDAL refuses text that is not UTF-8 itself.
     if dropped || copy.errors.contains("is not a valid UTF-8 string") {
-        return Err(Failure::refused(UNREADABLE_TEXT));
+        return Err(Failure::refused(match format {
+            Format::Shapefile => UNREADABLE_TEXT,
+            // Nothing else has a file that names its encoding.
+            _ => "This file has text that is not valid UTF-8",
+        }));
     }
     if copy.code != 0 {
         return Err(Failure::refused(
@@ -222,4 +226,26 @@ pub fn read_table(tools: &Tools, format: Format) -> Result<Vec<Input>, Failure> 
         return Ok(Vec::new());
     }
     Ok(vec![Input::table(table)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_shapefile_is_sent_to_its_cpg_file() {
+        let reason = |format| {
+            let copy = Finished {
+                code: 1,
+                output: Vec::new(),
+                errors: "ERROR 1: ICreateFeature: String 'x' is not a valid UTF-8 string".to_owned(),
+            };
+            match check_copy(format, &copy) {
+                Err(Failure::Refused(reason)) => reason,
+                _ => panic!("not refused"),
+            }
+        };
+        assert!(reason(Format::Shapefile).contains(".cpg"));
+        assert_eq!(reason(Format::Gpkg), "This file has text that is not valid UTF-8");
+    }
 }

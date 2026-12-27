@@ -75,7 +75,7 @@ The columns are the level that counts: the lower of what the owner agreed to and
 
 ### Shared names
 
-Task #67 makes these. Every later task uses them and adds only its own function.
+Task #67 made these. Every later task uses them and adds only its own function.
 
 ```rust
 // app/src/policies/visitor.rs
@@ -84,6 +84,8 @@ pub enum Through { Browser }          // #23 adds Script and Assistant, each wit
 
 impl Visitor {
     pub async fn of(auth: &Auth<User>) -> laravel::Result<Self>;
+    /// Someone other than the sender of the request, such as the person who sent an invitation.
+    pub fn in_browser(user: Option<User>) -> Self;
     /// The account, if it may own and receive data: verified, and from #49 on not disabled.
     pub fn account(&self) -> Option<&User>;
     /// The same visitor as the database knows them now. For checks during a long answer.
@@ -91,6 +93,7 @@ impl Visitor {
 }
 
 // app/src/policies/dataset.rs
+// For a dataset that is loaded already: visitor.can(DatasetPolicy::manage, &dataset), also view and edit.
 impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
@@ -107,20 +110,22 @@ impl DatasetVersion {
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
     /// #27 adds 410 if it is withdrawn, except for those who may edit.
     pub async fn served_or_refused(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>;
-    // visible_or_404, editable_or_404, managed_or_404 as above; still_served(visitor: &Visitor, id: Uuid)
+    /// The same check during a long answer. It reloads the visitor itself.
+    pub async fn still_served(visitor: &Visitor, id: Uuid) -> laravel::Result<()>;
+    // visible_or_404, editable_or_404, managed_or_404 as above
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and #23 then narrows the result for assistants with "and". Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and #23 then narrows the result for assistants with "and". It must narrow `edited_by` and `managed_by` too, because they do not go through `visible_to`. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
-The access matrix lists each route with the status for each person. With levels this would grow to thousands of lines, so #67 splits it in two:
+The access matrix lists each route with the status for each person. With levels this would grow to thousands of lines, so #67 split it in two:
 
-- `access-matrix.json` says for each route which right it needs and what it answers to those who have it.
+- `access-matrix.json` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
 
-The test tries every route with every situation and person. Each task adds its situations and people:
+The test tries every route with every situation and person. Each task adds its situations to `access-levels.json` and `arrange` in `app/tests/support/levels.rs`, and its people to `people` in `app/tests/support/mod.rs`. Some need more of the test itself: #27 and #43 change a version, so `arrange` must also get that; #27 answers 410 to some who see a version, and gives nobody a right to a deleted dataset; and from #40 on, two people may change the same thing, so each needs a fresh one.
 
 | Task | Situations | People |
 | --- | --- | --- |
@@ -302,9 +307,11 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). `INSTITUTE_SIGN_IN` picks one provider, or none:
 
 - `microsoft` uses the built-in driver. `MICROSOFT_TENANT` must be one organisation's id. The app refuses to start with `common`, `organizations` or `consumers`, because anyone could then become staff.
-- `openid` uses a small driver of our own for Keycloak and similar systems, set up with `INSTITUTE_NAME` and the three addresses for authorising, tokens and user details.
+- `openid` uses a small driver of our own for Keycloak and similar systems, set up with the three addresses `OPENID_AUTHORIZE_URL`, `OPENID_TOKEN_URL` and `OPENID_USER_URL`, which must use HTTPS.
 
-`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Check first that the built-in Microsoft driver passes this claim on; if not, read it from the ID token in a driver of our own. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. The built-in Microsoft driver passes this claim on, with all others of the ID token. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+
+An account whose address nobody confirmed belongs to whoever confirms it. So whatever confirms it, a sign-in, a new password or an invitation, also removes the ways in that were there before: the password, the link to an institute account, and all sessions. Sessions end only when the password changes, so an account without one gets a random one.
 
 This needs no decision about the institute's own system, unless it offers only SAML. Then this task builds the same thing for test systems, and SAML gets an issue of its own.
 
@@ -313,10 +320,10 @@ This needs no decision about the institute's own system, unless it offers only S
 - the first sign-in makes an account; the next finds it by provider and id, also after the address changed there
 - each sign-in with the staff claim sets `staff_until` to 30 days from now; signing in with a password does not
 - a guest of the institute's system, who lacks the claim, does not become staff, and the next sign-in of someone who lost it clears `staff_until`; neither touches `staff_by_hand_until`
-- an address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
-- a confirmed address links an existing account that has no link yet; if that account was never verified, its password is removed
+- a confirmed address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
+- a confirmed address links an existing account that has no link yet; if that account was never verified, its old password and sessions stop working
 - an address that the provider has not confirmed never links to an existing account; a new account must confirm it by email
-- an account without a password can set one through the reset email
+- an account without a password can set one through the reset email; if its address was never confirmed, that also removes its link to an institute account
 - cancelling at the provider leads back to sign-in with a message
 - with no provider set, the button is missing and the routes answer 404
 

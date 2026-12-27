@@ -1,11 +1,12 @@
 //! Makes clean copies of the photos in an archive.
 
 use std::time::Duration;
+use std::{fs, io};
 
 use serde::Serialize;
 
 use crate::job::{Failure, Tools};
-use crate::reader::photos::{COPIES, Contents, Copied, FOLDER, Unpacked};
+use crate::reader::photos::{COPIES, Contents, Copied, FOLDER, ORIGINAL, Unpacked};
 use crate::reader::{CLEAN_PHOTO, LIST_PHOTOS, UNPACK_PHOTOS};
 
 const SOURCE: &str = "/source/source.zip";
@@ -87,8 +88,10 @@ pub fn convert(tools: &Tools) -> Result<Meta, Failure> {
     for photo in unpacked {
         let (folder, checksum, outcome) = match photo.stored {
             Ok(stored) => {
-                let outcome = clean(tools, &stored.folder)?;
-                (Some(stored.folder), Some(stored.checksum), outcome)
+                // Made here, because an answer from the sandbox could lead elsewhere.
+                let folder = format!("{FOLDER}/{}", stored.number);
+                let outcome = clean(tools, &folder)?;
+                (Some(folder), Some(stored.checksum), outcome)
             }
             Err(reason) => (None, None, Outcome::Failed { reason }),
         };
@@ -99,11 +102,33 @@ pub fn convert(tools: &Tools) -> Result<Meta, Failure> {
             outcome,
         });
     }
+    check_files(tools, &photos)?;
     Ok(Meta {
         photos,
         duplicates,
         skipped,
     })
+}
+
+/// Only once the last sandbox has ended, because each could put a link in the place of any file or
+/// folder in `work/`, also of another photo.
+fn check_files(tools: &Tools, photos: &[Photo]) -> io::Result<()> {
+    let is_folder = |name: &str| Ok::<_, io::Error>(fs::symlink_metadata(tools.work().join(name))?.is_dir());
+    let mut is_plain = is_folder(FOLDER)?;
+    for photo in photos {
+        let Some(folder) = &photo.folder else { continue };
+        is_plain &= is_folder(folder)? && tools.has_output(&format!("{folder}/{ORIGINAL}"))?;
+        if matches!(photo.outcome, Outcome::Copied(_)) {
+            for (copy, ..) in COPIES {
+                is_plain &= tools.has_output(&format!("{folder}/{copy}.jpg"))?;
+            }
+        }
+    }
+    if is_plain {
+        Ok(())
+    } else {
+        Err(io::Error::other("a photo is not a plain file"))
+    }
 }
 
 /// Each photo has a sandbox of its own, so that one which crashes or stalls the reader does not stop
@@ -112,17 +137,50 @@ fn clean(tools: &Tools, folder: &str) -> Result<Outcome, Failure> {
     let unreadable = || Failure::refused("This photo is damaged");
     let copied = tools.within(TIME_PER_PHOTO, || tools.read_or(unreadable, &[CLEAN_PHOTO, folder]));
     match copied {
-        Ok(copied) => {
-            for name in COPIES.map(|(name, ..)| name) {
-                if !tools.has_output(&format!("{folder}/{name}.jpg"))? {
-                    return Err(std::io::Error::other("a copy is not a plain file").into());
-                }
-            }
-            Ok(Outcome::Copied(copied))
-        }
+        Ok(copied) => Ok(Outcome::Copied(copied)),
         // The whole job has run out of time, not this photo.
         Err(failure) if tools.is_out_of_time() => Err(failure),
         Err(Failure::Refused(reason)) => Ok(Outcome::Failed { reason }),
         Err(failure) => Err(failure),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_that_a_later_sandbox_leaves_is_noticed() {
+        let photo = |folder: &str| Photo {
+            name: "a.jpg".to_owned(),
+            folder: Some(folder.to_owned()),
+            checksum: None,
+            outcome: Outcome::Copied(Copied {
+                width: 1,
+                height: 1,
+                taken_at: None,
+                position: None,
+                direction: None,
+            }),
+        };
+        let make = "mkdir -p photos/0; for name in original full medium small; do echo > photos/0/$name.jpg; done;";
+        let cases = [
+            (":", true),
+            ("ln -sf /etc/passwd photos/0/full.jpg", false),
+            ("ln -sf /etc/passwd photos/0/original.jpg", false),
+            ("mv photos/0 other; ln -s ../other photos/0", false),
+            ("mv photos other; ln -s other photos", false),
+        ];
+        for (trick, is_fine) in cases {
+            let folder = tempfile::tempdir().unwrap();
+            let tools = Tools::for_test(folder.path(), 1_000_000);
+            let script = format!("{make} {trick}");
+            assert!(
+                tools
+                    .run("bash", &["-c", &script])
+                    .is_ok_and(|finished| finished.code == 0)
+            );
+            assert_eq!(check_files(&tools, &[photo("photos/0")]).is_ok(), is_fine, "{trick}");
+        }
     }
 }
