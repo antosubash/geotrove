@@ -47,11 +47,14 @@ pub struct DatasetVersion {
 impl DatasetVersion {
     /// Where the map-ready copy is stored. Built from the id, never from anything a user typed.
     pub fn derived_key(&self) -> String {
-        let file = match self.kind {
+        format!("derived/{}/{}", self.id, self.derived_name())
+    }
+
+    /// The converter gives its output the same name.
+    pub fn derived_name(&self) -> &'static str {
+        match self.kind {
             Kind::Raster => "raster.tif",
             Kind::Vector => "vector.pmtiles",
-        };
-
-        format!("derived/{}/{file}", self.id)
+        }
     }
 }
