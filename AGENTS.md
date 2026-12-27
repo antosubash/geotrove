@@ -96,7 +96,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 1. Read the open issues and pull requests. Skip work that is claimed or that an open pull request already does. Sharing a file with other work is fine; changing the same route, table or function is not.
 2. Find the issue for the work, or open one with the template in `.github/ISSUE_TEMPLATE/work.md`. Label it `ready` if it depends on nothing and the maintainer asked for it or the build plan has it. A small fix needs no issue: open its draft pull request at once.
-3. Start only issues labelled `ready`. One with neither `ready` nor `claimed` is waiting for something, and its text says what.
+3. Take the first `ready` issue in the [order of work](https://github.com/antosubash/geotrove/issues/25), unless your user asks for another. Start only issues labelled `ready`. One with neither `ready` nor `claimed` is waiting for something, and its text says what.
 4. Claim it with a comment that names your branch, such as "Claimed on `feature/tile-routes`", and replace the label `ready` with `claimed`. Then read the comments again. If someone else claimed it first and has not released it, leave the issue alone.
 
 **While working**
@@ -108,7 +108,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 **When finished or stopping**
 
-- After merging, comment on each issue that was waiting for the work and say what it can now use. If it waits for nothing else, add `ready`. An issue that waits for a decision gets `ready` once the maintainer has decided.
+- After merging, comment on each issue that was waiting for the work and say what it can now use. If it waits for nothing else, add `ready`. Update the order of work. An issue that waits for a decision gets `ready` once the maintainer has decided.
 - To stop early, push your work and close your unmerged pull request. Then comment "Released", with your branch, what is done and what is left, and replace `claimed` with `ready`. The next agent may start a new branch from yours.
 - A claim without a commit or comment for two days may be abandoned. If you need that work, ask on the issue and ask your own user. Once the maintainer agrees, comment "Taken over on `your-branch`", which releases the old claim. The agreement also covers the old pull request: close it, and start a new branch from its branch if the work is useful. Before you continue after a break, check that nobody has taken over your claim.
 
