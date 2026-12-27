@@ -47,50 +47,78 @@ async fn scratch(config: Section<config::scratch::Scratch>) -> laravel::Result<S
 }
 
 impl Scratch {
-    /// Sets aside `bytes` for an attempt, in place of what it had before.
+    /// Sets aside `bytes` for a new attempt.
     ///
     /// Reservations count, not files, because a conversion that has just started has written nothing yet.
     pub async fn reserve(&self, attempt: Attempt, bytes: i64) -> laravel::Result<Space> {
-        let disk = rustix::fs::statvfs(&self.config.folder).map_err(io::Error::from)?;
-        let size = disk.f_blocks.saturating_mul(disk.f_frsize);
-        let size = size.min(self.config.max_bytes.unwrap_or(u64::MAX));
-        let free = disk.f_bavail.saturating_mul(disk.f_frsize);
-        let (size, free) = (saturated(size), saturated(free));
-        if bytes > size {
-            return Ok(Space::TooSmall);
-        }
-
         let Attempt { version_id, id } = attempt;
         let now: Timestamp = laravel::now().into();
+        self.reserve_with(attempt, bytes, async || {
+            db::query!(
+                "INSERT INTO scratch_reservations (attempt, version_id, bytes, created_at)
+                 VALUES ({id}, {version_id}, {bytes}, {now})"
+            )
+            .insert()
+            .await?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Sets aside `bytes` in place of what the attempt had before.
+    pub async fn reserve_more(&self, attempt: Attempt, bytes: i64) -> laravel::Result<Space> {
+        let id = attempt.id;
+        self.reserve_with(attempt, bytes, async || {
+            let updated = db::query!("UPDATE scratch_reservations SET bytes = {bytes} WHERE attempt = {id}")
+                .update()
+                .await?;
+            // A new row would bring back an attempt that another worker has ended.
+            if updated == 0 {
+                return Err(laravel::Error::msg("the attempt has been ended"));
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn reserve_with(
+        &self,
+        attempt: Attempt,
+        bytes: i64,
+        save: impl AsyncFnOnce() -> laravel::Result<()>,
+    ) -> laravel::Result<Space> {
+        let id = attempt.id;
         db::transaction(async |_| {
             // One at a time, so that two attempts cannot count on the same space.
             db::query!("LOCK TABLE scratch_reservations IN EXCLUSIVE MODE")
                 .statement()
                 .await?;
-            let others =
-                db::query!("SELECT coalesce(sum(bytes), 0)::bigint FROM scratch_reservations WHERE attempt <> {id}")
-                    .scalar::<i64>()
-                    .await?
-                    .unwrap_or(0);
-            let before = db::query!("SELECT bytes FROM scratch_reservations WHERE attempt = {id}")
-                .scalar::<i64>()
-                .await?
-                .unwrap_or(0);
-            // Other programs may use the disk too, and nobody reserves space for them.
-            if others.saturating_add(bytes) > size || bytes - before > free {
-                return Ok(Space::Short);
-            }
-
-            db::query!(
-                "INSERT INTO scratch_reservations (attempt, version_id, bytes, created_at)
-                 VALUES ({id}, {version_id}, {bytes}, {now})
-                 ON CONFLICT (attempt) DO UPDATE SET bytes = excluded.bytes"
+            let sum = db::query!(
+                "SELECT coalesce(sum(bytes) FILTER (WHERE attempt <> {id}), 0)::bigint AS others,
+                        coalesce(sum(bytes) FILTER (WHERE attempt = {id}), 0)::bigint AS before
+                 FROM scratch_reservations"
             )
-            .insert()
-            .await?;
-            Ok(Space::Reserved)
+            .select_one()
+            .await?
+            .ok_or_else(|| laravel::Error::msg("a sum has no row"))?;
+            let (others, before) = (sum.try_get("others")?, sum.try_get("before")?);
+
+            let space = self.disk()?.space_for(bytes, before, others);
+            if space == Space::Reserved {
+                save().await?;
+            }
+            Ok(space)
         })
         .await
+    }
+
+    fn disk(&self) -> io::Result<Disk> {
+        let disk = rustix::fs::statvfs(&self.config.folder)?;
+        let size = disk.f_blocks.saturating_mul(disk.f_frsize);
+        Ok(Disk {
+            size: saturated(size.min(self.config.max_bytes.unwrap_or(u64::MAX))),
+            free: saturated(disk.f_bavail.saturating_mul(disk.f_frsize)),
+        })
     }
 
     /// Whether nobody has ended the attempt, as another worker does that takes the job over.
@@ -136,10 +164,11 @@ impl Scratch {
         Ok(Some(serde_json::from_slice(&fs::read(path)?)?))
     }
 
-    /// Waits until the converter has written one of these files. Returns false when that takes until `end`.
+    /// Waits until the converter has written one of these files, or another worker has removed the attempt. Returns
+    /// false when that takes until `end`.
     pub async fn wait_for(&self, attempt: Attempt, names: &[&str], end: Timestamp) -> bool {
         loop {
-            if names.iter().any(|name| self.has(attempt, name)) {
+            if names.iter().any(|name| self.has(attempt, name)) || !self.folder(attempt).exists() {
                 return true;
             }
             if laravel::now().timestamp() >= end {
@@ -155,7 +184,7 @@ impl Scratch {
         let folder = self.folder(attempt);
         if folder.exists() {
             if !self.has(attempt, "stopped") {
-                self.write(attempt, "cancel", "")?;
+                ignore_missing(self.write(attempt, "cancel", ""))?;
                 if !self
                     .wait_for(attempt, &["stopped"], laravel::now().plus(5.minutes()).into())
                     .await
@@ -211,6 +240,29 @@ impl Scratch {
     }
 }
 
+/// In bytes.
+struct Disk {
+    size: i64,
+    free: i64,
+}
+
+impl Disk {
+    /// `before` is what the attempt has already, and `others` what all other attempts have.
+    fn space_for(&self, bytes: i64, before: i64, others: i64) -> Space {
+        if bytes > self.size {
+            return Space::TooSmall;
+        }
+        // Other programs may use the disk too. The others may have written part of theirs, which then counts twice. But
+        // waiting too long does less harm than a full disk.
+        let is_free = others.saturating_add(bytes - before) <= self.free;
+        if is_free && others.saturating_add(bytes) <= self.size {
+            Space::Reserved
+        } else {
+            Space::Short
+        }
+    }
+}
+
 fn saturated(bytes: u64) -> i64 {
     i64::try_from(bytes).unwrap_or(i64::MAX)
 }
@@ -234,38 +286,56 @@ fn folders_in(folder: &Path) -> io::Result<Vec<Uuid>> {
     Ok(ids)
 }
 
-/// Removes a folder with everything in it.
+/// Two workers may remove the same folder at once.
+fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+/// Removes a folder with everything in it. It may be stopped at any point and run again.
 ///
 /// A hostile file may have made the converter leave folders nested without end, or closed ones. The standard library
 /// calls itself for each level and runs out of memory for that. So this moves each folder up to the top first.
 fn remove(top: &Path) -> io::Result<()> {
-    let mut moved = 0_u64;
     let mut left = vec![top.to_owned()];
     while let Some(folder) = left.last().cloned() {
+        let entries = match fs::read_dir(&folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                left.pop();
+                continue;
+            }
+            entries => entries?,
+        };
         let before = left.len();
-        for entry in fs::read_dir(&folder)? {
+        for entry in entries {
             let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                // Without this, a folder that its owner closed can be neither moved nor read.
-                fs::set_permissions(entry.path(), Permissions::from_mode(0o700))?;
-                if folder == top {
-                    left.push(entry.path());
-                } else {
-                    moved += 1;
-                    let path = top.join(format!("removed-{moved}"));
-                    fs::rename(entry.path(), &path)?;
-                    left.push(path);
-                }
+            let is_folder = match entry.file_type() {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                kind => kind?.is_dir(),
+            };
+            if !is_folder {
+                ignore_missing(fs::remove_file(entry.path()))?;
+                continue;
+            }
+            // Without this, a folder that its owner closed can be neither moved nor read.
+            ignore_missing(fs::set_permissions(entry.path(), Permissions::from_mode(0o700)))?;
+            if folder == top {
+                left.push(entry.path());
             } else {
-                fs::remove_file(entry.path())?;
+                // A name that no other run uses.
+                let path = top.join(format!("removed-{}", laravel::str::uuid7()));
+                ignore_missing(fs::rename(entry.path(), &path))?;
+                left.push(path);
             }
         }
         if left.len() == before {
             match fs::remove_dir(&folder) {
-                // The converter has just written another `stopped`.
+                // Something was added in the meantime, such as another `stopped` from the converter.
                 Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
                 result => {
-                    result?;
+                    ignore_missing(result)?;
                     left.pop();
                 }
             }
@@ -273,4 +343,51 @@ fn remove(top: &Path) -> io::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn space_that_others_have_reserved_is_not_free() {
+        // Other programs use 60 of 100 bytes.
+        let disk = Disk { size: 100, free: 40 };
+        assert_eq!(disk.space_for(30, 0, 0), Space::Reserved);
+        assert_eq!(disk.space_for(30, 0, 30), Space::Short);
+        assert_eq!(disk.space_for(10, 0, 30), Space::Reserved);
+        // The attempt has already written its first 30.
+        assert_eq!(disk.space_for(70, 30, 0), Space::Reserved);
+        assert_eq!(disk.space_for(71, 30, 0), Space::Short);
+        assert_eq!(disk.space_for(101, 30, 0), Space::TooSmall);
+    }
+
+    #[test]
+    fn an_interrupted_removal_can_be_finished() {
+        let folder = tempfile::tempdir().unwrap();
+        let top = folder.path().join("attempt");
+        let fill = || {
+            for (a, b) in (0..20).flat_map(|a| (0..20).map(move |b| (a, b))) {
+                let inner = top.join(format!("work/{a}/{b}/c"));
+                fs::create_dir_all(&inner).unwrap();
+                fs::write(inner.join("file"), "x").unwrap();
+            }
+        };
+        fill();
+        // Two at once get in each other's way at every step.
+        std::thread::scope(|threads| {
+            let other = threads.spawn(|| remove(&top));
+            remove(&top).unwrap();
+            other.join().unwrap().unwrap();
+        });
+        assert!(!top.exists());
+
+        // What an interrupted run leaves: some folders moved, others not yet.
+        fill();
+        for (number, name) in ["1", "2", "3"].iter().enumerate() {
+            fs::rename(top.join("work").join(name), top.join(format!("removed-{number}"))).unwrap();
+        }
+        remove(&top).unwrap();
+        assert!(!top.exists());
+    }
 }

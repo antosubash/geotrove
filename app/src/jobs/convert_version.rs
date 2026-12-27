@@ -2,7 +2,6 @@ use std::fs;
 
 use laravel::container::Inject;
 use laravel::db;
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
@@ -37,7 +36,7 @@ enum Outcome {
 
 #[derive(Deserialize)]
 struct Size {
-    bytes: i64,
+    bytes: u64,
 }
 
 #[derive(Deserialize)]
@@ -83,7 +82,16 @@ impl ConvertVersion {
             version_id: version.id,
             id: laravel::str::uuid7(),
         };
-        let outcome = convert(version, attempt, &files, &scratch).await;
+        // Space for converting is only known after an earlier attempt.
+        let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
+        let space = scratch.reserve(attempt, bytes).await?;
+        let outcome = match has_space(&version, space).await {
+            Ok(true) => convert(version, attempt, &files, &scratch).await,
+            Ok(false) => Ok(Outcome::Later(10)),
+            Err(error) => Err(error),
+        };
+        // The queue gives a job to another worker when this one was silent for a minute. That is nobody's error.
+        let is_taken_over = space == Space::Reserved && !scratch.is_current(attempt).await?;
         match scratch.end(attempt).await {
             Ok(true) => {}
             // The hourly clean-up tries again.
@@ -92,6 +100,7 @@ impl ConvertVersion {
         }
 
         match outcome {
+            _ if is_taken_over => tracing::warn!(version = %attempt.version_id, "another worker has taken over"),
             Ok(Outcome::Done) => {}
             Ok(Outcome::Later(delay)) => job.release(delay.minutes()),
             Err(error) if error.is::<Refused>() => job.fail(error),
@@ -115,36 +124,31 @@ impl ConvertVersion {
     }
 }
 
+/// Tells the owner when a conversion has to wait for space, and when it no longer has to.
+async fn has_space(version: &DatasetVersion, space: Space) -> laravel::Result<bool> {
+    let reason = match space {
+        Space::TooSmall => return Err(refused("This file needs more disk space than the server has")),
+        Space::Short => Some("Waiting for disk space"),
+        Space::Reserved => None,
+    };
+    if version.failure_reason.as_deref() != reason {
+        let id = version.id;
+        db::query!("UPDATE dataset_versions SET failure_reason = {reason} WHERE id = {id} AND status = 'converting'")
+            .update()
+            .await?;
+    }
+
+    Ok(space == Space::Reserved)
+}
+
 async fn convert(
-    mut version: DatasetVersion,
+    version: DatasetVersion,
     attempt: scratch::Attempt,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<Outcome> {
     // Shorter than the job may take, so that there is time to clean up.
     let end: Timestamp = laravel::now().plus(23.hours()).into();
-    let has_space = async |version: &mut DatasetVersion, bytes: i64| {
-        let reason = match scratch.reserve(attempt, bytes).await? {
-            Space::TooSmall => {
-                return Err(refused("This file needs more disk space than the server has"));
-            }
-            Space::Short => Some("Waiting for disk space"),
-            Space::Reserved => None,
-        };
-        if version.failure_reason.as_deref() != reason {
-            update!(version {
-                failure_reason: reason.map(str::to_owned)
-            })
-            .await?;
-        }
-        laravel::Result::Ok(reason.is_none())
-    };
-
-    let known = version.convert_bytes.unwrap_or(0);
-    let bytes = version.size_bytes.saturating_add(known);
-    if !has_space(&mut version, bytes).await? {
-        return Ok(Outcome::Later(10));
-    }
     fetch(&version, attempt, files, scratch).await?;
     scratch.write(attempt, "job.json", &json!({ "kind": version.kind }).to_string())?;
 
@@ -161,15 +165,14 @@ async fn convert(
     }
     if let Some(Size { bytes }) = scratch.read(attempt, "size.json")? {
         // The result and the temporary files together needed up to 1.73 times the announced size.
-        let needed = bytes.saturating_mul(2);
-        if version.convert_bytes != Some(needed) {
-            update!(version {
-                convert_bytes: Some(needed)
-            })
+        let needed = i64::try_from(bytes.saturating_mul(2)).unwrap_or(i64::MAX);
+        let id = version.id;
+        db::query!("UPDATE dataset_versions SET convert_bytes = {needed} WHERE id = {id} AND status = 'converting'")
+            .update()
             .await?;
-        }
         let bytes = version.size_bytes.saturating_add(needed);
-        if needed > known && !has_space(&mut version, bytes).await? {
+        let space = scratch.reserve_more(attempt, bytes).await?;
+        if !has_space(&version, space).await? {
             return Ok(Outcome::Later(10));
         }
         scratch.write(attempt, "go", "")?;
@@ -211,9 +214,16 @@ async fn fetch(
             .read(&version.original_key, position..size.min(position + PART_SIZE))
             .await?;
         let before = position;
-        while let Some(chunk) = part.try_next().await? {
-            file.write_all(&chunk).await?;
-            position += chunk.len() as u64;
+        while let Some(chunk) = part.next().await {
+            match chunk {
+                Ok(chunk) => {
+                    file.write_all(&chunk).await?;
+                    position += chunk.len() as u64;
+                }
+                // The connection broke. Ask for the rest.
+                Err(_) if position > before => break,
+                Err(error) => return Err(error.into()),
+            }
         }
         if position == before {
             return Err(laravel::Error::msg("the storage sent nothing"));
@@ -243,9 +253,10 @@ async fn store(
         }
     };
 
-    // Two workers at once must not write to the same place.
-    if !scratch.is_current(attempt).await? {
-        return Err(laravel::Error::msg("another worker has taken over this version"));
+    // Another worker may have taken over, or may even have finished. A version never changes once it is ready.
+    let status = DatasetVersion::find_or_fail(version.id).await?.status;
+    if status != Status::Converting || !scratch.is_current(attempt).await? {
+        return Ok(());
     }
     files.store_file(&version.derived_key(), &output).await?;
 

@@ -25,4 +25,6 @@ rustc-ice-*.txt
 
 # Settings with secrets
 .env
+
+# Made by tests/e2e/large/make.sh
 /large-files/

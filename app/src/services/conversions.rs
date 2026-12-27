@@ -22,10 +22,12 @@ pub async fn remove_leftovers(scratch: &Scratch) -> laravel::Result<usize> {
         if queued.contains(&id) {
             continue;
         }
-        if !scratch.end_all(id).await? {
-            return Err(laravel::Error::msg("the converter does not answer"));
+        // Trouble with one must not keep the others.
+        match scratch.end_all(id).await {
+            Ok(true) => removed += 1,
+            Ok(false) => laravel::report(laravel::Error::msg("the converter does not answer")),
+            Err(error) => laravel::report(error),
         }
-        removed += 1;
     }
 
     Ok(removed)

@@ -327,6 +327,80 @@ async fn a_job_starts_again_after_a_worker_was_killed() -> laravel::Result<()> {
     .await
 }
 
+/// Runs a job up to the point where it converts, and `then`, while the job goes on.
+async fn during_a_job<T>(
+    app: &Application,
+    converting: &AtomicBool,
+    version: &DatasetVersion,
+    then: impl AsyncFnOnce() -> T,
+) -> T {
+    let job = async {
+        let ended = app.job(ConvertVersion { version_id: version.id });
+        let ended = tokio::time::timeout(Duration::from_secs(10), ended).await;
+        ended.expect("the job should notice").assert_succeeded();
+    };
+    let then = async {
+        while !converting.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        then().await
+    };
+    tokio::join!(job, then).1
+}
+
+#[laravel::test]
+async fn a_job_that_was_taken_over_stops_without_an_error() -> laravel::Result<()> {
+    let converting = Arc::new(AtomicBool::new(false));
+    let seen = converting.clone();
+    let converter = Converter::start(move |_| {
+        seen.store(true, Ordering::Relaxed);
+        false
+    });
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        during_a_job(&app, &converting, &version, async || {
+            // The other worker was faster than this one could see `stopped`.
+            fs::remove_dir_all(converter.scratch.path().join(version.id.to_string()))?;
+            db::query!("DELETE FROM scratch_reservations").delete().await
+        })
+        .await?;
+        assert_eq!(fresh(&version).await?.status, Status::Converting);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_map_never_changes_once_it_is_ready() -> laravel::Result<()> {
+    let (converting, goes_on) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (seen, may_go_on) = (converting.clone(), goes_on.clone());
+    let converter = Converter::start(move |folder| {
+        seen.store(true, Ordering::Relaxed);
+        may_go_on.load(Ordering::Relaxed) && succeed(folder)
+    });
+    let app = converter.app(&[]);
+    app.scope(async || {
+        let mut version = uploaded(&app, &user().await?).await?;
+        let files = app.resolve::<LargeFiles>().await;
+        let key = version.derived_key();
+        let job_version = fresh(&version).await?;
+        during_a_job(&app, &converting, &job_version, async || {
+            // The worker that had the job before has just finished after all.
+            files.store_file(&key, Path::new(TIFF)).await?;
+            update!(version { status: Status::Ready }).await?;
+            goes_on.store(true, Ordering::Relaxed);
+            Ok::<_, laravel::Error>(())
+        })
+        .await?;
+
+        assert_eq!(files.size(&key).await?, Some(fs::metadata(TIFF)?.len()));
+        storage::disk("s3")?.delete(&key).await?;
+        converter.assert_clean().await
+    })
+    .await
+}
+
 #[laravel::test]
 async fn trouble_on_the_server_is_tried_three_times() -> laravel::Result<()> {
     // It writes `stopped` without a result.
