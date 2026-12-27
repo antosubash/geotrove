@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::thread::available_parallelism;
 use std::time::Duration;
 
-use geotrove_tiles::{Archive, Cog, Style, vector_tile};
+use geotrove_tiles::{Archive, Cog, Shading, Style, vector_tile};
 use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
@@ -88,6 +88,13 @@ impl Tiles {
         Ok(tile.map(|tile| (tile, archive.content_encoding())))
     }
 
+    /// What of a style changes how this raster looks.
+    pub async fn shading(&self, files: Inject<LargeFiles>, version: &DatasetVersion) -> laravel::Result<Shading> {
+        let cog = open_raster(self.rasters.clone(), files, version.id, version.derived_key()).await?;
+
+        Ok(cog.shading())
+    }
+
     /// A PNG, or `None` where the raster has no data.
     pub async fn raster(
         &self,
@@ -103,14 +110,7 @@ impl Tiles {
         // started again by every tile. The permit goes with it, until the work has really ended.
         let tile = tokio::spawn(async move {
             let _permit = permit;
-            // Opens a version once, however many tiles ask for it, and does not keep a failure.
-            let cog = rasters
-                .try_get_with(id, async move {
-                    let store = Arc::new(DerivedFiles::new(files, READ_LIMIT));
-                    Cog::open(store, key.into()).await.map(Arc::new)
-                })
-                .await
-                .map_err(|error| failure(id, error.as_ref()))?;
+            let cog = open_raster(rasters, files, id, key).await?;
 
             geotrove_tiles::tile(&cog, z, x, y, &style)
                 .await
@@ -119,6 +119,27 @@ impl Tiles {
 
         tile.await?
     }
+}
+
+/// Opens a version once, however many ask for it, and does not keep a failure. It runs in a task of its own,
+/// so that a header that takes long is not started again when a browser gives up.
+async fn open_raster(
+    rasters: Cache<Uuid, Arc<Cog>>,
+    files: Inject<LargeFiles>,
+    id: Uuid,
+    key: String,
+) -> laravel::Result<Arc<Cog>> {
+    let opening = tokio::spawn(async move {
+        rasters
+            .try_get_with(id, async move {
+                let store = Arc::new(DerivedFiles::new(files, READ_LIMIT));
+                Cog::open(store, key.into()).await.map(Arc::new)
+            })
+            .await
+            .map_err(|error| failure(id, error.as_ref()))
+    });
+
+    opening.await?
 }
 
 /// An error for the log, with the version and every cause, such as what the storage said.
