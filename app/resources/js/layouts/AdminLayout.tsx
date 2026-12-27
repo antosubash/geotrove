@@ -23,7 +23,8 @@ export default function AdminLayout({ title, children }: { title: string; childr
                 <Heading size="xl" level={1}>
                     Administration
                 </Heading>
-                <Navbar scrollable aria-label="Administration" className="mt-2 mb-6">
+                {/* Wraps, so that no screen, the current one included, is out of sight on a phone. */}
+                <Navbar aria-label="Administration" className="mt-2 mb-6 flex-wrap">
                     {SCREENS.map(([name, href]) => (
                         <Navbar.Item key={href} href={href} current={url.split('?')[0] === href}>
                             {name}

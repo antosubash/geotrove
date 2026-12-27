@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use csv::{ByteRecord, ReaderBuilder};
 
+use super::geoparquet::{self, Datum, Rows};
 use super::{Measure, Refusal, Table, Writer, names, refuse};
 
 const DAMAGED: &str = "This file is damaged or is not a CSV file";
@@ -49,7 +50,7 @@ impl Kind {
         let is_fraction = is_written_as_number && !is_padded && number(&value).is_some();
         self.is_empty = false;
         self.is_integer &= is_integer;
-        self.is_number &= is_integer || is_fraction;
+        self.is_number &= (is_integer || is_fraction) && survives(&value);
     }
 
     fn name(self) -> &'static str {
@@ -69,6 +70,30 @@ fn decimal(value: &str, comma: bool) -> String {
         Some((whole, part)) if comma && number(&format!("{whole}.{part}")).is_some() => format!("{whole}.{part}"),
         _ => value.to_owned(),
     }
+}
+
+/// Whether a 64-bit float holds the number with all its digits, so that it is written back with
+/// the same value.
+fn survives(value: &str) -> bool {
+    /// The digits without the zeros around them, and the power of ten of the last one.
+    fn digits(value: &str) -> Option<(String, i64)> {
+        let value = value.trim_start_matches(['+', '-']);
+        let (value, power) = value.split_once(['e', 'E']).unwrap_or((value, "0"));
+        let (whole, part) = value.split_once('.').unwrap_or((value, ""));
+        let all = format!("{whole}{part}");
+        let kept = all.trim_end_matches('0');
+        let power = power.parse::<i64>().ok()? - i64::try_from(part.len()).ok()?;
+        let power = power + i64::try_from(all.len() - kept.len()).ok()?;
+        let kept = kept.trim_start_matches('0');
+        Some((kept.to_owned(), if kept.is_empty() { 0 } else { power }))
+    }
+    let (Some(number), Some(given)) = (number(value), digits(value)) else {
+        return false;
+    };
+    // No float says more than 17 digits. Programs often write all of them, such as
+    // `48.858370000000001`, so the float is written with as many digits as the value has.
+    let count = given.0.len().max(1);
+    count <= 17 && digits(&format!("{number:.*e}", count - 1)) == Some(given)
 }
 
 fn number(value: &str) -> Option<f64> {
@@ -202,45 +227,80 @@ pub fn measure(source: &str) -> Result<Measure, Refusal> {
     })
 }
 
-pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
-    let delimiter = delimiter(source)?;
-    let comma = delimiter == b';';
-    let mut header = Vec::new();
-    let mut kinds = Vec::new();
-    let mut place = (0, 0);
-    let place_of = |x: usize, y: usize, fields: &[&str]| {
-        let degrees =
-            |column: usize, most: f64| number(&decimal(fields[column], comma)).filter(|degrees| degrees.abs() <= most);
-        Some((degrees(x, 180.0)?, degrees(y, 90.0)?))
-    };
-    let (mut total, mut skipped) = (0, 0);
-    rows(source, delimiter, |row, fields| {
-        if row == 0 {
-            header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
-            kinds = vec![Kind::UNKNOWN; header.len()];
-            place = coordinates(&header)
-                .ok_or_else(|| refuse("This file has no coordinate columns. Name them longitude and latitude"))?;
-            return Ok(());
+/// What the first pass over a file finds out about it.
+struct Survey {
+    delimiter: u8,
+    header: Vec<String>,
+    kinds: Vec<&'static str>,
+    /// The columns of the longitude and of the latitude.
+    place: (usize, usize),
+    rows: i64,
+    /// Rows without usable coordinates.
+    skipped: i64,
+}
+
+impl Survey {
+    fn of(source: &str) -> Result<Self, Refusal> {
+        let delimiter = delimiter(source)?;
+        let comma = delimiter == b';';
+        let mut survey = Self {
+            delimiter,
+            header: Vec::new(),
+            kinds: Vec::new(),
+            place: (0, 0),
+            rows: 0,
+            skipped: 0,
+        };
+        let mut kinds = Vec::new();
+        rows(source, delimiter, |row, fields| {
+            if row == 0 {
+                survey.header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
+                kinds = vec![Kind::UNKNOWN; survey.header.len()];
+                survey.place = coordinates(&survey.header)
+                    .ok_or_else(|| refuse("This file has no coordinate columns. Name them longitude and latitude"))?;
+                return Ok(());
+            }
+            survey.rows += 1;
+            survey.skipped += i64::from(survey.place_of(fields).is_none());
+            for (kind, value) in kinds.iter_mut().zip(fields) {
+                kind.add(value, comma);
+            }
+            Ok(())
+        })?;
+        if survey.header.is_empty() {
+            return Err(refuse(DAMAGED));
         }
-        total += 1;
-        skipped += i64::from(place_of(place.0, place.1, fields).is_none());
-        for (kind, value) in kinds.iter_mut().zip(fields) {
-            kind.add(value, comma);
-        }
-        Ok(())
-    })?;
-    if header.is_empty() {
-        return Err(refuse(DAMAGED));
+        survey.kinds = kinds.into_iter().map(Kind::name).collect();
+        Ok(survey)
     }
 
-    let columns: Vec<(&str, &str)> = header
-        .iter()
-        .map(String::as_str)
-        .zip(kinds.iter().map(|kind| kind.name()))
-        .collect();
+    fn comma(&self) -> bool {
+        self.delimiter == b';'
+    }
+
+    /// The longitude and latitude of a row, if it has usable ones.
+    fn place_of(&self, fields: &[&str]) -> Option<(f64, f64)> {
+        let degrees = |column: usize, most: f64| {
+            number(&decimal(fields[column], self.comma())).filter(|degrees| degrees.abs() <= most)
+        };
+        Some((degrees(self.place.0, 180.0)?, degrees(self.place.1, 90.0)?))
+    }
+
+    fn columns(&self) -> Vec<(&str, &str)> {
+        self.header
+            .iter()
+            .map(String::as_str)
+            .zip(self.kinds.iter().copied())
+            .collect()
+    }
+}
+
+pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
+    let survey = Survey::of(source)?;
+    let columns = survey.columns();
     let mut writer = Writer::create(Some(table), &columns)?;
-    rows(source, delimiter, |row, fields| {
-        let Some((x, y)) = place_of(place.0, place.1, fields).filter(|_| row > 0) else {
+    rows(source, survey.delimiter, |row, fields| {
+        let Some((x, y)) = survey.place_of(fields).filter(|_| row > 0) else {
             return Ok(());
         };
         let shape = format!("POINT ({x} {y})");
@@ -249,7 +309,7 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
             .zip(&columns)
             .map(|(value, (_, kind))| match *kind {
                 "String" => (*value).to_owned(),
-                _ => decimal(value, comma),
+                _ => decimal(value, survey.comma()),
             })
             .collect();
         writer.row([shape.as_str()].into_iter().chain(values.iter().map(String::as_str)))?;
@@ -261,10 +321,46 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
             .iter()
             .map(|&(name, kind)| (name.to_owned(), kind.to_owned()))
             .collect(),
-        rows: total,
-        skipped: Some(skipped),
+        rows: survey.rows,
+        skipped: Some(survey.skipped),
         shape: "Point".to_owned(),
         crs: "EPSG:4326".to_owned(),
         system: "EPSG:4326".to_owned(),
     })
+}
+
+/// Writes every row as GeoParquet, also those without usable coordinates, which have no shape.
+pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
+    let survey = Survey::of(source)?;
+    let columns: Vec<(&str, geoparquet::Kind)> = survey
+        .columns()
+        .into_iter()
+        .map(|(name, kind)| (name, geoparquet::Kind::of(kind, None)))
+        .collect();
+    let mut output = Rows::create(table, &columns, "geometry", None)?;
+    rows(source, survey.delimiter, |row, fields| {
+        if row == 0 {
+            return Ok(());
+        }
+        // A point in WKB: little-endian, type 1, longitude, latitude.
+        let shape = survey.place_of(fields).map(|(x, y)| {
+            let mut shape = vec![1, 1, 0, 0, 0];
+            shape.extend(x.to_le_bytes());
+            shape.extend(y.to_le_bytes());
+            shape
+        });
+        let cells = fields.iter().zip(&columns).map(|(value, (_, kind))| {
+            let number = || decimal(value, survey.comma());
+            match kind {
+                geoparquet::Kind::Int64 => number().parse().map_or(Datum::Null, Datum::Integer),
+                geoparquet::Kind::Float64 => number().parse().map_or(Datum::Null, Datum::Real),
+                _ => Datum::Text(value),
+            }
+        });
+        // Every value fits, because the kinds come from the same values.
+        output.add(cells, shape.as_deref())?;
+        Ok(())
+    })?;
+    output.finish()?;
+    Ok(())
 }

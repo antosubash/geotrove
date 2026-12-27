@@ -1,0 +1,79 @@
+import { Button, Callout, Card, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Head, Link, usePage } from '@inertiajs/react';
+
+import ProjectMembers, { type Member } from '@/components/ProjectMembers';
+import ProjectSettings from '@/components/ProjectSettings';
+import AppLayout from '@/layouts/AppLayout';
+import type { ProjectAccess } from '@/lib/project';
+
+interface Props {
+    project: { id: string; name: string; access: ProjectAccess; owner: string };
+    is_owner: boolean;
+    datasets: {
+        data: { id: string; title: string; owner: string }[];
+        /** Only of those that this person may see. */
+        total: number;
+        prev_page_url: string | null;
+        next_page_url: string | null;
+    };
+    members: Member[];
+}
+
+export default function Show({ project, is_owner, datasets, members }: Props) {
+    const { status } = usePage().props;
+
+    return (
+        <AppLayout>
+            <Head title={project.name} />
+
+            <div className="flex max-w-3xl flex-col gap-6">
+                {status && <Callout variant="success" heading={status} />}
+
+                <div>
+                    <Heading size="xl" level={1} className="wrap-anywhere">
+                        {project.name}
+                    </Heading>
+                    <Text className="mt-2 wrap-anywhere">
+                        {is_owner ? 'Your project' : `Project of ${project.owner}`} · {count(datasets.total)}
+                    </Text>
+                </div>
+
+                {datasets.data.length === 0 ? (
+                    <Text>There are no datasets here that you can see.</Text>
+                ) : (
+                    <ul className="flex flex-col gap-3">
+                        {datasets.data.map((dataset) => (
+                            <li key={dataset.id}>
+                                <Link href={`/datasets/${dataset.id}`} className="block">
+                                    <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
+                                        <Heading className="wrap-anywhere">{dataset.title}</Heading>
+                                        <Text className="wrap-anywhere">{dataset.owner}</Text>
+                                    </Card>
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {(datasets.prev_page_url || datasets.next_page_url) && (
+                    <div className="flex flex-wrap gap-3">
+                        {datasets.prev_page_url && <Button href={datasets.prev_page_url}>Newer</Button>}
+                        {datasets.next_page_url && <Button href={datasets.next_page_url}>Older</Button>}
+                    </div>
+                )}
+
+                {is_owner && (
+                    <>
+                        <Separator />
+                        <ProjectMembers projectId={project.id} members={members} />
+                        <Separator />
+                        <ProjectSettings project={project} />
+                    </>
+                )}
+            </div>
+        </AppLayout>
+    );
+}
+
+function count(datasets: number): string {
+    return datasets === 1 ? '1 dataset' : `${datasets} datasets`;
+}

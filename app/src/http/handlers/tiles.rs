@@ -126,7 +126,7 @@ async fn map_version(
 }
 
 /// Whether `If-None-Match` names this tag. The browser asks every time, so access is checked every time.
-fn already_has(request: &Request, etag: &str) -> bool {
+pub(super) fn already_has(request: &Request, etag: &str) -> bool {
     request.header(header::IF_NONE_MATCH).is_some_and(|tags| {
         tags.split(',')
             .map(str::trim)
@@ -136,7 +136,7 @@ fn already_has(request: &Request, etag: &str) -> bool {
 }
 
 /// Lets only the person's own browser keep the answer, and only after asking again.
-fn cached(response: Response, etag: String) -> Response {
+pub(super) fn cached(response: Response, etag: String) -> Response {
     response
         .with_header(header::CACHE_CONTROL, "private, no-cache")
         .with_header(header::ETAG, etag)

@@ -60,7 +60,7 @@ impl Format {
     }
 
     /// The name under which the worker stores the original.
-    fn source(self) -> &'static str {
+    pub fn source(self) -> &'static str {
         match self {
             Self::Geotiff => "source.tif",
             Self::Gpkg => "source.gpkg",
@@ -82,7 +82,15 @@ impl Format {
             Self::Geotiff => &["-if", "GTiff"],
             Self::Gpkg => &["-if", "GPKG"],
             Self::Shapefile => &["-if", "ESRI Shapefile"],
-            Self::Geojson => &["-if", "GeoJSON", "-oo", "ARRAY_AS_STRING=YES"],
+            // Dates stay as the file writes them.
+            Self::Geojson => &[
+                "-if",
+                "GeoJSON",
+                "-oo",
+                "ARRAY_AS_STRING=YES",
+                "-oo",
+                "DATE_AS_STRING=YES",
+            ],
             Self::Csv | Self::Parquet => TABLE_OPTIONS,
         }
     }

@@ -8,6 +8,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Status, User};
+use crate::policies::Visitor;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::sizes::readable_size;
 use crate::services::uploads;
@@ -48,7 +49,15 @@ pub async fn store(
         invalid!(size => format!("Files can be at most {}", readable_size(limit)));
     }
 
-    let version = uploads::start(&files, &dataset, &form.name, i64::try_from(form.size)?, kind).await?;
+    let version = uploads::start(
+        &files,
+        &Visitor::of(&auth).await?,
+        &dataset,
+        &form.name,
+        i64::try_from(form.size)?,
+        kind,
+    )
+    .await?;
 
     Ok(Json(json!({ "version_id": version.id, "part_size": PART_SIZE })))
 }

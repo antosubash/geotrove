@@ -29,6 +29,16 @@ pub enum ImageSize {
 impl ImageSize {
     pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Full];
 
+    /// The size that an address names.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "small" => Some(Self::Small),
+            "medium" => Some(Self::Medium),
+            "full" => Some(Self::Full),
+            _ => None,
+        }
+    }
+
     /// The converter gives its files the same names.
     pub fn file_name(self) -> &'static str {
         match self {

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app::models::{Attachment, DatasetVersion, Grant, Invitation, User};
+use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
 use laravel::axum::http::{Method, header};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -14,8 +14,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::levels::arrange;
-use super::{People, people, raster, tile_at, user, vector};
+use super::levels::{arrange, hold_all_back};
+use super::{People, people, photos, raster, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -23,6 +23,7 @@ pub enum Version {
     Uploading,
     Raster,
     Vector,
+    Images,
 }
 
 /// Someone with an open invitation to the dataset. Only its owner learns about them.
@@ -45,6 +46,7 @@ impl World {
         situation: Option<&str>,
         version: Option<Version>,
     ) -> laravel::Result<Self> {
+        hold_all_back().await?;
         let people = people().await?;
         let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
@@ -59,11 +61,21 @@ impl World {
             expires_at: laravel::now().plus(1.days()),
         })
         .await?;
+        let member = ProjectMember::query()
+            .filter(
+                ProjectMember::project_id.eq(people.project.id)
+                    & ProjectMember::user_id.eq(people.named("former project contributor").id),
+            )
+            .first_or_fail()
+            .await?;
         let mut values = BTreeMap::from([
+            ("project", people.project.id.to_string()),
+            ("member", member.id.to_string()),
             ("invitation", invitation.id.to_string()),
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
             ("number", "1".to_owned()),
+            ("size", "small".to_owned()),
             ("email", user().await?.email),
             ("id", people.owner.id.to_string()),
             ("hash", "wrong".to_owned()),
@@ -78,6 +90,13 @@ impl World {
 
         if let Some(version) = version {
             let (version, tile) = match version {
+                Version::Images => {
+                    let version = photos::archive_of(dataset).await?;
+                    let image = photos::photo(&version, "walk.jpg", Some(photos::PLACE)).await?;
+                    values.insert("image", image.id.to_string());
+                    private.push(image.id.to_string());
+                    (version, None)
+                }
                 Version::Uploading => (upload(app, &people).await?, None),
                 Version::Raster => (
                     raster::raster_version(app, dataset, &files.raster.1).await?,
@@ -109,7 +128,7 @@ impl World {
             }
         }
         if let Some(situation) = situation {
-            arrange(situation, dataset).await?;
+            arrange(situation, &people).await?;
         }
 
         Ok(Self {

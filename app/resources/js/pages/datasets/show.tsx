@@ -1,10 +1,11 @@
-import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Heading, Link, Separator, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
 import AssistantAccess from '@/components/AssistantAccess';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
+import Openness, { type SeenBy } from '@/components/Openness';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
@@ -25,6 +26,12 @@ interface Props {
         open_to_assistants: boolean | null;
     } & Details;
     is_owner: boolean;
+    /** Only for those who may open its page. */
+    project: { id: string; name: string } | null;
+    /** Only the owner is told. */
+    seen_by: SeenBy | null;
+    /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
+    agreed_access: 'shared' | 'public' | null;
     file: ReadyFile | null;
     /** Set when the newest file was taken back. Only those who may edit the dataset are then given it. */
     withdrawn: Withdrawal | null;
@@ -39,6 +46,9 @@ interface Props {
 export default function Show({
     dataset,
     is_owner,
+    project,
+    seen_by,
+    agreed_access,
     file,
     withdrawn,
     attachments,
@@ -62,6 +72,11 @@ export default function Show({
                     <Text className="mt-2 wrap-anywhere">
                         {dataset.owner} · {dataset.licence}
                     </Text>
+                    {project && (
+                        <Text className="wrap-anywhere">
+                            Part of <Link href={`/projects/${project.id}`}>{project.name}</Link>
+                        </Text>
+                    )}
                 </div>
 
                 {withdrawn && <Withdrawn withdrawal={withdrawn} versionId={file?.id} canUndo={is_owner} />}
@@ -94,6 +109,8 @@ export default function Show({
 
                 {is_owner && (
                     <>
+                        <Separator />
+                        <Openness datasetId={dataset.id} seenBy={seen_by ?? 'nobody'} agreed={agreed_access} />
                         <Separator />
                         <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
                         <Separator />

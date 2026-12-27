@@ -1,7 +1,7 @@
 //! What happens to the photos of an archive once the converter has unpacked them and made clean copies.
 
-use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::{fs, iter};
 
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -12,19 +12,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetVersion, Image, ImageSize, ImageState, Kind, Status};
+use crate::services::collections;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{Attempt, Scratch};
-
-/// The licences that a collection can have. Task 4 of the plan adds which of them allow sharing.
-pub const LICENCES: [&str; 7] = [
-    "All rights reserved",
-    "CC0-1.0",
-    "CC-BY-4.0",
-    "CC-BY-SA-4.0",
-    "CC-BY-NC-4.0",
-    "CC-BY-2.0",
-    "CC-BY-SA-2.0",
-];
 
 pub enum Imported {
     Stored,
@@ -121,6 +111,7 @@ pub async fn import(
         Added::MustWait => return Ok(Imported::MustWait),
         Added::NotWanted => return Ok(Imported::NotWanted),
     };
+    let mut stored_bytes = 0;
     for (id, photo) in &rows {
         // An archive can take long, and another worker may have started again in the meantime.
         if !scratch.is_current(attempt).await? {
@@ -132,9 +123,10 @@ pub async fn import(
                 folder: &work.join(folder),
                 run_id: photo.reason.is_none().then(laravel::str::uuid7),
             };
-            if !store(&photo, version.id, files).await? {
+            let Some(bytes) = store(&photo, version.id, files).await? else {
                 return Ok(Imported::NotWanted);
-            }
+            };
+            stored_bytes += bytes;
         }
     }
 
@@ -144,13 +136,15 @@ pub async fn import(
         "duplicates": unpacked.duplicates + known as u64,
         "skipped": unpacked.skipped,
     });
+    let stored_bytes = i64::try_from(stored_bytes)?;
     let is_ready = db::transaction(async |_| {
         if lock_status(version.id).await? != Some(Status::Converting) || !scratch.is_current(attempt).await? {
             return Ok(false);
         }
         let (id, now): (Uuid, Timestamp) = (version.id, laravel::now().into());
         db::query!(
-            "UPDATE dataset_versions SET status = 'ready', meta = {meta}, failure_reason = NULL, updated_at = {now}
+            "UPDATE dataset_versions SET status = 'ready', meta = {meta}, derived_bytes = {stored_bytes}, failure_reason = NULL,
+                 updated_at = {now}
              WHERE id = {id}"
         )
         .update()
@@ -224,7 +218,7 @@ async fn add_rows<'a>(
             return Ok(Added::MustWait);
         }
 
-        let licence = Some(&dataset.licence).filter(|licence| LICENCES.contains(&licence.as_str()));
+        let licence = collections::licence_of_photos(&dataset.licence);
         let mut rows = Vec::new();
         for photo in photos {
             let id = laravel::str::uuid7();
@@ -264,8 +258,8 @@ async fn add_rows<'a>(
     .await
 }
 
-/// Stores one photo. Returns false if its row is gone, because someone else has cleaned up.
-async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<bool> {
+/// Stores one photo and returns the size of its files, or nothing if its row is gone, because someone else has cleaned up.
+async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<Option<u64>> {
     let id = photo.id;
     let result = store_files(photo, version_id, files).await;
 
@@ -297,10 +291,10 @@ async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> lara
     .await?;
     if !is_there {
         files.remove_folder(&Image::folder(version_id, id)).await?;
-        return Ok(false);
+        return Ok(None);
     }
 
-    result.map(|()| true)
+    result.map(Some)
 }
 
 /// A photo with files, on its way from the scratch disk to the storage.
@@ -311,19 +305,35 @@ struct Stored<'a> {
     run_id: Option<Uuid>,
 }
 
-async fn store_files(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<()> {
-    let original = photo.folder.join("original.jpg");
-    files
-        .store_file(&Image::original_key_of(version_id, photo.id), &original)
-        .await?;
-    if let Some(run_id) = photo.run_id {
-        for size in ImageSize::ALL {
-            let key = Image::copy_key(version_id, photo.id, run_id, size);
-            files.store_file(&key, &photo.folder.join(size.file_name())).await?;
-        }
+impl Stored<'_> {
+    /// The files that go to the storage.
+    fn files(&self, version_id: Uuid) -> Vec<(String, PathBuf)> {
+        let original = (
+            Image::original_key_of(version_id, self.id),
+            self.folder.join("original.jpg"),
+        );
+        let copies = self.run_id.into_iter().flat_map(|run_id| {
+            ImageSize::ALL.map(|size| {
+                (
+                    Image::copy_key(version_id, self.id, run_id, size),
+                    self.folder.join(size.file_name()),
+                )
+            })
+        });
+
+        iter::once(original).chain(copies).collect()
+    }
+}
+
+/// Returns how many bytes the files have.
+async fn store_files(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<u64> {
+    let mut bytes = 0;
+    for (key, path) in photo.files(version_id) {
+        bytes += fs::metadata(&path)?.len();
+        files.store_file(&key, &path).await?;
     }
 
-    Ok(())
+    Ok(bytes)
 }
 
 /// Removes what an attempt that did not end well has stored. Returns false, and removes nothing, if the version does

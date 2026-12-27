@@ -4,7 +4,11 @@
 //! assistant needs, as `access-assistants.json` gives it to each person's:
 //!
 //! - `see` for a tool about a dataset. Everyone else gets the answer for a dataset that does not exist.
+//! - `edit` for a tool that changes a dataset, or helps to.
 //! - `none` for a tool that takes no dataset. Its answer may name only datasets that the assistant may see.
+//!
+//! `write` is true for a tool that needs a token which may make changes, of a confirmed account. Any other gets the same answer for every
+//! dataset. `upload` is true for a tool that the assistant may also use for a dataset that it created.
 //!
 //! The token of a disabled account is refused before any tool.
 //!
@@ -14,7 +18,9 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use app::models::Grant;
 use app::services::tokens::{self, Holder};
+use laravel::auth::MustVerifyEmail;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde::Deserialize;
@@ -31,6 +37,10 @@ const TOOLS: &str = include_str!("access-tools.json");
 #[serde(deny_unknown_fields)]
 struct Tool {
     right: Right,
+    #[serde(default)]
+    write: bool,
+    #[serde(default)]
+    upload: bool,
     send: Value,
     version: Option<Version>,
 }
@@ -90,23 +100,35 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
         for (situation, rights) in assistant_levels() {
             let world = World::create(&app, &files, None, tool.version).await?;
             arrange_for_assistants(&situation, &world.people).await?;
+            // Otherwise the limit on requests from one address would answer.
+            app.travel(1.minutes());
 
             for (who, person) in world.people.everyone() {
                 let Some(person) = person else { continue };
                 // At this address, a script's token counts as an assistant's.
-                for (holder, may_write) in [(Holder::Assistant, false), (Holder::Script, true)] {
+                for (holder, may_write) in [
+                    (Holder::Assistant, false),
+                    (Holder::Assistant, true),
+                    (Holder::Script, true),
+                ] {
                     let case = format!("as {who}, {holder:?} ({situation})");
                     let token = tokens::issue(person, "Test", holder, may_write, 30).await?;
                     let secret = token.plain_text();
 
                     if person.disabled_at.is_some() {
-                        assert_eq!(rights[who], Right::None, "{case}");
+                        // A guest may see a public dataset, but a bad token gets no answer at all.
                         let request = json!({ "name": name, "arguments": filled(&world, &tool.send) });
                         let refused = send(&app, secret, "tools/call", request).await;
                         assert_eq!(refused.status(), 401, "{name} {case}");
                         continue;
                     }
-                    if tool.right > rights[who] {
+                    let refused = tool.write && (!may_write || !person.has_verified_email());
+                    if refused && tool.right == Right::None {
+                        let refused = call(&app, secret, &name, filled(&world, &tool.send)).await;
+                        assert_eq!(refused["isError"], true, "{name} {case}: {refused}");
+                        continue;
+                    }
+                    if tool.right > rights[who] || refused {
                         assert_hidden(&app, &world, secret, &name, &tool, &case).await;
                         continue;
                     }
@@ -120,7 +142,7 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
                         assert!(!text.contains(&user.email), "{name} {case}: {other}");
                         assert!(other == "owner" || !text.contains(&user.name), "{name} {case}: {other}");
                     }
-                    if tool.right == Right::None {
+                    if tool.right == Right::None && !tool.write {
                         let id = world.people.dataset.id.to_string();
                         assert_eq!(text.contains(&id), rights[who] >= Right::See, "{name} {case}");
                     }
@@ -132,7 +154,7 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
     Ok(())
 }
 
-/// It may finish the upload through the API, but reads nothing until the owner allows it.
+/// It may finish the upload, but reads nothing until the owner allows it.
 #[laravel::test]
 async fn the_assistant_that_created_a_dataset_cannot_read_it(app: Application) -> laravel::Result<()> {
     let files = Files::make();
@@ -149,6 +171,15 @@ async fn the_assistant_that_created_a_dataset_cannot_read_it(app: Application) -
         if tool.right == Right::None {
             let result = call(&app, creator.plain_text(), &name, filled(&world, &tool.send)).await;
             assert!(!result.to_string().contains(&dataset.id.to_string()), "{name}");
+        } else if tool.upload {
+            let allowed = call(&app, creator.plain_text(), &name, filled(&world, &tool.send)).await;
+            assert_ne!(allowed["isError"], true, "{name}: {allowed}");
+            // It knows the id, which comes first in the list.
+            for private in &world.private[1..] {
+                assert!(!allowed.to_string().contains(private), "{name}: {allowed}");
+            }
+            Grant::give(dataset.id, world.people.named("colleague").id, None).await?;
+            assert_hidden(&app, &world, creator.plain_text(), &name, &tool, "after sharing").await;
         } else {
             assert_hidden(&app, &world, creator.plain_text(), &name, &tool, "its creator").await;
         }

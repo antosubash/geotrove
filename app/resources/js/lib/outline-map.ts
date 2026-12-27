@@ -1,0 +1,46 @@
+/** What every map in the app shares: an outline of the countries, which comes with the app, and how it moves. */
+
+import {
+    type GeoJSONSourceSpecification,
+    type LayerSpecification,
+    type Map,
+    NavigationControl,
+    setWorkerUrl,
+    type SourceSpecification,
+    type StyleSpecification,
+} from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+import outline from '@/assets/world.json';
+
+setWorkerUrl(workerUrl);
+
+export const PLAIN_MAP = {
+    // One finger scrolls the page past the map; two move the map.
+    cooperativeGestures: true,
+    attributionControl: false,
+    // North stays up: there is no control to turn back.
+    dragRotate: false,
+    touchPitch: false,
+} as const;
+
+/** The other half of `PLAIN_MAP`, for a map that exists. */
+export function keepNorthUp(map: Map): void {
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+}
+
+export function overOutline(data: SourceSpecification, layers: LayerSpecification[]): StyleSpecification {
+    return {
+        version: 8,
+        sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] }, data },
+        layers: [
+            { id: 'sea', type: 'background', paint: { 'background-color': '#dbe4ea' } },
+            { id: 'land', type: 'fill', source: 'outline', paint: { 'fill-color': '#f4f4f1' } },
+            { id: 'borders', type: 'line', source: 'outline', paint: { 'line-color': '#a1a1aa', 'line-width': 0.8 } },
+            ...layers,
+        ],
+    };
+}

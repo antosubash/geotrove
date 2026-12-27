@@ -14,3 +14,13 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Without this, the tests and the browser tests in CI wait over a second for each photo.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.moxcms]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
