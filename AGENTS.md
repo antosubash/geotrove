@@ -160,6 +160,11 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 Never publish a release without the maintainer's go-ahead.
 
+## Dependencies
+
+- Dependabot opens update pull requests every week. They count although its account has no write access: review them like any other. `laravel-rust`, `vite` and `vite-plus` are upgraded by hand, and Dependabot leaves them alone, also for security fixes.
+- The workflow `Dependencies` fails a pull request that adds a package with a known problem, in its check `No unsafe package added`. It must pass before a merge, like `All checks`. Every day, and after a change to the packages or the workflows, the workflow also checks what `main` has. Its log names nothing, so run `cargo audit` in the root and `npm audit` in `app/` and `tests/e2e/` to see why it failed. A failure there blocks no other work. Fix it in a pull request of its own. While it is not fixed, tell the maintainer in private and do not write about it in an issue or a pull request.
+
 ## Choosing a model
 
 | Model | Use it for |
