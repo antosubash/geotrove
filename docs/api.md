@@ -35,6 +35,8 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
 
+The owner sees in the access log that you read the details or downloaded the file, and that you did it with a script or an assistant.
+
 ## Answers
 
 | Status | Means |
