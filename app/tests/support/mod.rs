@@ -3,7 +3,9 @@
 
 pub mod assistants;
 pub mod converter;
+pub mod institute;
 pub mod levels;
+pub mod mcp;
 pub mod raster;
 pub mod vector;
 pub mod world;
@@ -61,6 +63,32 @@ pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
         size_bytes: 1,
     })
     .await
+}
+
+/// A version with the given outline: west, south, east and north.
+pub async fn outlined_version(
+    dataset: &Dataset,
+    number: i32,
+    kind: Kind,
+    status: Status,
+    bounds: [f64; 4],
+) -> laravel::Result<()> {
+    let version = create!(DatasetVersion {
+        dataset_id: dataset.id,
+        number: number,
+        kind: kind,
+        status: status,
+        original_key: "originals/test",
+        original_name: "data.tif",
+        size_bytes: 1,
+    })
+    .await?;
+    let [west, south, east, north] = bounds;
+    let id = version.id;
+    laravel::db::query!("UPDATE dataset_versions SET footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326) WHERE id = {id}")
+        .update()
+        .await?;
+    Ok(())
 }
 
 pub fn in_days(days: i64) -> Option<Timestamp> {

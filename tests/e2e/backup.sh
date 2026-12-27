@@ -159,7 +159,7 @@ sql "INSERT INTO attachments (id, version_id, name, size_bytes, checksum, key)
      VALUES (gen_random_uuid(), '$raster', 'legend.txt', 7, '', '$attachment')" >/dev/null
 failed_dataset=$(dataset Failed)
 sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
-     VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/gone', 'gone.tif', 7, now(), now());
+     VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/$failed_dataset/source.tif', 'gone.tif', 7, now(), now());
      INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$failed_dataset', 1, '')" >/dev/null
 # What an attempt to store photos leaves when the backup runs during it: files that no row names, of a photo
 # that was dropped, of an older run, and of an archive that is still being stored.
@@ -174,8 +174,30 @@ sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, origina
      INSERT INTO images (id, dataset_id, version_id, name, original_key, state, created_at, updated_at)
      VALUES ('$broken_dataset', '$broken_dataset', '$broken_dataset', 'half.jpg', 'images/$broken_dataset/$broken_dataset/original.jpg', 'waiting', now(), now())" >/dev/null
 strays+=("images/$broken_dataset/$broken_dataset/original.jpg")
+# What an import that failed leaves, and one that began after the dump, whose version no row knows.
+unknown=11111111-1111-1111-1111-111111111111
+strays+=(
+    "originals/$failed_dataset/source.tif"
+    "attachments/$failed_dataset/$failed_dataset/file"
+    "originals/$unknown/source.tif"
+    "attachments/$unknown/$unknown/file"
+    "derived/$unknown/raster.tif"
+)
 for key in "${strays[@]}"; do
     storage rcat "storage:geotrove/$key" <tests/data/images/brick-wall.jpg
+done
+# What a version holds that is still being imported, or whose conversion failed. Both are restored.
+kept=()
+for state in importing failed; do
+    id=$(sql "SELECT gen_random_uuid()")
+    of=$(dataset "Kept $state")
+    sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
+         VALUES ('$id', '$of', 1, 'raster', '$state', 'originals/$id/source.tif', 'kept.tif', $(stat -c %s tests/data/elevation-float32.tif), now(), now())" >/dev/null
+    [ "$state" = failed ] || sql "INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$id', 1, '')" >/dev/null
+    kept+=("originals/$id/source.tif")
+done
+for key in "${kept[@]}"; do
+    storage rcat "storage:geotrove/$key" <tests/data/elevation-float32.tif
 done
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
@@ -390,6 +412,9 @@ stored_is() { storage cat "storage:geotrove/$1" | cmp -s - "$2"; }
 check "a photo without copies is back" stored_is "$unread_file" tests/data/images/brick-wall.jpg
 echo legend >"$work/legend"
 check "the attachment is back" stored_is "$attachment" "$work/legend"
+for key in "${kept[@]}"; do
+    check "the file of a version that is not ready is back: $key" stored_is "$key" tests/data/elevation-float32.tif
+done
 strays_stay_out() {
     local listed key
     listed=$(storage lsf --recursive --files-only storage:geotrove) || return 1

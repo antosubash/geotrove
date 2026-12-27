@@ -16,7 +16,7 @@ The first backup into an old folder after a restore fetches every file again to 
 
 An upload that is not finished is not in the backup. After a restore, its owner uploads it again, and the daily clean-up removes what is left of the old one. An archive of photos that was still being converted is not in the backup either: it shows as failed after a restore, and its owner uploads it again. People sign in again after a restore, and create their access tokens again. Otherwise a token that someone ended after the backup would work again. The settings come back too, in place of any made in the new system.
 
-A backup made while the photos of an archive are being stored can hold files of an attempt that then fails or is repeated. They stay in the backup folder, but a restore does not bring them back: of the photos, it copies only what the database names.
+The backup folder can hold files that the database of its dump does not know: of an upload or import that began while the backup ran, of an import that failed, and of photos whose storing then failed or was repeated. They stay in the folder, but a restore does not bring them back.
 
 ## Protect them
 

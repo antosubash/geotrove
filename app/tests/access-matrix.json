@@ -533,5 +533,34 @@
         "guest": 404,
         "unverified": 404,
         "verified": 404
+    },
+    "GET /mcp": {
+        "right": "none",
+        "scope": "read",
+        "guest": 401,
+        "unverified": 401,
+        "verified": 401,
+        "token": 405
+    },
+    "POST /mcp": {
+        "right": "none",
+        "scope": "read",
+        "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/list"
+        },
+        "guest": 401,
+        "unverified": 401,
+        "verified": 401,
+        "token": 200
+    },
+    "DELETE /mcp": {
+        "right": "none",
+        "scope": "read",
+        "guest": 401,
+        "unverified": 401,
+        "verified": 401,
+        "token": 405
     }
 }
