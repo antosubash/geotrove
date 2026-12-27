@@ -500,7 +500,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a guest's tiles and downloads have a request limit for each network address, set in the environment
 - lowering the level, or making the project private, counts from the next tile on
 
-This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download be logged without a person.
+This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.
 
 **Done when** a guest opens a public dataset, and nothing else.
 

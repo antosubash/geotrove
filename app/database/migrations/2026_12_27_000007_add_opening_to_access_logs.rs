@@ -11,6 +11,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.big_integer("bytes_from").nullable().change();
             // For the log page, and for finding out whether a visit was already written.
             table.index(["dataset_id", "user_id", "created_at"]);
+            table.drop_index(["dataset_id"]);
         })
         .await
 }

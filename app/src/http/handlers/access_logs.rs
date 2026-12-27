@@ -22,7 +22,7 @@ struct Line {
     version: Option<i32>,
     /// The latest of what the line stands for.
     at: Timestamp,
-    /// Above 1 only for guests, who are counted for each day and not told apart.
+    /// How often, for a line that stands for several: the downloads of one day, or what guests did.
     times: i64,
 }
 
@@ -30,8 +30,8 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
     let dataset = Dataset::managed_or_404(&auth, id).await?;
 
     // A day is a day in UTC. The pieces of one download share a line, and so does all that guests
-    // did; each visit of a person has its own. A download that was continued counts where it
-    // started, so only its first piece is counted.
+    // did; each visit of a person has its own. Only pieces that start a download are counted,
+    // but a day with nothing else still says 1.
     let entries = db::table("access_logs as l")
         .left_join("users as u", col("u.id").eq(col("l.user_id")))
         .left_join("dataset_versions as v", col("v.id").eq(col("l.version_id")))
