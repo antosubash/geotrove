@@ -1,14 +1,13 @@
 mod support;
 
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
+use app::models::{Dataset, DatasetVersion, Grant, User};
 use app::policies::DatasetPolicy;
 use laravel::auth::Auth;
-use laravel::model::create;
 use laravel::prelude::Params;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use support::{dataset_of, grant, user};
+use support::{dataset_of, grant, user, version_of};
 
 const CREATE_ACCOUNT_FIRST: &str = "Ask them to create an account and confirm their email first.";
 
@@ -32,6 +31,9 @@ async fn people() -> laravel::Result<People> {
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
     grant(&dataset, &unverified, None).await?;
+
+    // Someone else's dataset, shared with someone else, which must not turn up anywhere.
+    grant(&dataset_of(&user().await?).await?, &user().await?, None).await?;
 
     Ok(People {
         dataset,
@@ -111,15 +113,41 @@ async fn a_hidden_a_missing_and_an_impossible_dataset_answer_the_same(app: Appli
                     let response = request.await;
                     assert_eq!(response.status(), 404, "{method} {url} {headers:?}");
                     // The page repeats the address that was asked for; nothing else may differ.
-                    let body = response.text().replace(id, "ID");
-                    seen.push(((method, person.is_some()), body, id));
+                    let mut answer = vec![response.text().replace(id, "ID")];
+                    for (name, value) in response.headers() {
+                        // These change with every request, or with the length of the address.
+                        let varies = [
+                            "x-request-id",
+                            "date",
+                            "set-cookie",
+                            "content-length",
+                            "x-ratelimit-remaining",
+                        ];
+                        if !varies.contains(&name.as_str()) {
+                            let value = String::from_utf8_lossy(value.as_bytes()).replace(id, "ID");
+                            answer.push(format!("{name}: {value}"));
+                        }
+                    }
+                    answer[1..].sort();
+                    seen.push(((method, person.is_some()), answer, id));
                 }
             }
         }
-        for (case, body, id) in &seen {
-            let first = seen.iter().find(|(other, ..)| other == case).map(|(_, body, _)| body);
-            assert_eq!(Some(body), first, "{case:?} {id} {headers:?}");
+        for (case, answer, id) in &seen {
+            let first = seen
+                .iter()
+                .find(|(other, ..)| other == case)
+                .map(|(_, answer, _)| answer);
+            assert_eq!(Some(answer), first, "{case:?} {id} {headers:?}");
         }
+    }
+
+    // A number too large for the database is no grant either.
+    for grant in ["-1", "0", "9223372036854775807", "18446744073709551615"] {
+        app.delete(format!("/datasets/{}/grants/{grant}", own.id))
+            .acting_as(&stranger)
+            .await
+            .assert_not_found();
     }
 
     // A grant is only found through its own dataset.
@@ -169,6 +197,15 @@ async fn the_list_and_the_policy_agree_with_the_page(app: Application) -> larave
     }
     for (who, person) in &people.refused {
         let person = person.as_ref();
+        let list = match person {
+            Some(person) => app.get("/datasets").acting_as(person).await,
+            None => app.get("/datasets").await,
+        };
+        match *who {
+            "guest" => _ = list.assert_redirect_to("/login"),
+            "unverified account" => _ = list.assert_redirect_to("/verify-email"),
+            _ => _ = list.assert_inertia().has_count("datasets", 0),
+        }
         assert!(
             !Dataset::query().filter(Dataset::visible_to(person)).exists().await?,
             "{who}"
@@ -183,10 +220,9 @@ async fn the_list_and_the_policy_agree_with_the_page(app: Application) -> larave
     Ok(())
 }
 
-/// No route holds only a version id yet, so this test brings its own.
-#[laravel::test]
-async fn a_version_follows_its_dataset() -> laravel::Result<()> {
-    let app = app::testing::configure()
+/// No route holds only a version id yet, so the tests of versions bring their own.
+fn app_with_version_routes() -> Application {
+    app::testing::configure()
         .with_routing(|routing, _| {
             routing.web(|route| {
                 route.get(
@@ -203,23 +239,18 @@ async fn a_version_follows_its_dataset() -> laravel::Result<()> {
                 );
             });
         })
-        .create();
+        .create()
+}
 
+#[laravel::test]
+async fn a_version_follows_its_dataset() -> laravel::Result<()> {
+    let app = app_with_version_routes();
     app.scope(async || a_version_follows_its_dataset_in(&app).await).await
 }
 
 async fn a_version_follows_its_dataset_in(app: &Application) -> laravel::Result<()> {
     let people = people().await?;
-    let version = create!(DatasetVersion {
-        dataset_id: people.dataset.id,
-        number: 1,
-        kind: Kind::Raster,
-        status: Status::Ready,
-        original_key: "originals/test",
-        original_name: "snow.tif",
-        size_bytes: 1,
-    })
-    .await?;
+    let version = version_of(&people.dataset).await?;
 
     let visible = format!("/test/visible/{}", version.id);
     let managed = format!("/test/managed/{}", version.id);
@@ -247,7 +278,11 @@ async fn a_version_follows_its_dataset_in(app: &Application) -> laravel::Result<
 async fn nobody_but_the_owner_can_share_or_stop_sharing(app: Application) -> laravel::Result<()> {
     let people = people().await?;
     let url = format!("/datasets/{}/grants", people.dataset.id);
-    let grants = Grant::query().get().await?;
+    let grants = Grant::query()
+        .filter(Grant::dataset_id.eq(people.dataset.id))
+        .get()
+        .await?;
+    let all_grants = Grant::query().count().await?;
     let someone = user().await?;
 
     let mut refused: Vec<_> = people
@@ -274,7 +309,7 @@ async fn nobody_but_the_owner_can_share_or_stop_sharing(app: Application) -> lar
         };
         assert_eq!(response.status(), 404, "{who} removes a grant");
     }
-    assert_eq!(Grant::query().count().await?, grants.len() as u64);
+    assert_eq!(Grant::query().count().await?, all_grants);
 
     Ok(())
 }
@@ -381,6 +416,50 @@ async fn a_new_dataset_belongs_to_its_creator_alone(app: Application) -> laravel
         .acting_as(&stranger)
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_whose_email_is_not_confirmed_has_no_access() -> laravel::Result<()> {
+    let app = app_with_version_routes();
+    app.scope(async || {
+        let owner = User::factory().unverified().create().await?;
+        let dataset = dataset_of(&owner).await?;
+        let version = version_of(&dataset).await?;
+        let granted = grant(&dataset, &user().await?, None).await?;
+        let url = format!("/datasets/{}", dataset.id);
+
+        for request in [
+            app.get(&url),
+            app.post(format!("{url}/grants")).form([("email", "x@example.org")]),
+            app.delete(format!("{url}/grants/{}", granted.id)),
+            app.get(format!("/test/visible/{}", version.id)),
+            app.get(format!("/test/managed/{}", version.id)),
+        ] {
+            request.acting_as(&owner).await.assert_not_found();
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_description_is_optional_and_odd_text_is_refused_politely(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let create = |title: &str, description: &str| {
+        app.post("/datasets")
+            .form([("title", title), ("licence", "CC BY 4.0"), ("description", description)])
+            .acting_as(&owner)
+    };
+
+    create("Snow depth", "").await.assert_redirect().assert_valid(&[]);
+    assert_eq!(Dataset::query().first_or_fail().await?.description, "");
+
+    create("Snow\0depth", "").await.assert_invalid(&["title"]);
+    create("Snow depth", "a\0b").await.assert_invalid(&["description"]);
+    assert_eq!(Dataset::query().count().await?, 1);
 
     Ok(())
 }

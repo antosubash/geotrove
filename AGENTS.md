@@ -8,7 +8,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts, datasets, access rules and sharing work, with minimal pages. Uploads come next, with Task 3 of the build plan.
+**Status:** accounts and access rules work. Datasets can be created and shared by request only; the forms come with Task 8 of the build plan. Uploads are Task 3.
 
 ## Layout
 

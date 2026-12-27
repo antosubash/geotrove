@@ -6,16 +6,17 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::models::{Dataset, Grant, User};
+use crate::validation::Storable;
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewDataset {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), Storable)]
     title: String,
-    #[serde(default)]
-    #[validate(max_length(10000))]
-    description: String,
-    #[validate(required, max_length(255))]
+    // Optional: Laravel turns an empty field into a missing one.
+    #[validate(max_length(10000), Storable)]
+    description: Option<String>,
+    #[validate(required, max_length(255), Storable)]
     licence: String,
 }
 
@@ -45,7 +46,7 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) ->
     let dataset = create!(Dataset {
         owner_id: user.id,
         title: &form.title,
-        description: &form.description,
+        description: form.description.unwrap_or_default(),
         licence: &form.licence,
     })
     .await?;

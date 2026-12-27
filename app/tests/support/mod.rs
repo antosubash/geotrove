@@ -1,4 +1,4 @@
-use app::models::{Dataset, Grant, User};
+use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
 use laravel::model::create;
 use laravel::time::Timestamp;
 
@@ -22,6 +22,19 @@ pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>
         dataset_id: dataset.id,
         user_id: user.id,
         expires_at: expires_at,
+    })
+    .await
+}
+
+pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+    create!(DatasetVersion {
+        dataset_id: dataset.id,
+        number: 1,
+        kind: Kind::Raster,
+        status: Status::Ready,
+        original_key: "originals/test",
+        original_name: "snow.tif",
+        size_bytes: 1,
     })
     .await
 }

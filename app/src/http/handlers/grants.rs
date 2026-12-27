@@ -13,7 +13,7 @@ pub struct NewGrant {
     #[transform(lowercase)]
     #[validate(required, email, max_length(255))]
     email: String,
-    /// The moment access ends. The page turns a date into the end of that day where the owner is.
+    /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
     expires_at: Option<Timestamp>,
 }
 
@@ -51,9 +51,11 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     Ok(Redirect::back().with("status", format!("{} can now see this dataset.", person.name)))
 }
 
-pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, u64)>) -> laravel::Result<Redirect> {
+pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {
     let dataset = Dataset::managed_or_404(&auth, id).await?;
 
+    // The database counts up to what fits an i64, so take one and refuse the rest as not found.
+    let grant = u64::try_from(grant).map_err(|_| laravel::abort(404))?;
     let removed = Grant::query()
         .filter(Grant::id.eq(grant) & Grant::dataset_id.eq(dataset.id))
         .delete()
