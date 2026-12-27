@@ -176,6 +176,11 @@ async fn the_limit_can_be_set(app: Application) -> laravel::Result<()> {
 
     let refused = announce(&app, &owner, &dataset, "map.tif", 2001).await;
     assert_eq!(refused.json()["errors"]["size"][0], "Files can be at most 2 KB");
+    app.get(format!("/datasets/{}", dataset.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("upload_limit", json!({ "max_bytes": 2000, "max_size": "2 KB" }));
     announce(&app, &owner, &dataset, "map.tif", 2000).await.assert_ok();
     Ok(())
 }

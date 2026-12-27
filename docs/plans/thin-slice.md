@@ -221,7 +221,7 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 ### Task 3: Resumable upload
 
 **Files:**
-- Create: `app/src/config/uploads.rs`, `app/src/services/large_files.rs` (done), handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
+- Create: `app/src/config/uploads.rs`, `app/src/services/large_files.rs` (done), handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`, `app/resources/js/lib/remembered-upload.ts`, `app/resources/js/components/UploadForm.tsx`
 - Test: `app/tests/uploads.rs`, `app/resources/js/lib/uploader.test.ts`
 
 **Interfaces:**
@@ -233,7 +233,8 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 - Produces: `POST /versions/{version}/complete`, which sets the status to `converting` and dispatches `ConvertVersion { version_id }`
 - Produces: `DELETE /versions/{version}/upload`, which gives up an unfinished upload and removes the version and its parts
 - Produces (done): `LargeFiles` in `app/src/services/large_files.rs`, on Laravel's `s3` disk, with `start`, `parts`, `store_part`, `complete` and `abort` for a multipart upload, `store_file` for a local file, `size`, `read` for a byte range, and `abort_unfinished` for what an interrupted run left at a path. Take it as `Inject<LargeFiles>`. Delete files with `storage::disk("s3")`.
-- Produces: `uploadFile(file, versionId, partSize, {onProgress}): Promise<void>`
+- Produces: `startUpload(datasetId, file, limit)` and `uploadFile(file, versionId, partSize, {onProgress}): Promise<void>` in `uploader.ts`. Both reject with `UploadStopped`, whose `reason` says whether the upload can continue.
+- Produces: `UploadForm`, a plain form on the dataset page. It remembers in the browser which file an unfinished upload belongs to, so choosing the same file again continues it.
 
 Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 and 300 GB would use about 4,500. Parts are numbered from 1, as in S3.
 
@@ -250,16 +251,16 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 
   - `complete` called twice, or again after storage finished but the status was not saved, succeeds and converts once
   - `complete` on a `ready` or `failed` version succeeds and changes nothing
   - giving up an upload removes its parts; `uploads:clean` does the same for uploads without a new part for 7 days
-- [ ] **Step 2: Write the failing browser tests**
+- [x] **Step 2: Write the failing browser tests**
   - a file above the limit is refused before anything is sent
   - with parts 1 and 2 already stored, only part 3 onward is sent
   - each request carries the CSRF token
   - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds; after that, the page offers to continue
   - when the session has ended, the page asks the person to sign in and then continues
-- [ ] **Step 3: Run both** → FAIL.
-- [ ] **Step 4: Implement** with `LargeFiles`. Read the body as a stream, and set `LimitBody` to 64 MiB and `Timeout` to one hour on the part route; `complete` gets 15 minutes. `complete` first looks for the finished object and skips the storage step if it exists with the right size. Then, in one transaction, it moves the status from `uploading` to `converting` and dispatches the job. If the status is already `converting`, it only dispatches again, in case the job was lost; the job is unique per version. On `ready` or `failed` it does nothing. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
-- [ ] **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit.** `git commit -m "add resumable uploads"`
+- [x] **Step 3: Run both** → FAIL.
+- [x] **Step 4: Implement** with `LargeFiles`. Read the body as a stream, and set `LimitBody` to 64 MiB and `Timeout` to one hour on the part route; `complete` gets 15 minutes. `complete` first looks for the finished object and skips the storage step if it exists with the right size. Then, in one transaction, it moves the status from `uploading` to `converting` and dispatches the job. If the status is already `converting`, it only dispatches again, in case the job was lost; the job is unique per version. On `ready` or `failed` it does nothing. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
+- [x] **Step 5: Run** → PASS.
+- [x] **Step 6: Commit.** `git commit -m "add resumable uploads"`
 
 ### Task 4: Conversion
 
