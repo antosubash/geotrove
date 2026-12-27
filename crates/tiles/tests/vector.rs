@@ -94,8 +94,11 @@ async fn a_tile_with_nothing_in_it_is_empty() {
     let (x, y) = tile_at(8, -150.0, -40.0);
 
     assert!(vector_tile(&archive, 8, x, y).await.unwrap().is_none());
-    // Deeper than the archive goes, and tiles that cannot exist.
-    for (z, x, y) in [(9, 0, 0), (0, 1, 0), (3, 0, 8), (32, 0, 0), (255, 0, 0)] {
+    // Vienna, but deeper than the archive goes.
+    let (x, y) = tile_at(9, 16.3647, 48.2020);
+    assert!(vector_tile(&archive, 9, x, y).await.unwrap().is_none());
+    // Tiles that cannot exist.
+    for (z, x, y) in [(0, 1, 0), (3, 0, 8), (32, 0, 0), (255, 0, 0)] {
         assert!(vector_tile(&archive, z, x, y).await.unwrap().is_none(), "{z}/{x}/{y}");
     }
 }
@@ -140,7 +143,9 @@ async fn only_a_vector_tile_archive_opens() {
     std::fs::write(dir.path().join("pictures.pmtiles"), bytes).unwrap();
     std::fs::write(dir.path().join("text.pmtiles"), "not an archive at all".repeat(100)).unwrap();
 
-    for name in ["pictures.pmtiles", "text.pmtiles", "missing.pmtiles"] {
+    let pictures = open(&dir.path().join("pictures.pmtiles")).await;
+    assert!(matches!(pictures, Err(VectorError::NotVector)));
+    for name in ["text.pmtiles", "missing.pmtiles"] {
         assert!(open(&dir.path().join(name)).await.is_err(), "{name}");
     }
 }
