@@ -63,7 +63,8 @@ async function signUp() {
 
 /** Runs a command in a service until stopped, and hands each line it prints to `read`. */
 function follow(service, command, read) {
-    const child = spawn('docker', ['compose', 'exec', '-T', service, 'sh', '-c', command]);
+    // Killing `exec` leaves the command running in the service, so it ends itself when its input closes.
+    const child = spawn('docker', ['compose', 'exec', '-T', service, 'sh', '-c', `${command} & cat; kill $!`]);
     let rest = '';
     child.stdout.on('data', (data) => {
         const lines = (rest + data).split('\n');
@@ -94,7 +95,7 @@ function watch() {
             (line) => (most.scratch = Math.max(most.scratch, Number(line) * 1024)),
         ),
     );
-    return { most, stop: () => children.forEach((child) => child.kill()) };
+    return { most, stop: () => children.forEach((child) => child.stdin.end()) };
 }
 
 /** The kernel's own record since the service started. It counts the file cache too. */
@@ -181,7 +182,9 @@ async function tiles(versionId, kind) {
             for (let url = wanted.pop(); url; url = wanted.pop()) {
                 const start = performance.now();
                 const response = await fetch(url);
-                bytes = Math.max(bytes, (await response.arrayBuffer()).byteLength);
+                const body = await response.arrayBuffer();
+                // `fetch` unpacks a compressed tile, so its own length is not what was sent.
+                bytes = Math.max(bytes, Number(response.headers.get('content-length') ?? body.byteLength));
                 times.push(performance.now() - start);
                 statuses[response.status] = (statuses[response.status] ?? 0) + 1;
             }
@@ -227,7 +230,7 @@ async function run(name, kind) {
     file.name = name;
     const sum = await checksum(path);
 
-    compose('restart', ...SERVICES.filter((service) => service !== 'db' && service !== 'storage'));
+    compose('restart', ...SERVICES);
     compose('up', '-d', '--wait');
     // Drops a connection that was open before the restart.
     await fetch('/up').catch(() => {});
