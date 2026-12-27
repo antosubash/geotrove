@@ -1,24 +1,27 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
+use laravel::feature::RequireFeature;
 use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
 use laravel::prelude::*;
 
-use crate::config::registration::Registration;
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{assistants, datasets, downloads, grants, invitations, tiles, tokens, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
+use crate::settings;
 
-pub fn routes(route: &mut Router, registration: Registration) {
+pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        if registration.open {
-            route.get("/register", registrations::create);
-            route
-                .post("/register", registrations::store)
-                .middleware(Throttle::per_minute(6).bucket("register"));
-        }
+        route
+            .middleware(RequireFeature::new(settings::open_registration).otherwise(async || laravel::abort(404)))
+            .group(|route| {
+                route.get("/register", registrations::create);
+                route
+                    .post("/register", registrations::store)
+                    .middleware(Throttle::per_minute(6).bucket("register"));
+            });
 
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);

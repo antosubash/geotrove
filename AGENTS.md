@@ -21,6 +21,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
+| `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests of the whole system: browser, network, large files |
 
@@ -39,15 +40,16 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 **Settings**
 
 - An environment variable is only for a value that cannot change after the start: how the system reaches its database and storage, the app's own key, the address and port it runs at, and where its folders are.
-- Everything else is a setting. It is stored in the database, has a default that works, and takes effect without a restart in the app and in every worker. If a value could change while the system runs, it is a setting, also when a variable would be less work.
+- Everything else is a setting: an application-wide [feature flag](https://github.com/laravel/rust) of Laravel in `app/src/settings.rs`, which `settings:set` changes on the server. It is stored in the database, has a default that works, and takes effect without a restart in the app and in every worker. If a value could change while the system runs, it is a setting, also when a variable would be less work.
 - A pull request that adds an environment variable says why the value cannot change after the start.
+- The type of a setting refuses a value that cannot work, so that it is never stored.
 - A setting that holds a secret is stored encrypted and never shown again.
 - Some older variables, and those of the institute sign-in in #77, still break this rule. [#85](https://github.com/antosubash/geotrove/issues/85) moves them. Do not follow their example.
 
 **Data**
 
 - Originals are never modified. A version never changes once it is `ready`.
-- `UPLOAD_MAX_BYTES` sets the largest file, 1 GB by default. Read it from the config, never write the number elsewhere. It will rise to 300 GB, so no code holds a whole file in memory.
+- The setting `upload_limit` holds the largest file, 1 GB by default. Read it with `UploadLimit::current()`, never write the number elsewhere. It will rise to 300 GB, so no code holds a whole file in memory.
 - Uploaded files are hostile until checked. Only the converter opens them with GDAL. It has no network, and each job sees only its own files.
 - Never log a password, session, token or key. A link that holds a secret carries it in the query, never in the path.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
