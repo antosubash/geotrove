@@ -33,7 +33,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404` or `managed_or_404`, never as a handler argument.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- Every new route that touches a dataset is tested in the same pull request as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once Task 9 adds the access matrix, the route goes there too.
+- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with its answer for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. `app/tests/access_matrix.rs` says how, and fails if a route is missing.
 - Only the Laravel app publishes a port.
 
 **Settings**
