@@ -317,7 +317,7 @@ async fn deleting_the_dataset_ends_its_conversion_and_leaves_no_file() -> larave
         seen.store(true, Ordering::Relaxed);
         false
     });
-    let app = converter.app(&[]);
+    let app = converter.app();
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         send(&version).await?;
