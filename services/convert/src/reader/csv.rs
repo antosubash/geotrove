@@ -50,7 +50,7 @@ impl Kind {
         let is_fraction = is_written_as_number && !is_padded && number(&value).is_some();
         self.is_empty = false;
         self.is_integer &= is_integer;
-        self.is_number &= is_integer || is_fraction;
+        self.is_number &= (is_integer || is_fraction) && survives(&value);
     }
 
     fn name(self) -> &'static str {
@@ -70,6 +70,25 @@ fn decimal(value: &str, comma: bool) -> String {
         Some((whole, part)) if comma && number(&format!("{whole}.{part}")).is_some() => format!("{whole}.{part}"),
         _ => value.to_owned(),
     }
+}
+
+/// Whether a 64-bit float holds the number with all its digits, so that it is written back with
+/// the same value.
+fn survives(value: &str) -> bool {
+    /// The digits without the zeros around them, and the power of ten of the last one.
+    fn digits(value: &str) -> Option<(String, i64)> {
+        let value = value.trim_start_matches(['+', '-']);
+        let (value, power) = value.split_once(['e', 'E']).unwrap_or((value, "0"));
+        let (whole, part) = value.split_once('.').unwrap_or((value, ""));
+        let all = format!("{whole}{part}");
+        let kept = all.trim_end_matches('0');
+        let power = power.parse::<i64>().ok()? - i64::try_from(part.len()).ok()?;
+        let power = power + i64::try_from(all.len() - kept.len()).ok()?;
+        let kept = kept.trim_start_matches('0');
+        Some((kept.to_owned(), if kept.is_empty() { 0 } else { power }))
+    }
+    // `{:e}` writes the fewest digits that give the same float.
+    number(value).is_some_and(|number| digits(value) == digits(&format!("{number:e}")))
 }
 
 fn number(value: &str) -> Option<f64> {

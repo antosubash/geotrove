@@ -99,7 +99,6 @@ fn assert_matches(table: &Table, file: &str, layer: Option<&str>) {
             "Integer" if field["subType"] == "Int16" => DataType::Int16,
             "Integer" => DataType::Int32,
             "Integer64" => DataType::Int64,
-            "Real" if field["subType"] == "Float32" => DataType::Float32,
             "Real" => DataType::Float64,
             "Date" => DataType::Date32,
             "DateTime" => {
@@ -116,7 +115,6 @@ fn assert_matches(table: &Table, file: &str, layer: Option<&str>) {
             let is_same = match (value, text) {
                 (Value::Null, None) => true,
                 (Value::Number(number), Some(text)) => match kind {
-                    DataType::Float32 => text.parse::<f32>().ok() == number.as_f64().map(|n| n as f32),
                     DataType::Float64 => text.parse::<f64>().ok() == number.as_f64(),
                     _ => text == number.to_string(),
                 },
@@ -274,6 +272,31 @@ fn a_csv_table_has_every_row() {
     let stations = Table::read(&converter.convert(&data("weather-stations.csv")), 0);
     let text = fs::read_to_string(data("weather-stations.csv")).unwrap();
     assert_eq!(stations.rows.num_rows(), text.lines().count() - 1);
+}
+
+#[test]
+fn numbers_that_a_table_of_numbers_would_change_stay_text() {
+    let converter = Converter::start();
+    let table = Table::read(&converter.convert(&fixture("precise.csv")), 0);
+    assert_eq!(table.columns[0].1, DataType::Utf8);
+    assert_eq!(table.columns[1].1, DataType::Utf8);
+    assert_eq!(table.columns[2].1, DataType::Float64);
+    assert_eq!(table.columns[3].1, DataType::Int64);
+    assert_eq!(
+        table.texts("mixed"),
+        ["9007199254740993", "0.5"].map(|v| Some(v.to_owned()))
+    );
+    assert_eq!(table.texts("long")[0].as_deref(), Some("0.12345678901234567890"));
+}
+
+#[test]
+fn a_number_too_large_for_its_declared_type_is_kept() {
+    let converter = Converter::start();
+    let table = Table::read(&converter.convert(&fixture("oversized.gpkg")), 0);
+    assert_eq!(table.columns[0].1, DataType::Int32);
+    assert_eq!(table.texts("small"), [Some("100000".to_owned())]);
+    assert_eq!(table.columns[1].1, DataType::Float64);
+    assert_eq!(table.texts("single"), [Some("0.1".to_owned())]);
 }
 
 #[test]

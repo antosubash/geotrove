@@ -6,8 +6,8 @@ use std::io;
 use std::sync::Arc;
 
 use arrow_array::builder::{
-    BinaryBuilder, BooleanBuilder, Date32Builder, Float32Builder, Float64Builder, Int16Builder, Int32Builder,
-    Int64Builder, StringBuilder, TimestampMillisecondBuilder,
+    BinaryBuilder, BooleanBuilder, Date32Builder, Float64Builder, Int16Builder, Int32Builder, Int64Builder,
+    StringBuilder, TimestampMillisecondBuilder,
 };
 use arrow_array::timezone::Tz;
 use arrow_array::types::Date32Type;
@@ -47,10 +47,19 @@ pub struct Output {
 impl Output {
     /// `fields` includes the column `shape`, which holds WKB. Without `crs`, coordinates are
     /// longitude and latitude on WGS 84.
-    pub fn create(path: &str, fields: Vec<Field>, shape: &str, crs: Option<&Value>) -> io::Result<Self> {
+    pub fn create(
+        path: &str,
+        fields: Vec<Field>,
+        shape: &str,
+        crs: Option<&Value>,
+        more: &[(&str, Value)],
+    ) -> io::Result<Self> {
         let mut about = json!({"encoding": "WKB", "geometry_types": []});
         if let Some(crs) = crs {
             about["crs"] = crs.clone();
+        }
+        for (key, value) in more {
+            about[*key] = value.clone();
         }
         let geo = json!({"version": "1.1.0", "primary_column": shape, "columns": {shape: about}});
         let settings = WriterProperties::builder()
@@ -88,7 +97,6 @@ pub enum Kind {
     Int16,
     Int32,
     Int64,
-    Float32,
     Float64,
     Date,
     /// Whether the times name their zone.
@@ -106,7 +114,7 @@ impl Kind {
             ("Integer", Some("Int16")) => Self::Int16,
             ("Integer", _) => Self::Int32,
             ("Integer64", _) => Self::Int64,
-            ("Real", Some("Float32")) => Self::Float32,
+            // Also one that is declared narrower, because a GeoPackage may hold any number in it.
             ("Real", _) => Self::Float64,
             ("Date", _) => Self::Date,
             ("DateTime", _) => Self::DateTime { zoned: true },
@@ -120,7 +128,6 @@ impl Kind {
             Self::Int16 => DataType::Int16,
             Self::Int32 => DataType::Int32,
             Self::Int64 => DataType::Int64,
-            Self::Float32 => DataType::Float32,
             Self::Float64 => DataType::Float64,
             Self::Date => DataType::Date32,
             Self::DateTime { zoned } => DataType::Timestamp(TimeUnit::Millisecond, zoned.then(|| ZONE.into())),
@@ -151,7 +158,6 @@ enum Builder {
     Int16(Int16Builder),
     Int32(Int32Builder),
     Int64(Int64Builder),
-    Float32(Float32Builder),
     Float64(Float64Builder),
     Date(Date32Builder),
     DateTime(TimestampMillisecondBuilder, bool),
@@ -165,7 +171,6 @@ impl Builder {
             Kind::Int16 => Self::Int16(Int16Builder::new()),
             Kind::Int32 => Self::Int32(Int32Builder::new()),
             Kind::Int64 => Self::Int64(Int64Builder::new()),
-            Kind::Float32 => Self::Float32(Float32Builder::new()),
             Kind::Float64 => Self::Float64(Float64Builder::new()),
             Kind::Date => Self::Date(Date32Builder::new()),
             Kind::DateTime { zoned } => Self::DateTime(TimestampMillisecondBuilder::new(), zoned),
@@ -180,9 +185,7 @@ impl Builder {
             (Self::Int16(column), Datum::Integer(value)) => column.append_value(value.try_into().ok()?),
             (Self::Int32(column), Datum::Integer(value)) => column.append_value(value.try_into().ok()?),
             (Self::Int64(column), Datum::Integer(value)) => column.append_value(value),
-            (Self::Float32(column), Datum::Real(value)) => column.append_value(value as f32),
             (Self::Float64(column), Datum::Real(value)) => column.append_value(value),
-            (Self::Float32(column), Datum::Integer(value)) => column.append_value(value as f32),
             (Self::Float64(column), Datum::Integer(value)) => column.append_value(value as f64),
             (Self::Date(column), Datum::Text(value)) => column.append_value(date(value)?),
             (Self::DateTime(column, _), Datum::Text(value)) => column.append_value(date_time(value)?),
@@ -201,7 +204,6 @@ impl Builder {
             Self::Int16(column) => column.append_null(),
             Self::Int32(column) => column.append_null(),
             Self::Int64(column) => column.append_null(),
-            Self::Float32(column) => column.append_null(),
             Self::Float64(column) => column.append_null(),
             Self::Date(column) => column.append_null(),
             Self::DateTime(column, _) => column.append_null(),
@@ -215,7 +217,6 @@ impl Builder {
             Self::Int16(column) => Arc::new(column.finish()),
             Self::Int32(column) => Arc::new(column.finish()),
             Self::Int64(column) => Arc::new(column.finish()),
-            Self::Float32(column) => Arc::new(column.finish()),
             Self::Float64(column) => Arc::new(column.finish()),
             Self::Date(column) => Arc::new(column.finish()),
             Self::DateTime(column, zoned) => {
@@ -245,7 +246,7 @@ impl Rows {
             .collect();
         fields.push(Field::new(&shape, DataType::Binary, true));
         Ok(Self {
-            output: Output::create(path, fields, &shape, crs)?,
+            output: Output::create(path, fields, &shape, crs, &[])?,
             columns: columns.iter().map(|(_, kind)| Builder::new(*kind)).collect(),
             shapes: BinaryBuilder::new(),
             rows: 0,

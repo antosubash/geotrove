@@ -107,6 +107,8 @@ struct Geo {
     system: String,
     /// The `crs` entry itself, which is left out for longitude and latitude on WGS 84.
     definition: Option<Value>,
+    /// What else the file says about its shapes that stays true in the table.
+    about: Vec<(&'static str, Value)>,
     /// Boxes around the shapes, which help to search the file and mean nothing to a reader.
     covering: Vec<String>,
 }
@@ -168,6 +170,10 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
         crs,
         system,
         definition: shapes.get("crs").cloned(),
+        about: ["edges", "epoch", "orientation"]
+            .into_iter()
+            .filter_map(|key| Some((key, shapes.get(key)?.clone())))
+            .collect(),
         covering,
     })
 }
@@ -182,13 +188,14 @@ pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
     let shape = free_name(&geo.column, kept.iter().map(|column| column.name.as_str()));
     let mut described: Vec<Field> = kept
         .iter()
+        // With its metadata, which marks types such as UUID and JSON.
         .map(|column| {
-            let data = fields[column.number].data_type().clone();
-            Field::new(&column.name, data, true)
+            let field = fields[column.number].as_ref().clone();
+            field.with_name(&column.name).with_nullable(true)
         })
         .collect();
     described.push(Field::new(&shape, DataType::Binary, true));
-    let mut output = Output::create(table, described, &shape, geo.definition.as_ref())?;
+    let mut output = Output::create(table, described, &shape, geo.definition.as_ref(), &geo.about)?;
     for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
         let mut values: Vec<ArrayRef> = kept.iter().map(|column| batch.column(column.number).clone()).collect();

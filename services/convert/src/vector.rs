@@ -540,7 +540,7 @@ fn geometry(shape: &str) -> &'static str {
 }
 
 /// A name as SQL takes it, whatever it holds.
-fn quoted(name: &str) -> String {
+pub fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 

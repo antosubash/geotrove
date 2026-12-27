@@ -9,6 +9,7 @@ use rusqlite::{Connection, OpenFlags};
 use super::geoparquet::{self, Datum, Kind, Rows};
 use super::{Refusal, refuse};
 use crate::table::Spec;
+use crate::vector::quoted;
 
 const DAMAGED: &str = "This file has values that cannot be read";
 const NOT_UTF8: &str = "This file has text that is not valid (UTF-8)";
@@ -40,8 +41,10 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
     let mut columns = Vec::new();
     for (name, (given, kind, sub_type)) in names.iter().zip(&spec.columns) {
         let mut kind = Kind::of(kind, sub_type.as_deref());
-        if matches!(kind, Kind::Date | Kind::DateTime { .. }) {
-            kind = time_kind(&database, name, kind)?;
+        match kind {
+            Kind::Date | Kind::DateTime { .. } => kind = time_kind(&database, name, kind)?,
+            Kind::Int16 | Kind::Int32 => kind = integer_kind(&database, name, kind)?,
+            _ => {}
         }
         columns.push((given.as_str(), kind));
     }
@@ -74,6 +77,21 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
     }
     rows.finish()?;
     Ok(())
+}
+
+/// A GeoPackage may hold larger numbers in a column than its type says.
+fn integer_kind(database: &Connection, name: &str, kind: Kind) -> Result<Kind, Refusal> {
+    let sql = format!("SELECT min({0}), max({0}) FROM t", quoted(name));
+    let (least, most): (Option<i64>, Option<i64>) = database
+        .query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(damaged)?;
+    let (least, most) = (least.unwrap_or(0), most.unwrap_or(0));
+    let fits = |low: i64, high: i64| low <= least && most <= high;
+    Ok(match kind {
+        Kind::Int16 if fits(i16::MIN.into(), i16::MAX.into()) => Kind::Int16,
+        _ if fits(i32::MIN.into(), i32::MAX.into()) => Kind::Int32,
+        _ => Kind::Int64,
+    })
 }
 
 /// A column of dates or times stays text if any value is not one, or if only some name a zone.
@@ -119,8 +137,4 @@ fn wkb(blob: &[u8]) -> Option<&[u8]> {
         _ => return None,
     };
     blob.get(8 + envelope..)
-}
-
-fn quoted(name: &str) -> String {
-    format!("\"{}\"", name.replace('"', "\"\""))
 }

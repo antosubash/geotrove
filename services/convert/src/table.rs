@@ -1,6 +1,8 @@
 //! The attribute table of each layer of a map, as GeoParquet.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -8,6 +10,7 @@ use serde_json::Value;
 use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
 use crate::reader::{self, geoparquet::free_name};
+use crate::vector::quoted;
 
 /// GDAL writes no more columns than this to a GeoPackage, with the two that it adds.
 const MOST_COLUMNS: usize = 1998;
@@ -72,7 +75,6 @@ pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) ->
     args.extend(["-lco", "SPATIAL_INDEX=NO", "-lco", &fid, "-lco", &geometry]);
     let sql;
     if format == Format::Gpkg {
-        let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
         let columns: Vec<String> = [layer.shape].into_iter().chain(taken()).map(quoted).collect();
         sql = format!("SELECT {} FROM {}", columns.join(", "), quoted(layer.name));
         args.extend(["-sql", &sql]);
@@ -92,10 +94,42 @@ pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) ->
         },
         crs: layer.crs,
     };
-    let text = serde_json::to_vec(&spec).map_err(std::io::Error::from)?;
-    fs::write(tools.work().join(SPEC), text)?;
+    let text = serde_json::to_vec(&spec).map_err(io::Error::from)?;
+    write_new(&tools.work().join(SPEC), &text)?;
     tools.read::<()>(format, &[reader::GPKG_TABLE, COPY, SPEC, &name(number)])?;
     fs::remove_file(tools.work().join(COPY))?;
     fs::remove_file(tools.work().join(SPEC))?;
     Ok(())
+}
+
+/// Writes a file in `work/`, which a program in the sandbox can write to as well. Whatever it left
+/// under the name is removed first, and a link is never followed, so this cannot write elsewhere.
+fn write_new(path: &Path, content: &[u8]) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    File::options()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(content)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    #[test]
+    fn a_link_that_a_program_left_is_replaced_and_not_followed() {
+        let folder = tempfile::tempdir().unwrap();
+        let (target, spec) = (folder.path().join("target"), folder.path().join("table.json"));
+        fs::write(&target, "kept").unwrap();
+        symlink(&target, &spec).unwrap();
+        write_new(&spec, b"spec").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "kept");
+        assert_eq!(fs::read_to_string(&spec).unwrap(), "spec");
+    }
 }
