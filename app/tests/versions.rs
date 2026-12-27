@@ -7,7 +7,9 @@ use std::fs;
 use std::path::Path;
 
 use app::models::{Dataset, DatasetVersion, Status, User};
+use app::policies::Visitor;
 use app::services::tokens::Holder;
+use app::services::versions;
 use laravel::model::update;
 use laravel::queue;
 use laravel::testing::TestResponse;
@@ -16,7 +18,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use support::assistants::token;
 use support::converter::{Converter, fresh, give, send, work};
-use support::{People, dataset_of, delete_original, grant, people, user, version_with};
+use support::{People, dataset_of, delete_original, grant, people, user, version_of, version_with};
 
 const TIFF: &str = "../tests/data/elevation-float32.tif";
 const OTHER_TIFF: &str = "../tests/data/landcover-classes-uint8.tif";
@@ -370,5 +372,23 @@ async fn a_file_that_an_assistant_sends_is_marked_whoever_announced_it(app: Appl
             .assert_no_content();
         assert_eq!(fresh(&version).await?.needs_release, is_marked, "{holder:?}");
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_right_to_release_counts_at_that_moment(app: Application) -> laravel::Result<()> {
+    let _app = app;
+    let people = people().await?;
+    let mut version = version_of(&people.dataset).await?;
+    update!(version { released_at: None }).await?;
+
+    // As if the right had ended after the version was found.
+    let colleague = Visitor::in_browser(Some(people.colleague.clone()));
+    let refused = versions::release(&colleague, &version).await;
+    assert_eq!(refused.unwrap_err().status(), 404);
+    assert_eq!(fresh(&version).await?.released_at, None);
+
+    let owner = Visitor::in_browser(Some(people.owner.clone()));
+    assert!(versions::release(&owner, &version).await?.released_at.is_some());
     Ok(())
 }

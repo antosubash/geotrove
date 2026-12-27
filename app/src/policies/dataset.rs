@@ -218,15 +218,34 @@ impl Dataset {
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
+        Self::edited_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `editable_or_404` for a visitor who is known already.
+    pub async fn edited_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::edited_by(visitor)).await
     }
 
     pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::filled_by(&Visitor::of(auth).await?)).await
+        Self::filled_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `fillable_or_404` for a visitor who is known already.
+    pub async fn filled_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::filled_by(visitor)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::managed_by(&Visitor::of(auth).await?)).await
+    }
+
+    /// Holds the dataset until the transaction ends, and then checks the condition. Whoever deletes the
+    /// dataset or gives it to someone new waits until then. In one query, the check could still miss a new grant.
+    pub async fn locked_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        let held = Self::query().filter(Dataset::id.eq(id)).lock_for_update();
+        held.first().await?.ok_or_else(|| laravel::abort(404))?;
+
+        Self::matching_or_404(id, condition).await
     }
 
     async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {

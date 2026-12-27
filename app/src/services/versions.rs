@@ -1,9 +1,11 @@
-//! When a version is released, so that everyone who sees its dataset gets it. Nothing here checks access.
+//! When a version is released, so that everyone who sees its dataset gets it. Only `release` checks access.
 
+use laravel::db;
 use laravel::model::update;
 use laravel::time::Timestamp;
 
 use crate::models::{Dataset, DatasetVersion, Kind, Status};
+use crate::policies::Visitor;
 
 /// The moment to store for a version that becomes ready now, or `None` if someone has to look at it first.
 ///
@@ -17,13 +19,14 @@ pub async fn release_date(version: &DatasetVersion) -> laravel::Result<Option<Ti
         return Ok(None);
     }
 
-    // A later file could replace a good one by mistake. An archive only adds photos.
-    let waits = (version.kind != Kind::Images && has_released(id).await?)
-        || (version.needs_release
-            && Dataset::query()
-                .filter(Dataset::id.eq(id) & Dataset::open_to_others())
-                .exists()
-                .await?);
+    // An archive only adds photos, and only the owner sees those. A later file could replace a good one by mistake.
+    let waits = version.kind != Kind::Images
+        && (has_released(id).await?
+            || (version.needs_release
+                && Dataset::query()
+                    .filter(Dataset::id.eq(id) & Dataset::open_to_others())
+                    .exists()
+                    .await?));
 
     Ok((!waits).then(|| laravel::now().into()))
 }
@@ -37,30 +40,37 @@ pub async fn has_released(dataset_id: laravel::str::Uuid) -> laravel::Result<boo
 }
 
 /// Shows a version to everyone who sees its dataset. Doing it twice keeps the first date.
-pub async fn release(version: &DatasetVersion) -> laravel::Result<DatasetVersion> {
-    // Checked and changed in one step: it may be withdrawn or released at the same moment.
-    let waiting = DatasetVersion::id.eq(version.id)
-        & DatasetVersion::status.eq(Status::Ready)
-        & DatasetVersion::withdrawn_at.is_null()
-        & DatasetVersion::released_at.is_null();
-    update!(DatasetVersion::query().filter(waiting) {
-        released_at: laravel::now()
+///
+/// The right to edit counts at this moment: an assistant loses it when someone else gets access.
+pub async fn release(visitor: &Visitor, version: &DatasetVersion) -> laravel::Result<DatasetVersion> {
+    db::transaction(async |_| {
+        Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(visitor)).await?;
+        let mut version = DatasetVersion::query()
+            .filter(DatasetVersion::id.eq(version.id))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+
+        if version.released_at.is_some() {
+            return Ok(version);
+        }
+        if version.status != Status::Ready {
+            return Err(laravel::abort_with(
+                409,
+                "Only a version that is ready can be released.",
+            ));
+        }
+        if version.withdrawn_at.is_some() {
+            return Err(laravel::abort_with(409, "A withdrawn version cannot be released."));
+        }
+
+        update!(version {
+            released_at: laravel::now()
+        })
+        .await?;
+
+        Ok(version)
     })
-    .await?;
-
-    let version = DatasetVersion::find(version.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if version.released_at.is_some() {
-        return Ok(version);
-    }
-
-    Err(laravel::abort_with(
-        409,
-        if version.status == Status::Ready {
-            "A withdrawn version cannot be released."
-        } else {
-            "Only a version that is ready can be released."
-        },
-    ))
+    .await
 }

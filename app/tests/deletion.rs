@@ -6,6 +6,7 @@ use std::path::Path;
 
 use app::jobs::ImportZenodo;
 use app::models::{AccessLog, Dataset, DatasetDeletion, DatasetKind, DatasetVersion, Grant, Invitation, Status, User};
+use app::policies::Visitor;
 use app::services::large_files::LargeFiles;
 use app::services::{deletions, invitations, uploads};
 use laravel::axum::body::Body;
@@ -323,7 +324,7 @@ async fn nothing_can_be_added_to_a_deleted_dataset(app: Application) -> laravel:
         change_note: None,
         needs_release: false,
     };
-    let upload = uploads::start(&files, &dataset, file, kind).await;
+    let upload = uploads::start(&files, &Visitor::in_browser(Some(owner.clone())), &dataset, file, kind).await;
     assert_eq!(upload.unwrap_err().status(), 404);
     let grant = deletions::gone_is_404(Grant::give(dataset.id, user().await?.id, None).await);
     assert_eq!(grant.unwrap_err().status(), 404);

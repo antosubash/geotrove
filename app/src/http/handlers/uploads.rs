@@ -65,7 +65,7 @@ pub async fn store(
         change_note: form.change_note.as_deref(),
         needs_release: is_assistant(&auth).await?,
     };
-    let version = uploads::start(&files, &dataset, file, kind).await?;
+    let version = uploads::start(&files, &Visitor::of(&auth).await?, &dataset, file, kind).await?;
 
     Ok(Json(json!({ "version_id": version.id, "part_size": PART_SIZE })))
 }

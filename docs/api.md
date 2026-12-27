@@ -71,9 +71,9 @@ What an assistant reads goes to the company that runs it. So a token for an AI a
 
 ## The MCP server
 
-AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe and look at datasets at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
+AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
 
-1. Create a token for an AI assistant, as above. It needs no right to make changes.
+1. Create a token for an AI assistant, as above. It needs the right to make changes only for the last three tools below.
 2. Add the server to the assistant. In Claude Code:
 
 ```sh
@@ -87,5 +87,8 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
+| `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
+| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
+| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. |
 
-Everyone who comes this way counts as an AI assistant, also with the token of a script. The server only reads so far.
+Everyone who comes this way counts as an AI assistant, also with the token of a script. It cannot share, publish or delete anything.

@@ -32,5 +32,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
 pub async fn release(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Json<Value>> {
     let version = DatasetVersion::editable_or_404(&auth, id).await?;
 
-    Ok(Json(versions::release(&version).await?.described()))
+    let released = versions::release(&Visitor::of(&auth).await?, &version).await?;
+
+    Ok(Json(released.described()))
 }

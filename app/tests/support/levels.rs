@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Project, ProjectAccess, Status};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
 use app::services::deletions;
 use laravel::model::update;
 use serde::Deserialize;
@@ -74,8 +74,10 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
                 .await?;
             }
         }
+        // An archive of photos never waits.
         UNRELEASED => {
-            let versions = DatasetVersion::query().filter(DatasetVersion::dataset_id.eq(dataset.id));
+            let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
+            let versions = DatasetVersion::query().filter(waits);
             update!(versions { released_at: None }).await?;
         }
         DELETED => deletions::delete(dataset).await?,

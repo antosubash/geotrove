@@ -3,6 +3,7 @@
 mod support;
 
 use app::models::{AccessLog, Action, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Status, User};
+use app::policies::Visitor;
 use app::services::collections::{LICENCES, UNKNOWN_LICENCE};
 use app::services::details::{self, Details};
 use laravel::model::update;
@@ -240,7 +241,9 @@ async fn a_new_licence_reaches_the_photos_that_had_the_old_one(app: Application)
 
 #[laravel::test]
 async fn overlapping_edits_leave_one_licence(_app: Application) -> laravel::Result<()> {
-    let dataset = dataset_of(&user().await?).await?;
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let visitor = Visitor::in_browser(Some(owner));
     let version = archive_of(&dataset).await?;
     let photo = photo(&version, "a.jpg", None).await?;
     let form = |licence: &str| serde_json::from_value::<Details>(json!({"title": "Walk", "licence": licence}));
@@ -251,8 +254,8 @@ async fn overlapping_edits_leave_one_licence(_app: Application) -> laravel::Resu
         Dataset::find_or_fail(dataset.id).await?,
     );
     let before = second.licence.clone();
-    details::save(&mut first, form("CC0-1.0")?).await?;
-    details::save(&mut second, form(&before)?).await?;
+    details::save(&visitor, &mut first, form("CC0-1.0")?).await?;
+    details::save(&visitor, &mut second, form(&before)?).await?;
 
     let licence = Dataset::find_or_fail(dataset.id).await?.licence;
     assert_eq!(licence, before);
