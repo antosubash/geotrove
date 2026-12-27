@@ -1,8 +1,9 @@
-import { Badge, Button, Callout, Card, Heading, Input, Pagination, Select, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Heading, Input, Pagination, Select, Text } from '@fluxui-dev/react';
 import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
-import { Form, Head, Link, router, usePage } from '@inertiajs/react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
 
 import CatalogMap from '@/components/CatalogMap';
+import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Filters {
@@ -13,20 +14,10 @@ interface Filters {
     kind: string;
 }
 
-interface Result {
-    id: string;
-    title: string;
-    excerpt: string;
-    owner: string;
-    kind: 'raster' | 'vector' | 'images' | null;
-    covers_from: string | null;
-    covers_to: string | null;
-}
-
 interface Props {
     filters: Filters;
     results: {
-        data: Result[];
+        data: ListedDataset[];
         current_page: number;
         last_page: number;
         per_page: number;
@@ -37,8 +28,6 @@ interface Props {
         next_page_url: string | null;
     };
 }
-
-const KINDS = { raster: 'Raster', vector: 'Vector', images: 'Photos' };
 
 export default function Catalog({ filters, results }: Props) {
     const { auth, errors } = usePage().props;
@@ -110,29 +99,7 @@ export default function Catalog({ filters, results }: Props) {
                                 : 'Log in to see the datasets that are yours or shared with you.'}
                     </Text>
                 ) : (
-                    <ul className="mt-3 flex flex-col gap-3">
-                        {results.data.map((dataset) => (
-                            <li key={dataset.id}>
-                                <Link href={`/datasets/${dataset.id}`} className="block">
-                                    <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                        <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                                        {dataset.excerpt && (
-                                            <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>
-                                        )}
-                                        <Text variant="subtle" className="mt-2 wrap-anywhere">
-                                            {[
-                                                dataset.kind && KINDS[dataset.kind],
-                                                years(dataset.covers_from, dataset.covers_to),
-                                                dataset.owner,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(' · ')}
-                                        </Text>
-                                    </Card>
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
+                    <DatasetList datasets={results.data} className="mt-3" />
                 )}
 
                 {results.last_page > 1 && (
@@ -145,14 +112,4 @@ export default function Catalog({ filters, results }: Props) {
             </div>
         </AppLayout>
     );
-}
-
-/** "1990–1999", "from 2010", "until 1980" or nothing. */
-function years(from: string | null, to: string | null): string | null {
-    const [first, last] = [from?.slice(0, 4), to?.slice(0, 4)];
-    if (first && last) {
-        return first === last ? first : `${first}–${last}`;
-    }
-
-    return first ? `from ${first}` : last ? `until ${last}` : null;
 }
