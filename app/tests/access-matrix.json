@@ -49,6 +49,22 @@
         "colleague": "302 /datasets",
         "owner": "302 /datasets"
     },
+    "GET /auth/{provider}/redirect": {
+        "guest": 404,
+        "stranger": "302 /datasets",
+        "unverified": "302 /datasets",
+        "expired": "302 /datasets",
+        "colleague": "302 /datasets",
+        "owner": "302 /datasets"
+    },
+    "GET /auth/{provider}/callback": {
+        "guest": 404,
+        "stranger": "302 /datasets",
+        "unverified": "302 /datasets",
+        "expired": "302 /datasets",
+        "colleague": "302 /datasets",
+        "owner": "302 /datasets"
+    },
     "GET /forgot-password": {
         "guest": 200,
         "stranger": "302 /datasets",
