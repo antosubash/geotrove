@@ -1,6 +1,6 @@
 # Agent guide
 
-Geotrove is an open-source platform where a research institute keeps, controls and shows its public and private GIS data. A Laravel app manages people and access; Rust services move and draw the data.
+Geotrove is an open-source platform where a research institute keeps, controls and shows its public and private GIS data. All server code is Rust. A [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and a data service moves and draws the data.
 
 This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE.md` only imports it.
 
@@ -8,15 +8,16 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** nothing runs yet. The folders `app/` and `services/` arrive with Task 1 of the build plan.
+**Status:** nothing runs yet. The folders `app/`, `crates/` and `services/` arrive with Task 1 of the build plan.
 
 ## Layout
 
 | Path | Holds |
 | --- | --- |
-| `app/` | Laravel app: accounts, datasets, access rules, pages; signs passes |
-| `services/data/` | Rust data service: checks passes; uploads, tiles, downloads |
-| `services/convert/` | Rust converter: runs GDAL and tippecanoe-rs, with no network |
+| `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages; signs passes |
+| `crates/pass/` | The signed pass, shared by the app and the data service |
+| `services/data/` | Data service: checks passes; uploads, tiles, downloads |
+| `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests across services: access matrix, browser, large files |
 
@@ -27,8 +28,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every upload starts private to its owner.
 - `DatasetPolicy` is the only place in Laravel that decides access. Lists use the same query scope, so a list and a page cannot disagree.
 - Someone who may not see a dataset gets 404 from both services, never 401 or 403, and the same body as for a dataset that does not exist.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets with `Dataset::visible_or_404`, never as a handler argument.
 - The data service answers no request for data without a valid pass. A pass covers one version and one purpose and lasts 300 seconds.
-- Every new route is added to the access matrix in the same pull request.
+- Every new route is tested in the same pull request as guest, stranger, colleague, colleague with an expired grant, and owner. Once Task 10 adds the access matrix, the route goes there too.
 - Only the Laravel app and the data service publish ports.
 
 **Data**
@@ -41,9 +43,11 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ## Code
 
-- Follow the usual style of each language: Pint for PHP, `rustfmt` and Clippy for Rust. Warnings count as errors.
-- Rust: no `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
-- Laravel: use what the framework offers before writing your own. Check input in form requests. Send slow work to the queue.
+- Format with `rustfmt` and check with Clippy; for the pages, use `npm run check`. Warnings count as errors.
+- No `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
+- Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`.
+- Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
+- Upgrade Laravel in a pull request of its own.
 - Before writing something yourself, look for it first in the standard library or framework, then in a package already installed, then in a new, maintained package with a licence that fits Apache 2.0. Do not wrap a package only to rename it.
 - Keep a file under about 600 lines.
 - Comments say why, not what. Write documentation and messages in short, plain sentences.
@@ -71,7 +75,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 3. Open or update the pull request and wait until all checks pass.
 4. Post a short review summary as a comment: rounds, what was fixed, what was left. Never describe an unfixed security hole there; tell the maintainer privately.
 5. Review any later commit before merging, and update the summary.
-6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI.
+6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI. The outside security review in the design still comes before any real private data.
 
 Never publish a release without the maintainer's go-ahead.
 

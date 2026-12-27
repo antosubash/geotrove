@@ -28,13 +28,14 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 
 ## Always check
 
-- Each new or changed route is in the access matrix, and is tested as guest, stranger, colleague, colleague with an expired grant, and owner.
-- Every refusal looks the same: status, headers and body.
+- Each new or changed route is tested as guest, stranger, colleague, colleague with an expired grant, and owner. Once the access matrix exists, the route is in it.
+- Every refusal for lack of access looks the same as for a missing dataset: status, headers and body, in HTML, Inertia and JSON.
 - Sizes, names, coordinates and tile numbers from outside are checked before use.
 - A file that is damaged, empty or not what its name says ends as `failed` with a readable reason.
 - No-data, NaN and a missing coordinate system are handled.
 - Work that is cancelled or fails cleans up its temporary files and unfinished uploads.
 - A bug fix has a test that fails without it.
+- Laravel code uses functions that exist in the pinned version of Laravel for Rust.
 - The design, the build plan and the READMEs still match the code.
 
 ## Do not report

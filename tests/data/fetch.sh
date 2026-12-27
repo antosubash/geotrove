@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuilds the test datasets from their public sources.
 # Tests use the committed files and never run this script.
-# Needs: curl, unzip, GDAL 3.8+, uv.
+# Needs: curl, GDAL 3.8+, uv.
 #
 # Usage: tests/data/fetch.sh [output directory]
 set -euo pipefail
@@ -63,6 +63,7 @@ places = geopandas.read_file(sys.argv[1])
 places[["name", "adm0name", "pop_max", "geometry"]].to_parquet(sys.argv[2], index=False)
 PY
 
-# The header and the Austrian rows (NOAA's country code AU), otherwise as published.
+# The header and the Austrian rows, otherwise as published. A few stations in Australia and
+# Antarctica also carry Austria's country code AU, so southern latitudes are left out.
 get "$stations" "$tmp/stations.csv"
-awk -F'","' 'NR == 1 || $4 == "AU"' "$tmp/stations.csv" > "$out/weather-stations.csv"
+awk -F'","' 'NR == 1 || ($4 == "AU" && $7 > 0)' "$tmp/stations.csv" > "$out/weather-stations.csv"

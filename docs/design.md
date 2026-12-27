@@ -2,7 +2,7 @@
 
 27 December 2026
 
-An open-source platform where a research institute keeps, controls and shows all its public and private GIS data in one place. Laravel manages people and rules; Rust services move and draw the data.
+An open-source platform where a research institute keeps, controls and shows all its public and private GIS data in one place. All server code is Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and rules, and a data service moves and draws the data. “Laravel” below always means Laravel for Rust, not the PHP framework.
 
 ## Purpose and scope
 
@@ -58,13 +58,13 @@ Every upload starts private to its owner. The owner then picks one of five level
 
 ## Architecture
 
-Only the Laravel app and one Rust data service face the outside. Laravel decides who may open a dataset and signs a pass; the Rust service refuses any private request without a valid one.
+Only the Laravel app and one data service face the outside. Laravel decides who may open a dataset and signs a pass; the data service refuses any private request without a valid one.
 
 ```mermaid
 flowchart TB
   users["Browser, QGIS, Python, R"]
   app["Laravel app<br/>accounts, permissions, pages<br/>issues short-lived passes"]
-  data["Rust data service<br/>checks every pass<br/>tiles, uploads, downloads"]
+  data["Data service<br/>checks every pass<br/>tiles, uploads, downloads"]
   subgraph internal["Internal network: not reachable from outside"]
     db[("PostgreSQL + PostGIS")]
     worker["Conversion worker<br/>GDAL, tippecanoe-rs"]
@@ -79,10 +79,11 @@ flowchart TB
 ```
 
 - **Passes** cover one dataset version and last five minutes. Removing someone’s access therefore takes effect within five minutes.
-- **Tiles and rasters** run inside the same Rust service, so no second tile server can be reached around the check.
+- **Tiles and rasters** run inside the same data service, so no second tile server can be reached around the check.
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
-- **MapLibre** draws the maps in the browser.
+- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia.
+- **Laravel for Rust** is in beta: its first release was on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
 ## Large rasters and vectors
 
@@ -131,11 +132,11 @@ Release 1 has six screens:
 
 ## Approaches
 
-The platform is a new application in Laravel and Rust, taking its feature list from InvenioRDM and GeoLens.
+The platform is a new application in Rust, built on Laravel for Rust, taking its feature list from InvenioRDM and GeoLens.
 
 | Approach | Gains | Costs |
 | --- | --- | --- |
-| **New app in Laravel and Rust (chosen)** | Full control of design, access rules and direction | The most work, including security for private data |
+| **New app on Laravel for Rust (chosen)** | Full control of design, access rules and direction; one language | The most work, including security for private data; a framework still in beta |
 | Extend [GeoLens](https://github.com/geolens-io/geolens) | Catalog, maps and permissions already exist | Tied to a young project; Python, not Rust |
 | Extend InvenioRDM | DOIs, versions and archiving already exist | Almost all map features would be new |
 
@@ -178,4 +179,5 @@ Other rules:
 ## Sources
 
 - [Martin: raster file sources](https://maplibre.org/martin/sources-cog-files/)
+- [Laravel for Rust: installation and beta notice](https://laravel.com/rust/docs/installation)
 - [GeoLens README](https://raw.githubusercontent.com/geolens-io/geolens/HEAD/README.md)

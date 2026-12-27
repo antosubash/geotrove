@@ -1,6 +1,6 @@
 # Test datasets
 
-Ten small public datasets, 3.7 MB in total, that the tests share. Tests read these files and never change them.
+Ten small public datasets, 3.8 MB in total, that the tests share. Tests read these files and never change them.
 
 | File | Format | Contents | Coordinates | Good for testing |
 | --- | --- | --- | --- | --- |
@@ -9,11 +9,11 @@ Ten small public datasets, 3.7 MB in total, that the tests share. Tests read the
 | `satellite-rgb-uint8.tif` | GeoTIFF, 3 bands, 8-bit | Sentinel-2 true colour, same area | EPSG:32633 | Images that must keep their colours |
 | `landcover-classes-uint8.tif` | GeoTIFF, 8-bit with colour table | Land cover classes, 720 × 480 | EPSG:4326 | Class codes that must not be averaged |
 | `sea-surface-temperature.nc` | NetCDF | Global sea temperature on 1 January 2020, 4 variables | Longitude and latitude, 0 to 360 | NetCDF, planned for release 2 |
-| `countries.shp.zip` | Shapefile, zipped | 177 countries | EPSG:4326 | Polygons, shapes reaching the poles and 180° |
+| `countries.shp.zip` | Shapefile, zipped | 177 countries | EPSG:4326 | Polygons, shapes reaching the South Pole and 180° |
 | `europe.gpkg` | GeoPackage | 36 country polygons and 48 city points | EPSG:3035 | Two layers in one file, reprojection |
 | `rivers.geojson` | GeoJSON | 13 rivers and lake centre lines | EPSG:4326 | Lines |
 | `places.parquet` | GeoParquet | 243 cities | EPSG:4326 | Points with attributes |
-| `weather-stations.csv` | CSV | 276 Austrian weather stations | `LAT` and `LON` columns | Finding coordinate columns |
+| `weather-stations.csv` | CSV | 238 Austrian weather stations | `LAT` and `LON` columns | Finding coordinate columns |
 
 The four GeoTIFFs overlap around Krems, Austria, so they can also be shown together.
 
@@ -25,7 +25,7 @@ Damaged files, a missing coordinate system and NaN values do not occur here. Tes
 
 - **As published:** `countries.shp.zip` and `sea-surface-temperature.nc`.
 - **Cut out of a larger file, values unchanged:** the four GeoTIFFs, and the Austrian rows of `weather-stations.csv`.
-- **Converted from Natural Earth shapefiles:** `europe.gpkg`, `rivers.geojson` and `places.parquet`. `europe.gpkg` leaves out France and Russia, whose shapes reach far beyond Europe.
+- **Converted from Natural Earth shapefiles:** `europe.gpkg`, `rivers.geojson` and `places.parquet`. `europe.gpkg` leaves out Iceland, and France and Russia, whose shapes reach far beyond Europe.
 
 `fetch.sh` holds the exact sources and steps. `sha256sum -c SHA256SUMS`, run in this folder, checks the files.
 

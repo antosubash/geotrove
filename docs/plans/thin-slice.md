@@ -4,9 +4,9 @@
 
 **Goal:** One large raster and one large vector file can each be uploaded, kept private, shared with one colleague and viewed on a map, while anyone without access gets "not found".
 
-**Architecture:** A Laravel app owns accounts, datasets and access rules, and signs five-minute passes. One Rust data service checks the pass on every request, then accepts upload parts, draws tiles and streams downloads from S3-compatible storage. A converter container with no network turns originals into map-ready files.
+**Architecture:** All server code is Rust, and the pages are React. A Laravel for Rust app owns accounts, datasets and access rules, and signs five-minute passes. One data service checks the pass on every request, then accepts upload parts, draws tiles and streams downloads from S3-compatible storage. A converter container with no network turns originals into map-ready files.
 
-**Tech Stack:** Laravel 13, PHP 8.3+, PostgreSQL 16+ with PostGIS, Rust (stable, 1.95 or later), axum, object_store 0.14, async-tiff 0.4, pmtiles 0.28, jsonwebtoken 12, GDAL 3.9+, tippecanoe-rs 2.83, MapLibre GL JS, SeaweedFS for local S3.
+**Tech Stack:** Rust (stable, 1.99 or later), Laravel for Rust 0.7 (crate `laravel-rust`, pinned to an exact version), Inertia with React and TypeScript, PostgreSQL 16+ with PostGIS, axum, aws-sdk-s3, object_store 0.14, async-tiff 0.4, pmtiles 0.28, jsonwebtoken 12, GDAL 3.9+, tippecanoe-rs 2.83, MapLibre GL JS, SeaweedFS for local S3.
 
 **Spec:** [docs/design.md](../design.md)
 
@@ -17,7 +17,7 @@
 - A pass covers one dataset version and one purpose, and lasts 300 seconds.
 - Originals are never modified. A version never changes once its status is `ready`.
 - Files up to 300 GB must work. No code path may hold a whole file in memory.
-- Only the Laravel app and the Rust data service publish ports. The converter has no network at all.
+- Only the Laravel app and the data service publish ports. The converter has no network at all.
 - Tests start from the shared files in `tests/data/` (see its README) and never change them. Anything else a test needs is made from those files or generated. All test data is public or generated. No restricted or personal data in the repository, fixtures or demo instance; openly licensed data keeps its notice in the README.
 - Accepted uploads in this slice: GeoTIFF (`.tif`, `.tiff`) and GeoPackage (`.gpkg`).
 - Licence: Apache 2.0.
@@ -40,28 +40,37 @@ A 32-bit decimal raster in UTM was converted with GDAL's COG driver using `TILIN
 
 manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs, which works from temporary disk. The C++ tippecanoe takes the same options and can replace it.
 
+## Laravel for Rust: what to know
+
+- It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
+- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load it with `Dataset::visible_or_404`, which answers both cases with `laravel::abort(404)`.
+- Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
+
 ## File Structure
 
 ```
 geotrove/
   docker-compose.yml            all services, networks and volumes
   docs/design.md                the design
-  app/                          Laravel application
-    app/Models/                 Dataset, DatasetVersion, Grant, AccessLog
-    app/Policies/DatasetPolicy.php        the only place access is decided
-    app/Services/PassIssuer.php           signs passes
-    app/Services/MultipartUploads.php     starts, lists and completes S3 uploads
-    app/Jobs/ConvertVersion.php           moves files between storage and scratch
-    resources/js/uploader.js              resumable upload in the browser
-    resources/js/dataset-map.js           MapLibre map and pass renewal
-  services/data/                Rust data service (crate geotrove-data)
-    src/pass.rs                 verifies passes
+  Cargo.toml                    workspace of the four crates below
+  app/                          Laravel for Rust application
+    database/migrations/        tables
+    src/models/                 Dataset, DatasetVersion, Grant, AccessLog
+    src/policies/dataset.rs     the only place access is decided
+    src/services/pass_issuer.rs           signs passes
+    src/services/multipart_uploads.rs     starts, lists and completes S3 uploads
+    src/jobs/convert_version.rs           moves files between storage and scratch
+    resources/js/lib/uploader.ts          resumable upload in the browser
+    resources/js/lib/dataset-map.ts       MapLibre map and pass renewal
+    resources/js/pages/datasets/          React pages
+  crates/pass/                  the pass: claims, signing, checking (crate geotrove-pass)
+  services/data/                data service (crate geotrove-data)
     src/http.rs                 routes and the uniform 404
     src/uploads.rs              receives one part
     src/raster/{cog,window,render}.rs
     src/vector.rs               PMTiles
     src/download.rs             range downloads
-  services/convert/             Rust converter (crate geotrove-convert)
+  services/convert/             converter (crate geotrove-convert)
     src/{main,job,raster,vector}.rs
   tests/data/                   ten small public datasets shared by all tests
   tests/e2e/                    access matrix, value checks, large-file run
@@ -69,7 +78,7 @@ geotrove/
 
 ## Shared contracts
 
-**Pass:** a JWT signed with Ed25519 (`EdDSA`). Laravel holds the private key; the data service holds only the public key.
+**Pass:** a JWT signed with Ed25519 (`EdDSA`). Laravel holds the private key; the data service holds only the public key. Both use the same claims type from `crates/pass`, so they cannot drift apart.
 
 | Claim | Value |
 | --- | --- |
@@ -100,7 +109,7 @@ geotrove/
 
 **Files:**
 - Create: `docker-compose.yml`, `LICENSE`, `.github/workflows/ci.yml`; modify `README.md`, `.gitignore`
-- Create: `app/` (Laravel 13 with its Livewire starter kit), `services/data/`, `services/convert/`
+- Create: `app/` (Laravel for Rust with its official Flux React starter kit, which includes sign-in), `crates/pass/`, `services/data/`, `services/convert/`, and the workspace `Cargo.toml`
 - Test: `tests/e2e/network.sh`, `services/data/tests/health.rs`
 
 **Interfaces:**
@@ -119,98 +128,130 @@ async fn health_returns_ok() {
 
 - [ ] **Step 2: Run it.** `cargo test -p geotrove-data` → FAIL, `router` not found.
 - [ ] **Step 3: Implement `router`** and `AppState { store: Arc<AmazonS3>, pass_key: DecodingKey }`. Use the concrete S3 type, because part uploads need its `MultipartStore` trait.
-- [ ] **Step 4: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem.
-- [ ] **Step 5: Write `tests/e2e/network.sh`** asserting that:
+- [ ] **Step 4: Allow the app's address in the data service.** The two run on different ports, so browsers need CORS: only the app's origin, the methods `GET` and `PUT`, and the headers `Authorization` and `Range`. A test checks that another origin gets no CORS headers.
+- [ ] **Step 5: Write `docker-compose.yml`.** `convert` has `network_mode: none`. `db` and `storage` publish no ports. `convert` runs as a non-root user with a read-only root filesystem.
+- [ ] **Step 6: Write `tests/e2e/network.sh`** asserting that:
   - `docker compose port db 5432` and `docker compose port storage 8333` return nothing
   - `docker compose exec convert getent hosts storage` fails
-- [ ] **Step 6: Run** `docker compose up -d --wait && bash tests/e2e/network.sh && cargo test` → PASS.
-- [ ] **Step 7: Commit.** `git commit -m "add running skeleton"`
+- [ ] **Step 7: Run** `docker compose up -d --wait && bash tests/e2e/network.sh && cargo test` → PASS.
+- [ ] **Step 8: Add the build and test commands to `AGENTS.md`,** then commit. `git commit -m "add running skeleton"`
 
 ### Task 2: Datasets and access rules
 
 **Files:**
-- Create: migrations and models `Dataset`, `DatasetVersion`, `Grant`; `app/Policies/DatasetPolicy.php`; `DatasetController`, `GrantController`
-- Test: `app/tests/Feature/DatasetAccessTest.php`
+- Create: migrations and models `Dataset`, `DatasetVersion`, `Grant`; `app/src/policies/dataset.rs`; handlers `datasets` and `grants` in `app/src/http/handlers/`
+- Test: `app/tests/dataset_access.rs`
 
 **Interfaces:**
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
 - Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
 - Produces: `grants(dataset_id, user_id, expires_at nullable)`, unique on the pair
-- Produces: `DatasetPolicy::view(?User $user, Dataset $dataset): Response`, `::manage(...)`, both using `Response::denyAsNotFound()`
+- Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
+- Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition` and `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`
 - Produces: `GET /datasets`, `POST /datasets`, `GET /datasets/{dataset}`, `POST|DELETE /datasets/{dataset}/grants`
 
 - [ ] **Step 1: Write the failing tests**
 
-```php
-it('hides a private dataset from everyone but its owner', function () {
-    $dataset = Dataset::factory()->create();
-    $this->actingAs($dataset->owner)->get("/datasets/{$dataset->id}")->assertOk();
-    $this->actingAs(User::factory()->create())->get("/datasets/{$dataset->id}")->assertNotFound();
-    auth()->logout();
-    $this->get("/datasets/{$dataset->id}")->assertNotFound();
-});
+```rust
+use laravel::testing::prelude::*;
 
-it('answers the same for a hidden and a missing dataset', function () {
-    $this->actingAs(User::factory()->create());
-    $hidden  = $this->getJson('/datasets/'.Dataset::factory()->create()->id);
-    $missing = $this->getJson('/datasets/'.Str::uuid());
-    expect($hidden->status())->toBe(404)->and($hidden->json())->toBe($missing->json());
-});
+// `user()`, `dataset_of(&owner)` and `grant(&dataset, &user, expires_at)` are helpers
+// in tests/support/mod.rs that build rows with `create!`.
 
-it('honours a grant until it expires', function () {
-    [$dataset, $colleague] = [Dataset::factory()->create(), User::factory()->create()];
-    $dataset->grants()->create(['user_id' => $colleague->id, 'expires_at' => now()->addDay()]);
-    $this->actingAs($colleague)->get("/datasets/{$dataset->id}")->assertOk();
-    $this->travel(2)->days();
-    $this->get("/datasets/{$dataset->id}")->assertNotFound();
-});
+#[laravel::test]
+async fn a_private_dataset_is_hidden_from_everyone_but_its_owner(app: Application) -> laravel::Result<()> {
+    let (owner, stranger) = (user().await?, user().await?);
+    let url = format!("/datasets/{}", dataset_of(&owner).await?.id);
 
-it('does not let a colleague share the dataset further', function () {
-    [$dataset, $colleague] = [Dataset::factory()->create(), User::factory()->create()];
-    $dataset->grants()->create(['user_id' => $colleague->id]);
-    $this->actingAs($colleague)
-        ->post("/datasets/{$dataset->id}/grants", ['email' => 'x@example.org'])->assertNotFound();
-});
+    app.get(&url).acting_as(&owner).await.assert_ok();
+    app.get(&url).acting_as(&stranger).await.assert_not_found();
+    app.get(&url).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_hidden_and_a_missing_dataset_answer_the_same(app: Application) -> laravel::Result<()> {
+    let stranger = user().await?;
+    let hidden = format!("/datasets/{}", dataset_of(&user().await?).await?.id);
+    let missing = format!("/datasets/{}", Uuid::new_v4());
+
+    let hidden = app.get(&hidden).header("accept", "application/json").acting_as(&stranger).await;
+    let missing = app.get(&missing).header("accept", "application/json").acting_as(&stranger).await;
+
+    hidden.assert_not_found();
+    missing.assert_not_found();
+    assert_eq!(hidden.json(), missing.json());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_grant_counts_until_it_expires(app: Application) -> laravel::Result<()> {
+    let (dataset, colleague) = (dataset_of(&user().await?).await?, user().await?);
+    grant(&dataset, &colleague, Some(laravel::now().plus(1.day()))).await?;
+    let url = format!("/datasets/{}", dataset.id);
+
+    app.get(&url).acting_as(&colleague).await.assert_ok();
+    app.travel(2.days());
+    app.get(&url).acting_as(&colleague).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_colleague_cannot_share_the_dataset_further(app: Application) -> laravel::Result<()> {
+    let (dataset, colleague) = (dataset_of(&user().await?).await?, user().await?);
+    grant(&dataset, &colleague, None).await?;
+
+    app.post(&format!("/datasets/{}/grants", dataset.id))
+        .form([("email", "x@example.org")])
+        .acting_as(&colleague)
+        .await
+        .assert_not_found();
+    Ok(())
+}
 ```
 
-- [ ] **Step 2: Run.** `php artisan test --filter=DatasetAccess` → FAIL.
-- [ ] **Step 3: Implement.** `GET /datasets` filters in SQL with the scope `Dataset::visibleTo(User $user)`; the policy calls the same scope, so list and page cannot disagree. Dataset pages do not redirect guests to sign-in, since a redirect would differ from "not found"; the 404 page offers a sign-in link to everyone.
+The code shows what to test. Adjust names to the pinned version where they differ. Repeat the second test for an HTML and an Inertia request.
+
+- [ ] **Step 2: Run.** `cargo test --test dataset_access`, run in `app/` → FAIL.
+- [ ] **Step 3: Implement.** `GET /datasets` filters in SQL with the scope `Dataset::visible_to`; the policy uses the same scope, so list and page cannot disagree. Dataset pages do not redirect guests to sign-in, since a redirect would differ from "not found"; the 404 page offers a sign-in link to everyone.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit.** `git commit -m "add datasets and access rules"`
 
 ### Task 3: Laravel issues passes
 
 **Files:**
-- Create: `app/app/Services/PassIssuer.php`, `PassController`, command `geotrove:keys`, `AccessLog` model and migration
-- Test: `app/tests/Feature/PassTest.php`
+- Create: `crates/pass/src/lib.rs`, `app/src/services/pass_issuer.rs`, handler `passes`, console command `geotrove:keys`, `AccessLog` model and migration
+- Test: `app/tests/passes.rs`
 
 **Interfaces:**
 - Consumes: `DatasetPolicy::view`
-- Produces: `PassIssuer::tiles(User, DatasetVersion): string`, `::download(...): string`, `::upload(...): string`
+- Produces, in `geotrove-pass`: `enum Scope { Tiles, Download, Upload }`
+- Produces, in `geotrove-pass`: `struct Claims { sub: String, ver: Uuid, scp: Scope, key: Option<String>, mpu: Option<String>, name: Option<String>, iat: u64, exp: u64 }`, which also reads and writes `iss` and `aud`
+- Produces, in `geotrove-pass`: `fn sign(claims: &Claims, key: &EncodingKey) -> Result<String, PassError>`
+- Produces: `PassIssuer::tiles(&self, user: &User, version: &DatasetVersion) -> laravel::Result<String>`, and `download` and `upload` in the same form
 - Produces: `POST /versions/{version}/passes` with `{scope}` → `{pass, expires_at}`
 - Produces: `access_logs(user_id, dataset_id, version_id, action, created_at)`
 
 - [ ] **Step 1: Write the failing tests**
-  - `it issues a tiles pass that lasts 300 seconds`: decoded claims equal the contract, and `exp - iat === 300`
-  - `it refuses a pass to someone without access`: 404
-  - `it refuses an upload pass to a colleague with a grant`: 404
-  - `it refuses tiles and download passes until the version is ready`: 409 for the owner
-  - `it logs a download pass`: one `access_logs` row with action `download`
+  - `issues_a_tiles_pass_that_lasts_300_seconds`: decoded claims equal the contract, and `exp - iat == 300`
+  - `refuses_a_pass_to_someone_without_access`: 404
+  - `refuses_an_upload_pass_to_a_colleague`: 404
+  - `refuses_tiles_and_download_passes_until_ready`: 409 for the owner
+  - `logs_a_download_pass`: one `access_logs` row with action `download`
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with `firebase/php-jwt`, algorithm `EdDSA`. `geotrove:keys` writes the private key outside the repository and prints the public key.
+- [ ] **Step 3: Implement** with `jsonwebtoken`, algorithm `EdDSA`. Take the time from `laravel::now()`, so tests can control it. `geotrove:keys` writes the private key outside the repository and prints the public key.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit.** `git commit -m "issue signed passes"`
 
 ### Task 4: The data service checks passes
 
 **Files:**
-- Create: `services/data/src/pass.rs`; modify `services/data/src/http.rs`
-- Test: `services/data/tests/pass.rs`
+- Modify: `crates/pass/src/lib.rs`, `services/data/src/http.rs`
+- Test: `crates/pass/tests/verify.rs`, `services/data/tests/refusals.rs`
 
 **Interfaces:**
-- Produces: `enum Scope { Tiles, Download, Upload }`
-- Produces: `struct Claims { sub: String, ver: Uuid, scp: Scope, key: Option<String>, mpu: Option<String>, name: Option<String>, exp: u64 }`
-- Produces: `fn verify(token: &str, key: &DecodingKey, ver: Uuid, scope: Scope) -> Result<Claims, PassError>`
+- Consumes: `Scope` and `Claims` from Task 3
+- Produces, in `geotrove-pass`: `fn verify(token: &str, key: &DecodingKey, ver: Uuid, scope: Scope) -> Result<Claims, PassError>`
 - Produces: `fn not_found() -> Response`, used for every refusal
 
 - [ ] **Step 1: Write the failing test table.** `verify` accepts a valid pass and rejects each of these:
@@ -234,8 +275,8 @@ it('does not let a colleague share the dataset further', function () {
 ### Task 5: Resumable upload
 
 **Files:**
-- Create: `app/app/Services/MultipartUploads.php`, `UploadController`, `app/resources/js/uploader.js`, `services/data/src/uploads.rs`
-- Test: `app/tests/Feature/UploadTest.php`, `services/data/tests/uploads.rs`, `app/resources/js/uploader.test.js`
+- Create: `app/src/services/multipart_uploads.rs`, handler `uploads`, `app/resources/js/lib/uploader.ts`, `services/data/src/uploads.rs`
+- Test: `app/tests/uploads.rs`, `services/data/tests/uploads.rs`, `app/resources/js/lib/uploader.test.ts`
 
 **Interfaces:**
 - Consumes: `PassIssuer::upload`, `verify`
@@ -259,15 +300,15 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
   - a new pass is requested before a part when the current one has under 60 seconds left
   - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds
 - [ ] **Step 4: Run all three** → FAIL.
-- [ ] **Step 5: Implement.** Laravel starts, lists and completes multipart uploads with the AWS SDK for PHP. Rust only stores one part, with `MultipartStore::put_part` using `key` and `mpu` from the pass. The browser sends 3 parts at a time.
+- [ ] **Step 5: Implement.** Laravel starts, lists and completes multipart uploads with `aws-sdk-s3`, because Laravel's own storage has no multipart uploads that a browser can resume. The data service only stores one part, with `MultipartStore::put_part` using `key` and `mpu` from the pass. The browser sends 3 parts at a time.
 - [ ] **Step 6: Run** → PASS.
 - [ ] **Step 7: Commit.** `git commit -m "add resumable uploads"`
 
 ### Task 6: Conversion
 
 **Files:**
-- Create: `services/convert/src/{main,job,raster,vector}.rs`, `app/app/Jobs/ConvertVersion.php`
-- Test: `services/convert/tests/convert.rs`, `app/tests/Feature/ConvertVersionTest.php`, `services/convert/tests/fixtures/make.sh`
+- Create: `services/convert/src/{main,job,raster,vector}.rs`, `app/src/jobs/convert_version.rs`
+- Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
 
 **Interfaces:**
 - Produces: job file `/scratch/{ver}/job.json` = `{"kind":"raster"|"vector","source":"source.tif"}`
@@ -292,7 +333,7 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 
   Force the driver with `-if GTiff`. Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
 - [ ] **Step 5: Implement the vector path.** For each layer, `ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -lco SPATIAL_INDEX=NO`, then one `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t /scratch/{ver}/tmp -o vector.pmtiles -L name:file …`.
-- [ ] **Step 6: Implement `ConvertVersion`.** It streams the original to scratch, writes the job, waits for the result, stores the output, saves `meta` and `footprint`, and sets `ready` or `failed`. It clears scratch in every case. Timeout: 24 hours. It refuses to start with less free scratch space than 3 times the file size.
+- [ ] **Step 6: Implement `ConvertVersion`.** It streams the original to scratch, writes the job, waits for the result, stores the output, saves `meta` and `footprint`, and sets `ready` or `failed`. It clears scratch in every case. It is a queued job with `timeout = 24.hours()`, unique per version; the default timeout is 60 seconds. It refuses to start with less free scratch space than 3 times the file size.
 - [ ] **Step 7: Write and run the Laravel tests** with a prepared `result.json`: success sets `ready`; failure sets `failed` and shows the reason to the owner; scratch is empty afterwards.
 - [ ] **Step 8: Commit.** `git commit -m "convert uploads to map-ready files"`
 
@@ -342,8 +383,8 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 ### Task 9: Dataset page, sharing and download
 
 **Files:**
-- Create: `app/resources/views/datasets/{index,show,create}.blade.php`, `app/resources/js/dataset-map.js`, `services/data/src/download.rs`
-- Test: `app/resources/js/dataset-map.test.js`, `services/data/tests/download.rs`, `tests/e2e/slice.spec.ts` (Playwright)
+- Create: `app/resources/js/pages/datasets/{index,show,create}.tsx`, `app/resources/js/lib/dataset-map.ts`, `services/data/src/download.rs`
+- Test: `app/resources/js/lib/dataset-map.test.ts`, `services/data/tests/download.rs`, `tests/e2e/slice.spec.ts` (Playwright)
 
 **Interfaces:**
 - Consumes: pass route from Task 3, `meta` from Task 6, tile routes from Tasks 7 and 8
@@ -366,7 +407,7 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 ### Task 10: Access matrix
 
 **Files:**
-- Create: `app/tests/Feature/AccessMatrixTest.php`, `tests/e2e/access-matrix.json`, `services/data/tests/access_matrix.rs`
+- Create: `app/tests/access_matrix.rs`, `tests/e2e/access-matrix.json`, `services/data/tests/access_matrix.rs`
 
 **Interfaces:**
 - Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, colleague, colleague with an expired grant, and owner
