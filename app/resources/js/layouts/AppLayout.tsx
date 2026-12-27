@@ -2,6 +2,7 @@ import { Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxu
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
+    FolderIcon,
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
@@ -32,6 +33,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {user && (
                         <Sidebar.Item icon={MapIcon} href="/datasets">
                             Datasets
+                        </Sidebar.Item>
+                    )}
+                    {user && (
+                        <Sidebar.Item icon={FolderIcon} href="/projects">
+                            Projects
                         </Sidebar.Item>
                     )}
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">

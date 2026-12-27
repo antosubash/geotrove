@@ -5,6 +5,8 @@
 //!
 //! - `see`, `edit` or `manage` for a route about a dataset. `answer` is what people with that right
 //!   get. Everyone else gets 404.
+//! - `see_project` or `manage_project` for a route about a project, in the same way. `access-projects.json` says who has
+//!   that right.
 //! - `administer` for the administration screens, in the same way.
 //! - `none` for any other route. `guest`, `unverified` and `verified` are the answers for someone
 //!   without an account, with an unconfirmed address, and with a confirmed one. A disabled account
@@ -46,7 +48,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{Right, WITHDRAWN, levels};
+use support::levels::{Right, WITHDRAWN, levels, project_in, project_levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -59,6 +61,8 @@ enum Route {
     See(Guarded),
     Edit(Guarded),
     Manage(Guarded),
+    SeeProject(Guarded),
+    ManageProject(Guarded),
     Administer(Guarded),
 }
 
@@ -98,24 +102,43 @@ enum Scope {
 impl Route {
     fn guarded(&self) -> Option<(Right, &Guarded)> {
         match self {
-            Self::None(_) | Self::Administer(_) => None,
+            Self::None(_) | Self::SeeProject(_) | Self::ManageProject(_) | Self::Administer(_) => None,
             Self::See(route) => Some((Right::See, route)),
             Self::Edit(route) => Some((Right::Edit, route)),
             Self::Manage(route) => Some((Right::Manage, route)),
         }
     }
 
+    /// The same for a route about a project.
+    fn guarded_project(&self) -> Option<(Right, &Guarded)> {
+        match self {
+            Self::SeeProject(route) => Some((Right::See, route)),
+            Self::ManageProject(route) => Some((Right::Manage, route)),
+            _ => None,
+        }
+    }
+
     fn send(&self) -> Option<&Value> {
         match self {
             Self::None(route) => route.send.as_ref(),
-            Self::See(route) | Self::Edit(route) | Self::Manage(route) | Self::Administer(route) => route.send.as_ref(),
+            Self::See(route)
+            | Self::Edit(route)
+            | Self::Manage(route)
+            | Self::SeeProject(route)
+            | Self::ManageProject(route)
+            | Self::Administer(route) => route.send.as_ref(),
         }
     }
 
     fn scope(&self) -> Option<Scope> {
         match self {
             Self::None(route) => route.scope,
-            Self::See(route) | Self::Edit(route) | Self::Manage(route) | Self::Administer(route) => route.scope,
+            Self::See(route)
+            | Self::Edit(route)
+            | Self::Manage(route)
+            | Self::SeeProject(route)
+            | Self::ManageProject(route)
+            | Self::Administer(route) => route.scope,
         }
     }
 
@@ -143,9 +166,9 @@ impl Route {
                 Some(person) if person.has_verified_email() => route.verified.clone(),
                 Some(_) => route.unverified.clone(),
             },
-            Self::See(route) if has >= Right::See => route.answer.clone(),
+            Self::See(route) | Self::SeeProject(route) if has >= Right::See => route.answer.clone(),
             Self::Edit(route) if has >= Right::Edit => route.answer.clone(),
-            Self::Manage(route) if has >= Right::Manage => route.answer.clone(),
+            Self::Manage(route) | Self::ManageProject(route) if has >= Right::Manage => route.answer.clone(),
             Self::Administer(route) if person.is_some_and(|person| person.is_admin) => route.answer.clone(),
             _ => json!(404),
         }
@@ -240,8 +263,8 @@ fn every_route_about_a_dataset_needs_a_right() {
         let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address) && !address.starts_with("/admin");
         assert_eq!(
             hides,
-            route.guarded().is_some(),
-            "{name} needs the right to see, edit or manage, unless its address is in PUBLIC_ADDRESSES"
+            route.guarded().is_some() || route.guarded_project().is_some(),
+            "{name} needs the right to see, edit or manage a dataset or a project, unless its address is in PUBLIC_ADDRESSES"
         );
         let administers = matches!(route, Route::Administer(_));
         assert_eq!(
@@ -249,7 +272,7 @@ fn every_route_about_a_dataset_needs_a_right() {
             administers,
             "{name}: the administration screens, and nothing else, need `administer`"
         );
-        if let Some((_, route)) = route.guarded() {
+        if let Some((_, route)) = route.guarded().or(route.guarded_project()) {
             // Otherwise the request is wrong, and the answers of the others prove nothing.
             assert_ne!(route.answer, json!(404), "{name} must work for those with the right");
         }
@@ -298,13 +321,25 @@ async fn every_route_answers_as_listed_4(app: Application) -> laravel::Result<()
 
 const SHARES: usize = 4;
 
+/// Whether `people` in `support/mod.rs` puts this person into the project.
+fn in_project(who: &str) -> bool {
+    [
+        "project member",
+        "project contributor",
+        "former project contributor",
+        "unverified account",
+        "disabled account with a grant",
+    ]
+    .contains(&who)
+}
+
 async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
     // Nothing converts here.
     let _queue = queue::fake();
     let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
-    let (matrix, levels) = (matrix(), levels());
+    let (matrix, levels, project_levels) = (matrix(), levels(), project_levels());
 
     for ((situation, rights), (route_name, route)) in levels.iter().flat_map(|level| {
         matrix
@@ -322,8 +357,14 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
 
         for (who, person) in world.people.everyone() {
             let right = rights[who];
+            let to_project = project_levels[project_in(situation)][who];
             let body = body_of(&world, route);
-            let expected = route.answer_for(person, right, situation);
+            let has = if route.guarded_project().is_some() {
+                to_project
+            } else {
+                right
+            };
+            let expected = route.answer_for(person, has, situation);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             // An answer of 404 is compared as a whole below.
@@ -388,13 +429,18 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                     .into_iter()
                     // Administrators see all accounts, but not who has access to what.
                     .filter(|_| !matches!(route, Route::Administer(_)))
-                    .filter(|(other, _)| right < Right::Manage && *other != who)
+                    .filter(|(other, _)| (right < Right::Manage || route.guarded_project().is_some()) && *other != who)
                     .filter_map(|(other, user)| Some((other, user?)))
+                    // The page of a project names its owner, and tells the owner who the members are.
+                    .filter(|(other, _)| {
+                        route.guarded_project().is_none()
+                            || !(*other == "project owner" || to_project == Right::Manage && in_project(other))
+                    })
                     // The page of a dataset names its owner.
                     .flat_map(|(other, user)| [Some(&user.email), (other != "owner").then_some(&user.name)])
                     .flatten()
                     .cloned()
-                    .chain((right < Right::Manage).then(|| INVITED.to_owned()))
+                    .chain((right < Right::Manage || route.guarded_project().is_some()).then(|| INVITED.to_owned()))
                     .collect();
                 let decoy = [DECOY.to_owned()];
                 let mut hidden = others
