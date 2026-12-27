@@ -51,7 +51,7 @@ pub struct DatasetVersion {
 }
 
 impl DatasetVersion {
-    /// The version that everyone with access to a dataset gets.
+    /// The version that people with access to a dataset get. It may be withdrawn, so check `withdrawal` too.
     pub async fn newest_shown(dataset_id: Uuid) -> laravel::Result<Option<Self>> {
         DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(dataset_id) & DatasetVersion::shown())
