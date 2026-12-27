@@ -21,7 +21,6 @@ pub struct NewToken {
 }
 
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
-    let now = laravel::now().into();
     let tokens: Vec<_> = PersonalAccessToken::of(&*user)
         .await?
         .iter()
@@ -34,7 +33,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
                 "may_write": token.can(WRITE),
                 "last_used_at": token.last_used_at,
                 "expires_at": token.expires_at,
-                "has_expired": token.expires_at.is_some_and(|end| end <= now),
+                "has_expired": tokens::has_expired(token),
             })
         })
         .collect();

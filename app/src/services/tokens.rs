@@ -43,6 +43,11 @@ impl Holder {
     }
 }
 
+/// Whether the end date has passed. Laravel refuses such a token itself, but still lists it.
+pub fn has_expired(token: &PersonalAccessToken) -> bool {
+    token.expires_at.is_some_and(|end| end <= laravel::now().into())
+}
+
 pub async fn issue(
     user: &User,
     name: &str,

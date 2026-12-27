@@ -1,7 +1,7 @@
 use laravel::auth::{Auth, Authorizable, MustVerifyEmail, PersonalAccessToken};
 
 use crate::models::User;
-use crate::services::tokens::Holder;
+use crate::services::tokens::{self, Holder};
 
 /// Whoever is asking: the account, if there is one, and the way they came in.
 ///
@@ -76,7 +76,7 @@ impl Visitor {
         let user = user.ok_or_else(ended)?;
         let token = PersonalAccessToken::find(&user, id)
             .await?
-            .filter(|token| token.expires_at.is_none_or(|end| end > laravel::now().into()))
+            .filter(|token| !tokens::has_expired(token))
             .ok_or_else(ended)?;
 
         Ok(Self::with_token(user, &token))

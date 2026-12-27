@@ -87,12 +87,12 @@ function NewToken() {
     });
     // Only here, never in the page's props: the browser keeps those in its history.
     const [secret, setSecret] = useState<string>();
-    const [hasFailed, setHasFailed] = useState(false);
+    const [failure, setFailure] = useState<string>();
 
     function submit(event: FormEvent) {
         event.preventDefault();
         setSecret(undefined);
-        setHasFailed(false);
+        setFailure(undefined);
         form.post('/tokens', {
             onSuccess: ({ token }) => {
                 setSecret(token);
@@ -100,8 +100,13 @@ function NewToken() {
                 router.reload({ only: ['tokens'] });
             },
             // Wrong fields show their own message.
-            onHttpException: () => setHasFailed(true),
-            onNetworkError: () => setHasFailed(true),
+            onHttpException: ({ status }) =>
+                setFailure(
+                    status === 429
+                        ? 'You have created many tokens. Try again in a minute.'
+                        : 'The token could not be created. Reload the page and try again.',
+                ),
+            onNetworkError: () => setFailure('The server cannot be reached. Try again.'),
         }).catch(() => {});
     }
 
@@ -130,7 +135,7 @@ function NewToken() {
                 <Radio
                     value="assistant"
                     label="An AI assistant"
-                    description="It sees only datasets whose owner lets AI assistants read them, and it cannot share anything."
+                    description="It sees only datasets whose owner lets AI assistants read them, and changes only those that nobody else can open. It cannot share anything."
                 />
             </Radio.Group>
             <Switch
@@ -154,7 +159,7 @@ function NewToken() {
                 Create token
             </Button>
 
-            {hasFailed && <Callout variant="danger" heading="The token could not be created. Try again in a minute." />}
+            {failure && <Callout variant="danger" heading={failure} />}
             {secret && (
                 <div role="status" className="flex flex-col gap-3">
                     <Callout
