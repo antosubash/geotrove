@@ -53,8 +53,6 @@ deleted_versions() {
 # Prints a line for each file that the versions in a dump need: version id, key and size, or `-`
 # for a file whose size the database does not know. A restore leaves out a file under images/ that is not
 # named here, so a new kind of file there has to be added.
-# With `versions` as `$2`, prints instead the versions whose other files a restore copies: every one but those
-# of a failed import, whose files were removed.
 required_files() {
     docker compose exec -T db pg_restore --data-only --table=dataset_versions --table=attachments \
         --table=zenodo_imports --table=images --file=- <"$1" | awk -F '\t' -v list="${2-}" '
@@ -108,6 +106,12 @@ required_files() {
             for (id in needed) if (!(id in unfinished)) printf "%s", needed[id]
         }
     ' || die "Could not read the versions from $1."
+}
+
+# Prints the versions of a dump whose files a restore copies: every one but those of a failed import, whose
+# files were removed.
+restorable_versions() {
+    required_files "$1" versions
 }
 
 # Names each file that the dump in `$2` needs and the list `$3` of the folder `$1` does not have.

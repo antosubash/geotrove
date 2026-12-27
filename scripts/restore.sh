@@ -66,7 +66,7 @@ awk -F '\t' '
 # that is not ready.
 deleted=$(deletions "$folder")
 required=$(required_files "$folder/database.dump")
-versions=$(required_files "$folder/database.dump" versions)
+versions=$(restorable_versions "$folder/database.dump")
 files=$(awk -F '\t' '
     FILENAME == ARGV[1] { deleted[$1] = 1; next }
     FILENAME == ARGV[2] { named[$2] = 1; next }
@@ -76,7 +76,7 @@ files=$(awk -F '\t' '
     parts[1] == "images" && !($1 in named) { next }
     (parts[1] == "originals" || parts[1] == "derived" || parts[1] == "attachments") && !(parts[2] in known) { next }
     { print $1 }
-' <(deleted_versions "$folder") <(cat <<<"$required") - "$folder/files.tsv" <<<"$versions")
+' <(deleted_versions "$folder") <(printf '%s\n' "$required") - "$folder/files.tsv" <<<"$versions")
 
 # The files first, so that the database never names one that is not there.
 if [ -n "$files" ]; then
