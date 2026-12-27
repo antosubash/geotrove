@@ -202,7 +202,10 @@ pub async fn remove_leftovers(files: &LargeFiles) -> laravel::Result<usize> {
 
     let mut removed = 0;
     for mut import in imports {
-        let version = DatasetVersion::find_or_fail(import.version_id).await?;
+        // Without a version, its dataset was deleted a moment ago, and the files go with it.
+        let Some(version) = DatasetVersion::find(import.version_id).await? else {
+            continue;
+        };
         if version.status != Status::Failed || version.updated_at > before {
             continue;
         }

@@ -2,17 +2,18 @@ use std::fs;
 use std::pin::pin;
 
 use laravel::container::Inject;
-use laravel::db;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
 use laravel::stream::StreamExt;
 use laravel::time::Timestamp;
+use laravel::{db, task};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetVersion, Kind, Meta, Status};
+use crate::services::deletions;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 
@@ -88,7 +89,7 @@ impl ConvertVersion {
         let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
         let space = scratch.reserve(attempt, bytes).await?;
         let outcome = match has_space(&version, space).await {
-            Ok(true) => convert(version, attempt, &files, &scratch).await,
+            Ok(true) => convert_until_deleted(version, attempt, &files, &scratch).await,
             Ok(false) => Ok(Outcome::Later(10)),
             Err(error) => Err(error),
         };
@@ -99,6 +100,11 @@ impl ConvertVersion {
             // The hourly clean-up tries again.
             Ok(false) => tracing::warn!(version = %attempt.version_id, "the converter does not stop"),
             Err(error) => laravel::report(error),
+        }
+
+        if deletions::is_deleted(attempt.version_id).await? {
+            // This worker may have stored the map after all files of the version were removed.
+            return deletions::remove_files(&files, attempt.version_id).await;
         }
 
         match outcome {
@@ -123,6 +129,27 @@ impl ConvertVersion {
         .await?;
 
         Ok(())
+    }
+}
+
+/// Converts, and gives up when the version is deleted, so that this does not go on for hours.
+async fn convert_until_deleted(
+    version: DatasetVersion,
+    attempt: scratch::Attempt,
+    files: &LargeFiles,
+    scratch: &Scratch,
+) -> laravel::Result<Outcome> {
+    let mut converting = pin!(convert(version, attempt, files, scratch));
+    loop {
+        tokio::select! {
+            outcome = &mut converting => return outcome,
+            () = task::sleep(5.seconds()) => {}
+        }
+        // Not inside `select!`, which would break the query off when the conversion ends first. A database that does
+        // not answer now is no reason to give up a conversion.
+        if matches!(deletions::is_deleted(attempt.version_id).await, Ok(true)) {
+            return Ok(Outcome::Done);
+        }
     }
 }
 
@@ -236,8 +263,8 @@ async fn store(
     };
 
     // Another worker may have taken over, or may even have finished. A version never changes once it is ready.
-    let status = DatasetVersion::find_or_fail(version.id).await?.status;
-    if status != Status::Converting || !scratch.is_current(attempt).await? {
+    let status = DatasetVersion::find(version.id).await?.map(|version| version.status);
+    if status != Some(Status::Converting) || !scratch.is_current(attempt).await? {
         return Ok(());
     }
     files.store_file(&version.derived_key(), &output).await?;

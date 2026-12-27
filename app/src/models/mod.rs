@@ -1,6 +1,7 @@
 mod access_log;
 mod attachment;
 mod dataset;
+mod dataset_deletion;
 mod dataset_version;
 mod grant;
 mod invitation;
@@ -12,6 +13,7 @@ mod zenodo_import;
 pub use access_log::{AccessLog, Action};
 pub use attachment::Attachment;
 pub use dataset::Dataset;
+pub use dataset_deletion::DatasetDeletion;
 pub use dataset_version::{DatasetVersion, Kind, Status};
 pub use grant::Grant;
 pub use invitation::Invitation;

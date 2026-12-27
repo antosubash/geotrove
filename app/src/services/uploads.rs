@@ -37,8 +37,10 @@ pub async fn start(
         Dataset::query()
             .filter(Dataset::id.eq(dataset.id))
             .lock_for_update()
-            .first_or_fail()
-            .await?;
+            .first()
+            .await?
+            // Deleted in the meantime.
+            .ok_or_else(|| laravel::abort(404))?;
         let last: Option<i32> = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(dataset.id))
             .max(DatasetVersion::number)

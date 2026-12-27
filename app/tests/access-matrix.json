@@ -15,7 +15,7 @@
         "right": "none",
         "send": {
             "name": "Ada Lovelace",
-            "email": "new@example.org",
+            "email": "{new_email}",
             "password": "correct-horse-battery",
             "password_confirmation": "correct-horse-battery"
         },
@@ -186,6 +186,13 @@
         },
         "answer": "302 /datasets/{id}"
     },
+    "DELETE /datasets/{dataset}": {
+        "right": "manage",
+        "send": {
+            "title": "Snow depth"
+        },
+        "answer": "302 /datasets"
+    },
     "PUT /datasets/{dataset}/assistants": {
         "right": "manage",
         "send": {
@@ -247,7 +254,21 @@
     "GET /versions/{version}/download": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "send": {
+            "reason": "Wrong unit"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "answer": "302 /"
     },
     "GET /imports/zenodo": {
         "right": "none",
@@ -264,7 +285,8 @@
     "GET /attachments/{attachment}/download": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /versions/{version}/style": {
         "right": "edit",
@@ -289,12 +311,14 @@
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /versions/{version}/vector/{z}/{x}/{y}": {
         "right": "see",
         "version": "vector",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /_workflow/resume": {
         "right": "none",

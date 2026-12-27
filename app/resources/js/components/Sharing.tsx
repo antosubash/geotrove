@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { day } from '@/lib/day';
 import { endOfDay, today } from '@/lib/end-of-day';
 
 export interface Grant {
@@ -150,8 +151,4 @@ function linkUntil(expiresAt: string): string {
 
 function isOver(moment: string): boolean {
     return new Date(moment).getTime() <= Date.now();
-}
-
-function day(moment: string): string {
-    return new Date(moment).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
