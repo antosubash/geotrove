@@ -3,10 +3,12 @@ mod support;
 use app::http::handlers::auth::{sessions, verifications};
 use app::http::handlers::datasets;
 use app::models::User;
+use app::settings;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::auth::social::{self, FakeUser, Provider};
 use laravel::auth::{ResetPasswordEmail, VerificationEmail};
+use laravel::feature;
 use laravel::http::client;
 use laravel::mail;
 use laravel::model::{create, update};
@@ -16,33 +18,39 @@ use laravel::time::Timestamp;
 use serde_json::{Value, json};
 use support::{in_days, user};
 
-const OPENID: [(&str, &str); 8] = [
-    ("INSTITUTE_SIGN_IN", "openid"),
-    ("INSTITUTE_NAME", "Example Institute"),
-    ("INSTITUTE_STAFF_CLAIM", "roles=staff"),
-    ("OPENID_AUTHORIZE_URL", "https://id.example.org/authorize"),
-    ("OPENID_TOKEN_URL", "https://id.example.org/token"),
-    ("OPENID_USER_URL", "https://id.example.org/user"),
-    ("OPENID_CLIENT_ID", "geotrove"),
-    ("OPENID_CLIENT_SECRET", "a-secret"),
-];
-
-const MICROSOFT: [(&str, &str); 5] = [
-    ("INSTITUTE_SIGN_IN", "microsoft"),
-    ("INSTITUTE_STAFF_CLAIM", "roles=staff"),
-    ("MICROSOFT_TENANT", TENANT),
-    ("MICROSOFT_CLIENT_ID", "geotrove"),
-    ("MICROSOFT_CLIENT_SECRET", "a-secret"),
-];
-
 const TENANT: &str = "72f988bf-86f1-41af-91ab-2d7cd011db47";
 
-fn openid() -> Application {
-    app::testing::configure().with_envs(OPENID).create()
+fn openid() -> Value {
+    json!({
+        "system": { "openid": {
+            "authorize_url": "https://id.example.org/authorize",
+            "token_url": "https://id.example.org/token",
+            "user_url": "https://id.example.org/user",
+        } },
+        "client_id": "geotrove",
+        "name": "Example Institute",
+        "staff_claim": "roles=staff",
+    })
 }
 
-fn microsoft() -> Application {
-    app::testing::configure().with_envs(MICROSOFT).create()
+fn microsoft() -> Value {
+    json!({
+        "system": { "microsoft": { "tenant": TENANT } },
+        "client_id": "geotrove",
+        "staff_claim": "roles=staff",
+    })
+}
+
+/// Sets up the sign-in as an administrator does, while the app runs.
+async fn set_up(sign_in: Value) {
+    set(sign_in).await.expect("settings that fit");
+    let secret = feature::find("institute_client_secret").expect("the setting");
+    settings::store(&secret, "a-secret").await.expect("a secret");
+}
+
+async fn set(sign_in: Value) -> laravel::Result<()> {
+    let setting = feature::find("institute_sign_in").expect("the setting");
+    settings::store(&setting, &sign_in.to_string()).await
 }
 
 /// Someone at the institute, with the mark that makes them staff.
@@ -85,8 +93,9 @@ const UNCONFIRMED: &str = "This email address already has an account here, and t
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn the_first_sign_in_makes_an_account_and_the_next_finds_it(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let mail = mail::fake();
 
     sign_in(&app, ada())
@@ -110,8 +119,9 @@ async fn the_first_sign_in_makes_an_account_and_the_next_finds_it(app: Applicati
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn only_the_staff_mark_makes_someone_staff(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let _now = app.freeze_second();
     let month: Option<Timestamp> = in_days(30);
 
@@ -151,15 +161,14 @@ async fn only_the_staff_mark_makes_someone_staff(app: Application) -> laravel::R
     Ok(())
 }
 
-fn with_a_flag_as_staff_claim() -> Application {
-    app::testing::configure()
-        .with_envs(OPENID)
-        .with_env("INSTITUTE_STAFF_CLAIM", "https://example.org/employee = true")
-        .create()
-}
-
-#[laravel::test(app = with_a_flag_as_staff_claim)]
+#[laravel::test]
 async fn the_staff_mark_may_be_a_flag(app: Application) -> laravel::Result<()> {
+    set_up(changed(
+        openid(),
+        "/staff_claim",
+        json!("https://example.org/employee = true"),
+    ))
+    .await;
     for (flag, is_staff) in [(true, true), (false, false)] {
         sign_in(&app, ada().raw(json!({ "https://example.org/employee": flag })))
             .await
@@ -170,23 +179,18 @@ async fn the_staff_mark_may_be_a_flag(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-fn without_a_staff_claim() -> Application {
-    app::testing::configure()
-        .with_envs(OPENID)
-        .with_env("INSTITUTE_STAFF_CLAIM", "")
-        .create()
-}
-
-#[laravel::test(app = without_a_staff_claim)]
+#[laravel::test]
 async fn without_a_staff_claim_nobody_becomes_staff(app: Application) -> laravel::Result<()> {
+    set_up(changed(openid(), "/staff_claim", Value::Null)).await;
     sign_in(&app, ada()).await.assert_authenticated();
     assert_eq!(account("ada@example.org").await?.staff_until, None);
 
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn a_password_makes_nobody_staff(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let mut user = user().await?;
     let ends = in_days(2);
     update!(user {
@@ -207,8 +211,9 @@ async fn a_password_makes_nobody_staff(app: Application) -> laravel::Result<()> 
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn a_confirmed_address_links_an_existing_account(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let user = create!(User::factory() { email: "ada@example.org", name: "Ada" }).await?;
 
     sign_in(&app, ada()).await.assert_authenticated_as(&user);
@@ -227,8 +232,9 @@ async fn a_confirmed_address_links_an_existing_account(app: Application) -> lara
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn linking_locks_out_whoever_registered_the_address_first(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let user = create!(User::factory().unverified() { email: "ada@example.org", name: "Mallory" }).await?;
     let mallory = app
         .post("/login")
@@ -259,8 +265,9 @@ async fn linking_locks_out_whoever_registered_the_address_first(app: Application
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn a_reused_address_does_not_inherit_the_older_account(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     sign_in(&app, ada()).await.assert_authenticated();
     let before = account("ada@example.org").await?;
 
@@ -274,8 +281,9 @@ async fn a_reused_address_does_not_inherit_the_older_account(app: Application) -
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn an_unconfirmed_address_never_opens_an_existing_account(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     for user in [
         create!(User::factory() { email: "ada@example.org" }).await?,
         create!(User::factory().unverified() { email: "grace@example.org" }).await?,
@@ -290,8 +298,9 @@ async fn an_unconfirmed_address_never_opens_an_existing_account(app: Application
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn a_new_account_with_an_unconfirmed_address_confirms_it_by_email(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let mail = mail::fake();
     let person = || ada().unverified_email("ada@example.org");
 
@@ -314,8 +323,9 @@ async fn a_new_account_with_an_unconfirmed_address_confirms_it_by_email(app: App
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn the_institute_can_confirm_the_address_later(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let _mail = mail::fake();
     sign_in(&app, ada().unverified_email("ada@example.org")).await;
 
@@ -329,10 +339,11 @@ async fn the_institute_can_confirm_the_address_later(app: Application) -> larave
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn whoever_confirms_an_address_takes_it_from_an_unconfirmed_institute_account(
     app: Application,
 ) -> laravel::Result<()> {
+    set_up(openid()).await;
     let mail = mail::fake();
     let mallory = || {
         social::User::fake("mallory-1")
@@ -373,10 +384,11 @@ async fn whoever_confirms_an_address_takes_it_from_an_unconfirmed_institute_acco
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn a_confirmed_institute_account_ends_the_sessions_of_an_unconfirmed_one(
     app: Application,
 ) -> laravel::Result<()> {
+    set_up(openid()).await;
     let _mail = mail::fake();
     let mallory = || social::User::fake("mallory-1").unverified_email("ada@example.org");
 
@@ -397,8 +409,9 @@ async fn a_confirmed_institute_account_ends_the_sessions_of_an_unconfirmed_one(
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn an_account_without_a_password_can_set_one(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let mail = mail::fake();
     sign_in(&app, ada()).await.assert_authenticated();
     let user = account("ada@example.org").await?;
@@ -432,8 +445,9 @@ async fn an_account_without_a_password_can_set_one(app: Application) -> laravel:
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn a_profile_that_cannot_be_stored_is_refused_or_cleaned(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     let long = format!("{}@example.org", "a".repeat(250));
     for person in [
         social::User::fake("1"),
@@ -461,8 +475,9 @@ async fn a_profile_that_cannot_be_stored_is_refused_or_cleaned(app: Application)
     Ok(())
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn cancelling_leads_back_to_the_sign_in_page(app: Application) {
+    set_up(openid()).await;
     let social = social::fake().denied("openid");
     let response = app.get("/auth/openid/callback").await;
     drop(social);
@@ -473,8 +488,9 @@ async fn cancelling_leads_back_to_the_sign_in_page(app: Application) {
     assert_refused(&app, &response, EXPIRED).await;
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn the_sign_in_page_offers_the_institute(app: Application) {
+    set_up(openid()).await;
     app.get("/login")
         .await
         .assert_inertia()
@@ -497,13 +513,13 @@ async fn without_a_provider_there_is_no_institute_sign_in(app: Application) {
 
 fn with_another_provider_set_up() -> Application {
     app::testing::configure()
-        .with_envs(OPENID)
         .with_envs([("GOOGLE_CLIENT_ID", "geotrove"), ("GOOGLE_CLIENT_SECRET", "a-secret")])
         .create()
 }
 
 #[laravel::test(app = with_another_provider_set_up)]
 async fn only_the_chosen_provider_answers(app: Application) {
+    set_up(openid()).await;
     let _social = social::fake().with("google", ada()).with("microsoft", ada());
 
     for provider in ["google", "microsoft", "github", "OPENID"] {
@@ -515,8 +531,9 @@ async fn only_the_chosen_provider_answers(app: Application) {
     }
 }
 
-#[laravel::test(app = openid)]
+#[laravel::test]
 async fn the_shared_user_does_not_show_how_someone_signs_in(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
     sign_in(&app, ada()).await.assert_authenticated();
 
     app.get("/datasets")
@@ -567,8 +584,9 @@ mod openid_provider {
         round_trip(app, "openid").await
     }
 
-    #[laravel::test(app = openid)]
+    #[laravel::test]
     async fn the_user_details_make_the_account(app: Application) -> laravel::Result<()> {
+        set_up(openid()).await;
         let start = app.get("/auth/openid/redirect").await;
         assert!(
             start
@@ -592,8 +610,9 @@ mod openid_provider {
         Ok(())
     }
 
-    #[laravel::test(app = openid)]
+    #[laravel::test]
     async fn details_that_do_not_fit_the_token_are_refused(app: Application) -> laravel::Result<()> {
+        set_up(openid()).await;
         let details = |id: &str| json!({ "sub": id, "email": "ada@example.org", "email_verified": true });
         let long = "a".repeat(256);
 
@@ -613,10 +632,11 @@ mod openid_provider {
     }
 }
 
-#[laravel::test(app = microsoft)]
+#[laravel::test]
 async fn microsoft_passes_on_the_staff_mark_and_whether_the_address_is_confirmed(
     app: Application,
 ) -> laravel::Result<()> {
+    set_up(microsoft()).await;
     let _mail = mail::fake();
     for (id, email, confirmed) in [("1", "ada@example.org", true), ("2", "grace@example.org", false)] {
         let token = id_token(&json!({
@@ -643,75 +663,123 @@ async fn microsoft_passes_on_the_staff_mark_and_whether_the_address_is_confirmed
     Ok(())
 }
 
-mod settings {
-    use super::*;
+/// The same settings with another value at this place.
+fn changed(mut sign_in: Value, place: &str, value: Value) -> Value {
+    *sign_in.pointer_mut(place).expect("a place in the settings") = value;
+    sign_in
+}
 
-    /// Why the app refuses to start with these settings, or nothing if it starts.
-    fn problems(settings: &[(&str, &str)], changes: &[(&str, &str)]) -> String {
-        app::testing::configure()
-            .with_envs(settings.iter().copied())
-            .with_envs(changes.iter().copied())
-            .try_create()
-            .err()
-            .map(|error| error.to_string())
-            .unwrap_or_default()
-    }
+#[laravel::test]
+async fn an_id_token_from_another_organisation_is_refused(app: Application) -> laravel::Result<()> {
+    set_up(microsoft()).await;
+    let other = "11111111-2222-3333-4444-555555555555";
 
-    #[test]
-    fn complete_settings_are_accepted() {
-        assert_eq!(problems(&OPENID, &[]), "");
-        assert_eq!(problems(&MICROSOFT, &[]), "");
-        assert_eq!(problems(&OPENID, &[("INSTITUTE_NAME", "")]), "");
-        assert_eq!(
-            problems(&OPENID, &[("OPENID_TOKEN_URL", "http://localhost:8080/token")]),
-            ""
+    for (tenant, issuer) in [(other, other), (TENANT, other), (other, TENANT)] {
+        let token = id_token(&json!({
+            "aud": "geotrove",
+            "iss": format!("https://login.microsoftonline.com/{issuer}/v2.0"),
+            "tid": tenant,
+            "oid": "1",
+            "email": "ada@example.org",
+            "xms_edov": true,
+            "roles": ["staff"],
+        }));
+        let _http = client::fake().with(
+            &format!("https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/token"),
+            json!({ "access_token": "an-access-token", "id_token": token }),
         );
-        assert_eq!(
-            problems(&OPENID, &[("INSTITUTE_SIGN_IN", ""), ("OPENID_TOKEN_URL", "")]),
-            ""
-        );
+
+        round_trip(&app, "microsoft").await.assert_status(502).assert_guest();
+    }
+    assert_eq!(User::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_change_takes_effect_without_a_restart(app: Application) -> laravel::Result<()> {
+    let goes_to = async |provider: &str| {
+        let response = app.get(format!("/auth/{provider}/redirect")).await;
+        response.header("location").unwrap_or_default().to_owned()
+    };
+
+    // Without the secret, the button would lead nowhere.
+    set(openid()).await?;
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .equals("institute", Value::Null);
+    app.get("/auth/openid/redirect").await.assert_not_found();
+
+    set_up(openid()).await;
+    assert!(goes_to("openid").await.starts_with("https://id.example.org/authorize?"));
+
+    let moved = json!("https://new.example.org/authorize");
+    set_up(changed(openid(), "/system/openid/authorize_url", moved)).await;
+    assert!(
+        goes_to("openid")
+            .await
+            .starts_with("https://new.example.org/authorize?")
+    );
+
+    set_up(microsoft()).await;
+    app.get("/auth/openid/redirect").await.assert_not_found();
+    let address = goes_to("microsoft").await;
+    assert!(address.starts_with(&format!(
+        "https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/authorize?"
+    )));
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .equals("institute.name", "your institute account");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn settings_that_fit_are_accepted(_app: Application) -> laravel::Result<()> {
+    for url in ["http://localhost:8080/token", "https://id.example.org/token?a=b"] {
+        set(changed(openid(), "/system/openid/token_url", json!(url))).await?;
     }
 
-    #[test]
-    fn microsoft_needs_one_organisation() {
-        for tenant in [
-            "",
-            "common",
-            "organizations",
-            "consumers",
-            "Common",
-            "example.org",
-            // Everyone with a personal Microsoft account.
-            "9188040d-6c67-4c5b-b112-36a304b66dad",
-            "9188040D-6C67-4C5B-B112-36A304B66DAD",
-        ] {
-            let problems = problems(&MICROSOFT, &[("MICROSOFT_TENANT", tenant)]);
-            assert!(problems.contains("MICROSOFT_TENANT"), "{tenant}: {problems}");
-        }
-    }
+    set(microsoft()).await
+}
 
-    #[test]
-    fn missing_or_wrong_settings_are_named() {
-        for (settings, name, value) in [
-            (&OPENID[..], "INSTITUTE_SIGN_IN", "saml"),
-            (&OPENID, "INSTITUTE_STAFF_CLAIM", "staff"),
-            (&OPENID, "INSTITUTE_STAFF_CLAIM", "roles="),
-            (&OPENID, "INSTITUTE_STAFF_CLAIM", "=staff"),
-            (&OPENID, "INSTITUTE_STAFF_CLAIM", "roles= "),
-            (&OPENID, "OPENID_AUTHORIZE_URL", ""),
-            (&OPENID, "OPENID_TOKEN_URL", ""),
-            (&OPENID, "OPENID_USER_URL", ""),
-            // The secret and the tokens would cross the network in the clear.
-            (&OPENID, "OPENID_TOKEN_URL", "http://id.example.org/token"),
-            (&OPENID, "OPENID_USER_URL", "http://localhost.example.org/user"),
-            (&OPENID, "OPENID_AUTHORIZE_URL", "/authorize"),
-            (&OPENID, "OPENID_CLIENT_ID", ""),
-            (&OPENID, "OPENID_CLIENT_SECRET", ""),
-            (&MICROSOFT, "MICROSOFT_CLIENT_ID", ""),
-            (&MICROSOFT, "MICROSOFT_CLIENT_SECRET", ""),
-        ] {
-            let problems = problems(settings, &[(name, value)]);
-            assert!(problems.contains(name), "{name}={value}: {problems}");
-        }
+#[laravel::test]
+async fn settings_that_cannot_work_are_refused_with_a_reason(_app: Application) {
+    let tenants = [
+        "",
+        "common",
+        "organizations",
+        "consumers",
+        "Common",
+        "example.org",
+        // Everyone with a personal Microsoft account.
+        "9188040d-6c67-4c5b-b112-36a304b66dad",
+        "9188040D-6C67-4C5B-B112-36A304B66DAD",
+    ]
+    .map(|tenant| (microsoft(), "/system/microsoft/tenant", json!(tenant), "`tenant`"));
+    let claims =
+        ["staff", "roles=", "=staff", "roles= "].map(|claim| (openid(), "/staff_claim", json!(claim), "`staff_claim`"));
+    // Over these, the secret and the tokens would cross the network in the clear.
+    let addresses = [
+        ("/system/openid/token_url", "http://id.example.org/token"),
+        ("/system/openid/user_url", "http://localhost.example.org/user"),
+        ("/system/openid/authorize_url", "/authorize"),
+        ("/system/openid/authorize_url", ""),
+    ]
+    .map(|(place, url)| (openid(), place, json!(url), "https://"));
+    let others = [
+        ("/system", json!("saml"), "saml"),
+        ("/system", json!({ "openid": {} }), "authorize_url"),
+        ("/client_id", json!(" "), "`client_id`"),
+        ("/name", json!(""), "`name`"),
+    ]
+    .map(|(place, value, reason)| (openid(), place, value, reason));
+
+    for (settings, place, value, reason) in tenants.into_iter().chain(claims).chain(addresses).chain(others) {
+        let error = set(changed(settings, place, value.clone())).await.unwrap_err();
+        assert_eq!(error.status(), 422);
+        assert!(error.to_string().contains(reason), "{place} = {value}: {error}");
     }
 }
