@@ -14,6 +14,7 @@ Research institutes often publish data on Zenodo, where it is safe but hard to e
 - Owners decide who can find and who can open each dataset.
 - Large rasters and vectors open quickly without downloading the whole file.
 - Any institute can run it on its own servers.
+- An AI assistant can work with the data for its user, and never gets more access than they have.
 
 **Not included**
 
@@ -41,13 +42,26 @@ Every upload starts private to its owner. The owner then picks one of five level
 - Roles are viewer, editor and owner. Administrators manage accounts, and the log records it if they open private data.
 - Staff sign in with the institute account; outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
 
+## AI assistants, scripts and the command line
+
+People can also use the platform through a JSON API, a command-line program and an MCP server, the standard way for AI assistants to use other software. All three are part of the app or call it, and use the same access check as the pages. The [build plan](plans/ai-access.md) has the steps.
+
+What an outside assistant reads goes to the company that runs it. So a person's own access is not enough for data that is not public:
+
+- **Owners decide.** An assistant can read public datasets, and others only if the owner has turned on “AI assistants may read this”. The setting starts off, except on a dataset that an assistant itself creates, and only the owner can change it, in the browser. Otherwise the assistant gets “not found”.
+- **An assistant may read, upload and edit on its own.** Sharing, publishing and deleting wait until the person confirms them in the browser, because text inside a dataset can hold instructions meant to trick an assistant.
+- **Every token and connection has limits.** It is read-only or read-and-write, has an end date, and can be ended at once.
+- **AI features inside the app are off by default.** The institute picks the provider, or runs a model on its own server.
+
+One limit remains: the platform cannot tell whether a person or an agent runs the command line. A token marked “for an AI assistant” follows these rules. An ordinary token given to an agent does not.
+
 ## Architecture
 
 Only one program faces the outside: the Laravel app. It decides who may open a dataset and also serves the tiles, uploads and downloads, so every request passes the same access check.
 
 ```mermaid
 flowchart TB
-  users["Browser, later QGIS, Python, R"]
+  users["Browser, later QGIS, Python, R,<br/>command line, AI assistants"]
   app["Laravel app<br/>accounts, permissions, pages<br/>tiles, uploads, downloads"]
   subgraph internal["Internal network: not reachable from outside"]
     db[("PostgreSQL + PostGIS")]
@@ -105,11 +119,11 @@ A dataset belongs to a project and has numbered versions. A published version ne
 | Record | Holds |
 | --- | --- |
 | Project | Name, members, program |
-| Dataset | Title, description, licence, owner, access level, keywords |
+| Dataset | Title, description, licence, owner, access level, keywords, whether AI assistants may read it |
 | Version | Number, files, map-ready copies, change note, DOI when issued |
 | File | Name, size, checksum, format |
 | Grant | Person or group, role, end date |
-| Log entry | Who, what, which dataset, when |
+| Log entry | Who, what, which dataset, when, through which connection |
 
 Release 1 has six screens:
 
@@ -127,7 +141,7 @@ Work starts with a thin slice that tests the riskiest parts: one large raster an
 | Release | Adds | Done when |
 | --- | --- | --- |
 | 0. Thin slice | Upload, conversion, access checks, basic map | A colleague with access sees both maps, and one without access gets “not found” |
-| 1. Usable | The six screens, institute sign-in, Zenodo import | One group keeps its real public data here |
+| 1. Usable | The six screens, institute sign-in, Zenodo import, access tokens, API, command line, MCP server | One group keeps its real public data here |
 | 2. Trusted repository | DOIs, access requests, review before publishing, usage statistics, NetCDF, STAC and OGC access for QGIS | Private data moves in, and a paper cites a dataset here |
 | 3. Showcase | Multi-layer maps, stories, dashboards, embeds, AI-drafted metadata | A project presents its results from the platform |
 
@@ -135,7 +149,7 @@ Work starts with a thin slice that tests the riskiest parts: one large raster an
 
 AI writes most of the code, so tests and human review carry the trust. Real private data stays out until both checks below pass.
 
-- **Permission tests:** every address in the app is tried as each type of user, for each access level. The build fails if one is missing.
+- **Permission tests:** every address in the app, and every tool of the MCP server, is tried as each type of user, for each access level. The build fails if one is missing.
 - **Outside review:** a person with security experience reviews sign-in, access checks, uploads, conversion and downloads.
 
 Other rules:
