@@ -2,7 +2,7 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use geotrove_tiles::{Cog, Level, Ramp, Style, read_window, tile, tile_window};
+use geotrove_tiles::{Cog, Level, Ramp, RasterError, Style, read_window, tile, tile_window};
 use support::*;
 use tempfile::TempDir;
 
@@ -411,18 +411,95 @@ async fn class_colours_are_used() {
     assert!(drawn > 1000);
 }
 
+const SHORT_TEXTS: &[&str] = &[
+    "-mo",
+    "UNITS=°C über Null",
+    "-mo",
+    "TIFFTAG_ARTIST=Zoë",
+    "-mo",
+    "TIFFTAG_COPYRIGHT=©",
+    "-mo",
+    "TIFFTAG_IMAGEDESCRIPTION=Höhe",
+];
+
 #[tokio::test]
-async fn text_outside_ascii_in_the_file_does_not_stop_it_opening() {
-    let (_dir, _, file) = changed(
-        "elevation-float32.tif",
-        "gdal_translate",
-        &["-mo", "UNITS=°C über Null"],
-        DECIMAL,
-    );
+async fn text_outside_ascii_in_the_source_does_not_stop_the_map() {
+    let (_dir, _, file) = changed("elevation-float32.tif", "gdal_translate", SHORT_TEXTS, DECIMAL);
 
     let cog = open(&file).await;
 
     assert_eq!(cog.levels()[0].width % 256, 0);
+}
+
+#[tokio::test]
+async fn a_header_the_reader_cannot_take_is_an_error_not_a_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("raster.tif");
+    let original = data("elevation-float32.tif");
+    // Converted without emptying the text tags, so the reader meets one it cannot take.
+    gdal(
+        "gdal_translate",
+        &[
+            "-q",
+            "-of",
+            "COG",
+            "-co",
+            "BIGTIFF=YES",
+            "-mo",
+            "TIFFTAG_ARTIST=Zoë",
+            path(&original),
+            path(&file),
+        ],
+    );
+    let store = std::sync::Arc::new(object_store::local::LocalFileSystem::new_with_prefix(dir.path()).unwrap());
+
+    let result = Cog::open(store, "raster.tif".into()).await;
+
+    assert!(matches!(result, Err(RasterError::Unsupported(_))), "{result:?}");
+}
+
+#[tokio::test]
+async fn memory_use_grows_with_the_number_of_blocks() {
+    let (_small_dir, small) = ready("satellite-red-uint16.tif", HAS_NODATA);
+    let (_large_dir, _, large) = changed(
+        "satellite-red-uint16.tif",
+        "gdal_translate",
+        &["-outsize", "400%", "400%"],
+        HAS_NODATA,
+    );
+
+    let (small, large) = (open(&small).await.memory_bytes(), open(&large).await.memory_bytes());
+
+    // Where each block starts and how long it is, 8 bytes each.
+    assert!(small >= 5 * 16, "{small}");
+    assert!(large >= small + 60 * 16, "{small} {large}");
+}
+
+#[tokio::test]
+async fn each_overview_of_a_thin_raster_is_one_zoom_further_out() {
+    let (_dir, _, file) = changed(
+        "satellite-red-uint16.tif",
+        "gdal_translate",
+        &[
+            "-outsize",
+            "100",
+            "100000",
+            "-a_ullr",
+            "1700000",
+            "7200000",
+            "1701000",
+            "6200000",
+            "-a_srs",
+            "EPSG:3857",
+        ],
+        HAS_NODATA,
+    );
+
+    let cog = open(&file).await;
+
+    let zooms: Vec<u8> = cog.levels().iter().map(|level| level.zoom).collect();
+    let expected: Vec<u8> = (0..zooms.len() as u8).map(|i| zooms[0] - i).collect();
+    assert_eq!(zooms, expected);
 }
 
 #[tokio::test]

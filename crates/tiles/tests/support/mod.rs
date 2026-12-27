@@ -42,6 +42,17 @@ pub fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
+/// The converter empties these, because the reader cannot take every text in them.
+const TEXT_TAGS: [&str; 7] = [
+    "TIFFTAG_DOCUMENTNAME=",
+    "TIFFTAG_IMAGEDESCRIPTION=",
+    "TIFFTAG_SOFTWARE=",
+    "TIFFTAG_DATETIME=",
+    "TIFFTAG_ARTIST=",
+    "TIFFTAG_HOSTCOMPUTER=",
+    "TIFFTAG_COPYRIGHT=",
+];
+
 /// Converts a raster the way the converter does (see the build plan, Task 4).
 pub fn convert(source: &Path, target: &Path, empty_pixels: &[&str]) {
     let mut args = vec![
@@ -61,6 +72,9 @@ pub fn convert(source: &Path, target: &Path, empty_pixels: &[&str]) {
         "-co",
         "RESAMPLING=NEAREST",
     ];
+    for tag in TEXT_TAGS {
+        args.extend(["-mo", tag]);
+    }
     args.extend_from_slice(empty_pixels);
     args.extend([path(source), path(target)]);
     gdal("gdal_translate", &args);

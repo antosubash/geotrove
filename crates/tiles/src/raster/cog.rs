@@ -28,7 +28,8 @@ pub struct Level {
     pub top: f64,
 }
 
-/// An opened raster. It holds the header only, so it is cheap to keep.
+/// An opened raster. It holds the header only, but that lists every block of the file,
+/// so a cache of opened rasters must be bounded by [`Cog::memory_bytes`], not by their number.
 #[derive(Debug)]
 pub struct Cog {
     pub(super) reader: ObjectReader,
@@ -47,9 +48,7 @@ impl Cog {
     /// Reads the header of a raster that the converter made.
     pub async fn open(store: Arc<dyn ObjectStore>, path: Path) -> Result<Self, RasterError> {
         let reader = ObjectReader::new(store, path);
-        let cache = ReadaheadMetadataCache::new(reader.clone());
-        let mut metadata = TiffMetadataReader::try_open(&cache).await?;
-        let tiff = metadata.read(&cache).await?;
+        let tiff = read_header(reader.clone()).await?;
 
         // Bit 4 of the subfile type marks a mask, which is not a level of its own.
         let images: Vec<usize> = (0..tiff.ifds().len())
@@ -86,6 +85,20 @@ impl Cog {
         })
     }
 
+    /// Roughly what keeping this raster open costs.
+    pub fn memory_bytes(&self) -> u64 {
+        let listed: usize = self
+            .tiff
+            .ifds()
+            .iter()
+            .map(|image| {
+                image.tile_offsets().map_or(0, <[u64]>::len) + image.tile_byte_counts().map_or(0, <[u64]>::len)
+            })
+            .sum();
+        let colours = self.palette.as_ref().map_or(0, |palette| palette.len() * 2);
+        (listed * size_of::<u64>() + colours) as u64
+    }
+
     /// The overview levels, full resolution first.
     pub fn levels(&self) -> &[Level] {
         &self.levels
@@ -102,6 +115,20 @@ impl Cog {
     pub(super) fn image(&self, level: usize) -> Result<&ImageFileDirectory, RasterError> {
         let image = self.images.get(level).and_then(|&i| self.tiff.ifds().get(i));
         image.ok_or(RasterError::Unsupported("there is no such level"))
+    }
+}
+
+/// The TIFF reader panics on some headers, so it runs in a task of its own to turn that into an error.
+async fn read_header(reader: ObjectReader) -> Result<TIFF, RasterError> {
+    let task = tokio::spawn(async move {
+        let cache = ReadaheadMetadataCache::new(reader);
+        let mut metadata = TiffMetadataReader::try_open(&cache).await?;
+        metadata.read(&cache).await
+    });
+    match task.await {
+        Ok(tiff) => Ok(tiff?),
+        Err(error) if error.is_panic() => Err(RasterError::Unsupported("its header cannot be read")),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -147,17 +174,15 @@ fn levels(tiff: &TIFF, images: &[usize]) -> Result<Vec<Level>, RasterError> {
 
     images
         .iter()
-        .map(|&index| {
+        .enumerate()
+        .map(|(halvings, &index)| {
             let image = &tiff.ifds()[index];
             check_blocks(image)?;
             // Overviews carry no position of their own; each halves the one before.
-            let halvings = (f64::from(first.image_width()) / f64::from(image.image_width()))
-                .log2()
-                .round();
-            if !(0.0..=f64::from(zoom)).contains(&halvings) {
+            if halvings > usize::from(zoom) {
                 return Err(RasterError::Unsupported("an overview has no zoom level"));
             }
-            let shrink = f64::from(1u32 << halvings as u32);
+            let shrink = f64::from(1u32 << halvings);
             Ok(Level {
                 zoom: zoom - halvings as u8,
                 width: image.image_width(),
