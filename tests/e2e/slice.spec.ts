@@ -36,7 +36,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await expect(page.getByRole('heading', { name: file.title })).toBeVisible();
 
             const tile = drawnTile(page, file.tiles);
-            await page.getByLabel('Upload a GeoTIFF or GeoPackage').setInputFiles(`${root}tests/data/${file.name}`);
+            await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);

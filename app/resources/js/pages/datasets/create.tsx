@@ -35,7 +35,7 @@ export default function Create({ photo_licences }: { photo_licences: string[] })
                         onValueChange={setKind}
                         className="max-sm:flex-col"
                     >
-                        <Radio value="data" label="Map data" description="A GeoTIFF or GeoPackage file" />
+                        <Radio value="data" label="Map data" description="Such as a GeoTIFF, GeoPackage or CSV file" />
                         <Radio value="images" label="Photos" description="A zip archive of JPEG photos" />
                     </Radio.Group>
                     <Input name="title" label="Title" maxLength={255} required />

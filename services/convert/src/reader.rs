@@ -163,8 +163,11 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
     let mut utf8_names = false;
     for number in 0..archive.len() {
         let entry = archive.by_index_raw(number).map_err(|_| damaged())?;
-        let name = entry.name().map_err(|_| damaged())?;
-        let is_plain = !name.contains(['\\', '\0'])
+        let stored = entry.name().map_err(|_| damaged())?;
+        // Some Windows tools write folders with a backslash. GDAL shows those with a slash, so
+        // the checks below must see the same path as GDAL does.
+        let name = stored.replace('\\', "/");
+        let is_plain = !name.contains('\0')
             && name
                 .split('/')
                 .all(|part| !part.is_empty() && part != ".." && part != ".")
@@ -178,11 +181,13 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
             parts.insert((stem.to_owned(), ending.clone()), entry.size());
         }
         if ending == "shp" {
-            utf8_names |= !name.is_ascii() && name.as_bytes() == entry.name_raw();
-            shapefiles.push(name.to_string());
+            utf8_names |= !stored.is_ascii() && stored.as_bytes() == entry.name_raw();
+            shapefiles.push(name);
         }
     }
     shapefiles.sort_unstable();
+    // Both slashes can name one file.
+    shapefiles.dedup();
     let mut bytes = 0_u64;
     for name in &shapefiles {
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);

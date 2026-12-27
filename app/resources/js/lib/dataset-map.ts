@@ -37,6 +37,8 @@ export interface MapVersion {
         name: string;
         geometry: 'point' | 'line' | 'polygon' | 'mixed';
         too_small: number | null;
+        /** Rows of a table that are not on the map, which only the owner is told. */
+        skipped?: number | null;
         fields: { name: string; type: 'number' | 'string' | 'boolean' }[];
     }[];
     /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */

@@ -1,6 +1,6 @@
 # The API
 
-A script or an AI assistant can use Geotrove through a JSON API at `/api`. It answers by the same access rules as the pages.
+A script or an AI assistant can use Geotrove through a JSON API at `/api`. It answers by the same access rules as the pages. The [command line tool](cli.md) uses it for you.
 
 ## Start
 

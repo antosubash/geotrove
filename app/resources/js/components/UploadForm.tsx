@@ -25,8 +25,8 @@ export default function UploadForm({
     datasetId,
     limit,
     unfinished,
-    label = 'Upload a GeoTIFF or GeoPackage',
-    accept = '.tif,.tiff,.gpkg',
+    label = 'Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file',
+    accept = '.tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet',
 }: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [state, setState] = useState<State>({ step: 'choosing' });
