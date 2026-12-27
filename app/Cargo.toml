@@ -21,3 +21,4 @@ sync_wrapper = "1"
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["time"] }
+tower = { version = "0.5", features = ["util"] }

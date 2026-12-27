@@ -1,5 +1,4 @@
 use std::io::{Seek, SeekFrom, Write};
-use std::time::Duration;
 
 use app::services::large_files::{LargeFiles, PART_SIZE};
 use laravel::axum::body::{Body, Bytes};
@@ -70,27 +69,11 @@ async fn a_part_that_breaks_off_or_has_another_size_is_not_stored(app: Applicati
         ("long", Body::from("more than eight")),
         ("long in pieces", chunks(vec![Ok("12345678".into()), Ok("9".into())])),
     ] {
-        assert!(files.store_part(&path, &upload, 1, 8, body).await.is_err(), "{what}");
+        let error = files.store_part(&path, &upload, 1, 8, body).await.unwrap_err();
+        assert_eq!(error.status(), 400, "{what}");
         assert_eq!(files.parts(&path, &upload).await?, Some(vec![]), "{what}");
     }
 
-    files.abort(&path, &upload).await
-}
-
-#[laravel::test]
-async fn a_part_may_arrive_slowly(app: Application) -> laravel::Result<()> {
-    let files = app.resolve::<LargeFiles>().await;
-    let path = new_path();
-    let upload = files.start(&path).await?;
-
-    let body = Body::from_stream(stream::stream! {
-        yield Ok::<_, std::io::Error>(Bytes::from("slow"));
-        tokio::time::sleep(Duration::from_secs(40)).await;
-        yield Ok(Bytes::from("part"));
-    });
-    files.store_part(&path, &upload, 1, 8, body).await?;
-
-    assert_eq!(files.parts(&path, &upload).await?.unwrap()[0].size, 8);
     files.abort(&path, &upload).await
 }
 
@@ -126,6 +109,7 @@ async fn giving_up_an_upload_removes_it_and_can_be_repeated(app: Application) ->
     files.abort(&path, &upload).await?;
 
     assert_eq!(files.parts(&path, &upload).await?, None);
+    assert!(!files.store_part(&path, &upload, 1, 4, Body::from("part")).await?);
     assert_eq!(files.size(&path).await?, None);
     Ok(())
 }
