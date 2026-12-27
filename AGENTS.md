@@ -125,7 +125,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 1. Review the full diff against its base using `REVIEW.md`, preferably with a reviewer that has not seen the work.
 2. Fix every Important finding and every other case of the same bug, then review what changed. Stop at the first round without Important findings, and after three rounds at most.
-3. Open or update the pull request and wait until all checks pass.
+3. Open or update the pull request and wait until the check `All checks` passes. CI runs only the jobs that the changed files need, so a change to documentation alone skips the tests. The rules are in `.github/scripts/changed-areas.sh`; update them when a job starts to depend on other files.
 4. Post a short review summary as a comment: rounds, what was fixed, what was left. Never describe an unfixed security hole there; tell the maintainer privately.
 5. Review any later commit before merging, and update the summary.
 6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI. The outside security review in the design still comes before any real private data.
