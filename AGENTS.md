@@ -162,7 +162,7 @@ Never publish a release without the maintainer's go-ahead.
 
 ## Dependencies
 
-- Dependabot opens update pull requests every week. They count although its account has no write access: review them like any other. `laravel-rust`, `vite` and `vite-plus` are upgraded by hand, and Dependabot leaves them alone, also for security fixes.
+- Dependabot opens one pull request a week for all updates. It counts although its account has no write access: review it like any other. `laravel-rust`, `vite`, `vite-plus`, `@inertiajs/*` and `laravel-vite-plugin` are upgraded by hand, and Dependabot leaves them alone, also for security fixes. Major versions of packages are upgraded by hand too. If one update breaks that pull request, ignore it in `.github/dependabot.yml` and upgrade it by hand.
 - The workflow `Dependencies` fails a pull request that adds a package with a known problem, in its check `No unsafe package added`. It must pass before a merge, like `All checks`. Every day, and after a change to the packages or the workflows, the workflow also checks what `main` has. Its log names nothing, so run `cargo audit` in the root and `npm audit` in `app/` and `tests/e2e/` to see why it failed. A failure there blocks no other work. Fix it in a pull request of its own. While it is not fixed, tell the maintainer in private and do not write about it in an issue or a pull request.
 
 ## Choosing a model
