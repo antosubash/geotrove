@@ -25,11 +25,13 @@ The rest of this plan is a proposal. The names, routes and tables under [Shared 
 | --- | --- | --- |
 | Detection trial | **Done,** see [Trial results](#trial-results) | – |
 | [1. Private collections](#task-1-private-collections) ([#28](https://github.com/antosubash/geotrove/issues/28)) | Archive upload, removal of hidden file data, map for the owner | Tasks 4, 8 and 9 of the thin slice |
-| [2. Projects](#task-2-projects) ([#29](https://github.com/antosubash/geotrove/issues/29)) | Project permissions, collections and datasets on one map | Withdrawing a dataset ([#27](https://github.com/antosubash/geotrove/issues/27)) |
+| [2. Projects](#task-2-projects) ([#29](https://github.com/antosubash/geotrove/issues/29)) | Project permissions, first for ordinary datasets, and the public level | Task 9 of the thin slice, and withdrawing a dataset ([#27](https://github.com/antosubash/geotrove/issues/27)) |
 | [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1, and a decision on the detection models |
-| [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting | Task 3 |
+| [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting; opens sharing of collections | Task 3 |
 | [5. Reports](#task-5-reports) ([#32](https://github.com/antosubash/geotrove/issues/32)) | Reports by signed-in people, the reports screen | Tasks 2 and 4 |
 | [6. Public address](#task-6-public-address) ([#33](https://github.com/antosubash/geotrove/issues/33)) | The public list, reports by guests | Tasks 2, 4 and 5 |
+
+Tasks 1 and 2 can run side by side. Until Task 4 is built, a collection can be neither shared with people nor opened by a project. Whichever of Tasks 2 and 4 comes second connects the two and tests it.
 
 Task 3 needs a better plate detector first, because the free ones miss too many plates.
 
@@ -40,7 +42,7 @@ Task 3 needs a better plate detector first, because the free ones miss too many 
 | Access | Private, shared with named people, or public | Internal, on request, groups |
 | Cleaning | On the ordinary processor | Graphics card, a model we train |
 | Check | A person looks at every image, unsure ones first | All unsure images plus a random sample |
-| Unsure images | Low score, person without a face, small or cut-off face | Second model, text such as phone numbers |
+| Unsure images | Low score, person without a face, vehicle without a plate, small or cut-off face | Disagreement between models, text such as phone numbers |
 | Reports | Report form, and a screen with all reports | Trusted volunteers, corrections to place and date |
 | Global address | One list, `/public/images.geojson` | Map tiles, counts per area, STAC |
 
@@ -70,40 +72,51 @@ flowchart TB
 
 | Table | Columns |
 | --- | --- |
-| `datasets` | gains `kind enum[data,images]`, `credit nullable`, `project_id nullable`, `follows_project bool`, false by default |
+| `datasets` | gains `kind enum[data,images]`, `project_id nullable`, `agreed_access enum[shared,public] nullable`, `keep_originals bool`, false by default |
+| `dataset_versions` | `kind` gains `images` |
+| `users` | gains `is_admin bool`, false by default, changed only by a console command |
+| `access_logs` | gains `image_id nullable`; `user_id`, `version_id` and `bytes_from` become nullable; `action` gains the actions on images |
 | `grants` | gains `role enum[viewer,editor]`, viewer by default |
 | `images` | `id uuid, dataset_id, version_id, name, checksum, original_key nullable, current_run_id nullable, taken_at nullable, position geometry(Point,4326) nullable, direction nullable, licence nullable, credit nullable, source_url nullable, state enum[waiting,cleaned,checked,failed], failure_reason nullable, withheld_at nullable, timestamps`, unique on dataset and checksum |
 | `image_runs` | `id uuid, image_id, models jsonb, areas jsonb, unsure jsonb, checked_by nullable, checked_at nullable, created_at` |
 | `projects` | `id uuid, name, owner_id, access enum[private,shared,public], timestamps` |
-| `project_members` | `project_id, user_id, role enum[viewer,editor], expires_at nullable`, unique on project and user |
-| `image_reports` | `id uuid, image_id, user_id nullable, email nullable, reason, area jsonb nullable, note, decision nullable, decided_by nullable, decided_at nullable, created_at` |
+| `project_members` | `project_id, user_id, role enum[viewer,contributor], expires_at nullable`, unique on project and user |
+| `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, email nullable, reason, hides bool, area jsonb nullable, note, decision nullable, decided_by nullable, decided_at nullable, created_at` |
 
 `areas` and `unsure` hold boxes from 0 to 1 from the top left corner, as `boxes.csv` in `tests/data/images` does; `unsure` adds a reason to each. They never hold a cut-out of a face.
 
-**An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The worker unpacks it, then deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too.
+- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only.
+- **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image.
+- **Withheld and hidden by a report are separate.** `withheld_at` is set and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
+- **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
+
+**An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too.
 
 **Storage keys:** `images/{image}/original.jpg` and `images/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 
-**Routes.** “See” means the image or collection is visible to the person under [Access](#access). “Checker” means the owner or an editor. Everyone else gets the usual 404.
+**Routes.** “See” means the image or collection is visible to the person under [Access](#access). “Checker” means the owner of the collection, or someone with an `editor` grant on it. A role in a project never makes someone a checker. Everyone else gets the usual 404.
 
 | Route | Who | Task |
 | --- | --- | --- |
 | `GET /datasets/{dataset}/images.geojson` | see | 1 |
 | `GET /images/{image}/{small\|medium\|full}` | see | 1 |
 | `GET /images/{image}/original` | owner | 1 |
-| `PATCH /images/{image}` for place, date, licence and credit | owner | 1 |
+| `PATCH /images/{image}` | owner; from Task 4 a checker too, for place and date only | 1 |
 | `GET /projects`, `POST /projects` | signed in and verified | 2 |
 | `GET /projects/{project}` | members; everyone if public | 2 |
 | `PATCH /projects/{project}`, `POST` and `DELETE` on its members | owner of the project | 2 |
-| `PATCH /datasets/{dataset}/project` | owner of the dataset | 2 |
+| `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset, who must own the project or be a contributor; any other project answers 404 | 2 |
 | `GET /datasets/{dataset}/check` | checker | 4 |
 | `POST /images/{image}/check` | checker | 4 |
 | `POST /images/{image}/areas` | checker | 4 |
 | `POST` and `DELETE /images/{image}/withhold` | checker | 4 |
 | `DELETE /images/{image}` | owner | 4 |
-| `POST /images/{image}/reports` | see | 5 |
+| `PATCH /datasets/{dataset}/originals` for `keep_originals` | owner | 4 |
+| `POST /images/{image}/reports` | see; guests from Task 6 on | 5 |
 | `GET /reports` | signed in and verified; lists only what the person checks, or all for an administrator | 5 |
-| `POST /reports/{report}/decision` | checker | 5 |
+| `GET /reports/mine` | signed in and verified; own reports with reason and outcome, without the image | 5 |
+| `GET /reports/{report}/image` | checker or administrator; the cleaned image, never the original | 5 |
+| `POST /reports/{report}/decision` | checker or administrator; “delete” only by the owner | 5 |
 | `GET /public/images.geojson` | everyone, always as a guest | 6 |
 | `GET /public/images/{image}/{small\|medium\|full}` | everyone, always as a guest | 6 |
 
@@ -117,18 +130,24 @@ Images are sent with `Cache-Control: private, no-cache` and an `ETag` made from 
 ## Access
 
 - **A collection starts held back.** Only the owner sees it, and people the owner names, as with datasets today.
-- **It can follow its project.** The owner turns this on. Before a project becomes public, the owner sees how many images that opens.
+- **It can follow its project.** Its owner agrees to members only or to public. Nobody else can agree for them, not even the owner of the project. Before agreeing, the owner sees how many images that opens.
+- **A project** is private, for its owner only; shared, for its members; or public, for everyone.
+- **Public changes a rule.** Today only verified accounts can open datasets. Task 2 lets everyone open what is public, and changes that rule in `AGENTS.md` in the same pull request.
 - **Originals are for the owner only,** also in downloads. Everyone else gets cleaned images, from every route.
 - **Nobody but the owner sees an image before it is cleaned,** and nobody but the owner and checkers before it is checked.
 - **One place decides.** Rules for projects, collections and images join the conditions in `app/src/policies/dataset.rs`.
 - **Counts and map dots** never include images the visitor may not see.
 - **AI assistants** follow the rule in the design, and never get originals.
 
-| Who | Held-back collection | Follows a members-only project | Follows a public project |
+The table shows checked images. The columns are what the project allows and the owner of the collection agreed to; held back also stands for a private project.
+
+| Who | Held back | Members only | Public |
 | --- | --- | --- | --- |
 | Owner | Cleaned images and originals | Cleaned images and originals | Cleaned images and originals |
+| Editor of the collection | Cleaned images, also unchecked and withheld ones | The same | The same |
 | Person named on the collection | Cleaned images | Cleaned images | Cleaned images |
-| Project member | Not found | Cleaned images | Cleaned images |
+| Project member, also the project's owner | Not found | Cleaned images | Cleaned images |
+| Administrator | Only reported images, on the reports screen | The same | The same, and as everyone else |
 | Everyone else | Not found | Not found | Cleaned images whose licence allows sharing |
 
 ### Rights by source
@@ -151,8 +170,7 @@ No model finds every face, so cleaning is a model plus a check by a person, and 
 - **Faces and plates** are covered with a solid or coarse block in the pixels. A light blur can sometimes be undone.
 - **Hidden file data,** such as GPS, serial numbers, the owner's name and a small preview, does not carry over, because the clean copy is written new from the pixels. Rotation and colour profile are applied first.
 - **Names in titles, tags and file names** stay with the owner. Only credit that the licence requires is shown.
-- **Exact places** can be rounded, for example near homes or nests of rare species.
-- **It runs like the converter:** a separate service without network, with one sandbox per batch. Reuse the converter's sandbox and its hand-over through the scratch disk.
+- **The image service runs like the converter:** without network, with one sandbox per batch. Task 1 builds it for unpacking and clean copies, and Task 3 adds the models. Reuse the converter's sandbox and its hand-over through the scratch disk.
 - **Later,** a better model can run over the clean copies again, also when the originals are gone.
 
 ### Unsure images
@@ -162,7 +180,7 @@ A face that the model misses entirely has no score, so the score alone is not en
 - something has a low score; it is covered anyway
 - a person or vehicle is found, but no face or plate on it
 - faces are very small, blurred or cut off at the edge
-- a second model, or the same one on an enlarged copy, finds something else
+- later: a second model, or the same one on an enlarged copy, finds something else
 
 The checker sees the area outlined and the reason in words, most doubtful first. Each decision is kept, to learn which reasons are useful. The trial shows that these flags miss most photos with an uncovered plate, so they set the order of the check and do not replace it.
 
@@ -171,7 +189,7 @@ The checker sees the area outlined and the reason in words, most doubtful first.
 The owner checks, or someone the owner names as editor. Checkers see cleaned images only.
 
 - **Withhold** hides an image from everyone but the owner and checkers at once, before or after sharing. It can be undone.
-- **Cover more** marks a missed face or plate by hand and cleans the image again.
+- **Cover more** marks a missed face or plate by hand and covers it in the full clean copy, so it also works when the original is gone.
 - **Delete** removes the image and its original for good. Only the owner can do this.
 
 The access log records who withheld or deleted what.
@@ -187,16 +205,16 @@ Everyone who can see an image can report it, on public images also guests. They 
 | Copyright or wrong credit | Stays visible, top of the list |
 | Wrong place, date or other mistake | Stays visible, joins the list |
 
-- **One screen shows all reported images,** with filters for project, reason, state and age. Checkers see those of their own collections, administrators see all. The log records when an administrator opens a private image.
-- **Decisions** are cover more, withhold, delete, correct or keep. The person who reported can see the outcome.
+- **One screen shows all reported images,** with filters for project, reason, state and age. Checkers see those of their own collections, administrators see all. The log records when an administrator opens an image there that is not public.
+- **Decisions** are cover more, withhold, correct, keep, or delete, which only the owner can choose. A signed-in person sees the outcome in the list of their own reports. A guest who left an email address gets it by email.
 - **Against misuse,** reports are limited per person and network. Once a checker has kept an image, another report no longer hides it by itself.
-- **Privacy of the reporter:** only checkers and administrators see the report. A guest's email address is optional and is deleted when the report is closed.
+- **Privacy of the reporter:** besides the reporter, only checkers and administrators see the report. A guest's email address is optional and is deleted when the report is closed.
 
 ## The global address
 
 The first version is `/public/images.geojson`, a list that QGIS, Leaflet and MapLibre can open. It is enough for a few thousand images. Later come `/public/images/{z}/{x}/{y}.png`, dots for any map tool, and `/public/images/tiles.json`, vector tiles whose dots can be clicked. Each accepts a project as a filter.
 
-- **An image appears only if** its project is public, its collection follows the project, it is cleaned and checked and not withheld, and its licence allows sharing.
+- **An image appears only if** its project is public, the owner of its collection agreed to public, it is cleaned and checked, it is neither withheld nor hidden by a report, and its licence allows sharing.
 - **It ignores who is asking.** It always answers as for a guest, also when the visitor is signed in.
 - **Other websites may load it,** without cookies. This applies to the public addresses only. They have a request limit.
 - **It reads from the database,** not from prepared files, so a withheld image is missing from the next request.
@@ -220,7 +238,8 @@ Each task writes the failing tests first, and adds its routes to the access matr
 - a damaged photo ends as `failed` with a readable reason, and the others still work
 - an archive with too many files, or one that grows too large when unpacked, or a photo with too many pixels, fails before it fills disk or memory
 - names in the archive such as `../x.jpg` never decide where a file goes, and archives inside the archive are not opened
-- sharing a collection is refused until Task 4 is built
+- the service that unpacks and decodes has no network, and a batch cannot read the files of another
+- sharing a collection is refused, by a grant and through a project
 - after unpacking, the archive is gone from storage
 
 **Done when** the owner sees about 200 photos on a map, and everyone else gets “not found”.
@@ -229,11 +248,12 @@ Each task writes the failing tests first, and adds its routes to the access matr
 
 **Tests**
 
-- every row of the table under [Access](#access) that needs no image, for datasets and collections
-- a new dataset or collection does not follow its project until its owner says so
+- every row of the table under [Access](#access) that applies to ordinary datasets
+- a dataset is held back until its owner agrees, and a project that becomes public does not open one agreed for members only
+- nobody can put a dataset into a project they do not own or contribute to, and the answer does not show whether the project exists
+- a guest and an unverified account can open the page, tiles and download of a public dataset, and the download is logged without a person
 - a member whose end date has passed gets 404
 - the project page and its counts leave out what the visitor may not see
-- making a project public shows first which datasets and how many images it opens
 
 **Done when** the access matrix covers private, shared and public projects.
 
@@ -242,10 +262,10 @@ Each task writes the failing tests first, and adds its routes to the access matr
 **Tests**
 
 - pixels inside every found area are covered in all three sizes
-- `statue-face` and `garden-gnomes` may be covered, and are then flagged; photos with nothing to hide come out unchanged
+- photos with nothing to hide, such as `colosseum`, get no covered area
 - each reason for being unsure has a photo that triggers it
 - a run that is stopped halfway starts again and leaves no half-written copy
-- the service has no network, and a batch cannot read the files of another
+- a run holds which models and versions made it
 
 Automated tests use the committed photos and staged or generated ones, never those in `private/`.
 
@@ -257,9 +277,11 @@ Automated tests use the committed photos and staged or generated ones, never tho
 
 - a cleaned image that is not checked is 404 for a person the collection is shared with
 - withholding takes effect on the next request, also with `If-None-Match`, and can be undone
-- covering more makes a new run, which must be checked again; the old copies are deleted
+- covering more makes a new run, also without the original; it must be checked again, and the old copies are deleted
 - deleting removes the row, the original and all copies from storage
 - originals are deleted 30 days after the check, unless the owner keeps them
+- each row of the table under [Access](#access) for collections, if Task 2 is built
+- the log records who withheld or deleted an image
 - an editor can check and withhold, but gets 404 on originals and on deleting
 
 **Done when** an image that is not checked, or is withheld, is refused to everyone but the owner and checkers.
@@ -269,9 +291,12 @@ Automated tests use the committed photos and staged or generated ones, never tho
 **Tests**
 
 - a privacy report hides the image from the next request on; a report of a wrong place does not
+- an image withheld by a checker stays withheld when its report ends as “keep”, and one with two open privacy reports stays hidden until both are decided
 - after a checker keeps the image, a second report does not hide it but is listed
 - a person cannot report an image they cannot see, and the answer is the usual 404
-- checkers see only reports of their own collections; the log records when an administrator opens a private image
+- the reporter sees the outcome, but not the hidden image
+- deleting a reported image keeps the report and its decision
+- checkers see only reports of their own collections; the log records when an administrator opens an image that is not public
 - too many reports from one person are refused
 
 **Done when** a checker can work through all reports of their collections on one screen.
@@ -322,7 +347,7 @@ Other candidates are [RF-DETR](https://pypi.org/project/rfdetr/) (Apache 2.0), w
 | Objections without an account | A public contact address next to the report form | 6 |
 | New reports go unnoticed | An email to checkers, at most once a day except for privacy reports | 5 |
 
-Later: find similar photos, link a photo to a feature of a dataset, and download a collection as cleaned images with a table of places and credits.
+Later: round exact places, for example near homes or nests of rare species, find similar photos, link a photo to a feature of a dataset, and download a collection as cleaned images with a table of places and credits.
 
 ### For all datasets
 
