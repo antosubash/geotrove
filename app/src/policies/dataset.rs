@@ -73,12 +73,16 @@ fn by_grant(visitor: &Visitor) -> Condition {
     }
 }
 
+/// The person is a member of the project, and the end date has not passed.
+fn by_membership(user: &User) -> Condition {
+    Project::members.exists_where(ProjectMember::user_id.eq(user.id) & ProjectMember::active())
+}
+
 /// The dataset is in a project of the visitor, and both its owner and the project open it at least to the members.
 fn by_project(visitor: &Visitor) -> Condition {
     match visitor.account() {
         Some(user) => {
-            let belongs = Project::owner_id.eq(user.id)
-                | Project::members.exists_where(ProjectMember::user_id.eq(user.id) & ProjectMember::active());
+            let belongs = Project::owner_id.eq(user.id) | by_membership(user);
 
             can_be_shared()
                 & Dataset::agreed_access.is_not_null()
@@ -187,6 +191,53 @@ impl Dataset {
         match Self::query().filter(Dataset::id.eq(id) & condition).first().await? {
             Some(dataset) => Ok(dataset),
             // Laravel's own answer for a missing record would name the model and the id.
+            None => Err(laravel::abort(404)),
+        }
+    }
+}
+
+/// Whoever sees a project may still not see the datasets in it: `Dataset::visible_to` decides about each.
+impl Project {
+    /// The projects whose page this visitor may open. Assistants get only what everyone can read, because no owner of a
+    /// project has allowed them more.
+    pub fn visible_to(visitor: &Visitor) -> Condition {
+        let public = Project::access.eq(ProjectAccess::Public);
+
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => public | Self::belonging_to(visitor),
+            Through::Assistant(_) => public,
+        }
+    }
+
+    /// The projects this visitor may change, delete and choose the members of.
+    pub fn managed_by(visitor: &Visitor) -> Condition {
+        match (visitor.account(), visitor.through()) {
+            (Some(user), Through::Browser | Through::Script(_)) => Project::owner_id.eq(user.id),
+            _ => Project::id.is_in(Vec::<Uuid>::new()),
+        }
+    }
+
+    /// The visitor's own list: what they own, and what they are a member of. A private project is its owner's alone.
+    pub fn belonging_to(visitor: &Visitor) -> Condition {
+        match visitor.account() {
+            Some(user) => {
+                Self::managed_by(visitor) | (Project::access.ne(ProjectAccess::Private) & by_membership(user))
+            }
+            None => Self::managed_by(visitor),
+        }
+    }
+
+    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+    }
+
+    pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::managed_by(&Visitor::of(auth).await?)).await
+    }
+
+    async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        match Self::query().filter(Project::id.eq(id) & condition).first().await? {
+            Some(project) => Ok(project),
             None => Err(laravel::abort(404)),
         }
     }
