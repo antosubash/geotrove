@@ -11,14 +11,15 @@ use laravel::time::Timestamp;
 use laravel::{db, task};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
-use crate::services::deletions;
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 use crate::services::uploads::kind_of;
+use crate::services::{deletions, hex, versions};
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.convert";
@@ -256,7 +257,7 @@ async fn convert(
     Ok(Outcome::Done)
 }
 
-/// Copies the original to the converter.
+/// Copies the original to the converter, and keeps its checksum.
 async fn fetch(
     version: &DatasetVersion,
     extension: &str,
@@ -268,11 +269,19 @@ async fn fetch(
     fs::create_dir_all(&folder)?;
     let mut file = tokio::fs::File::create(folder.join(format!("source.{extension}"))).await?;
 
+    let mut hash = Sha256::new();
     let mut original = pin!(files.read_whole(&version.original_key, version.size_bytes.unsigned_abs()));
     while let Some(chunk) = original.next().await {
-        file.write_all(&chunk?).await?;
+        let chunk = chunk?;
+        hash.update(&chunk);
+        file.write_all(&chunk).await?;
     }
     file.flush().await?;
+
+    let (id, checksum) = (version.id, hex(hash.finalize()));
+    db::query!("UPDATE dataset_versions SET checksum = {checksum} WHERE id = {id} AND status = 'converting'")
+        .update()
+        .await?;
 
     Ok(())
 }
@@ -326,13 +335,18 @@ async fn store(
     let [west, south, east, north] = meta.extent().bounds;
     let id = version.id;
     let now: Timestamp = laravel::now().into();
-    db::query!(
-        "UPDATE dataset_versions
-         SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL, updated_at = {now},
-             footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
-         WHERE id = {id} AND status = 'converting'"
-    )
-    .update()
+    db::transaction(async |_| {
+        let released_at = versions::release_date(&version).await?;
+        db::query!(
+            "UPDATE dataset_versions
+             SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL,
+                 updated_at = {now}, released_at = {released_at},
+                 footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
+             WHERE id = {id} AND status = 'converting'"
+        )
+        .update()
+        .await
+    })
     .await?;
 
     Ok(())

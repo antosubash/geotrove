@@ -34,6 +34,7 @@ pub const UTF_8: &str = "utf-8";
 pub const LIST_PHOTOS: &str = "list-photos";
 pub const UNPACK_PHOTOS: &str = "unpack-photos";
 pub const CLEAN_PHOTO: &str = "clean-photo";
+pub const COVER_PHOTO: &str = "cover-photo";
 
 /// The table of a CSV or GeoParquet file, in `work/`. A `.csvt` file beside it names the types.
 pub const TABLE: &str = "read.csv";
@@ -148,6 +149,7 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [LIST_PHOTOS, source] => answer(photos::list(source)),
         [UNPACK_PHOTOS, source, folder] => answer(photos::unpack(source, folder)),
         [CLEAN_PHOTO, folder] => answer(photos::clean(folder)),
+        [COVER_PHOTO, photo, areas, folder] => answer(photos::cover(photo, areas, folder)),
         _ => Err(io::Error::other("unknown reader")),
     }
 }

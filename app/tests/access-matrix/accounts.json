@@ -1,0 +1,108 @@
+{
+    "GET /register": {
+        "right": "none",
+        "guest": 200,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /register": {
+        "right": "none",
+        "send": {
+            "name": "Ada Lovelace",
+            "email": "{new_email}",
+            "password": "correct-horse-battery",
+            "password_confirmation": "correct-horse-battery"
+        },
+        "guest": "302 /verify-email",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /login": {
+        "right": "none",
+        "guest": 200,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /login": {
+        "right": "none",
+        "send": {
+            "email": "{email}",
+            "password": "password"
+        },
+        "guest": "302 /datasets",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /auth/{provider}/redirect": {
+        "right": "none",
+        "guest": 404,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets",
+        "public": true
+    },
+    "GET /auth/{provider}/callback": {
+        "right": "none",
+        "guest": 404,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets",
+        "public": true
+    },
+    "GET /forgot-password": {
+        "right": "none",
+        "guest": 200,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /forgot-password": {
+        "right": "none",
+        "send": {
+            "email": "{email}"
+        },
+        "guest": "302 /",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /reset-password": {
+        "right": "none",
+        "guest": 404,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /reset-password": {
+        "right": "none",
+        "send": {
+            "token": "{token}",
+            "email": "{email}",
+            "password": "correct-horse-battery",
+            "password_confirmation": "correct-horse-battery"
+        },
+        "guest": "302 / with errors",
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "POST /logout": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /",
+        "verified": "302 /"
+    },
+    "GET /verify-email": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": 200,
+        "verified": "302 /datasets"
+    },
+    "POST /verify-email": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /",
+        "verified": "302 /datasets"
+    },
+    "GET /verify-email/{id}/{hash}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /verify-email",
+        "public": true
+    }
+}

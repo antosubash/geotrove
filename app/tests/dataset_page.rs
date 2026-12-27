@@ -6,7 +6,7 @@ use app::models::{DatasetVersion, Kind, Status, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
-use support::{dataset_of, grant, run, store_derived, user, version_of};
+use support::{dataset_of, grant, in_days, run, store_derived, user, version_of};
 
 async fn version(
     dataset: &app::models::Dataset,
@@ -22,6 +22,7 @@ async fn version(
         original_key: "originals/test",
         original_name: name,
         size_bytes: 1_200_000,
+        released_at: in_days(0).filter(|_| status == Status::Ready),
     })
     .await
 }

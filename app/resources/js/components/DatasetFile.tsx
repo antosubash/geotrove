@@ -2,6 +2,8 @@ import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
+import { CHANGES_WITH_A_VERSION } from '@/lib/version';
+
 export interface ReadyFile {
     id: string;
     name: string;
@@ -37,7 +39,7 @@ interface Props {
     canUpload?: boolean;
 }
 
-/** The download of the newest ready file, and for the owner what is happening to a newer one. */
+/** The download of the version on the page, and for the owner what is happening to a newer one. */
 export default function DatasetFile({ file, attachments, latest, isWithdrawn, canUpload }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
@@ -99,7 +101,7 @@ function Attachments({ attachments }: { attachments: Attachment[] }) {
 
 /** Asks again until the file is ready or has failed. */
 function Waiting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'photos', 'latest'] });
+    usePoll(5000, { only: CHANGES_WITH_A_VERSION });
     const isImporting = latest.status === 'importing';
 
     return (

@@ -12,7 +12,7 @@
 //!
 //! The token of a disabled account is refused before any tool.
 //!
-//! `send` holds the arguments, with names in braces as in `access-matrix.json`, and `version` is what the dataset
+//! `send` holds the arguments, with names in braces as in `access-matrix/`, and `version` is what the dataset
 //! holds. `access_matrix.rs` tries the address `/mcp` itself, with bad tokens and without one.
 mod support;
 
