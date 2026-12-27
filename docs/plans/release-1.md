@@ -445,9 +445,9 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 
 **Tests**
 
-- opening the page writes `open`, once an hour for each person and dataset; the owner's own visits are not written
+- opening the page writes `open`, once an hour for each person and dataset; reads of the details with a token count the same way, for each token; the owner's own visits are not written
 - the owner sees name, action, version and time, newest first, 50 to a page; the pieces of one download on one day are one line
-- guests appear as a daily number, without address; it counts one visit an hour for each network address, so people who share one count together
+- guests appear as a daily number, without address; it counts one visit an hour for each network address, or for each token, so people who share one count together
 - the entries of a person whose account is gone stay, without a name
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
