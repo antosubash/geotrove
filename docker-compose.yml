@@ -27,6 +27,7 @@ x-app: &app
     AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-geotrove}
     AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
     UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-}
+    SCRATCH_MAX_BYTES: ${SCRATCH_MAX_BYTES:-}
     REGISTRATION: ${REGISTRATION:-open}
     TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     MAIL_MAILER: ${MAIL_MAILER:-log}
@@ -74,15 +75,25 @@ services:
   worker:
     <<: *app
     command: geotrove queue:work
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
+
+  # Hands uploads to the converter. Apart from the other worker, so that emails never wait for a
+  # file that takes hours, and two at once, so that a small file does not wait for a large one.
+  convert-worker:
+    <<: *app
+    command: geotrove queue:work --queue=conversions --concurrency=2
     volumes: ["scratch:/scratch"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }
 
-  # Starts the daily clean-up of unfinished uploads.
+  # Starts the regular clean-up of unfinished uploads and lost conversions.
   scheduler:
     <<: *app
     command: geotrove schedule:work
+    volumes: ["scratch:/scratch"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }
