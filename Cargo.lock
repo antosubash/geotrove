@@ -3478,6 +3478,7 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-platform-verifier",
+ "serde",
  "socket2",
  "tokio",
  "tokio-rustls",

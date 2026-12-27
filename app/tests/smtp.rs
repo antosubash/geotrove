@@ -1,16 +1,20 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use app::config::mail::{Encryption, Smtp};
 use app::models::User;
-use app::services::smtp::SmtpTransport;
-use laravel::foundation::StartupError;
-use laravel::mail::{self, Message, Transport};
+use app::services::smtp::deliver;
+use app::settings::{self, MailServer, Secret};
+use laravel::mail::{self, Message};
 use laravel::model::create;
 use laravel::queue::Refused;
 use laravel::testing::prelude::*;
+use laravel::{db, feature};
+use lettre::transport::smtp::authentication::Credentials;
+use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+
+const SENDER: &str = "geotrove@institute.example";
 
 /// What a mail server was told about one email.
 #[derive(Clone, Debug, Default)]
@@ -114,130 +118,118 @@ fn address(line: &str) -> String {
     line.get(start..end).unwrap_or_default().to_owned()
 }
 
-/// An application that sends its email to the server at `port`.
-fn sending_to(port: u16, encryption: &str) -> Application {
-    smtp([
-        ("MAIL_HOST", "127.0.0.1"),
-        ("MAIL_PORT", &port.to_string()),
-        ("MAIL_ENCRYPTION", encryption),
-        ("MAIL_FROM_ADDRESS", "geotrove@institute.example"),
-    ])
-    .create()
-}
-
-fn smtp<'a>(settings: impl IntoIterator<Item = (&'a str, &'a str)>) -> laravel::foundation::ApplicationBuilder {
-    app::testing::configure()
-        .with_env("MAIL_MAILER", "smtp")
-        .with_envs(settings)
-}
-
-#[laravel::test]
-async fn the_account_emails_arrive_through_the_mail_server() -> laravel::Result<()> {
-    let server = Server::start("250 OK").await?;
-    let app = sending_to(server.port, "none");
-
-    app.scope(async || {
-        app.post("/register")
-            .form([
-                ("name", "Ada Lovelace"),
-                ("email", "ada@example.org"),
-                ("password", "correct-horse-battery"),
-                ("password_confirmation", "correct-horse-battery"),
-            ])
-            .await
-            .assert_authenticated();
-        let other = create!(User::factory() { email: "grace@example.org" }).await?;
-        app.post("/forgot-password")
-            .form([("email", other.email.as_str())])
-            .await
-            .assert_redirect();
-
-        let received = server.received();
-        assert_eq!(received.len(), 2, "{received:?}");
-        for (email, to, link) in [
-            (&received[0], "ada@example.org", "/verify-email/"),
-            (&received[1], "grace@example.org", "/reset-password?"),
-        ] {
-            assert_eq!(email.from, "geotrove@institute.example");
-            assert_eq!(email.recipients, [to]);
-            assert!(email.text().contains(link), "{}", email.data);
-        }
-
-        Ok(())
-    })
+/// Sends all email to the server at `port`.
+async fn send_to(port: u16, encryption: &str) -> laravel::Result<()> {
+    set(json!({
+        "host": "127.0.0.1",
+        "port": port,
+        "encryption": encryption,
+        "from": SENDER,
+    }))
     .await
 }
 
-#[laravel::test]
-async fn hidden_recipients_get_the_email_without_being_named_in_it() -> laravel::Result<()> {
-    let server = Server::start("250 OK").await?;
-    let app = sending_to(server.port, "none");
-
-    app.scope(async || {
-        mail::to("ada@example.org")
-            .bcc("audit@example.org")
-            .send(Message::new().subject("Hello").text(".\nA line that is only a dot."))
-            .await?;
-
-        let received = server.received();
-        assert_eq!(received[0].recipients, ["ada@example.org", "audit@example.org"]);
-        assert!(!received[0].data.contains("audit@example.org"), "{}", received[0].data);
-        assert!(received[0].data.contains("A line that is only a dot."));
-
-        Ok(())
-    })
-    .await
+async fn set(server: Value) -> laravel::Result<()> {
+    feature::activate_with(settings::mail_server, serde_json::from_value::<MailServer>(server)?).await
 }
 
 #[laravel::test]
-async fn only_a_lasting_refusal_is_not_tried_again() -> laravel::Result<()> {
+async fn the_account_emails_arrive_through_the_mail_server(app: Application) -> laravel::Result<()> {
+    let server = Server::start("250 OK").await?;
+    send_to(server.port, "none").await?;
+
+    app.post("/register")
+        .form([
+            ("name", "Ada Lovelace"),
+            ("email", "ada@example.org"),
+            ("password", "correct-horse-battery"),
+            ("password_confirmation", "correct-horse-battery"),
+        ])
+        .await
+        .assert_authenticated();
+    let other = create!(User::factory() { email: "grace@example.org" }).await?;
+    app.post("/forgot-password")
+        .form([("email", other.email.as_str())])
+        .await
+        .assert_redirect();
+
+    let received = server.received();
+    assert_eq!(received.len(), 2, "{received:?}");
+    for (email, to, link) in [
+        (&received[0], "ada@example.org", "/verify-email/"),
+        (&received[1], "grace@example.org", "/reset-password?"),
+    ] {
+        assert_eq!(email.from, SENDER);
+        assert!(
+            email.data.contains("From: \"Geotrove\" <geotrove@institute.example>"),
+            "{}",
+            email.data
+        );
+        assert!(!email.data.contains("geotrove.invalid"), "{}", email.data);
+        assert_eq!(email.recipients, [to]);
+        assert!(email.text().contains(link), "{}", email.data);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn hidden_recipients_get_the_email_without_being_named_in_it(_app: Application) -> laravel::Result<()> {
+    let server = Server::start("250 OK").await?;
+    send_to(server.port, "none").await?;
+
+    mail::to("ada@example.org")
+        .bcc("audit@example.org")
+        .send(Message::new().subject("Hello").text(".\nA line that is only a dot."))
+        .await?;
+
+    let received = server.received();
+    assert_eq!(received[0].recipients, ["ada@example.org", "audit@example.org"]);
+    assert!(!received[0].data.contains("audit@example.org"), "{}", received[0].data);
+    assert!(received[0].data.contains("A line that is only a dot."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_a_lasting_refusal_is_not_tried_again(_app: Application) -> laravel::Result<()> {
     for (answer, refused) in [("550 no such mailbox", true), ("451 try later", false)] {
         let server = Server::start(answer).await?;
-        let app = sending_to(server.port, "none");
+        send_to(server.port, "none").await?;
 
-        app.scope(async || {
-            let error = mail::to("ada@example.org")
-                .send(Message::new().subject("Hello").text("Hi"))
-                .await
-                .unwrap_err();
-            assert_eq!(
-                error.downcast_ref::<Refused>().is_some(),
-                refused,
-                "{answer}: {error:?}"
-            );
-            assert_eq!(server.received().len(), 0, "{answer}");
-
-            laravel::Result::<()>::Ok(())
-        })
-        .await?;
+        let error = mail::to("ada@example.org")
+            .send(Message::new().subject("Hello").text("Hi"))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<Refused>().is_some(),
+            refused,
+            "{answer}: {error:?}"
+        );
+        assert_eq!(server.received().len(), 0, "{answer}");
     }
 
     Ok(())
 }
 
 #[laravel::test]
-async fn no_email_leaves_unencrypted_when_the_server_offers_no_encryption() -> laravel::Result<()> {
+async fn no_email_leaves_unencrypted_when_the_server_offers_no_encryption(_app: Application) -> laravel::Result<()> {
     for encryption in ["starttls", "tls"] {
         let server = Server::start("250 OK").await?;
-        let app = sending_to(server.port, encryption);
+        send_to(server.port, encryption).await?;
 
-        app.scope(async || {
-            let _error = mail::to("ada@example.org")
-                .send(Message::new().subject("Hello").text("Hi"))
-                .await
-                .unwrap_err();
-            assert_eq!(server.received().len(), 0, "{encryption}");
-
-            laravel::Result::<()>::Ok(())
-        })
-        .await?;
+        let _error = mail::to("ada@example.org")
+            .send(Message::new().subject("Hello").text("Hi"))
+            .await
+            .unwrap_err();
+        assert_eq!(server.received().len(), 0, "{encryption}");
     }
 
     Ok(())
 }
 
 #[laravel::test]
-async fn a_server_that_says_nothing_does_not_hold_the_worker() -> laravel::Result<()> {
+async fn a_server_that_says_nothing_does_not_hold_the_worker(_app: Application) -> laravel::Result<()> {
     // It takes the connection and never speaks, as a server does on port 465 when it is asked for STARTTLS.
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
@@ -248,64 +240,152 @@ async fn a_server_that_says_nothing_does_not_hold_the_worker() -> laravel::Resul
         }
     });
 
-    let app = sending_to(port, "starttls");
-    app.scope(async || {
-        let send = mail::to("ada@example.org").send(Message::new().subject("Hello").text("Hi"));
-        // A queued email's job is cut off after a minute.
-        let sent = tokio::time::timeout(Duration::from_secs(45), send).await;
-        assert!(sent.is_ok_and(|result| result.is_err()));
+    send_to(port, "starttls").await?;
+    let send = mail::to("ada@example.org").send(Message::new().subject("Hello").text("Hi"));
+    // A queued email's job is cut off after a minute.
+    let sent = tokio::time::timeout(Duration::from_secs(45), send).await;
+    assert!(sent.is_ok_and(|result| result.is_err()));
 
-        Ok(())
-    })
-    .await
+    Ok(())
 }
 
 #[laravel::test]
-async fn the_user_name_and_password_are_given_to_the_server(app: Application) -> laravel::Result<()> {
+async fn the_user_name_and_password_are_given_to_the_server(_app: Application) -> laravel::Result<()> {
     let server = Server::start("250 OK").await?;
-    // Built by hand, because the settings allow no password without encryption.
-    let transport = SmtpTransport::new(&Smtp {
-        host: "127.0.0.1".into(),
-        port: server.port,
-        encryption: Encryption::None,
-        credentials: Some(("geotrove".into(), "not-a-real-password".into())),
-    })?;
+    // Not through the settings, because they allow no user name without encryption.
+    let to: MailServer = serde_json::from_value(json!({
+        "host": "127.0.0.1",
+        "port": server.port,
+        "encryption": "none",
+        "from": SENDER,
+    }))?;
+    let email = mail::render(Message::new().to("ada@example.org").subject("Hello").text("Hi"))?;
+    let credentials = Credentials::new("geotrove".into(), "not-a-real-password".into());
+    deliver(&email, &to, Some(credentials)).await?;
 
+    // "\0geotrove\0not-a-real-password" in base64.
+    assert_eq!(
+        server.sign_ins(),
+        ["AUTH PLAIN AGdlb3Ryb3ZlAG5vdC1hLXJlYWwtcGFzc3dvcmQ="]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_mail_server_gets_the_next_email(app: Application) -> laravel::Result<()> {
+    app.command("mail:test ada@example.org").await.assert_exit_code(1);
+    let (old, new) = (Server::start("550 no").await?, Server::start("250 OK").await?);
+
+    for (server, code) in [(&old, 1), (&new, 0)] {
+        let value = json!({ "host": "127.0.0.1", "port": server.port, "encryption": "none", "from": SENDER });
+        app.command_args(["settings:set", "mail_server", &value.to_string()])
+            .await
+            .assert_successful();
+        app.command("mail:test ada@example.org").await.assert_exit_code(code);
+    }
+    assert_eq!((old.received().len(), new.received().len()), (0, 1));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_email_from_before_the_settings_is_still_sent(_app: Application) -> laravel::Result<()> {
+    let server = Server::start("250 OK").await?;
+    send_to(server.port, "none").await?;
+    // Emails in the queue hold the name of their mailer and their sender.
+    for mailer in ["smtp", "resend"] {
+        let old = Message::new().from("old@before.example").subject("Hello").text("Hi");
+        mail::mailer(mailer).to("ada@example.org").send(old).await?;
+    }
+
+    let received = server.received();
+    assert_eq!(received.len(), 2);
+    for email in received {
+        assert_eq!(email.from, SENDER);
+        assert!(!email.data.contains("before.example"), "{}", email.data);
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mail_server_that_cannot_work_is_refused(app: Application) {
+    let host = "mail.institute.example";
+    for (value, named) in [
+        (json!({ "host": host }), "from"),
+        (json!({ "from": SENDER }), "host"),
+        (json!({ "host": "", "from": SENDER }), "host"),
+        (json!({ "host": " mail.institute.example", "from": SENDER }), "host"),
+        (json!({ "host": host, "from": SENDER, "username": "" }), "username"),
+        (json!({ "host": host, "from": "institute" }), "mail_server"),
+        (json!({ "host": host, "from": "bücher@institute.example" }), "from"),
+        (json!({ "host": host, "from": SENDER, "port": 0 }), "mail_server"),
+        (json!({ "host": host, "from": SENDER, "encryption": "ssl" }), "ssl"),
+        (
+            json!({ "host": host, "from": SENDER, "encryption": "none", "username": "geotrove" }),
+            "username",
+        ),
+        (
+            json!({ "host": host, "from": SENDER, "password": "not-a-real-password" }),
+            "password",
+        ),
+    ] {
+        app.command_args(["settings:set", "mail_server", &value.to_string()])
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_contains(named)
+            .assert_error_output_missing("not-a-real-password");
+    }
+    app.command_args(["settings:set", "mail_server", "{host: mail}"])
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("JSON");
+}
+
+#[laravel::test]
+async fn the_password_is_stored_encrypted_and_never_shown() -> laravel::Result<()> {
+    const PASSWORD: &str = "not-a-real-password";
+    let app = app::testing::configure().with_env("FEATURE_STORE", "database").create();
     app.scope(async || {
-        let email = mail::render(Message::new().to("ada@example.org").subject("Hello").text("Hi"))?;
-        transport.send(&email).await?;
-        // "\0geotrove\0not-a-real-password" in base64.
+        app.command_args(["settings:set", "mail_password", PASSWORD])
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_missing(PASSWORD);
+        // A value that nobody encrypted is refused.
+        let flag = feature::find("mail_password").unwrap();
+        assert!(feature::activate_with(&flag, json!(PASSWORD)).await.is_err());
+
+        // A user name needs a password.
+        set(json!({ "host": "127.0.0.1", "port": 1, "from": SENDER, "username": "geotrove" })).await?;
+        app.command("mail:test ada@example.org")
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_contains("mail_password");
+
+        // As after a restore with another APP_KEY. The secret stays, in case the right key comes back.
+        let unreadable = json!({ "encrypted": "written with another key" });
+        feature::activate_with(&flag, unreadable.clone()).await?;
+        app.command("mail:test ada@example.org")
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_contains("another APP_KEY");
+        assert_eq!(feature::value(&flag).await?, unreadable);
+
+        feature::activate_with(settings::mail_password, Secret::new(PASSWORD)?).await?;
+        let stored: Option<String> = db::query!("SELECT value FROM features WHERE name = 'mail_password'")
+            .scalar()
+            .await?;
+        assert!(stored.is_some_and(|stored| stored.len() > PASSWORD.len() && !stored.contains(PASSWORD)));
+        app.command("settings:list")
+            .await
+            .assert_output_contains("set, not shown")
+            .assert_output_missing(PASSWORD);
         assert_eq!(
-            server.sign_ins(),
-            ["AUTH PLAIN AGdlb3Ryb3ZlAG5vdC1hLXJlYWwtcGFzc3dvcmQ="]
+            feature::value(settings::mail_password).await?.unwrap().reveal()?,
+            PASSWORD
         );
 
         Ok(())
     })
     .await
-}
-
-#[laravel::test]
-async fn settings_that_cannot_work_stop_the_application() {
-    let host = ("MAIL_HOST", "mail.institute.example");
-    let user = ("MAIL_USERNAME", "geotrove");
-    let password = ("MAIL_PASSWORD", "not-a-real-password");
-
-    for (settings, named) in [
-        (vec![], "MAIL_HOST"),
-        (vec![host, ("MAIL_PORT", "0")], "MAIL_PORT"),
-        (vec![host, ("MAIL_ENCRYPTION", "ssl")], "MAIL_ENCRYPTION"),
-        (vec![host, user], "MAIL_PASSWORD"),
-        (vec![host, password], "MAIL_USERNAME"),
-        (vec![host, user, password, ("MAIL_ENCRYPTION", "none")], "MAIL_USERNAME"),
-    ] {
-        let Err(StartupError::Env(error)) = smtp(settings.clone()).try_create() else {
-            panic!("{settings:?} should not start");
-        };
-        let error = error.to_string();
-        assert!(error.contains(named), "{settings:?}: {error}");
-        assert!(!error.contains(password.1), "{error}");
-    }
-
-    assert!(smtp([host, user, password]).try_create().is_ok());
 }
