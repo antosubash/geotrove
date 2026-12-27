@@ -1,14 +1,27 @@
-//! Deletes projects.
+//! Names and deletes projects.
 
 use std::collections::BTreeMap;
 
 use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde_json::{Value, json};
 
 use crate::http::handlers::datasets;
 use crate::mail::HeldBackEmail;
 use crate::models::{AgreedAccess, Dataset, Project};
+use crate::policies::Visitor;
+
+/// A project as pages name it, if the visitor may open it.
+pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>> {
+    let project = Project::query()
+        .filter(Project::id.eq(id) & Project::visible_to(visitor))
+        .first()
+        .await?;
+
+    Ok(project.map(|project| json!({ "id": project.id, "name": project.name, "access": project.access })))
+}
 
 /// Deletes a project and keeps its datasets, which are then held back. What their owners agreed to was meant for this
 /// project: without one it would count alone, and could open a dataset to everyone.

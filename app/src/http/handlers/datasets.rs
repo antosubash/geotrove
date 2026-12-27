@@ -15,9 +15,9 @@ use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
-use crate::services::map;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
+use crate::services::{map, projects};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -243,6 +243,13 @@ pub async fn show(
     // Only the owner follows an upload and its conversion, and learns why one failed.
     let latest = if is_owner { latest(&dataset).await? } else { None };
 
+    // Its name only for those who may open its page.
+    let project = match dataset.project_id {
+        Some(project_id) => projects::named(&visitor, project_id).await?,
+        None => None,
+    };
+    let seen_by = if is_owner { Some(dataset.seen_by().await?) } else { None };
+
     let mut shown = details::shown(&dataset, &owner);
     shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
 
@@ -251,6 +258,9 @@ pub async fn show(
         props! {
             "dataset" => shown,
             is_owner,
+            project,
+            seen_by,
+            "agreed_access" => dataset.agreed_access.filter(|_| is_owner),
             file,
             withdrawn,
             attachments,

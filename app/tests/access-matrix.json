@@ -252,6 +252,17 @@
         },
         "answer": "302 /datasets"
     },
+    "GET /datasets/{dataset}/project": {
+        "right": "manage",
+        "answer": 200
+    },
+    "PATCH /datasets/{dataset}/project": {
+        "right": "manage",
+        "send": {
+            "agreed_access": null
+        },
+        "answer": "302 /datasets/{id}/project"
+    },
     "PUT /datasets/{dataset}/assistants": {
         "right": "manage",
         "send": {

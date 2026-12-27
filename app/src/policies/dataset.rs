@@ -9,11 +9,12 @@ use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
 use laravel::model::Relation;
 use laravel::str::Uuid;
+use serde::Serialize;
 
 use super::{Through, Visitor};
 use crate::models::{
     AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Project,
-    ProjectAccess, ProjectMember, Status, User,
+    ProjectAccess, ProjectMember, Role, Status, User,
 };
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
@@ -73,9 +74,13 @@ fn by_grant(visitor: &Visitor) -> Condition {
     }
 }
 
+fn active_member(user: &User) -> Condition {
+    ProjectMember::user_id.eq(user.id) & ProjectMember::active()
+}
+
 /// The person is a member of the project, and the end date has not passed.
 fn by_membership(user: &User) -> Condition {
-    Project::members.exists_where(ProjectMember::user_id.eq(user.id) & ProjectMember::active())
+    Project::members.exists_where(active_member(user))
 }
 
 /// The dataset is in a project of the visitor, and both its owner and the project open it at least to the members.
@@ -125,6 +130,23 @@ fn by_creation(visitor: &Visitor) -> Condition {
     }
 }
 
+/// The dataset is in a project that is open to its members, and its owner agreed to that.
+fn open_to_members() -> Condition {
+    can_be_shared()
+        & Dataset::agreed_access.is_not_null()
+        & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
+}
+
+/// Who gets to see a dataset apart from its owner and the people that they share it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeenBy {
+    Nobody,
+    /// The members and the owner of its project.
+    Members,
+    Everyone,
+}
+
 impl Dataset {
     /// The datasets this visitor may open and find.
     pub fn visible_to(visitor: &Visitor) -> Condition {
@@ -164,6 +186,21 @@ impl Dataset {
     /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
         (by_ownership(visitor) | by_grant(visitor) | by_project(visitor)) & Self::visible_to(visitor)
+    }
+
+    /// For the page of its owner. It leaves out people without a verified account, who are never members.
+    pub async fn seen_by(&self) -> laravel::Result<SeenBy> {
+        for (condition, seen_by) in [(by_level(), SeenBy::Everyone), (open_to_members(), SeenBy::Members)] {
+            if Self::query()
+                .filter(Dataset::id.eq(self.id) & condition)
+                .exists()
+                .await?
+            {
+                return Ok(seen_by);
+            }
+        }
+
+        Ok(SeenBy::Nobody)
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -215,6 +252,20 @@ impl Project {
             (Some(user), Through::Browser | Through::Script(_)) => Project::owner_id.eq(user.id),
             _ => Project::id.is_in(Vec::<Uuid>::new()),
         }
+    }
+
+    /// The projects this visitor may put their own datasets into: their own, and those where they contribute. A private
+    /// project is closed to its contributors too.
+    pub fn contributed_by(visitor: &Visitor) -> Condition {
+        let contributes = match (visitor.account(), visitor.through()) {
+            (Some(user), Through::Browser | Through::Script(_)) => {
+                Project::members.exists_where(active_member(user) & ProjectMember::role.eq(Role::Contributor))
+                    & Project::access.ne(ProjectAccess::Private)
+            }
+            _ => Project::id.is_in(Vec::<Uuid>::new()),
+        };
+
+        Self::managed_by(visitor) | contributes
     }
 
     /// The visitor's own list: what they own, and what they are a member of. A private project is its owner's alone.
