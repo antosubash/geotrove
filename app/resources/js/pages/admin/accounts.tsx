@@ -137,7 +137,7 @@ function StorageLimit({ account, usual }: { account: Account; usual: string | nu
                 <Input
                     name="gigabytes"
                     label="Limit in GB"
-                    description={`They use ${account.stored}. Leave this empty for the usual limit, which is ${usual ?? 'not set'}. Files that are there already stay, whatever the limit.`}
+                    description={`They use ${account.stored}, without unfinished uploads. Leave this empty for the usual limit, which is ${usual ?? 'not set'}. Files that are there already stay, whatever the limit.`}
                     type="number"
                     min={0}
                     max={1_000_000}
