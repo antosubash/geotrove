@@ -40,31 +40,40 @@ async fn a_hidden_a_missing_and_an_impossible_dataset_answer_the_same(app: Appli
     let granted = grant(&dataset, &user().await?, None).await?;
 
     let hidden = dataset.id.to_string();
+    let version = version_of(&dataset).await?.id.to_string();
     let missing = laravel::str::uuid7().to_string();
+    let routes = [
+        ("GET", "/datasets/ID".to_owned(), &hidden),
+        ("POST", "/datasets/ID/grants".to_owned(), &hidden),
+        ("DELETE", format!("/datasets/ID/grants/{}", granted.id), &hidden),
+        ("POST", "/datasets/ID/versions".to_owned(), &hidden),
+        ("GET", "/versions/ID/parts".to_owned(), &version),
+        ("PUT", "/versions/ID/parts/1".to_owned(), &version),
+        ("POST", "/versions/ID/complete".to_owned(), &version),
+        ("DELETE", "/versions/ID/upload".to_owned(), &version),
+    ];
     // Without the current version, Inertia answers 409 and asks for a fresh page.
-    let version = app.get("/login").await.assert_inertia().page().version.clone();
+    let inertia = app.get("/login").await.assert_inertia().page().version.clone();
     let kinds: [&[(&str, &str)]; 3] = [
         &[("accept", "text/html")],
         &[("accept", "application/json")],
         &[
             ("accept", "text/html"),
             ("x-inertia", "true"),
-            ("x-inertia-version", version.as_str()),
+            ("x-inertia-version", inertia.as_str()),
         ],
     ];
 
     for headers in kinds {
         let mut seen = Vec::new();
-        for id in [hidden.as_str(), missing.as_str(), "not-an-id"] {
-            for (method, url) in [
-                ("GET", format!("/datasets/{id}")),
-                ("POST", format!("/datasets/{id}/grants")),
-                ("DELETE", format!("/datasets/{id}/grants/{}", granted.id)),
-            ] {
+        for (method, route, hidden) in &routes {
+            for id in [hidden.as_str(), missing.as_str(), "not-an-id"] {
+                let url = route.replace("ID", id);
                 for person in [None, Some(&stranger)] {
-                    let mut request = match method {
+                    let mut request = match *method {
                         "GET" => app.get(&url),
                         "POST" => app.post(&url),
+                        "PUT" => app.put(&url),
                         _ => app.delete(&url),
                     };
                     for (name, value) in headers {
@@ -76,7 +85,7 @@ async fn a_hidden_a_missing_and_an_impossible_dataset_answer_the_same(app: Appli
                     let response = request.await;
                     assert_eq!(response.status(), 404, "{method} {url} {headers:?}");
                     let answer = comparable(&response, id);
-                    seen.push(((method, person.is_some()), answer, id));
+                    seen.push(((method, route, person.is_some()), answer, id));
                 }
             }
         }

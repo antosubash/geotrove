@@ -9,7 +9,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Datasets can be created and shared by request only; the forms come with Task 8 of the build plan. Uploads are Task 3. A ready version can be downloaded by its link; the button also comes with Task 8.
+**Status:** accounts and access rules work. Datasets can be created and shared by request only, and files uploaded in parts; the forms come with Task 8 of the build plan. Uploaded files are not converted yet: that is Task 4. A ready version can be downloaded by its link.
 
 ## Layout
 
