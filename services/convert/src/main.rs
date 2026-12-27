@@ -2,6 +2,7 @@
 
 mod formats;
 mod grid;
+mod images;
 mod job;
 mod notes;
 mod raster;

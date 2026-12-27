@@ -19,7 +19,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | --- | --- |
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
-| `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
+| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and makes clean copies of photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
 | `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
