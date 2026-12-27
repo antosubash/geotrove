@@ -13,7 +13,9 @@ use laravel::axum::http::Method;
 use laravel::model::update;
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
-use support::{comparable, dataset_of, delete_original, grant, open, people, user, version_of, version_with};
+use support::{
+    comparable, dataset_of, delete_original, grant, open, people, user, version_of, version_with, ways_to_ask,
+};
 use tempfile::NamedTempFile;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -81,19 +83,9 @@ async fn the_owner_and_colleagues_get_the_original_and_nobody_else_does(app: App
     }
 
     let missing = laravel::str::uuid7().to_string();
-    // Without the current version, Inertia answers 409 and asks for a fresh page.
-    let page = app.get("/login").await.assert_inertia().page().version.clone();
-    let kinds: [&[(&str, &str)]; 3] = [
-        &[("accept", "text/html")],
-        &[("accept", "application/json")],
-        &[
-            ("accept", "text/html"),
-            ("x-inertia", "true"),
-            ("x-inertia-version", page.as_str()),
-        ],
-    ];
+    let kinds = ways_to_ask(&app).await;
     for (who, person) in &people.refused {
-        for headers in kinds {
+        for headers in &kinds {
             let mut answers = Vec::new();
             for id in [&version.id.to_string(), &missing, "not-an-id"] {
                 // A range must not change the answer either.

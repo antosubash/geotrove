@@ -1,55 +1,10 @@
 mod support;
 
-use std::path::{Path, PathBuf};
-
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Status};
+use app::models::{DatasetVersion, Grant, Status};
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use serde_json::json;
-use support::{assert_hidden, dataset_of, grant, people, run, store_derived, tile_at, user, version_of};
-use tempfile::TempDir;
-
-/// The deepest zoom of the map-ready copy, and Vienna on it.
-const ZOOM: u8 = 8;
-const VIENNA: (f64, f64) = (16.3647, 48.2020);
-
-/// `europe.gpkg`'s cities as the converter turns them into vector tiles.
-fn cities() -> (TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let fgb = dir.path().join("places.fgb");
-    let target = dir.path().join("vector.pmtiles");
-    let text = |path: &Path| path.to_str().unwrap().to_owned();
-    #[rustfmt::skip]
-    run("ogr2ogr", &[
-        "-if", "GPKG", "-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-lco", "SPATIAL_INDEX=NO",
-        &text(&fgb), "../tests/data/europe.gpkg", "places",
-    ]);
-    #[rustfmt::skip]
-    run("tippecanoe", &[
-        "-q", "-z8", "-r1", "-t", &text(dir.path()), "-o", &text(&target), "-l", "places", &text(&fgb),
-    ]);
-    (dir, target)
-}
-
-/// A ready version of `dataset` with `file` as its map-ready copy.
-async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -> laravel::Result<DatasetVersion> {
-    let mut version = version_of(dataset).await?;
-    let facts = json!({
-        "layers": [{
-            "name": "places", "geometry": "point", "fields": [],
-            "source": {"crs": "EPSG:3035", "rows": 48, "columns": []},
-        }],
-        "minzoom": 0, "maxzoom": ZOOM, "bounds": [-25.0, 34.0, 45.0, 72.0],
-    });
-    update!(version {
-        kind: Kind::Vector,
-        meta: facts,
-    })
-    .await?;
-    store_derived(app, &version, file).await?;
-
-    Ok(version)
-}
+use support::vector::{VIENNA, ZOOM, cities, vector_version};
+use support::{assert_hidden, dataset_of, grant, people, store_derived, tile_at, user, version_of};
 
 fn url(version: &DatasetVersion, z: u8, x: u32, y: u32) -> String {
     format!("/versions/{}/vector/{z}/{x}/{y}", version.id)
