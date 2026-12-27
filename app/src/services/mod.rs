@@ -2,6 +2,8 @@ pub mod accounts;
 pub mod catalog;
 pub mod collections;
 pub mod conversions;
+pub mod converter;
+pub mod covering;
 pub mod deletions;
 pub mod derived_files;
 pub mod details;

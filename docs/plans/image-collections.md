@@ -83,7 +83,7 @@ flowchart TB
 | `project_members` | `project_id, user_id, role enum[viewer,contributor], expires_at nullable`, unique on project and user |
 | `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, email nullable, reason, hides bool, area jsonb nullable, note, decision nullable, decided_by nullable, decided_at nullable, created_at` |
 
-`areas` and `unsure` hold boxes from 0 to 1 from the top left corner, as `boxes.csv` in `tests/data/images` does; `unsure` adds a reason to each. They never hold a cut-out of a face.
+`models` is a list such as `[{"name":"grounding-dino-base","version":"…"}]`, and is empty for the copies that were made before anything looked for faces. `areas` and `unsure` hold places with edges from 0 to 1 from the top left corner, always left, top, right and bottom. `areas` is `[{"edges":[0.1,0.2,0.3,0.4],"shows":"face"}]`, or `"plate"`. `unsure` has a `reason` in place of `shows`: `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face` or `cut_off_face`. They never hold a cut-out of a face.
 
 - **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again, so the database refuses to delete a project that still has datasets. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
 - **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image. A collection without one licence for all photos says so in `datasets.licence`, and its images have none. A new licence of the collection also goes to the images that had the old one.
@@ -137,6 +137,8 @@ flowchart TB
 - `reason` is `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face`, `cut_off_face` or `too_large`. The last one is not covered: a face over 60% of the photo with a score below 0.5, or a plate over 30%, is nearly always a mistake. The limits are in `services/convert/src/find.rs`.
 - Without its models, or if one does not run, the job ends without a result. So a photo never counts as covered because nothing looked at it.
 - The models are part of the converter's image, in `/usr/share/geotrove/models`. `services/convert/models/` pins and makes them. They run one after another in the sandbox of one photo, which may use 8 GB of address space; about 3 GB of memory is really used.
+
+**The job `CoverPhotos`** has a queue and a worker of its own, `photo-worker`, and hands over 10 photos at a time. A photo is `waiting` until its covered copies are stored, and becomes `cleaned` in the same step that shows them, so a run that is stopped never shows an uncovered photo as covered. One that cannot be covered is `failed`. The hourly `conversions:clean` sends lost jobs again. It also deletes the uncovered copies, a day after they were replaced: a backup that has begun still needs them, and no route sends them.
 
 **Storage keys:** `images/{version}/{image}/original.jpg` and `images/{version}/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 

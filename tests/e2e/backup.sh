@@ -111,6 +111,8 @@ converted() {
 
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 docker compose up -d --build --wait
+# It would replace the copies of the photo while this script looks at them.
+docker compose stop photo-worker >/dev/null
 
 join owner
 join stranger
@@ -357,7 +359,7 @@ check "an older dump with the newer list passes its check" bash scripts/restore.
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
-docker compose stop app worker convert-worker import-worker scheduler >/dev/null
+docker compose stop app worker convert-worker import-worker photo-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
 sql 'TRUNCATE users, datasets, dataset_versions, images, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
