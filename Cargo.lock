@@ -1681,6 +1681,7 @@ name = "geotrove"
 version = "0.1.0"
 dependencies = [
  "http-body",
+ "http-range-header",
  "laravel-rust",
  "mimalloc",
  "serde",

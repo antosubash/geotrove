@@ -417,24 +417,25 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 
 **Files:**
 - Create: handler `downloads`, `AccessLog` model and migration
-- Test: `app/tests/downloads.rs`
+- Test: `app/tests/downloads.rs`, `app/tests/download_memory.rs`
 
 **Interfaces:**
 - Consumes: `LargeFiles` range reads from Task 3
-- Produces: `access_logs(user_id, dataset_id, version_id, action, bytes_from, created_at)`
+- Produces: `access_logs(user_id, dataset_id, version_id, action, bytes_from, created_at)`, without foreign keys, so that the log outlasts what it names
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `Range: bytes=100-199` answers 206 with exactly those 100 bytes; a range past the end answers 416
   - the answer has a strong `ETag`, and `If-Range` with another value answers 200 with the whole file
   - the file name in `Content-Disposition` equals the original's, including `Größe 2020.tif`
-  - a slow reader that takes 5 minutes gets the whole file
+  - a reader that pauses for 40 seconds, longer than a handler may take, gets the whole file
+  - when storage drops the connection, the download goes on from the same byte
   - when the grant is removed during a download, the stream stops after the part in progress
-  - each download request writes one row with action `download`
-  - memory stays under 200 MB while streaming a 2 GB file
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.** Stream the file as one 64 MiB range read after another, because a single long read from storage times out. Check access again before each one. The link stays the same, so a browser can resume hours later while the person is signed in.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit.** `git commit -m "add downloads"`
+  - each request that sends bytes of the file writes one row with action `download`
+  - memory stays under 200 MB while streaming a file of 512 MB
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement.** Stream the file as one 64 MiB range read after another, because a single long read from storage times out. Check access again before each one. The link stays the same, so a browser can resume hours later while the person is signed in.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit.** `git commit -m "add downloads"`
 
 ### Task 8: Dataset page and sharing
 

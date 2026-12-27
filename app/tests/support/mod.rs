@@ -1,7 +1,55 @@
+//! What several test files share. Each file uses only some of it.
+#![allow(dead_code)]
+
+use std::path::Path;
+
 use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
-use laravel::model::create;
-use laravel::prelude::Dates;
-use laravel::time::{Timestamp, ToSpan};
+use app::services::large_files::LargeFiles;
+use laravel::axum::body::Body;
+use laravel::axum::http::{Request, Response};
+use laravel::model::{create, update};
+use laravel::storage;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use tower::ServiceExt;
+
+/// A person with a confirmed email address.
+pub async fn user() -> laravel::Result<User> {
+    User::factory().create().await
+}
+
+pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
+    create!(Dataset {
+        owner_id: owner.id,
+        title: "Snow depth",
+        description: "Measured every winter.",
+        licence: "CC BY 4.0",
+    })
+    .await
+}
+
+pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>) -> laravel::Result<Grant> {
+    create!(Grant {
+        dataset_id: dataset.id,
+        user_id: user.id,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+    create!(DatasetVersion {
+        dataset_id: dataset.id,
+        number: 1,
+        kind: Kind::Raster,
+        status: Status::Ready,
+        original_key: "originals/test",
+        original_name: "snow.tif",
+        size_bytes: 1,
+    })
+    .await
+}
 
 pub fn in_days(days: i64) -> Option<Timestamp> {
     Some(laravel::now().plus(days.days()).into())
@@ -40,39 +88,77 @@ pub async fn people() -> laravel::Result<People> {
     })
 }
 
-/// A person with a confirmed email address.
-pub async fn user() -> laravel::Result<User> {
-    User::factory().create().await
+/// An answer without what may differ between two requests, to compare the one for a hidden record
+/// with the one for a missing record.
+pub fn comparable(response: &TestResponse, id: &str) -> Vec<String> {
+    // These change with every request, or with the length of the address.
+    let varies = [
+        "x-request-id",
+        "date",
+        "set-cookie",
+        "content-length",
+        "x-ratelimit-remaining",
+    ];
+    let mut headers: Vec<_> = response
+        .headers()
+        .iter()
+        .filter(|(name, _)| !varies.contains(&name.as_str()))
+        .map(|(name, value)| format!("{name}: {}", String::from_utf8_lossy(value.as_bytes())))
+        .collect();
+    headers.sort();
+
+    // The page repeats the address that was asked for; nothing else may differ.
+    [response.status().to_string(), response.text()]
+        .into_iter()
+        .chain(headers)
+        .map(|part| part.replace(id, "ID"))
+        .collect()
 }
 
-pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
-    create!(Dataset {
-        owner_id: owner.id,
-        title: "Snow depth",
-        description: "Measured every winter.",
-        licence: "CC BY 4.0",
-    })
-    .await
+/// Asks for a page as a signed-in person and leaves the body unread, as a slow browser would.
+pub async fn open(app: &Application, person: &User, url: &str) -> Response<Body> {
+    let login = app
+        .post("/login")
+        .form([("email", person.email.as_str()), ("password", "password")])
+        .await;
+    let cookies: Vec<_> = login
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok()?.split(';').next())
+        .collect();
+    let request = Request::builder()
+        .uri(url)
+        .header("host", "localhost")
+        .header("cookie", cookies.join("; "))
+        .body(Body::empty())
+        .unwrap();
+
+    app.clone().into_router().oneshot(request).await.unwrap()
 }
 
-pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>) -> laravel::Result<Grant> {
-    create!(Grant {
-        dataset_id: dataset.id,
-        user_id: user.id,
-        expires_at: expires_at,
+/// A version whose original is `file`, under a path that no other test uses.
+pub async fn version_with(
+    app: &Application,
+    dataset: &Dataset,
+    name: &str,
+    file: &Path,
+) -> laravel::Result<DatasetVersion> {
+    let mut version = version_of(dataset).await?;
+    let key = format!("tests/{}", version.id);
+    app.resolve::<LargeFiles>().await.store_file(&key, file).await?;
+    let size = i64::try_from(std::fs::metadata(file)?.len())?;
+    update!(version {
+        original_key: key,
+        original_name: name,
+        size_bytes: size,
     })
-    .await
+    .await?;
+
+    Ok(version)
 }
 
-pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
-    create!(DatasetVersion {
-        dataset_id: dataset.id,
-        number: 1,
-        kind: Kind::Raster,
-        status: Status::Ready,
-        original_key: "originals/test",
-        original_name: "snow.tif",
-        size_bytes: 1,
-    })
-    .await
+/// Frees the space of a large original, because all test runs share one bucket.
+pub async fn delete_original(version: &DatasetVersion) -> laravel::Result<()> {
+    storage::disk("s3")?.delete(&version.original_key).await
 }
