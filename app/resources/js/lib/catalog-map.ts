@@ -1,10 +1,9 @@
 /** The outlines of datasets, drawn over the countries that come with the app. */
 
-import { type GeoJSONSourceSpecification, Map, NavigationControl } from 'maplibre-gl';
+import { type GeoJSONSourceSpecification, Map } from 'maplibre-gl';
 
-// Also sets up MapLibre's worker.
-import { countries } from '@/lib/dataset-map';
 import { areaOf, boundsOfArea } from '@/lib/map-area';
+import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
 
 export interface Outlines {
     type: 'FeatureCollection';
@@ -30,47 +29,34 @@ export function createCatalogMap(
 ) {
     const map = new Map({
         container: element,
-        style: {
-            version: 8,
-            sources: {
-                ...countries.sources,
-                found: { type: 'geojson', data: outlines as GeoJSONSourceSpecification['data'] },
+        style: overOutline({ type: 'geojson', data: outlines as GeoJSONSourceSpecification['data'] }, [
+            {
+                id: 'area',
+                type: 'fill',
+                source: 'data',
+                filter: ['==', ['geometry-type'], 'Polygon'],
+                paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.08 },
             },
-            layers: [
-                ...countries.layers,
-                {
-                    id: 'area',
-                    type: 'fill',
-                    source: 'found',
-                    filter: ['==', ['geometry-type'], 'Polygon'],
-                    paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.08 },
-                },
-                {
-                    id: 'edge',
-                    type: 'line',
-                    source: 'found',
-                    paint: { 'line-color': '#2563eb', 'line-width': 1.5 },
-                },
-                {
-                    id: 'point',
-                    type: 'circle',
-                    source: 'found',
-                    filter: ['==', ['geometry-type'], 'Point'],
-                    paint: { 'circle-color': '#2563eb', 'circle-radius': 5 },
-                },
-            ],
-        },
+            {
+                id: 'edge',
+                type: 'line',
+                source: 'data',
+                paint: { 'line-color': '#2563eb', 'line-width': 1.5 },
+            },
+            {
+                id: 'point',
+                type: 'circle',
+                source: 'data',
+                filter: ['==', ['geometry-type'], 'Point'],
+                paint: { 'circle-color': '#2563eb', 'circle-radius': 5 },
+            },
+        ]),
         // A searched area stays in view, so that searching it again finds the same.
         bounds: area ? boundsOfArea(area) : boundsOf(outlines),
         fitBoundsOptions: area ? {} : { padding: 24, maxZoom: 6 },
-        cooperativeGestures: true,
-        attributionControl: false,
-        dragRotate: false,
-        touchPitch: false,
+        ...PLAIN_MAP,
     });
-    map.touchZoomRotate.disableRotation();
-    map.keyboard.disableRotation();
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    keepNorthUp(map);
 
     map.on('click', ({ point }) => {
         // A finger is not exact.

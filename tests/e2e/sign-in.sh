@@ -12,20 +12,21 @@ failed=0
 geotrove() { docker compose exec -T app geotrove "$@"; }
 clean_up() {
     docker rm -f "$name" >/dev/null 2>&1 || true
-    geotrove settings:reset institute_sign_in >/dev/null 2>&1 || true
-    geotrove settings:reset institute_client_secret >/dev/null 2>&1 || true
+    geotrove settings:reset openid_sign_in >/dev/null 2>&1 || true
+    geotrove settings:reset openid_client_secret >/dev/null 2>&1 || true
 }
 trap clean_up EXIT
 docker rm -f "$name" >/dev/null 2>&1 || true
 
-geotrove settings:set institute_client_secret <<<only-for-tests
-geotrove settings:set institute_sign_in "$(
+geotrove settings:set openid_client_secret <<<only-for-tests
+geotrove settings:set openid_sign_in "$(
     cat <<JSON
-{"system": {"openid": {
+{
     "authorize_url": "$keycloak/protocol/openid-connect/auth",
     "token_url": "$keycloak/protocol/openid-connect/token",
-    "user_url": "$keycloak/protocol/openid-connect/userinfo"
- }}, "client_id": "geotrove", "name": "Example Institute", "staff_claim": "roles=staff"}
+    "user_url": "$keycloak/protocol/openid-connect/userinfo",
+    "client_id": "geotrove", "name": "Example Institute", "staff_claim": "roles=staff"
+}
 JSON
 )"
 
