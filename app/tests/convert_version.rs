@@ -18,7 +18,7 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::{db, storage};
 use serde_json::Value;
-use support::{dataset_of, user, version_with};
+use support::{dataset_of, user, version_with, ways_to_ask};
 use tempfile::TempDir;
 
 const TIFF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/elevation-float32.tif");
@@ -195,10 +195,11 @@ async fn fresh(version: &DatasetVersion) -> laravel::Result<DatasetVersion> {
 }
 
 async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> Value {
-    let page = app
-        .get(format!("/datasets/{}", version.dataset_id))
-        .header("x-inertia", "true")
-        .acting_as(owner)
+    let [.., open_page] = ways_to_ask(app).await;
+    let request = app.get(format!("/datasets/{}", version.dataset_id)).acting_as(owner);
+    let page = open_page
+        .into_iter()
+        .fold(request, |request, (name, value)| request.header(name, value))
         .await;
     page.json()["props"]["latest"].clone()
 }

@@ -5,7 +5,7 @@ use laravel::config::{Env, Section};
 /// Who may create an account.
 #[derive(Clone, Copy, PartialEq, Eq, Section)]
 pub struct Registration {
-    /// Anyone, or else only people with an invitation.
+    /// Anyone, or else only people with an invitation or an institute account.
     #[env(with = open_from_env, default = true)]
     pub open: bool,
 }
