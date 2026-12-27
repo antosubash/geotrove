@@ -1,30 +1,25 @@
-use geotrove_tiles::{Ramp, Style, tile_exists};
+use geotrove_tiles::{Class, Ramp, Style, tile_exists};
 use laravel::auth::Auth;
 use laravel::axum::http::header;
 use laravel::container::Inject;
 use laravel::http::Response;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde::{Deserialize, Serialize};
 
-use crate::models::{DatasetVersion, Kind, Meta, User};
+use crate::models::{DatasetVersion, Kind, Meta, RampName, User};
+use crate::services::hex_sha256;
 use crate::services::large_files::LargeFiles;
+use crate::services::styles::MOST;
 use crate::services::tiles::Tiles;
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, Enum)]
-#[serde(rename_all = "snake_case")]
-pub enum RampName {
-    Viridis,
-    Magma,
-    Grey,
-}
-
-/// What `?min=&max=&ramp=` asks for. What cannot be used is left out.
+/// What `?min=&max=&ramp=` asks for. What cannot be used is left out. `?classes=` is `value:rrggbb`
+/// with commas between, and is refused if it says anything else.
 #[laravel::query]
 pub struct Look {
     min: Option<f64>,
     max: Option<f64>,
     ramp: Option<RampName>,
+    classes: Option<String>,
 }
 
 pub async fn raster(
@@ -50,11 +45,15 @@ pub async fn raster(
             Some(RampName::Grey) => Ramp::Grey,
             Some(RampName::Viridis) | None => Ramp::Viridis,
         },
-        // Classes come with the style editor.
-        classes: Vec::new(),
+        classes: match &look.classes {
+            Some(text) => classes(text).ok_or_else(|| laravel::abort_with(422, "These classes cannot be drawn."))?,
+            None => Vec::new(),
+        },
     };
 
-    let etag = format!("\"{id}-{}-{}-{:?}\"", style.min, style.max, style.ramp);
+    // Short, however many classes there are.
+    let drawn = format!("{}-{}-{:?}-{:?}", style.min, style.max, style.ramp, style.classes);
+    let etag = format!("\"{id}-{}\"", hex_sha256(&drawn));
     if already_has(&request, &etag) {
         return Ok(cached(Response::new(()).with_status(304), etag));
     }
@@ -94,6 +93,29 @@ pub async fn vector(
     };
 
     Ok(cached(response, etag))
+}
+
+fn classes(text: &str) -> Option<Vec<Class>> {
+    let classes: Vec<Class> = text
+        .split(',')
+        .take(MOST + 1)
+        .map(|class| {
+            let (value, colour) = class.split_once(':')?;
+            let value: f64 = value.parse().ok().filter(|value: &f64| value.is_finite())?;
+            // Six hex digits and nothing else, such as a sign, which `from_str_radix` would take.
+            if colour.len() != 6 || !colour.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return None;
+            }
+            let [_, red, green, blue] = u32::from_str_radix(colour, 16).ok()?.to_be_bytes();
+
+            Some(Class {
+                value,
+                colour: [red, green, blue],
+            })
+        })
+        .collect::<Option<_>>()?;
+
+    (classes.len() <= MOST).then_some(classes)
 }
 
 /// The version whose tile is asked for. Access comes first, so that every other answer is only for

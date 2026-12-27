@@ -25,6 +25,15 @@ const OPEN_ARCHIVES: u64 = 256;
 /// Far longer than a range of a header or a block takes from a storage that works.
 const READ_LIMIT: Duration = Duration::from_secs(20);
 
+/// What a raster's file lets a style change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Colouring {
+    /// The values that the colours run between.
+    pub range: bool,
+    pub ramp: bool,
+    pub classes: bool,
+}
+
 pub struct Tiles {
     /// Versions never change once ready, so an opened file stays right.
     rasters: Cache<Uuid, Arc<Cog>>,
@@ -89,10 +98,15 @@ impl Tiles {
     }
 
     /// What of a style changes how this raster looks.
-    pub async fn shading(&self, files: Inject<LargeFiles>, version: &DatasetVersion) -> laravel::Result<Shading> {
+    pub async fn colouring(&self, files: Inject<LargeFiles>, version: &DatasetVersion) -> laravel::Result<Colouring> {
         let cog = open_raster(self.rasters.clone(), files, version.id, version.derived_key()).await?;
+        let shading = cog.shading();
 
-        Ok(cog.shading())
+        Ok(Colouring {
+            range: matches!(shading, Shading::Ramp | Shading::Range),
+            ramp: shading == Shading::Ramp,
+            classes: cog.takes_classes(),
+        })
     }
 
     /// A PNG, or `None` where the raster has no data.

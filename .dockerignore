@@ -5,3 +5,4 @@ app/public/build
 app/storage
 target
 tests/data
+large-files
