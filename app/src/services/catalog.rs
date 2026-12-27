@@ -184,6 +184,8 @@ fn of_kind(kind: Kind) -> Condition {
     let kind = match kind {
         Kind::Raster => "raster",
         Kind::Vector => "vector",
+        // Not a choice of the filter yet.
+        Kind::Images => "images",
     };
     db::raw!("kind = {kind}").into()
 }
