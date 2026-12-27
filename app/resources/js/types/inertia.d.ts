@@ -17,6 +17,8 @@ declare module '@inertiajs/core' {
             /** Whether people can create an account without an invitation. */
             registration_open: boolean;
             auth: { user: User | null };
+            /** How many faults go on. Only administrators are told. */
+            attention: number | null;
             status: string | null;
         };
     }

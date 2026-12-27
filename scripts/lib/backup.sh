@@ -21,6 +21,13 @@ database_query() {
     docker compose exec -T db psql -U geotrove -d "$1" -v ON_ERROR_STOP=1 -X -qtAc "$2" </dev/null
 }
 
+# Notes in the database that a backup ended, in the column `$1`. A system that is not updated yet has no
+# place for that, and one without a database cannot be told: the app then finds the backup missing.
+record_backup() {
+    database_query geotrove "UPDATE monitoring SET $1 = now() AT TIME ZONE 'UTC'" >/dev/null 2>&1 ||
+        echo "Could not note in Geotrove how this backup ended." >&2
+}
+
 # rclone on the private network, with the folder `$1` as /backup. It knows the storage as `storage:`.
 storage() {
     local folder=$1

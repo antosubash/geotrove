@@ -34,6 +34,8 @@ To let only invited people create an account, set `open_registration` to `false`
 
 Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
 
+Geotrove looks every few minutes for faults, and warns its administrators by email and on the administration screens: the disk is nearly full, a [backup](docs/backups.md) failed or is missing, conversions are stuck or fail because of the server, or emails cannot be sent. The last one shows on the screens only, so set up email and look there now and then. One fault gives one email a day at most, and another when it is over. The warnings name no dataset and no file. The settings `disk_warning` (percent of the disk that is free, 10), `backup_warning` (hours, 48) and `conversion_warning` (hours, 24) change the limits, and `false` turns one off. The disk that is measured holds the folder that the app shares with the converter. With Docker's volumes in their usual place, it also holds the database and the files. Warnings come from the `scheduler`: if it stops, the overview says so, but no email is sent.
+
 To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
 
 ```sh

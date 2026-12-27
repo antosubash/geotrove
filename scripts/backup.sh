@@ -22,6 +22,15 @@ grep -qx db <<<"$running" && grep -qx storage <<<"$running" ||
 exec 9>"$folder/.lock"
 flock -n 9 || die "Another backup into $folder is running."
 
+# The app warns its administrators when a backup fails or none has finished for a while.
+work=''
+finish() {
+    local status=$?
+    [ "$status" = 0 ] || record_backup backup_failed_at
+    [ -z "$work" ] || rm -rf "${work:?}" "${folder:?}/incoming"
+}
+trap finish EXIT
+
 # Before hours of copying, because a damaged list stops the backup at the end.
 deletions "$folder" >/dev/null
 
@@ -36,7 +45,6 @@ docker compose exec -T db pg_dump -U geotrove -d geotrove --format=custom \
 # that a fault in the storage cannot replace a good copy.
 work=$(mktemp -d)
 rm -rf "${folder:?}/incoming"
-trap 'rm -rf "${work:?}" "${folder:?}/incoming"' EXIT
 mkdir "$folder/incoming"
 # An archive of photos is deleted once they are stored one by one. In a backup it would stay.
 storage_list "$folder" | awk -F '\t' '$1 !~ /^originals\/[^\/]*\/source\.photos\.zip$/' >"$work/stored"
@@ -127,3 +135,5 @@ mv "$folder/deleted.txt.new" "$folder/deleted.txt"
 
 echo "Backup finished in $folder: the database and $(wc -l <"$folder/files.tsv") files," \
     "$(wc -l <"$work/copied") of them new."
+
+record_backup backup_succeeded_at

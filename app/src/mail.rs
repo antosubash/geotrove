@@ -19,6 +19,17 @@ impl From<&User> for Inviter {
     }
 }
 
+/// Tells an administrator that something broke, or that it is over. Names no dataset and no file.
+#[derive(Mailable)]
+#[mail(subject = "{app}: {subject}")]
+pub struct WarningEmail {
+    pub app: String,
+    pub subject: String,
+    pub message: String,
+    pub is_over: bool,
+    pub url: String,
+}
+
 /// Says nothing about the dataset, because an address can be mistyped.
 #[derive(Mailable)]
 #[mail(subject = "You are invited to {app}")]

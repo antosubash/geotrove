@@ -1,0 +1,15 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ subject }}</h1>
+    {% if is_over %}
+        <p>This is over. {{ app }} works as it should again.</p>
+    {% else %}
+        <p>{{ message }}</p>
+    {% endif %}
+
+    {{ mail.button("Open the administration", url) }}
+
+    <p>You get this because you are an administrator of {{ app }}.</p>
+{% endblock %}

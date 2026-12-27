@@ -37,6 +37,15 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
+        "disk_warning" => {
+            "Warn administrators when less than this many percent of the disk are free (1 to 99). false: never"
+        }
+        "backup_warning" => {
+            "Warn administrators when no backup has finished for this many hours. false: only when a backup fails"
+        }
+        "conversion_warning" => {
+            "Warn administrators when a conversion has not ended after this many hours. false: never"
+        }
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
              Not set: the whole disk"
@@ -69,7 +78,9 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
         }
     };
 
-    if value == Value::Bool(false) && !setting.is_rich() {
+    // A warning has a limit or is off, and off is written as `false`.
+    let can_be_off = matches!(setting.name(), "disk_warning" | "backup_warning" | "conversion_warning");
+    if value == Value::Bool(false) && (can_be_off || !setting.is_rich()) {
         feature::deactivate(setting).await
     } else {
         feature::activate_with(setting, value).await
@@ -109,6 +120,67 @@ pub fn mail_server() -> Option<MailServer> {
 #[flag]
 pub fn mail_password() -> Option<Secret> {
     None
+}
+
+#[flag]
+pub fn disk_warning() -> Option<FreePercent> {
+    Some(FreePercent(10))
+}
+
+#[flag]
+pub fn backup_warning() -> Option<Hours> {
+    Some(Hours(48))
+}
+
+#[flag]
+pub fn conversion_warning() -> Option<Hours> {
+    Some(Hours(24))
+}
+
+/// A share of the disk that is free, in percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct FreePercent(u8);
+
+impl FreePercent {
+    pub fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl TryFrom<u64> for FreePercent {
+    type Error = String;
+
+    fn try_from(percent: u64) -> Result<Self, String> {
+        match u8::try_from(percent) {
+            Ok(percent @ 1..=99) => Ok(Self(percent)),
+            _ => Err("give a number of percent from 1 to 99".to_owned()),
+        }
+    }
+}
+
+/// A time to wait, in hours. Ten years at most, so that it can be taken from the current time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct Hours(u32);
+
+impl Hours {
+    const MOST: u32 = 87_600;
+
+    pub fn get(self) -> i64 {
+        self.0.into()
+    }
+}
+
+impl TryFrom<u64> for Hours {
+    type Error = String;
+
+    fn try_from(hours: u64) -> Result<Self, String> {
+        match u32::try_from(hours) {
+            Ok(hours @ 1..=Self::MOST) => Ok(Self(hours)),
+            _ => Err(format!("give a number of hours from 1 to {}", Self::MOST)),
+        }
+    }
 }
 
 /// The largest file, in bytes, that people may upload. No other place holds this number.

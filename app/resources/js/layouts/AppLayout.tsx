@@ -1,4 +1,4 @@
-import { Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { Button, Callout, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
@@ -11,7 +11,8 @@ import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-    const { name, auth } = usePage().props;
+    const { url, props } = usePage();
+    const { name, auth, attention } = props;
     // Guests see the catalog, and later public datasets.
     const user = auth.user;
 
@@ -38,7 +39,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         Catalog
                     </Sidebar.Item>
                     {user?.is_admin && (
-                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
+                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin" badge={attention || undefined}>
                             Administration
                         </Sidebar.Item>
                     )}
@@ -78,6 +79,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </Header>
 
             <Main inset className="lg:ms-0">
+                {/* The overview of the administration lists them. */}
+                {!!attention && url.split('?')[0] !== '/admin' && (
+                    <Callout variant="warning" heading="Something needs your attention" className="mb-6">
+                        <Callout.Text>
+                            <Callout.Link href="/admin">See the warnings</Callout.Link>
+                        </Callout.Text>
+                    </Callout>
+                )}
                 {children}
             </Main>
         </div>
