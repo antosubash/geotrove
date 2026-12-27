@@ -56,11 +56,10 @@ async fn stored(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
 
 /// How many deleted versions may still have files.
 async fn unfinished() -> laravel::Result<u64> {
-    Ok(DatasetDeletion::query()
+    DatasetDeletion::query()
         .filter(DatasetDeletion::version_id.is_not_null() & DatasetDeletion::files_deleted_at.is_null())
         .count()
-        .await?
-        .try_into()?)
+        .await
 }
 
 #[laravel::test]

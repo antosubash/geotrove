@@ -41,9 +41,9 @@ async fn the_next_request_for_a_withdrawn_version_is_refused(app: Application) -
         format!("/versions/{}/raster/{}/{x}/{y}", version.id, raster::ZOOM),
     ];
     let ask = async |person: &User, address: &str, headers: &[(&'static str, String)]| {
-        let mut request = app.get(address.to_owned());
+        let mut request = app.get(address);
         for (name, value) in headers {
-            request = request.header(*name, value);
+            request = request.header(name, value);
         }
         request.acting_as(person).await
     };
