@@ -17,7 +17,8 @@ FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap gdal-bin && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home geotrove && install -d -o geotrove -g geotrove /scratch
 # Links a published image to the code, and carries the licence with it.
-LABEL org.opencontainers.image.source=https://github.com/antosubash/geotrove org.opencontainers.image.licenses=Apache-2.0
+LABEL org.opencontainers.image.source=https://github.com/antosubash/geotrove org.opencontainers.image.licenses=Apache-2.0 \
+    org.opencontainers.image.title="Geotrove converter" org.opencontainers.image.description="Converts files uploaded to Geotrove"
 COPY LICENSE /usr/share/doc/geotrove/LICENSE
 COPY --from=tippecanoe /usr/local/bin/tippecanoe /usr/local/bin/tippecanoe
 COPY --from=build /geotrove-convert /usr/local/bin/geotrove-convert
