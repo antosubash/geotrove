@@ -7,10 +7,10 @@ This sets up Geotrove on one Linux server, with HTTPS. [Caddy](https://caddyserv
 - A server with Ubuntu 24.04 or another current Linux. Large files were [measured](large-file-results.md) with 4 cores and 16 GB of memory.
 - Enough disk. Each upload is stored twice, the original and a copy for the map, and converting a 1 GB file can need 10 GB for a while.
 - A domain name, such as `geotrove.example.org`, that points to the server.
-- Ports 80 and 443 open to those who use it. No other port needs to be open.
+- Ports 80 and 443 open to everyone, so that Caddy can get its certificate. For a server that only your institute's network can reach, Caddy needs [another way](https://caddyserver.com/docs/automatic-https). Besides your own SSH, no other port needs to be open.
 - [Docker Engine with Compose](https://docs.docker.com/engine/install/), Git and [Caddy](https://caddyserver.com/docs/install).
 
-The commands below run `docker` without `sudo`. Add your user to the `docker` group, which gives it full control of the server, or put `sudo` in front.
+The commands below, and the backup script, run `docker` without `sudo`. Add your user to the `docker` group, which gives it full control of the server, with `sudo usermod -aG docker "$USER"`, and sign in again.
 
 ## Prepare the server
 
@@ -67,7 +67,7 @@ sudo nano /etc/caddy/Caddyfile   # put your name in place of geotrove.example.or
 sudo systemctl reload caddy
 ```
 
-This replaces the file that came with Caddy. If Caddy already serves other sites, add the two blocks to your file instead. Open `https://geotrove.example.org`; Geotrove should show.
+This replaces the file that came with Caddy. If Caddy already serves other sites, add the site to your file instead, and put the `log` part into the block without a name at the top, which a file may have only once. Open `https://geotrove.example.org`; Geotrove should show.
 
 Another web server works too, if it does what the [example](examples/Caddyfile) does: it passes on the `Host` that the visitor asked for, sets `X-Forwarded-For` and `X-Forwarded-Proto` itself, allows request bodies of at least 100 MB, and keeps what follows the `?` and the `Referer` header out of its logs.
 
@@ -85,17 +85,30 @@ Until you do, each email is written to `docker compose logs worker` instead. Any
 
 ## Back up
 
-Set up [backups](backups.md) before anyone uploads data, and copy them to another machine.
+Set up [backups](backups.md) before anyone uploads data, and copy them to another machine. First make the folder, and the log for the nightly run, which your user cannot create by itself:
+
+```sh
+sudo install -d -m 700 -o "$USER" /srv/geotrove-backup
+sudo install -m 600 -o "$USER" /dev/null /var/log/geotrove-backup.log
+```
 
 ## Update
+
+First back up, and look at what is coming:
 
 ```sh
 cd /srv/geotrove
 bash scripts/backup.sh /srv/geotrove-backup
-git pull
-docker compose up -d --build --wait
+git fetch
+git diff HEAD..origin/main -- docs/install.md docs/examples/Caddyfile .env.example
 ```
 
-The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart. Read what changed in this guide and `.env.example` before you update.
+Go on only if the backup finished. Make the changes that the difference asks for, then update:
+
+```sh
+git pull && docker compose up -d --build --wait
+```
+
+The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart.
 
 There is no way back in place. To return to an older version, [restore](backups.md#restore) the backup into a new system that runs it.
