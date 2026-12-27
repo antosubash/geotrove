@@ -51,7 +51,7 @@ jobs:
           bash .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
   rust:
-    name: Rust ${{ matrix.shard }} of 2
+    name: Rust ${{ matrix.shard }} of ${{ strategy.job-total }}
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
@@ -121,7 +121,7 @@ jobs:
           tool: cargo-nextest@0.9.154
       # Runs the test files side by side, where `cargo test` runs one after another.
       # See .config/nextest.toml. It leaves out the examples in the documentation.
-      - run: cargo nextest run --locked --workspace --partition slice:${{ matrix.shard }}/2
+      - run: cargo nextest run --locked --workspace --partition slice:${{ matrix.shard }}/${{ strategy.job-total }}
       - run: cargo test --locked --workspace --doc
         if: matrix.shard == 1
       # On both halves, as each runs tests that read these files.
