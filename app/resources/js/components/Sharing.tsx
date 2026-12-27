@@ -1,5 +1,6 @@
 import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { endOfDay, today } from '@/lib/end-of-day';
 
@@ -10,10 +11,27 @@ export interface Grant {
     expires_at: string | null;
 }
 
+/** Someone who was invited and has not answered yet. */
+export interface Invitation {
+    id: string;
+    email: string;
+    access_until: string | null;
+    expires_at: string;
+}
+
+interface Props {
+    datasetId: string;
+    grants: Grant[];
+    invitations: Invitation[];
+}
+
 /** Who else can see the dataset. Only its owner is given this. */
-export default function Sharing({ datasetId, grants }: { datasetId: string; grants: Grant[] }) {
+export default function Sharing({ datasetId, grants, invitations }: Props) {
     const { status } = usePage().props;
     const url = `/datasets/${datasetId}/grants`;
+    const invitationsUrl = `/datasets/${datasetId}/invitations`;
+    // Turns true when the address has no account, and the form then sends an invitation instead.
+    const [isInviting, setIsInviting] = useState(false);
 
     return (
         <section className="flex flex-col gap-4">
@@ -45,11 +63,49 @@ export default function Sharing({ datasetId, grants }: { datasetId: string; gran
                 </ul>
             )}
 
+            {invitations.length > 0 && (
+                <>
+                    <Heading level={3}>Invited</Heading>
+                    <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
+                        {invitations.map((invitation) => (
+                            <li key={invitation.id} className="flex items-center justify-between gap-4 py-3">
+                                <div className="min-w-0">
+                                    <Text variant="strong" className="wrap-anywhere">
+                                        {invitation.email}
+                                    </Text>
+                                    <Text size="sm">{linkUntil(invitation.expires_at)}</Text>
+                                    {invitation.access_until && (
+                                        <Text size="sm">Access until {day(invitation.access_until)}</Text>
+                                    )}
+                                </div>
+                                <Form
+                                    action={`${invitationsUrl}/${invitation.id}`}
+                                    method="delete"
+                                    options={{ preserveScroll: true }}
+                                >
+                                    <Button
+                                        type="submit"
+                                        size="sm"
+                                        aria-label={`Withdraw the invitation for ${invitation.email}`}
+                                    >
+                                        Withdraw
+                                    </Button>
+                                </Form>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+
             <Form
-                action={url}
+                action={isInviting ? invitationsUrl : url}
                 method="post"
                 options={{ preserveScroll: true }}
                 resetOnSuccess
+                onSuccess={() => setIsInviting(false)}
+                onError={(errors) => {
+                    if (errors.invite) setIsInviting(true);
+                }}
                 transform={(data) => ({ ...data, expires_at: endOfDay(String(data.expires_at ?? '')) })}
                 className="flex flex-col gap-4"
             >
@@ -57,8 +113,9 @@ export default function Sharing({ datasetId, grants }: { datasetId: string; gran
                     name="email"
                     type="email"
                     label="Email address"
-                    description="They need an account with a confirmed email address."
+                    description="Someone without an account can be invited by email."
                     required
+                    onChange={() => setIsInviting(false)}
                 />
                 <Input
                     name="expires_at"
@@ -68,8 +125,13 @@ export default function Sharing({ datasetId, grants }: { datasetId: string; gran
                     description="Leave empty to share without an end date."
                     min={today()}
                 />
-                <Button type="submit" className="self-start">
-                    Share
+                {isInviting && (
+                    <Text role="status">
+                        We can email them an invitation. They see the dataset once they have created an account.
+                    </Text>
+                )}
+                <Button type="submit" variant={isInviting ? 'primary' : undefined} className="self-start">
+                    {isInviting ? 'Send invitation' : 'Share'}
                 </Button>
             </Form>
         </section>
@@ -77,8 +139,19 @@ export default function Sharing({ datasetId, grants }: { datasetId: string; gran
 }
 
 function until(expiresAt: string): string {
-    const end = new Date(expiresAt);
-    const day = end.toLocaleDateString(undefined, { dateStyle: 'medium' });
+    return isOver(expiresAt) ? `Access ended on ${day(expiresAt)}` : `Until ${day(expiresAt)}`;
+}
 
-    return end.getTime() <= Date.now() ? `Access ended on ${day}` : `Until ${day}`;
+function linkUntil(expiresAt: string): string {
+    return isOver(expiresAt)
+        ? `The link expired on ${day(expiresAt)}. Invite them again to send a new one.`
+        : `Not accepted yet. The link works until ${day(expiresAt)}.`;
+}
+
+function isOver(moment: string): boolean {
+    return new Date(moment).getTime() <= Date.now();
+}
+
+function day(moment: string): string {
+    return new Date(moment).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }

@@ -2,6 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::config::registration::Registration;
 use crate::models::User;
 
 pub struct HandleInertiaRequests;
@@ -12,6 +13,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            registration_open => laravel::config().section::<Registration>().open,
             auth => json!({ "user": user }),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
