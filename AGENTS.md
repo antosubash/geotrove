@@ -64,6 +64,8 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away.
 
+The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. If they say that the sandbox does not start, see the README.
+
 | Run | In | To |
 | --- | --- | --- |
 | `cargo test --workspace` | root | run all Rust tests |
@@ -75,6 +77,7 @@ The app's tests need PostgreSQL with PostGIS and a user that may create database
 | `cargo run -p geotrove -- serve` | `app/` | run only the app |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
+| `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
 ## Pull requests

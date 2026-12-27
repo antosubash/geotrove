@@ -30,6 +30,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
+      TIPPECANOE: 2.83.1 # as in services/convert/Dockerfile
       DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/geotrove
     steps:
       - uses: actions/checkout@v7
@@ -41,6 +42,19 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - uses: actions/cache@v5
+        id: tippecanoe
+        with:
+          path: ~/tippecanoe
+          key: tippecanoe-rs-${{ env.TIPPECANOE }}-ubuntu-24.04
+      - if: steps.tippecanoe.outputs.cache-hit != 'true'
+        run: cargo install tippecanoe-rs --version "=$TIPPECANOE" --locked --root ~/tippecanoe
+      - name: Prepare the converter's sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap gdal-bin unzip
+          sudo install ~/tippecanoe/bin/* /usr/local/bin
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo test --locked --workspace
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS
@@ -83,6 +97,7 @@ jobs:
           BUILD_PROFILE: ${{ github.event_name == 'pull_request' && 'dev' || 'release' }}
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
+      - run: bash tests/e2e/convert.sh
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 100

@@ -1,0 +1,216 @@
+//! One conversion, from `job.json` to `result.json`. The build plan describes the files.
+
+use std::cell::Cell;
+use std::fmt::Display;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::sandbox::{Ended, Finished, Sandbox};
+use crate::{raster, vector};
+
+/// One hour less than the worker waits, so that the owner gets a reason.
+pub const TIME_LIMIT: Duration = Duration::from_hours(22);
+
+/// Files that do not grow with the source, such as headers and descriptions.
+const SMALL_FILES: u64 = 64 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct Order {
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Raster,
+    Vector,
+}
+
+/// Why a job ends without a map.
+pub enum Failure {
+    /// The file is to blame. The owner reads this reason, and nobody tries again.
+    Refused(String),
+    /// The worker no longer wants the result.
+    Cancelled,
+    /// The server is to blame. There is no result, so the worker tries again.
+    Broken(io::Error),
+}
+
+impl Failure {
+    pub fn refused(reason: impl Into<String>) -> Self {
+        Self::Refused(reason.into())
+    }
+}
+
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        Self::Broken(error)
+    }
+}
+
+/// Writes the line in one piece, because jobs run side by side.
+pub fn log(folder: &Path, message: impl Display) {
+    let line = format!("{}: {message}\n", folder.display());
+    // A log that cannot be written is no reason to stop.
+    _ = io::stdout().write_all(line.as_bytes());
+}
+
+pub fn run(folder: &Path, time_limit: Duration) {
+    log(folder, "started");
+    let result = match convert(folder, time_limit) {
+        Ok(meta) => json!({"ok": true, "meta": meta}),
+        Err(Failure::Refused(reason)) => {
+            log(folder, &reason);
+            json!({"ok": false, "reason": reason})
+        }
+        Err(Failure::Cancelled) => return log(folder, "cancelled"),
+        Err(Failure::Broken(error)) => return log(folder, format!("gave up, {error}")),
+    };
+    match write_json(folder, "result.json", &result) {
+        Ok(()) => log(folder, "finished"),
+        Err(error) => log(folder, format!("cannot write the result, {error}")),
+    }
+}
+
+fn convert(folder: &Path, time_limit: Duration) -> Result<Value, Failure> {
+    let order: Order = serde_json::from_slice(&fs::read(folder.join("job.json"))?).map_err(io::Error::from)?;
+    let tools = Tools {
+        folder: folder.to_owned(),
+        deadline: Cell::new(Instant::now() + time_limit),
+        space: Cell::new(SMALL_FILES),
+    };
+    fs::create_dir(tools.work().join("tmp"))?;
+
+    let (meta, output) = match order.kind {
+        Kind::Raster => {
+            let plan = raster::plan(&tools)?;
+            tools.wait_for_space(plan.bytes)?;
+            (to_value(raster::convert(&tools, &plan)?)?, raster::OUTPUT)
+        }
+        Kind::Vector => {
+            let plan = vector::plan(&tools)?;
+            tools.wait_for_space(plan.bytes)?;
+            (to_value(vector::convert(&tools, &plan)?)?, vector::OUTPUT)
+        }
+    };
+    // What the sandbox left behind may be anything, also a link to another file.
+    if !fs::symlink_metadata(tools.work().join(output))?.is_file() {
+        return Err(io::Error::other("the output is not a plain file").into());
+    }
+    Ok(meta)
+}
+
+fn to_value(meta: impl Serialize) -> io::Result<Value> {
+    serde_json::to_value(meta).map_err(io::Error::from)
+}
+
+/// Runs programs on the files of one job.
+pub struct Tools {
+    folder: PathBuf,
+    deadline: Cell<Instant>,
+    /// How many bytes `work/` may hold.
+    space: Cell<u64>,
+}
+
+impl Tools {
+    pub fn source(&self) -> PathBuf {
+        self.folder.join("source")
+    }
+
+    pub fn work(&self) -> PathBuf {
+        self.folder.join("work")
+    }
+
+    /// Runs a program in the sandbox, where the folders of the job are `/source` and `/work`.
+    /// It may end with any exit code; what remains is an answer about the file.
+    pub fn run(&self, program: &str, args: &[&str]) -> Result<Finished, Failure> {
+        let sandbox = Sandbox {
+            source: &self.source(),
+            work: &self.work(),
+            largest_file: self.space.get().saturating_sub(size_of_folder(&self.work())?),
+        };
+        let finished = match sandbox.run(program, args, || self.must_stop())? {
+            Ended::ByItself(finished) => finished,
+            Ended::Stopped if self.is_cancelled() => return Err(Failure::Cancelled),
+            Ended::Stopped => return Err(Failure::refused("This file takes too long to convert")),
+        };
+        if finished.code == 0 {
+            return Ok(finished);
+        }
+
+        let message: String = finished.errors.chars().take(2000).collect();
+        let code = finished.code;
+        log(&self.folder, format!("{program} ended with {code}: {}", message.trim()));
+        const KILLED: i32 = 128 + 9;
+        const FILE_TOO_LARGE: i32 = 128 + 25;
+        match code {
+            FILE_TOO_LARGE => Err(too_large()),
+            _ if finished.errors.contains("File too large") => Err(too_large()),
+            // Nothing here kills a job without saying so, which leaves a system short of memory.
+            KILLED => Err(io::Error::other("the system killed the program").into()),
+            126 | 127 => Err(io::Error::other("the program does not start").into()),
+            _ if finished.errors.contains("No space left on device") => {
+                Err(io::Error::from(io::ErrorKind::StorageFull).into())
+            }
+            _ => Ok(finished),
+        }
+    }
+
+    fn must_stop(&self) -> bool {
+        self.is_cancelled() || Instant::now() >= self.deadline.get()
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.folder.join("cancel").exists() || !self.folder.exists()
+    }
+
+    /// Tells the worker how much is coming, and waits until it has reserved twice that much.
+    fn wait_for_space(&self, bytes: u64) -> Result<(), Failure> {
+        write_json(&self.folder, "size.json", &json!({"bytes": bytes}))?;
+        let start = Instant::now();
+        while !self.folder.join("go").exists() {
+            if self.is_cancelled() {
+                return Err(Failure::Cancelled);
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        self.deadline.set(self.deadline.get() + start.elapsed());
+        self.space.set(bytes.saturating_mul(2).saturating_add(SMALL_FILES));
+        Ok(())
+    }
+}
+
+fn too_large() -> Failure {
+    Failure::refused("This file needs far more disk space than its size suggests")
+}
+
+fn size_of_folder(folder: &Path) -> io::Result<u64> {
+    let mut bytes = 0;
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let about = entry.metadata()?;
+        bytes += if about.is_dir() {
+            size_of_folder(&entry.path())?
+        } else {
+            about.len()
+        };
+    }
+    Ok(bytes)
+}
+
+fn write_json(folder: &Path, name: &str, value: &Value) -> io::Result<()> {
+    write(folder, name, value.to_string().as_bytes())
+}
+
+/// The worker never sees a half-written file, because it gets its name last.
+pub fn write(folder: &Path, name: &str, content: &[u8]) -> io::Result<()> {
+    let unfinished = folder.join(format!(".{name}.unfinished"));
+    fs::write(&unfinished, content)?;
+    fs::rename(unfinished, folder.join(name))
+}
