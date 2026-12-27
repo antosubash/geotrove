@@ -7,7 +7,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account, sign in, and change your name, email address and password. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Projects open datasets to their members, and an owner can make a dataset public. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe, look at, create and edit datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
+**Status:** early experiment. Invited people can create an account, sign in, and change their name, email address and password. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Projects open datasets to their members, and an owner can make a dataset public. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe, look at, create and edit datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
 
 - [Install on a server](docs/install.md)
 - [Design](docs/design.md)
@@ -23,10 +23,10 @@ This runs Geotrove on your own machine. For a server that others use, follow [In
 You need Docker with Compose, on Linux or in Docker Desktop.
 
 1. Copy `.env.example` to `.env` and fill in the empty settings. The comments there say how.
-2. Run `docker compose up -d --build --wait`.
+2. Run `docker compose up -d --build --wait`. The system then runs at <http://localhost:8000>.
 3. Only invited people get an account. Invite yourself: `docker compose exec app geotrove accounts:invite you@example.org`.
 4. Emails are not sent by default. Find the link of the invitation with `docker compose logs worker`, open it, and choose a name and a password.
-5. Make yourself an administrator: `docker compose exec app geotrove accounts:admin you@example.org`. The system runs at <http://localhost:8000>.
+5. Make yourself an administrator: `docker compose exec app geotrove accounts:admin you@example.org`.
 
 `.env` holds only what the system needs to start. Everything that can change later is a setting, and a change needs no restart:
 

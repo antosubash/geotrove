@@ -623,7 +623,6 @@ None of these holds up the first tasks.
 | --- | --- | --- |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
-| May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |
 
 The others in [#60](https://github.com/antosubash/geotrove/issues/60) do not touch this release.
 

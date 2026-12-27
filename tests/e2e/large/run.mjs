@@ -58,6 +58,7 @@ async function signUp() {
     compose('exec', '-T', 'app', 'geotrove', 'settings:set', 'open_registration', 'true');
     await fetch('/register');
     await post('/register', { name: 'Large run', email, password, password_confirmation: password });
+    compose('exec', '-T', 'app', 'geotrove', 'settings:reset', 'open_registration');
     // The run is not about email.
     sql(`UPDATE users SET email_verified_at = now() WHERE email = '${email}'`);
 }
