@@ -3,6 +3,7 @@
 
 pub mod assistants;
 pub mod converter;
+pub mod institute;
 pub mod levels;
 pub mod mcp;
 pub mod raster;
