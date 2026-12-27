@@ -2,7 +2,7 @@
 
 **Goal:** One group keeps its real public data in Geotrove. People find it, open it, style it, correct it and share it at the right level, and the institute can run the platform.
 
-**Architecture:** Everything stays in the one Laravel app, with its worker and the converter without network. All new levels, groups and roles are conditions in `app/src/policies/dataset.rs`. No new service is added.
+**Architecture:** Everything stays in the one Laravel app, with its worker and the converter without network. All new levels, groups and roles are conditions in `app/src/policies/dataset.rs`. The only new process is `import-worker`, the same program for a queue of its own (#50).
 
 **Spec:** [docs/design.md](../design.md). The thin slice's [global constraints](thin-slice.md#global-constraints) hold here too, except for the two access levels and the two accepted formats, which this release extends.
 
@@ -158,6 +158,9 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
 | `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
+| `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
+| `dataset_versions` | `status` gains `importing` | #50 |
+| `access_logs` | `attachment_id nullable` | #50 |
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
 | `project_members` | `user_id` becomes nullable; `group_id nullable`, with the same rules | #40 |
 | `groups`, `group_members` | `id, name unique, timestamps`; `group_id, user_id`, unique together | #40 |
@@ -401,7 +404,7 @@ The raster tile route gains `classes=1:1f77b4,2:ff7f0e`. At most 64 classes or s
 
 A person pastes an address or DOI. The page lists the record's files, and the person picks the one for the map. The others become attachments. The dataset starts private, with title, description, authors, keywords, licence, publication's DOI and address filled in.
 
-**First step:** save the answer of `GET https://zenodo.org/api/records/{id}` for one small public record as a test fixture. This plan was written without access to Zenodo, so the field names (`files[].key`, `size`, `checksum` as `md5:…`, `links.self`) come from other programs' code and are not confirmed.
+**Test answer:** `app/tests/fixtures/zenodo-record.json` is a real answer of `GET https://zenodo.org/api/records/7254221`, with invented names for the authors. It confirms the field names: `files[].key`, `size`, and `checksum` as `md5:…`. Links in an answer are never used; every address is built from the number and the file name.
 
 **Tests,** with the framework's fake HTTP client
 

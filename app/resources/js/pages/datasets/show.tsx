@@ -3,7 +3,7 @@ import { Head } from '@inertiajs/react';
 
 import AssistantAccess from '@/components/AssistantAccess';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
-import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFile';
+import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
@@ -24,6 +24,7 @@ interface Props {
     } & Details;
     is_owner: boolean;
     file: ReadyFile | null;
+    attachments: Attachment[];
     map: MapVersion | null;
     latest: Latest | null;
     upload_limit: UploadLimit;
@@ -31,7 +32,17 @@ interface Props {
     invitations: Invitation[];
 }
 
-export default function Show({ dataset, is_owner, file, map, latest, upload_limit, grants, invitations }: Props) {
+export default function Show({
+    dataset,
+    is_owner,
+    file,
+    attachments,
+    map,
+    latest,
+    upload_limit,
+    grants,
+    invitations,
+}: Props) {
     const canUpload = is_owner && offersUpload(file !== null, latest?.status);
 
     return (
@@ -66,7 +77,7 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                     </Button>
                 )}
 
-                <DatasetFile file={file} latest={latest} />
+                <DatasetFile file={file} attachments={attachments} latest={latest} />
                 {canUpload && (
                     <UploadForm
                         datasetId={dataset.id}

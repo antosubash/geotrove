@@ -27,15 +27,6 @@ x-app: &app
     AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-geotrove}
     AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
     TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-    MAIL_MAILER: ${MAIL_MAILER:-log}
-    RESEND_API_KEY: ${RESEND_API_KEY:-}
-    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
-    MAIL_FROM_NAME: Geotrove
-    MAIL_HOST: ${MAIL_HOST:-}
-    MAIL_PORT: ${MAIL_PORT:-}
-    MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-}
-    MAIL_USERNAME: ${MAIL_USERNAME:-}
-    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     INSTITUTE_SIGN_IN: ${INSTITUTE_SIGN_IN:-}
     INSTITUTE_NAME: ${INSTITUTE_NAME:-}
     INSTITUTE_STAFF_CLAIM: ${INSTITUTE_STAFF_CLAIM:-}
@@ -86,7 +77,15 @@ services:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }
 
-  # Starts the regular clean-up of unfinished uploads and lost conversions.
+  # Fetches files from Zenodo. Apart from the others, because a slow download may take hours.
+  import-worker:
+    <<: *app
+    command: geotrove queue:work --queue=imports --concurrency=2
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
+
+  # Starts the regular clean-up of unfinished uploads, lost imports and lost conversions.
   scheduler:
     <<: *app
     command: geotrove schedule:work

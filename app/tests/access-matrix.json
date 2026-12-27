@@ -249,6 +249,23 @@
         "version": "raster",
         "answer": 200
     },
+    "GET /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 / with errors"
+    },
+    "GET /attachments/{attachment}/download": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200
+    },
     "GET /versions/{version}/style": {
         "right": "edit",
         "version": "raster",
