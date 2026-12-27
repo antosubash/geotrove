@@ -117,7 +117,8 @@ pub fn locked(path: &Path) -> anyhow::Result<fs::File> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(fs::TryLockError::WouldBlock) => bail!("another geotrove is already doing this"),
-        Err(fs::TryLockError::Error(error)) => Err(error).context("cannot lock the transfer"),
+        // Some network file systems cannot lock. A transfer there still works, only without the guard.
+        Err(fs::TryLockError::Error(_)) => Ok(file),
     }
 }
 
