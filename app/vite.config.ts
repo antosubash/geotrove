@@ -13,7 +13,7 @@ export default defineConfig(({ isSsrBuild }) => ({
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**'],
+        ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/assets/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
@@ -26,6 +26,8 @@ export default defineConfig(({ isSsrBuild }) => ({
         tailwindcss(),
     ]),
     ssr: isSsrBuild ? { noExternal: true } : undefined,
+    // The map library is large. Only pages with a map load it.
+    build: { chunkSizeWarningLimit: 1200 },
     server: {
         host: 'localhost',
         watch: { ignored: ['**/storage/**', '**/target/**'] },

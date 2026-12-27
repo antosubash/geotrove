@@ -38,6 +38,7 @@ These files keep their own licences; the repository's licence does not cover the
 | Files | Source | Terms |
 | --- | --- | --- |
 | `countries.shp.zip`, `europe.gpkg`, `rivers.geojson`, `places.parquet` | [Natural Earth](https://www.naturalearthdata.com/) | Public domain |
+| `app/resources/js/assets/world.json`, the map background made from `countries.shp.zip` | [Natural Earth](https://www.naturalearthdata.com/) | Public domain |
 | `sea-surface-temperature.nc` | [NOAA OISST v2.1](https://registry.opendata.aws/noaa-cdr-oceanic/) | US government data, open use |
 | `weather-stations.csv` | [NOAA Integrated Surface Database](https://registry.opendata.aws/noaa-isd/), station list | US government data, open use |
 | `landcover-classes-uint8.tif` | [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) | CC BY 4.0 |
