@@ -145,6 +145,12 @@ photo_files() {
     done
 }
 photo_sums=$(photo_files)
+# A photo that could not be read keeps its original and has no copies.
+unread=$(sql "SELECT gen_random_uuid()")
+unread_file=images/$photos/$unread/original.jpg
+storage rcat "storage:geotrove/$unread_file" <tests/data/images/brick-wall.jpg
+sql "INSERT INTO images (id, dataset_id, version_id, name, original_key, state, created_at, updated_at)
+     VALUES ('$unread', '$photos_dataset', '$photos', 'unread.jpg', '$unread_file', 'failed', now(), now())" >/dev/null
 converted "$removed"
 # What an import leaves: a ready version with a second file, and a failed one whose files are gone.
 attachment=attachments/$raster/legend/file
@@ -155,6 +161,22 @@ failed_dataset=$(dataset Failed)
 sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
      VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/gone', 'gone.tif', 7, now(), now());
      INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$failed_dataset', 1, '')" >/dev/null
+# What an attempt to store photos leaves when the backup runs during it: files that no row names, of a photo
+# that was dropped, of an older run, and of an archive that is still being stored.
+strays=(
+    "images/$photos/00000000-0000-0000-0000-000000000000/original.jpg"
+    "images/$photos/$photo_id/00000000-0000-0000-0000-000000000000/full.jpg"
+)
+broken_dataset=$(dataset Broken)
+sql "UPDATE datasets SET kind = 'images' WHERE id = '$broken_dataset'" >/dev/null
+sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
+     VALUES ('$broken_dataset', '$broken_dataset', 1, 'images', 'converting', 'originals/$broken_dataset/source.photos.zip', 'photos.zip', 7, now(), now());
+     INSERT INTO images (id, dataset_id, version_id, name, original_key, state, created_at, updated_at)
+     VALUES ('$broken_dataset', '$broken_dataset', '$broken_dataset', 'half.jpg', 'images/$broken_dataset/$broken_dataset/original.jpg', 'waiting', now(), now())" >/dev/null
+strays+=("images/$broken_dataset/$broken_dataset/original.jpg")
+for key in "${strays[@]}"; do
+    storage rcat "storage:geotrove/$key" <tests/data/images/brick-wall.jpg
+done
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
     storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
@@ -177,6 +199,11 @@ storage rcat "storage:geotrove/$archive" <"$work/photos.zip"
 check "a backup made during an upload succeeds" bash scripts/backup.sh "$backup" >"$work/backup.log" 2>&1
 cat "$work/backup.log"
 storage deletefile "storage:geotrove/$archive"
+strays_are_in_the_backup() {
+    local key
+    for key in "${strays[@]}"; do [ -f "$backup/files/$key" ] || return 1; done
+}
+check "the backup holds the files that no row names" strays_are_in_the_backup
 no_archive() { [ ! -e "$backup/files/$archive" ] && ! grep -q 'photos\.zip' "$backup/files.tsv"; }
 check "the backup holds no archive of photos" no_archive
 no_secret_printed() { ! grep -qF -e "$DB_PASSWORD" -e "$STORAGE_SECRET_KEY" "$work/backup.log"; }
@@ -358,6 +385,19 @@ maps_are_back() { [ "$(map_files)" = "$maps" ]; }
 check "the map files are back" maps_are_back
 photos_are_back() { [ "$(photo_files)" = "$photo_sums" ]; }
 check "the photos are back" photos_are_back
+# Names the key and the file that it was made from.
+stored_is() { storage cat "storage:geotrove/$1" | cmp -s - "$2"; }
+check "a photo without copies is back" stored_is "$unread_file" tests/data/images/brick-wall.jpg
+echo legend >"$work/legend"
+check "the attachment is back" stored_is "$attachment" "$work/legend"
+strays_stay_out() {
+    local listed key
+    listed=$(storage lsf --recursive --files-only storage:geotrove) || return 1
+    for key in "${strays[@]}"; do
+        ! grep -qxF -- "$key" <<<"$listed" || return 1
+    done
+}
+check "files that no row names are not restored" strays_stay_out
 
 check "the deleted dataset stays deleted" expect 404 owner GET "/datasets/$removed_dataset"
 check "its version stays deleted" expect 404 owner GET "/versions/$removed/download"
