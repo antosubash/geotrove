@@ -17,6 +17,8 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+            // Lets secret scanners recognise a token that someone published by accident.
+            auth.tokens().prefix("geotrove_");
         })
         .with_services(|app| {
             app.mail().extend("smtp", async |_app, mailer| {

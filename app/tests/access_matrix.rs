@@ -184,7 +184,7 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 2] = ["/{fallback}", "/verify-email/{id}/{hash}"];
+const PUBLIC_ADDRESSES: [&str; 3] = ["/{fallback}", "/tokens/{token}", "/verify-email/{id}/{hash}"];
 
 #[test]
 fn every_route_about_a_dataset_needs_a_right() {

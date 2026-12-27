@@ -99,7 +99,7 @@ pub async fn open_or_404(token: &str) -> laravel::Result<Invitation> {
 }
 
 fn opens(token: &str) -> Condition {
-    Invitation::token_hash.eq(hash(token)) & Invitation::unanswered() & Invitation::expires_at.gt(laravel::now())
+    Invitation::token_hash.eq(hash(token)) & Invitation::open()
 }
 
 fn hash(token: &str) -> String {

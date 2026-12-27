@@ -7,4 +7,5 @@ pub mod map;
 pub mod scratch;
 pub mod smtp;
 pub mod tiles;
+pub mod tokens;
 pub mod uploads;
