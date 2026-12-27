@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map.
+**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map.
 
 ## Layout
 
@@ -21,6 +21,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
+| `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
 | `tests/e2e/` | Tests of the whole system: browser, network, large files |
 
@@ -100,6 +101,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
+| `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
 | `bash tests/e2e/backup.sh` | root | back up and restore a system of its own, which it removes afterwards |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
