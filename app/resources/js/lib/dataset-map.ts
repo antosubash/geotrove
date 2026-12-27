@@ -3,21 +3,16 @@
 import {
     addProtocol,
     Map,
-    type GeoJSONSourceSpecification,
-    NavigationControl,
     Popup,
     removeProtocol,
-    setWorkerUrl,
     type LayerSpecification,
     type RasterTileSource,
     type SourceSpecification,
     type StyleSpecification,
 } from 'maplibre-gl';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import 'maplibre-gl/dist/maplibre-gl.css';
 
-import outline from '@/assets/world.json';
 import { layerColour } from '@/lib/layer-colour';
+import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
 import { colourOf, layerStyle, type Style } from '@/lib/style';
 
 export type Ramp = 'viridis' | 'magma' | 'grey';
@@ -58,8 +53,6 @@ export interface Look {
 
 /** A transparent picture of one pixel, for a place where a raster has no tile. */
 const NOTHING = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
-
-setWorkerUrl(workerUrl);
 
 let maps = 0;
 const schemes = new WeakMap<Map, string>();
@@ -107,22 +100,15 @@ export async function createDatasetMap(
         ],
         // A single point has no size, and would otherwise be shown as close as the map goes.
         fitBoundsOptions: { padding: 24, maxZoom: Math.max(version.maxzoom, 4) },
-        // One finger scrolls the page past the map; two move the map.
-        cooperativeGestures: true,
-        attributionControl: false,
-        // North stays up: there is no control to turn back.
-        dragRotate: false,
-        touchPitch: false,
+        ...PLAIN_MAP,
     });
-    map.touchZoomRotate.disableRotation();
-    map.keyboard.disableRotation();
+    keepNorthUp(map);
     schemes.set(map, scheme);
     styles.set(map, version.style);
     if (version.kind === 'vector') {
         showPopups(map, version);
     }
     map.once('remove', () => removeProtocol(scheme));
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
 
     return map;
 }
@@ -208,16 +194,6 @@ function tileUrl(scheme: string, version: MapVersion, look?: Look): string {
     return drawn ? `${url}?min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}` : url;
 }
 
-/** The outline of the countries, under whatever a map shows. */
-export const countries: { sources: StyleSpecification['sources']; layers: LayerSpecification[] } = {
-    sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] } },
-    layers: [
-        { id: 'sea', type: 'background', paint: { 'background-color': '#dbe4ea' } },
-        { id: 'land', type: 'fill', source: 'outline', paint: { 'fill-color': '#f4f4f1' } },
-        { id: 'borders', type: 'line', source: 'outline', paint: { 'line-color': '#a1a1aa', 'line-width': 0.8 } },
-    ],
-};
-
 export function datasetStyle(version: MapVersion, scheme: string): StyleSpecification {
     const tiles = { tiles: [tileUrl(scheme, version)], bounds: version.bounds, maxzoom: version.maxzoom };
     const data: SourceSpecification =
@@ -226,17 +202,13 @@ export function datasetStyle(version: MapVersion, scheme: string): StyleSpecific
               { type: 'raster', tileSize: 256, ...tiles }
             : { type: 'vector', minzoom: version.minzoom, ...tiles };
 
-    return {
-        version: 8,
-        sources: { ...countries.sources, data },
-        layers: [
-            ...countries.layers,
-            ...(version.kind === 'raster'
-                ? // Pixels stay sharp, as they are in the file.
-                  [{ id: 'data', type: 'raster', source: 'data', paint: { 'raster-resampling': 'nearest' } } as const]
-                : vectorLayers(version)),
-        ],
-    };
+    return overOutline(
+        data,
+        version.kind === 'raster'
+            ? // Pixels stay sharp, as they are in the file.
+              [{ id: 'data', type: 'raster', source: 'data', paint: { 'raster-resampling': 'nearest' } }]
+            : vectorLayers(version),
+    );
 }
 
 /** All areas first, then all lines, then all points, so that nothing small is covered, and all labels on top. */

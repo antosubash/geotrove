@@ -6,6 +6,7 @@ pub mod converter;
 pub mod institute;
 pub mod levels;
 pub mod mcp;
+pub mod photos;
 pub mod raster;
 pub mod vector;
 pub mod world;

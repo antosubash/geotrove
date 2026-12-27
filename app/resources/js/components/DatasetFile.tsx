@@ -15,6 +15,9 @@ export interface Latest {
     is_import: boolean;
     name: string;
     reason: string | null;
+    /** Of an archive of photos: files that it held twice or the collection had already, and files of other types. */
+    duplicates: number | null;
+    skipped: number | null;
 }
 
 /** A file that came with the ready one. */
@@ -94,7 +97,7 @@ function Attachments({ attachments }: { attachments: Attachment[] }) {
 
 /** Asks again until the file is ready or has failed. */
 function Waiting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'latest'] });
+    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'photos', 'latest'] });
     const isImporting = latest.status === 'importing';
 
     return (
