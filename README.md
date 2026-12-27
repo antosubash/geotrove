@@ -16,7 +16,7 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 3. Open <http://localhost:8000> and register.
 4. Emails are not sent by default. Find the link that confirms your address with `docker compose logs worker`.
 
-`.env` holds what the system needs to start, and for now the values for email and for signing in with an institute account. The rest are settings, and a change needs no restart:
+`.env` holds what the system needs to start, and for now the values for signing in with an institute account. The rest are settings, and a change needs no restart:
 
 ```sh
 docker compose exec app geotrove settings:list
@@ -26,11 +26,21 @@ docker compose exec app geotrove settings:reset upload_limit
 
 `geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
 
-`REGISTRATION`, `UPLOAD_MAX_BYTES` and `SCRATCH_MAX_BYTES` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit` and `conversion_space` before you open it to others, or anyone can register.
+`REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password` and `mail_server` before you open it to others, or anyone can register.
 
 To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
 
-To send real email, set `MAIL_MAILER` in `.env` to `smtp` and fill in your mail server's settings, or to `resend`. The comments there say how. If a setting is missing or cannot be read, the system does not start, and `docker compose logs migrate` names it. Whether the server takes your email shows only when one is sent: register, then look at `docker compose logs worker`. Once you have fixed the reason for a failure, run `docker compose up -d` so that a changed `.env` takes effect. Then `docker compose exec worker geotrove queue:retry all` sends the failed emails again. If your mail server's certificate comes from your institute's own authority, mount the authority's certificate into `worker` and set `SSL_CERT_FILE` to its path there.
+To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
+
+```sh
+docker compose exec app geotrove settings:set mail_password
+docker compose exec app geotrove settings:set mail_server '{"host": "mail.example.org", "username": "geotrove", "from": "geotrove@example.org"}'
+docker compose exec worker geotrove mail:test you@example.org
+```
+
+`encryption` is `starttls` (the default, port 587), `tls` (port 465) or `none` (port 25, only for a server on a network that nobody else is on). Add `port` for another port. A service such as Resend works through its own mail server: `smtp.resend.com`, with the user name `resend` and your key as the password.
+
+If emails failed, `docker compose logs worker` says why. Once you have fixed the reason, `docker compose exec worker geotrove queue:retry all` sends them again. If your mail server's certificate comes from your institute's own authority, mount the authority's certificate into `worker` and set `SSL_CERT_FILE` to its path there.
 
 If `convert` does not become healthy, the system does not let ordinary programs make sandboxes. Ubuntu 23.10 and later block this. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows it until the next restart, for every program on the machine.
 
