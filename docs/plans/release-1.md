@@ -297,7 +297,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 **Tests**
 
 - `countries.shp.zip`, `rivers.geojson`, `places.parquet` and `weather-stations.csv` become maps with 177, 13, 243 and 238 shapes
-- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile"; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
+- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile" and what to zip; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
 - a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"
@@ -305,7 +305,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 - a truncated file, and one renamed from another format, fail with "This file is damaged or is not a …", naming the format
 - a zip that grows without end stops at the limits of the job
 - memory does not grow with the number of rows, shown with a generated CSV and a small memory limit, and tried by hand with GeoJSON, GeoParquet and CSV of 500 MB
-- the app refuses other names, such as `sea-surface-temperature.nc`, with "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+- the app refuses other names, such as `sea-surface-temperature.nc`, with "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
 
 **Done when** each format can be uploaded and seen on a map.
 

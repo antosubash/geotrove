@@ -2,6 +2,7 @@ import { Button, Callout, Input, Link, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { beforeBack } from '@/lib/back-button';
 import { forget, recall, remember } from '@/lib/remembered-upload';
 import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/uploader';
 
@@ -47,15 +48,23 @@ export default function UploadForm({
         const unload = (event: BeforeUnloadEvent) => event.preventDefault();
         window.addEventListener('beforeunload', unload);
         // Links inside the app do not unload anything, so they are asked about here.
+        const leave = () => window.confirm('Your file is still uploading. Leave and stop the upload?');
         const stopAsking = router.on('before', (event) => {
             const { method, url } = event.detail.visit;
-            if (method !== 'get' || url.pathname === window.location.pathname) return;
-            if (!window.confirm('Your file is still uploading. Leave and stop the upload?')) {
-                event.preventDefault();
-            }
+            // Forms on this page send and come back. Logging out is the one that leaves.
+            const stays = url.pathname === window.location.pathname || (method !== 'get' && url.pathname !== '/logout');
+            if (!stays && !leave()) event.preventDefault();
+        });
+        // Back and Forward start no visit, so they are caught before Inertia hears of them.
+        const here = { state: window.history.state as unknown, url: window.location.href };
+        const stopGuarding = beforeBack(() => {
+            if (window.location.pathname === new URL(here.url).pathname || leave()) return true;
+            window.history.pushState(here.state, '', here.url);
+            return false;
         });
         return () => {
             window.removeEventListener('beforeunload', unload);
+            stopGuarding();
             stopAsking();
         };
     }, [isSending]);

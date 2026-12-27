@@ -146,4 +146,10 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await question.dismiss();
     await leaving;
     expect(new URL(page.url()).pathname).toBe(dataset);
+    // Back on a phone or in the browser asks too.
+    const askedAgain = page.waitForEvent('dialog');
+    await page.evaluate(() => window.history.back());
+    await (await askedAgain).dismiss();
+    await expect(page).toHaveURL(new RegExp(`${dataset}$`));
+    await expect(page.getByText(/^Uploading/)).toBeVisible();
 });

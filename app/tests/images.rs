@@ -491,7 +491,7 @@ async fn each_kind_of_dataset_takes_its_own_files(app: Application) -> laravel::
             "This is a photo. To add photos, create a new dataset and choose Photos",
         ),
         (&photos, "snow.tif", "Upload a zip archive of JPEG photos"),
-        (&photos, "photo.jpg", "Upload a zip archive of JPEG photos"),
+        (&photos, "photo.jpg", "Put your photos in a zip archive and upload that"),
     ] {
         app.post(format!("/datasets/{}/versions", dataset.id))
             .acting_as(&owner)

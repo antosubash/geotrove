@@ -83,7 +83,7 @@ fn a_zip_with_backslashes_in_its_names_is_read() {
 #[test]
 fn a_zip_that_cannot_be_shown_is_refused() {
     let converter = Converter::start();
-    let none = "This archive holds no shapefile. Zip the .shp, .shx and .dbf files together and upload that zip";
+    let none = "This archive holds no shapefile. Zip the .shp, .shx, .dbf and .prj files together and upload that zip";
     let damaged = "This file is damaged or is not a zipped Shapefile";
     converter.refuses(&[
         (fixture("no-shapefile.zip"), none),

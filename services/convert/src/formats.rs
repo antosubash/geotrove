@@ -202,7 +202,7 @@ fn shapefiles(
 ) -> Result<Vec<Input>, Failure> {
     if names.is_empty() {
         return Err(Failure::refused(
-            "This archive holds no shapefile. Zip the .shp, .shx and .dbf files together and upload that zip",
+            "This archive holds no shapefile. Zip the .shp, .shx, .dbf and .prj files together and upload that zip",
         ));
     }
     if names.len() > MOST_SHAPEFILES {
