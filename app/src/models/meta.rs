@@ -1,6 +1,6 @@
 //! What the converter found out about a version, as stored in `dataset_versions.meta`.
 
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::models::{DatasetVersion, Kind, Status};
@@ -80,7 +80,7 @@ pub struct Layer {
     pub source: LayerSource,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Geometry {
     Point,

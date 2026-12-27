@@ -1,6 +1,7 @@
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::config::Section;
+use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
@@ -10,6 +11,9 @@ use serde_json::json;
 use crate::config::uploads::{Uploads, readable_size};
 use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, Status, User};
 use crate::services::details::{self, Details, entries};
+use crate::services::large_files::LargeFiles;
+use crate::services::map;
+use crate::services::tiles::Tiles;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -100,6 +104,8 @@ pub async fn show(
     auth: Auth<User>,
     Params(id): Params<Uuid>,
     uploads: Section<Uploads>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
@@ -164,6 +170,10 @@ pub async fn show(
     if let Some(visitor) = visitor {
         AccessLog::opened(visitor, dataset.id, ready.as_ref().map(|version| version.id)).await?;
     }
+    let map = match &ready {
+        Some(version) => map::of(&tiles, files, version).await,
+        None => None,
+    };
     let file = ready.map(|version| {
         json!({
             "id": version.id,
@@ -208,6 +218,7 @@ pub async fn show(
             }),
             is_owner,
             file,
+            map,
             latest,
             "upload_limit" => json!({ "max_bytes": uploads.max_bytes, "max_size": uploads.max_size() }),
             grants,

@@ -2,7 +2,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it and share it, also with people who have no account yet: they are invited by email. The owner sees who opened and downloaded it. Uploaded files are converted for a map, but there is no map yet. Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it and share it, also with people who have no account yet: they are invited by email. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. Do not use it for licensed or personal data.
 
 - [Design](docs/design.md)
 - [Build plan for the first slice](docs/plans/thin-slice.md)
