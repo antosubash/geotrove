@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function Login({ institute }: Props) {
-    const { status, errors } = usePage().props;
+    const { status, errors, registration_open } = usePage().props;
 
     return (
         <AuthLayout
@@ -19,9 +19,11 @@ export default function Login({ institute }: Props) {
                     : 'Enter your email and password below to log in'
             }
             footer={
-                <>
-                    Don't have an account? <Link href="/register">Sign up</Link>
-                </>
+                registration_open && (
+                    <>
+                        Don't have an account? <Link href="/register">Sign up</Link>
+                    </>
+                )
             }
         >
             <Head title="Log in" />

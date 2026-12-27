@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, model, row};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
@@ -18,4 +18,22 @@ pub struct Grant {
     pub dataset: BelongsTo<Dataset>,
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+impl Grant {
+    /// Gives access, or changes when it ends. One statement, so that doing it twice at once does not fail.
+    pub async fn give(dataset_id: Uuid, user_id: u64, expires_at: Option<Timestamp>) -> laravel::Result<()> {
+        Grant::upsert(
+            [row!(Grant {
+                dataset_id: dataset_id,
+                user_id: user_id,
+                expires_at: expires_at,
+            })],
+            (Grant::dataset_id, Grant::user_id),
+            [Grant::expires_at],
+        )
+        .await?;
+
+        Ok(())
+    }
 }

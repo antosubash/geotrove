@@ -1,0 +1,204 @@
+//! Invitations by email.
+//!
+//! The link goes only to the invited address, so whoever opens it reads that mailbox. This is what
+//! confirms the address of the account. The person who invites never gets to see the link.
+
+use laravel::auth::social::Provider;
+use laravel::auth::{MustVerifyEmail, RememberToken};
+use laravel::db::{self, Condition};
+use laravel::hash::PasswordHash;
+use laravel::model::{create, row, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::validation::invalid;
+use sha2::{Digest, Sha256};
+
+use crate::http::handlers::invitations;
+use crate::mail::{InvitationEmail, Inviter};
+use crate::models::{Dataset, Grant, Invitation, User};
+
+/// How many days a link works.
+const DAYS: i64 = 14;
+
+/// This many letters and digits hold as much chance as 32 random bytes.
+const TOKEN_LENGTH: usize = 43;
+
+/// What the owner of a dataset offers. `accounts:invite` offers only an account.
+pub struct Offer<'a> {
+    pub dataset: &'a Dataset,
+    pub owner: &'a User,
+    pub access_until: Option<Timestamp>,
+}
+
+/// Sends an invitation. It replaces an earlier one to the same address for the same dataset.
+pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()> {
+    let token = laravel::str::random(TOKEN_LENGTH);
+    let dataset_id = offer.as_ref().map(|offer| offer.dataset.id);
+
+    db::transaction(async |_| {
+        if dataset_id.is_none() {
+            // The unique index below does not compare rows without a dataset.
+            Invitation::query()
+                .filter(Invitation::email.eq(email) & Invitation::dataset_id.is_null())
+                .delete()
+                .await?;
+        }
+
+        // One statement, so that inviting twice at once does not fail.
+        Invitation::upsert(
+            [row!(Invitation {
+                dataset_id: dataset_id,
+                email: email,
+                token_hash: hash(&token),
+                invited_by: offer.as_ref().map(|offer| offer.owner.id),
+                access_until: offer.as_ref().and_then(|offer| offer.access_until),
+                expires_at: laravel::now().plus(DAYS.days()),
+                accepted_at: None::<Timestamp>,
+            })],
+            (Invitation::dataset_id, Invitation::email),
+            (
+                Invitation::token_hash,
+                Invitation::invited_by,
+                Invitation::access_until,
+                Invitation::expires_at,
+                Invitation::accepted_at,
+            ),
+        )
+        .await?;
+
+        laravel::mail::to(email)
+            .queue(InvitationEmail {
+                app: laravel::config().app.name.clone(),
+                inviter: offer.as_ref().map(|offer| Inviter::from(offer.owner)),
+                url: route!(invitations::show, token = &token)?,
+                days: DAYS,
+            })
+            .await
+    })
+    .await
+}
+
+/// Makes the link to one dataset useless, whether or not it was used.
+pub async fn close(dataset_id: Uuid, email: &str) -> laravel::Result<()> {
+    Invitation::query()
+        .filter(Invitation::dataset_id.eq(dataset_id) & Invitation::email.eq(email))
+        .delete()
+        .await?;
+
+    Ok(())
+}
+
+/// The invitation behind a link that still works. Every other link gets the same answer.
+pub async fn open_or_404(token: &str) -> laravel::Result<Invitation> {
+    Invitation::query()
+        .filter(opens(token))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))
+}
+
+fn opens(token: &str) -> Condition {
+    Invitation::token_hash.eq(hash(token)) & Invitation::unanswered() & Invitation::expires_at.gt(laravel::now())
+}
+
+fn hash(token: &str) -> String {
+    Sha256::digest(token).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// What an invited person chose for their account.
+pub struct Details {
+    pub name: String,
+    pub password: PasswordHash,
+}
+
+/// Uses up the invitation. Returns the account, and the dataset if it is now shared with them.
+///
+/// Without `details`, the account must exist and have a confirmed address, and the caller must have
+/// checked that its owner is asking.
+pub async fn accept(token: &str, details: Option<Details>) -> laravel::Result<(User, Option<Uuid>)> {
+    db::transaction(async |_| {
+        // Whoever comes second waits here, and then finds no open invitation.
+        let mut invitation = Invitation::query()
+            .filter(opens(token))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let user = settle_account(&invitation.email, details).await?;
+        update!(invitation {
+            accepted_at: laravel::now()
+        })
+        .await?;
+
+        let Some(dataset_id) = still_offered(&invitation).await? else {
+            return Ok((user, None));
+        };
+        Grant::give(dataset_id, user.id, invitation.access_until).await?;
+
+        Ok((user, Some(dataset_id)))
+    })
+    .await
+}
+
+async fn settle_account(email: &str, details: Option<Details>) -> laravel::Result<User> {
+    let existing = User::query()
+        .filter(User::email.eq(email))
+        .lock_for_update()
+        .first()
+        .await?;
+
+    match (existing, details) {
+        (Some(user), None) if user.has_verified_email() => Ok(user),
+        // Anyone could have registered this address, so nothing they chose may stay. A new password
+        // also ends every session and remembered sign-in.
+        (Some(mut user), Some(details)) if !user.has_verified_email() => {
+            update!(user {
+                name: details.name,
+                password: details.password,
+                remember_token: None::<RememberToken>,
+                provider: None::<Provider>,
+                provider_id: None::<String>,
+                staff_until: None::<Timestamp>,
+                email_verified_at: laravel::now(),
+            })
+            .await?;
+
+            Ok(user)
+        }
+        (None, Some(details)) => {
+            let created = create!(User {
+                name: details.name,
+                email: email,
+                password: details.password,
+                email_verified_at: laravel::now(),
+            })
+            .await;
+
+            match created {
+                Err(error) if db::is_unique_violation(&error) => changed_meanwhile(),
+                created => created,
+            }
+        }
+        _ => changed_meanwhile(),
+    }
+}
+
+/// The account was made or confirmed between showing the form and sending it.
+fn changed_meanwhile<T>() -> laravel::Result<T> {
+    invalid!(email => "This account has just changed. Open the link from your email again.");
+}
+
+/// The dataset, if whoever offered it may still share it.
+async fn still_offered(invitation: &Invitation) -> laravel::Result<Option<Uuid>> {
+    let (Some(dataset_id), Some(invited_by)) = (invitation.dataset_id, invitation.invited_by) else {
+        return Ok(None);
+    };
+    let inviter = User::find(invited_by).await?;
+    let offered = Dataset::query()
+        .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(inviter.as_ref()))
+        .exists()
+        .await?;
+
+    Ok(offered.then_some(dataset_id))
+}

@@ -27,6 +27,7 @@ x-app: &app
     AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-geotrove}
     AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
     UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-}
+    REGISTRATION: ${REGISTRATION:-open}
     TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     MAIL_MAILER: ${MAIL_MAILER:-log}
     RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -139,6 +140,21 @@ services:
       test: wget -qO /dev/null http://127.0.0.1:8333/healthz
       interval: 5s
       retries: 12
+
+  # Copies files to and from the storage for scripts/backup.sh and restore.sh. It never runs by itself.
+  rclone:
+    image: rclone/rclone:1.76.1
+    profiles: [tools]
+    networks: [private]
+    environment:
+      RCLONE_CONFIG_STORAGE_TYPE: s3
+      RCLONE_CONFIG_STORAGE_PROVIDER: SeaweedFS
+      RCLONE_CONFIG_STORAGE_ENDPOINT: http://storage:8333
+      RCLONE_CONFIG_STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-geotrove}
+      RCLONE_CONFIG_STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
+      # There is no settings file, and no home folder for the user that the scripts choose.
+      RCLONE_CONFIG: /dev/null
+      XDG_CACHE_HOME: /tmp
 
 networks:
   public:

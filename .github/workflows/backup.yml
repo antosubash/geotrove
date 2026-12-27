@@ -1,0 +1,30 @@
+name: Backup
+
+# Restores a backup into an empty system once a week, and when the change is about backups.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/**
+      - tests/e2e/backup.sh
+      - docker-compose.yml
+      - .github/workflows/backup.yml
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Back up and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Let the converter make its sandboxes
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The test makes its own settings, and runs a system of its own under its own name.
+      - run: bash tests/e2e/backup.sh
+        env:
+          BUILD_PROFILE: dev
