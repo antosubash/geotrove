@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Geotrove, facts};
-use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Meta};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Kind, Meta};
 use crate::services::catalog::{self, Asked};
 use crate::services::details::{self, Described};
 use crate::services::large_files::LargeFiles;
@@ -157,6 +157,8 @@ impl Geotrove {
     async fn details(&self, asked: One) -> laravel::Result<CallToolResult> {
         let dataset = self.dataset(&asked).await?;
         let Described { mut shown, version, .. } = details::described(&self.visitor, &dataset).await?;
+        let version_id = version.as_ref().map(|version| version.id);
+        AccessLog::opened(&self.visitor, None, &dataset, version_id).await?;
         shown["page"] = laravel::url::to(&format!("/datasets/{}", dataset.id)).into();
         // Photos have no such facts, and their archive is never sent.
         if let Some(version) = version.filter(|version| version.kind != Kind::Images) {
@@ -203,6 +205,7 @@ impl Geotrove {
         else {
             return Err(laravel::abort_with(422, "This raster has no data to show."));
         };
+        AccessLog::opened(&self.visitor, None, &dataset, Some(version.id)).await?;
         let shown = json!({
             "picture_bounds": drawing.bounds,
             "colours": if range { json!({ "from": drawn.min, "to": drawn.max }) } else { Value::Null },

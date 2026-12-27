@@ -1,7 +1,7 @@
 //! What a script or an assistant gets from the API. `access_matrix.rs` tests who may use it.
 mod support;
 
-use app::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Status, User, Way};
+use app::models::{AccessLog, Action, Dataset, DatasetKind, DatasetVersion, Grant, Status, User, Way};
 use app::services::tokens::{self, Holder};
 use laravel::model::{create, update};
 use laravel::queue;
@@ -89,7 +89,10 @@ async fn a_script_creates_uploads_shares_and_downloads(app: Application) -> lara
         received.extend_from_slice(piece.text().as_bytes());
     }
     assert!(received == file);
-    let log = AccessLog::query().first_or_fail().await?;
+    let log = AccessLog::query()
+        .filter(AccessLog::action.eq(Action::Download))
+        .first_or_fail()
+        .await?;
     assert_eq!((log.user_id, log.through), (Some(ben.id), Way::Script));
     assert!(log.token_id.is_some());
 

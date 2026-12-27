@@ -34,8 +34,8 @@ export default function Log({ dataset, entries }: Props) {
                 </div>
 
                 <Text>
-                    Who opened the page or downloaded the file, newest first. Your own visits to the page are not
-                    listed.
+                    Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
+                    assistant. Of your own use, only downloads are listed.
                 </Text>
 
                 {entries.data.length === 0 ? (

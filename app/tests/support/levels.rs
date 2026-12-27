@@ -14,6 +14,7 @@ use serde::Deserialize;
 use super::People;
 
 const LEVELS: &str = include_str!("../access-levels.json");
+const PROJECT_LEVELS: &str = include_str!("../access-projects.json");
 
 /// Each right holds the ones before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -28,6 +29,21 @@ pub enum Right {
 /// The right of each person, by situation.
 pub fn levels() -> BTreeMap<String, BTreeMap<String, Right>> {
     serde_json::from_str(LEVELS).expect("access-levels.json gives every person a right")
+}
+
+/// The right of each person to a project, by its access. This says nothing about the datasets in it.
+pub fn project_levels() -> BTreeMap<String, BTreeMap<String, Right>> {
+    serde_json::from_str(PROJECT_LEVELS).expect("access-projects.json gives every person a right")
+}
+
+/// The entry of `project_levels` that a situation of the dataset comes with.
+pub fn project_in(situation: &str) -> &'static str {
+    match opening(situation).and_then(|(_, access)| access) {
+        Some(ProjectAccess::Private) => "private project",
+        // As `people` makes it.
+        Some(ProjectAccess::Shared) | None => "shared project",
+        Some(ProjectAccess::Public) => "public project",
+    }
 }
 
 /// The situation in which some who see a version are refused its files.

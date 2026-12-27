@@ -8,8 +8,8 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, assistants, catalog, datasets, downloads, grants, images, imports, invitations, styles, tiles, tokens,
-    welcome, withdrawals,
+    access_logs, assistants, catalog, dataset_projects, datasets, downloads, grants, images, imports, invitations,
+    projects, styles, tiles, tokens, welcome, withdrawals,
 };
 use crate::http::middleware::{administrators_only, limit_guest_downloads, limit_guest_tiles};
 use crate::settings;
@@ -73,6 +73,9 @@ pub fn routes(route: &mut Router) {
             route.post("/datasets", datasets::store);
             route.get("/datasets/create", datasets::create);
 
+            route.get("/projects", projects::index);
+            route.post("/projects", projects::store);
+
             route.get("/tokens", tokens::index);
             route
                 .post("/tokens", tokens::store)
@@ -93,6 +96,8 @@ pub fn routes(route: &mut Router) {
     route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
     route.get("/datasets/{dataset}/log", access_logs::index);
+    route.get("/datasets/{dataset}/project", dataset_projects::edit);
+    route.patch("/datasets/{dataset}/project", dataset_projects::update);
     route.put("/datasets/{dataset}/assistants", assistants::update);
     route
         .post("/datasets/{dataset}/grants", grants::store)
@@ -108,6 +113,15 @@ pub fn routes(route: &mut Router) {
         .post("/datasets/{dataset}/invitations", invitations::store)
         .middleware(Throttle::per_minute(20).bucket("invitations"));
     route.delete("/datasets/{dataset}/invitations/{invitation}", invitations::destroy);
+
+    // The same goes for projects.
+    route.get("/projects/{project}", projects::show);
+    route.patch("/projects/{project}", projects::update);
+    route.delete("/projects/{project}", projects::destroy);
+    route
+        .post("/projects/{project}/members", projects::add_member)
+        .middleware(Throttle::per_minute(20).bucket("grants"));
+    route.delete("/projects/{project}/members/{member}", projects::remove_member);
 
     super::uploads::routes(route);
     route

@@ -45,6 +45,7 @@ pub struct Info {
 pub struct CoordinateSystem {
     #[serde(default)]
     pub wkt: String,
+    pub projjson: Option<serde_json::Value>,
 }
 
 impl CoordinateSystem {

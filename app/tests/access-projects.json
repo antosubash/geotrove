@@ -1,0 +1,47 @@
+{
+    "private project": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "project owner": "manage",
+        "project member": "none",
+        "project contributor": "none",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
+    "shared project": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "project owner": "manage",
+        "project member": "see",
+        "project contributor": "see",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
+    "public project": {
+        "guest": "see",
+        "stranger": "see",
+        "unverified account": "see",
+        "colleague with an expired grant": "see",
+        "project owner": "manage",
+        "project member": "see",
+        "project contributor": "see",
+        "former project contributor": "see",
+        "member of another project": "see",
+        "disabled account with a grant": "see",
+        "administrator": "see",
+        "colleague": "see",
+        "owner": "see"
+    }
+}

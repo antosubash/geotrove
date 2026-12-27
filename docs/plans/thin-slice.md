@@ -90,7 +90,7 @@ geotrove/
 
 ## Shared contracts
 
-**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, with the other endings of [release 1](release-1.md#46-more-vector-formats), `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`. The app builds them from the version id and never from a user's input.
+**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, with the other endings of [release 1](release-1.md#46-more-vector-formats), `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`, `derived/{ver}/table-{i}.parquet`. The app builds them from the version id and never from a user's input.
 
 **Routes.** All are in the `web` group and use the session. "See" means the owner or someone with a valid grant.
 

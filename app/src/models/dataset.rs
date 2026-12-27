@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{DatasetVersion, Grant, Invitation, Project, User};
 
-/// What the owner of a dataset has agreed to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+/// What the owner of a dataset has agreed to. Each level opens more than the one before, and `None` opens nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum AgreedAccess {
     /// The owner and members of its project may see it. Without a project, that is nobody.

@@ -129,6 +129,7 @@ The access matrix lists each route with the status for each person. With levels 
 
 - `access-matrix.json` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
+- `access-projects.json` says the same for the routes about a project, by what the project allows. Whoever may open its page still sees only the datasets there that `access-levels.json` lets them see.
 
 The test tries every route with every situation and person. Each task adds its situations to `access-levels.json` and `arrange` in `app/tests/support/levels.rs`, and its people to `people` in `app/tests/support/mod.rs`. Some need more of the test itself: #27 and #43 change a version, so `arrange` must also get that; #27 answers 410 to some who see a version, and gives nobody a right to a deleted dataset; and from #40 on, two people may change the same thing, so each needs a fresh one.
 
@@ -185,7 +186,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /invitations?token=…`, `POST /invitations` with the token in the form | whoever has the link | #65 |
 | `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback` | guests | #41 |
 | `POST` and `DELETE /versions/{version}/withdraw`, `DELETE /datasets/{dataset}` | manage | #27 |
-| `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
+| `GET` and `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
@@ -364,7 +365,9 @@ The scripts can be written now. The test of tiles needs #17, #18 and #19.
 
 **Files:** a new `services/convert/src/table.rs`, `services/convert/src/vector.rs`, `app/src/jobs/convert_version.rs`
 
-**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. It is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system. `ogr2ogr` writes the layer to FlatGeobuf, and our own code writes the Parquet file from it, because GDAL here cannot (see #46). Share the Parquet code with #46.
+**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. The worker records their number as `meta.tables`. A table is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system.
+
+GDAL here cannot write Parquet (see #46), so our own code does. For a GeoPackage, Shapefile or GeoJSON file, `ogr2ogr` first copies the layer to a GeoPackage, which keeps every value that fits the type of its column, and every shape. FlatGeobuf does not: it turns an empty point into the point 0 0, fails on an empty line and drops heights. A GeoParquet or CSV file is read directly, so GeoParquet keeps every type. Curves become straight lines. Column names are those of the map, which differ from the source where a name repeats or holds a line break. A CSV column of numbers stays text if a 64-bit float would change a value. A layer of more than 1998 columns is refused.
 
 **Tests**
 
@@ -442,9 +445,9 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 
 **Tests**
 
-- opening the page writes `open`, once an hour for each person and dataset; the owner's own visits are not written
+- opening the page writes `open`, once an hour for each person and dataset; reads of the details with a token count the same way, for each token; the owner's own visits are not written
 - the owner sees name, action, version and time, newest first, 50 to a page; the pieces of one download on one day are one line
-- guests appear as a daily number, without address; it counts one visit an hour for each network address, so people who share one count together
+- guests appear as a daily number, without address; it counts one visit an hour for each network address, or for each token, so people who share one count together
 - the entries of a person whose account is gone stay, without a name
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
@@ -518,7 +521,7 @@ Whatever adds a row for a dataset turns the error for a dataset deleted a moment
 The [image plan](image-collections.md#task-2-projects) has the tables, routes and most tests. This plan adds:
 
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
-- going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
+- going public needs a shown version that is not withdrawn and no file still on its way, and a page that lists what becomes visible: every version and attached file, withdrawn ones too, with every column name of a vector file. The owner confirms that list, and the server refuses if it has changed since
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
 - a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on

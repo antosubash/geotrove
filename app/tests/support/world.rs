@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app::models::{Attachment, DatasetVersion, Grant, Invitation, User};
+use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
 use laravel::axum::http::{Method, header};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -61,7 +61,16 @@ impl World {
             expires_at: laravel::now().plus(1.days()),
         })
         .await?;
+        let member = ProjectMember::query()
+            .filter(
+                ProjectMember::project_id.eq(people.project.id)
+                    & ProjectMember::user_id.eq(people.named("former project contributor").id),
+            )
+            .first_or_fail()
+            .await?;
         let mut values = BTreeMap::from([
+            ("project", people.project.id.to_string()),
+            ("member", member.id.to_string()),
             ("invitation", invitation.id.to_string()),
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
