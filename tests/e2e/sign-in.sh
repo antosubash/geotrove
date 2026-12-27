@@ -24,10 +24,9 @@ INSTITUTE_SIGN_IN=openid INSTITUTE_NAME="Example Institute" INSTITUTE_STAFF_CLAI
     docker compose up -d --wait app
 
 # It shares the network of `app`, so that both find each other at localhost and no port is opened.
-docker create --name "$name" --network "container:$(docker compose ps -q app)" \
+docker run -d --name "$name" --network "container:$(docker compose ps -q app)" \
+    -v "$PWD/tests/e2e/sign-in-realm.json:/opt/keycloak/data/import/realm.json:ro" \
     keycloak/keycloak:26.4 start-dev --import-realm >/dev/null
-docker cp -q tests/e2e/sign-in-realm.json "$name:/opt/keycloak/data/import/realm.json"
-docker start "$name" >/dev/null
 in_app() { docker compose exec -T app sh -c "$1"; }
 if ! in_app "for i in \$(seq 90); do curl -fs -o /dev/null $keycloak && exit; sleep 1; done; exit 1"; then
     docker logs --tail 50 "$name"
