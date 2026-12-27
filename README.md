@@ -18,6 +18,10 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 
 If `convert` does not become healthy, the system does not let ordinary programs make sandboxes. Ubuntu 23.10 and later block this. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows it until the next restart, for every program on the machine.
 
+## Back up
+
+`bash scripts/backup.sh DIR` backs up a running system, and `bash scripts/restore.sh DIR` restores it into an empty one. [Backups](docs/backups.md) says how to run and protect them.
+
 ## Licence
 
 [Apache 2.0](LICENSE). The app started from Laravel's [starter kits](app/LICENSE-laravel.md) (MIT). The files in `tests/data/` keep [their own licences](tests/data/README.md#sources-and-licences).

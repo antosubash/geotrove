@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# Backs up a system with data, restores it into an empty one and looks around there.
+# It runs a system of its own, under a name of its own, and removes it with its data at the end.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# Never the project's usual name: this test deletes the volumes of the system it works on.
+export COMPOSE_PROJECT_NAME=geotrove-backup-test
+work=$(mktemp -d)
+backup=$work/backup
+export APP_PORT=${BACKUP_TEST_PORT:-18000}
+url=http://localhost:$APP_PORT
+export APP_URL=$url
+APP_KEY=base64:$(openssl rand -base64 32)
+DB_PASSWORD=$(openssl rand -hex 24)
+STORAGE_SECRET_KEY=$(openssl rand -hex 24)
+export APP_KEY DB_PASSWORD STORAGE_SECRET_KEY
+export STORAGE_ACCESS_KEY=geotrove
+
+cleanup() {
+    local status=$?
+    [ "$status" -eq 0 ] || docker compose logs --tail 50 || true
+    docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+    rm -rf "${work:?}"
+}
+trap cleanup EXIT
+
+failed=0
+check() {
+    if "${@:2}"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi
+}
+
+sql() { docker compose exec -T db psql -U geotrove -d geotrove -v ON_ERROR_STOP=1 -tAc "$1"; }
+storage() { docker compose run --rm --no-deps -T rclone "$@"; }
+
+# --- A browser with a cookie jar per person -------------------------------------------------------
+
+# Names the person, the method, the path and more arguments for curl. Prints the status.
+request() {
+    local jar=$work/$1.cookies token=
+    if [ -e "$jar" ]; then
+        token=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar" | sed 's/%3D/=/g; s/%2F/\//g; s/%2B/+/g')
+    fi
+    curl -sS -o "$work/body" -w '%{http_code}' -b "$jar" -c "$jar" -X "$2" \
+        -H "X-XSRF-TOKEN: $token" -H "Origin: $url" -H 'Accept: application/json' "${@:4}" "$url$3"
+}
+# Like `request`, after the status that it must answer with.
+expect() {
+    local wanted=$1 got
+    shift
+    got=$(request "$@")
+    if [ "$got" != "$wanted" ]; then
+        echo "$1 $2 $3: expected $wanted, got $got: $(head -c 500 "$work/body")" >&2
+        return 1
+    fi
+}
+
+json=(-H 'Content-Type: application/json')
+
+# Gives the person a verified account and signs them in.
+join() {
+    local account="\"email\":\"$1@example.com\",\"password\":\"long-enough-password\""
+    request "$1" GET /register >/dev/null
+    request "$1" POST /register "${json[@]}" \
+        -d "{\"name\":\"$1\",$account,\"password_confirmation\":\"long-enough-password\"}" >/dev/null
+    sql "UPDATE users SET email_verified_at = now() WHERE email = '$1@example.com'" >/dev/null
+    [ "$(sql "SELECT count(*) FROM users WHERE email = '$1@example.com'")" = 1 ]
+}
+sign_in() {
+    : >"$work/$1.cookies"
+    request "$1" GET /login >/dev/null
+    request "$1" POST /login "${json[@]}" \
+        -d "{\"email\":\"$1@example.com\",\"password\":\"long-enough-password\"}" >/dev/null
+}
+
+# Prints the id of a new dataset with this title.
+dataset() {
+    request owner POST /datasets "${json[@]}" -d "{\"title\":\"$1\",\"licence\":\"CC0\"}" >/dev/null
+    sql "SELECT id FROM datasets WHERE title = '$1'"
+}
+# Names the dataset, the file name and the size. Prints the new version's id.
+announce() {
+    expect 200 owner POST "/datasets/$1/versions" "${json[@]}" -d "{\"name\":\"$2\",\"size\":$3}"
+    sed 's/.*"version_id":"\([^"]*\)".*/\1/' "$work/body"
+}
+upload() {
+    local version
+    version=$(announce "$1" "$(basename "$2")" "$(stat -c %s "$2")")
+    expect 204 owner PUT "/versions/$version/parts/1" -H "Content-Type: application/octet-stream" --data-binary "@$2"
+    expect 204 owner POST "/versions/$version/complete"
+    echo "$version"
+}
+
+# --- A system with data ---------------------------------------------------------------------------
+
+docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+docker compose up -d --build --wait
+
+join owner
+join stranger
+sign_in owner
+
+raster_dataset=$(dataset Elevation)
+raster=$(upload "$raster_dataset" tests/data/elevation-float32.tif)
+vector_dataset=$(dataset Europe)
+vector=$(upload "$vector_dataset" tests/data/europe.gpkg)
+unfinished_dataset=$(dataset Unfinished)
+unfinished=$(announce "$unfinished_dataset" large.tif 100000000)
+head -c 67108864 /dev/zero >"$work/part"
+expect 204 owner PUT "/versions/$unfinished/parts/1" -H "Content-Type: application/octet-stream" --data-binary "@$work/part"
+
+# TODO(#17): wait for the conversion instead, once it exists.
+printf 'raster' | storage rcat "storage:geotrove/derived/$raster/raster.tif"
+printf 'vector' | storage rcat "storage:geotrove/derived/$vector/vector.pmtiles"
+sql "UPDATE dataset_versions SET status = 'ready' WHERE id IN ('$raster', '$vector')" >/dev/null
+
+# --- Backups --------------------------------------------------------------------------------------
+
+check "a backup made during an upload succeeds" bash scripts/backup.sh "$backup" >"$work/backup.log" 2>&1
+cat "$work/backup.log"
+no_secret_printed() { ! grep -qF -e "$DB_PASSWORD" -e "$STORAGE_SECRET_KEY" "$work/backup.log"; }
+check "the backup prints no password" no_secret_printed
+only_the_app_has_a_port() {
+    [ "$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --format '{{.Ports}}' |
+        grep -c -- '->')" = 1 ]
+}
+check "the backup opens no port" only_the_app_has_a_port
+private_folder() { [ "$(stat -c %a "$backup")" = 700 ] && [ "$(stat -c %a "$backup/database.dump")" = 600 ]; }
+check "only its owner can read the backup" private_folder
+check "the backup passes its check" bash scripts/restore.sh --check "$backup"
+check "a second backup into the same folder succeeds" bash scripts/backup.sh "$backup"
+
+# A dataset is deleted after the database was dumped and before its files are copied.
+doomed_dataset=$(dataset Doomed)
+doomed=$(upload "$doomed_dataset" tests/data/elevation-float32.tif)
+mkdir "$work/bin"
+real=$(command -v docker)
+cat >"$work/bin/docker" <<SHIM
+#!/usr/bin/env bash
+if [[ "\$*" == *" rclone lsf "* ]] && [ ! -e "$work/deleted" ]; then
+    touch "$work/deleted"
+    $real compose exec -T db psql -U geotrove -d geotrove -qc "DELETE FROM dataset_versions WHERE id = '$doomed'" </dev/null
+    $real compose run --rm --no-deps -T rclone deletefile "storage:geotrove/originals/$doomed/source.tif" </dev/null
+fi
+exec $real "\$@"
+SHIM
+chmod +x "$work/bin/docker"
+check "a dataset deleted while the backup runs does not make it fail" \
+    env PATH="$work/bin:$PATH" bash scripts/backup.sh "$work/with-deletion"
+check "the deletion happened" test -e "$work/deleted"
+check "that backup passes its check" bash scripts/restore.sh --check "$work/with-deletion"
+
+# Damages a copy of the backup in the named way. The check must fail and name the file.
+refuses_damage() {
+    local copy=$work/damaged file=files/originals/$raster/source.tif
+    rm -rf "${copy:?}"
+    cp -a "$backup" "$copy"
+    case $1 in
+        missing) rm "${copy:?}/$file" ;;
+        changed) printf 'X' | dd of="$copy/$file" bs=1 seek=100 conv=notrunc status=none ;;
+        unlisted)
+            rm "${copy:?}/$file"
+            sed -i "\|originals/$raster/|d" "$copy/files.tsv"
+            ;;
+    esac
+    ! bash scripts/restore.sh --check "$copy" >"$work/check.log" 2>&1 &&
+        grep -q "originals/$raster/source.tif" "$work/check.log"
+}
+check "a missing file fails the check by name" refuses_damage missing
+check "a changed file fails the check by name" refuses_damage changed
+check "a ready version's file that no list names fails the check too" refuses_damage unlisted
+
+lost_in_storage() {
+    local derived=storage:geotrove/derived/$vector/vector.pmtiles status=0
+    storage moveto "$derived" storage:geotrove/aside
+    bash scripts/backup.sh "$work/incomplete" >"$work/check.log" 2>&1 || status=$?
+    storage moveto storage:geotrove/aside "$derived"
+    [ "$status" -ne 0 ] && grep -q "derived/$vector/vector.pmtiles" "$work/check.log" &&
+        [ ! -e "$work/incomplete/database.dump" ]
+}
+check "a backup of a system that lost a file fails and names it" lost_in_storage
+
+# --- Restoring ------------------------------------------------------------------------------------
+
+refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
+check "restoring is refused while the system runs" refuses 'still running'
+docker compose stop app worker scheduler >/dev/null
+check "restoring is refused when the database holds data" refuses 'database already holds data'
+sql 'TRUNCATE users, datasets, dataset_versions, grants, access_logs, jobs CASCADE' >/dev/null
+printf 'other' | storage rcat storage:geotrove/other
+check "restoring is refused when the storage holds other files" refuses 'storage already holds'
+
+docker compose down --volumes >/dev/null
+check "restoring into an empty system succeeds" bash scripts/restore.sh "$backup"
+docker compose up -d --wait
+
+sign_in owner
+sign_in stranger
+downloads_the_same() {
+    expect 200 owner GET "/versions/$1/download" && cmp -s "$work/body" "$2"
+}
+check "the owner downloads the same raster" downloads_the_same "$raster" tests/data/elevation-float32.tif
+check "the owner downloads the same vector" downloads_the_same "$vector" tests/data/europe.gpkg
+for id in "$raster_dataset" "$vector_dataset"; do
+    check "the owner sees dataset $id" expect 200 owner GET "/datasets/$id" -H 'Accept: text/html'
+    check "a stranger does not see dataset $id" expect 404 stranger GET "/datasets/$id"
+done
+for id in "$raster" "$vector"; do
+    check "a stranger cannot download version $id" expect 404 stranger GET "/versions/$id/download"
+done
+derived_is_back() { [ "$(storage cat "storage:geotrove/derived/$raster/raster.tif")" = raster ]; }
+check "the map files are back" derived_is_back
+
+# The storage no longer knows the unfinished upload, and the usual clean-up removes what is left of it.
+unfinished_is_cleaned_up() {
+    sql "UPDATE dataset_versions SET created_at = now() - interval '8 days' WHERE id = '$unfinished'" >/dev/null
+    docker compose exec -T scheduler geotrove uploads:clean >/dev/null &&
+        [ -z "$(sql "SELECT id FROM dataset_versions WHERE id = '$unfinished'")" ]
+}
+check "the unfinished upload is cleaned up later" unfinished_is_cleaned_up
+
+exit "$failed"
