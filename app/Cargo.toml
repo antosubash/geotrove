@@ -38,6 +38,7 @@ tokio = { version = "1", features = ["fs", "io-util", "rt", "sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
+base64 = "0.23"
 object_store = "0.14"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "time"] }
