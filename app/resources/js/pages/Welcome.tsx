@@ -2,6 +2,7 @@ import { Button, Heading, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
+import Mark from '@/components/Mark';
 
 export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
     const { name, auth, registration_open } = usePage().props;
@@ -11,7 +12,8 @@ export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
             <Head title="Welcome" />
 
             <div className="flex flex-col items-center gap-6 text-center">
-                <Heading size="xl" level={1} className="wrap-anywhere">
+                <Mark className="size-16" />
+                <Heading size="2xl" level={1} className="wrap-anywhere">
                     {name}
                 </Heading>
                 <Text className="max-w-md">Keep, control and show public and private map data in one place.</Text>
