@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::thread::available_parallelism;
 use std::time::Duration;
 
-use geotrove_tiles::{Cog, Style};
+use geotrove_tiles::{Archive, Cog, Style, vector_tile};
+use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
 use moka::future::Cache;
@@ -18,12 +19,16 @@ use crate::services::large_files::LargeFiles;
 /// A raster's header lists every block of its file, so the cache is bounded by their weight, not their number.
 const RASTER_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 
+/// An open archive holds little more than its first directory, at most 16 KiB of it as stored.
+const OPEN_ARCHIVES: u64 = 256;
+
 /// Far longer than a range of a header or a block takes from a storage that works.
 const READ_LIMIT: Duration = Duration::from_secs(20);
 
 pub struct Tiles {
     /// Versions never change once ready, so an opened file stays right.
     rasters: Cache<Uuid, Arc<Cog>>,
+    archives: Cache<Uuid, Arc<Archive>>,
     /// Keeps drawing from taking the processor away from pages and sign-ins.
     drawing: Arc<Semaphore>,
 }
@@ -44,6 +49,10 @@ impl Tiles {
                 // it is asked for. A large raster would then be opened again for every tile.
                 .eviction_policy(EvictionPolicy::lru())
                 .build(),
+            archives: Cache::builder()
+                .max_capacity(OPEN_ARCHIVES)
+                .eviction_policy(EvictionPolicy::lru())
+                .build(),
             drawing: Arc::new(Semaphore::new(available_parallelism().map_or(1, |cores| cores.get()))),
         }
     }
@@ -52,6 +61,31 @@ impl Tiles {
     pub async fn holds(&self, version: Uuid) -> bool {
         self.rasters.run_pending_tasks().await;
         self.rasters.contains_key(&version)
+    }
+
+    /// The stored bytes of a vector tile and how they are compressed, or `None` where the archive
+    /// has no tile.
+    pub async fn vector(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        (z, x, y): (u8, u32, u32),
+    ) -> laravel::Result<Option<(Bytes, Option<&'static str>)>> {
+        let (id, key) = (version.id, version.derived_key());
+        // Nothing is drawn and opening reads little, so this takes no permit and no task of its own.
+        let archive = self
+            .archives
+            .try_get_with(id, async move {
+                let store = Arc::new(DerivedFiles::new(files, READ_LIMIT));
+                Archive::open(store, key.into()).await.map(Arc::new)
+            })
+            .await
+            .map_err(|error| failure(id, error.as_ref()))?;
+        let tile = vector_tile(&archive, z, x, y)
+            .await
+            .map_err(|error| failure(id, &error))?;
+
+        Ok(tile.map(|tile| (tile, archive.content_encoding())))
     }
 
     /// A PNG, or `None` where the raster has no data.
