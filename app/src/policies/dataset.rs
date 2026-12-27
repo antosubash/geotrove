@@ -81,10 +81,10 @@ impl Dataset {
         by_ownership(visitor)
     }
 
-    /// The visitor's own list: what they own, and what is shared with them. It never holds a dataset
-    /// that `visible_to` leaves out.
+    /// The visitor's own list: what they own, and what is shared with them. `visible_to` keeps out
+    /// what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
-        by_ownership(visitor) | by_grant(visitor)
+        (by_ownership(visitor) | by_grant(visitor)) & Self::visible_to(visitor)
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

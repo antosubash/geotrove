@@ -148,9 +148,8 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
 - Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, convert_bytes bigint nullable, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
 - Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
-- Since [#67](release-1.md#shared-names), the conditions and the policy below take a `Visitor` instead of a user.
-- Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
-- Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition`. It matches nothing for a guest or an unverified account.
+- Produces: `DatasetPolicy::view(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access>`, `::edit(...)` and `::manage(...)`, all denying with `Access::deny_as_not_found()`. [#67](release-1.md#shared-names) replaced the user with a `Visitor`.
+- Produces: `Dataset::visible_to(visitor: &Visitor) -> db::Condition`. It matches nothing for a guest or an unverified account.
 - Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
 - Produces: `DatasetVersion::visible_or_404` and `::managed_or_404` in the same form, for routes that hold only a version id
 

@@ -141,7 +141,9 @@ fn routes(app: &Application) -> Vec<String> {
 fn differences(app: &Application) -> Vec<String> {
     let (matrix, routes) = (matrix(), routes(app));
     let missing = routes.iter().filter(|route| !matrix.contains_key(*route)).map(|route| {
-        format!("`{route}` is not in app/tests/access-matrix.json. Add it there with the answer for each person.")
+        format!(
+            "`{route}` is not in app/tests/access-matrix.json. Add it there with the right it needs and its answer."
+        )
     });
     let gone = matrix
         .keys()
