@@ -155,6 +155,9 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
 | `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
+| `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
+| `dataset_versions` | `status` gains `importing` | #50 |
+| `access_logs` | `attachment_id nullable` | #50 |
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
 | `project_members` | `user_id` becomes nullable; `group_id nullable`, with the same rules | #40 |
 | `groups`, `group_members` | `id, name unique, timestamps`; `group_id, user_id`, unique together | #40 |
@@ -307,9 +310,11 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). `INSTITUTE_SIGN_IN` picks one provider, or none:
 
 - `microsoft` uses the built-in driver. `MICROSOFT_TENANT` must be one organisation's id. The app refuses to start with `common`, `organizations` or `consumers`, because anyone could then become staff.
-- `openid` uses a small driver of our own for Keycloak and similar systems, set up with `INSTITUTE_NAME` and the three addresses for authorising, tokens and user details.
+- `openid` uses a small driver of our own for Keycloak and similar systems, set up with the three addresses `OPENID_AUTHORIZE_URL`, `OPENID_TOKEN_URL` and `OPENID_USER_URL`, which must use HTTPS.
 
-`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Check first that the built-in Microsoft driver passes this claim on; if not, read it from the ID token in a driver of our own. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. The built-in Microsoft driver passes this claim on, with all others of the ID token. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+
+An account whose address nobody confirmed belongs to whoever confirms it. So whatever confirms it, a sign-in, a new password or an invitation, also removes the ways in that were there before: the password, the link to an institute account, and all sessions. Sessions end only when the password changes, so an account without one gets a random one.
 
 This needs no decision about the institute's own system, unless it offers only SAML. Then this task builds the same thing for test systems, and SAML gets an issue of its own.
 
@@ -318,10 +323,10 @@ This needs no decision about the institute's own system, unless it offers only S
 - the first sign-in makes an account; the next finds it by provider and id, also after the address changed there
 - each sign-in with the staff claim sets `staff_until` to 30 days from now; signing in with a password does not
 - a guest of the institute's system, who lacks the claim, does not become staff, and the next sign-in of someone who lost it clears `staff_until`; neither touches `staff_by_hand_until`
-- an address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
-- a confirmed address links an existing account that has no link yet; if that account was never verified, its password is removed
+- a confirmed address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
+- a confirmed address links an existing account that has no link yet; if that account was never verified, its old password and sessions stop working
 - an address that the provider has not confirmed never links to an existing account; a new account must confirm it by email
-- an account without a password can set one through the reset email
+- an account without a password can set one through the reset email; if its address was never confirmed, that also removes its link to an institute account
 - cancelling at the provider leads back to sign-in with a message
 - with no provider set, the button is missing and the routes answer 404
 
@@ -396,7 +401,7 @@ The raster tile route gains `classes=1:1f77b4,2:ff7f0e`. At most 64 classes or s
 
 A person pastes an address or DOI. The page lists the record's files, and the person picks the one for the map. The others become attachments. The dataset starts private, with title, description, authors, keywords, licence, publication's DOI and address filled in.
 
-**First step:** save the answer of `GET https://zenodo.org/api/records/{id}` for one small public record as a test fixture. This plan was written without access to Zenodo, so the field names (`files[].key`, `size`, `checksum` as `md5:…`, `links.self`) come from other programs' code and are not confirmed.
+**Test answer:** `app/tests/fixtures/zenodo-record.json` is a real answer of `GET https://zenodo.org/api/records/7254221`, with invented names for the authors. It confirms the field names: `files[].key`, `size`, and `checksum` as `md5:…`. Links in an answer are never used; every address is built from the number and the file name.
 
 **Tests,** with the framework's fake HTTP client
 

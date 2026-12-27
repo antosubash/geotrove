@@ -2022,6 +2022,7 @@ name = "geotrove"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64",
  "futures-util",
  "geotrove-tiles",
  "html2text",
