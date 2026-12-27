@@ -3,7 +3,9 @@ pub mod config;
 mod console;
 pub mod http;
 pub mod models;
+pub mod policies;
 pub mod routes;
 pub mod testing;
+mod validation;
 
 pub use app::{configure, create};

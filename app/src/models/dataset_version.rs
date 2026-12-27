@@ -1,0 +1,45 @@
+use laravel::model::{BelongsTo, model};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::models::Dataset;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Raster,
+    Vector,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Uploading,
+    Converting,
+    Ready,
+    Failed,
+}
+
+/// The table also has `footprint`, a PostGIS polygon that only SQL reads and writes.
+#[model]
+pub struct DatasetVersion {
+    pub id: Uuid,
+    pub dataset_id: Uuid,
+    pub number: i32,
+    pub kind: Kind,
+    pub status: Status,
+    pub failure_reason: Option<String>,
+    pub original_key: String,
+    pub original_name: String,
+    pub size_bytes: i64,
+    pub convert_bytes: Option<i64>,
+    pub upload_id: Option<String>,
+    pub meta: Option<serde_json::Value>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub dataset: BelongsTo<Dataset>,
+}
