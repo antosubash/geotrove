@@ -146,10 +146,10 @@ async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Applic
     grant(&dataset, &colleague, None).await?;
     let mut ready = version_of(&dataset).await?;
     let layer = json!({
-        "name": "countries", "geometry": "polygon", "fields": [],
+        "name": "countries", "geometry": "polygon", "fields": [], "too_small": 7,
         "source": {"crs": "EPSG:4326", "rows": 1, "columns": []},
     });
-    let facts = json!({ "layers": [layer], "minzoom": 0, "maxzoom": 5, "bounds": BOUNDS });
+    let facts = json!({ "layers": [layer], "minzoom": 0, "maxzoom": 5, "complete_from": 3, "bounds": BOUNDS });
     update!(ready {
         kind: Kind::Vector,
         meta: facts
@@ -170,7 +170,9 @@ async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Applic
             .equals("map.range", None::<()>)
             .equals("map.ramp", false)
             .equals("map.layers.0.name", "countries")
-            .equals("map.layers.0.geometry", "polygon");
+            .equals("map.layers.0.geometry", "polygon")
+            .equals("map.layers.0.too_small", 7)
+            .equals("map.complete_from", 3);
     }
 
     Ok(())

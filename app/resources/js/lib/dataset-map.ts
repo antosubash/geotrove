@@ -31,7 +31,10 @@ export interface MapVersion {
     /** The values that the colours run between, if a change of them changes the picture. */
     range: { min: number; max: number } | null;
     ramp: boolean;
-    layers: { name: string; geometry: 'point' | 'line' | 'polygon' | 'mixed' }[];
+    /** `too_small` counts shapes too small for the last zoom level, or is `null` if they could not be counted. */
+    layers: { name: string; geometry: 'point' | 'line' | 'polygon' | 'mixed'; too_small: number | null }[];
+    /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */
+    complete_from: number | null;
 }
 
 export interface Look {
@@ -92,8 +95,12 @@ export async function createDatasetMap(
         // One finger scrolls the page past the map; two move the map.
         cooperativeGestures: true,
         attributionControl: false,
+        // North stays up: there is no control to turn back.
         dragRotate: false,
+        touchPitch: false,
     });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
     schemes.set(map, scheme);
     map.once('remove', () => removeProtocol(scheme));
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Look, MapVersion, Ramp } from '@/lib/dataset-map';
 import { layerColour } from '@/lib/layer-colour';
+import { fieldsFor, lookFrom } from '@/lib/look';
+import { missingShapes } from '@/lib/missing-shapes';
 
 type Loaded = typeof import('@/lib/dataset-map');
 
@@ -15,8 +17,11 @@ const RAMPS: Record<Ramp, { name: string; gradient: string }> = {
 /** Give it the version's id as its `key`, so that another version starts afresh. */
 export default function DatasetMap({ version }: { version: MapVersion }) {
     const element = useRef<HTMLDivElement>(null);
-    const drawn = useRef<{ library: Loaded; map: Awaited<ReturnType<Loaded['createDatasetMap']>> }>(null);
+    const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createDatasetMap']>> }>();
     const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
+    const [zoom, setZoom] = useState<number>();
+    // Kept here, so that a choice made while the map still loads is not lost.
+    const [chosen, setChosen] = useState<Look>();
     // The page asks again while a newer upload converts, and the map stays as it is then.
     const opened = useRef(version);
 
@@ -33,7 +38,6 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
             const map = await library.createDatasetMap(element.current, opened.current, {
                 onEnded: () => {
                     removed = true;
-                    drawn.current = null;
                     setProblem('ended');
                 },
             });
@@ -44,7 +48,9 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
                 remove();
                 return;
             }
-            drawn.current = { library, map };
+            map.on('zoomend', () => setZoom(map.getZoom()));
+            setZoom(map.getZoom());
+            setDrawn({ library, map });
         };
         open().catch((error: unknown) => {
             reportError(error);
@@ -53,10 +59,13 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
 
         return () => {
             left = true;
-            drawn.current = null;
             remove?.();
         };
     }, []);
+
+    useEffect(() => {
+        if (chosen && !problem) drawn?.library.setLook(drawn.map, opened.current, chosen);
+    }, [chosen, drawn, problem]);
 
     if (problem === 'ended') {
         return (
@@ -79,70 +88,64 @@ export default function DatasetMap({ version }: { version: MapVersion }) {
             />
             {version.range && (
                 <Colours
-                    range={version.range}
+                    applied={chosen ?? { ...version.range, ramp: 'viridis' }}
                     withRamp={version.ramp}
-                    onChange={(look) => drawn.current?.library.setLook(drawn.current.map, version, look)}
+                    onChange={setChosen}
                 />
             )}
             {version.layers.length > 0 && <Legend layers={version.layers} />}
+            {version.kind === 'vector' &&
+                zoom !== undefined &&
+                missingShapes(version, zoom).map((note) => <Text key={note}>{note}</Text>)}
         </div>
     );
 }
 
 /** Which values the colours run between, and which colours those are. */
 function Colours({
-    range,
+    applied,
     withRamp,
     onChange,
 }: {
-    range: { min: number; max: number };
+    applied: Look;
     withRamp: boolean;
     onChange: (look: Look) => void;
 }) {
-    const [min, setMin] = useState(() => rounded(range.min));
-    const [max, setMax] = useState(() => rounded(range.max));
-    const [ramp, setRamp] = useState<Ramp>('viridis');
+    const [fields, setFields] = useState(() => fieldsFor(applied));
     const [wrong, setWrong] = useState(false);
-
-    const apply = (ramp: Ramp) => {
-        const look = { min: Number(min), max: Number(max), ramp };
-        const usable = min !== '' && max !== '' && look.min < look.max;
-        setWrong(!usable);
-        if (usable) onChange(look);
-    };
 
     return (
         <form
             className="flex flex-col gap-3"
             onSubmit={(event) => {
                 event.preventDefault();
-                apply(ramp);
+                const look = lookFrom(applied, fields);
+                setWrong(!look);
+                if (look) onChange(look);
             }}
         >
-            {withRamp && <div className="h-3 rounded" style={{ background: RAMPS[ramp].gradient }} />}
+            {withRamp && <div className="h-3 rounded" style={{ background: RAMPS[applied.ramp].gradient }} />}
             <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
                 <Input
                     type="number"
                     step="any"
                     label="Lowest value"
-                    value={min}
-                    onChange={(event) => setMin(event.target.value)}
+                    value={fields.min}
+                    onChange={(event) => setFields({ ...fields, min: event.target.value })}
                 />
                 <Input
                     type="number"
                     step="any"
                     label="Highest value"
-                    value={max}
-                    onChange={(event) => setMax(event.target.value)}
+                    value={fields.max}
+                    onChange={(event) => setFields({ ...fields, max: event.target.value })}
                 />
                 {withRamp && (
                     <Select
                         label="Colours"
-                        value={ramp}
-                        onValueChange={(value) => {
-                            setRamp(value as Ramp);
-                            apply(value as Ramp);
-                        }}
+                        value={applied.ramp}
+                        // New colours for the values on the map, whatever is being typed in the fields.
+                        onValueChange={(ramp) => onChange({ ...applied, ramp: ramp as Ramp })}
                     >
                         {Object.entries(RAMPS).map(([value, { name }]) => (
                             <Select.Option key={value} value={value}>
@@ -169,9 +172,4 @@ function Legend({ layers }: { layers: MapVersion['layers'] }) {
             ))}
         </ul>
     );
-}
-
-/** Six digits are enough to read, and the server keeps the exact values until others are applied. */
-function rounded(value: number): string {
-    return String(Number(value.toPrecision(6)));
 }

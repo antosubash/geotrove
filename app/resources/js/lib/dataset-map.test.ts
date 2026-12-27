@@ -24,6 +24,8 @@ vi.mock('maplibre-gl', () => ({
             fake.maps.push(this);
         }
         addControl() {}
+        touchZoomRotate = { disableRotation: () => {} };
+        keyboard = { disableRotation: () => {} };
         on() {}
         once(_: string, listener: () => void) {
             this.removal.push(listener);
@@ -47,6 +49,7 @@ const raster: MapVersion = {
     range: { min: 150, max: 1000 },
     ramp: true,
     layers: [],
+    complete_from: null,
 };
 const vector: MapVersion = {
     ...raster,
@@ -55,8 +58,8 @@ const vector: MapVersion = {
     range: null,
     ramp: false,
     layers: [
-        { name: 'places', geometry: 'point' },
-        { name: 'countries', geometry: 'polygon' },
+        { name: 'places', geometry: 'point', too_small: 0 },
+        { name: 'countries', geometry: 'polygon', too_small: 0 },
     ],
 };
 
