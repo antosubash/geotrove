@@ -670,7 +670,7 @@ async fn an_attachment_follows_its_version(app: Application) -> laravel::Result<
         .iter()
         .map(|entry| (entry.user_id, entry.attachment_id, entry.bytes_from))
         .collect();
-    let (person, file) = (people.colleague.id, Some(attachment.id));
+    let (person, file) = (Some(people.colleague.id), Some(attachment.id));
     assert_eq!(logged, [(person, file, 0), (person, file, 8)]);
 
     app.get(format!("/datasets/{}", dataset.id))

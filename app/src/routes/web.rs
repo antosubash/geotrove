@@ -9,6 +9,7 @@ use crate::http::handlers::auth::{
 use crate::http::handlers::{
     assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, uploads, welcome, withdrawals,
 };
+use crate::http::middleware::{limit_guest_downloads, limit_guest_tiles};
 use crate::services::large_files::PART_SIZE;
 use crate::settings;
 
@@ -111,10 +112,12 @@ pub fn routes(route: &mut Router) {
         .middleware(Timeout::after(5.minutes()));
     route
         .get("/versions/{version}/download", downloads::show)
+        .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
     route
         .get("/attachments/{attachment}/download", downloads::attachment)
+        .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
     route.post("/versions/{version}/withdraw", withdrawals::store);
@@ -124,8 +127,10 @@ pub fn routes(route: &mut Router) {
     route.put("/versions/{version}/style", styles::update);
     route.delete("/versions/{version}/style", styles::destroy);
 
-    route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
-    route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+    route.middleware(limit_guest_tiles).group(|route| {
+        route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
+        route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+    });
 
     route.fallback(async || laravel::abort(404));
 }

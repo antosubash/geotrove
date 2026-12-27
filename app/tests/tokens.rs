@@ -1,11 +1,12 @@
 //! Access tokens, and what is left of a person's rights when an AI assistant or a script asks.
 mod support;
 
-use app::models::{Dataset, DatasetVersion, User};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, User};
 use app::policies::{DatasetPolicy, Through, Visitor};
 use app::services::tokens::{self, Holder};
 use laravel::auth::{Authorizable, PersonalAccessToken};
 use laravel::db;
+use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use support::assistants::{arrange_for_assistants, assistant_levels, token};
@@ -82,6 +83,12 @@ async fn an_assistant_gets_what_the_owner_allows(app: Application) -> laravel::R
                 "a script: {case}"
             );
         }
+
+        // Or everyone would see it in the next situation too.
+        update!(Dataset::query() {
+            agreed_access: None::<AgreedAccess>
+        })
+        .await?;
     }
 
     Ok(())

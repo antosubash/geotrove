@@ -119,7 +119,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, and #29 lets assistants read public datasets in `if_open_to`. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`. `if_open_to` lets assistants read what `by_level` opens to everyone. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
@@ -515,7 +515,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
 - going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
-- a guest's tiles and downloads have a request limit for each network address, set in the environment
+- a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on
 
 This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download be logged without a person.

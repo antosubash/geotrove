@@ -5,14 +5,14 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{Dataset, Grant, Invitation, User};
+use app::models::{AgreedAccess, Dataset, Grant, Invitation, ProjectAccess, User};
 use app::services::tokens::{self, Holder};
 use laravel::auth::NewAccessToken;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 use super::People;
-use super::levels::Right;
+use super::levels::{Right, open};
 
 const LEVELS: &str = include_str!("../access-assistants.json");
 
@@ -24,22 +24,41 @@ pub fn assistant_levels() -> BTreeMap<String, BTreeMap<String, Right>> {
 /// Brings the dataset into a situation from `access-assistants.json`.
 pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel::Result<()> {
     let mut dataset = people.dataset.clone();
-    let (open, shared, invited) = match situation {
+    let (to_assistants, shared, invited) = match situation {
         "held back" => (false, true, false),
         "open to assistants" => (true, true, false),
         "open to assistants, shared with nobody" => (true, false, false),
         "open to assistants, someone is invited" => (true, false, true),
+        "open to assistants, private project may open it later" => {
+            open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Private)).await?;
+            (true, false, false)
+        }
+        "open to assistants, project members see it" => {
+            open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Shared)).await?;
+            (true, false, false)
+        }
+        "project members see it" => {
+            open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Shared)).await?;
+            (false, false, false)
+        }
+        "public" => {
+            open(people, Some(AgreedAccess::Public), None).await?;
+            (false, false, false)
+        }
         other => panic!("say in `arrange_for_assistants` how a dataset gets into: {other}"),
     };
 
     update!(dataset {
-        open_to_assistants: open
+        open_to_assistants: to_assistants
     })
     .await?;
     if !shared {
         // The grant that is over stays: it opens nothing.
         Grant::query()
-            .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.ne(expired(people).id))
+            .filter(
+                Grant::dataset_id.eq(dataset.id)
+                    & Grant::user_id.ne(people.named("colleague with an expired grant").id),
+            )
             .delete()
             .await?;
     }
@@ -49,14 +68,6 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
     }
 
     Ok(())
-}
-
-fn expired(people: &People) -> &User {
-    people
-        .everyone()
-        .into_iter()
-        .find_map(|(who, person)| person.filter(|_| who == "colleague with an expired grant"))
-        .expect("one of the people")
 }
 
 async fn invite(dataset: &Dataset, email: &str, days: i64) -> laravel::Result<()> {

@@ -8,7 +8,7 @@
 mod mail;
 mod secret;
 
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,13 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
              Not set: the whole disk"
+        }
+        "guest_tiles" => {
+            "How many map tiles of public datasets one network address may ask for in a minute without a confirmed account"
+        }
+        "guest_downloads" => {
+            "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
+             a confirmed account"
         }
         _ => return None,
     })
@@ -82,6 +89,16 @@ pub fn upload_limit() -> Option<UploadLimit> {
 #[flag]
 pub fn conversion_space() -> Option<NonZeroU64> {
     None
+}
+
+#[flag]
+pub fn guest_tiles() -> Option<NonZeroU32> {
+    NonZeroU32::new(1200)
+}
+
+#[flag]
+pub fn guest_downloads() -> Option<NonZeroU32> {
+    NonZeroU32::new(60)
 }
 
 #[flag]

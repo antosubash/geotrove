@@ -14,7 +14,8 @@ pub enum Action {
 #[model]
 pub struct AccessLog {
     pub id: u64,
-    pub user_id: u64,
+    /// Empty for a guest.
+    pub user_id: Option<u64>,
     pub dataset_id: Uuid,
     pub version_id: Uuid,
     /// Empty when it was the original.

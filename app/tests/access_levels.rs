@@ -2,9 +2,10 @@
 //! `access_matrix.rs` then tries every route.
 mod support;
 
-use app::models::{Dataset, DatasetVersion};
+use app::models::{AgreedAccess, Dataset, DatasetVersion};
 use app::policies::{DatasetPolicy, Visitor};
 use laravel::auth::Authorizable;
+use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use support::levels::{DELETED, Right, arrange, levels};
@@ -49,7 +50,7 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
         let people = people().await?;
         let dataset = &people.dataset;
         let version = version_of(dataset).await?;
-        arrange(&situation, dataset).await?;
+        arrange(&situation, &people).await?;
 
         for (who, person) in people.everyone() {
             let case = format!("{who} ({situation})");
@@ -111,6 +112,12 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                 "`own_or_shared_with` as {case}"
             );
         }
+
+        // Or everyone would see it in the next situation too.
+        update!(Dataset::query() {
+            agreed_access: None::<AgreedAccess>
+        })
+        .await?;
     }
 
     Ok(())

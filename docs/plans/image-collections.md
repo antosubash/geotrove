@@ -85,7 +85,7 @@ flowchart TB
 
 `areas` and `unsure` hold boxes from 0 to 1 from the top left corner, as `boxes.csv` in `tests/data/images` does; `unsure` adds a reason to each. They never hold a cut-out of a face.
 
-- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
+- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again, so the database refuses to delete a project that still has datasets. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
 - **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image.
 - **Withheld and hidden by a report are separate.** `withheld_at` is set by a checker, or by an administrator who decides a report, and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
@@ -154,7 +154,7 @@ Images are sent with `Cache-Control: private, no-cache` and an `ETag` made from 
 - **A collection starts held back.** Only the owner sees it, and people the owner names, as with datasets today.
 - **It can follow its project.** Its owner agrees to members only or to public. Nobody else can agree for them, not even the owner of the project. Before agreeing, the owner sees how many images that opens.
 - **A project** is private, for its owner only; shared, for its members; or public, for everyone.
-- **Public changes a rule.** Today only verified accounts can open datasets. Task 2 lets everyone open what is public, and changes that rule in `AGENTS.md` in the same pull request.
+- **Public changes a rule.** Only verified accounts could open datasets. Task 2 lets everyone open what is public.
 - **Originals are for the owner only,** also in downloads. Everyone else gets cleaned images, from every route.
 - **Nobody but the owner sees an image before it is cleaned,** and nobody but the owner and checkers before it is checked.
 - **One place decides.** Rules for projects, collections and images join the conditions in `app/src/policies/dataset.rs`.

@@ -6,10 +6,12 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{Dataset, DatasetVersion, Status};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Project, ProjectAccess, Status};
 use app::services::deletions;
 use laravel::model::update;
 use serde::Deserialize;
+
+use super::People;
 
 const LEVELS: &str = include_str!("../access-levels.json");
 
@@ -35,7 +37,11 @@ pub const WITHDRAWN: &str = "version withdrawn";
 pub const DELETED: &str = "dataset deleted";
 
 /// Brings the dataset and its version into a situation from `access-levels.json`.
-pub async fn arrange(situation: &str, dataset: &Dataset) -> laravel::Result<()> {
+pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
+    let dataset = &people.dataset;
+    if let Some((agreed, access)) = opening(situation) {
+        return open(people, agreed, access).await;
+    }
     match situation {
         // As it starts: private to its owner and the people it is shared with.
         "held back" => {}
@@ -52,6 +58,43 @@ pub async fn arrange(situation: &str, dataset: &Dataset) -> laravel::Result<()> 
         DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
     }
+
+    Ok(())
+}
+
+/// What the owner agreed to, and what the project of the dataset allows, if it is in one.
+fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAccess>)> {
+    let (agreed, project) = situation.strip_prefix("agreed to ")?.split_once(", ")?;
+    let agreed = match agreed {
+        "nothing" => None,
+        "members" => Some(AgreedAccess::Shared),
+        "public" => Some(AgreedAccess::Public),
+        _ => return None,
+    };
+    let access = match project {
+        "no project" => None,
+        "private project" => Some(ProjectAccess::Private),
+        "shared project" => Some(ProjectAccess::Shared),
+        "public project" => Some(ProjectAccess::Public),
+        _ => return None,
+    };
+
+    Some((agreed, access))
+}
+
+/// Puts the dataset into the project of `people`, if there is an access to give that, and agrees to a level.
+pub async fn open(people: &People, agreed: Option<AgreedAccess>, access: Option<ProjectAccess>) -> laravel::Result<()> {
+    // As they are now, because Laravel only stores what differs from what was loaded.
+    let mut dataset = Dataset::find_or_fail(people.dataset.id).await?;
+    let mut project = Project::find_or_fail(people.project.id).await?;
+    if let Some(access) = access {
+        update!(project { access: access }).await?;
+    }
+    update!(dataset {
+        project_id: access.map(|_| project.id),
+        agreed_access: agreed,
+    })
+    .await?;
 
     Ok(())
 }

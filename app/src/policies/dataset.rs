@@ -10,7 +10,10 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{Attachment, Dataset, DatasetVersion, Grant, Invitation, Status, User};
+use crate::models::{
+    AgreedAccess, Attachment, Dataset, DatasetVersion, Grant, Invitation, Project, ProjectAccess, ProjectMember,
+    Status, User,
+};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -63,23 +66,50 @@ fn by_grant(visitor: &Visitor) -> Condition {
     }
 }
 
-/// What an assistant reads goes to the company that runs it, so the owner has to allow that.
-fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
-    match visitor.through() {
-        Through::Browser | Through::Script(_) => reasons,
-        Through::Assistant(_) => reasons & Dataset::open_to_assistants.eq(true),
+/// The dataset is in a project of the visitor, and both its owner and the project open it at least to the members.
+fn by_project(visitor: &Visitor) -> Condition {
+    match visitor.account() {
+        Some(user) => {
+            let belongs = Project::owner_id.eq(user.id)
+                | Project::members.exists_where(ProjectMember::user_id.eq(user.id) & ProjectMember::active());
+
+            Dataset::agreed_access.is_not_null()
+                & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
+        }
+        None => nothing(),
     }
 }
 
-/// Nobody but the owner can open the dataset, or could by accepting an invitation.
+/// The dataset is open to everyone, also without an account: its owner agreed to that, and its project, if it has one,
+/// allows it.
+fn by_level() -> Condition {
+    Dataset::agreed_access.eq(AgreedAccess::Public)
+        & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.eq(ProjectAccess::Public)))
+}
+
+/// What an assistant reads goes to the company that runs it, so the owner has to allow that, unless everyone can read
+/// it anyway.
+fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
+    match visitor.through() {
+        Through::Browser | Through::Script(_) => reasons,
+        Through::Assistant(_) => reasons & (Dataset::open_to_assistants.eq(true) | by_level()),
+    }
+}
+
+/// Nobody but the owner can open the dataset, or could by accepting an invitation, or once someone else changes its
+/// project.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
+        & Dataset::agreed_access.is_null()
 }
 
 impl Dataset {
     /// The datasets this visitor may open and find.
     pub fn visible_to(visitor: &Visitor) -> Condition {
-        if_open_to(visitor, by_ownership(visitor) | by_grant(visitor))
+        if_open_to(
+            visitor,
+            by_ownership(visitor) | by_grant(visitor) | by_project(visitor) | by_level(),
+        )
     }
 
     /// The datasets whose details and files this visitor may change.
@@ -103,10 +133,10 @@ impl Dataset {
         }
     }
 
-    /// The visitor's own list: what they own, and what is shared with them. `visible_to` keeps out
-    /// what they could not open.
+    /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`
+    /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
-        (by_ownership(visitor) | by_grant(visitor)) & Self::visible_to(visitor)
+        (by_ownership(visitor) | by_grant(visitor) | by_project(visitor)) & Self::visible_to(visitor)
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

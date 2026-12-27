@@ -53,7 +53,8 @@ async fn send(
 ) -> laravel::Result<Response> {
     let id = attachment_id.unwrap_or(version.id);
     let visitor = Visitor::of(auth).await?;
-    let user_id = visitor.account().ok_or_else(|| laravel::abort(404))?.id;
+    // The log names no guest, and nobody whose address is not confirmed.
+    let user_id = visitor.account().map(|user| user.id);
     let size = files
         .size(&key)
         .await?

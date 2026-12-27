@@ -247,7 +247,7 @@ async fn each_download_is_logged_once(app: Application) -> laravel::Result<()> {
         .collect();
     let row = |from| {
         (
-            people.colleague.id,
+            Some(people.colleague.id),
             people.dataset.id,
             version.id,
             Action::Download,
