@@ -45,7 +45,7 @@ pub struct DatasetVersion {
 }
 
 impl DatasetVersion {
-    /// Where the map-ready copy is stored.
+    /// Where the map-ready copy is stored. Built from the id, never from anything a user typed.
     pub fn derived_key(&self) -> String {
         format!("derived/{}/{}", self.id, self.derived_name())
     }

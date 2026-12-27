@@ -131,12 +131,10 @@ async fn has_space(version: &DatasetVersion, space: Space) -> laravel::Result<bo
         Space::Short => Some("Waiting for disk space"),
         Space::Reserved => None,
     };
-    if version.failure_reason.as_deref() != reason {
-        let id = version.id;
-        db::query!("UPDATE dataset_versions SET failure_reason = {reason} WHERE id = {id} AND status = 'converting'")
-            .update()
-            .await?;
-    }
+    let id = version.id;
+    db::query!("UPDATE dataset_versions SET failure_reason = {reason} WHERE id = {id} AND status = 'converting'")
+        .update()
+        .await?;
 
     Ok(space == Space::Reserved)
 }

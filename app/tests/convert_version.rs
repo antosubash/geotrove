@@ -13,6 +13,7 @@ use std::time::Duration;
 use app::jobs::ConvertVersion;
 use app::models::{DatasetVersion, Kind, Status, User};
 use app::services::large_files::LargeFiles;
+use app::services::scratch::Scratch;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::{db, storage};
@@ -360,9 +361,18 @@ async fn a_job_that_was_taken_over_stops_without_an_error() -> laravel::Result<(
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         during_a_job(&app, &converting, &version, async || {
-            // The other worker was faster than this one could see `stopped`.
+            // The other worker is faster than this one can see `stopped`.
             fs::remove_dir_all(converter.scratch.path().join(version.id.to_string()))?;
             db::query!("DELETE FROM scratch_reservations").delete().await
+        })
+        .await?;
+
+        converting.store(false, Ordering::Relaxed);
+        let scratch = app.resolve::<Scratch>().await;
+        during_a_job(&app, &converting, &version, async || {
+            // The usual case: both see it.
+            assert!(scratch.end_all(version.id).await?);
+            Ok::<_, laravel::Error>(())
         })
         .await?;
         assert_eq!(fresh(&version).await?.status, Status::Converting);

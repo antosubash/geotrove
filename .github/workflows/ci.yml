@@ -4,18 +4,58 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # runs every job
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new commit replaces the run of its pull request. Each merge keeps a run of its own: it checks
+  # only what that merge changed, so a later one cannot stand in for it.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.areas.outputs.rust }}
+      pages: ${{ steps.areas.outputs.pages }}
+      system: ${{ steps.areas.outputs.system }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - run: bash .github/scripts/changed-areas.test.sh
+      - name: Choose the jobs
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case $EVENT in
+            # The checkout is the merge of the pull request into its base, which is the first parent.
+            pull_request) base=HEAD^1 ;;
+            push) base=$BEFORE; git fetch --depth 1 origin "$BEFORE" || base= ;;
+            *) base= ;;
+          esac
+          # Without renames, a file that moves counts at its old path too.
+          if [ -n "$base" ]; then
+            git diff --name-only --no-renames "$base" HEAD > "$RUNNER_TEMP/changed"
+          else
+            echo 'everything' > "$RUNNER_TEMP/changed"
+          fi
+          cat "$RUNNER_TEMP/changed"
+          bash .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+
   rust:
     name: Rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       db:
         image: postgis/postgis:18-3.7
@@ -73,7 +113,10 @@ jobs:
 
   frontend:
     name: Pages
+    needs: changes
+    if: needs.changes.outputs.pages == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: app
@@ -92,7 +135,10 @@ jobs:
 
   system:
     name: Whole system
+    needs: changes
+    if: needs.changes.outputs.system == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Let the converter make its sandboxes
@@ -105,7 +151,7 @@ jobs:
           sed -i "s|^STORAGE_SECRET_KEY=.*|STORAGE_SECRET_KEY=$(openssl rand -hex 24)|" .env
       - run: docker compose build
         env:
-          # The slow release build, which people get by default, is checked after each merge.
+          # The slow release build, which people get by default, is checked after each merge that can change it.
           BUILD_PROFILE: ${{ github.event_name == 'pull_request' && 'dev' || 'release' }}
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
@@ -113,3 +159,30 @@ jobs:
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 100
+
+  # The one check to wait for. It always runs, and a skipped job passes only if the change did not need it.
+  result:
+    name: All checks
+    needs: [changes, rust, frontend, system]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare what ran with what had to run
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUST: ${{ needs.changes.outputs.rust }} ${{ needs.rust.result }}
+          PAGES: ${{ needs.changes.outputs.pages }} ${{ needs.frontend.result }}
+          SYSTEM: ${{ needs.changes.outputs.system }} ${{ needs.system.result }}
+        run: |
+          echo "What changed: $CHANGES"
+          [ "$CHANGES" = success ] || exit 1
+          failed=0
+          for job in "Rust: $RUST" "Pages: $PAGES" "Whole system: $SYSTEM"; do
+            echo "$job"
+            case $job in
+              *': true success' | *': false skipped') ;;
+              *) failed=1 ;;
+            esac
+          done
+          exit "$failed"

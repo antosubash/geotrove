@@ -121,8 +121,11 @@ impl Scratch {
         })
     }
 
-    /// Whether nobody has ended the attempt, as another worker does that takes the job over.
+    /// Whether nobody else has ended the attempt or is about to, as another worker does that takes the job over.
     pub async fn is_current(&self, attempt: Attempt) -> laravel::Result<bool> {
+        if self.has(attempt, "cancel") {
+            return Ok(false);
+        }
         let id = attempt.id;
         let found = db::query!("SELECT 1::bigint FROM scratch_reservations WHERE attempt = {id}")
             .scalar::<i64>()
@@ -252,6 +255,9 @@ impl Disk {
         if bytes > self.size {
             return Space::TooSmall;
         }
+        if bytes <= before {
+            return Space::Reserved;
+        }
         // Other programs may use the disk too. The others may have written part of theirs, which then counts twice. But
         // waiting too long does less harm than a full disk.
         let is_free = others.saturating_add(bytes - before) <= self.free;
@@ -360,6 +366,8 @@ mod tests {
         assert_eq!(disk.space_for(70, 30, 0), Space::Reserved);
         assert_eq!(disk.space_for(71, 30, 0), Space::Short);
         assert_eq!(disk.space_for(101, 30, 0), Space::TooSmall);
+        // It has it all already.
+        assert_eq!(disk.space_for(30, 30, 60), Space::Reserved);
     }
 
     #[test]
