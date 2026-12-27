@@ -102,13 +102,18 @@ pub fn hashed(text: &str) -> String {
 pub fn lock(what: &str) -> anyhow::Result<fs::File> {
     let locks = folder()?.join("locks");
     fs::create_dir_all(&locks).with_context(|| format!("cannot make {}", locks.display()))?;
-    let path = locks.join(hashed(what));
+
+    locked(&locks.join(hashed(what)))
+}
+
+/// Opens a file, or makes it, and keeps it for this run.
+pub fn locked(path: &Path) -> anyhow::Result<fs::File> {
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
-        .with_context(|| format!("cannot open {}", path.display()))?;
+        .open(path)
+        .with_context(|| format!("cannot write {}", path.display()))?;
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(fs::TryLockError::WouldBlock) => bail!("another geotrove is already doing this"),

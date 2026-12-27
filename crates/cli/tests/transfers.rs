@@ -309,3 +309,61 @@ async fn a_download_copes_with_long_names_and_says_why_it_cannot_write() -> lara
     })
     .await
 }
+
+#[laravel::test]
+async fn a_download_is_locked_by_its_file_and_needs_no_configuration_folder() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let token = script_token(&ada).await?;
+        let traffic = Arc::new(Traffic::default());
+        let server = proxy(&serve(&app).await?, traffic.clone()).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], &token).await?.ok();
+        let file = numbered_file(&machine.path("snow.tif"), 4 * MIB as usize)?;
+        machine
+            .run(&["upload", "snow.tif", "--title", "Snow", "--licence", "CC0"])
+            .await?
+            .ok();
+        let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
+        update!(version { status: Status::Ready }).await?;
+        let id = version.dataset_id.to_string();
+
+        // A script that only has the two variables, in a home it cannot write to.
+        let output = machine
+            .command(&["download", &id, "--to", "bare.tif"])
+            .env("XDG_CONFIG_HOME", "/proc/nowhere")
+            .env("HOME", "/proc/nowhere")
+            .env("GEOTROVE_URL", &server)
+            .env("GEOTROVE_TOKEN", &token)
+            .output()
+            .await?;
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(std::fs::read(machine.path("bare.tif"))? == file);
+
+        // The same file under another name of its folder.
+        #[cfg(unix)]
+        {
+            std::fs::create_dir(machine.path("real"))?;
+            std::os::unix::fs::symlink(machine.path("real"), machine.path("link"))?;
+            let at = Traffic::get(&traffic.down) + MIB;
+            Traffic::set(&traffic.stop_down_at, at);
+            let mut first = machine.command(&["download", &id, "--to", "real/x.tif"]).spawn()?;
+            until(&mut first, async || Traffic::get(&traffic.down) >= at).await?;
+            Traffic::set(&traffic.stop_down_at, 0);
+            machine
+                .run(&["download", &id, "--to", "link/x.tif"])
+                .await?
+                .failed("already");
+            first.kill().await?;
+        }
+
+        Ok(())
+    })
+    .await
+}

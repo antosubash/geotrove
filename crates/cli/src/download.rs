@@ -1,6 +1,5 @@
 //! Fetches the original into a file that ends in `.part`, and asks for the rest after a break.
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -8,7 +7,8 @@ use anyhow::{Context, anyhow, bail};
 use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::header::{CONTENT_RANGE, IF_RANGE, RANGE};
 use reqwest::{Method, StatusCode};
-use tokio::io::AsyncWriteExt;
+use tokio::fs::File;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
 use crate::api::{self, Api, Failed, Tries};
 use crate::commands::field;
@@ -52,10 +52,16 @@ pub async fn run(dataset: &str, to: Option<PathBuf>, force: bool) -> anyhow::Res
     keep()?;
 
     let partial = partial_of(&destination, id)?;
-    // Two runs would write over each other. Held until the file has its name.
-    let full = std::path::absolute(&partial)?;
-    let _lock = config::lock(&full.to_string_lossy())?;
-    fetch(&api, id, size, &partial).await?;
+    // Two runs would write over each other, so the file itself is locked, under whatever name a run
+    // reaches it. Held until it has its final name, and every byte goes through this handle.
+    let mut file = tokio::fs::File::from_std(config::locked(&partial)?);
+    if let Err(error) = fetch(&api, id, size, &partial, &mut file).await {
+        // Nothing arrived, so there is nothing to go on from.
+        if file.metadata().await.is_ok_and(|meta| meta.len() == 0) {
+            let _ = tokio::fs::remove_file(&partial).await;
+        }
+        return Err(error);
+    }
 
     keep()?;
     tokio::fs::rename(&partial, &destination)
@@ -75,18 +81,14 @@ fn partial_of(destination: &Path, id: &str) -> anyhow::Result<PathBuf> {
     Ok(destination.with_file_name(format!("{}.{id}.part", text::shortened(&name, 180))))
 }
 
-async fn fetch(api: &Api, id: &str, size: u64, partial: &Path) -> anyhow::Result<()> {
+async fn fetch(api: &Api, id: &str, size: u64, partial: &Path, file: &mut File) -> anyhow::Result<()> {
     let bar = ProgressBar::new(size);
     bar.set_style(ProgressStyle::with_template(
         "{wide_bar} {bytes}/{total_bytes} {bytes_per_sec}",
     )?);
     let mut tries = Tries::new();
     loop {
-        let have = match tokio::fs::metadata(partial).await {
-            Ok(meta) => meta.len(),
-            Err(error) if error.kind() == ErrorKind::NotFound => 0,
-            Err(error) => return Err(error.into()),
-        };
+        let have = file.metadata().await?.len();
         if have == size {
             bar.finish_and_clear();
             return Ok(());
@@ -95,17 +97,17 @@ async fn fetch(api: &Api, id: &str, size: u64, partial: &Path) -> anyhow::Result
         let have = if have > size { 0 } else { have };
         bar.set_position(have);
 
-        let outcome = piece(api, id, have, size, partial, &bar).await?;
-        if tokio::fs::metadata(partial).await.map_or(0, |meta| meta.len()) > have {
+        let outcome = piece(api, id, have, size, partial, file, &bar).await?;
+        let now = file.metadata().await?.len();
+        if now > have {
             tries.progressed();
         }
         match outcome {
-            Ok(()) => {
-                if tokio::fs::metadata(partial).await.map_or(0, |meta| meta.len()) <= have {
-                    let nothing = anyhow!("the server sends nothing more of the file");
-                    tries.failed(Failed::Broke(nothing)).await?;
-                }
+            Ok(()) if now <= have => {
+                let nothing = anyhow!("the server sends nothing more of the file");
+                tries.failed(Failed::Broke(nothing)).await?;
             }
+            Ok(()) => {}
             Err(failed) => tries.failed(failed).await?,
         }
     }
@@ -119,17 +121,10 @@ async fn piece(
     have: u64,
     size: u64,
     partial: &Path,
+    file: &mut File,
     bar: &ProgressBar,
 ) -> anyhow::Result<Result<(), Failed>> {
     let local = || format!("cannot write {}", partial.display());
-    // Before the request, so that a folder that is not there fails at once.
-    let mut file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(partial)
-        .await
-        .with_context(local)?;
     let mut request = api.endless(Method::GET, &format!("versions/{id}/download"));
     if have > 0 {
         request = request
@@ -161,9 +156,7 @@ async fn piece(
     };
 
     file.set_len(from).await.with_context(local)?;
-    tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(from))
-        .await
-        .with_context(local)?;
+    file.seek(std::io::SeekFrom::Start(from)).await.with_context(local)?;
     let mut position = from;
     let ended = loop {
         match tokio::time::timeout(SILENCE, response.chunk()).await {
