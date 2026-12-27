@@ -11,7 +11,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{Attachment, Dataset, DatasetVersion, Grant, Invitation, Status, User};
+use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Kind, Status, User};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -56,10 +56,14 @@ fn by_ownership(visitor: &Visitor) -> Condition {
     }
 }
 
-/// The dataset is shared with the visitor, and the end date has not passed.
+/// The dataset is shared with the visitor, and the end date has not passed. Photos cannot be shared
+/// before their faces are covered and someone has checked them, so a grant never opens a collection.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
+        Some(user) => {
+            Dataset::kind.eq(DatasetKind::Data)
+                & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active())
+        }
         None => nothing(),
     }
 }
@@ -195,7 +199,9 @@ impl DatasetVersion {
 
     /// Access comes first, so that every other answer is only for people who may see the dataset.
     async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
-        let version = Self::matching_or_404(id, Self::visible_to(visitor)).await?;
+        // An archive of photos holds every original, so it is never sent, also not to its owner.
+        let served = DatasetVersion::kind.ne(Kind::Images);
+        let version = Self::matching_or_404(id, Self::visible_to(visitor) & served).await?;
         if version.status != Status::Ready {
             return Err(laravel::abort_with(409, "This dataset is not ready yet."));
         }

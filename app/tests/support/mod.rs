@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod assistants;
+pub mod converter;
 pub mod levels;
 pub mod raster;
 pub mod vector;
