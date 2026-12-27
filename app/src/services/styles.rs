@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::models::meta::{FieldType, Layer};
 use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
+use crate::services::deletions;
 use crate::services::tiles::Colouring;
 use crate::validation::Storable;
 
@@ -360,7 +361,7 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
 /// Stores a checked style. One statement, so that saving twice at once does not fail.
 pub async fn save(version: Uuid, style: &Style) -> laravel::Result<()> {
     let style = serde_json::to_value(style)?;
-    VersionStyle::upsert(
+    let saved = VersionStyle::upsert(
         [laravel::model::row!(VersionStyle {
             version_id: version,
             style: style,
@@ -368,7 +369,8 @@ pub async fn save(version: Uuid, style: &Style) -> laravel::Result<()> {
         [VersionStyle::version_id],
         [VersionStyle::style],
     )
-    .await?;
+    .await;
+    deletions::gone_is_404(saved)?;
 
     Ok(())
 }

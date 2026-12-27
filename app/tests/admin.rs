@@ -3,12 +3,14 @@
 mod support;
 
 use app::models::{Attachment, Dataset, DatasetVersion, Status, User, ZenodoImport};
-use app::policies::Visitor;
-use laravel::auth::ResetPasswordEmail;
+use app::policies::{AdminPolicy, Visitor};
+use app::services::tokens::Holder;
+use laravel::auth::{Authorizable, ResetPasswordEmail};
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use support::assistants::token;
 use support::{administrator, comparable, dataset_of, in_days, people, user, version_of, ways_to_ask};
 
 const PAGES: [&str; 4] = ["/admin", "/admin/accounts", "/admin/storage", "/admin/conversions"];
@@ -227,12 +229,56 @@ async fn people_keep_what_a_disabled_owner_shared(app: Application) -> laravel::
 async fn a_long_answer_ends_when_the_account_is_disabled(_app: Application) -> laravel::Result<()> {
     let people = people().await?;
     let version = version_of(&people.dataset).await?;
-    let visitor = Visitor::in_browser(Some(people.colleague.clone()));
-    assert!(DatasetVersion::still_served(&visitor, version.id).await.is_ok());
+    let script = token(&people.colleague, Holder::Script).await?;
+    let visitors = [
+        Visitor::in_browser(Some(people.colleague.clone())),
+        Visitor::with_token(people.colleague.clone(), script.token()),
+    ];
+    for visitor in &visitors {
+        assert!(DatasetVersion::still_served(visitor, version.id).await.is_ok());
+    }
 
     app::services::accounts::disable(&people.colleague).await?;
 
-    assert!(DatasetVersion::still_served(&visitor, version.id).await.is_err());
+    for visitor in &visitors {
+        assert!(DatasetVersion::still_served(visitor, version.id).await.is_err());
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn disabling_stops_access_tokens_for_good(app: Application) -> laravel::Result<()> {
+    let (admin, people) = (administrator().await?, people().await?);
+    let address = format!("/api/datasets/{}", people.dataset.id);
+    let (colleague, owner) = (
+        token(&people.colleague, Holder::Script).await?,
+        token(&people.owner, Holder::Script).await?,
+    );
+    let status = async |secret: &str| app.get(&address).token(secret).await.status().as_u16();
+    assert_eq!(status(colleague.plain_text()).await, 200);
+
+    disable(&app, &admin, &people.colleague).await.assert_redirect();
+    assert_eq!(status(colleague.plain_text()).await, 401);
+
+    enable(&app, &admin, &people.colleague).await.assert_redirect();
+    assert_eq!(status(colleague.plain_text()).await, 401);
+    assert_eq!(status(owner.plain_text()).await, 200);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_token_opens_the_screens(app: Application) -> laravel::Result<()> {
+    let admin = administrator().await?;
+    for holder in [Holder::Script, Holder::Assistant] {
+        let token = token(&admin, holder).await?;
+        for page in PAGES {
+            app.get(page).token(token.plain_text()).await.assert_not_found();
+        }
+        let visitor = Visitor::with_token(admin.clone(), token.token());
+        assert!(!visitor.can(AdminPolicy::administer, ()).await?);
+    }
 
     Ok(())
 }

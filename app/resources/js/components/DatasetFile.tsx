@@ -24,16 +24,16 @@ export interface Attachment {
     size: string;
 }
 
-/** The download of the newest ready file, and for the owner what is happening to a newer one. */
-export default function DatasetFile({
-    file,
-    attachments,
-    latest,
-}: {
+interface Props {
     file: ReadyFile | null;
     attachments: Attachment[];
     latest: Latest | null;
-}) {
+    /** Then the page says elsewhere why there is no file. */
+    isWithdrawn: boolean;
+}
+
+/** The download of the newest ready file, and for the owner what is happening to a newer one. */
+export default function DatasetFile({ file, attachments, latest, isWithdrawn }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
             {(latest?.status === 'importing' || latest?.status === 'converting') && <Waiting latest={latest} />}
@@ -66,7 +66,7 @@ export default function DatasetFile({
                     {attachments.length > 0 && <Attachments attachments={attachments} />}
                 </>
             ) : (
-                !latest && <Text>There is no file to download yet.</Text>
+                !latest && !isWithdrawn && <Text>There is no file to download yet.</Text>
             )}
         </div>
     );
@@ -94,7 +94,7 @@ function Attachments({ attachments }: { attachments: Attachment[] }) {
 
 /** Asks again until the file is ready or has failed. */
 function Waiting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'attachments', 'map', 'latest'] });
+    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'latest'] });
     const isImporting = latest.status === 'importing';
 
     return (

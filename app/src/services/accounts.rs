@@ -1,6 +1,6 @@
 //! Disabled accounts and administrators.
 
-use laravel::auth::{RememberToken, UserProvider};
+use laravel::auth::{PersonalAccessToken, RememberToken, UserProvider};
 use laravel::container::singleton;
 use laravel::db::{self, col, values};
 use laravel::hash::PasswordHash;
@@ -70,7 +70,8 @@ pub async fn disable(user: &User) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Lets the person sign in again. Sessions and remembered browsers from before stay signed out.
+/// Lets the person sign in again. Sessions and remembered browsers from before stay signed out, and access tokens
+/// from before have ended.
 /// This needs the sessions in the database, where the system keeps them.
 pub async fn enable(user: &User) -> laravel::Result<()> {
     db::transaction(async |_| {
@@ -80,6 +81,7 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
             .filter(col("user_id").eq(user.id))
             .delete()
             .await?;
+        PersonalAccessToken::revoke_all(user).await?;
         User::query()
             .filter(User::id.eq(user.id))
             .update_values(values! {

@@ -12,7 +12,8 @@ use std::thread;
 use std::time::Duration;
 
 use app::jobs::ConvertVersion;
-use app::models::{DatasetVersion, Kind, Status, User};
+use app::models::{Dataset, DatasetVersion, Kind, Status, User};
+use app::services::deletions;
 use app::services::large_files::LargeFiles;
 use app::services::scratch::Scratch;
 use app::settings;
@@ -159,6 +160,11 @@ async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> V
     page.json()["props"]["latest"].clone()
 }
 
+async fn waiting_jobs_named(name: &str) -> laravel::Result<i64> {
+    let count = db::query!("SELECT count(*) FROM jobs WHERE payload::json ->> 'job' = {name}");
+    Ok(count.scalar().await?.unwrap_or(0))
+}
+
 async fn waiting_jobs() -> laravel::Result<i64> {
     Ok(db::query!("SELECT count(*) FROM jobs").scalar().await?.unwrap_or(0))
 }
@@ -299,6 +305,41 @@ async fn a_conversion_that_takes_too_long_fails_once() -> laravel::Result<()> {
             Some("This file takes too long to convert")
         );
         assert_eq!(converter.starts(), 1);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn deleting_the_dataset_ends_its_conversion_and_leaves_no_file() -> laravel::Result<()> {
+    let converting = Arc::new(AtomicBool::new(false));
+    let seen = converting.clone();
+    let converter = Converter::start(move |_| {
+        seen.store(true, Ordering::Relaxed);
+        false
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        send(&version).await?;
+        let files = app.resolve::<LargeFiles>().await;
+        let delete = async {
+            while !converting.load(Ordering::Relaxed) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let dataset = Dataset::find_or_fail(version.dataset_id).await?;
+            deletions::delete(&dataset).await?;
+            // As if the worker had just been storing the map.
+            files.store_file(&version.derived_key(), Path::new(TIFF)).await
+        };
+        let (_, deleted) = tokio::join!(work(&app), delete);
+        deleted?;
+
+        assert_eq!(files.size(&version.derived_key()).await?, None);
+        assert_eq!(
+            (converter.starts(), waiting_jobs_named("versions.convert").await?),
+            (1, 0)
+        );
         converter.assert_clean().await
     })
     .await

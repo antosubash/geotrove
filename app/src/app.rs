@@ -19,6 +19,8 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<Accounts>();
+            // Lets secret scanners recognise a token that someone published by accident.
+            auth.tokens().prefix("geotrove_");
         })
         .with_services(|app| {
             app.social()
@@ -26,7 +28,7 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })
         .with_routing(|routing, _| {
-            routing.web(routes::web::routes).health("/up");
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.

@@ -15,7 +15,7 @@
         "right": "none",
         "send": {
             "name": "Ada Lovelace",
-            "email": "{unused}@example.org",
+            "email": "{new_email}",
             "password": "correct-horse-battery",
             "password_confirmation": "correct-horse-battery"
         },
@@ -145,6 +145,30 @@
         "unverified": "302 /verify-email",
         "verified": 200
     },
+    "GET /tokens": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /tokens": {
+        "right": "none",
+        "send": {
+            "name": "Nightly import",
+            "holder": "script",
+            "may_write": true,
+            "days": 30
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "DELETE /tokens/{token}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404
+    },
     "GET /datasets/{dataset}": {
         "right": "see",
         "answer": 200
@@ -161,6 +185,20 @@
             "licence": "CC BY 4.0"
         },
         "answer": "302 /datasets/{id}"
+    },
+    "DELETE /datasets/{dataset}": {
+        "right": "manage",
+        "send": {
+            "title": "Snow depth"
+        },
+        "answer": "302 /datasets"
+    },
+    "PUT /datasets/{dataset}/assistants": {
+        "right": "manage",
+        "send": {
+            "open": true
+        },
+        "answer": "302 /"
     },
     "POST /datasets/{dataset}/grants": {
         "right": "manage",
@@ -216,7 +254,21 @@
     "GET /versions/{version}/download": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "send": {
+            "reason": "Wrong unit"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "answer": "302 /"
     },
     "GET /imports/zenodo": {
         "right": "none",
@@ -233,7 +285,8 @@
     "GET /attachments/{attachment}/download": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /versions/{version}/style": {
         "right": "edit",
@@ -258,11 +311,36 @@
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "right": "see",
         "version": "raster",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 410
     },
     "GET /versions/{version}/vector/{z}/{x}/{y}": {
         "right": "see",
         "version": "vector",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /api/datasets": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "POST /api/datasets": {
+        "right": "none",
+        "scope": "write",
+        "send": {
+            "title": "New dataset",
+            "licence": "CC BY 4.0"
+        },
+        "guest": 401,
+        "unverified": 403,
+        "verified": 201
+    },
+    "GET /api/datasets/{dataset}": {
+        "right": "see",
+        "scope": "read",
         "answer": 200
     },
     "GET /admin": {
@@ -288,6 +366,91 @@
     "GET /admin/conversions": {
         "right": "administer",
         "answer": 200
+    },
+    "PATCH /api/datasets/{dataset}": {
+        "right": "edit",
+        "scope": "write",
+        "send": {
+            "title": "New title"
+        },
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/grants": {
+        "right": "manage",
+        "scope": "read",
+        "answer": 200
+    },
+    "POST /api/datasets/{dataset}/grants": {
+        "right": "manage",
+        "scope": "share",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": 200
+    },
+    "DELETE /api/datasets/{dataset}/grants/{grant}": {
+        "right": "manage",
+        "scope": "share",
+        "answer": 204
+    },
+    "POST /api/datasets/{dataset}/versions": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "send": {
+            "name": "snow.tif",
+            "size": 4
+        },
+        "answer": 200
+    },
+    "GET /api/versions/{version}": {
+        "right": "edit",
+        "scope": "read",
+        "upload": true,
+        "version": "uploading",
+        "answer": 200
+    },
+    "GET /api/versions/{version}/parts": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "answer": 200
+    },
+    "PUT /api/versions/{version}/parts/{number}": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "send": "part",
+        "answer": 204
+    },
+    "POST /api/versions/{version}/complete": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "answer": 204
+    },
+    "DELETE /api/versions/{version}/upload": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "answer": 204
+    },
+    "GET /api/versions/{version}/download": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /api/{fallback}": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
     },
     "GET /_workflow/resume": {
         "right": "none",

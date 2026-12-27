@@ -47,6 +47,38 @@ Files never travel through MCP. Actions the web app does not have yet reach the 
 - **Limits per token** on requests, rows returned and previews drawn.
 - **The access matrix** gains these visitors: a read-only token, a read-and-write token, an expired token, an assistant with the AI setting off and on, an ordinary token used at `/mcp`, and the connection that created a dataset. It also lists every MCP tool, and fails if one is missing.
 
+## Step 1: tokens and API
+
+Two pull requests: first the tokens, the setting and the access rules, then the API.
+
+**Tokens.** Laravel stores them, with a hash of the secret. What a token may do is in its scopes: `read`, `write` and `share`. The scope `script` marks the token of a script, and any token without it counts as an assistant's. `Holder::of` in `app/src/services/tokens.rs` reads the mark from the token itself.
+
+| Token | Scopes |
+| --- | --- |
+| Script, read-only | `script`, `read` |
+| Script, read and write | `script`, `read`, `write`, `share` |
+| Assistant, read-only | `read` |
+| Assistant, read and write | `read`, `write` |
+
+**Pages,** only for a browser session:
+
+| Route | Does |
+| --- | --- |
+| `GET /tokens` | lists the person's tokens |
+| `POST /tokens` with `name`, `holder`, `may_write` and `days` (1 to 365) | creates one, and answers with the secret, which no page and no session keeps |
+| `DELETE /tokens/{token}` | ends one |
+| `PUT /datasets/{dataset}/assistants` with `open` | the AI setting, for the owner |
+
+**Access.** `Visitor` knows the way in: the browser, a script or an assistant. For an assistant, `visible_to` and `edited_by` hold only datasets with the setting on. `edited_by` also needs that nobody else has access or an open invitation, and `managed_by` holds nothing.
+
+**API.** [docs/api.md](../api.md) lists the routes. `app/src/routes/api.rs` puts each into a group with the scope it needs, which `Needs` checks before anything is looked up. Uploads and downloads use the same handlers as the pages.
+
+- `filled_by` holds the datasets a visitor may upload to: those they may edit, and for an assistant also those that its own token created, as long as nobody else has access or an open invitation. `datasets.created_through` keeps the id of that token. Whoever gets a version through `fillable_or_404` may not be allowed to see it.
+- `access_logs` stores the way in and the id of the token.
+- A token may send 600 requests a minute.
+
+**Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
+
 ## Where the code goes
 
 - `app/src/routes/api.rs` and the handlers it needs, for the API. Rules shared with the pages move out of the page handlers instead of being copied.

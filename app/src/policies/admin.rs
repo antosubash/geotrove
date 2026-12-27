@@ -11,9 +11,10 @@ pub struct AdminPolicy;
 impl AdminPolicy {
     /// Open the administration screens and use them.
     pub fn administer(visitor: &Visitor) -> bool {
-        // A new way in has to decide here whether it may be used for administration.
+        // No token can open them: the person has to be there.
         match visitor.through() {
             Through::Browser => visitor.account().is_some_and(|user| user.is_admin),
+            Through::Script(_) | Through::Assistant(_) => false,
         }
     }
 }

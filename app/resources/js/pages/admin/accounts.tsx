@@ -130,7 +130,7 @@ function Action({ account }: { account: Account }) {
             </Heading>
             <Text className="mt-2">
                 They are signed out everywhere at once and cannot sign in again until you enable the account. Their
-                datasets stay, and people they shared with keep their access.
+                access tokens end for good. Their datasets stay, and people they shared with keep their access.
             </Text>
             <div className="mt-6 flex justify-end gap-2">
                 <Button variant="ghost" onClick={() => setAsking(false)}>

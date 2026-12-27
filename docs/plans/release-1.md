@@ -80,15 +80,18 @@ Task #67 made these. Every later task uses them and adds only its own function.
 ```rust
 // app/src/policies/visitor.rs
 pub struct Visitor { user: Option<User>, through: Through }
-pub enum Through { Browser }          // #23 adds Script and Assistant, each with the token's id
+pub enum Through { Browser, Script(i64), Assistant(i64) }   // with the id of the token
 
 impl Visitor {
     pub async fn of(auth: &Auth<User>) -> laravel::Result<Self>;
     /// Someone other than the sender of the request, such as the person who sent an invitation.
     pub fn in_browser(user: Option<User>) -> Self;
+    /// The owner of a token, with what the token leaves of their rights.
+    pub fn with_token(user: User, token: &PersonalAccessToken) -> Self;
+    pub fn through(&self) -> Through;
     /// The account, if it may own and receive data: verified, and from #49 on not disabled.
     pub fn account(&self) -> Option<&User>;
-    /// The same visitor as the database knows them now. For checks during a long answer.
+    /// The same visitor as the database knows them now. For checks during a long answer. Fails if their token has ended.
     pub async fn reload(&self) -> laravel::Result<Self>;
 }
 
@@ -98,6 +101,8 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
+    /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
+    pub fn filled_by(visitor: &Visitor) -> Condition;
     /// For the list at `/datasets`: by_ownership | by_grant | by_project. The rest is in the catalog.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition;
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
@@ -105,10 +110,10 @@ impl Dataset {
 impl DatasetVersion {
     /// The dataset is visible. #43 adds: and the version is released, or the visitor may edit it.
     pub fn visible_to(visitor: &Visitor) -> Condition;
-    /// What pages and lists pick the newest of: ready versions. #43 adds "released".
+    /// What pages and lists pick the newest of: ready versions, also a withdrawn one. #43 adds "released".
     pub fn shown() -> Condition;
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
-    /// #27 adds 410 if it is withdrawn, except for those who may edit.
+    /// 410 if it is withdrawn, except for those who may edit.
     pub async fn served_or_refused(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>;
     /// The same check during a long answer. It reloads the visitor itself.
     pub async fn still_served(visitor: &Visitor, id: Uuid) -> laravel::Result<()>;
@@ -116,7 +121,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and #23 then narrows the result for assistants with "and". It must narrow `edited_by` and `managed_by` too, because they do not go through `visible_to`. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, and #29 lets assistants read public datasets in `if_open_to`. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
@@ -152,7 +157,7 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; empty for versions converted before #49 | #49 |
-| `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
+| `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
 | `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
@@ -420,7 +425,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 **Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`, a new `app/tests/access-levels.json`
 
-Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Uploads, details and styles use `editable_or_404`. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
+Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Details and styles use `editable_or_404`, and uploads `fillable_or_404` since #23. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
 
 **Tests**
 
@@ -489,7 +494,9 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 
 **Withdrawing** hides a ready version and can be undone. Its files do not change. If it is the newest shown version, people who see the dataset find the notice, the date and the reason on its page. The version before it does not take its place, because it may have the same fault. Tiles and downloads answer 410 to them, and still work for those who may edit.
 
-**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. The owner types the title to confirm.
+**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version was deleted. The owner types the title to confirm.
+
+Whatever adds a row for a dataset turns the error for a dataset deleted a moment before into a 404, with `deletions::gone_is_404`. New files of a version go into one of the three folders above, or `deletions::FOLDERS` has to name theirs.
 
 **Tests**
 
