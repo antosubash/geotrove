@@ -92,6 +92,28 @@ flowchart TB
 
 **An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too.
 
+**The image service is the converter.** A job for it has `{"kind":"images"}` in `job.json` and the archive as `source/source.zip`; the other files are those of [Task 4 of the thin slice](thin-slice.md#task-4-conversion). `size.json` holds 3 times what the photos unpack to, because a copy of a strongly compressed photo is larger than the photo. `meta` in `result.json` is:
+
+```json
+{
+  "photos": [
+    {
+      "name": "bridge.jpg", "folder": "photos/0", "checksum": "…", "width": 4000, "height": 3000,
+      "taken_at": "2024-05-31T14:03:09", "position": [16.37, 48.21], "direction": 275.5
+    },
+    { "name": "broken.jpg", "folder": "photos/1", "checksum": "…", "reason": "This photo is damaged or is not a JPEG file" }
+  ],
+  "duplicates": 1,
+  "skipped": 2
+}
+```
+
+- `folder` is in `work/` and holds `original.jpg`, and `full.jpg`, `medium.jpg` and `small.jpg` unless there is a `reason`. The longest side is 1,280 pixels in `medium` and 320 in `small`; smaller photos are not enlarged. `folder` and `checksum` (SHA-256) are `null` for a photo that could not be unpacked.
+- `name` is the file name without its folders. It is for people only.
+- `taken_at` is what the camera's clock showed, without a time zone. It, `position` (longitude, latitude) and `direction` (degrees from north) are `null` if the photo does not say. A place at 0,0 counts as none.
+- `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`.
+- Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone.
+
 **Storage keys:** `images/{image}/original.jpg` and `images/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 
 **Routes.** “See” means the image or collection is visible to the person under [Access](#access). “Checker” means the owner of the collection, or someone with an `editor` grant on it. A role in a project never makes someone a checker. Everyone else gets the usual 404.
@@ -170,7 +192,7 @@ No model finds every face, so cleaning is a model plus a check by a person, and 
 - **Faces and plates** are covered with a solid or coarse block in the pixels. A light blur can sometimes be undone.
 - **Hidden file data,** such as GPS, serial numbers, the owner's name and a small preview, does not carry over, because the clean copy is written new from the pixels. Rotation and colour profile are applied first.
 - **Names in titles, tags and file names** stay with the owner. Only credit that the licence requires is shown.
-- **The image service runs like the converter:** without network, with one sandbox per batch. Task 1 builds it for unpacking and clean copies, and Task 3 adds the models. Reuse the converter's sandbox and its hand-over through the scratch disk.
+- **The image service runs like the converter:** without network, with sandboxes that see one batch only. In Task 1 each photo has its own, so that a photo which crashes the reader does not stop the others. Task 1 builds it for unpacking and clean copies, and Task 3 adds the models. Reuse the converter's sandbox and its hand-over through the scratch disk.
 - **Later,** a better model can run over the clean copies again, also when the originals are gone.
 
 ### Unsure images
