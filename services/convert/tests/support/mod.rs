@@ -56,13 +56,22 @@ impl Converter {
     pub fn submit(&self, file: &Path) -> Attempt {
         let name = file.file_name().unwrap().to_str().unwrap();
         let folder = self.scratch.path().join(name).join("1");
-        let (kind, source) = match file.extension().unwrap().to_str() {
-            Some("gpkg") => ("vector", "source.gpkg"),
-            _ => ("raster", "source.tif"),
+        // The worker leaves out `format` for the two formats of the first slice.
+        let (kind, source, format) = match file.extension().unwrap().to_str() {
+            Some("gpkg") => ("vector", "source.gpkg", None),
+            Some("zip") => ("vector", "source.zip", Some("shapefile")),
+            Some("geojson") => ("vector", "source.geojson", Some("geojson")),
+            Some("csv") => ("vector", "source.csv", Some("csv")),
+            Some("parquet") => ("vector", "source.parquet", Some("parquet")),
+            _ => ("raster", "source.tif", None),
         };
+        let mut order = json!({"kind": kind});
+        if let Some(format) = format {
+            order["format"] = json!(format);
+        }
         fs::create_dir_all(folder.join("source")).unwrap();
         fs::copy(file, folder.join("source").join(source)).unwrap();
-        fs::write(folder.join("job.tmp"), json!({"kind": kind}).to_string()).unwrap();
+        fs::write(folder.join("job.tmp"), order.to_string()).unwrap();
         fs::rename(folder.join("job.tmp"), folder.join("job.json")).unwrap();
         Attempt { folder }
     }

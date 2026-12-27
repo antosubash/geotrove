@@ -75,7 +75,7 @@ The columns are the level that counts: the lower of what the owner agreed to and
 
 ### Shared names
 
-Task #67 makes these. Every later task uses them and adds only its own function.
+Task #67 made these. Every later task uses them and adds only its own function.
 
 ```rust
 // app/src/policies/visitor.rs
@@ -84,6 +84,8 @@ pub enum Through { Browser }          // #23 adds Script and Assistant, each wit
 
 impl Visitor {
     pub async fn of(auth: &Auth<User>) -> laravel::Result<Self>;
+    /// Someone other than the sender of the request, such as the person who sent an invitation.
+    pub fn in_browser(user: Option<User>) -> Self;
     /// The account, if it may own and receive data: verified, and from #49 on not disabled.
     pub fn account(&self) -> Option<&User>;
     /// The same visitor as the database knows them now. For checks during a long answer.
@@ -91,6 +93,7 @@ impl Visitor {
 }
 
 // app/src/policies/dataset.rs
+// For a dataset that is loaded already: visitor.can(DatasetPolicy::manage, &dataset), also view and edit.
 impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
@@ -107,20 +110,22 @@ impl DatasetVersion {
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
     /// #27 adds 410 if it is withdrawn, except for those who may edit.
     pub async fn served_or_refused(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>;
-    // visible_or_404, editable_or_404, managed_or_404 as above; still_served(visitor: &Visitor, id: Uuid)
+    /// The same check during a long answer. It reloads the visitor itself.
+    pub async fn still_served(visitor: &Visitor, id: Uuid) -> laravel::Result<()>;
+    // visible_or_404, editable_or_404, managed_or_404 as above
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and #23 then narrows the result for assistants with "and". Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and #23 then narrows the result for assistants with "and". It must narrow `edited_by` and `managed_by` too, because they do not go through `visible_to`. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
-The access matrix lists each route with the status for each person. With levels this would grow to thousands of lines, so #67 splits it in two:
+The access matrix lists each route with the status for each person. With levels this would grow to thousands of lines, so #67 split it in two:
 
-- `access-matrix.json` says for each route which right it needs and what it answers to those who have it.
+- `access-matrix.json` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
 
-The test tries every route with every situation and person. Each task adds its situations and people:
+The test tries every route with every situation and person. Each task adds its situations to `access-levels.json` and `arrange` in `app/tests/support/levels.rs`, and its people to `people` in `app/tests/support/mod.rs`. Some need more of the test itself: #27 and #43 change a version, so `arrange` must also get that; #27 answers 410 to some who see a version, and gives nobody a right to a deleted dataset; and from #40 on, two people may change the same thing, so each needs a fresh one.
 
 | Task | Situations | People |
 | --- | --- | --- |
@@ -259,7 +264,7 @@ The page shows who invites, but nothing of the dataset. The address is fixed. Op
 
 Two pull requests: the converter, then the app.
 
-**Files:** `services/convert/src/{job,vector}.rs`, a new `services/convert/src/formats.rs`; then `app/src/services/uploads.rs`, `app/src/jobs/convert_version.rs`
+**Files:** `services/convert/src/{job,vector}.rs`, new `services/convert/src/{formats,reader}.rs` and `reader/{csv,parquet}.rs`; then `app/src/services/uploads.rs`, `app/src/jobs/convert_version.rs`
 
 **Interfaces:** `job.json` gains `"format"`. Without it, the converter picks `geotiff` or `gpkg` from the kind, so both halves can be merged in any order.
 
@@ -269,12 +274,16 @@ Two pull requests: the converter, then the app.
 | `gpkg` | `.gpkg` | `source.gpkg` | as today |
 | `shapefile` | `.zip` | `source.zip` | GDAL, through `/vsizip/`, without unpacking to disk |
 | `geojson` | `.geojson`, `.json` | `source.geojson` | GDAL |
-| `csv` | `.csv` | `source.csv` | GDAL, with the columns found as below |
+| `csv` | `.csv` | `source.csv` | our own code, see below |
 | `parquet` | `.parquet` | `source.parquet` | our own code, see below |
 
-**GDAL in the converter cannot read or write Parquet.** Tested on 27 December 2026: Ubuntu 26.04 ships GDAL 3.12.2 without that driver. So `geotrove-convert` gets a subcommand that turns GeoParquet into FlatGeobuf with the Rust [parquet](https://crates.io/crates/parquet) or [geoparquet](https://crates.io/crates/geoparquet) crate, one row group after another. It runs inside the sandbox, like GDAL, because the file is hostile. From then on, the file goes the usual way.
+**CSV and GeoParquet are read by our own code.** `geotrove-convert read` turns them into a table of text in `work/`, with the shapes as WKT and the type of each column in a `.csvt` file. From then on, GDAL reads that table and the file goes the usual way. The reader runs inside the sandbox, like GDAL, because the file is hostile. It holds only a few rows in memory, and may take 2 GB at most. A shapefile is refused if GDAL cannot turn its text into UTF-8, because its `.cpg` is missing or wrong.
 
-For CSV, the coordinate columns are found by name, in any case: `longitude`, `lon`, `long`, `lng` or `x`, and `latitude`, `lat` or `y`. They must hold degrees (EPSG:4326). Rows without usable coordinates are left out of the map, and `meta.layers[].skipped` counts them for the owner.
+- **Parquet:** Ubuntu 26.04 ships GDAL 3.12.2 without that driver, tested on 27 December 2026. The reader uses the Rust [parquet](https://crates.io/crates/parquet) crate, one batch of rows after another, and takes shapes stored as WKB.
+- **CSV:** GDAL guesses the type of a column from the start of a file, so later values were cut or lost, and `007` became 7. The reader looks at every row. Only whole numbers without leading zeros and ordinary decimals count as numbers, so `01.11` and `12e4` stay text. An exponent with a sign, such as `1e-05`, is a number. The file must be UTF-8 and have as many fields in every row as in the first.
+- **A table, not FlatGeobuf,** because the FlatGeobuf writer for Rust keeps something for every row in memory.
+
+For CSV, the coordinate columns are found by name, in any case: `longitude`, `lon`, `long`, `lng` or `x`, and `latitude`, `lat` or `y`. They must hold degrees (EPSG:4326). Where semicolons separate the columns, a comma may be the decimal mark. A first line such as `sep=;` names the separator. Rows without usable coordinates are left out of the map, and `meta.layers[].skipped` counts them for the owner.
 
 **Tests**
 
@@ -282,10 +291,11 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 - a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile"; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
+- a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"
 - a CSV with semicolons or tabs works; one without coordinate columns fails with "This file has no coordinate columns. Name them longitude and latitude"; coordinates beyond 180 or 90 count as unusable
 - a truncated file, and one renamed from another format, fail with "This file is damaged or is not a …", naming the format
 - a zip that grows without end stops at the limits of the job
-- memory does not grow with the number of rows, shown with a generated GeoJSON and GeoParquet of 500 MB
+- memory does not grow with the number of rows, shown with a generated CSV and a small memory limit, and tried by hand with GeoJSON, GeoParquet and CSV of 500 MB
 - the app refuses other names, such as `sea-surface-temperature.nc`, with "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
 
 **Done when** each format can be uploaded and seen on a map.
