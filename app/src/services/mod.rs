@@ -12,6 +12,7 @@ pub mod sizes;
 pub mod smtp;
 pub mod styles;
 pub mod tiles;
+pub mod tokens;
 pub mod uploads;
 pub mod zenodo;
 

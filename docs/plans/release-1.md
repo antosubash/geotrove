@@ -80,15 +80,18 @@ Task #67 made these. Every later task uses them and adds only its own function.
 ```rust
 // app/src/policies/visitor.rs
 pub struct Visitor { user: Option<User>, through: Through }
-pub enum Through { Browser }          // #23 adds Script and Assistant, each with the token's id
+pub enum Through { Browser, Script(i64), Assistant(i64) }   // with the id of the token
 
 impl Visitor {
     pub async fn of(auth: &Auth<User>) -> laravel::Result<Self>;
     /// Someone other than the sender of the request, such as the person who sent an invitation.
     pub fn in_browser(user: Option<User>) -> Self;
+    /// The owner of a token, with what the token leaves of their rights.
+    pub fn with_token(user: User, token: &PersonalAccessToken) -> Self;
+    pub fn through(&self) -> Through;
     /// The account, if it may own and receive data: verified, and from #49 on not disabled.
     pub fn account(&self) -> Option<&User>;
-    /// The same visitor as the database knows them now. For checks during a long answer.
+    /// The same visitor as the database knows them now. For checks during a long answer. Fails if their token has ended.
     pub async fn reload(&self) -> laravel::Result<Self>;
 }
 
@@ -116,7 +119,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and #23 then narrows the result for assistants with "and". It must narrow `edited_by` and `managed_by` too, because they do not go through `visible_to`. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, and #29 lets assistants read public datasets in `if_open_to`. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 

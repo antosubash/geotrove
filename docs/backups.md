@@ -14,7 +14,7 @@ The script fails, and keeps the last backup as it was, when a file that a finish
 
 The first backup into an old folder after a restore fetches every file again to compare it, so it needs free space for a second copy of them. A new folder avoids that.
 
-An upload that is not finished is not in the backup. After a restore, its owner uploads it again, and the daily clean-up removes what is left of the old one. People sign in again after a restore. The settings come back too, in place of any made in the new system.
+An upload that is not finished is not in the backup. After a restore, its owner uploads it again, and the daily clean-up removes what is left of the old one. People sign in again after a restore, and create their access tokens again. Otherwise a token that someone ended after the backup would work again. The settings come back too, in place of any made in the new system.
 
 ## Protect them
 

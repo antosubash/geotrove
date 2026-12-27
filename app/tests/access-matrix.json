@@ -145,6 +145,30 @@
         "unverified": "302 /verify-email",
         "verified": 200
     },
+    "GET /tokens": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /tokens": {
+        "right": "none",
+        "send": {
+            "name": "Nightly import",
+            "holder": "script",
+            "may_write": true,
+            "days": 30
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "DELETE /tokens/{token}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404
+    },
     "GET /datasets/{dataset}": {
         "right": "see",
         "answer": 200
@@ -161,6 +185,13 @@
             "licence": "CC BY 4.0"
         },
         "answer": "302 /datasets/{id}"
+    },
+    "PUT /datasets/{dataset}/assistants": {
+        "right": "manage",
+        "send": {
+            "open": true
+        },
+        "answer": "302 /"
     },
     "POST /datasets/{dataset}/grants": {
         "right": "manage",

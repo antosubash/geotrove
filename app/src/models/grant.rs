@@ -1,3 +1,4 @@
+use laravel::db::Condition;
 use laravel::model::{BelongsTo, model, row};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -21,6 +22,11 @@ pub struct Grant {
 }
 
 impl Grant {
+    /// The end date has not passed.
+    pub fn active() -> Condition {
+        Grant::expires_at.is_null() | Grant::expires_at.gt(laravel::now())
+    }
+
     /// Gives access, or changes when it ends. One statement, so that doing it twice at once does not fail.
     pub async fn give(dataset_id: Uuid, user_id: u64, expires_at: Option<Timestamp>) -> laravel::Result<()> {
         Grant::upsert(

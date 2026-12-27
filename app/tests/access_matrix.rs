@@ -184,10 +184,11 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 4] = [
+const PUBLIC_ADDRESSES: [&str; 5] = [
     "/{fallback}",
     "/auth/{provider}/callback",
     "/auth/{provider}/redirect",
+    "/tokens/{token}",
     "/verify-email/{id}/{hash}",
 ];
 

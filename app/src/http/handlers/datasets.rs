@@ -228,6 +228,7 @@ pub async fn show(
                 "covers_to": dataset.covers_to,
                 "source_url": dataset.source_url,
                 "source_doi": dataset.source_doi,
+                "open_to_assistants": is_owner.then_some(dataset.open_to_assistants),
             }),
             is_owner,
             file,

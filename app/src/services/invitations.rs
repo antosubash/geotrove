@@ -100,7 +100,7 @@ pub async fn open_or_404(token: &str) -> laravel::Result<Invitation> {
 }
 
 fn opens(token: &str) -> Condition {
-    Invitation::token_hash.eq(hex_sha256(token)) & Invitation::unanswered() & Invitation::expires_at.gt(laravel::now())
+    Invitation::token_hash.eq(hex_sha256(token)) & Invitation::open()
 }
 
 /// What an invited person chose for their account.

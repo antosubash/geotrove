@@ -6,7 +6,9 @@ use laravel::prelude::*;
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
-use crate::http::handlers::{datasets, downloads, grants, imports, invitations, styles, tiles, uploads, welcome};
+use crate::http::handlers::{
+    assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, uploads, welcome,
+};
 use crate::services::large_files::PART_SIZE;
 use crate::settings;
 
@@ -65,6 +67,11 @@ pub fn routes(route: &mut Router) {
             route.post("/datasets", datasets::store);
             route.get("/datasets/create", datasets::create);
 
+            route.get("/tokens", tokens::index);
+            route
+                .post("/tokens", tokens::store)
+                .middleware(Throttle::per_minute(12).bucket("tokens"));
+            route.delete("/tokens/{token}", tokens::destroy);
             // Each request asks Zenodo, which limits how often this server may do that.
             route
                 .get("/imports/zenodo", imports::create)
@@ -78,6 +85,7 @@ pub fn routes(route: &mut Router) {
     route.get("/datasets/{dataset}", datasets::show);
     route.patch("/datasets/{dataset}", datasets::update);
     route.get("/datasets/{dataset}/edit", datasets::edit);
+    route.put("/datasets/{dataset}/assistants", assistants::update);
     route
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));
