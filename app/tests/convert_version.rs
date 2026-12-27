@@ -361,8 +361,13 @@ async fn a_job_that_was_taken_over_stops_without_an_error() -> laravel::Result<(
     app.scope(async || {
         let version = uploaded(&app, &user().await?).await?;
         during_a_job(&app, &converting, &version, async || {
-            // The other worker is faster than this one can see `stopped`.
-            fs::remove_dir_all(converter.scratch.path().join(version.id.to_string()))?;
+            // The other worker is faster than this one can see `stopped`. In one step, because the converter
+            // would take a folder that is half gone for a new job.
+            let gone = tempfile::tempdir()?;
+            fs::rename(
+                converter.scratch.path().join(version.id.to_string()),
+                gone.path().join("version"),
+            )?;
             db::query!("DELETE FROM scratch_reservations").delete().await
         })
         .await?;
