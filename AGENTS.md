@@ -75,6 +75,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Compare raster values with GDAL's results, not with values the code produced itself.
 - While working, run the tests for what you touched. Run the full suite once before opening a pull request. Documentation changes need no test run.
 - Never skip or weaken a test to make it pass.
+- CI runs the Rust tests with [cargo-nextest](https://nexte.st), which runs each test in a process of its own and many at once. A file or folder that several tests share must cope with that, as the fixtures of the converter do. A test that measures time beside other work goes in `.config/nextest.toml`.
 
 ### Commands
 
@@ -92,6 +93,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | Run | In | To |
 | --- | --- | --- |
 | `cargo test --workspace` | root | run all Rust tests |
+| `cargo nextest run --workspace` | root | run them as CI does, much faster; first `cargo install cargo-nextest --version =0.9.154 --locked` |
 | `cargo test -p geotrove --test accounts` | root | run one test file of the app |
 | `cargo fmt --all` | root | format |
 | `cargo clippy --workspace --all-targets -- -D warnings` | root | lint |
@@ -104,7 +106,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `cargo test -p geotrove-cli` | root | test it against the app; needs what the app's upload tests need |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
-| `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, also with photos, on the running system |
+| `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
 | `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |

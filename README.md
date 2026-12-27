@@ -87,6 +87,10 @@ Staff can sign in with the account they have at the institute. Until it is set u
 
 `bash scripts/backup.sh DIR` backs up a running system, and `bash scripts/restore.sh DIR` restores it into an empty one. [Backups](docs/backups.md) says how to run and protect them.
 
+## Contributing and security
+
+[Contributing](CONTRIBUTING.md) says how to help. Report a security hole in private, as the [security policy](SECURITY.md) says.
+
 ## Licence
 
 [Apache 2.0](LICENSE). The app started from Laravel's [starter kits](app/LICENSE-laravel.md) (MIT). The files in `tests/data/` keep [their own licences](tests/data/README.md#sources-and-licences).
