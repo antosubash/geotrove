@@ -119,6 +119,9 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
         assert_eq!(version.meta, Some(json!({"photos": 3, "duplicates": 1, "skipped": 2})));
         assert!(version.original_deleted_at.is_some());
         assert!(!has_archive(&version).await?);
+        // Two photos with four files each, whose content is their name and a letter in front.
+        let of_one: usize = COPIES.iter().map(|name| name.len() + 2).sum();
+        assert_eq!(version.derived_bytes, Some(i64::try_from(2 * of_one)?));
 
         let rows = images(&dataset).await?;
         let [large, full, plain] = rows.as_slice() else {

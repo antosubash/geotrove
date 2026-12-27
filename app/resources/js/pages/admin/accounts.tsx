@@ -20,14 +20,19 @@ interface Account {
     last_login_at: string | null;
     disabled_at: string | null;
     stored: string;
+    /** Nothing if there is no limit. */
+    limit: string | null;
+    /** In gigabytes. Nothing if the usual limit holds. */
+    own_limit: number | null;
 }
 
 interface Props {
     search: string;
+    usual_limit: string | null;
     users: PaginationProps['paginator'] & { data: Account[] };
 }
 
-export default function Accounts({ search, users }: Props) {
+export default function Accounts({ search, usual_limit, users }: Props) {
     return (
         <AdminLayout title="Accounts">
             <Form action="/admin/accounts" method="get" className="mb-4 flex max-w-md gap-2">
@@ -77,21 +82,78 @@ export default function Accounts({ search, users }: Props) {
                                         )}
                                     </Person>
                                     <Text size="sm" className="sm:hidden">
-                                        {account.stored} ·{' '}
+                                        {storage(account)} ·{' '}
                                         {account.last_login_at
                                             ? `Last sign-in ${lastLogin(account)}`
                                             : lastLogin(account)}
                                     </Text>
                                 </Table.Cell>
                                 <Table.Cell className="max-sm:hidden">{lastLogin(account)}</Table.Cell>
-                                <Table.Cell className="max-sm:hidden">{account.stored}</Table.Cell>
-                                <Table.Cell align="end">{!account.is_self && <Action account={account} />}</Table.Cell>
+                                <Table.Cell className="max-sm:hidden">{storage(account)}</Table.Cell>
+                                <Table.Cell align="end">
+                                    <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-end">
+                                        <StorageLimit account={account} usual={usual_limit} />
+                                        {!account.is_self && <Action account={account} />}
+                                    </div>
+                                </Table.Cell>
                             </Table.Row>
                         ))}
                     </Table.Rows>
                 </Table>
             )}
         </AdminLayout>
+    );
+}
+
+function storage({ stored, limit }: Account) {
+    return limit === null ? stored : `${stored} of ${limit}`;
+}
+
+function StorageLimit({ account, usual }: { account: Account; usual: string | null }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Modal
+            open={open}
+            onOpenChange={setOpen}
+            className="max-w-md text-start whitespace-normal"
+            trigger={
+                <Button size="sm" aria-label={`Storage limit of ${account.name}`}>
+                    Limit
+                </Button>
+            }
+        >
+            <Heading size="lg" className="wrap-anywhere">
+                Storage limit of {account.name}
+            </Heading>
+            <Form
+                action={`/admin/accounts/${account.id}/storage-limit`}
+                method="put"
+                options={{ preserveScroll: true }}
+                onSuccess={() => setOpen(false)}
+                disableWhileProcessing
+                className="mt-4 flex flex-col gap-6"
+            >
+                <Input
+                    name="gigabytes"
+                    label="Limit in GB"
+                    description={`They use ${account.stored}. Leave this empty for the usual limit, which is ${usual ?? 'not set'}. Files that are there already stay, whatever the limit.`}
+                    type="number"
+                    min={0}
+                    max={1_000_000}
+                    step="any"
+                    defaultValue={account.own_limit ?? ''}
+                />
+                <div className="flex justify-end gap-2">
+                    <Button variant="ghost" onClick={() => setOpen(false)}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        Save
+                    </Button>
+                </div>
+            </Form>
+        </Modal>
     );
 }
 

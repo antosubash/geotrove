@@ -375,6 +375,13 @@
         "right": "administer",
         "answer": "302 /"
     },
+    "PUT /admin/accounts/{user}/storage-limit": {
+        "right": "administer",
+        "send": {
+            "gigabytes": 5
+        },
+        "answer": "302 /"
+    },
     "GET /admin/storage": {
         "right": "administer",
         "answer": 200

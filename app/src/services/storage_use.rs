@@ -1,12 +1,20 @@
-//! How much of the storage people use. Unfinished uploads and imports do not count, because nobody knows yet
-//! how much of them has arrived.
+//! How much of the storage people use, and how much they may.
+//!
+//! The administration screens leave out unfinished uploads and imports, because nobody knows yet how much of them has
+//! arrived. For the limit they count in full, or several at once would pass it together.
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 
-use laravel::db::{self, Builder, FromRow, col};
+use laravel::db::{self, Builder, Expr, FromRow, IntoExpr, col};
+use laravel::feature;
 use laravel::pagination::Paginator;
+use laravel::validation::InvalidInput;
+use serde_json::{Value, json};
 
-use crate::models::Status;
+use crate::models::{Status, User};
+use crate::services::sizes::readable_size;
+use crate::settings;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, FromRow)]
 pub struct StorageUse {
@@ -56,10 +64,94 @@ pub async fn of_accounts(ids: Vec<u64>) -> laravel::Result<HashMap<u64, StorageU
     Ok(owners.iter().map(|owner| (owner.owner_id, owner.used())).collect())
 }
 
+/// What one person may store, and what is taken already.
+#[derive(Clone, Copy, Debug)]
+pub struct Allowance {
+    used: u64,
+    /// Nothing if there is no limit.
+    limit: Option<u64>,
+}
+
+impl Allowance {
+    pub async fn of(user: &User) -> laravel::Result<Self> {
+        // The files of a failed import are being removed. One question for everything: with two, a file that arrives
+        // in between could be missing from both answers.
+        let failed_import = col("import.version_id").is_not_null() & col("dataset_versions.status").eq(Status::Failed);
+        let used = versions()
+            .join("datasets", col("datasets.id").eq(col("dataset_versions.dataset_id")))
+            .filter(col("datasets.owner_id").eq(user.id) & !failed_import)
+            .first::<StorageUse>()
+            .await?
+            .unwrap_or_default();
+
+        Ok(Self {
+            used: used.total(),
+            limit: limit_of(user, usual_limit().await?),
+        })
+    }
+
+    fn left(self) -> Option<u64> {
+        self.limit.map(|limit| limit.saturating_sub(self.used))
+    }
+
+    /// Why this many more bytes cannot be stored, or nothing if they can.
+    pub fn no_room_for(self, bytes: u64) -> Option<String> {
+        let (limit, left) = (self.limit?, self.left()?);
+        let missing = bytes.checked_sub(left).filter(|missing| *missing > 0)?;
+
+        Some(format!(
+            "This is {} more than you have room for. Of your {} of storage, {} is left. \
+             Unfinished uploads and imports count too.",
+            readable_size(missing),
+            readable_size(limit),
+            readable_size(left),
+        ))
+    }
+
+    /// For the pages of the person themselves.
+    pub fn shown(self) -> Value {
+        json!({
+            "used": readable_size(self.used),
+            "limit": self.limit.map(readable_size),
+            "left": self.left().map(readable_size),
+        })
+    }
+}
+
+/// The limit for everyone who has none of their own.
+pub async fn usual_limit() -> laravel::Result<Option<u64>> {
+    Ok(feature::value(settings::storage_limit).await?.map(NonZeroU64::get))
+}
+
+pub fn limit_of(user: &User, usual: Option<u64>) -> Option<u64> {
+    user.storage_limit.map(i64::unsigned_abs).or(usual)
+}
+
+/// Refuses files that the owner has no room for, with a message for this field of the form.
+///
+/// Call it first in the transaction that adds the version. Until that ends, no other file of the same person is let in.
+pub async fn make_room(owner_id: u64, bytes: u64, field: &str) -> laravel::Result<()> {
+    let owner = User::query()
+        .filter(User::id.eq(owner_id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    if let Some(reason) = Allowance::of(&owner).await?.no_room_for(bytes) {
+        let mut errors = InvalidInput::new();
+        errors.add(field, reason);
+        return Err(errors.into());
+    }
+
+    Ok(())
+}
+
 /// Everyone who stores something, with the largest first.
 pub async fn largest_first(per_page: u64) -> laravel::Result<Paginator<OwnerUse>> {
+    let original = original_bytes();
     by_owner()
-        .order_by(db::raw!("sum(size_bytes + coalesce(attached.bytes, 0) + coalesce(derived_bytes, 0))").desc())
+        .order_by(db::raw!("sum({original} + coalesce(attached.bytes, 0) + coalesce(derived_bytes, 0))").desc())
         .order_by("users.id")
         .paginate(per_page)
         .await
@@ -74,7 +166,18 @@ fn by_owner() -> Builder {
 }
 
 fn files() -> Builder {
+    versions().filter(col("import.version_id").is_null() & col("dataset_versions.status").ne(Status::Uploading))
+}
+
+/// The size of an original, or nothing once it is deleted: the archive of a collection goes when its photos are stored.
+fn original_bytes() -> Expr {
+    db::raw!("case when original_deleted_at is null then size_bytes else 0 end").into_expr()
+}
+
+/// Every version, with what it adds up to.
+fn versions() -> Builder {
     let ready = Status::Ready;
+    let original = original_bytes();
     let attached = db::table("attachments")
         .select(("version_id", db::raw!("sum(size_bytes)").alias("bytes")))
         .group_by(["version_id"]);
@@ -89,9 +192,8 @@ fn files() -> Builder {
             "zenodo_imports as import",
             col("import.version_id").eq(col("dataset_versions.id")),
         )
-        .filter(col("import.version_id").is_null() & col("dataset_versions.status").ne(Status::Uploading))
         .select((
-            db::raw!("coalesce(sum(size_bytes + coalesce(attached.bytes, 0)), 0)::bigint").alias("originals"),
+            db::raw!("coalesce(sum({original} + coalesce(attached.bytes, 0)), 0)::bigint").alias("originals"),
             db::raw!("coalesce(sum(derived_bytes), 0)::bigint").alias("derived"),
             db::raw!("count(*) filter (where status = {ready} and derived_bytes is null)").alias("unmeasured"),
         ))

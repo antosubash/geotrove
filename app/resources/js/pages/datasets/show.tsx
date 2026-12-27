@@ -6,6 +6,7 @@ import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
+import type { Storage } from '@/components/StorageUse';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
@@ -31,6 +32,8 @@ interface Props {
     attachments: Attachment[];
     map: MapVersion | null;
     latest: Latest | null;
+    /** What the owner stores altogether. Only the owner is told. */
+    storage: Storage | null;
     upload_limit: UploadLimit;
     grants: Grant[];
     invitations: Invitation[];
@@ -44,6 +47,7 @@ export default function Show({
     attachments,
     map,
     latest,
+    storage,
     upload_limit,
     grants,
     invitations,
@@ -88,6 +92,7 @@ export default function Show({
                     <UploadForm
                         datasetId={dataset.id}
                         limit={upload_limit}
+                        storage={storage}
                         unfinished={latest?.status === 'uploading' ? latest.name : undefined}
                     />
                 )}

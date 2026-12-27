@@ -37,6 +37,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
+        "storage_limit" => {
+            "How many bytes each person may store, map copies included. Administrators can give single accounts \
+             another limit. Not set: no limit"
+        }
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
              Not set: the whole disk"
@@ -84,6 +88,11 @@ pub fn open_registration() -> bool {
 #[flag]
 pub fn upload_limit() -> Option<UploadLimit> {
     Some(UploadLimit::default())
+}
+
+#[flag]
+pub fn storage_limit() -> Option<NonZeroU64> {
+    None
 }
 
 #[flag]

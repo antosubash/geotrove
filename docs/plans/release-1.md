@@ -194,6 +194,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `PUT /admin/accounts/{user}/storage-limit` | administrators | #143 |
 | `/admin/groups` and its members; `POST /admin/datasets/{dataset}/openings`; `PATCH /admin/datasets/{dataset}/owner` | administrators | #68 |
 
 **Shared rules**
@@ -464,7 +465,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 - being an administrator opens no dataset and adds nothing to lists or the catalog
 - a disabled account cannot sign in, its sessions and remembered sign-ins end at once, and it counts as a guest; people it shared with keep their access
 - an administrator cannot disable themselves
-- storage adds up originals, map copies, tables and attachments, for each account and in total
+- storage adds up originals, map copies, tables, photos and attachments, for each account and in total
 
 **Done when** only administrators reach the screens.
 

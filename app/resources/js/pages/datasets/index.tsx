@@ -2,13 +2,15 @@ import { Button, Callout, Card, Heading, Text } from '@fluxui-dev/react';
 import { PlusIcon } from '@fluxui-dev/react/icons';
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
     datasets: { id: string; title: string; owner: string; is_owner: boolean }[];
+    storage: Storage;
 }
 
-export default function Index({ datasets }: Props) {
+export default function Index({ datasets, storage }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -26,6 +28,10 @@ export default function Index({ datasets }: Props) {
                         New dataset
                     </Button>
                 </div>
+
+                <Text className="mt-2">
+                    <StorageUse storage={storage} />
+                </Text>
 
                 {datasets.length === 0 ? (
                     <Text className="mt-4">

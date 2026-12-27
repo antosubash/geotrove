@@ -18,7 +18,7 @@ use crate::jobs::{ConvertVersion, ImportZenodo, import_zenodo};
 use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
-use crate::services::{details, lost_jobs, uploads};
+use crate::services::{details, lost_jobs, storage_use, uploads};
 use crate::validation::Lines;
 
 /// How long a title, a licence and the name of an original may be.
@@ -50,6 +50,13 @@ impl Use {
     }
 }
 
+/// What these files take up together.
+pub fn size_of<'a>(files: impl IntoIterator<Item = &'a File>) -> u64 {
+    files
+        .into_iter()
+        .fold(0, |sum, file| sum.saturating_add(file.size.unsigned_abs()))
+}
+
 /// Makes the private dataset and sends the job that fetches its files. `others` become attachments.
 pub async fn start(
     owner: &User,
@@ -59,6 +66,8 @@ pub async fn start(
     others: &[&File],
 ) -> laravel::Result<Dataset> {
     db::transaction(async |_| {
+        let files = others.iter().copied().chain([map]);
+        storage_use::make_room(owner.id, size_of(files), "file").await?;
         let dataset = create!(Dataset {
             owner_id: owner.id,
             title: shortened(&record.title, LONGEST_LINE),

@@ -36,6 +36,9 @@ pub struct User {
     /// Set by an administrator on the server. Someone is staff while either date lies ahead.
     #[serde(skip)]
     pub staff_by_hand_until: Option<Timestamp>,
+    /// How many bytes this person may store, if not the usual limit. Only an administrator sets it.
+    #[serde(skip)]
+    pub storage_limit: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -25,7 +25,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
 | `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
 | `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
-| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Answers with `version_id` and `part_size`. |
+| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Answers with `version_id` and `part_size`. A file that the owner has no room for is refused with 422, and `errors.size` says how much is left. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
 | `POST /api/versions/{version}/complete` | write | Ends the upload and starts the conversion. You may repeat it after a lost answer. |
@@ -44,7 +44,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | 409 | Not in this state. `message` says why: the file is not ready yet, parts are missing or have the wrong size, the upload has already finished, or it has ended and has to start again. |
 | 410 | The version has been withdrawn. |
 | 411 | A part was sent without `Content-Length`. |
-| 413 | A part is larger than `part_size`. |
+| 413 | A part is larger than `part_size`, or than the announced size leaves for it. |
 | 416 | The `Range` is outside the file. |
 | 422 | A field is wrong. `errors` names each one. |
 | 429 | Too many requests. A token may send 600 a minute, and a person may share 20 times a minute. `Retry-After` says how many seconds to wait. |

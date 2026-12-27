@@ -426,6 +426,13 @@ async fn storage_adds_up_for_each_account_and_in_total(app: Application) -> lara
         attached(&version, 8_000_000).await?;
         imported(&version).await?;
     }
+    // Of a collection only the photos are left, not the archive that brought them.
+    stored(&dataset, 7, Status::Ready, (6_000_000, Some(0))).await?;
+    let mut archive = numbered(&dataset, 7).await?;
+    update!(archive {
+        original_deleted_at: laravel::now()
+    })
+    .await?;
     let version = numbered(&dataset, 2).await?;
     attached(&version, 300).await?;
     attached(&version, 200).await?;

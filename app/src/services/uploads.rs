@@ -8,6 +8,7 @@ use laravel::{db, storage};
 use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::services::large_files::{self, LargeFiles, Part};
+use crate::services::storage_use;
 
 /// The files a dataset of data takes, for messages.
 pub const DATA_FILES: &str = "GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file";
@@ -43,6 +44,7 @@ pub async fn start(
 
     // The row comes first: it holds the key, so the clean-up finds whatever a crash leaves in the storage.
     let mut version = db::transaction(async |_| {
+        storage_use::make_room(dataset.owner_id, size.unsigned_abs(), "size").await?;
         // One at a time per dataset, or two uploads could get the same number.
         Dataset::query()
             .filter(Dataset::id.eq(dataset.id))
@@ -252,7 +254,7 @@ fn size_of(version: &DatasetVersion) -> u64 {
     version.size_bytes.unsigned_abs()
 }
 
-fn part_size(version: &DatasetVersion, number: u64) -> u64 {
+pub fn part_size(version: &DatasetVersion, number: u64) -> u64 {
     large_files::part_size(size_of(version), number)
 }
 

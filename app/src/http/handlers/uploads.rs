@@ -82,6 +82,7 @@ pub async fn update(
     if !u64::try_from(number).is_ok_and(|number| (1..=uploads::part_count(&version)).contains(&number)) {
         return Err(laravel::abort(404));
     }
+    let expected = uploads::part_size(&version, number.unsigned_abs().into());
     let (Status::Uploading, Some(upload_id)) = (version.status, &version.upload_id) else {
         return Err(uploads::too_late(&files, &version).await?);
     };
@@ -90,6 +91,13 @@ pub async fn update(
         .get(header::CONTENT_LENGTH)
         .and_then(|length| length.to_str().ok()?.parse().ok())
         .ok_or_else(|| laravel::abort(411))?;
+    // Only the announced size was checked against the limits.
+    if size > expected {
+        return Err(laravel::abort_with(
+            413,
+            "This part is larger than the file has room for.",
+        ));
+    }
 
     let stored = files
         .store_part(&version.original_key, upload_id, number, size, body)

@@ -241,6 +241,7 @@ async fn parts_that_cannot_belong_to_the_file_are_refused(app: Application) -> l
     for number in ["0", "-1", "3", "99999999999", "one"] {
         put(&app, &owner, &version, number, b"x").await.assert_not_found();
     }
+    assert_eq!(put(&app, &owner, &version, "2", b"xy").await.status(), 413);
     let too_large = vec![0; PART_SIZE as usize + 1];
     assert_eq!(put(&app, &owner, &version, "1", &too_large).await.status(), 413);
     put(&app, &owner, &version, "2", b"x").await.assert_no_content();
@@ -275,16 +276,14 @@ async fn a_file_with_missing_or_wrong_parts_is_not_completed(app: Application) -
         "part 1 is too short"
     );
     put(&app, &owner, &version, "1", &first).await.assert_no_content();
-    put(&app, &owner, &version, "2", b"hello!").await.assert_no_content();
     assert_eq!(
-        complete(&app, &owner, &version).await.status(),
-        409,
+        put(&app, &owner, &version, "2", b"hello!").await.status(),
+        413,
         "part 2 is too long"
     );
     assert_eq!(status_of(&version).await?, Status::Uploading);
     queue.assert_nothing_pushed();
 
-    put(&app, &owner, &version, "2", b"hello").await.assert_no_content();
     complete(&app, &owner, &version).await.assert_no_content();
     queue.assert_pushed_times::<ConvertVersion>(1);
     Ok(())

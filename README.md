@@ -30,9 +30,11 @@ docker compose exec app geotrove settings:reset upload_limit
 
 `REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server`, `institute_client_secret` and `institute_sign_in` before you open it to others, or anyone can register.
 
+Without a setting, people may store as much as they like. `settings:set storage_limit 50000000000` gives each person 50 GB. Originals, attachments, map copies, withdrawn versions and the files of failed conversions count, and so do uploads and imports that are still running. Whoever has no room left cannot add files, but keeps what is there. Deleting a dataset makes room. Since a map copy is only measured once it is made, it can take a person over the limit.
+
 To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
 
-Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
+Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once, and give an account a storage limit of its own. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
 
 To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
 

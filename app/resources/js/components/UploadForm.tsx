@@ -2,12 +2,15 @@ import { Button, Callout, Input, Link, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import type { Storage } from '@/components/StorageUse';
 import { forget, recall, remember } from '@/lib/remembered-upload';
 import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/uploader';
 
 interface Props {
     datasetId: string;
     limit: UploadLimit;
+    /** Nothing for someone who is not the owner. */
+    storage: Storage | null;
     /** The name of a file whose upload the server still waits for. */
     unfinished?: string;
 }
@@ -18,7 +21,7 @@ type State =
     | { step: 'stopped'; error: UploadStopped }
     | { step: 'done' };
 
-export default function UploadForm({ datasetId, limit, unfinished }: Props) {
+export default function UploadForm({ datasetId, limit, storage, unfinished }: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [state, setState] = useState<State>({ step: 'choosing' });
 
@@ -40,12 +43,18 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
             }
             await uploadFile(file, target.versionId, target.partSize, {
                 signal: left.current?.signal,
-                onProgress: (bytes) => setState({ step: 'sending', percent: Math.floor((bytes / file.size) * 100) }),
+                onProgress: (bytes) =>
+                    setState({
+                        step: 'sending',
+                        percent: Math.floor((bytes / file.size) * 100),
+                    }),
             });
             forget(datasetId, file);
             setState({ step: 'done' });
             // Shows the conversion that has now started.
-            router.reload({ only: ['file', 'withdrawn', 'map', 'latest'] });
+            router.reload({
+                only: ['file', 'withdrawn', 'map', 'latest', 'storage'],
+            });
         } catch (error) {
             if (left.current?.signal.aborted) {
                 return;
@@ -88,7 +97,7 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
             <Input
                 type="file"
                 label="Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
-                description={`At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
+                description={`At most ${limit.max_size}.${room(storage)} Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
                 accept=".tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet"
                 disabled={isSending}
                 onChange={(event) => {
@@ -117,4 +126,8 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
             </Button>
         </form>
     );
+}
+
+function room(storage: Storage | null) {
+    return storage?.limit ? ` You have ${storage.left} of your ${storage.limit} of storage left.` : '';
 }

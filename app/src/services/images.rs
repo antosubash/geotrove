@@ -121,6 +121,7 @@ pub async fn import(
         Added::MustWait => return Ok(Imported::MustWait),
         Added::NotWanted => return Ok(Imported::NotWanted),
     };
+    let mut bytes = 0;
     for (id, photo) in &rows {
         // An archive can take long, and another worker may have started again in the meantime.
         if !scratch.is_current(attempt).await? {
@@ -135,6 +136,7 @@ pub async fn import(
             if !store(&photo, version.id, files).await? {
                 return Ok(Imported::NotWanted);
             }
+            bytes += photo.bytes()?;
         }
     }
 
@@ -150,7 +152,8 @@ pub async fn import(
         }
         let (id, now): (Uuid, Timestamp) = (version.id, laravel::now().into());
         db::query!(
-            "UPDATE dataset_versions SET status = 'ready', meta = {meta}, failure_reason = NULL, updated_at = {now}
+            "UPDATE dataset_versions
+             SET status = 'ready', meta = {meta}, derived_bytes = {bytes}, failure_reason = NULL, updated_at = {now}
              WHERE id = {id}"
         )
         .update()
@@ -309,6 +312,19 @@ struct Stored<'a> {
     folder: &'a Path,
     /// Nothing for a photo without copies.
     run_id: Option<Uuid>,
+}
+
+impl Stored<'_> {
+    /// What its files take up in the storage.
+    fn bytes(&self) -> laravel::Result<i64> {
+        let copies = self.run_id.iter().flat_map(|_| ImageSize::ALL);
+        let mut bytes = 0;
+        for name in ["original.jpg"].into_iter().chain(copies.map(ImageSize::file_name)) {
+            bytes += i64::try_from(fs::metadata(self.folder.join(name))?.len())?;
+        }
+
+        Ok(bytes)
+    }
 }
 
 async fn store_files(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<()> {

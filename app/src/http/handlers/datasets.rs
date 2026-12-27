@@ -16,6 +16,7 @@ use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::sizes::readable_size;
+use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
@@ -69,7 +70,9 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
         })
         .collect();
 
-    Ok(inertia::render("datasets/index", props! { datasets }))
+    let storage = Allowance::of(&user).await?.shown();
+
+    Ok(inertia::render("datasets/index", props! { datasets, storage }))
 }
 
 pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
@@ -243,6 +246,12 @@ pub async fn show(
     let mut shown = details::shown(&dataset, &owner);
     shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
     let limit = UploadLimit::current().await?.bytes();
+    // Only for the owner, whose storage the files take.
+    let storage = if is_owner {
+        Some(Allowance::of(&owner).await?.shown())
+    } else {
+        None
+    };
 
     Ok(inertia::render(
         "datasets/show",
@@ -254,6 +263,7 @@ pub async fn show(
             attachments,
             map,
             latest,
+            storage,
             "upload_limit" => json!({ "max_bytes": limit, "max_size": readable_size(limit) }),
             grants,
             invitations,
