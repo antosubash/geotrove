@@ -53,6 +53,8 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Wait for the storage
         run: timeout 60 sh -c 'until curl -fsS http://127.0.0.1:8333/healthz; do sleep 1; done'
+      - name: Install GDAL, which the tile tests compare with
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin
       - run: cargo test --locked --workspace
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS

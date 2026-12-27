@@ -5,3 +5,17 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+async-tiff = { version = "0.4", default-features = false, features = ["object_store"] }
+colorous = "1"
+object_store = "0.14"
+png = "0.18"
+thiserror = "2"
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+colorous = "1"
+png = "0.18"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -6,6 +6,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - [docs/design.md](docs/design.md) says what is built and why. Check it before adding a feature, and change it in the same pull request when a decision changes.
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
+- [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
 **Status:** accounts and access rules work. Datasets can be created and shared by request only; the forms come with Task 8 of the build plan. Uploads are Task 3.
@@ -26,7 +27,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
 - `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Lists use the same query scope, so a list and a page cannot disagree.
-- Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist.
+- Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404` or `managed_or_404`, never as a handler argument.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
 - Every new route that touches a dataset is tested in the same pull request as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once Task 9 adds the access matrix, the route goes there too.
@@ -62,7 +63,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ### Commands
 
-The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away.
+The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles` need GDAL's command-line tools (`apt-get install gdal-bin`).
 
 The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
 
