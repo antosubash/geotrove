@@ -1068,6 +1068,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "command-fds"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f7cac61f94c3dde1a995a8819fa609572d309118648f02d166c21ed1bdfd977"
+dependencies = [
+ "nix",
+ "thiserror",
+]
+
+[[package]]
 name = "console"
 version = "0.16.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1695,6 +1705,15 @@ dependencies = [
 [[package]]
 name = "geotrove-convert"
 version = "0.1.0"
+dependencies = [
+ "command-fds",
+ "libc",
+ "rustix",
+ "seccompiler",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "geotrove-tiles"
@@ -4028,6 +4047,15 @@ dependencies = [
  "hybrid-array",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

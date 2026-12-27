@@ -1,0 +1,251 @@
+mod support;
+
+use std::path::Path;
+use std::thread;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use support::{Converter, assert_close, corner, data, fixture, gdalinfo, value_at};
+
+#[test]
+fn a_utm_raster_is_put_on_the_web_map_grid() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("utm.tif"));
+    let meta = attempt.meta();
+    let output = attempt.output("raster.tif");
+    let info = gdalinfo(&output);
+    let band = &info["bands"][0];
+    assert!(
+        info["coordinateSystem"]["wkt"]
+            .as_str()
+            .unwrap()
+            .contains("\"EPSG\",3857")
+    );
+    assert_eq!(band["block"], json!([256, 256]));
+    assert_eq!(band["type"], "Float32");
+    assert_eq!(band["noDataValue"], -9999.0);
+    assert_eq!(corner(&output), ["-9999"]);
+
+    assert_eq!(meta["dtype"], "float32");
+    assert_eq!(meta["nodata"], -9999.0);
+    assert_eq!(meta["alpha"], false);
+    assert_eq!(meta["bands"], 1);
+    assert_eq!(meta["maxzoom"], 11);
+    assert_eq!(meta["minzoom"], 9);
+    assert_eq!(info["metadata"]["TILING_SCHEME"]["ZOOM_LEVEL"], "11");
+    assert_close(&meta["bounds"], &[15.397, 48.297, 15.905, 48.603], 0.002);
+    assert_eq!(meta["source"]["crs"], "EPSG:32633");
+    assert_eq!(meta["source"]["width"], 524);
+    assert_eq!(meta["source"]["height"], 473);
+    assert_close(&meta["source"]["pixel_size"], &[71.157, 71.157], 0.001);
+}
+
+#[test]
+fn a_decimal_raster_without_no_data_gets_nan_in_the_padding() {
+    let converter = Converter::start();
+    for (file, min) in [(data("elevation-float32.tif"), 177.5), (fixture("nan.tif"), 177.5)] {
+        let attempt = converter.convert(&file);
+        let meta = attempt.meta();
+        let output = attempt.output("raster.tif");
+        assert_eq!(gdalinfo(&output)["bands"][0]["minimum"], min);
+        assert_eq!(corner(&output), ["nan"]);
+        assert_eq!(meta["nodata"], "NaN");
+        let (low, high) = (meta["min"].as_f64().unwrap(), meta["max"].as_f64().unwrap());
+        assert!(
+            (180.0..190.0).contains(&low) && (625.0..640.0).contains(&high),
+            "{meta}"
+        );
+    }
+}
+
+#[test]
+fn whole_numbers_without_no_data_get_an_alpha_band() {
+    let converter = Converter::start();
+    // The padding does not count, so the range is that of the file which marks its empty pixels.
+    let marked = converter.convert(&data("satellite-red-uint16.tif")).meta();
+    for file in ["red-unmarked.tif", "red-uint32.tif", "red-int16.tif"] {
+        let red = converter.convert(&fixture(file));
+        let meta = red.meta();
+        assert_eq!(meta["alpha"], true);
+        assert_eq!(meta["bands"], 2);
+        assert_eq!(meta["nodata"], Value::Null);
+        assert_eq!(corner(&red.output("raster.tif")), ["0", "0"]);
+        assert_eq!((&meta["min"], &meta["max"]), (&marked["min"], &marked["max"]), "{file}");
+    }
+
+    // Class codes and their colours survive.
+    let classes = converter.convert(&fixture("classes-unmarked.tif"));
+    assert_eq!(classes.meta()["min"], 10.0);
+    let info = gdalinfo(&classes.output("raster.tif"));
+    assert_eq!(info["bands"][0]["colorInterpretation"], "Palette");
+    assert_eq!(info["bands"][1]["colorInterpretation"], "Alpha");
+}
+
+#[test]
+fn a_no_data_value_that_the_pixels_cannot_hold_marks_nothing() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("impossible-no-data.tif"));
+    assert_eq!(attempt.meta()["alpha"], true);
+    assert_eq!(corner(&attempt.output("raster.tif")), ["0", "0"]);
+}
+
+#[test]
+fn a_mask_becomes_an_alpha_band() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("masked.tif"));
+    assert_eq!(attempt.meta()["alpha"], true);
+    let info = gdalinfo(&attempt.output("raster.tif"));
+    assert_eq!(info["bands"][1]["minimum"], 0.0);
+    assert_eq!(info["bands"][1]["maximum"], 255.0);
+}
+
+#[test]
+fn a_raster_across_longitude_180_keeps_its_detail() {
+    let converter = Converter::start();
+    // The names, the nearest zoom level, a latitude, and longitudes as the source counts them.
+    let cases = [
+        ("across-180.tif", 6, 5.0, [171.0, 179.5, 180.5, 189.0]),
+        ("from-0-to-360.tif", 1, 40.0, [2.0, 170.0, 190.0, 358.0]),
+    ];
+    for (name, zoom, latitude, longitudes) in cases {
+        let attempt = converter.convert(&fixture(name));
+        let meta = attempt.meta();
+        assert_eq!(meta["maxzoom"], zoom, "{name}");
+        assert_close(&json!([meta["bounds"][0], meta["bounds"][2]]), &[-180.0, 180.0], 0.001);
+        for longitude in longitudes {
+            let source = fixture(name);
+            let expected = value_at(source.to_str().unwrap(), "-geoloc", longitude, latitude);
+            let on_map = if longitude > 180.0 {
+                longitude - 360.0
+            } else {
+                longitude
+            };
+            let value = value_at(&attempt.output("raster.tif"), "-wgs84", on_map, latitude);
+            // The nearest pixel may be a neighbour, and the terrain is steep.
+            assert!(
+                (value - expected).abs() < 60.0,
+                "{name} at {longitude}: {value}, not {expected}"
+            );
+        }
+    }
+    let utm = converter.convert(&fixture("across-180-utm.tif"));
+    assert_eq!(utm.meta()["maxzoom"], 9);
+    for longitude in [179.9, -179.9] {
+        let expected = value_at(
+            fixture("across-180-utm.tif").to_str().unwrap(),
+            "-wgs84",
+            longitude,
+            8.7,
+        );
+        let value = value_at(&utm.output("raster.tif"), "-wgs84", longitude, 8.7);
+        assert!((value - expected).abs() < 60.0, "{longitude}: {value}, not {expected}");
+    }
+}
+
+#[test]
+fn degrees_are_understood_whatever_they_count_from() {
+    let converter = Converter::start();
+    let shifted = converter.convert(&fixture("tokyo.tif"));
+    let bounds = shifted.meta()["bounds"].clone();
+    assert_close(&bounds, &[139.7484, 35.7000, 139.7550, 35.7032], 0.0002);
+    let source = fixture("tokyo.tif");
+    for (longitude, latitude) in [(139.7485, 35.7031), (139.7549, 35.7001)] {
+        let expected = value_at(source.to_str().unwrap(), "-wgs84", longitude, latitude);
+        let value = value_at(&shifted.output("raster.tif"), "-wgs84", longitude, latitude);
+        assert!((value - expected).abs() < 30.0, "{value}, not {expected}");
+    }
+
+    let hair = converter.convert(&fixture("hair-past-180.tif"));
+    assert!(hair.json("size.json")["bytes"].as_u64().unwrap() < 10_000_000);
+    assert_close(&hair.meta()["bounds"], &[-180.0, 0.0, -170.0, 10.0], 0.001);
+
+    let reversed = converter.convert(&fixture("east-to-west.tif"));
+    assert_close(&reversed.meta()["bounds"], &[10.0, 44.4, 16.0, 48.0], 0.001);
+    let source = fixture("east-to-west.tif");
+    for longitude in [10.5, 15.5] {
+        let expected = value_at(source.to_str().unwrap(), "-wgs84", longitude, 46.0);
+        let value = value_at(&reversed.output("raster.tif"), "-wgs84", longitude, 46.0);
+        assert!((value - expected).abs() < 30.0, "{value}, not {expected}");
+    }
+}
+
+#[test]
+fn a_raster_with_a_pole_ends_where_the_web_map_ends() {
+    let converter = Converter::start();
+    let world = converter.convert(&fixture("world.tif")).meta();
+    assert_close(&world["bounds"], &[-180.0, -85.0511, 180.0, 85.0511], 0.001);
+    assert_eq!(world["maxzoom"], 1);
+    let pole = converter.convert(&fixture("pole.tif")).meta();
+    assert_close(
+        &json!([pole["bounds"][0], pole["bounds"][2], pole["bounds"][3]]),
+        &[-180.0, 180.0, 85.0511],
+        0.001,
+    );
+    assert!((45.0..55.0).contains(&pole["bounds"][1].as_f64().unwrap()), "{pole}");
+    // The pole, which is endlessly far away, does not blur the other edges.
+    let north = converter.convert(&fixture("north.tif")).meta();
+    assert_close(&north["bounds"], &[-30.0, 0.0, 50.0, 85.0511], 0.001);
+    let near = converter.convert(&fixture("near-pole.tif")).meta();
+    assert!((79.0..81.0).contains(&near["bounds"][1].as_f64().unwrap()), "{near}");
+    converter.convert(&fixture("flat-pixels.tif")).meta();
+    let past = converter.convert(&fixture("past-the-map.tif")).meta();
+    assert_close(&past["bounds"], &[10.0, 83.5, 20.0, 85.0511], 0.01);
+}
+
+#[test]
+fn only_bands_that_the_map_draws_are_kept() {
+    let converter = Converter::start();
+    let colour = converter.convert(&fixture("six-colour.tif")).meta();
+    assert_eq!((&colour["bands"], &colour["source"]["bands"]), (&json!(3), &json!(6)));
+    let five = converter.convert(&fixture("five.tif"));
+    let meta = five.meta();
+    assert_eq!((&meta["bands"], &meta["alpha"]), (&json!(2), &json!(true)));
+}
+
+#[test]
+fn overviews_halve_each_time_whatever_the_source_has() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("own-overviews.tif"));
+    attempt.meta();
+    let info = gdalinfo(&attempt.output("raster.tif"));
+    assert_eq!(info["size"], json!([768, 512]));
+    assert_eq!(
+        info["bands"][0]["overviews"],
+        json!([{"size": [384, 256]}, {"size": [192, 128]}])
+    );
+}
+
+#[test]
+fn text_tags_are_emptied() {
+    let converter = Converter::start();
+    converter.convert(&fixture("latin-1.tif")).meta();
+    let attempt = converter.convert(&fixture("accent.tif"));
+    attempt.meta();
+    let info = gdalinfo(&attempt.output("raster.tif"));
+    assert!(!info["metadata"].to_string().contains("Zo"), "{}", info["metadata"]);
+}
+
+#[test]
+fn the_announced_size_is_the_size_of_the_output() {
+    let converter = Converter::start();
+    let cases = [
+        (data("elevation-float32.tif"), 4),
+        (data("satellite-rgb-uint8.tif"), 1),
+        (fixture("red-unmarked.tif"), 2),
+    ];
+    for (file, bytes) in cases {
+        let attempt = converter.submit(&file);
+        let announced = attempt.json("size.json")["bytes"].as_u64().unwrap();
+        thread::sleep(Duration::from_millis(500));
+        assert!(
+            !Path::new(&attempt.output("raster.tif")).exists(),
+            "started before `go`"
+        );
+        attempt.go();
+        attempt.meta();
+        let info = gdalinfo(&attempt.output("raster.tif"));
+        let bands = info["bands"].as_array().unwrap().len() as u64;
+        let size: [u64; 2] = serde_json::from_value(info["size"].clone()).unwrap();
+        assert_eq!(announced, size[0] * size[1] * bands * bytes, "{}", file.display());
+    }
+}

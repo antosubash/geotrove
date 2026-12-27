@@ -1,0 +1,137 @@
+mod support;
+
+use std::fs;
+use std::process::Command;
+
+use serde_json::{Value, json};
+use support::{Converter, assert_close, data, fixture, layers_in_first_tile, run};
+
+#[test]
+fn a_geopackage_keeps_every_layer_with_shapes() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("many.gpkg"));
+    let meta = attempt.meta();
+    let layers = meta["layers"].as_array().unwrap();
+    let described: Vec<_> = layers
+        .iter()
+        .map(|layer| {
+            let rows = layer["source"]["rows"].as_i64().unwrap();
+            (
+                layer["name"].as_str().unwrap(),
+                layer["geometry"].as_str().unwrap(),
+                rows,
+            )
+        })
+        .collect();
+    let expected = [
+        ("countries", "polygon", 177),
+        ("roads:2020", "line", 13),
+        ("gaps", "mixed", 3),
+        ("collection", "mixed", 1),
+        ("curve", "line", 1),
+        ("point", "point", 1),
+    ];
+    assert_eq!(described, expected);
+    assert_close(&meta["bounds"], &[-180.0, -90.0, 180.0, 83.645], 0.001);
+    assert_eq!(meta["minzoom"], 0);
+
+    let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
+    let mut names: Vec<_> = tile.iter().map(|(name, _)| name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["collection", "countries", "curve", "gaps", "point", "roads:2020"]
+    );
+    let count = |name| tile.iter().find(|layer| layer.0 == name).unwrap().1.len();
+    assert_eq!(count("gaps"), 1);
+    assert_eq!(count("collection"), 2);
+}
+
+#[test]
+fn europe_is_moved_to_the_web_map() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&data("europe.gpkg"));
+    assert_eq!(
+        attempt.json("size.json")["bytes"],
+        5 * fs::metadata(data("europe.gpkg")).unwrap().len()
+    );
+    let meta = attempt.meta();
+    assert_close(&meta["bounds"], &[-9.98, 34.92, 40.08, 80.66], 0.01);
+    let places = &meta["layers"][1];
+    assert_eq!(places["name"], "places");
+    assert_eq!(places["fields"][2], json!({"name": "pop_max", "type": "number"}));
+    assert_eq!(places["source"]["crs"], "EPSG:3035");
+    assert_eq!(places["source"]["rows"], 48);
+    assert_eq!(
+        places["source"]["columns"][2],
+        json!({"name": "pop_max", "type": "Integer64"})
+    );
+}
+
+#[test]
+fn a_few_shapes_far_apart_stay_where_they_are() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("stations.gpkg"));
+    assert_eq!(attempt.meta()["maxzoom"], 14);
+    let decoded = run(Command::new("tippecanoe-decode").args(["-z14", "-Z14", &attempt.output("vector.pmtiles")]));
+    let decoded: Value = serde_json::from_slice(&decoded.stdout).unwrap();
+    let layers = decoded["features"].as_array().unwrap().iter();
+    let stations = layers.flat_map(|tile| tile["features"][0]["features"].as_array().unwrap());
+    let mut count = 0;
+    for station in stations {
+        let degrees = |name: &str| station["properties"][name].as_f64().unwrap();
+        // A metre is about 0.00001 degrees.
+        assert_close(
+            &station["geometry"]["coordinates"],
+            &[degrees("lon"), degrees("lat")],
+            0.00002,
+        );
+        count += 1;
+    }
+    assert!(count >= 20, "{count}");
+
+    let bend = converter.convert(&fixture("bend.gpkg")).meta();
+    assert_eq!(bend["maxzoom"], 14);
+    // Shapes as large as the world would need too many tiles.
+    let europe = converter.convert(&data("europe.gpkg")).meta();
+    assert!(
+        (8..=10).contains(&europe["maxzoom"].as_u64().unwrap()),
+        "{}",
+        europe["maxzoom"]
+    );
+}
+
+#[test]
+fn shapes_past_longitude_180_have_bounds_where_they_are_drawn() {
+    let converter = Converter::start();
+    let past = converter.convert(&fixture("past-180.gpkg")).meta();
+    assert_close(&past["bounds"], &[-170.0, -20.0, -160.0, -10.0], 0.001);
+    let over = converter.convert(&fixture("over-180.gpkg")).meta();
+    assert_close(&over["bounds"], &[-180.0, -20.0, 180.0, -10.0], 0.001);
+}
+
+#[test]
+fn odd_names_and_binary_columns_are_no_problem() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("odd.gpkg"));
+    let layer = &attempt.meta()["layers"][0];
+    assert_eq!(
+        layer["fields"],
+        json!([{"name": "a, \"b\"", "type": "string"}, {"name": "POP_EST", "type": "number"}])
+    );
+    assert_eq!(
+        layer["source"]["columns"][1],
+        json!({"name": "photo", "type": "Binary"})
+    );
+    let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
+    assert!(
+        tile[0]
+            .1
+            .iter()
+            .any(|feature| feature["properties"]["a, \"b\""] == "Canada")
+    );
+
+    let dash = converter.convert(&fixture("dash.gpkg"));
+    assert_eq!(dash.meta()["layers"][0]["name"], "-point");
+    assert_eq!(layers_in_first_tile(&dash.output("vector.pmtiles"))[0].0, "-point");
+}

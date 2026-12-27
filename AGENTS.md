@@ -65,6 +65,8 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles` need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
+The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
+
 The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
 
 ```sh
@@ -84,6 +86,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `cargo run -p geotrove -- serve` | `app/` | run only the app |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
+| `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 
 ## Pull requests

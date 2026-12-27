@@ -79,7 +79,7 @@ geotrove/
     src/raster/{cog,window,render}.rs
     src/vector.rs               PMTiles
   services/convert/             converter (crate geotrove-convert)
-    src/{main,job,raster,vector}.rs
+    src/{main,job,sandbox,grid,raster,vector}.rs
   tests/data/                   ten small public datasets shared by all tests
   tests/e2e/                    browser test, network check, large-file run
 ```
@@ -268,8 +268,8 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 
 This task is two pull requests: the converter (steps 1 to 6) and the job that runs it (steps 7 to 11).
 
 **Files:**
-- Create: `services/convert/src/{job,raster,vector}.rs`, the migration for `scratch_reservations`; extend `main.rs` and `sandbox.rs`; fill `app/src/jobs/convert_version.rs`
-- Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
+- Create: `services/convert/src/{job,grid,raster,vector}.rs`, the migration for `scratch_reservations`; extend `main.rs` and `sandbox.rs`; fill `app/src/jobs/convert_version.rs`
+- Test: `services/convert/tests/{jobs,raster,vector}.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
 
 **Interfaces:**
 - Consumes: `LargeFiles` from Task 3
@@ -277,9 +277,9 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   | Path | Written by | Holds |
   | --- | --- | --- |
-  | `job.json` | worker | `{"kind":"raster"\|"vector"}` |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}`; written last, because the converter starts when it sees it |
   | `source/source.tif` or `source/source.gpkg` | worker | the original; read-only in the sandbox |
-  | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files |
+  | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files; the converter makes the folder when it starts the job |
   | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or 5 times the source for vectors |
   | `go` | worker | an empty file: the space is reserved, start converting |
   | `result.json` | converter | `{"ok":true,"meta":{…}}` or `{"ok":false,"reason":"…"}` |
@@ -287,15 +287,24 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   | `stopped` | converter | an empty file: all processes of this job have ended |
 
   Files are written under a temporary name and then renamed. The sandbox sees only `source/` and `work/`.
-- Produces: `scratch_reservations(version_id, attempt, bytes)`
-- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds}`; vector `meta` = `{layers:[{name, geometry, fields}], minzoom, maxzoom, bounds}`. `bounds` is `[west, south, east, north]` in degrees; `min` and `max` are the 2nd and 98th percentiles from an overview, without empty pixels.
 
-- [ ] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
+  `stopped` without `result.json` means that the job was cancelled, or that the server was to blame, for example after a restart or with a full disk. The worker may then try again with a new attempt. The converter looks at `work/` every second and refuses a file for which it holds more than twice the announced size plus 64 MiB. No single file there can grow past that at all.
+- Produces: `scratch_reservations(version_id, attempt, bytes)`
+- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source}`; vector `meta` = `{layers:[{name, geometry, fields, source}], minzoom, maxzoom, bounds}`.
+  - `bounds` is `[west, south, east, north]` in degrees. A dataset that crosses longitude 180 reaches from -180 to 180.
+  - `dtype` is `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`, `float32` or `float64`. `bands` counts the alpha band too.
+  - `nodata` is a number, `null`, or a text such as `"NaN"`, which JSON has no number for.
+  - `min` and `max` are the 2nd and 98th percentiles of the first band, from an overview, without empty pixels.
+  - `geometry` is `point`, `line`, `polygon` or `mixed`. `fields` is `[{name, type}]`, with `number`, `string` or `boolean` as the type. Columns with binary data are not in the tiles, so they are not in `fields`.
+  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
+  - `ConvertVersion` checks these keys and accepts others, because more may follow.
+
+- [x] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
   - From `elevation-float32.tif`: a copy in EPSG:32633 with no-data -9999, one with NaN, one without a coordinate system and a truncated one.
   - From `satellite-red-uint16.tif`: a copy without its no-data value.
   - From `countries.shp.zip`: a copy renamed to `.tif`, and a GeoPackage made with plain `ogr2ogr`, plus a table without geometry, a layer named `roads:2020`, a row without geometry, a layer without rows, a layer with a geometry collection, and a layer with a single point; and a copy without a coordinate system.
   - `elevation-float32.tif`, `satellite-rgb-uint8.tif` and `europe.gpkg` are used as they are.
-- [ ] **Step 2: Write the failing converter tests**
+- [x] **Step 2: Write the failing converter tests**
   - the UTM raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
   - `elevation-float32.tif`, which has no no-data value, keeps its minimum of 177.5, and its padding is NaN
   - the 16-bit copy without a no-data value has an alpha band that is 0 in the padding
@@ -310,14 +319,17 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - a job past its time limit, or with a `cancel` file, ends with all its child processes and then writes `stopped`
   - the original's checksum is unchanged afterwards
   - after a restart of the converter, and for a job it never started, `cancel` is answered with `stopped`
-- [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. Extend `services/convert/src/sandbox.rs`, which Task 1 made. Give `bwrap` a system call filter (`--seccomp`) that stops a job from making namespaces of its own; `--disable-userns` does not work inside the container. It has a time limit of 22 hours, and stopping it kills the whole process group. The runner writes `stopped` when a job has ended. It also writes it at start-up, and whenever it sees `cancel`, for every folder whose job it is not running, so a restart never leaves the worker waiting. The runner outside the sandbox checks what the job left in `work/` and writes the result.
-- [ ] **Step 5: Implement the raster path.**
+- [x] **Step 3: Run** → FAIL.
+- [x] **Step 4: Implement the job runner.** Everything that opens the source, also to find its size, runs under `bwrap`. It sees the programs, `source/` read-only and `work/`, and nothing else of `/scratch`. Extend `services/convert/src/sandbox.rs`, which Task 1 made. Give `bwrap` a system call filter (`--seccomp`) that stops a job from making namespaces of its own; `--disable-userns` does not work inside the container. It has a time limit of 22 hours, which does not count the wait for `go`, and stopping it kills the first process of the sandbox, with which the system ends all others. The runner writes `stopped` when a job has ended. It also writes it for every folder whose job it is not running and that has `cancel` or `work/`, so a restart never leaves the worker waiting. A job that had not begun before the restart simply starts. The runner outside the sandbox checks what the job left in `work/` and writes the result.
+- [x] **Step 5: Implement the raster path.**
 
 ```
-gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
-  -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST -co OVERVIEWS=IGNORE_EXISTING {empty pixels} {bands} {texts} source/source.tif work/raster.tif
+gdal_translate -if GTiff -of VRT {bands} source/source.tif work/picked.vrt
+gdalwarp -of VRT -t_srs EPSG:3857 -r near -te {edges} -tr {pixel} {pixel} {empty pixels} \
+  work/picked.vrt work/warped.vrt
+gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ZOOM_LEVEL={zoom} \
+  -co BLOCKSIZE=256 -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
+  -co RESAMPLING=NEAREST -co OVERVIEWS=IGNORE_EXISTING -co ADD_ALPHA=NO {texts} work/warped.vrt work/raster.tif
 ```
 
   `OVERVIEWS=IGNORE_EXISTING` matters: GDAL otherwise keeps a source's own overviews, and the tile reader needs each to halve the one before.
@@ -328,20 +340,24 @@ gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
 
   | Source | `{empty pixels}` |
   | --- | --- |
-  | has a no-data value or its own alpha band | `-co ADD_ALPHA=NO` |
-  | decimal values, no no-data value | `-co ADD_ALPHA=NO -a_nodata nan` |
-  | whole numbers, no no-data value | `-co ADD_ALPHA=YES` |
+  | has its own alpha band, or a no-data value that its pixels can hold | nothing |
+  | decimal values, no no-data value | `-srcnodata nan -dstnodata nan` |
+  | whole numbers, no such no-data value; or any raster with a mask | `-srcnodata none -dstalpha` |
+
+  - `{zoom}` is the zoom level nearest to the size of the raster's middle pixel, or of one nearer to the edge if the middle is beyond the end of the web map. `{edges}` are those of all map tiles that the raster touches. Both come from descriptions made by GDAL, without reading a pixel, and give the exact size of the output.
+  - GDAL left alone reduces a raster across longitude 180, or from 0 to 360, to a single tile, because its two ends lie at the two ends of the map. So its extent is measured on a map that is centred on the raster, and the output spans the whole width of the web map.
 
   Accept 8, 16 and 32-bit whole numbers and 32 and 64-bit decimals; for anything else, fail with "This file uses a pixel type that is not supported". Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
-- [ ] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run:
+- [x] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run:
 
 ```
-ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollections \
-  -where "{geometry column} IS NOT NULL" -lco SPATIAL_INDEX=NO \
-  work/layer-{i}.fgb source/source.gpkg {layer}
+ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
+  -nlt GEOMETRY -nlt CONVERT_TO_LINEAR -explodecollections -lco SPATIAL_INDEX=NO \
+  -sql 'SELECT {shape}, {columns} FROM {layer} WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})' \
+  work/layer-{i}.fgb source/source.gpkg
 ```
 
-  Leave out layers that end up without rows. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote the column name for SQL. Refuse a layer whose name starts with `-` with a readable reason.
+  Leave out layers that end up without rows. Then run `tippecanoe -zg --smallest-maximum-zoom-guess={least} --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. Tippecanoe rounds places to 1/4096 of a tile at the last zoom level, and guesses a low one for a few shapes far apart, which would move them by kilometres. So `{least}` is 14 for a small number of points, and otherwise the deepest level, up to 14, at which the extent has at most 65,536 tiles: 8 for the whole world, where places are right to about 20 metres. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote all names for SQL. `{columns}` leaves out binary data, at which tippecanoe-rs stops.
 - [ ] **Step 7: Write the failing job tests** with a prepared `result.json`
   - success sets `ready`; failure sets `failed` and shows the reason to the owner
   - an output that is a symlink or not a plain file, or `meta` that does not fit its type, ends as `failed`

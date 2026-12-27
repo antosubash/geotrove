@@ -9,9 +9,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --profile $PROFILE --locked -p geotrove-convert && \
     cp target/$([ $PROFILE = dev ] && echo debug || echo $PROFILE)/geotrove-convert /geotrove-convert
 
+FROM rust:1.100-slim-trixie AS tippecanoe
+RUN cargo install tippecanoe-rs --version =2.83.1 --locked --bin tippecanoe --root /usr/local
+
 FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap gdal-bin && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home geotrove && install -d -o geotrove -g geotrove /scratch
+COPY --from=tippecanoe /usr/local/bin/tippecanoe /usr/local/bin/tippecanoe
 COPY --from=build /geotrove-convert /usr/local/bin/geotrove-convert
 USER geotrove
 CMD ["geotrove-convert"]
