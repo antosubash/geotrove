@@ -71,6 +71,8 @@ pub fn convert(source: &Path, target: &Path, empty_pixels: &[&str]) {
         "BIGTIFF=YES",
         "-co",
         "RESAMPLING=NEAREST",
+        "-co",
+        "OVERVIEWS=IGNORE_EXISTING",
     ];
     for tag in TEXT_TAGS {
         args.extend(["-mo", tag]);

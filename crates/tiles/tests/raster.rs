@@ -503,6 +503,76 @@ async fn each_overview_of_a_thin_raster_is_one_zoom_further_out() {
 }
 
 #[tokio::test]
+async fn a_source_that_brings_its_own_overviews_gets_regular_ones() {
+    // Already on the map grid, with every second overview, which conversion would otherwise keep.
+    let (_dir, first) = ready("satellite-red-uint16.tif", HAS_NODATA);
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.tif");
+    let file = dir.path().join("raster.tif");
+    gdal(
+        "gdal_translate",
+        &[
+            "-q",
+            "-outsize",
+            "400%",
+            "400%",
+            "-co",
+            "TILED=YES",
+            path(&first),
+            path(&source),
+        ],
+    );
+    gdal("gdaladdo", &["-q", path(&source), "4"]);
+    convert(&source, &file, HAS_NODATA);
+
+    let cog = open(&file).await;
+
+    let zooms: Vec<u8> = cog.levels().iter().map(|level| level.zoom).collect();
+    let expected: Vec<u8> = (0..zooms.len() as u8).map(|i| zooms[0] - i).collect();
+    assert_eq!(zooms, expected);
+    assert!(zooms.len() > 2);
+}
+
+#[tokio::test]
+async fn overviews_that_skip_a_zoom_are_refused_not_misplaced() {
+    let (_dir, first) = ready("satellite-red-uint16.tif", HAS_NODATA);
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.tif");
+    gdal(
+        "gdal_translate",
+        &[
+            "-q",
+            "-outsize",
+            "400%",
+            "400%",
+            "-co",
+            "TILED=YES",
+            path(&first),
+            path(&source),
+        ],
+    );
+    gdal("gdaladdo", &["-q", path(&source), "4"]);
+    let store = std::sync::Arc::new(object_store::local::LocalFileSystem::new_with_prefix(dir.path()).unwrap());
+
+    let result = Cog::open(store, "source.tif".into()).await;
+
+    assert!(matches!(result, Err(RasterError::Unsupported(_))), "{result:?}");
+}
+
+#[tokio::test]
+async fn memory_use_counts_the_text_in_the_header() {
+    let text = format!("NOTES={}", "a".repeat(100_000));
+    let (_dir, _, file) = changed(
+        "satellite-red-uint16.tif",
+        "gdal_translate",
+        &["-mo", &text],
+        HAS_NODATA,
+    );
+
+    assert!(open(&file).await.memory_bytes() >= 100_000);
+}
+
+#[tokio::test]
 async fn a_file_that_is_not_on_the_map_grid_is_refused() {
     let store = std::sync::Arc::new(object_store::local::LocalFileSystem::new_with_prefix(data("")).unwrap());
 

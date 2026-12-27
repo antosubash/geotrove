@@ -297,6 +297,9 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - the UTM raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
   - `elevation-float32.tif`, which has no no-data value, keeps its minimum of 177.5, and its padding is NaN
   - the 16-bit copy without a no-data value has an alpha band that is 0 in the padding
+  - a source with its own overviews, such as only every second one, gets overviews that each halve the one before
+  - a source with a short non-ASCII artist tag converts to a file the tile crate opens
+  - a source with more than four bands keeps only the drawn ones and its alpha band
   - both GeoPackages give PMTiles with every layer that has geometry, under its own name; rows without geometry and empty layers are left out, and collections are split
   - a GeoPackage with nothing to draw → reason is exactly `This file has nothing to show on a map`
   - no coordinate system, raster or vector → reason is exactly `This file has no coordinate system`
@@ -312,8 +315,10 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 ```
 gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
   -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST {empty pixels} {bands} {texts} source/source.tif work/raster.tif
+  -co RESAMPLING=NEAREST -co OVERVIEWS=IGNORE_EXISTING {empty pixels} {bands} {texts} source/source.tif work/raster.tif
 ```
+
+  `OVERVIEWS=IGNORE_EXISTING` matters: GDAL otherwise keeps a source's own overviews, and the tile reader needs each to halve the one before.
 
   `{texts}` empties the text tags, because the tile reader stops at a short one that is not ASCII: `-mo TIFFTAG_DOCUMENTNAME= -mo TIFFTAG_IMAGEDESCRIPTION= -mo TIFFTAG_SOFTWARE= -mo TIFFTAG_DATETIME= -mo TIFFTAG_ARTIST= -mo TIFFTAG_HOSTCOMPUTER= -mo TIFFTAG_COPYRIGHT=`.
 

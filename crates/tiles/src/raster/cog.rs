@@ -9,6 +9,7 @@ use async_tiff::tags::{ExtraSamples, PhotometricInterpretation, SampleFormat};
 use async_tiff::{ImageFileDirectory, TIFF};
 use object_store::ObjectStore;
 use object_store::path::Path;
+use tokio::task::JoinSet;
 
 use super::RasterError;
 use crate::grid::{HALF_WORLD, MAX_ZOOM, TILE};
@@ -87,16 +88,22 @@ impl Cog {
 
     /// Roughly what keeping this raster open costs.
     pub fn memory_bytes(&self) -> u64 {
-        let listed: usize = self
-            .tiff
-            .ifds()
+        let images = self.tiff.ifds();
+        let listed: usize = images
             .iter()
             .map(|image| {
                 image.tile_offsets().map_or(0, <[u64]>::len) + image.tile_byte_counts().map_or(0, <[u64]>::len)
             })
             .sum();
-        let colours = self.palette.as_ref().map_or(0, |palette| palette.len() * 2);
-        (listed * size_of::<u64>() + colours) as u64
+        // All tags and their text sit before the first block, so that position bounds them.
+        let header = images
+            .iter()
+            .flat_map(|image| image.tile_offsets().unwrap_or_default())
+            .copied()
+            .filter(|&offset| offset > 0)
+            .min()
+            .unwrap_or(0);
+        (listed * size_of::<u64>() + size_of_val(images)) as u64 + 2 * header
     }
 
     /// The overview levels, full resolution first.
@@ -119,16 +126,18 @@ impl Cog {
 }
 
 /// The TIFF reader panics on some headers, so it runs in a task of its own to turn that into an error.
+/// The task stops if the caller stops waiting.
 async fn read_header(reader: ObjectReader) -> Result<TIFF, RasterError> {
-    let task = tokio::spawn(async move {
+    let mut task = JoinSet::new();
+    task.spawn(async move {
         let cache = ReadaheadMetadataCache::new(reader);
         let mut metadata = TiffMetadataReader::try_open(&cache).await?;
         metadata.read(&cache).await
     });
-    match task.await {
-        Ok(tiff) => Ok(tiff?),
-        Err(error) if error.is_panic() => Err(RasterError::Unsupported("its header cannot be read")),
-        Err(error) => Err(error.into()),
+    match task.join_next().await {
+        Some(Ok(tiff)) => Ok(tiff?),
+        Some(Err(error)) if !error.is_panic() => Err(error.into()),
+        _ => Err(RasterError::Unsupported("its header cannot be read")),
     }
 }
 
@@ -179,8 +188,12 @@ fn levels(tiff: &TIFF, images: &[usize]) -> Result<Vec<Level>, RasterError> {
             let image = &tiff.ifds()[index];
             check_blocks(image)?;
             // Overviews carry no position of their own; each halves the one before.
-            if halvings > usize::from(zoom) {
-                return Err(RasterError::Unsupported("an overview has no zoom level"));
+            let longest = |image: &ImageFileDirectory| f64::from(image.image_width().max(image.image_height()));
+            let halved = longest(first) / 2f64.powi(halvings as i32);
+            if halvings > usize::from(zoom) || (longest(image) - halved).abs() >= 1.0 {
+                return Err(RasterError::Unsupported(
+                    "its overviews do not each halve the one before",
+                ));
             }
             let shrink = f64::from(1u32 << halvings);
             Ok(Level {
