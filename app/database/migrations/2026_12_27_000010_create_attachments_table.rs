@@ -4,7 +4,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("attachments", |table| {
             table.uuid("id").primary();
-            table.foreign_uuid("version_id").index().references("dataset_versions").restrict_on_delete();
+            table.foreign_uuid("version_id").index().references("dataset_versions").cascade_on_delete();
             table.text("name");
             table.big_integer("size_bytes");
             table.string("checksum").length(32);

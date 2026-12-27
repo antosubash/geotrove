@@ -5,6 +5,7 @@ import {
     Map,
     type GeoJSONSourceSpecification,
     NavigationControl,
+    Popup,
     removeProtocol,
     setWorkerUrl,
     type LayerSpecification,
@@ -17,6 +18,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import outline from '@/assets/world.json';
 import { layerColour } from '@/lib/layer-colour';
+import { colourOf, layerStyle, type Style } from '@/lib/style';
 
 export type Ramp = 'viridis' | 'magma' | 'grey';
 
@@ -31,8 +33,17 @@ export interface MapVersion {
     /** The values that the colours run between, if a change of them changes the picture. */
     range: { min: number; max: number } | null;
     ramp: boolean;
+    /** Whether the values of a raster can be given colours one by one. */
+    classes: boolean;
+    /** How the owner saved the map, if they did. */
+    style: Style | null;
     /** `too_small` counts shapes too small for the last zoom level, or is `null` if they could not be counted. */
-    layers: { name: string; geometry: 'point' | 'line' | 'polygon' | 'mixed'; too_small: number | null }[];
+    layers: {
+        name: string;
+        geometry: 'point' | 'line' | 'polygon' | 'mixed';
+        too_small: number | null;
+        fields: { name: string; type: 'number' | 'string' | 'boolean' }[];
+    }[];
     /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */
     complete_from: number | null;
 }
@@ -50,6 +61,8 @@ setWorkerUrl(workerUrl);
 
 let maps = 0;
 const schemes = new WeakMap<Map, string>();
+/** What each map shows now, for its popups. */
+const styles = new WeakMap<Map, Style | null>();
 
 /**
  * Draws a version in `element`. Tiles are asked for one by one, and each request checks access. When one is not
@@ -102,10 +115,69 @@ export async function createDatasetMap(
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
     schemes.set(map, scheme);
+    styles.set(map, version.style);
+    if (version.kind === 'vector') {
+        showPopups(map, version);
+    }
     map.once('remove', () => removeProtocol(scheme));
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
 
     return map;
+}
+
+/** Draws the map again as this style says. The map keeps its place. */
+export function applyStyle(map: Map, version: MapVersion, style: Style | null): void {
+    const scheme = schemes.get(map);
+    if (scheme) {
+        styles.set(map, style);
+        map.setStyle(datasetStyle({ ...version, style }, scheme));
+    }
+}
+
+/** A tap on a shape shows the columns that its layer's style names. */
+function showPopups(map: Map, version: MapVersion): void {
+    let popup: Popup | undefined;
+    map.on('click', ({ point, lngLat }) => {
+        popup?.remove();
+        const style = styles.get(map) ?? null;
+        const shown = version.layers.flatMap((layer, index) => {
+            const columns = layerStyle(style, layer.name)?.popup ?? [];
+
+            return columns.length > 0 ? [{ index, columns }] : [];
+        });
+        const ids = shown.flatMap(({ index }) => ['area', 'line', 'point'].map((part) => `data-${index}-${part}`));
+        // A finger is wider than a point or a line.
+        const near: [[number, number], [number, number]] = [
+            [point.x - 6, point.y - 6],
+            [point.x + 6, point.y + 6],
+        ];
+        const feature = ids.length > 0 ? map.queryRenderedFeatures(near, { layers: ids })[0] : undefined;
+        if (!feature) {
+            return;
+        }
+        const { columns } = shown.find(({ index }) => feature.layer.id.startsWith(`data-${index}-`))!;
+        popup = new Popup({ maxWidth: 'min(280px, 80vw)' })
+            .setLngLat(lngLat)
+            .setDOMContent(popupContent(columns, feature.properties))
+            .addTo(map);
+    });
+}
+
+/** Names and values come from uploaded files, so they are only ever text. */
+export function popupContent(columns: string[], properties: Record<string, unknown>): HTMLElement {
+    const list = document.createElement('dl');
+    list.className = 'max-h-48 overflow-y-auto pr-4 text-sm text-zinc-900 wrap-anywhere';
+    for (const column of columns) {
+        const name = document.createElement('dt');
+        name.className = 'font-semibold';
+        name.textContent = column;
+        const value = document.createElement('dd');
+        value.className = 'mb-1';
+        value.textContent = Object.hasOwn(properties, column) ? String(properties[column]) : '–';
+        list.append(name, value);
+    }
+
+    return list;
 }
 
 /** Draws a raster again in other colours. */
@@ -122,8 +194,16 @@ export function setLook(map: Map, version: MapVersion, look: Look): void {
 
 function tileUrl(scheme: string, version: MapVersion, look?: Look): string {
     const url = `${scheme}:///versions/${version.version_id}/${version.kind}/{z}/{x}/{y}`;
+    const { style } = version;
+    if (!look && style?.type === 'classes') {
+        const classes = style.classes.map((entry) => `${entry.value}:${entry.colour.slice(1)}`);
 
-    return look ? `${url}?min=${look.min}&max=${look.max}&ramp=${look.ramp}` : url;
+        // A number such as `1e+21` has a sign that would be read as a space.
+        return `${url}?classes=${encodeURIComponent(classes.join(','))}`;
+    }
+    const drawn = look ?? (style?.type === 'ramp' ? style : undefined);
+
+    return drawn ? `${url}?min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}` : url;
 }
 
 export function datasetStyle(version: MapVersion, scheme: string): StyleSpecification {
@@ -149,10 +229,12 @@ export function datasetStyle(version: MapVersion, scheme: string): StyleSpecific
     };
 }
 
-/** All areas first, then all lines, then all points, so that nothing small is covered. */
+/** All areas first, then all lines, then all points, so that nothing small is covered, and all labels on top. */
 function vectorLayers(version: MapVersion): LayerSpecification[] {
-    const each = (draw: (name: string, colour: string, id: string) => LayerSpecification[]) =>
-        version.layers.flatMap((layer, index) => draw(layer.name, layerColour(index), `data-${index}`));
+    const each = (draw: (name: string, colour: ReturnType<typeof colourOf>, id: string) => LayerSpecification[]) =>
+        version.layers.flatMap((layer, index) =>
+            draw(layer.name, colourOf(layerStyle(version.style, layer.name), layerColour(index)), `data-${index}`),
+        );
 
     return [
         ...each((name, colour, id) => [
@@ -162,7 +244,7 @@ function vectorLayers(version: MapVersion): LayerSpecification[] {
                 source: 'data',
                 'source-layer': name,
                 filter: ['==', ['geometry-type'], 'Polygon'],
-                paint: { 'fill-color': colour, 'fill-opacity': 0.25 },
+                paint: { 'fill-color': colour, 'fill-opacity': typeof colour === 'string' ? 0.25 : 0.6 },
             },
             {
                 id: `${id}-edge`,
@@ -198,6 +280,28 @@ function vectorLayers(version: MapVersion): LayerSpecification[] {
                 },
             },
         ]),
+        ...version.layers.flatMap((layer, index): LayerSpecification[] => {
+            const column = layerStyle(version.style, layer.name)?.label;
+
+            return column
+                ? [
+                      {
+                          id: `data-${index}-label`,
+                          type: 'symbol',
+                          source: 'data',
+                          'source-layer': layer.name,
+                          // Without an address for fonts, MapLibre draws the letters with the browser's own.
+                          layout: {
+                              'text-field': ['to-string', ['get', column]],
+                              'text-size': 12,
+                              'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+                              'text-radial-offset': 0.6,
+                          },
+                          paint: { 'text-color': '#27272a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+                      },
+                  ]
+                : [];
+        }),
     ];
 }
 
