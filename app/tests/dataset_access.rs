@@ -7,7 +7,7 @@ use laravel::prelude::Params;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use support::{comparable, dataset_of, grant, in_days, people, user, version_of};
+use support::{comparable, dataset_of, grant, in_days, people, user, version_of, ways_to_ask};
 
 const NO_ACCOUNT: &str = "Nobody has confirmed an account with this address yet.";
 
@@ -58,19 +58,9 @@ async fn a_hidden_a_missing_and_an_impossible_dataset_answer_the_same(app: Appli
         ("POST", "/versions/ID/complete".to_owned(), &version),
         ("DELETE", "/versions/ID/upload".to_owned(), &version),
     ];
-    // Without the current version, Inertia answers 409 and asks for a fresh page.
-    let inertia = app.get("/login").await.assert_inertia().page().version.clone();
-    let kinds: [&[(&str, &str)]; 3] = [
-        &[("accept", "text/html")],
-        &[("accept", "application/json")],
-        &[
-            ("accept", "text/html"),
-            ("x-inertia", "true"),
-            ("x-inertia-version", inertia.as_str()),
-        ],
-    ];
+    let kinds = ways_to_ask(&app).await;
 
-    for headers in kinds {
+    for headers in &kinds {
         let mut seen = Vec::new();
         for (method, route, hidden) in &routes {
             for id in [hidden.as_str(), missing.as_str(), "not-an-id"] {
