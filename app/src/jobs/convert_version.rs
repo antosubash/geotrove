@@ -10,9 +10,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
-use crate::models::{DatasetVersion, Kind, Meta, Status};
+use crate::models::{DatasetVersion, Meta, Status};
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::scratch::{self, Scratch, Space};
+use crate::services::uploads::kind_of;
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.convert";
@@ -147,8 +148,21 @@ async fn convert(
 ) -> laravel::Result<Outcome> {
     // Shorter than the job may take, so that there is time to clean up.
     let end: Timestamp = laravel::now().plus(23.hours()).into();
-    fetch(&version, attempt, files, scratch).await?;
-    scratch.write(attempt, "job.json", &json!({ "kind": version.kind }).to_string())?;
+    // The name was checked when the upload began.
+    let (_, extension) = kind_of(&version.original_name)
+        .ok_or_else(|| laravel::Error::msg("a version has a name that no upload can have"))?;
+    fetch(&version, extension, attempt, files, scratch).await?;
+    let mut order = json!({ "kind": version.kind });
+    // For a GeoTIFF and a GeoPackage the kind says enough.
+    let format = match extension {
+        "zip" => Some("shapefile"),
+        "geojson" | "csv" | "parquet" => Some(extension),
+        _ => None,
+    };
+    if let Some(format) = format {
+        order["format"] = json!(format);
+    }
+    scratch.write(attempt, "job.json", &order.to_string())?;
 
     // A converter that is not there says nothing about the file.
     if !scratch
@@ -193,17 +207,14 @@ async fn convert(
 /// Copies the original to the converter. Reads it in parts, because the storage closes long downloads.
 async fn fetch(
     version: &DatasetVersion,
+    extension: &str,
     attempt: scratch::Attempt,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<()> {
-    let name = match version.kind {
-        Kind::Raster => "source.tif",
-        Kind::Vector => "source.gpkg",
-    };
     let folder = scratch.folder(attempt).join("source");
     fs::create_dir_all(&folder)?;
-    let mut file = tokio::fs::File::create(folder.join(name)).await?;
+    let mut file = tokio::fs::File::create(folder.join(format!("source.{extension}"))).await?;
 
     let size = version.size_bytes.unsigned_abs();
     let mut position = 0;

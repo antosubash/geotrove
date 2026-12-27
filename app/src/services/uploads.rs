@@ -16,6 +16,11 @@ pub fn kind_of(name: &str) -> Option<(Kind, &'static str)> {
     match extension.to_ascii_lowercase().as_str() {
         "tif" | "tiff" => Some((Kind::Raster, "tif")),
         "gpkg" => Some((Kind::Vector, "gpkg")),
+        // A zipped Shapefile. The converter refuses an archive without one.
+        "zip" => Some((Kind::Vector, "zip")),
+        "geojson" | "json" => Some((Kind::Vector, "geojson")),
+        "csv" => Some((Kind::Vector, "csv")),
+        "parquet" => Some((Kind::Vector, "parquet")),
         _ => None,
     }
 }

@@ -122,3 +122,17 @@ async fn the_largest_numbers_survive_the_database(_app: Application) -> laravel:
 
     Ok(())
 }
+
+#[test]
+fn rows_left_out_of_a_table_are_counted() {
+    let mut table = vector();
+    let skipped = |value: &Value| {
+        let Ok(Meta::Vector(meta)) = Meta::read(Kind::Vector, value) else {
+            panic!("not a vector file");
+        };
+        meta.layers[0].skipped
+    };
+    assert_eq!(skipped(&table), None);
+    table["layers"][0]["skipped"] = json!(3);
+    assert_eq!(skipped(&table), Some(3));
+}

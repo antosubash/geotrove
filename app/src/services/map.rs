@@ -16,7 +16,7 @@ use crate::services::tiles::Tiles;
 const SHADING_LIMIT: Duration = Duration::from_secs(5);
 
 /// `None` if the version has no facts a map could use. The rest of the page still works then.
-pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersion) -> Option<Value> {
+pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersion, is_owner: bool) -> Option<Value> {
     let meta = Meta::of(version).map_err(laravel::report).ok()?;
     let extent = *meta.extent();
 
@@ -37,7 +37,15 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
             let layers = vector
                 .layers
                 .iter()
-                .map(|layer| json!({ "name": layer.name, "geometry": layer.geometry, "too_small": layer.too_small }))
+                .map(|layer| {
+                    json!({
+                        "name": layer.name,
+                        "geometry": layer.geometry,
+                        "too_small": layer.too_small,
+                        // What the file lacks is the owner's business.
+                        "skipped": layer.skipped.filter(|_| is_owner),
+                    })
+                })
                 .collect();
 
             (Kind::Vector, None, false, layers, vector.complete_from)

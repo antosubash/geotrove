@@ -32,7 +32,13 @@ export interface MapVersion {
     range: { min: number; max: number } | null;
     ramp: boolean;
     /** `too_small` counts shapes too small for the last zoom level, or is `null` if they could not be counted. */
-    layers: { name: string; geometry: 'point' | 'line' | 'polygon' | 'mixed'; too_small: number | null }[];
+    layers: {
+        name: string;
+        geometry: 'point' | 'line' | 'polygon' | 'mixed';
+        too_small: number | null;
+        /** Rows of a table that are not on the map, which only the owner is told. */
+        skipped?: number | null;
+    }[];
     /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */
     complete_from: number | null;
 }

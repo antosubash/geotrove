@@ -78,6 +78,9 @@ pub struct Layer {
     /// Nothing if it is not known.
     pub too_small: Option<u64>,
     pub source: LayerSource,
+    /// Rows of a table that have no usable coordinates, so they are not on the map.
+    #[serde(default)]
+    pub skipped: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -21,5 +21,12 @@ export function missingShapes(
         notes.push('Very small shapes may not show on this map.');
     }
 
+    const skipped = layers.reduce((sum, layer) => sum + (layer.skipped ?? 0), 0);
+    if (skipped > 0) {
+        const rows = skipped === 1 ? '1 row has' : `${skipped} rows have`;
+        const are = skipped === 1 ? 'is' : 'are';
+        notes.push(`${rows} no usable coordinates and ${are} not on the map.`);
+    }
+
     return notes;
 }

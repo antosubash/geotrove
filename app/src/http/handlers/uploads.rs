@@ -36,7 +36,7 @@ pub async fn store(
     let form = request.validate::<NewUpload>().await?;
 
     let Some(kind) = uploads::kind_of(&form.name) else {
-        invalid!(name => "Upload a GeoTIFF or GeoPackage file");
+        invalid!(name => "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file");
     };
     if form.size == 0 {
         invalid!(size => "This file is empty");
