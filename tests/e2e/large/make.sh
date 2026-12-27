@@ -14,11 +14,11 @@ read -r width height < <(awk -v bytes="${size}e9" 'BEGIN { w = sqrt(bytes / 4 * 
 gdal_translate -q -r cubic -outsize "$width" "$height" -co TILED=YES -co BIGTIFF=IF_SAFER \
     "$data/elevation-float32.tif" raster.tif
 
-# Fields side by side across Europe, each with 40 corners and a few facts: about 850 bytes in a GeoPackage.
+# Fields side by side across Europe, each with 40 corners and a few facts: about 940 bytes in a GeoPackage.
 fields() {
     awk -v bytes="${size}e9" 'BEGIN {
         print "WKT;number;name;area"
-        side = int(sqrt(bytes / 850)); pi = atan2(0, -1)
+        side = int(sqrt(bytes / 940)); pi = atan2(0, -1)
         for (k = 0; k < 40; k++) { x[k] = 0.48 * cos(k * pi / 20) * 30 / side; y[k] = 0.48 * sin(k * pi / 20) * 20 / side }
         for (row = 0; row < side; row++) for (column = 0; column < side; column++) {
             east = -5 + column * 30 / side; north = 38 + row * 20 / side

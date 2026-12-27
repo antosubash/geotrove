@@ -25,3 +25,4 @@ rustc-ice-*.txt
 
 # Settings with secrets
 .env
+/large-files/
