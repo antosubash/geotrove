@@ -59,7 +59,11 @@ async fn a_script_creates_uploads_shares_and_downloads(app: Application) -> lara
 
     // What the worker would do.
     let mut stored = DatasetVersion::query().first_or_fail().await?;
-    update!(stored { status: Status::Ready }).await?;
+    update!(stored {
+        status: Status::Ready,
+        released_at: laravel::now(),
+    })
+    .await?;
 
     let shared = app
         .post(format!("{dataset}/grants"))

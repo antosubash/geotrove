@@ -261,6 +261,11 @@
         "answer": 200,
         "withdrawn": 410
     },
+    "POST /versions/{version}/release": {
+        "right": "edit",
+        "version": "raster",
+        "answer": "302 /"
+    },
     "POST /versions/{version}/withdraw": {
         "right": "manage",
         "version": "raster",
@@ -412,6 +417,12 @@
         "scope": "read",
         "upload": true,
         "version": "uploading",
+        "answer": 200
+    },
+    "POST /api/versions/{version}/release": {
+        "right": "edit",
+        "scope": "write",
+        "version": "raster",
         "answer": 200
     },
     "GET /api/versions/{version}/parts": {

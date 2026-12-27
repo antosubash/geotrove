@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::models::{Dataset, DatasetVersion, Image, ImageSize, ImageState, Kind, Status};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{Attempt, Scratch};
+use crate::services::versions;
 
 /// The licences that a collection can have. Task 4 of the plan adds which of them allow sharing.
 pub const LICENCES: [&str; 7] = [
@@ -145,12 +146,14 @@ pub async fn import(
         "skipped": unpacked.skipped,
     });
     let is_ready = db::transaction(async |_| {
+        let released_at = versions::release_date(version).await?;
         if lock_status(version.id).await? != Some(Status::Converting) || !scratch.is_current(attempt).await? {
             return Ok(false);
         }
         let (id, now): (Uuid, Timestamp) = (version.id, laravel::now().into());
         db::query!(
-            "UPDATE dataset_versions SET status = 'ready', meta = {meta}, failure_reason = NULL, updated_at = {now}
+            "UPDATE dataset_versions
+             SET status = 'ready', meta = {meta}, failure_reason = NULL, updated_at = {now}, released_at = {released_at}
              WHERE id = {id}"
         )
         .update()

@@ -50,15 +50,22 @@ pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>
     .await
 }
 
+/// The next version of the dataset, ready and released.
 pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+    let last: Option<i32> = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id))
+        .max(DatasetVersion::number)
+        .await?;
+
     create!(DatasetVersion {
         dataset_id: dataset.id,
-        number: 1,
+        number: last.unwrap_or(0) + 1,
         kind: Kind::Raster,
         status: Status::Ready,
         original_key: "originals/test",
         original_name: "snow.tif",
         size_bytes: 1,
+        released_at: laravel::now(),
     })
     .await
 }

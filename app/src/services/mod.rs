@@ -18,11 +18,17 @@ pub mod styles;
 pub mod tiles;
 pub mod tokens;
 pub mod uploads;
+pub mod versions;
 pub mod zenodo;
 
 use sha2::{Digest, Sha256};
 
+/// The way a checksum is written, in lower case.
+pub(crate) fn hex(bytes: impl AsRef<[u8]>) -> String {
+    bytes.as_ref().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// The SHA-256 of a text in hexadecimal.
 pub(crate) fn hex_sha256(text: &str) -> String {
-    Sha256::digest(text).iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(Sha256::digest(text))
 }

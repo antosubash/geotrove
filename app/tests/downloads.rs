@@ -120,8 +120,10 @@ async fn a_version_that_is_not_ready_answers_409(app: Application) -> laravel::R
 
     for status in [Status::Uploading, Status::Converting, Status::Failed] {
         update!(version { status: status }).await?;
-        let response = app.get(url(&version)).acting_as(&people.colleague).await;
+        let response = app.get(url(&version)).acting_as(&people.owner).await;
         assert_eq!(response.status(), 409);
+        let response = app.get(url(&version)).acting_as(&people.colleague).await;
+        response.assert_not_found();
         app.get(url(&version)).await.assert_not_found();
     }
     assert_eq!(AccessLog::query().count().await?, 0);

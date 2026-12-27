@@ -34,6 +34,8 @@ pub struct World {
     values: BTreeMap<&'static str, String>,
     /// What only shows up in the answers of people with access.
     pub private: Vec<String>,
+    /// Those of them that belong to the version, which has not been released in every situation.
+    pub of_version: Vec<String>,
     /// The browser in which the disabled account was signed in and remembered.
     disabled: TestResponse,
 }
@@ -74,6 +76,7 @@ impl World {
             ("provider", "openid".to_owned()),
         ]);
         let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
+        let mut of_version = Vec::new();
 
         if let Some(version) = version {
             let (version, tile) = match version {
@@ -100,13 +103,14 @@ impl World {
                 })
                 .await?;
                 values.insert("attachment", attachment.id.to_string());
-                private.push(attachment.id.to_string());
+                of_version.push(attachment.id.to_string());
             }
-            private.push(version.id.to_string());
+            of_version.extend([version.id.to_string(), version.original_name.clone()]);
             if let Some((z, (x, y))) = tile {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
             }
         }
+        private.extend(of_version.clone());
         if let Some(situation) = situation {
             arrange(situation, dataset).await?;
         }
@@ -115,6 +119,7 @@ impl World {
             people,
             values,
             private,
+            of_version,
             disabled,
         })
     }

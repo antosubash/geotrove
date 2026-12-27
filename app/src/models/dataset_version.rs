@@ -48,6 +48,15 @@ pub struct DatasetVersion {
     /// Set while only those who may edit the dataset get the version's files.
     pub withdrawn_at: Option<Timestamp>,
     pub withdrawn_reason: Option<String>,
+    /// Until this is set, only those who may edit the dataset learn that the version exists.
+    pub released_at: Option<Timestamp>,
+    /// An assistant uploaded it, so it is not released by itself while others can find the dataset.
+    #[default]
+    pub needs_release: bool,
+    /// What the uploader says has changed since the version before.
+    pub change_note: Option<String>,
+    /// SHA-256 of the original, in lower case. Missing for versions converted before it was kept.
+    pub checksum: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -82,6 +91,9 @@ impl DatasetVersion {
             "status": self.status,
             "name": self.original_name,
             "size_bytes": self.size_bytes,
+            "released_at": self.released_at,
+            "change_note": self.change_note,
+            "checksum": self.checksum,
         })
     }
 

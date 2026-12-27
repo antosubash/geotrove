@@ -651,7 +651,7 @@ async fn an_attachment_follows_its_version(app: Application) -> laravel::Result<
 
     app.get(&url).acting_as(&people.owner).await.assert_status(409);
     let id = version.id;
-    db::query!("UPDATE dataset_versions SET status = 'ready' WHERE id = {id}")
+    db::query!("UPDATE dataset_versions SET status = 'ready', released_at = now() WHERE id = {id}")
         .update()
         .await?;
 

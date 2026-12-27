@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetVersion, User};
 use crate::policies::Visitor;
+use crate::services::versions;
 
 /// How an upload and its conversion are going.
 pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Json<Value>> {
@@ -24,4 +25,12 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
     described["failure_reason"] = version.failure_reason.into();
 
     Ok(Json(described))
+}
+
+/// Gives a version that was looked at to everyone who sees the dataset. An assistant may not edit a dataset that
+/// others can find, so it cannot do this there.
+pub async fn release(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Json<Value>> {
+    let version = DatasetVersion::editable_or_404(&auth, id).await?;
+
+    Ok(Json(versions::release(&version).await?.described()))
 }

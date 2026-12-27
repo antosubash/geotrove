@@ -42,7 +42,8 @@ async fn uploaded(app: &Application, owner: &User) -> laravel::Result<DatasetVer
     let mut version = version_with(app, &dataset_of(owner).await?, "snow.tif", Path::new(TIFF)).await?;
     update!(version {
         kind: Kind::Raster,
-        status: Status::Converting
+        status: Status::Converting,
+        released_at: None,
     })
     .await?;
     Ok(version)

@@ -108,9 +108,9 @@ impl Dataset {
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
 }
 impl DatasetVersion {
-    /// The dataset is visible. #43 adds: and the version is released, or the visitor may edit it.
+    /// The dataset is visible, and the version is released or the visitor may edit it.
     pub fn visible_to(visitor: &Visitor) -> Condition;
-    /// What pages and lists pick the newest of: ready versions, also a withdrawn one. #43 adds "released".
+    /// What pages and lists pick the newest of: released versions, also a withdrawn one.
     pub fn shown() -> Condition;
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
     /// 410 if it is withdrawn, except for those who may edit.
@@ -530,7 +530,9 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 **Files:** migration, `app/src/services/uploads.rs`, handlers `versions` and `datasets`, `app/src/policies/dataset.rs`, `app/src/jobs/convert_version.rs` for the checksum, `app/resources/js/pages/datasets/show.tsx`, `app/resources/js/lib/cite.ts`, `app/tests/versions.rs`
 
-`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. An archive of photos only adds to its collection, so it needs no note and does not wait for that reason. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+
+`POST /versions/{version}/release` has a twin in the API, with the scope `write`. An assistant can use it only while nobody but the owner can find the dataset.
 
 The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
 

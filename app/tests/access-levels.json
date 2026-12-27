@@ -19,6 +19,16 @@
         "colleague": "see",
         "owner": "manage"
     },
+    "newest version not released": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "colleague": "see",
+        "owner": "manage"
+    },
     "dataset deleted": {
         "guest": "none",
         "stranger": "none",

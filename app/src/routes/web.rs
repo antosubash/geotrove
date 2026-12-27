@@ -8,8 +8,8 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, welcome,
-    withdrawals,
+    access_logs, assistants, datasets, downloads, grants, imports, invitations, releases, styles, tiles, tokens,
+    welcome, withdrawals,
 };
 use crate::http::middleware::administrators_only;
 use crate::settings;
@@ -109,6 +109,7 @@ pub fn routes(route: &mut Router) {
         .get("/attachments/{attachment}/download", downloads::attachment)
         .middleware(CacheHeaders::new().private().no_cache());
 
+    route.post("/versions/{version}/release", releases::store);
     route.post("/versions/{version}/withdraw", withdrawals::store);
     route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 

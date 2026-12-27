@@ -8,9 +8,11 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Status, User};
+use crate::policies::{Through, Visitor};
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::sizes::readable_size;
-use crate::services::uploads;
+use crate::services::uploads::{self, Announced};
+use crate::services::versions;
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -21,6 +23,9 @@ pub struct NewUpload {
     name: String,
     #[validate(required)]
     size: u64,
+    /// Everyone who can see the dataset reads it once the version is released.
+    #[validate(max_length(1000), Storable)]
+    change_note: Option<String>,
 }
 
 /// Announces a file. Its parts follow through `update`, in any order.
@@ -48,7 +53,18 @@ pub async fn store(
         invalid!(size => format!("Files can be at most {}", readable_size(limit)));
     }
 
-    let version = uploads::start(&files, &dataset, &form.name, i64::try_from(form.size)?, kind).await?;
+    // An archive only adds photos, so there is nothing to explain.
+    if dataset.kind == DatasetKind::Data && form.change_note.is_none() && versions::has_released(dataset.id).await? {
+        invalid!(change_note => "Say what has changed since the last version.");
+    }
+
+    let file = Announced {
+        name: &form.name,
+        size: i64::try_from(form.size)?,
+        change_note: form.change_note.as_deref(),
+        needs_release: matches!(Visitor::of(&auth).await?.through(), Through::Assistant(_)),
+    };
+    let version = uploads::start(&files, &dataset, file, kind).await?;
 
     Ok(Json(json!({ "version_id": version.id, "part_size": PART_SIZE })))
 }

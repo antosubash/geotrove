@@ -18,7 +18,7 @@
 //!   created, before the owner lets assistants read it.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
-//!   differs from `answer`.
+//!   differs from `answer`. While it is not released, they get 404 on every route with a `version`.
 //!
 //! Every route of the API also names the `scope` that a token needs for it. With a token, 401 and 403
 //! come before any dataset is looked up, so they are the same for every address.
@@ -44,7 +44,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{Right, WITHDRAWN, levels};
+use support::levels::{Right, UNRELEASED, WITHDRAWN, levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -121,6 +121,9 @@ impl Route {
     }
 
     fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
+        if situation == UNRELEASED && has == Right::See && self.version().is_some() {
+            return json!(404);
+        }
         if let Some((
             _,
             Guarded {
@@ -366,7 +369,13 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                     .iter()
                     .chain(&decoy)
                     .chain(&others_with_access)
-                    .chain(world.private.iter().filter(|_| right < Right::See));
+                    .chain(world.private.iter().filter(|_| right < Right::See))
+                    .chain(
+                        world
+                            .of_version
+                            .iter()
+                            .filter(|_| situation == UNRELEASED && right < Right::Edit),
+                    );
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(
                         "{name} as {who}: the answer shows {secret}, which is hidden from them"

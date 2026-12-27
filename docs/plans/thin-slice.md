@@ -109,7 +109,7 @@ geotrove/
 | `GET /versions/{version}/vector/{z}/{x}/{y}` | see | 6 |
 | `GET /versions/{version}/download` | see | 7 |
 
-Tiles and downloads of a version that is not `ready` answer 409 to people who can see it.
+Tiles and downloads of a version that is not `ready` answer 409 to people who may edit the dataset, and 404 to all others.
 
 ---
 
