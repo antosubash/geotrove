@@ -1,9 +1,13 @@
 //! Reads what the converter writes. The examples follow the contract in the build plan.
 
+mod support;
+
 use app::models::meta::{FieldType, Geometry, PixelType};
-use app::models::{Kind, Meta};
+use app::models::{DatasetVersion, Kind, Meta, Status};
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use support::{dataset_of, user, version_of};
 
 fn raster() -> Value {
     json!({
@@ -91,4 +95,23 @@ fn facts_that_no_map_can_use_are_refused() {
     }
     assert!(Meta::read(Kind::Vector, &changed(vector(), "layers", json!([]))).is_err());
     assert!(Meta::read(Kind::Vector, &raster()).is_err());
+}
+
+#[laravel::test]
+async fn the_largest_numbers_survive_the_database(_app: Application) -> laravel::Result<()> {
+    let mut version = version_of(&dataset_of(&user().await?).await?).await?;
+    // Some programs mark pixels without data like this. PostgreSQL writes it with all its 309 digits.
+    let meta = changed(raster(), "nodata", json!(f64::MIN));
+    update!(version { meta: Some(meta) }).await?;
+
+    let mut version = DatasetVersion::find_or_fail(version.id).await?;
+    let Meta::Raster(meta) = Meta::of(&version)? else {
+        panic!("not a raster");
+    };
+    assert_eq!(meta.nodata, Some(f64::MIN));
+
+    update!(version { status: Status::Failed }).await?;
+    assert!(Meta::of(&version).is_err());
+
+    Ok(())
 }

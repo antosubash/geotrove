@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use crate::models::{DatasetVersion, Kind};
+use crate::models::{DatasetVersion, Kind, Status};
 
 /// The last zoom level of the converter's map grid.
 const LAST_ZOOM: u8 = 24;
@@ -149,7 +149,8 @@ impl Meta {
         let value = version
             .meta
             .as_ref()
-            .ok_or_else(|| laravel::Error::msg("the version has not been converted"))?;
+            .filter(|_| version.status == Status::Ready)
+            .ok_or_else(|| laravel::Error::msg("the version is not ready"))?;
 
         Self::read(version.kind, value)
     }
