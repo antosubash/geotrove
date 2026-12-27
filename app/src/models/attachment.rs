@@ -5,7 +5,7 @@ use crate::models::DatasetVersion;
 
 /// A file that came with an original, such as its documentation. Whoever may download the version may download it too.
 ///
-/// Load one with `visible_or_404` from `policies/dataset.rs`, never as a handler argument.
+/// Load one with `served_or_refused` from `policies/dataset.rs`, never as a handler argument.
 #[model]
 pub struct Attachment {
     pub id: Uuid,

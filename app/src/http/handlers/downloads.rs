@@ -11,7 +11,8 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::stream::{Stream, try_stream};
 
-use crate::models::{AccessLog, Action, Attachment, DatasetVersion, Status, User};
+use crate::models::{AccessLog, Action, Attachment, DatasetVersion, User};
+use crate::policies::Visitor;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 
 /// Sends the original, or the part of it that the browser still misses.
@@ -21,7 +22,7 @@ pub async fn show(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let version = DatasetVersion::visible_or_404(&auth, id).await?;
+    let version = DatasetVersion::served_or_refused(&auth, id).await?;
     let (key, name) = (version.original_key.clone(), version.original_name.clone());
 
     send(&auth, version, None, key, name, files, &request).await
@@ -34,7 +35,7 @@ pub async fn attachment(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let (attachment, version) = Attachment::visible_or_404(&auth, id).await?;
+    let (attachment, version) = Attachment::served_or_refused(&auth, id).await?;
     let Attachment { key, name, .. } = attachment;
 
     send(&auth, version, Some(id), key, name, files, &request).await
@@ -51,10 +52,8 @@ async fn send(
     request: &Request,
 ) -> laravel::Result<Response> {
     let id = attachment_id.unwrap_or(version.id);
-    let user_id = auth.id().await?.ok_or_else(|| laravel::abort(404))?;
-    if version.status != Status::Ready {
-        return Err(laravel::abort_with(409, "This dataset is not ready yet."));
-    }
+    let visitor = Visitor::of(auth).await?;
+    let user_id = visitor.account().ok_or_else(|| laravel::abort(404))?.id;
     let size = files
         .size(&key)
         .await?
@@ -90,7 +89,7 @@ async fn send(
 
     let response = Response::new(Download::try_stream(
         name,
-        contents(files, version.id, key, user_id, range.clone()),
+        contents(files, version.id, key, visitor, range.clone()),
     ))
     .with_status(status)
     .with_header(header::CONTENT_LENGTH, range.end - range.start)
@@ -112,13 +111,13 @@ fn contents(
     files: Inject<LargeFiles>,
     version_id: Uuid,
     key: String,
-    user_id: u64,
+    visitor: Visitor,
     range: Range<u64>,
 ) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
     try_stream! {
         let mut position = range.start;
         while position < range.end {
-            DatasetVersion::still_visible_or_404(user_id, version_id).await?;
+            DatasetVersion::still_served(&visitor, version_id).await?;
 
             let start = position;
             let end = range.end.min(start + PART_SIZE);

@@ -1,21 +1,18 @@
 {
     "GET /": {
+        "right": "none",
         "guest": 200,
-        "stranger": 200,
         "unverified": 200,
-        "expired": 200,
-        "colleague": 200,
-        "owner": 200
+        "verified": 200
     },
     "GET /register": {
+        "right": "none",
         "guest": 200,
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "POST /register": {
+        "right": "none",
         "send": {
             "name": "Ada Lovelace",
             "email": "new@example.org",
@@ -23,60 +20,48 @@
             "password_confirmation": "correct-horse-battery"
         },
         "guest": "302 /verify-email",
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "GET /login": {
+        "right": "none",
         "guest": 200,
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "POST /login": {
+        "right": "none",
         "send": {
             "email": "{email}",
             "password": "password"
         },
         "guest": "302 /datasets",
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "GET /forgot-password": {
+        "right": "none",
         "guest": 200,
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "POST /forgot-password": {
+        "right": "none",
         "send": {
             "email": "{email}"
         },
         "guest": "302 /",
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "GET /reset-password": {
+        "right": "none",
         "guest": 404,
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "POST /reset-password": {
+        "right": "none",
         "send": {
             "token": "{token}",
             "email": "{email}",
@@ -84,281 +69,186 @@
             "password_confirmation": "correct-horse-battery"
         },
         "guest": "302 / with errors",
-        "stranger": "302 /datasets",
         "unverified": "302 /datasets",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "GET /invitations": {
+        "right": "none",
         "guest": 404,
-        "stranger": 404,
         "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 404
+        "verified": 404
     },
     "POST /invitations": {
+        "right": "none",
         "send": {
             "token": "{token}"
         },
         "guest": 404,
-        "stranger": 404,
         "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 404
+        "verified": 404
     },
     "POST /logout": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": "302 /",
         "unverified": "302 /",
-        "expired": "302 /",
-        "colleague": "302 /",
-        "owner": "302 /"
+        "verified": "302 /"
     },
     "GET /verify-email": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": "302 /datasets",
         "unverified": 200,
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "POST /verify-email": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": "302 /datasets",
         "unverified": "302 /",
-        "expired": "302 /datasets",
-        "colleague": "302 /datasets",
-        "owner": "302 /datasets"
+        "verified": "302 /datasets"
     },
     "GET /verify-email/{id}/{hash}": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": "302 /verify-email",
         "unverified": "302 /verify-email",
-        "expired": "302 /verify-email",
-        "colleague": "302 /verify-email",
-        "owner": "302 /verify-email"
+        "verified": "302 /verify-email"
     },
     "GET /datasets": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": 200,
         "unverified": "302 /verify-email",
-        "expired": 200,
-        "colleague": 200,
-        "owner": 200
+        "verified": 200
     },
     "POST /datasets": {
+        "right": "none",
         "send": {
             "title": "New dataset",
             "licence": "CC BY 4.0"
         },
         "guest": "302 /login",
-        "stranger": "302 /datasets/{id}",
         "unverified": "302 /verify-email",
-        "expired": "302 /datasets/{id}",
-        "colleague": "302 /datasets/{id}",
-        "owner": "302 /datasets/{id}"
+        "verified": "302 /datasets/{id}"
     },
     "GET /datasets/create": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": 200,
         "unverified": "302 /verify-email",
-        "expired": 200,
-        "colleague": 200,
-        "owner": 200
+        "verified": 200
     },
     "GET /datasets/{dataset}": {
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 200,
-        "owner": 200
+        "right": "see",
+        "answer": 200
     },
     "GET /datasets/{dataset}/edit": {
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 200
+        "right": "edit",
+        "answer": 200
     },
     "PATCH /datasets/{dataset}": {
+        "right": "edit",
         "send": {
             "title": "New title",
             "description": "",
             "licence": "CC BY 4.0"
         },
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": "302 /datasets/{id}"
+        "answer": "302 /datasets/{id}"
     },
     "POST /datasets/{dataset}/grants": {
+        "right": "manage",
         "send": {
             "email": "{email}"
         },
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": "302 /"
+        "answer": "302 /"
     },
     "DELETE /datasets/{dataset}/grants/{grant}": {
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": "302 /"
+        "right": "manage",
+        "answer": "302 /"
     },
     "POST /datasets/{dataset}/invitations": {
+        "right": "manage",
         "send": {
             "email": "partner@example.org"
         },
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": "302 /"
+        "answer": "302 /"
     },
     "DELETE /datasets/{dataset}/invitations/{invitation}": {
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": "302 /"
+        "right": "manage",
+        "answer": "302 /"
     },
     "POST /datasets/{dataset}/versions": {
+        "right": "edit",
         "send": {
             "name": "snow.tif",
             "size": 4
         },
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 200
+        "answer": 200
     },
     "GET /versions/{version}/parts": {
+        "right": "edit",
         "version": "uploading",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 200
+        "answer": 200
     },
     "PUT /versions/{version}/parts/{number}": {
+        "right": "edit",
         "version": "uploading",
         "send": "part",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 204
+        "answer": 204
     },
     "POST /versions/{version}/complete": {
+        "right": "edit",
         "version": "uploading",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 204
+        "answer": 204
     },
     "DELETE /versions/{version}/upload": {
+        "right": "edit",
         "version": "uploading",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 204
+        "answer": 204
     },
     "GET /versions/{version}/download": {
+        "right": "see",
         "version": "raster",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 200,
-        "owner": 200
+        "answer": 200
     },
     "GET /imports/zenodo": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": 200,
         "unverified": "302 /verify-email",
-        "expired": 200,
-        "colleague": 200,
-        "owner": 200
+        "verified": 200
     },
     "POST /imports/zenodo": {
+        "right": "none",
         "guest": "302 /login",
-        "stranger": "302 / with errors",
         "unverified": "302 /verify-email",
-        "expired": "302 / with errors",
-        "colleague": "302 / with errors",
-        "owner": "302 / with errors"
+        "verified": "302 / with errors"
     },
     "GET /attachments/{attachment}/download": {
+        "right": "see",
         "version": "raster",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 200,
-        "owner": 200
+        "answer": 200
     },
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
+        "right": "see",
         "version": "raster",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 200,
-        "owner": 200
+        "answer": 200
     },
     "GET /versions/{version}/vector/{z}/{x}/{y}": {
+        "right": "see",
         "version": "vector",
-        "guest": 404,
-        "stranger": 404,
-        "unverified": 404,
-        "expired": 404,
-        "colleague": 200,
-        "owner": 200
+        "answer": 200
     },
     "GET /_workflow/resume": {
+        "right": "none",
         "guest": 403,
-        "stranger": 403,
         "unverified": 403,
-        "expired": 403,
-        "colleague": 403,
-        "owner": 403
+        "verified": 403
     },
     "POST /_workflow/resume": {
+        "right": "none",
         "guest": 403,
-        "stranger": 403,
         "unverified": 403,
-        "expired": 403,
-        "colleague": 403,
-        "owner": 403
+        "verified": 403
     },
     "GET /{fallback}": {
+        "right": "none",
         "guest": 404,
-        "stranger": 404,
         "unverified": 404,
-        "expired": 404,
-        "colleague": 404,
-        "owner": 404
+        "verified": 404
     }
 }
