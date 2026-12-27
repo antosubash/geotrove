@@ -16,7 +16,7 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 3. Open <http://localhost:8000> and register.
 4. Emails are not sent by default. Find the link that confirms your address with `docker compose logs worker`.
 
-To let only invited people create an account, set `REGISTRATION=invited` in `.env` and start the system again. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them.
+To let only invited people create an account, set `REGISTRATION=invited` in `.env` and start the system again. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
 
 To send real email, set `MAIL_MAILER` in `.env` to `smtp` and fill in your mail server's settings, or to `resend`. The comments there say how. If a setting is missing or cannot be read, the system does not start, and `docker compose logs migrate` names it. Whether the server takes your email shows only when one is sent: register, then look at `docker compose logs worker`. Once you have fixed the reason for a failure, run `docker compose up -d` so that a changed `.env` takes effect. Then `docker compose exec worker geotrove queue:retry all` sends the failed emails again. If your mail server's certificate comes from your institute's own authority, mount the authority's certificate into `worker` and set `SSL_CERT_FILE` to its path there.
 
@@ -41,7 +41,7 @@ Staff can sign in with the account they have at the institute. Without these set
 
 1. Make a confidential client with the standard flow and the callback address.
 2. Make the staff mark part of the user info. In Keycloak, give the client a mapper of the type **User Realm Role** with the claim name `roles`, and turn on **Multivalued** and **Add to userinfo**.
-3. Make sure that only the system itself can mark an address as confirmed (`email_verified`). A confirmed address opens the account that already has it.
+3. Make sure that only the system itself can mark an address as confirmed (`email_verified`), and that it does so for all staff. A confirmed address opens the account that already has it. Someone whose address is not confirmed there can lose the link between the two accounts, and then stop being staff.
 4. Set `INSTITUTE_SIGN_IN=openid`, `INSTITUTE_STAFF_CLAIM=roles=staff` and the five `OPENID_…` settings. For Keycloak, the three addresses end in `/protocol/openid-connect/auth`, `/token` and `/userinfo`. They must start with `https://`. For tests, `http://localhost` works too, but in Docker that is the container of the app itself.
 
 ## Back up
