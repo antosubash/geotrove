@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
 use crate::config::institute::Institute;
@@ -38,6 +39,14 @@ pub fn configure() -> ApplicationBuilder {
             // Not `X-Forwarded-Host`: many web servers pass it on from the visitor, who could then
             // choose the host in the links of our emails.
             middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
+            // A style names layers, columns and values of a file, which match only with their spaces.
+            middleware.replace(TrimStrings::except([
+                "layers.*.layer",
+                "layers.*.by",
+                "layers.*.label",
+                "layers.*.popup.*",
+                "layers.*.stops.*.value",
+            ]));
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
-use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
+use crate::http::handlers::{datasets, downloads, grants, invitations, styles, tiles, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 use crate::settings;
 
@@ -95,6 +95,10 @@ pub fn routes(route: &mut Router) {
     route
         .get("/versions/{version}/download", downloads::show)
         .middleware(CacheHeaders::new().private().no_cache());
+
+    route.get("/versions/{version}/style", styles::edit);
+    route.put("/versions/{version}/style", styles::update);
+    route.delete("/versions/{version}/style", styles::destroy);
 
     route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
     route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
