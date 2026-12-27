@@ -31,7 +31,7 @@ pub async fn store(
     request: Request,
 ) -> laravel::Result<Json<Value>> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let dataset = Dataset::editable_or_404(&auth, id).await?;
+    let dataset = Dataset::fillable_or_404(&auth, id).await?;
     let form = request.validate::<NewUpload>().await?;
 
     let Some(kind) = uploads::kind_of(&form.name) else {
@@ -56,7 +56,7 @@ pub async fn index(
     Params(id): Params<Uuid>,
     files: Inject<LargeFiles>,
 ) -> laravel::Result<Json<Vec<Value>>> {
-    let version = DatasetVersion::editable_or_404(&auth, id).await?;
+    let version = DatasetVersion::fillable_or_404(&auth, id).await?;
     let parts = uploads::parts(&files, &version).await?;
 
     Ok(Json(
@@ -75,7 +75,7 @@ pub async fn update(
     headers: HeaderMap,
     body: Body,
 ) -> laravel::Result<NoContent> {
-    let version = DatasetVersion::editable_or_404(&auth, id).await?;
+    let version = DatasetVersion::fillable_or_404(&auth, id).await?;
     if !u64::try_from(number).is_ok_and(|number| (1..=uploads::part_count(&version)).contains(&number)) {
         return Err(laravel::abort(404));
     }
@@ -104,7 +104,7 @@ pub async fn complete(
     Params(id): Params<Uuid>,
     files: Inject<LargeFiles>,
 ) -> laravel::Result<NoContent> {
-    let version = DatasetVersion::editable_or_404(&auth, id).await?;
+    let version = DatasetVersion::fillable_or_404(&auth, id).await?;
     uploads::complete(&files, &version).await?;
 
     Ok(NoContent)
@@ -115,7 +115,7 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
     files: Inject<LargeFiles>,
 ) -> laravel::Result<NoContent> {
-    let version = DatasetVersion::editable_or_404(&auth, id).await?;
+    let version = DatasetVersion::fillable_or_404(&auth, id).await?;
     uploads::refuse_import(&version)?;
     if !uploads::give_up(&files, &version).await? {
         return Err(uploads::finished());

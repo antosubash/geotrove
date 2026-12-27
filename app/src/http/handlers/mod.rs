@@ -1,3 +1,4 @@
+pub mod api;
 pub mod assistants;
 pub mod auth;
 pub mod catalog;

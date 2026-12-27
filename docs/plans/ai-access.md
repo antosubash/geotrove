@@ -71,7 +71,13 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 
 **Access.** `Visitor` knows the way in: the browser, a script or an assistant. For an assistant, `visible_to` and `edited_by` hold only datasets with the setting on. `edited_by` also needs that nobody else has access or an open invitation, and `managed_by` holds nothing.
 
-**Tests.** `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` compares it with the lists, the policy and the check during a download.
+**API.** [docs/api.md](../api.md) lists the routes. `app/src/routes/api.rs` puts each into a group with the scope it needs, which `Needs` checks before anything is looked up. Uploads and downloads use the same handlers as the pages.
+
+- `filled_by` holds the datasets a visitor may upload to: those they may edit, and for an assistant also those that its own token created, as long as nobody else has access or an open invitation. `datasets.created_through` keeps the id of that token. Whoever gets a version through `fillable_or_404` may not be allowed to see it.
+- `access_logs` stores the way in and the id of the token.
+- A token may send 600 requests a minute.
+
+**Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
 ## Where the code goes
 
