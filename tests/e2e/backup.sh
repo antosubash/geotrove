@@ -2,6 +2,8 @@
 # Backs up a system with data, restores it into an empty one and looks around there.
 # It runs a system of its own, under a name of its own, and removes it with its data at the end.
 set -euo pipefail
+# So that a failed step inside `$(upload …)` stops the test.
+shopt -s inherit_errexit
 cd "$(dirname "$0")/../.."
 
 # Never the project's usual name: this test deletes the volumes of the system it works on.
@@ -180,6 +182,26 @@ lost_in_storage() {
 }
 check "a backup of a system that lost a file fails and names it" lost_in_storage
 
+# Changes the raster's original in the storage, the way `$1` says. The next backup into the same
+# folder must fail, name the file and leave the last backup whole.
+keeps_the_good_copy() {
+    local original=storage:geotrove/originals/$raster/source.tif status=0
+    case $1 in
+        lost) storage deletefile "$original" ;;
+        shorter) head -c 100 tests/data/elevation-float32.tif | storage rcat "$original" ;;
+        different) head -c "$(stat -c %s tests/data/elevation-float32.tif)" /dev/zero | storage rcat "$original" ;;
+    esac
+    bash scripts/backup.sh "$backup" >"$work/check.log" 2>&1 || status=$?
+    storage rcat "$original" <tests/data/elevation-float32.tif
+    [ "$status" -ne 0 ] && grep -q "originals/$raster/source.tif" "$work/check.log" &&
+        bash scripts/restore.sh --check "$backup"
+}
+check "a file lost since the last backup makes the next one fail" keeps_the_good_copy lost
+check "a file that got shorter does not replace its copy" keeps_the_good_copy shorter
+check "a file that changed at the same size does not replace its copy" keeps_the_good_copy different
+# The file is back as it was, with a new time.
+check "a file with only a new time is backed up" bash scripts/backup.sh "$backup"
+
 # --- Restoring ------------------------------------------------------------------------------------
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
@@ -191,7 +213,25 @@ printf 'other' | storage rcat storage:geotrove/other
 check "restoring is refused when the storage holds other files" refuses 'storage already holds'
 
 docker compose down --volumes >/dev/null
-check "restoring into an empty system succeeds" bash scripts/restore.sh "$backup"
+# Someone starts the app while the files are being copied.
+cat >"$work/bin/docker" <<SHIM
+#!/usr/bin/env bash
+if [[ "\$*" == *" copy /backup/files "* ]]; then
+    $real compose up -d --wait app </dev/null
+fi
+exec $real "\$@"
+SHIM
+started_in_between() {
+    ! PATH="$work/bin:$PATH" bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 &&
+        grep -q 'still running' "$work/restore.log" &&
+        [ "$(sql 'SELECT count(*) FROM users')" = 0 ]
+}
+check "restoring stops when the system comes into use meanwhile" started_in_between
+
+docker compose down --volumes >/dev/null
+check "restoring into an empty system succeeds" bash scripts/restore.sh "$backup" >"$work/backup.log" 2>&1
+cat "$work/backup.log"
+check "the restore prints no password" no_secret_printed
 docker compose up -d --wait
 
 sign_in owner

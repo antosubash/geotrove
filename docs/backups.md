@@ -10,7 +10,7 @@ bash scripts/backup.sh /srv/geotrove-backup
 
 The system can stay in use. The script dumps the database first and then copies the stored files. Use the same folder every time: files never change, so only new ones are copied. The folder holds one dump, the newest. To go back to older days, keep copies of the folder, or of `database.dump`, `database.sha256` and `deleted.txt` together.
 
-The script fails, and keeps the last dump, when a file that a finished version needs is not in the storage. It names the file.
+The script fails, and keeps the last backup as it was, when a file that a finished version needs is not in the storage, or has changed there. It names the file.
 
 An upload that is not finished is not in the backup. After a restore, its owner uploads it again, and the daily clean-up removes what is left of the old one. People sign in again after a restore.
 
@@ -18,7 +18,7 @@ An upload that is not finished is not in the backup. After a restore, its owner 
 
 **A backup holds everything, private data included.** It has every file as it was uploaded, and a database with names, email addresses and password hashes. Nothing in it is encrypted.
 
-- The script makes the folder and its files readable by you alone. Keep it that way.
+- The script makes the folder and its files readable by you alone, also a folder that was there before. Keep it that way.
 - Keep a copy on another machine, so that one failure does not take both. Encrypt it on the way and where it lies.
 - Treat access to a backup as access to every dataset in it.
 - **Removed data stays in a backup.** Files that are later removed from Geotrove remain in the folder, also in older copies of it. To get rid of them, delete the folder and its copies, and make a new backup.
@@ -35,7 +35,7 @@ For example, every night at 2, with `crontab -e`:
 
 Make sure that someone reads the log, or hears about a failed run.
 
-A backup that was never restored may not work. This checks that nothing in one is missing or changed, without restoring it. It reads every file:
+A backup that was never restored may not work. This checks that nothing in one is missing or changed, without restoring it. It reads every file, and starts the database if it is not running:
 
 ```sh
 bash scripts/restore.sh --check /srv/geotrove-backup

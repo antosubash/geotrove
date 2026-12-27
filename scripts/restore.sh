@@ -28,23 +28,26 @@ if $check_only; then
     exit
 fi
 
-running=$(docker compose ps --status running --services)
-others=$(grep -vxE 'db|storage|convert' <<<"$running" || true)
-[ -z "$others" ] ||
-    die "Refusing to restore: ${others//$'\n'/, } still running. Restore into a new system, before it first starts."
-docker compose up -d --wait db storage >/dev/null
+# Fails when the app runs or the database holds data. Sessions and the cache say nothing about that.
+check_unused() {
+    local running others exists tables table row
+    running=$(docker compose ps --status running --services)
+    others=$(grep -vxE 'db|storage|convert' <<<"$running" || true)
+    [ -z "$others" ] ||
+        die "Refusing to restore: ${others//$'\n'/, } still running. Restore into a new system, before it first starts."
+    docker compose up -d --wait db storage >/dev/null
 
-# Sessions and the cache say nothing about whether someone keeps data here.
-exists=$(database_query postgres "SELECT 1 FROM pg_database WHERE datname = 'geotrove'")
-if [ -n "$exists" ]; then
+    exists=$(database_query postgres "SELECT 1 FROM pg_database WHERE datname = 'geotrove'")
+    [ -n "$exists" ] || return 0
     tables=$(database_query geotrove "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = 'public'
         AND tablename NOT IN ('migrations', 'spatial_ref_sys', 'sessions', 'cache', 'cache_locks')")
     for table in $tables; do
         row=$(database_query geotrove "SELECT 1 FROM public.$table LIMIT 1")
         [ -z "$row" ] || die "Refusing to restore: the database already holds data, in the table $table."
     done
-fi
+}
 
+check_unused
 check_backup "$folder"
 
 # Files that a restore which broke off has copied are no reason to refuse. Any other file is.
@@ -66,7 +69,9 @@ database_query postgres "DROP DATABASE IF EXISTS geotrove_restore"
 database_query postgres "CREATE DATABASE geotrove_restore TEMPLATE template0"
 docker compose exec -T db pg_restore -U geotrove -d geotrove_restore --exit-on-error --single-transaction \
     <"$folder/database.dump"
-database_query postgres "DROP DATABASE IF EXISTS geotrove WITH (FORCE)"
+# The copy can take hours, so look again. Without FORCE, a database that someone is using stays.
+check_unused
+database_query postgres "DROP DATABASE IF EXISTS geotrove"
 database_query postgres "ALTER DATABASE geotrove_restore RENAME TO geotrove"
 
 echo "Restored from $folder. Now start the system: docker compose up -d --wait"
