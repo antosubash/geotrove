@@ -17,6 +17,11 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+    ignore:
+      # `vite-plus` needs one exact version of the package that `vite` stands for, so both are
+      # upgraded by hand.
+      - dependency-name: vite
+      - dependency-name: vite-plus
     groups:
       pages:
         update-types: [minor, patch]

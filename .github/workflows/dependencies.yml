@@ -44,14 +44,15 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-audit@0.23.0
-      # Unmaintained packages are listed but do not fail the run.
+      # Anyone can read this log, so the findings are thrown away and only pass or fail is left. Errors
+      # still show. Run the same command on your own machine to see them. Unmaintained packages pass.
       - name: Rust packages
-        run: cargo audit
+        run: cargo audit > /dev/null
       - name: npm packages of the app
         if: ${{ !cancelled() }}
-        run: npm audit --package-lock-only
+        run: npm audit --package-lock-only > /dev/null
         working-directory: app
       - name: npm packages of the browser tests
         if: ${{ !cancelled() }}
-        run: npm audit --package-lock-only
+        run: npm audit --package-lock-only > /dev/null
         working-directory: tests/e2e
