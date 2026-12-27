@@ -10,15 +10,17 @@ export interface Withdrawal {
 
 interface Props {
     withdrawal: Withdrawal;
+    /** The number of the version. */
+    number: number;
     /** Given to those who still get the file. */
     versionId?: string;
     canUndo: boolean;
 }
 
-/** Says that the newest file was taken back. */
-export default function Withdrawn({ withdrawal, versionId, canUndo }: Props) {
+/** Says that the version on the page was taken back. */
+export default function Withdrawn({ withdrawal, number, versionId, canUndo }: Props) {
     return (
-        <Callout variant="warning" heading={`Withdrawn on ${day(withdrawal.at)}`}>
+        <Callout variant="warning" heading={`Version ${number} was withdrawn on ${day(withdrawal.at)}`}>
             {withdrawal.reason && <Text className="whitespace-pre-line wrap-anywhere">{withdrawal.reason}</Text>}
             <Text>
                 {versionId

@@ -94,6 +94,7 @@ pub fn routes(route: &mut Router) {
     route.get("/datasets/{dataset}", datasets::show);
     route.patch("/datasets/{dataset}", datasets::update);
     route.delete("/datasets/{dataset}", datasets::destroy);
+    route.get("/datasets/{dataset}/versions/{number}", datasets::version);
     route.get("/datasets/{dataset}/edit", datasets::edit);
     route.get("/datasets/{dataset}/log", access_logs::index);
     route.get("/datasets/{dataset}/project", dataset_projects::edit);

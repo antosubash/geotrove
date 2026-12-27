@@ -228,6 +228,11 @@
         "right": "see",
         "answer": 200
     },
+    "GET /datasets/{dataset}/versions/{number}": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200
+    },
     "GET /datasets/{dataset}/edit": {
         "right": "edit",
         "answer": 200
