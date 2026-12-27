@@ -116,19 +116,35 @@ fn check_files(tools: &Tools, photos: &[Photo]) -> io::Result<()> {
         tools,
         photos.iter().filter_map(|photo| {
             let has_copies = matches!(photo.outcome, Outcome::Copied(_));
-            Some((photo.folder.as_deref()?, true, has_copies))
+            Some(Expected {
+                folder: photo.folder.as_deref()?,
+                has_original: true,
+                has_copies,
+            })
         }),
     )
 }
 
-/// Makes sure that the folders hold the files they should: the original, the copies, or both.
+/// The files that the folder of a photo should hold.
+pub struct Expected<'a> {
+    pub folder: &'a str,
+    pub has_original: bool,
+    pub has_copies: bool,
+}
+
+/// Makes sure that these files are there.
 ///
 /// Only once the last sandbox has ended, because each could put a link in the place of any file or folder in `work/`,
 /// also of another photo.
-pub fn check_folders<'a>(tools: &Tools, folders: impl Iterator<Item = (&'a str, bool, bool)>) -> io::Result<()> {
+pub fn check_folders<'a>(tools: &Tools, folders: impl Iterator<Item = Expected<'a>>) -> io::Result<()> {
     let is_folder = |name: &str| Ok::<_, io::Error>(fs::symlink_metadata(tools.work().join(name))?.is_dir());
     let mut is_plain = is_folder(FOLDER)?;
-    for (folder, has_original, has_copies) in folders {
+    for Expected {
+        folder,
+        has_original,
+        has_copies,
+    } in folders
+    {
         is_plain &= is_folder(folder)?;
         if has_original {
             is_plain &= tools.has_output(&format!("{folder}/{ORIGINAL}"))?;

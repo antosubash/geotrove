@@ -4,7 +4,7 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
-use crate::images::{check_folders, read_one};
+use crate::images::{Expected, check_folders, read_one};
 use crate::job::{Failure, Tools};
 use crate::reader::COVER_PHOTO;
 use crate::reader::photos::{Area, FOLDER};
@@ -55,8 +55,8 @@ pub fn convert(tools: &Tools, orders: &[Order]) -> Result<Meta, Failure> {
     fs::create_dir(tools.work().join(FOLDER))?;
     let mut photos = Vec::new();
     for (number, order) in orders.iter().enumerate() {
+        // The reader makes the folder, because an earlier sandbox could have put a link in the place of `photos`.
         let folder = format!("{FOLDER}/{number}");
-        // Made in the sandbox, because an earlier one could have put a link in the place of `photos`.
         let areas = serde_json::to_string(&order.areas).map_err(io::Error::from)?;
         let photo = format!("/source/{number}.jpg");
         photos.push(match read_one(tools, &[COVER_PHOTO, &photo, &areas, &folder])? {
@@ -65,7 +65,11 @@ pub fn convert(tools: &Tools, orders: &[Order]) -> Result<Meta, Failure> {
         });
     }
     let covered = photos.iter().filter_map(|photo| match photo {
-        Photo::Covered { folder } => Some((folder.as_str(), false, true)),
+        Photo::Covered { folder } => Some(Expected {
+            folder,
+            has_original: false,
+            has_copies: true,
+        }),
         Photo::Failed { .. } => None,
     });
     check_folders(tools, covered)?;
