@@ -5,7 +5,7 @@ use laravel::time::civil::Date;
 
 use crate::models::{DatasetVersion, Grant, User};
 
-/// Load one with `visible_or_404` or `managed_or_404` from `policies/dataset.rs`, never as a handler argument.
+/// Load one with `visible_or_404`, `editable_or_404` or `managed_or_404` from `policies/dataset.rs`, never as a handler argument.
 #[model]
 pub struct Dataset {
     pub id: Uuid,

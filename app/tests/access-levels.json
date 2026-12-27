@@ -1,0 +1,10 @@
+{
+    "held back": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "see",
+        "owner": "manage"
+    }
+}

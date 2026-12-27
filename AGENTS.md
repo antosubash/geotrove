@@ -29,11 +29,11 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 **Access**
 
 - Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
-- `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Lists use the same query scope, so a list and a page cannot disagree.
+- `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404` or `managed_or_404`, never as a handler argument.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with its answer for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. `app/tests/access_matrix.rs` says how, and fails if a route is missing.
+- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. `app/tests/access-levels.json` says which right each person has. Only a change to who may see, edit or manage changes that file, and it is written by hand from the plan.
 - Only the Laravel app publishes a port.
 
 **Settings**

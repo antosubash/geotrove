@@ -51,7 +51,7 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 ## Laravel for Rust: what to know
 
 - It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
-- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
+- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404`, `editable_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
 - Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
 - Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore use the `aws-sdk-s3` client of Laravel's own `s3` disk, through `LargeFiles`.
 - It answers 503 when a handler takes over 30 seconds, which includes reading the body, and it limits bodies to 2 MB. The routes for parts and for `complete` need limits of their own.
@@ -148,6 +148,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Produces: `datasets(id uuid, owner_id, title, description, licence, timestamps)`
 - Produces: `dataset_versions(id uuid, dataset_id, number int, kind enum[raster,vector], status enum[uploading,converting,ready,failed], failure_reason, original_key, original_name, size_bytes bigint, convert_bytes bigint nullable, upload_id, meta jsonb, footprint geometry(Polygon,4326))`
 - Produces: `grants(id, dataset_id, user_id, expires_at nullable)`, unique on dataset and user
+- Since [#67](release-1.md#shared-names), the conditions and the policy below take a `Visitor` instead of a user.
 - Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
 - Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition`. It matches nothing for a guest or an unverified account.
 - Produces: `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`, and `managed_or_404` in the same form, for the owner only
@@ -491,7 +492,7 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 - Create: `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`
 
 **Interfaces:**
-- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner
+- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Since #67 it lists the right that each route needs, and `access-levels.json` lists [who has it](release-1.md#tests-of-access).
 
 - [x] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets`, `GET /datasets/create` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
 - [x] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list, and fails naming any route that is missing.

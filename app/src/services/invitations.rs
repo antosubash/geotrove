@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::http::handlers::invitations;
 use crate::mail::{InvitationEmail, Inviter};
 use crate::models::{Dataset, Grant, Invitation, User};
+use crate::policies::Visitor;
 
 /// How many days a link works.
 const DAYS: i64 = 14;
@@ -192,7 +193,7 @@ async fn still_offered(invitation: &Invitation) -> laravel::Result<Option<Uuid>>
     };
     let inviter = User::find(invited_by).await?;
     let offered = Dataset::query()
-        .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(inviter.as_ref()))
+        .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(&Visitor::in_browser(inviter)))
         .exists()
         .await?;
 

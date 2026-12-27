@@ -1,24 +1,32 @@
-//! The only place that decides who may see or manage a dataset.
+//! The only place that decides who may see, edit or manage a dataset.
 //!
-//! Lists, pages and the policy all use the two conditions below, so they cannot disagree.
+//! Each reason to have a right is one `by_…` function. The conditions `visible_to`, `edited_by` and
+//! `managed_by` join the reasons with "or". Lists, pages, tiles, downloads and the policy all use
+//! these conditions, so they cannot disagree.
 
-use laravel::auth::{Access, Auth, MustVerifyEmail, policy};
+use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
 use laravel::model::Relation;
 use laravel::str::Uuid;
 
-use crate::models::{Dataset, DatasetVersion, Grant, User};
+use super::Visitor;
+use crate::models::{Dataset, DatasetVersion, Grant, Status, User};
 
+/// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
 
 #[policy]
 impl DatasetPolicy {
-    pub async fn view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access> {
-        allows(dataset, Dataset::visible_to(user)).await
+    pub async fn view(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access> {
+        allows(dataset, Dataset::visible_to(visitor)).await
     }
 
-    pub async fn manage(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access> {
-        allows(dataset, Dataset::managed_by(user)).await
+    pub async fn edit(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access> {
+        allows(dataset, Dataset::edited_by(visitor)).await
+    }
+
+    pub async fn manage(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access> {
+        allows(dataset, Dataset::managed_by(visitor)).await
     }
 }
 
@@ -39,34 +47,56 @@ fn nothing() -> Condition {
     Dataset::id.is_in(Vec::<Uuid>::new())
 }
 
+/// The visitor owns the dataset.
+fn by_ownership(visitor: &Visitor) -> Condition {
+    match visitor.account() {
+        Some(user) => Dataset::owner_id.eq(user.id),
+        None => nothing(),
+    }
+}
+
+/// The dataset is shared with the visitor, and the end date has not passed.
+fn by_grant(visitor: &Visitor) -> Condition {
+    match visitor.account() {
+        Some(user) => Dataset::grants.exists_where(
+            Grant::user_id.eq(user.id) & (Grant::expires_at.is_null() | Grant::expires_at.gt(laravel::now())),
+        ),
+        None => nothing(),
+    }
+}
+
 impl Dataset {
-    /// The datasets this person owns, and those shared with them whose end date has not passed.
-    pub fn visible_to(user: Option<&User>) -> Condition {
-        let Some(user) = user.filter(|user| user.has_verified_email()) else {
-            return nothing();
-        };
-
-        let granted = Grant::user_id.eq(user.id) & (Grant::expires_at.is_null() | Grant::expires_at.gt(laravel::now()));
-
-        Self::managed_by(Some(user)) | Dataset::grants.exists_where(granted)
+    /// The datasets this visitor may open and find.
+    pub fn visible_to(visitor: &Visitor) -> Condition {
+        by_ownership(visitor) | by_grant(visitor)
     }
 
-    /// The datasets this person may change and share.
-    pub fn managed_by(user: Option<&User>) -> Condition {
-        match user.filter(|user| user.has_verified_email()) {
-            Some(user) => Dataset::owner_id.eq(user.id),
-            None => nothing(),
-        }
+    /// The datasets whose details and files this visitor may change.
+    pub fn edited_by(visitor: &Visitor) -> Condition {
+        by_ownership(visitor)
+    }
+
+    /// The datasets this visitor may share.
+    pub fn managed_by(visitor: &Visitor) -> Condition {
+        by_ownership(visitor)
+    }
+
+    /// The visitor's own list: what they own, and what is shared with them. It never holds a dataset
+    /// that `visible_to` leaves out.
+    pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
+        by_ownership(visitor) | by_grant(visitor)
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        let user = auth.user().await?;
-        Self::matching_or_404(id, Self::visible_to(user.as_ref())).await
+        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+    }
+
+    pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        let user = auth.user().await?;
-        Self::matching_or_404(id, Self::managed_by(user.as_ref())).await
+        Self::matching_or_404(id, Self::managed_by(&Visitor::of(auth).await?)).await
     }
 
     async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
@@ -79,31 +109,58 @@ impl Dataset {
 }
 
 impl DatasetVersion {
-    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        let user = auth.user().await?;
-        Self::matching_or_404(id, Dataset::visible_to(user.as_ref())).await
+    /// The versions this visitor may open.
+    pub fn visible_to(visitor: &Visitor) -> Condition {
+        DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
     }
 
-    /// Checks again while a long answer is being sent. `Auth` would still hold the user as loaded at its start.
-    pub async fn still_visible_or_404(user_id: u64, id: Uuid) -> laravel::Result<()> {
-        let user = User::find(user_id).await?;
-        Self::matching_or_404(id, Dataset::visible_to(user.as_ref())).await?;
+    /// The versions that everyone with access gets. Pages and lists pick the newest of them.
+    pub fn shown() -> Condition {
+        DatasetVersion::status.eq(Status::Ready)
+    }
+
+    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+    }
+
+    pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let editable = Dataset::edited_by(&Visitor::of(auth).await?);
+        Self::matching_or_404(id, DatasetVersion::dataset.exists_where(editable)).await
+    }
+
+    pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let managed = Dataset::managed_by(&Visitor::of(auth).await?);
+        Self::matching_or_404(id, DatasetVersion::dataset.exists_where(managed)).await
+    }
+
+    /// For tiles and downloads: a visible version whose files can be sent.
+    pub async fn served_or_refused(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::served_to(&Visitor::of(auth).await?, id).await
+    }
+
+    /// Checks again while a long answer is being sent, with the visitor as they are now.
+    pub async fn still_served(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
+        Self::served_to(&visitor.reload().await?, id).await?;
 
         Ok(())
     }
 
-    pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        let user = auth.user().await?;
-        Self::matching_or_404(id, Dataset::managed_by(user.as_ref())).await
+    /// Access comes first, so that every other answer is only for people who may see the dataset.
+    async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        let version = Self::matching_or_404(id, Self::visible_to(visitor)).await?;
+        if version.status != Status::Ready {
+            return Err(laravel::abort_with(409, "This dataset is not ready yet."));
+        }
+
+        Ok(version)
     }
 
     async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
-        let version = Self::query()
-            .filter(DatasetVersion::id.eq(id) & DatasetVersion::dataset.exists_where(condition))
+        match Self::query()
+            .filter(DatasetVersion::id.eq(id) & condition)
             .first()
-            .await?;
-
-        match version {
+            .await?
+        {
             Some(version) => Ok(version),
             None => Err(laravel::abort(404)),
         }
