@@ -279,10 +279,10 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   | Path | Written by | Holds |
   | --- | --- | --- |
-  | `job.json` | worker | `{"kind":"raster"\|"vector"}`; written last, because the converter starts when it sees it |
-  | `source/source.tif` or `source/source.gpkg` | worker | the original; read-only in the sandbox |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}`, and `"format"` for the formats of [release 1](release-1.md#46-more-vector-formats); written last, because the converter starts when it sees it |
+  | `source/source.tif` or `source/source.gpkg`, and the other names of release 1 | worker | the original; read-only in the sandbox |
   | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files; the converter makes the folder when it starts the job |
-  | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or 5 times the source for vectors |
+  | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or for vectors 5 times the source, of a zip what it unpacks to, and of a CSV or GeoParquet file what its rows and columns need |
   | `go` | worker | an empty file: the space is reserved, start converting |
   | `result.json` | converter | `{"ok":true,"meta":{…}}` or `{"ok":false,"reason":"…"}` |
   | `cancel` | worker | an empty file: stop this job |
@@ -301,7 +301,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - From zoom level `complete_from` on, no shape is left out because a tile has no room for it. It is `null` if some are left out even at `maxzoom`. Below it, tiles show a selection.
   - `too_small` counts the lines and polygons of a layer, or parts of them, that are smaller than 1/4096 of a tile at `maxzoom`, so that the map may not show them. Places are rounded to that step: 40,075 km / 2^`maxzoom` / 4096 at the equator, which is 38 metres at level 8. Long slivers are not counted. It is `null` if they could not be counted, because a column named `geometry` hides the shape.
   - A page that shows the map says so when shapes are missing at `maxzoom` or below `complete_from`.
-  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
+  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT, or PROJJSON for GeoParquet) if the system has no code.
   - `ConvertVersion` checks these keys and accepts others, because more may follow.
 
 - [x] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
