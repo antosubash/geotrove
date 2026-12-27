@@ -36,7 +36,7 @@ impl UserProvider for Accounts {
     async fn update_password(&self, user: &User, password: &PasswordHash) -> laravel::Result<()> {
         let mut user = user.clone();
         update!(user {
-            password: password.clone()
+            password: Some(password.clone())
         })
         .await
     }

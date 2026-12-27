@@ -1,6 +1,7 @@
 use laravel::auth::{Auth, MustVerifyEmail};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use serde_json::json;
 
 use super::PER_PAGE;
@@ -25,6 +26,7 @@ pub async fn index(auth: Auth<User>, Query(Search { search }): Query<Search>) ->
     }
     let users = query.paginate(PER_PAGE).await?.with_query_string();
     let used = storage_use::of_accounts(users.items().iter().map(|user| user.id).collect()).await?;
+    let now: Timestamp = laravel::now().into();
     let users = users.map(|user| {
         json!({
             "id": user.id,
@@ -33,6 +35,7 @@ pub async fn index(auth: Auth<User>, Query(Search { search }): Query<Search>) ->
             "is_confirmed": user.has_verified_email(),
             "is_admin": user.is_admin,
             "is_self": own_id == Some(user.id),
+            "staff_until": user.staff_date().filter(|until| *until > now),
             "last_login_at": user.last_login_at,
             "disabled_at": user.disabled_at,
             "stored": readable_size(used.get(&user.id).copied().unwrap_or_default().total()),

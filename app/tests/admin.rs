@@ -9,7 +9,7 @@ use laravel::mail;
 use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use support::{administrator, comparable, dataset_of, people, user, version_of, ways_to_ask};
+use support::{administrator, comparable, dataset_of, in_days, people, user, version_of, ways_to_ask};
 
 const PAGES: [&str; 4] = ["/admin", "/admin/accounts", "/admin/storage", "/admin/conversions"];
 
@@ -291,6 +291,28 @@ async fn a_search_takes_any_text(app: Application) -> laravel::Result<()> {
             .assert_ok()
             .assert_inertia()
             .equals("users.total", found);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_shows_the_later_staff_date_while_it_lies_ahead(app: Application) -> laravel::Result<()> {
+    let admin = administrator().await?;
+    let mut person = user().await?;
+    for (by_sign_in, by_hand, shown) in [(1, 5, true), (5, 1, true), (-5, -1, false)] {
+        update!(person {
+            staff_until: in_days(by_sign_in),
+            staff_by_hand_until: in_days(by_hand)
+        })
+        .await?;
+        let person = User::find_or_fail(person.id).await?;
+        let expected = person.staff_until.max(person.staff_by_hand_until).filter(|_| shown);
+        app.get(format!("/admin/accounts?search={}", person.email))
+            .acting_as(&admin)
+            .await
+            .assert_inertia()
+            .equals("users.data.0.staff_until", json!(expected));
     }
 
     Ok(())

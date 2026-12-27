@@ -1,3 +1,4 @@
+use laravel::auth::social::Provider;
 use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
@@ -11,8 +12,9 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
+    /// Nothing, or one that nobody knows, for someone who has only signed in through the institute.
     #[serde(skip)]
-    pub password: PasswordHash,
+    pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
     /// May open the administration screens. Only a command on the server sets it.
@@ -23,8 +25,26 @@ pub struct User {
     pub disabled_at: Option<Timestamp>,
     #[serde(skip)]
     pub last_login_at: Option<Timestamp>,
+    /// The institute account that opens this one, if any. The id never changes; the address may.
+    #[serde(skip)]
+    pub provider: Option<Provider>,
+    #[serde(skip)]
+    pub provider_id: Option<String>,
+    /// Set or cleared by each sign-in through the institute, and by nothing else.
+    #[serde(skip)]
+    pub staff_until: Option<Timestamp>,
+    /// Set by an administrator on the server. Someone is staff while either date lies ahead.
+    #[serde(skip)]
+    pub staff_by_hand_until: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl User {
+    /// Until when the person is staff, or was.
+    pub fn staff_date(&self) -> Option<Timestamp> {
+        self.staff_until.max(self.staff_by_hand_until)
+    }
 }
 
 impl From<&User> for Address {

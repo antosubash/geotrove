@@ -15,6 +15,8 @@ interface Account {
     is_confirmed: boolean;
     is_admin: boolean;
     is_self: boolean;
+    /** Only while the date lies ahead. */
+    staff_until: string | null;
     last_login_at: string | null;
     disabled_at: string | null;
     stored: string;
@@ -58,6 +60,11 @@ export default function Accounts({ search, users }: Props) {
                                 <Table.Cell>
                                     <Person name={account.name} email={account.email}>
                                         {account.is_admin && <Badge size="sm">Administrator</Badge>}
+                                        {account.staff_until && (
+                                            <Badge size="sm" color="blue">
+                                                Staff until {day(account.staff_until)}
+                                            </Badge>
+                                        )}
                                         {!account.is_confirmed && (
                                             <Badge size="sm" color="amber">
                                                 Email not confirmed
