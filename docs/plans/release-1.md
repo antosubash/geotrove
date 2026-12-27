@@ -127,7 +127,7 @@ Each `by_…` function is one reason to see a dataset, and is private to the fil
 
 The access matrix lists each route with the status for each person. With levels this would grow to thousands of lines, so #67 split it in two:
 
-- `access-matrix.json` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
+- `access-matrix/` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
 - `access-projects.json` says the same for the routes about a project, by what the project allows. Whoever may open its page still sees only the datasets there that `access-levels.json` lets them see.
 
@@ -427,7 +427,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 ### #67 Prepare the policy
 
-**Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`, a new `app/tests/access-levels.json`
+**Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix/`, a new `app/tests/access-levels.json`
 
 Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Details and styles use `editable_or_404`, and uploads `fillable_or_404` since #23. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
 

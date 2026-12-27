@@ -1,0 +1,20 @@
+{
+    "POST /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "send": {
+            "reason": "Wrong unit"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /versions/{version}/withdraw": {
+        "right": "manage",
+        "version": "raster",
+        "answer": "302 /"
+    },
+    "POST /versions/{version}/release": {
+        "right": "edit",
+        "version": "raster",
+        "answer": "302 /"
+    }
+}

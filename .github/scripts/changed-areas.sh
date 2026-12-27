@@ -16,7 +16,7 @@ while IFS= read -r path; do
     app/tests/*.rs | crates/*/tests/*.rs | services/*/tests/*) rust=true ;;
     app/*.rs | crates/*.rs | services/*.rs) rust=true system=true ;;
     # `npm run check` also looks at the format of these files.
-    app/tests/access-matrix.json | app/tests/access-levels.json) rust=true pages=true ;;
+    app/tests/access-matrix/*.json | app/tests/access-levels.json) rust=true pages=true ;;
     tests/e2e/*) system=true ;;
     *) rust=true pages=true system=true ;;
   esac

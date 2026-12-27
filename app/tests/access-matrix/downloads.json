@@ -1,0 +1,14 @@
+{
+    "GET /versions/{version}/download": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /attachments/{attachment}/download": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    }
+}
