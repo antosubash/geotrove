@@ -15,7 +15,9 @@ use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 /// What `settings:list` says about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
-        "open_registration" => "Whether anyone may create an account (true), or only people with an invitation (false)",
+        "open_registration" => {
+            "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
+        }
         "upload_limit" => "The largest file people may upload, in bytes",
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \

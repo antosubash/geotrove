@@ -3,6 +3,7 @@ mod support;
 use app::mail::InvitationEmail;
 use app::models::{Dataset, Grant, Invitation, User};
 use app::settings;
+use laravel::auth::social::Provider;
 use laravel::mail::{self, MailFake};
 use laravel::model::{create, update};
 use laravel::testing::TestRequest;
@@ -247,6 +248,30 @@ async fn an_existing_account_accepts_only_as_itself(app: Application) -> laravel
         .acting_as(&person)
         .await
         .assert_redirect_to(&url);
+
+    Ok(())
+}
+
+/// The institute account behind it may be someone else's, because the institute did not confirm the address.
+#[laravel::test]
+async fn an_unverified_account_loses_its_link_to_an_institute_account(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = create!(User::factory().unverified() {
+        email: PARTNER,
+        provider: Provider::new("openid"),
+        provider_id: "mallory-1",
+        staff_until: in_days(30).unwrap(),
+    })
+    .await?;
+
+    let (_, _, link) = invited(&app, &mail, PARTNER).await?;
+    join(&app, &link).await.assert_authenticated_as(&user);
+
+    let after = account(PARTNER).await?.expect("an account");
+    assert_eq!(
+        (after.provider, after.provider_id, after.staff_until),
+        (None, None, None)
+    );
 
     Ok(())
 }

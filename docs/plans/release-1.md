@@ -264,7 +264,7 @@ Anyone may register by default. With the setting `open_registration` at `false`,
 
 Two pull requests: the converter, then the app.
 
-**Files:** `services/convert/src/{job,vector}.rs`, a new `services/convert/src/formats.rs`; then `app/src/services/uploads.rs`, `app/src/jobs/convert_version.rs`
+**Files:** `services/convert/src/{job,vector}.rs`, new `services/convert/src/{formats,reader}.rs` and `reader/{csv,parquet}.rs`; then `app/src/services/uploads.rs`, `app/src/jobs/convert_version.rs`
 
 **Interfaces:** `job.json` gains `"format"`. Without it, the converter picks `geotiff` or `gpkg` from the kind, so both halves can be merged in any order.
 
@@ -274,12 +274,16 @@ Two pull requests: the converter, then the app.
 | `gpkg` | `.gpkg` | `source.gpkg` | as today |
 | `shapefile` | `.zip` | `source.zip` | GDAL, through `/vsizip/`, without unpacking to disk |
 | `geojson` | `.geojson`, `.json` | `source.geojson` | GDAL |
-| `csv` | `.csv` | `source.csv` | GDAL, with the columns found as below |
+| `csv` | `.csv` | `source.csv` | our own code, see below |
 | `parquet` | `.parquet` | `source.parquet` | our own code, see below |
 
-**GDAL in the converter cannot read or write Parquet.** Tested on 27 December 2026: Ubuntu 26.04 ships GDAL 3.12.2 without that driver. So `geotrove-convert` gets a subcommand that turns GeoParquet into FlatGeobuf with the Rust [parquet](https://crates.io/crates/parquet) or [geoparquet](https://crates.io/crates/geoparquet) crate, one row group after another. It runs inside the sandbox, like GDAL, because the file is hostile. From then on, the file goes the usual way.
+**CSV and GeoParquet are read by our own code.** `geotrove-convert read` turns them into a table of text in `work/`, with the shapes as WKT and the type of each column in a `.csvt` file. From then on, GDAL reads that table and the file goes the usual way. The reader runs inside the sandbox, like GDAL, because the file is hostile. It holds only a few rows in memory, and may take 2 GB at most. A shapefile is refused if GDAL cannot turn its text into UTF-8, because its `.cpg` is missing or wrong.
 
-For CSV, the coordinate columns are found by name, in any case: `longitude`, `lon`, `long`, `lng` or `x`, and `latitude`, `lat` or `y`. They must hold degrees (EPSG:4326). Rows without usable coordinates are left out of the map, and `meta.layers[].skipped` counts them for the owner.
+- **Parquet:** Ubuntu 26.04 ships GDAL 3.12.2 without that driver, tested on 27 December 2026. The reader uses the Rust [parquet](https://crates.io/crates/parquet) crate, one batch of rows after another, and takes shapes stored as WKB.
+- **CSV:** GDAL guesses the type of a column from the start of a file, so later values were cut or lost, and `007` became 7. The reader looks at every row. Only whole numbers without leading zeros and ordinary decimals count as numbers, so `01.11` and `12e4` stay text. An exponent with a sign, such as `1e-05`, is a number. The file must be UTF-8 and have as many fields in every row as in the first.
+- **A table, not FlatGeobuf,** because the FlatGeobuf writer for Rust keeps something for every row in memory.
+
+For CSV, the coordinate columns are found by name, in any case: `longitude`, `lon`, `long`, `lng` or `x`, and `latitude`, `lat` or `y`. They must hold degrees (EPSG:4326). Where semicolons separate the columns, a comma may be the decimal mark. A first line such as `sep=;` names the separator. Rows without usable coordinates are left out of the map, and `meta.layers[].skipped` counts them for the owner.
 
 **Tests**
 
@@ -287,10 +291,11 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 - a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile"; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
+- a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"
 - a CSV with semicolons or tabs works; one without coordinate columns fails with "This file has no coordinate columns. Name them longitude and latitude"; coordinates beyond 180 or 90 count as unusable
 - a truncated file, and one renamed from another format, fail with "This file is damaged or is not a …", naming the format
 - a zip that grows without end stops at the limits of the job
-- memory does not grow with the number of rows, shown with a generated GeoJSON and GeoParquet of 500 MB
+- memory does not grow with the number of rows, shown with a generated CSV and a small memory limit, and tried by hand with GeoJSON, GeoParquet and CSV of 500 MB
 - the app refuses other names, such as `sea-surface-temperature.nc`, with "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
 
 **Done when** each format can be uploaded and seen on a map.
@@ -302,9 +307,11 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). `INSTITUTE_SIGN_IN` picks one provider, or none:
 
 - `microsoft` uses the built-in driver. `MICROSOFT_TENANT` must be one organisation's id. The app refuses to start with `common`, `organizations` or `consumers`, because anyone could then become staff.
-- `openid` uses a small driver of our own for Keycloak and similar systems, set up with `INSTITUTE_NAME` and the three addresses for authorising, tokens and user details.
+- `openid` uses a small driver of our own for Keycloak and similar systems, set up with the three addresses `OPENID_AUTHORIZE_URL`, `OPENID_TOKEN_URL` and `OPENID_USER_URL`, which must use HTTPS.
 
-`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Check first that the built-in Microsoft driver passes this claim on; if not, read it from the ID token in a driver of our own. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+`INSTITUTE_STAFF_CLAIM` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. The built-in Microsoft driver passes this claim on, with all others of the ID token. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+
+An account whose address nobody confirmed belongs to whoever confirms it. So whatever confirms it, a sign-in, a new password or an invitation, also removes the ways in that were there before: the password, the link to an institute account, and all sessions. Sessions end only when the password changes, so an account without one gets a random one.
 
 This needs no decision about the institute's own system, unless it offers only SAML. Then this task builds the same thing for test systems, and SAML gets an issue of its own.
 
@@ -313,10 +320,10 @@ This needs no decision about the institute's own system, unless it offers only S
 - the first sign-in makes an account; the next finds it by provider and id, also after the address changed there
 - each sign-in with the staff claim sets `staff_until` to 30 days from now; signing in with a password does not
 - a guest of the institute's system, who lacks the claim, does not become staff, and the next sign-in of someone who lost it clears `staff_until`; neither touches `staff_by_hand_until`
-- an address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
-- a confirmed address links an existing account that has no link yet; if that account was never verified, its password is removed
+- a confirmed address that belongs to an account already linked to another id is refused, so a reused address never inherits an older account
+- a confirmed address links an existing account that has no link yet; if that account was never verified, its old password and sessions stop working
 - an address that the provider has not confirmed never links to an existing account; a new account must confirm it by email
-- an account without a password can set one through the reset email
+- an account without a password can set one through the reset email; if its address was never confirmed, that also removes its link to an institute account
 - cancelling at the provider leads back to sign-in with a message
 - with no provider set, the button is missing and the routes answer 404
 

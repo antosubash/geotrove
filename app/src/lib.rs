@@ -9,6 +9,7 @@ pub mod policies;
 pub mod routes;
 pub mod services;
 pub mod settings;
+mod social;
 pub mod testing;
 mod validation;
 
