@@ -118,7 +118,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ca
 - Test: `app/tests/accounts.rs`, `tests/e2e/network.sh`
 
 **Interfaces:**
-- Produces: compose services `app` (port 8000), `worker` (the same image, running `queue:work`), `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `worker` and `convert`; bucket `geotrove`.
+- Produces: compose services `app` (port 8000), `worker` and `scheduler` (the same image, running `queue:work` and `schedule:work`), `convert`, `db`, `storage`; volume `scratch` mounted at `/scratch` in `worker` and `convert`; bucket `geotrove`.
 - Produces: `GET /up`, Laravel's health route.
 
 - [x] **Step 1: Write the failing account tests**
@@ -230,14 +230,14 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 - Produces: `POST /datasets/{dataset}/versions` with `{name, size}` → `{version_id, part_size}`
 - Produces: `GET /versions/{version}/parts` → `[{number, size}]`, read from storage with S3 `ListParts`
 - Produces: `PUT /versions/{version}/parts/{n}`, whose body is the part itself
-- Produces: `POST /versions/{version}/complete`, which sets the status to `converting` and dispatches `ConvertVersion`
-- Produces: `DELETE /versions/{version}/upload`, which gives up an unfinished upload and removes its parts
-- Produces (done): `LargeFiles` in `app/src/services/large_files.rs`, on Laravel's `s3` disk, with `start`, `parts`, `store_part`, `complete` and `abort` for a multipart upload, `store_file` for a local file, `size`, and `read` for a byte range. Take it as `Inject<LargeFiles>`. Delete files with `storage::disk("s3")`.
+- Produces: `POST /versions/{version}/complete`, which sets the status to `converting` and dispatches `ConvertVersion { version_id }`
+- Produces: `DELETE /versions/{version}/upload`, which gives up an unfinished upload and removes the version and its parts
+- Produces (done): `LargeFiles` in `app/src/services/large_files.rs`, on Laravel's `s3` disk, with `start`, `parts`, `store_part`, `complete` and `abort` for a multipart upload, `store_file` for a local file, `size`, `read` for a byte range, and `abort_unfinished` for what an interrupted run left at a path. Take it as `Inject<LargeFiles>`. Delete files with `storage::disk("s3")`.
 - Produces: `uploadFile(file, versionId, partSize, {onProgress}): Promise<void>`
 
 Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 and 300 GB would use about 4,500. Parts are numbered from 1, as in S3.
 
-- [ ] **Step 1: Write the failing server tests** against SeaweedFS
+- [x] **Step 1: Write the failing server tests** against SeaweedFS
   - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
   - with no setting, accepts 1,000,000,000 bytes and rejects one byte more with "Files can be at most 1 GB"
   - with `UPLOAD_MAX_BYTES=2000`, rejects 2,001 bytes, and the message names the new limit

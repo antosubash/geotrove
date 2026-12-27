@@ -1,0 +1,120 @@
+use laravel::auth::Auth;
+use laravel::axum::body::Body;
+use laravel::axum::http::{HeaderMap, header};
+use laravel::config::Section;
+use laravel::http::NoContent;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+use serde_json::{Value, json};
+
+use crate::config::uploads::Uploads;
+use crate::models::{Dataset, DatasetVersion, Status, User};
+use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::uploads;
+use crate::validation::Storable;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct NewUpload {
+    #[validate(required, max_length(255), Storable)]
+    name: String,
+    #[validate(required)]
+    size: u64,
+}
+
+/// Announces a file. Its parts follow through `update`, in any order.
+pub async fn store(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+    config: Section<Uploads>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let form = request.validate::<NewUpload>().await?;
+
+    let Some(kind) = uploads::kind_of(&form.name) else {
+        invalid!(name => "Upload a GeoTIFF or GeoPackage file");
+    };
+    if form.size == 0 {
+        invalid!(size => "This file is empty");
+    }
+    if form.size > config.max_bytes {
+        invalid!(size => format!("Files can be at most {}", config.max_size()));
+    }
+
+    let version = uploads::start(&files, &dataset, &form.name, i64::try_from(form.size)?, kind).await?;
+
+    Ok(Json(json!({ "version_id": version.id, "part_size": PART_SIZE })))
+}
+
+/// The parts that have arrived, so that an upload can continue where it stopped.
+pub async fn index(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Json<Vec<Value>>> {
+    let version = DatasetVersion::managed_or_404(&auth, id).await?;
+    let parts = uploads::parts(&files, &version).await?;
+
+    Ok(Json(
+        parts
+            .into_iter()
+            .map(|(number, size)| json!({ "number": number, "size": size }))
+            .collect(),
+    ))
+}
+
+/// Stores one part, straight from the network to the storage.
+pub async fn update(
+    auth: Auth<User>,
+    Params((id, number)): Params<(Uuid, i32)>,
+    files: Inject<LargeFiles>,
+    headers: HeaderMap,
+    body: Body,
+) -> laravel::Result<NoContent> {
+    let version = DatasetVersion::managed_or_404(&auth, id).await?;
+    if !u64::try_from(number).is_ok_and(|number| (1..=uploads::part_count(&version)).contains(&number)) {
+        return Err(laravel::abort(404));
+    }
+    let (Status::Uploading, Some(upload_id)) = (version.status, &version.upload_id) else {
+        return Err(uploads::lost());
+    };
+    // The storage wants to know the size before the first byte. `LimitBody` has checked that it is not too large.
+    let size = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|length| length.to_str().ok()?.parse().ok())
+        .ok_or_else(|| laravel::abort(411))?;
+
+    let stored = files
+        .store_part(&version.original_key, upload_id, number, size, body)
+        .await?;
+
+    if stored { Ok(NoContent) } else { Err(uploads::lost()) }
+}
+
+pub async fn complete(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<NoContent> {
+    let version = DatasetVersion::managed_or_404(&auth, id).await?;
+    uploads::complete(&files, &version).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn destroy(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<NoContent> {
+    let version = DatasetVersion::managed_or_404(&auth, id).await?;
+    if !uploads::give_up(&files, &version).await? {
+        return Err(laravel::abort_with(409, "This upload has already finished."));
+    }
+
+    Ok(NoContent)
+}
