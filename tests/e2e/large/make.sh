@@ -10,7 +10,9 @@ mkdir -p "$folder"
 cd "$folder"
 
 # Real heights, drawn larger. Uncompressed, with 4 bytes per pixel, like much research data.
-read -r width height < <(awk -v bytes="${size}e9" 'BEGIN { w = sqrt(bytes / 4 * 600 / 360); print int(w), int(w * 0.6) }')
+# Whole blocks of 256 pixels, as padding would push the file over the size, which is also the upload limit.
+read -r width height < <(awk -v bytes="${size}e9" \
+    'BEGIN { w = sqrt(bytes / 4 * 600 / 360); print int(w / 256) * 256, int(w * 0.6 / 256) * 256 }')
 gdal_translate -q -r cubic -outsize "$width" "$height" -co TILED=YES -co BIGTIFF=IF_SAFER \
     "$data/elevation-float32.tif" raster.tif
 
