@@ -1,13 +1,12 @@
 use laravel::auth::Auth;
-use laravel::config::Section;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::config::institute::Institute;
 use crate::http::handlers::datasets;
 use crate::models::User;
+use crate::social::SignIn;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -22,13 +21,13 @@ pub struct Login {
 }
 
 #[laravel::auth::page(login)]
-pub async fn create(institute: Section<Institute>) -> Page {
-    let institute = institute
-        .provider
-        .as_ref()
-        .map(|provider| json!({ "name": institute.name, "url": format!("/auth/{provider}/redirect") }));
+pub async fn create() -> laravel::Result<Page> {
+    let institute = SignIn::current().await?.map(|SignIn { institute, .. }| {
+        let url = format!("/auth/{}/redirect", institute.system.provider());
+        json!({ "name": institute.name, "url": url })
+    });
 
-    inertia::render("auth/Login", props! { institute })
+    Ok(inertia::render("auth/Login", props! { institute }))
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {

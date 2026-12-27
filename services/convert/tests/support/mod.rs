@@ -24,24 +24,18 @@ impl Drop for Converter {
     }
 }
 
-fn start_process(scratch: &Path, time_limit: Option<u64>) -> Child {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_geotrove-convert"));
-    command.env("SCRATCH_DIR", scratch);
-    if let Some(seconds) = time_limit {
-        command.env("CONVERT_TIME_LIMIT_SECONDS", seconds.to_string());
-    }
-    command.spawn().unwrap()
+fn start_process(scratch: &Path) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_geotrove-convert"))
+        .env("SCRATCH_DIR", scratch)
+        .spawn()
+        .unwrap()
 }
 
 impl Converter {
     pub fn start() -> Self {
-        Self::with_time_limit(None)
-    }
-
-    pub fn with_time_limit(seconds: Option<u64>) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         Self {
-            process: start_process(scratch.path(), seconds),
+            process: start_process(scratch.path()),
             scratch,
         }
     }
@@ -49,7 +43,7 @@ impl Converter {
     pub fn restart(&mut self) {
         self.process.kill().unwrap();
         self.process.wait().unwrap();
-        self.process = start_process(self.scratch.path(), None);
+        self.process = start_process(self.scratch.path());
     }
 
     /// Hands over a file as the worker does, with `job.json` last.
@@ -75,7 +69,7 @@ impl Converter {
         self.hand_over(archive, "source.zip", &json!({"kind": "images"}))
     }
 
-    fn hand_over(&self, file: &Path, source: &str, order: &Value) -> Attempt {
+    pub fn hand_over(&self, file: &Path, source: &str, order: &Value) -> Attempt {
         let name = file.file_name().unwrap().to_str().unwrap();
         let folder = self.scratch.path().join(name).join("1");
         fs::create_dir_all(folder.join("source")).unwrap();
@@ -116,8 +110,10 @@ impl Attempt {
     pub fn wait_for(&self, name: &str) {
         let start = Instant::now();
         while !self.has(name) {
+            // Only guards against a hang. A table of a million rows took more than a minute on a
+            // busy CI runner.
             assert!(
-                start.elapsed() < Duration::from_secs(60),
+                start.elapsed() < Duration::from_secs(180),
                 "{} has no {name}",
                 self.folder.display()
             );
