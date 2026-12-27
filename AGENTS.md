@@ -46,6 +46,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A pull request that adds an environment variable says why the value cannot change after the start.
 - The type of a setting refuses a value that cannot work, so that it is never stored.
 - A setting that holds a secret is stored encrypted and never shown again.
+- Administrators change a setting on their page only if `settings::is_open_to_administrators` names it. Never add one that could open private data, such as where email goes or how people sign in.
 - Some older variables, and those of the institute sign-in in #77, still break this rule. [#85](https://github.com/antosubash/geotrove/issues/85) moves them. Do not follow their example.
 
 **Data**

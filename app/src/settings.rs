@@ -43,6 +43,22 @@ pub fn is_secret(name: &str) -> bool {
     name == "mail_password"
 }
 
+/// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
+/// where email goes gets the links that reset passwords, and could open private data with them.
+pub fn is_open_to_administrators(name: &str) -> bool {
+    matches!(name, "open_registration" | "upload_limit" | "conversion_space")
+}
+
+/// The value as people may see it, or nothing if it is not set.
+pub fn shown(setting: &AnyFlag, value: &Value) -> Option<String> {
+    match value {
+        // How Laravel stores the absence of a value.
+        Value::Bool(false) if setting.is_rich() => None,
+        _ if is_secret(setting.name()) => Some("set, not shown".to_owned()),
+        value => Some(value.to_string()),
+    }
+}
+
 /// Checks and stores a value that someone typed. If it does not fit, the old one stays, and the error has the status 422
 /// and a message for that person.
 pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {

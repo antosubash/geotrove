@@ -1,9 +1,13 @@
-//! The settings and the commands that change them. What each setting does is tested where it is used.
+//! The settings, and the commands and the page that change them. What each setting does is tested where it is used.
+
+mod support;
 
 use app::services::large_files::PART_SIZE;
 use app::settings::{self, UploadLimit};
 use laravel::feature;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use support::administrator;
 
 /// Reads and writes the table that a real system uses.
 fn stored() -> Application {
@@ -79,6 +83,86 @@ async fn a_value_that_cannot_work_is_refused(app: Application) -> laravel::Resul
 
     assert_eq!(UploadLimit::current().await?.bytes(), most);
     assert!(feature::active(settings::open_registration).await?);
+    Ok(())
+}
+
+async fn change(app: &Application, name: &str, value: Option<&str>) -> laravel::Result<TestResponse> {
+    Ok(app
+        .patch(format!("/admin/settings/{name}"))
+        .acting_as(&administrator().await?)
+        .json(json!({ "value": value }))
+        .await)
+}
+
+#[laravel::test(app = stored)]
+async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> laravel::Result<()> {
+    change(&app, "open_registration", Some("false"))
+        .await?
+        .assert_redirect();
+    app.get("/register").await.assert_not_found();
+
+    for (value, shown) in [(Some("2000"), "2000"), (None, "1000000000")] {
+        change(&app, "upload_limit", value).await?.assert_redirect();
+        let page = app
+            .get("/admin/settings")
+            .acting_as(&administrator().await?)
+            .await
+            .text();
+        assert!(page.contains(&format!("\"value\":\"{shown}\"")), "{page}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = stored)]
+async fn the_page_refuses_what_the_command_refuses(app: Application) -> laravel::Result<()> {
+    for (name, value) in [
+        ("upload_limit", "0"),
+        ("upload_limit", "1 GB"),
+        ("upload_limit", "{"),
+        ("open_registration", "invited"),
+    ] {
+        change(&app, name, Some(value)).await?.assert_invalid(&["value"]);
+    }
+    change(&app, "no_such_setting", Some("1")).await?.assert_not_found();
+
+    assert_eq!(UploadLimit::current().await?, UploadLimit::default());
+    assert!(feature::active(settings::open_registration).await?);
+    Ok(())
+}
+
+/// Whoever decides where email goes could reset the password of anyone and open their data.
+#[laravel::test(app = stored)]
+async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: Application) -> laravel::Result<()> {
+    for setting in feature::defined() {
+        let name = setting.name();
+        if settings::is_secret(name) || name.starts_with("mail_") || name.starts_with("institute_") {
+            assert!(!settings::is_open_to_administrators(name), "{name}");
+        }
+    }
+
+    settings::store(&feature::find("mail_password").expect("a setting"), "open sesame").await?;
+    let before = feature::value(settings::mail_password).await?.expect("a password");
+    for name in ["mail_password", "mail_server"] {
+        for value in [Some(r#"{"host": "mail.example.org", "from": "a@example.org"}"#), None] {
+            change(&app, name, value).await?.assert_invalid(&["value"]);
+        }
+    }
+    let after = feature::value(settings::mail_password).await?.expect("a password");
+    assert_eq!(after.reveal()?, before.reveal()?);
+    assert!(feature::value(settings::mail_server).await?.is_none());
+
+    let page = app
+        .get("/admin/settings")
+        .acting_as(&administrator().await?)
+        .await
+        .text();
+    assert!(page.contains("set, not shown"));
+    let stored = serde_json::to_value(&after)?["encrypted"].to_string();
+    for secret in ["open sesame", stored.trim_matches('"')] {
+        assert!(!page.contains(secret));
+    }
+
     Ok(())
 }
 

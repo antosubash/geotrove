@@ -465,6 +465,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 - a disabled account cannot sign in, its sessions and remembered sign-ins end at once, and it counts as a guest; people it shared with keep their access
 - an administrator cannot disable themselves
 - storage adds up originals, map copies, tables and attachments, for each account and in total
+- the settings page changes only the settings that cannot open private data, and never shows a secret
 
 **Done when** only administrators reach the screens.
 

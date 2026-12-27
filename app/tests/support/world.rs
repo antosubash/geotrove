@@ -70,6 +70,7 @@ impl World {
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
             ("user", people.colleague.id.to_string()),
+            ("name", "upload_limit".to_owned()),
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);

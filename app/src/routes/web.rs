@@ -3,7 +3,7 @@ use laravel::feature::RequireFeature;
 use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::admin::{self, accounts, conversions, storage};
+use crate::http::handlers::admin::{self, accounts, conversions, settings as admin_settings, storage};
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
@@ -127,6 +127,8 @@ pub fn routes(route: &mut Router) {
         route.delete("/accounts/{user}/disabled", accounts::enable);
         route.get("/storage", storage::index);
         route.get("/conversions", conversions::index);
+        route.get("/settings", admin_settings::index);
+        route.patch("/settings/{name}", admin_settings::update);
     });
 
     route.fallback(async || laravel::abort(404));

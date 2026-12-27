@@ -456,6 +456,15 @@
         "unverified": 404,
         "verified": 404
     },
+    "GET /admin/settings": {
+        "right": "administer",
+        "answer": 200
+    },
+    "PATCH /admin/settings/{name}": {
+        "right": "administer",
+        "send": { "value": "2000000000" },
+        "answer": "302 /"
+    },
     "GET /_workflow/resume": {
         "right": "none",
         "guest": 403,
