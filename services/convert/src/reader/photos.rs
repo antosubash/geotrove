@@ -10,7 +10,7 @@ use exif::{Exif, In, Rational, Tag, Value};
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
-use image::{DynamicImage, RgbImage};
+use image::{DynamicImage, Rgb, RgbImage};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -36,6 +36,18 @@ const MOST_BYTES: u64 = 100 * 1000 * 1000;
 /// memory that a reader may use.
 const MOST_PIXELS: usize = 120_000_000;
 const LONGEST_NAME: usize = 200;
+const COVER: Rgb<u8> = Rgb([0, 0, 0]);
+
+/// Left, top, right and bottom, from 0 to 1 from the top left corner.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct Area(pub f64, pub f64, pub f64, pub f64);
+
+impl Area {
+    pub fn is_inside(self) -> bool {
+        let Self(left, top, right, bottom) = self;
+        0.0 <= left && left < right && right <= 1.0 && 0.0 <= top && top < bottom && bottom <= 1.0
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 pub struct Contents {
@@ -209,16 +221,7 @@ pub(super) fn clean(folder: &str) -> Result<Copied, Refusal> {
         photo.apply_orientation(orientation);
     }
     let (width, height) = (photo.width(), photo.height());
-    for (name, longest, quality) in COPIES {
-        if let Some(longest) = longest.filter(|&longest| longest < width.max(height)) {
-            photo = photo.resize(longest, longest, FilterType::CatmullRom);
-        }
-        let mut file = BufWriter::new(File::create(folder.join(format!("{name}.jpg")))?);
-        JpegEncoder::new_with_quality(&mut file, quality)
-            .encode_image(&photo)
-            .map_err(io::Error::other)?;
-        file.flush()?;
-    }
+    write_copies(photo, folder)?;
 
     Ok(Copied {
         width,
@@ -227,6 +230,46 @@ pub(super) fn clean(folder: &str) -> Result<Copied, Refusal> {
         position: exif.as_ref().and_then(position),
         direction: exif.as_ref().and_then(direction),
     })
+}
+
+/// Writes the photo in all sizes. Each smaller copy is made from the larger one, so whatever is not in `photo` is in
+/// none of them.
+fn write_copies(mut photo: DynamicImage, folder: &Path) -> io::Result<()> {
+    let side = photo.width().max(photo.height());
+    for (name, longest, quality) in COPIES {
+        if let Some(longest) = longest.filter(|&longest| longest < side) {
+            photo = photo.resize(longest, longest, FilterType::CatmullRom);
+        }
+        let mut file = BufWriter::new(File::create(folder.join(format!("{name}.jpg")))?);
+        JpegEncoder::new_with_quality(&mut file, quality)
+            .encode_image(&photo)
+            .map_err(io::Error::other)?;
+        file.flush()?;
+    }
+    Ok(())
+}
+
+/// Writes copies of a photo to `folder` in which each area is one solid block. A blur can sometimes be undone.
+///
+/// `areas` is JSON. The photo is a clean copy already, so it says nothing about how to turn it.
+pub(super) fn cover(photo: &str, areas: &str, folder: &str) -> Result<(), Refusal> {
+    let areas: Vec<Area> = serde_json::from_str(areas).map_err(io::Error::from)?;
+    fs::create_dir(folder)?;
+    let (mut pixels, _) = decode(&fs::read(photo)?)?;
+    let (width, height) = pixels.dimensions();
+    // A pixel that an area only touches is covered too, and an area never vanishes between two pixels.
+    let touched = |from: f64, to: f64, size: u32| {
+        let first = (from * f64::from(size)) as u32;
+        first..((to * f64::from(size)).ceil() as u32).max(first + 1).min(size)
+    };
+    for Area(left, top, right, bottom) in areas {
+        for y in touched(top, bottom, height) {
+            for x in touched(left, right, width) {
+                pixels.put_pixel(x, y, COVER);
+            }
+        }
+    }
+    Ok(write_copies(pixels.into(), Path::new(folder))?)
 }
 
 /// The pixels in the colours that screens expect, and what the camera wrote about the photo.
