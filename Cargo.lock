@@ -2176,6 +2176,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "geotrove-tables"
+version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "arrow-cast",
+ "arrow-schema",
+ "bytes",
+ "object_store",
+ "parquet",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+]
+
+[[package]]
 name = "geotrove-tiles"
 version = "0.1.0"
 dependencies = [
