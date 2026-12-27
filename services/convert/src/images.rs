@@ -4,6 +4,7 @@ use std::time::Duration;
 use std::{fs, io};
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::job::{Failure, Tools};
 use crate::reader::photos::{COPIES, Contents, Copied, FOLDER, ORIGINAL, Unpacked};
@@ -110,15 +111,29 @@ pub fn convert(tools: &Tools) -> Result<Meta, Failure> {
     })
 }
 
-/// Only once the last sandbox has ended, because each could put a link in the place of any file or
-/// folder in `work/`, also of another photo.
 fn check_files(tools: &Tools, photos: &[Photo]) -> io::Result<()> {
+    check_folders(
+        tools,
+        photos.iter().filter_map(|photo| {
+            let has_copies = matches!(photo.outcome, Outcome::Copied(_));
+            Some((photo.folder.as_deref()?, true, has_copies))
+        }),
+    )
+}
+
+/// Makes sure that the folders hold the files they should: the original, the copies, or both.
+///
+/// Only once the last sandbox has ended, because each could put a link in the place of any file or folder in `work/`,
+/// also of another photo.
+pub fn check_folders<'a>(tools: &Tools, folders: impl Iterator<Item = (&'a str, bool, bool)>) -> io::Result<()> {
     let is_folder = |name: &str| Ok::<_, io::Error>(fs::symlink_metadata(tools.work().join(name))?.is_dir());
     let mut is_plain = is_folder(FOLDER)?;
-    for photo in photos {
-        let Some(folder) = &photo.folder else { continue };
-        is_plain &= is_folder(folder)? && tools.has_output(&format!("{folder}/{ORIGINAL}"))?;
-        if matches!(photo.outcome, Outcome::Copied(_)) {
+    for (folder, has_original, has_copies) in folders {
+        is_plain &= is_folder(folder)?;
+        if has_original {
+            is_plain &= tools.has_output(&format!("{folder}/{ORIGINAL}"))?;
+        }
+        if has_copies {
             for (copy, ..) in COPIES {
                 is_plain &= tools.has_output(&format!("{folder}/{copy}.jpg"))?;
             }
@@ -131,16 +146,23 @@ fn check_files(tools: &Tools, photos: &[Photo]) -> io::Result<()> {
     }
 }
 
-/// Each photo has a sandbox of its own, so that one which crashes or stalls the reader does not stop
-/// the others.
 fn clean(tools: &Tools, folder: &str) -> Result<Outcome, Failure> {
+    Ok(match read_one(tools, &[CLEAN_PHOTO, folder])? {
+        Ok(copied) => Outcome::Copied(copied),
+        Err(reason) => Outcome::Failed { reason },
+    })
+}
+
+/// Runs a reader on one photo. The inner error says why this photo cannot be used.
+///
+/// Each photo has a sandbox of its own, so that one which crashes or stalls the reader does not stop the others.
+pub fn read_one<T: DeserializeOwned>(tools: &Tools, args: &[&str]) -> Result<Result<T, String>, Failure> {
     let unreadable = || Failure::refused("This photo is damaged");
-    let copied = tools.within(TIME_PER_PHOTO, || tools.read_or(unreadable, &[CLEAN_PHOTO, folder]));
-    match copied {
-        Ok(copied) => Ok(Outcome::Copied(copied)),
+    match tools.within(TIME_PER_PHOTO, || tools.read_or(unreadable, args)) {
+        Ok(found) => Ok(Ok(found)),
         // The whole job has run out of time, not this photo.
         Err(failure) if tools.is_out_of_time() => Err(failure),
-        Err(Failure::Refused(reason)) => Ok(Outcome::Failed { reason }),
+        Err(Failure::Refused(reason)) => Ok(Err(reason)),
         Err(failure) => Err(failure),
     }
 }
