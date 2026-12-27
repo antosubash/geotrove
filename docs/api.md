@@ -85,4 +85,6 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
 
+The owner of a dataset sees in its access log that you read it with a script or an assistant.
+
 Everyone who comes this way counts as an AI assistant, also with the token of a script. The server only reads so far.
