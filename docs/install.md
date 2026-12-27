@@ -71,9 +71,9 @@ GEOTROVE_VERSION=0.1.0
 Then, in place of the build command above, get the images, move the clone to the commit they were built from, and start them. The clone holds the Compose files and the backup scripts, which must fit the images.
 
 ```sh
-docker compose pull
-git fetch
-git checkout "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/antosubash/geotrove-app:0.1.0)"
+docker compose pull &&
+git fetch &&
+git checkout "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/antosubash/geotrove-app:0.1.0)" &&
 docker compose up -d --wait
 ```
 

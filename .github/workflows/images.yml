@@ -102,9 +102,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           docker load < images.tar.gz
-          # A published version never changes. Go on only when the registry clearly says that the
-          # version is free, or that there is no such package yet.
+          # A published version never changes. Both the list of versions and the registry are asked,
+          # because either one can fail, and a 404 can also mean that the token may not look.
           for image in app convert; do
+            if docker manifest inspect "$REPOSITORY-$image:$VERSION" > /dev/null 2>&1; then
+              echo "$image $VERSION is published already. Use a new number."
+              exit 1
+            fi
             if tags=$(gh api --paginate "users/$GITHUB_REPOSITORY_OWNER/packages/container/geotrove-$image/versions" \
               --jq '.[].metadata.container.tags[]' 2> error.log); then
               if grep -qxF "$VERSION" <<< "$tags"; then
