@@ -1,0 +1,100 @@
+//! Draws tiles of map-ready copies. It does not check access: ask only after the policy has allowed it.
+
+use std::sync::Arc;
+use std::thread::available_parallelism;
+use std::time::Duration;
+
+use geotrove_tiles::{Cog, Style};
+use laravel::container::{Inject, singleton};
+use laravel::str::Uuid;
+use moka::future::Cache;
+use moka::policy::EvictionPolicy;
+use tokio::sync::Semaphore;
+
+use crate::models::DatasetVersion;
+use crate::services::derived_files::DerivedFiles;
+use crate::services::large_files::LargeFiles;
+
+/// A raster's header lists every block of its file, so the cache is bounded by their weight, not their number.
+const RASTER_CACHE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Far longer than a range of a header or a block takes from a storage that works.
+const READ_LIMIT: Duration = Duration::from_secs(20);
+
+pub struct Tiles {
+    /// Versions never change once ready, so an opened file stays right.
+    rasters: Cache<Uuid, Arc<Cog>>,
+    /// Keeps drawing from taking the processor away from pages and sign-ins.
+    drawing: Arc<Semaphore>,
+}
+
+#[singleton]
+async fn tiles() -> laravel::Result<Tiles> {
+    Ok(Tiles::new(RASTER_CACHE_BYTES))
+}
+
+impl Tiles {
+    /// Keeps up to `raster_cache_bytes` of opened rasters.
+    pub fn new(raster_cache_bytes: u64) -> Self {
+        Self {
+            rasters: Cache::builder()
+                .max_capacity(raster_cache_bytes)
+                .weigher(|_, cog: &Arc<Cog>| u32::try_from(cog.memory_bytes()).unwrap_or(u32::MAX))
+                // The default keeps out a newcomer that would push out many others, however often
+                // it is asked for. A large raster would then be opened again for every tile.
+                .eviction_policy(EvictionPolicy::lru())
+                .build(),
+            drawing: Arc::new(Semaphore::new(available_parallelism().map_or(1, |cores| cores.get()))),
+        }
+    }
+
+    /// Whether the header of this version is in the cache. The tests ask this.
+    pub async fn holds(&self, version: Uuid) -> bool {
+        self.rasters.run_pending_tasks().await;
+        self.rasters.contains_key(&version)
+    }
+
+    /// A PNG, or `None` where the raster has no data.
+    pub async fn raster(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        (z, x, y): (u8, u32, u32),
+        style: Style,
+    ) -> laravel::Result<Option<Vec<u8>>> {
+        let permit = Arc::clone(&self.drawing).acquire_owned().await?;
+        let (rasters, id, key) = (self.rasters.clone(), version.id, version.derived_key());
+
+        // Goes on if the browser gives up, so that a header that takes long is opened once and not
+        // started again by every tile. The permit goes with it, until the work has really ended.
+        let tile = tokio::spawn(async move {
+            let _permit = permit;
+            // Opens a version once, however many tiles ask for it, and does not keep a failure.
+            let cog = rasters
+                .try_get_with(id, async move {
+                    let store = Arc::new(DerivedFiles::new(files, READ_LIMIT));
+                    Cog::open(store, key.into()).await.map(Arc::new)
+                })
+                .await
+                .map_err(|error| failure(id, error.as_ref()))?;
+
+            geotrove_tiles::tile(&cog, z, x, y, &style)
+                .await
+                .map_err(|error| failure(id, &error))
+        });
+
+        tile.await?
+    }
+}
+
+/// An error for the log, with the version and every cause, such as what the storage said.
+fn failure(version: Uuid, error: &dyn std::error::Error) -> laravel::Error {
+    let mut message = format!("tiles of version {version}: {error}");
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        message = format!("{message}: {error}");
+        cause = error.source();
+    }
+
+    laravel::Error::msg(message)
+}
