@@ -6,6 +6,8 @@
 #   files/            the files of the storage, under their keys
 #   files.tsv         for each of them: key, size, time of change in the storage, SHA-256
 #   deleted.txt       versions of the dump that were deleted before their files were copied
+#   deletions.tsv     everything ever deleted: dataset, version or `-` for the dataset itself, and time.
+#                     It may be newer than the dump. Folders of older versions of Geotrove have none.
 
 tab=$'\t'
 
@@ -32,11 +34,27 @@ storage_list() {
         storage:geotrove </dev/null
 }
 
+# Prints what the list of deletions of the folder `$1` holds, or fails if a line is not in order.
+deletions() {
+    [ -f "$1/deletions.tsv" ] || return 0
+    awk -F '\t' '
+        BEGIN { id = "^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+$" }
+        NF != 3 || $1 !~ id || ($2 != "-" && $2 !~ id) || $3 !~ /^[0-9TZ:.+ -]+$/ { bad = 1; exit 1 }
+        { print }
+        END { exit bad }
+    ' "$1/deletions.tsv" || die "The list in $1/deletions.tsv is damaged."
+}
+
+# The versions in that list, one to a line.
+deleted_versions() {
+    deletions "$1" | awk -F '\t' '$2 != "-" { print $2 }'
+}
+
 # Prints a line for each file that the versions in a dump need: version id, key and size, or `-`
 # for a file whose size the database does not know.
 required_files() {
     docker compose exec -T db pg_restore --data-only --table=dataset_versions --table=attachments \
-        --table=zenodo_imports --file=- <"$1" | awk -F '\t' '
+        --table=zenodo_imports --table=images --file=- <"$1" | awk -F '\t' '
         /^COPY public\.[a-z_]+ \(/ {
             table = $0
             sub(/^COPY public\./, "", table)
@@ -62,9 +80,20 @@ required_files() {
             status = $at["status"]
             # An upload that is not finished has no file yet.
             if (status == "uploading") next
+            # An archive is deleted once its photos are stored, and they are in the table `images`.
+            if ($at["kind"] == "images") { if (status != "ready") unfinished[id] = 1; next }
             needed[id] = needed[id] id "\t" $at["original_key"] "\t" $at["size_bytes"] "\n"
             if (status == "ready")
                 needed[id] = needed[id] id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-\n"
+        }
+        table == "images" {
+            id = $at["version_id"]
+            run = $at["current_run_id"]
+            if ($at["original_key"] != "\\N") needed[id] = needed[id] id "\t" $at["original_key"] "\t-\n"
+            if (run == "\\N") next
+            split("small medium full", sizes, " ")
+            for (size in sizes)
+                needed[id] = needed[id] id "\timages/" id "/" $at["id"] "/" run "/" sizes[size] ".jpg\t-\n"
         }
         END {
             if (!found) exit 1
@@ -74,11 +103,12 @@ required_files() {
 }
 
 # Names each file that the dump in `$2` needs and the list `$3` of the folder `$1` does not have.
-# Returns 1 if there is one.
+# Returns 1 if there is one. Deleted versions need none, because a restore leaves them out.
 check_required() {
-    local folder=$1 required
+    local folder=$1 required deleted
     # Callers test the result, which switches `set -e` off in here.
     required=$(required_files "$2") || return 1
+    deleted=$(deleted_versions "$folder") || return 1
     awk -F '\t' '
         FILENAME == ARGV[1] { deleted[$1] = 1; next }
         FILENAME == ARGV[2] { size[$1] = $2; next }
@@ -86,7 +116,7 @@ check_required() {
         !($2 in size) { print "missing: " $2; bad = 1; next }
         $3 != "-" && size[$2] != $3 { print "changed: " $2; bad = 1 }
         END { exit bad }
-    ' "$folder/${4:-deleted.txt}" "$3" - <<<"$required" >&2
+    ' <(cat "$folder/${4:-deleted.txt}" - <<<"$deleted") "$3" - <<<"$required" >&2
 }
 
 # Fails, and names the files, unless the backup in `$1` is whole.

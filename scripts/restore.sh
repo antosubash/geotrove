@@ -59,10 +59,17 @@ awk -F '\t' '
 ' "$folder/files.tsv" - <<<"$stored" ||
     die "Refusing to restore: the storage already holds files that are not in this backup."
 
+# What was deleted since stays deleted.
+deleted=$(deletions "$folder")
+files=$(awk -F '\t' '
+    FILENAME == ARGV[1] { deleted[$1] = 1; next }
+    { split($1, parts, "/") }
+    !(parts[2] in deleted) { print $1 }
+' <(deleted_versions "$folder") "$folder/files.tsv")
+
 # The files first, so that the database never names one that is not there.
-if [ -s "$folder/files.tsv" ]; then
-    cut -f1 "$folder/files.tsv" |
-        storage "$folder" copy /backup/files storage:geotrove --files-from-raw - --no-traverse
+if [ -n "$files" ]; then
+    storage "$folder" copy /backup/files storage:geotrove --files-from-raw - --no-traverse <<<"$files"
 fi
 
 # Into a database of its own, which takes the place of the empty one only when it is complete.
@@ -70,6 +77,32 @@ database_query postgres "DROP DATABASE IF EXISTS geotrove_restore"
 database_query postgres "CREATE DATABASE geotrove_restore TEMPLATE template0"
 docker compose exec -T db pg_restore -U geotrove -d geotrove_restore --exit-on-error --single-transaction \
     <"$folder/database.dump"
+if [ -n "$deleted" ]; then
+    {
+        cat <<'SQL'
+CREATE TEMP TABLE deleted (dataset_id uuid, version_id uuid, deleted_at timestamptz);
+COPY deleted FROM STDIN WITH (NULL '-');
+SQL
+        printf '%s\n\\.\n' "$deleted"
+        cat <<'SQL'
+DELETE FROM dataset_versions
+    WHERE id IN (SELECT version_id FROM deleted)
+       OR dataset_id IN (SELECT dataset_id FROM deleted WHERE version_id IS NULL);
+DELETE FROM datasets WHERE id IN (SELECT dataset_id FROM deleted WHERE version_id IS NULL);
+-- A dump from before this table was made has none. The app then makes it empty.
+SELECT to_regclass('dataset_deletions') IS NOT NULL AS has_list \gset
+\if :has_list
+    -- `files_deleted_at` stays empty, so that the app looks in the storage itself.
+    INSERT INTO dataset_deletions (dataset_id, version_id, deleted_at)
+        SELECT dataset_id, version_id, deleted_at FROM deleted
+        WHERE NOT EXISTS (
+            SELECT FROM dataset_deletions AS known
+            WHERE known.dataset_id = deleted.dataset_id AND known.version_id IS NOT DISTINCT FROM deleted.version_id
+        );
+\endif
+SQL
+    } | docker compose exec -T db psql -U geotrove -d geotrove_restore -v ON_ERROR_STOP=1 -X -q --single-transaction
+fi
 # The copy can take hours, so look again. Without FORCE, a database that someone is using stays.
 check_unused
 database_query postgres "DROP DATABASE IF EXISTS geotrove"

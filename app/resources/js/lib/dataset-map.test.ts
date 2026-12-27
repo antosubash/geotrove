@@ -115,6 +115,17 @@ describe('createDatasetMap', () => {
 
         expect(seen.removed).toBe(1);
         expect(onEnded).toHaveBeenCalledTimes(1);
+        expect(onEnded).toHaveBeenCalledWith(false);
+    });
+
+    it('removes the map and says so when the version was withdrawn', async () => {
+        vi.stubGlobal('fetch', answer(410));
+        const { seen, load, onEnded } = await open(raster);
+
+        await expect(load('/versions/v1/raster/9/1/2')).rejects.toThrow();
+
+        expect(seen.removed).toBe(1);
+        expect(onEnded).toHaveBeenCalledWith(true);
     });
 
     it('changes nothing for a place without a tile', async () => {

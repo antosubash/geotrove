@@ -2,9 +2,11 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. Do not use it for licensed or personal data.
 
 - [Design](docs/design.md)
+- [API for scripts and AI assistants](docs/api.md)
+- [Command line tool](docs/cli.md)
 - [Build plan for the first slice](docs/plans/thin-slice.md)
 
 ## Try it
@@ -29,6 +31,8 @@ docker compose exec app geotrove settings:reset upload_limit
 `REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server`, `institute_client_secret` and `institute_sign_in` before you open it to others, or anyone can register.
 
 To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
+
+Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
 
 To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
 

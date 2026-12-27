@@ -1,13 +1,27 @@
+use std::borrow::Cow;
+
 use laravel::validation::{Field, RuleError, ValidationRule};
 
 use crate::services::details::{doi, entries, keywords};
+
+/// The text of a field. Rules see what was sent and not what it is decoded to, so a list is joined
+/// here just as `Entries` does it.
+fn text<'a>(field: &'a Field<'_>) -> Option<Cow<'a, str>> {
+    let value = field.value?;
+    if let Some(text) = value.as_str() {
+        return Some(text.into());
+    }
+    let list: Vec<_> = value.as_array()?.iter().filter_map(|entry| entry.as_str()).collect();
+
+    Some(list.join("\n").into())
+}
 
 /// Text that PostgreSQL can store. It refuses the NUL character, which would end in an error page.
 pub struct Storable;
 
 impl ValidationRule for Storable {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        match field.value.and_then(|value| value.as_str()) {
+        match text(field) {
             Some(text) if text.contains('\0') => {
                 Err(field.reject("The :attribute field contains a character that cannot be stored."))
             }
@@ -43,10 +57,10 @@ impl Lines {
 
 impl ValidationRule for Lines {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let Some(text) = field.value.and_then(|value| value.as_str()) else {
+        let Some(text) = text(field) else {
             return Ok(());
         };
-        let lines = (self.split)(text);
+        let lines = (self.split)(&text);
 
         if lines.len() > self.count {
             Err(field.reject(format!("Enter at most {} :attribute, one per line.", self.count)))

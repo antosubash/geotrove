@@ -4,54 +4,112 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use laravel::model::update;
+use laravel::prelude::*;
 use laravel::time::civil::Date;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 use percent_encoding::percent_decode_str;
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
 
-use crate::models::Dataset;
+use crate::models::{Dataset, User};
 use crate::validation::{Doi, Lines, Storable};
 
-/// Every field of the edit page. Its form always sends all of them.
+/// One entry per line. The page sends one text, and the API may send a list instead.
+#[derive(Clone, Default, Newtype)]
+pub struct Entries(String);
+
+impl<'de> Deserialize<'de> for Entries {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Sent {
+            Text(String),
+            List(Vec<String>),
+        }
+
+        Ok(Self(match Sent::deserialize(input)? {
+            Sent::Text(text) => text,
+            Sent::List(list) => list.join("\n"),
+        }))
+    }
+}
+
+/// The fields that change. The edit page always sends all of them, and the API leaves out what stays.
 #[laravel::input]
 #[validate(anyone)]
 pub struct Details {
     #[validate(required, max_length(255), Storable)]
-    title: String,
+    title: Sometimes<String>,
     #[validate(max_length(10000), Storable)]
-    description: Option<String>,
+    description: Sometimes<Option<String>>,
     #[validate(required, max_length(255), Storable)]
-    licence: String,
+    licence: Sometimes<String>,
     #[validate(Lines::keywords(), Storable)]
-    keywords: Option<String>,
+    keywords: Sometimes<Option<Entries>>,
     #[validate(Lines::authors(), Storable)]
-    authors: Option<String>,
-    covers_from: Option<Date>,
-    covers_to: Option<Date>,
+    authors: Sometimes<Option<Entries>>,
+    covers_from: Sometimes<Option<Date>>,
+    covers_to: Sometimes<Option<Date>>,
     #[validate(max_length(2000), url, Storable)]
-    source_url: Option<String>,
+    source_url: Sometimes<Option<String>>,
     #[validate(max_length(255), Doi, Storable)]
-    source_doi: Option<String>,
+    source_doi: Sometimes<Option<String>>,
+}
+
+/// The details of a dataset for everyone who may see it.
+pub fn shown(dataset: &Dataset, owner: &User) -> Value {
+    json!({
+        "id": dataset.id,
+        "title": dataset.title,
+        "description": dataset.description,
+        "licence": dataset.licence,
+        "owner": owner.name,
+        "keywords": entries(&dataset.keywords),
+        "authors": entries(&dataset.authors),
+        "covers_from": dataset.covers_from,
+        "covers_to": dataset.covers_to,
+        "source_url": dataset.source_url,
+        "source_doi": dataset.source_doi,
+    })
 }
 
 /// Stores checked details. The caller has made sure that this person may change the dataset.
 pub async fn save(dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
     // Not a rule on the field: `after_or_equal` also refuses an end date when there is no start.
-    if let (Some(from), Some(to)) = (form.covers_from, form.covers_to)
+    let covers_from = form.covers_from.present().copied().unwrap_or(dataset.covers_from);
+    let covers_to = form.covers_to.present().copied().unwrap_or(dataset.covers_to);
+    if let (Some(from), Some(to)) = (covers_from, covers_to)
         && to < from
     {
         invalid!(covers_to => "The data cannot end before it starts.");
     }
 
+    // What was not sent stays as it is.
+    let text = |sent: &Sometimes<Option<Entries>>, now: &str| match sent.present() {
+        Some(sent) => sent.clone().unwrap_or_default().0,
+        None => now.to_owned(),
+    };
+    let words = text(&form.keywords, &dataset.keywords);
+    let authors = text(&form.authors, &dataset.authors);
+    let description = match form.description.present() {
+        Some(sent) => sent.clone().unwrap_or_default(),
+        None => dataset.description.clone(),
+    };
+    let source_doi = match form.source_doi.present() {
+        Some(sent) => sent.as_deref().map(|typed| doi(typed).into_owned()),
+        None => dataset.source_doi.clone(),
+    };
+
     update!(dataset {
-        title: form.title,
-        description: form.description.unwrap_or_default(),
-        licence: form.licence,
-        keywords: keywords(form.keywords.as_deref().unwrap_or_default()).join("\n"),
-        authors: entries(form.authors.as_deref().unwrap_or_default()).join("\n"),
-        covers_from: form.covers_from,
-        covers_to: form.covers_to,
-        source_url: form.source_url,
-        source_doi: form.source_doi.as_deref().map(|typed| doi(typed).into_owned()),
+        title: form.title.present().unwrap_or(&dataset.title).clone(),
+        description: description,
+        licence: form.licence.present().unwrap_or(&dataset.licence).clone(),
+        keywords: keywords(&words).join("\n"),
+        authors: entries(&authors).join("\n"),
+        covers_from: covers_from,
+        covers_to: covers_to,
+        source_url: form.source_url.present().unwrap_or(&dataset.source_url).clone(),
+        source_doi: source_doi,
     })
     .await?;
 

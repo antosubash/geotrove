@@ -6,6 +6,9 @@
 
 use std::collections::BTreeMap;
 
+use app::models::{Dataset, DatasetVersion, Status};
+use app::services::deletions;
+use laravel::model::update;
 use serde::Deserialize;
 
 const LEVELS: &str = include_str!("../access-levels.json");
@@ -25,11 +28,30 @@ pub fn levels() -> BTreeMap<String, BTreeMap<String, Right>> {
     serde_json::from_str(LEVELS).expect("access-levels.json gives every person a right")
 }
 
-/// Brings the dataset into a situation from `access-levels.json`.
-pub fn arrange(situation: &str) {
+/// The situation in which some who see a version are refused its files.
+pub const WITHDRAWN: &str = "version withdrawn";
+
+/// The situation in which nobody has a right any more.
+pub const DELETED: &str = "dataset deleted";
+
+/// Brings the dataset and its version into a situation from `access-levels.json`.
+pub async fn arrange(situation: &str, dataset: &Dataset) -> laravel::Result<()> {
     match situation {
         // As it starts: private to its owner and the people it is shared with.
         "held back" => {}
+        // An upload that is not finished cannot be withdrawn.
+        WITHDRAWN => {
+            let ready = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.eq(Status::Ready);
+            for mut version in DatasetVersion::query().filter(ready).get().await? {
+                update!(version {
+                    withdrawn_at: laravel::now()
+                })
+                .await?;
+            }
+        }
+        DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
     }
+
+    Ok(())
 }
