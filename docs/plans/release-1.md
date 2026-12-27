@@ -169,6 +169,7 @@ For every situation and person, one more test compares the page with the catalog
 | `users` | `staff_until timestamp nullable`, set by sign-in; `staff_by_hand_until timestamp nullable`, set by the command. Someone is staff while either lies ahead | #40 or #41 |
 | `users` | `password` becomes nullable; `provider nullable`, `provider_id nullable`, unique together | #41 |
 | `users` | `is_admin bool`, false by default; `disabled_at nullable`, `last_login_at nullable` | #49 |
+| `users` | `new_email nullable`, the address that waits to be confirmed. Until then `email` counts | #137 |
 | `invitations` | `id uuid, dataset_id, email, token_hash unique, invited_by, access_until nullable, expires_at, accepted_at nullable, timestamps`, unique on dataset and email | #65 |
 | `access_logs` | `action` gains `open`; `user_id`, `version_id` and `bytes_from` become nullable | #48 or #29 |
 | `access_logs` | `action` gains `admin_open`, `group_change` and `owner_change`; `details jsonb nullable` holds the reason and names | #68 |
@@ -194,6 +195,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `GET` and `PATCH /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137 |
 | `/admin/groups` and its members; `POST /admin/datasets/{dataset}/openings`; `PATCH /admin/datasets/{dataset}/owner` | administrators | #68 |
 
 **Shared rules**

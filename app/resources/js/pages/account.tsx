@@ -59,9 +59,6 @@ function FromInstitute({ name, email }: { name: string; email: string }) {
 function Name({ name }: { name: string }) {
     return (
         <Form action="/account" method="patch" options={{ preserveScroll: true }} className="flex flex-col gap-6">
-            <Heading size="lg" level={2}>
-                Name
-            </Heading>
             <Input name="name" label="Name" autoComplete="name" defaultValue={name} maxLength={255} required />
             <Button type="submit" variant="primary" className="self-start">
                 Save name
