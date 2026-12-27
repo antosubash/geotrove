@@ -1,11 +1,13 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
+use crate::config::mail::Smtp;
 use crate::config::network::Network;
 use crate::config::registration::Registration;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
+use crate::services::smtp::SmtpTransport;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -15,6 +17,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |_app, mailer| {
+                SmtpTransport::new(mailer.settings::<Smtp>()?)
+            });
         })
         .with_routing(|routing, config| {
             let registration = *config.section::<Registration>();

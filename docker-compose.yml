@@ -33,6 +33,11 @@ x-app: &app
     RESEND_API_KEY: ${RESEND_API_KEY:-}
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
     MAIL_FROM_NAME: Geotrove
+    MAIL_HOST: ${MAIL_HOST:-}
+    MAIL_PORT: ${MAIL_PORT:-}
+    MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
 
 services:
   migrate:
