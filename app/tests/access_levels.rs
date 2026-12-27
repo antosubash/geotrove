@@ -52,6 +52,8 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
         let version = version_of(dataset).await?;
         arrange(&situation, &people).await?;
 
+        // Then nobody belongs to a project of the dataset.
+        let by_level_only = situation.ends_with("no project");
         for (who, person) in people.everyone() {
             let case = format!("{who} ({situation})");
             let right = rights[who];
@@ -101,14 +103,20 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                 assert_eq!(allowed, right >= needed, "the policy for {needed:?} as {case}");
             }
 
-            // A person's own list may leave out what they can only find in the catalog, but never
-            // names a dataset whose page is refused.
+            // A person's own list leaves out what they can only find in the catalog, and never names a dataset whose
+            // page is refused.
             let own = Dataset::query()
                 .filter(Dataset::own_or_shared_with(&visitor))
                 .get()
                 .await?;
-            assert!(
-                ids(own).iter().all(|id| sees.contains(id)),
+            let listed = match who {
+                "owner" | "colleague" => right >= Right::See,
+                "project owner" | "project member" | "project contributor" => right >= Right::See && !by_level_only,
+                _ => false,
+            };
+            assert_eq!(
+                ids(own),
+                if listed { sees.clone() } else { Vec::new() },
                 "`own_or_shared_with` as {case}"
             );
         }

@@ -25,7 +25,7 @@ pub async fn limit_guest_downloads(auth: Auth<User>, request: Request, next: Nex
     limit_guests(limit, "guest-downloads", &auth, request, next).await
 }
 
-/// Laravel counts guests by their network address, and an account that is not confirmed by itself.
+/// Accounts that are not confirmed count by their network address too, or anyone could raise the limit by making more.
 async fn limit_guests(
     limit: Option<NonZeroU32>,
     bucket: &str,
@@ -36,8 +36,10 @@ async fn limit_guests(
     let is_confirmed = auth.user().await?.is_some_and(|user| user.has_verified_email());
     match limit {
         Some(limit) if !is_confirmed => {
+            let network = request.ip_network();
             Throttle::per_minute(limit.get())
                 .bucket(bucket)
+                .by(network)
                 .handle(request, next)
                 .await
         }

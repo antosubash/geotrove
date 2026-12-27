@@ -41,6 +41,10 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
             open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Shared)).await?;
             (false, false, false)
         }
+        "public, but only project members see it" => {
+            open(people, Some(AgreedAccess::Public), Some(ProjectAccess::Shared)).await?;
+            (false, false, false)
+        }
         "public" => {
             open(people, Some(AgreedAccess::Public), None).await?;
             (false, false, false)

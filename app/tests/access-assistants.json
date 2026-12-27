@@ -94,5 +94,17 @@
         "member of another project": "see",
         "colleague": "see",
         "owner": "see"
+    },
+    "public, but only project members see it": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "project owner": "none",
+        "project member": "none",
+        "project contributor": "none",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "colleague": "none",
+        "owner": "none"
     }
 }

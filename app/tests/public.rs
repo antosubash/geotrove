@@ -179,6 +179,11 @@ async fn guests_have_a_limit_that_can_change_while_the_system_runs(app: Applicat
     let tile = |id| format!("/versions/{id}/vector/0/0/0");
     assert_limited(&app, 3, &tile(version.id), &tile(missing)).await;
 
+    // Making accounts that nobody confirms must not raise it.
+    app.get(download(missing))
+        .acting_as(people.named("unverified account"))
+        .await
+        .assert_status(429);
     // People with an account do not share the limit of whoever else is on their network.
     for _ in 0..4 {
         app.get(download(version.id))
