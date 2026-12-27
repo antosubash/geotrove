@@ -17,6 +17,7 @@ use crate::http::handlers::invitations;
 use crate::mail::{InvitationEmail, Inviter};
 use crate::models::{Dataset, Grant, Invitation, User};
 use crate::policies::Visitor;
+use crate::services::deletions;
 use crate::services::hex_sha256;
 
 /// How many days a link works.
@@ -47,7 +48,7 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
         }
 
         // One statement, so that inviting twice at once does not fail.
-        Invitation::upsert(
+        let invited = Invitation::upsert(
             [row!(Invitation {
                 dataset_id: dataset_id,
                 email: email,
@@ -66,7 +67,8 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
                 Invitation::accepted_at,
             ),
         )
-        .await?;
+        .await;
+        deletions::gone_is_404(invited)?;
 
         laravel::mail::to(email)
             .queue(InvitationEmail {
@@ -194,8 +196,10 @@ async fn still_offered(invitation: &Invitation) -> laravel::Result<Option<Uuid>>
     let inviter = User::find(invited_by).await?;
     let offered = Dataset::query()
         .filter(Dataset::id.eq(dataset_id) & Dataset::managed_by(&Visitor::in_browser(inviter)))
-        .exists()
+        // Keeps it from being deleted before the grant is stored.
+        .shared_lock()
+        .first()
         .await?;
 
-    Ok(offered.then_some(dataset_id))
+    Ok(offered.map(|dataset| dataset.id))
 }

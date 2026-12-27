@@ -371,3 +371,19 @@ async fn a_number_still_matches_when_a_later_file_holds_it_as_text(app: Applicat
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_later_file_takes_nothing_from_a_withdrawn_version(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let mut first = places(&people.dataset, 1, &COLUMNS).await?;
+    save(&app, &people.owner, &first, named()).await;
+    update!(first {
+        withdrawn_at: laravel::now()
+    })
+    .await?;
+    places(&people.dataset, 2, &COLUMNS).await?;
+
+    assert_eq!(shown(&app, &people.colleague, &people.dataset).await, Value::Null);
+
+    Ok(())
+}

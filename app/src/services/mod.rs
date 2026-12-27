@@ -1,4 +1,5 @@
 pub mod conversions;
+pub mod deletions;
 pub mod derived_files;
 pub mod details;
 pub mod imports;

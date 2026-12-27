@@ -7,7 +7,7 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, uploads, welcome,
+    assistants, datasets, downloads, grants, imports, invitations, styles, tiles, tokens, uploads, welcome, withdrawals,
 };
 use crate::services::large_files::PART_SIZE;
 use crate::settings;
@@ -84,6 +84,7 @@ pub fn routes(route: &mut Router) {
     // No sign-in in front of these: being sent there would tell a guest that the dataset exists.
     route.get("/datasets/{dataset}", datasets::show);
     route.patch("/datasets/{dataset}", datasets::update);
+    route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
     route.put("/datasets/{dataset}/assistants", assistants::update);
     route
@@ -115,6 +116,9 @@ pub fn routes(route: &mut Router) {
     route
         .get("/attachments/{attachment}/download", downloads::attachment)
         .middleware(CacheHeaders::new().private().no_cache());
+
+    route.post("/versions/{version}/withdraw", withdrawals::store);
+    route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 
     route.get("/versions/{version}/style", styles::edit);
     route.put("/versions/{version}/style", styles::update);

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::models::meta::{FieldType, Layer};
 use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
+use crate::services::deletions;
 use crate::services::tiles::Colouring;
 use crate::validation::Storable;
 
@@ -337,6 +338,8 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
         .filter(
             DatasetVersion::dataset_id.eq(version.dataset_id)
                 & DatasetVersion::shown()
+                // What was written for a withdrawn version reaches no viewer through a later one.
+                & DatasetVersion::withdrawn_at.is_null()
                 & DatasetVersion::number.lt(version.number),
         )
         .order_by(DatasetVersion::number.desc())
@@ -360,7 +363,7 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
 /// Stores a checked style. One statement, so that saving twice at once does not fail.
 pub async fn save(version: Uuid, style: &Style, by: u64) -> laravel::Result<()> {
     let style = serde_json::to_value(style)?;
-    VersionStyle::upsert(
+    let saved = VersionStyle::upsert(
         [laravel::model::row!(VersionStyle {
             version_id: version,
             style: style,
@@ -369,7 +372,8 @@ pub async fn save(version: Uuid, style: &Style, by: u64) -> laravel::Result<()> 
         [VersionStyle::version_id],
         (VersionStyle::style, VersionStyle::updated_by),
     )
-    .await?;
+    .await;
+    deletions::gone_is_404(saved)?;
 
     Ok(())
 }
