@@ -1,5 +1,6 @@
 //! The settings and the commands that change them. What each setting does is tested where it is used.
 
+use app::services::large_files::PART_SIZE;
 use app::settings::{self, UploadLimit};
 use laravel::feature;
 use laravel::testing::prelude::*;
@@ -57,11 +58,14 @@ async fn a_setting_can_go_back_to_its_default(app: Application) {
 
 #[laravel::test(app = stored)]
 async fn a_value_that_cannot_work_is_refused(app: Application) -> laravel::Result<()> {
-    app.command("settings:set upload_limit 2000").await.assert_successful();
+    let most = 10_000 * PART_SIZE;
+    app.command(&format!("settings:set upload_limit {most}"))
+        .await
+        .assert_successful();
 
     for (name, value) in [
         ("upload_limit", "0"),
-        ("upload_limit", "671088640001"),
+        ("upload_limit", &(most + 1).to_string()),
         ("upload_limit", "1.5"),
         ("upload_limit", "'1 GB'"),
         ("upload_limit", "false"),
@@ -77,7 +81,7 @@ async fn a_value_that_cannot_work_is_refused(app: Application) -> laravel::Resul
     app.command("settings:set no_such_setting 1").await.assert_exit_code(1);
     app.command("settings:reset no_such_setting").await.assert_exit_code(1);
 
-    assert_eq!(UploadLimit::current().await?.bytes(), 2000);
+    assert_eq!(UploadLimit::current().await?.bytes(), most);
     assert!(feature::active(settings::open_registration).await?);
     Ok(())
 }

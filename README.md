@@ -16,7 +16,7 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 3. Open <http://localhost:8000> and register.
 4. Emails are not sent by default. Find the link that confirms your address with `docker compose logs worker`.
 
-`.env` holds only what the system needs to start. Everything that can change later is a setting, and a change needs no restart:
+`.env` holds what the system needs to start, and for now the values for email. The rest are settings, and a change needs no restart:
 
 ```sh
 docker compose exec app geotrove settings:list
@@ -25,6 +25,8 @@ docker compose exec app geotrove settings:reset upload_limit
 ```
 
 `geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
+
+`REGISTRATION`, `UPLOAD_MAX_BYTES` and `SCRATCH_MAX_BYTES` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit` and `conversion_space` before you open it to others, or anyone can register.
 
 To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them.
 
