@@ -1746,6 +1746,7 @@ dependencies = [
  "mimalloc",
  "moka",
  "object_store",
+ "percent-encoding",
  "rustix",
  "serde",
  "serde_json",
@@ -1762,6 +1763,7 @@ name = "geotrove-convert"
 version = "0.1.0"
 dependencies = [
  "command-fds",
+ "flate2",
  "libc",
  "rustix",
  "seccompiler",

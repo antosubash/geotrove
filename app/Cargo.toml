@@ -26,6 +26,7 @@ lettre = { version = "0.11.27", default-features = false, features = [
 mimalloc = "0.1"
 moka = { version = "0.12", features = ["future"] }
 object_store = "0.14"
+percent-encoding = "2"
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, it cannot read the largest numbers as PostgreSQL writes them.
