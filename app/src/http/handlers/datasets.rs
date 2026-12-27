@@ -1,14 +1,17 @@
 use laravel::auth::Auth;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::civil::Date;
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::config::uploads::{Uploads, readable_size};
 use crate::models::{Dataset, DatasetVersion, Grant, Status, User};
-use crate::validation::Storable;
+use crate::services::details::{doi, entries, keywords};
+use crate::validation::{Doi, Lines, Storable};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -20,6 +23,28 @@ pub struct NewDataset {
     description: Option<String>,
     #[validate(required, max_length(255), Storable)]
     licence: String,
+}
+
+/// Every field of the edit page. Its form always sends all of them.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Details {
+    #[validate(required, max_length(255), Storable)]
+    title: String,
+    #[validate(max_length(10000), Storable)]
+    description: Option<String>,
+    #[validate(required, max_length(255), Storable)]
+    licence: String,
+    #[validate(Lines::keywords(), Storable)]
+    keywords: Option<String>,
+    #[validate(Lines::authors(), Storable)]
+    authors: Option<String>,
+    covers_from: Option<Date>,
+    covers_to: Option<Date>,
+    #[validate(max_length(2000), url, Storable)]
+    source_url: Option<String>,
+    #[validate(max_length(255), Doi, Storable)]
+    source_doi: Option<String>,
 }
 
 #[laravel::auth::page(home)]
@@ -56,6 +81,56 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) ->
         title: &form.title,
         description: form.description.unwrap_or_default(),
         licence: &form.licence,
+    })
+    .await?;
+
+    Ok(redirect!(show, dataset.id))
+}
+
+pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+
+    Ok(inertia::render(
+        "datasets/edit",
+        props! {
+            "dataset" => json!({
+                "id": dataset.id,
+                "title": dataset.title,
+                "description": dataset.description,
+                "licence": dataset.licence,
+                "keywords": dataset.keywords,
+                "authors": dataset.authors,
+                "covers_from": dataset.covers_from,
+                "covers_to": dataset.covers_to,
+                "source_url": dataset.source_url,
+                "source_doi": dataset.source_doi,
+            }),
+        },
+    ))
+}
+
+pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let mut dataset = Dataset::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Details>().await?;
+
+    // Not a rule on the field: `after_or_equal` also refuses an end date when there is no start.
+    if let (Some(from), Some(to)) = (form.covers_from, form.covers_to)
+        && to < from
+    {
+        invalid!(covers_to => "The data cannot end before it starts.");
+    }
+
+    update!(dataset {
+        title: form.title,
+        description: form.description.unwrap_or_default(),
+        licence: form.licence,
+        keywords: keywords(form.keywords.as_deref().unwrap_or_default()).join("\n"),
+        authors: entries(form.authors.as_deref().unwrap_or_default()).join("\n"),
+        covers_from: form.covers_from,
+        covers_to: form.covers_to,
+        source_url: form.source_url,
+        source_doi: form.source_doi.as_deref().map(|typed| doi(typed).to_owned()),
     })
     .await?;
 
@@ -131,6 +206,12 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
                 "description": dataset.description,
                 "licence": dataset.licence,
                 "owner": owner.name,
+                "keywords": entries(&dataset.keywords),
+                "authors": entries(&dataset.authors),
+                "covers_from": dataset.covers_from,
+                "covers_to": dataset.covers_to,
+                "source_url": dataset.source_url,
+                "source_doi": dataset.source_doi,
             }),
             is_owner,
             file,
