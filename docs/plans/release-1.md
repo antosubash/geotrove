@@ -364,7 +364,9 @@ The scripts can be written now. The test of tiles needs #17, #18 and #19.
 
 **Files:** a new `services/convert/src/table.rs`, `services/convert/src/vector.rs`, `app/src/jobs/convert_version.rs`
 
-**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. It is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system. `ogr2ogr` writes the layer to FlatGeobuf, and our own code writes the Parquet file from it, because GDAL here cannot (see #46). Share the Parquet code with #46.
+**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. The worker records their number as `meta.tables`. A table is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system.
+
+GDAL here cannot write Parquet (see #46), so our own code does. For a GeoPackage, Shapefile or GeoJSON file, `ogr2ogr` first copies the layer to a GeoPackage, which keeps every value that fits the type of its column, and every shape. FlatGeobuf does not: it turns an empty point into the point 0 0, fails on an empty line and drops heights. A GeoParquet or CSV file is read directly, so GeoParquet keeps every type. Curves become straight lines. Column names are those of the map, which differ from the source where a name repeats or holds a line break. A CSV column of numbers stays text if a 64-bit float would change a value. A layer of more than 1998 columns is refused.
 
 **Tests**
 
