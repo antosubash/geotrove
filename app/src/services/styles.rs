@@ -142,7 +142,11 @@ impl LayerForm {
                 .map(|stop| Stop {
                     value: Value::String(stop.value),
                     colour: stop.colour.to_ascii_lowercase(),
-                    label: stop.label,
+                    // Not trimmed on the way in, because `layers.*.label` also names the column.
+                    label: stop
+                        .label
+                        .map(|label| label.trim_matches(|c: char| c.is_whitespace() || c == '\0').to_owned())
+                        .filter(|label| !label.is_empty()),
                 })
                 .collect(),
             label: self.label,
@@ -187,9 +191,10 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
                 Fitted::all(Style::Ramp { min, max, ramp })
             }
         }
-        (Style::Classes { classes }, Meta::Raster(_)) => {
+        (Style::Classes { classes }, Meta::Raster(raster)) => {
             let mut values = HashSet::new();
-            if colouring.is_some_and(|colouring| !colouring.classes) {
+            // The facts tell a colour image even when its file cannot be asked.
+            if raster.source.bands >= 3 || colouring.is_some_and(|colouring| !colouring.classes) {
                 Fitted::none("This file has several bands, so it has no classes to colour.")
             } else if classes.is_empty() || classes.len() > MOST {
                 Fitted::none("Enter between 1 and 64 classes.")

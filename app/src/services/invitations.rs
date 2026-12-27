@@ -3,6 +3,7 @@
 //! The link goes only to the invited address, so whoever opens it reads that mailbox. This is what
 //! confirms the address of the account. The person who invites never gets to see the link.
 
+use laravel::auth::social::Provider;
 use laravel::auth::{MustVerifyEmail, RememberToken};
 use laravel::db::{self, Condition};
 use laravel::hash::PasswordHash;
@@ -153,6 +154,9 @@ async fn settle_account(email: &str, details: Option<Details>) -> laravel::Resul
                 name: details.name,
                 password: details.password,
                 remember_token: None::<RememberToken>,
+                provider: None::<Provider>,
+                provider_id: None::<String>,
+                staff_until: None::<Timestamp>,
                 email_verified_at: laravel::now(),
             })
             .await?;

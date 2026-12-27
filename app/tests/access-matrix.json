@@ -39,6 +39,18 @@
         "unverified": "302 /datasets",
         "verified": "302 /datasets"
     },
+    "GET /auth/{provider}/redirect": {
+        "right": "none",
+        "guest": 404,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
+    "GET /auth/{provider}/callback": {
+        "right": "none",
+        "guest": 404,
+        "unverified": "302 /datasets",
+        "verified": "302 /datasets"
+    },
     "GET /forgot-password": {
         "right": "none",
         "guest": 200,

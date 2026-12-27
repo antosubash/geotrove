@@ -3,7 +3,9 @@ use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
 use laravel::prelude::*;
 
 use crate::config::registration::Registration;
-use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
+use crate::http::handlers::auth::{
+    password_reset_links, password_resets, registrations, sessions, social, verifications,
+};
 use crate::http::handlers::{datasets, downloads, grants, invitations, styles, tiles, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 
@@ -20,6 +22,8 @@ pub fn routes(route: &mut Router, registration: Registration) {
 
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
+        route.get("/auth/{provider}/redirect", social::redirect);
+        route.get("/auth/{provider}/callback", social::callback);
 
         route.get("/forgot-password", password_reset_links::create);
         route
