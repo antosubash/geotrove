@@ -294,6 +294,38 @@
         "colleague": 200,
         "owner": 200
     },
+    "GET /versions/{version}/style": {
+        "version": "raster",
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": 200
+    },
+    "PUT /versions/{version}/style": {
+        "version": "raster",
+        "send": {
+            "type": "ramp",
+            "min": 200,
+            "max": 500
+        },
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": "302 /versions/{id}/style"
+    },
+    "DELETE /versions/{version}/style": {
+        "version": "raster",
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": "302 /versions/{id}/style"
+    },
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "version": "raster",
         "guest": 404,

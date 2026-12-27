@@ -104,6 +104,17 @@ pub enum FieldType {
     Boolean,
 }
 
+impl FieldType {
+    /// As the converter writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::String => "string",
+            Self::Boolean => "boolean",
+        }
+    }
+}
+
 /// The original layer.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct LayerSource {

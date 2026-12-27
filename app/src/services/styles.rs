@@ -1,0 +1,375 @@
+//! Saved styles: how one is checked against a file, stored and found again. Nothing here checks access.
+
+use std::collections::HashSet;
+
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+use serde_json::{Value, json};
+
+use crate::models::meta::{FieldType, Layer};
+use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Status, Stop, Style, VersionStyle};
+use crate::services::tiles::Colouring;
+use crate::validation::Storable;
+
+/// The most classes of a raster, and the most stops or popup columns of a layer.
+pub const MOST: usize = 64;
+/// Far more layers than a map can show apart.
+const MOST_LAYERS: usize = 256;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum StyleKind {
+    Ramp,
+    Classes,
+    Vector,
+}
+
+/// A style as the editor sends it.
+#[laravel::input]
+#[validate(anyone)]
+pub struct StyleForm {
+    #[serde(rename = "type")]
+    kind: StyleKind,
+    min: Option<f64>,
+    max: Option<f64>,
+    ramp: Option<RampName>,
+    #[validate(max_items(64))]
+    classes: Option<Vec<ClassForm>>,
+    #[validate(max_items(256), distinct(layer))]
+    layers: Option<Vec<LayerForm>>,
+}
+
+#[laravel::input]
+pub struct ClassForm {
+    #[validate(required)]
+    value: f64,
+    #[validate(required, regex(r"\A#[0-9a-fA-F]{6}\z"))]
+    colour: String,
+    #[validate(max_length(100), Storable)]
+    label: Option<String>,
+}
+
+#[laravel::input]
+pub struct LayerForm {
+    #[validate(required, max_length(255))]
+    layer: String,
+    #[validate(regex(r"\A#[0-9a-fA-F]{6}\z"))]
+    colour: Option<String>,
+    mode: Option<Mode>,
+    by: Option<String>,
+    #[validate(max_items(64))]
+    stops: Option<Vec<StopForm>>,
+    label: Option<String>,
+    #[validate(max_items(64), distinct)]
+    popup: Option<Vec<String>>,
+}
+
+#[laravel::input]
+pub struct StopForm {
+    /// Always text: the column's type says what it stands for.
+    #[validate(required, max_length(255), Storable)]
+    value: String,
+    #[validate(required, regex(r"\A#[0-9a-fA-F]{6}\z"))]
+    colour: String,
+    #[validate(max_length(100), Storable)]
+    label: Option<String>,
+}
+
+impl StyleForm {
+    /// The style that the form describes, checked against the file it is for.
+    pub fn into_style(self, meta: &Meta, colouring: Option<Colouring>) -> laravel::Result<Style> {
+        let style = match self.kind {
+            StyleKind::Ramp => {
+                let (Some(min), Some(max)) = (self.min, self.max) else {
+                    invalid!(min => "Enter the lowest and the highest value.");
+                };
+                Style::Ramp {
+                    min,
+                    max,
+                    ramp: self.ramp.unwrap_or(RampName::Viridis),
+                }
+            }
+            StyleKind::Classes => Style::Classes {
+                classes: self
+                    .classes
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|class| Class {
+                        value: class.value,
+                        colour: class.colour.to_ascii_lowercase(),
+                        label: class.label,
+                    })
+                    .collect(),
+            },
+            StyleKind::Vector => Style::Vector {
+                layers: self
+                    .layers
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(LayerForm::into_style)
+                    .collect(),
+            },
+        };
+
+        match fit(style, meta, colouring) {
+            Fitted {
+                style: Some(style),
+                dropped,
+            } if dropped.is_empty() => Ok(style),
+            Fitted { dropped, .. } => {
+                invalid!(style => dropped.join(" "));
+            }
+        }
+    }
+}
+
+impl LayerForm {
+    fn into_style(self) -> LayerStyle {
+        let mode = self.mode.unwrap_or(Mode::Single);
+        let coloured = mode != Mode::Single;
+
+        LayerStyle {
+            layer: self.layer,
+            colour: self.colour.map(|colour| colour.to_ascii_lowercase()),
+            mode,
+            by: self.by.filter(|_| coloured),
+            stops: self
+                .stops
+                .filter(|_| coloured)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|stop| Stop {
+                    value: Value::String(stop.value),
+                    colour: stop.colour.to_ascii_lowercase(),
+                    label: stop.label,
+                })
+                .collect(),
+            label: self.label,
+            popup: self.popup.unwrap_or_default(),
+        }
+    }
+}
+
+/// A style as far as a file can show it.
+pub struct Fitted {
+    pub style: Option<Style>,
+    /// What had to be left out, in words for the person who edits the style.
+    pub dropped: Vec<String>,
+}
+
+impl Fitted {
+    fn all(style: Style) -> Self {
+        Self {
+            style: Some(style),
+            dropped: Vec::new(),
+        }
+    }
+
+    fn none(reason: &str) -> Self {
+        Self {
+            style: None,
+            dropped: vec![reason.to_owned()],
+        }
+    }
+}
+
+/// Keeps what the file can show of a style, which may have been made for an earlier file.
+/// Without `colouring`, a raster is not asked which colours it can take.
+pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
+    match (style, meta) {
+        (Style::Ramp { min, max, ramp }, Meta::Raster(_)) => {
+            if colouring.is_some_and(|colouring| !colouring.range) {
+                Fitted::none("This file has colours of its own, so it takes no value range.")
+            } else if !(min.is_finite() && max.is_finite() && min < max) {
+                Fitted::none("The lowest value must be below the highest.")
+            } else {
+                Fitted::all(Style::Ramp { min, max, ramp })
+            }
+        }
+        (Style::Classes { classes }, Meta::Raster(_)) => {
+            let mut values = HashSet::new();
+            if colouring.is_some_and(|colouring| !colouring.classes) {
+                Fitted::none("This file has several bands, so it has no classes to colour.")
+            } else if classes.is_empty() || classes.len() > MOST {
+                Fitted::none("Enter between 1 and 64 classes.")
+            } else if !classes
+                .iter()
+                // Adding zero makes -0 the same as 0.
+                .all(|class| class.value.is_finite() && values.insert((class.value + 0.0).to_bits()))
+            {
+                Fitted::none("Each class needs a number of its own.")
+            } else {
+                Fitted::all(Style::Classes { classes })
+            }
+        }
+        (Style::Vector { layers }, Meta::Vector(vector)) => {
+            let mut dropped = Vec::new();
+            let layers = layers
+                .into_iter()
+                .take(MOST_LAYERS)
+                .filter_map(|style| {
+                    let Some(layer) = vector.layers.iter().find(|layer| layer.name == style.layer) else {
+                        dropped.push(format!("The file has no layer “{}”.", style.layer));
+                        return None;
+                    };
+                    Some(fit_layer(style, layer, &mut dropped))
+                })
+                .collect();
+
+            Fitted {
+                style: Some(Style::Vector { layers }),
+                dropped,
+            }
+        }
+        _ => Fitted::none("The style was made for another kind of file."),
+    }
+}
+
+fn fit_layer(mut style: LayerStyle, layer: &Layer, dropped: &mut Vec<String>) -> LayerStyle {
+    let kind_of = |name: &str| {
+        layer
+            .fields
+            .iter()
+            .find(|field| field.name == name)
+            .map(|field| field.kind)
+    };
+    let lacks = |column: &str| format!("Layer “{}” has no column “{column}”.", layer.name);
+
+    if style.mode != Mode::Single {
+        let coloured = match style.by.as_deref().map(|by| (by, kind_of(by))) {
+            None => Err(format!("Choose the column that colours layer “{}”.", layer.name)),
+            Some((by, None)) => Err(lacks(by)),
+            Some((by, Some(kind))) => stops(std::mem::take(&mut style.stops), style.mode, kind)
+                .map_err(|problem| format!("Column “{by}” of layer “{}”: {problem}", layer.name)),
+        };
+        match coloured {
+            Ok(stops) => style.stops = stops,
+            Err(problem) => {
+                dropped.push(problem);
+                (style.mode, style.by, style.stops) = (Mode::Single, None, Vec::new());
+            }
+        }
+    }
+    if let Some(label) = style.label.take() {
+        if kind_of(&label).is_some() {
+            style.label = Some(label);
+        } else {
+            dropped.push(lacks(&label));
+        }
+    }
+    style.popup.retain(|column| {
+        let found = kind_of(column).is_some();
+        if !found {
+            dropped.push(lacks(column));
+        }
+        found
+    });
+
+    style
+}
+
+/// The stops with values of the column's type, and in rising order if they are steps.
+fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, &'static str> {
+    if mode == Mode::Steps && kind != FieldType::Number {
+        return Err("steps need a column of numbers.");
+    }
+    if stops.is_empty() || stops.len() > MOST {
+        return Err("enter between 1 and 64 values.");
+    }
+
+    let mut seen = HashSet::new();
+    let mut typed = Vec::with_capacity(stops.len());
+    for mut stop in stops {
+        let text = match &stop.value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        stop.value = match kind {
+            FieldType::String => Value::String(text),
+            FieldType::Boolean => Value::Bool(text.parse().map_err(|_| "a value must be true or false.")?),
+            FieldType::Number => {
+                let number: f64 = text.parse().map_err(|_| "a value is not a number.")?;
+                if !number.is_finite() {
+                    return Err("a value is not a number.");
+                }
+                json!(number + 0.0)
+            }
+        };
+        if !seen.insert(stop.value.to_string()) {
+            return Err("each value may appear once.");
+        }
+        typed.push(stop);
+    }
+    if mode == Mode::Steps {
+        typed.sort_by(|a, b| {
+            a.value
+                .as_f64()
+                .unwrap_or_default()
+                .total_cmp(&b.value.as_f64().unwrap_or_default())
+        });
+    }
+
+    Ok(typed)
+}
+
+/// The style that a version is shown with, and whether it is its own. A version without one takes
+/// that of the newest earlier version that has one and is shown, so that a corrected file keeps its
+/// look. A style of a later or unshown version never counts.
+pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool)>> {
+    if let Some(saved) = VersionStyle::query()
+        .filter(VersionStyle::version_id.eq(version.id))
+        .first()
+        .await?
+    {
+        return Ok(Some((serde_json::from_value(saved.style)?, true)));
+    }
+
+    let earlier: Vec<Uuid> = DatasetVersion::query()
+        .filter(
+            DatasetVersion::dataset_id.eq(version.dataset_id)
+                & DatasetVersion::status.eq(Status::Ready)
+                & DatasetVersion::number.lt(version.number),
+        )
+        .order_by(DatasetVersion::number.desc())
+        .get()
+        .await?
+        .iter()
+        .map(|version| version.id)
+        .collect();
+    let mut saved = VersionStyle::query()
+        .filter(VersionStyle::version_id.is_in(earlier.clone()))
+        .get()
+        .await?;
+    saved.sort_by_key(|saved| earlier.iter().position(|id| *id == saved.version_id));
+
+    match saved.into_iter().next() {
+        Some(saved) => Ok(Some((serde_json::from_value(saved.style)?, false))),
+        None => Ok(None),
+    }
+}
+
+/// Stores a checked style. One statement, so that saving twice at once does not fail.
+pub async fn save(version: Uuid, style: &Style) -> laravel::Result<()> {
+    let style = serde_json::to_value(style)?;
+    VersionStyle::upsert(
+        [laravel::model::row!(VersionStyle {
+            version_id: version,
+            style: style,
+        })],
+        [VersionStyle::version_id],
+        [VersionStyle::style],
+    )
+    .await?;
+
+    Ok(())
+}
+
+pub async fn forget(version: Uuid) -> laravel::Result<()> {
+    VersionStyle::query()
+        .filter(VersionStyle::version_id.eq(version))
+        .delete()
+        .await?;
+
+    Ok(())
+}
