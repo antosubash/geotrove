@@ -2,6 +2,7 @@
 
 mod grid;
 mod job;
+mod notes;
 mod raster;
 mod sandbox;
 mod vector;
