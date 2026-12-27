@@ -1,6 +1,7 @@
 use laravel::model::{BelongsTo, HasMany, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 
 use crate::models::{DatasetVersion, Grant, User};
 
@@ -12,6 +13,15 @@ pub struct Dataset {
     pub title: String,
     pub description: String,
     pub licence: String,
+    /// One per line, like `authors`.
+    #[default]
+    pub keywords: String,
+    #[default]
+    pub authors: String,
+    pub covers_from: Option<Date>,
+    pub covers_to: Option<Date>,
+    pub source_url: Option<String>,
+    pub source_doi: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

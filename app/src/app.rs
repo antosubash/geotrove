@@ -2,10 +2,12 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
 use crate::config::institute::Institute;
+use crate::config::mail::Smtp;
 use crate::config::network::Network;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
+use crate::services::smtp::SmtpTransport;
 use crate::social::OpenId;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -20,6 +22,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_services(|app| {
             app.social()
                 .extend("openid", |config| OpenId(config.section::<Institute>().openid.clone()));
+            app.mail().extend("smtp", async |_app, mailer| {
+                SmtpTransport::new(mailer.settings::<Smtp>()?)
+            });
         })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
