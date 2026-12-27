@@ -25,6 +25,14 @@ async fn the_levels_keep_the_basic_rules(app: Application) -> laravel::Result<()
             rights["unverified account"], rights["guest"],
             "{situation}: an unverified account counts as a guest"
         );
+        assert_eq!(
+            rights["disabled account with a grant"], rights["guest"],
+            "{situation}: a disabled account counts as a guest"
+        );
+        assert_eq!(
+            rights["administrator"], rights["stranger"],
+            "{situation}: an administrator sees no more than anyone else"
+        );
         for (who, right) in &rights {
             assert_eq!(
                 *right == Right::Manage,

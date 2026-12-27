@@ -1,0 +1,70 @@
+import { Heading, Table, Text } from '@fluxui-dev/react';
+import type { PaginationProps } from '@fluxui-dev/react';
+
+import Person from '@/components/Person';
+import AdminLayout from '@/layouts/AdminLayout';
+
+interface Used {
+    originals: string;
+    derived: string;
+    total: string;
+}
+
+interface Props {
+    total: Used;
+    unmeasured: number;
+    owners: PaginationProps['paginator'] & { data: { id: number; name: string; email: string; used: Used }[] };
+}
+
+export default function Storage({ total, unmeasured, owners }: Props) {
+    return (
+        <AdminLayout title="Storage">
+            <Heading size="xl" level={2}>
+                {total.total}
+            </Heading>
+            <Text className="mt-1">
+                {total.originals} of originals with their attachments, and {total.derived} made from them for the map.
+                Unfinished uploads and imports are not counted.
+            </Text>
+            {unmeasured > 0 && (
+                <Text className="mt-1">
+                    Map copies of older versions are missing from these numbers. Versions without a known size:{' '}
+                    {unmeasured}.
+                </Text>
+            )}
+
+            {owners.data.length > 0 && (
+                <Table paginate={owners} containerClassName="mt-6">
+                    <Table.Columns>
+                        <Table.Column>Account</Table.Column>
+                        <Table.Column align="end" className="max-sm:hidden">
+                            Originals
+                        </Table.Column>
+                        <Table.Column align="end" className="max-sm:hidden">
+                            Map copies
+                        </Table.Column>
+                        <Table.Column align="end">Total</Table.Column>
+                    </Table.Columns>
+                    <Table.Rows>
+                        {owners.data.map(({ id, name, email, used }) => (
+                            <Table.Row key={id}>
+                                <Table.Cell>
+                                    <Person name={name} email={email} />
+                                </Table.Cell>
+                                <Table.Cell align="end" className="max-sm:hidden">
+                                    {used.originals}
+                                </Table.Cell>
+                                <Table.Cell align="end" className="max-sm:hidden">
+                                    {used.derived}
+                                </Table.Cell>
+                                <Table.Cell align="end" variant="strong">
+                                    {used.total}
+                                </Table.Cell>
+                            </Table.Row>
+                        ))}
+                    </Table.Rows>
+                </Table>
+            )}
+        </AdminLayout>
+    );
+}

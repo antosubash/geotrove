@@ -323,7 +323,7 @@ async fn only_the_owner_learns_who_has_access(app: Application) -> laravel::Resu
         .acting_as(&people.owner)
         .await
         .assert_inertia()
-        .has_count("grants", 3);
+        .has_count("grants", 4);
     let page = app.get(&url).acting_as(&people.colleague).await;
     page.assert_inertia().has_count("grants", 0).equals("is_owner", false);
     assert!(!page.text().contains(&people.owner.email));

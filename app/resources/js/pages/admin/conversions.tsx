@@ -1,0 +1,68 @@
+import { Table, Text } from '@fluxui-dev/react';
+import type { PaginationProps } from '@fluxui-dev/react';
+
+import Person from '@/components/Person';
+import AdminLayout from '@/layouts/AdminLayout';
+
+interface Failure {
+    owner: string;
+    email: string;
+    size: string;
+    reason: string | null;
+    imported: boolean;
+    failed_at: string;
+}
+
+interface Props {
+    failures: PaginationProps['paginator'] & { data: Failure[] };
+}
+
+export default function Conversions({ failures }: Props) {
+    return (
+        <AdminLayout title="Failed conversions">
+            {failures.data.length === 0 ? (
+                <Text>No conversion has failed.</Text>
+            ) : (
+                <Table paginate={failures}>
+                    <Table.Columns>
+                        <Table.Column>Owner and reason</Table.Column>
+                        <Table.Column align="end" className="max-sm:hidden">
+                            File size
+                        </Table.Column>
+                        <Table.Column className="max-sm:hidden">Failed</Table.Column>
+                    </Table.Columns>
+                    <Table.Rows>
+                        {failures.data.map((failure, index) => (
+                            // Nothing else tells two failures apart: the page gets no id, because that is private too.
+                            <Table.Row key={index}>
+                                <Table.Cell>
+                                    <Person name={failure.owner} email={failure.email} />
+                                    <Text className="mt-1 wrap-anywhere whitespace-normal">{reason(failure)}</Text>
+                                    <Text size="sm" className="mt-1 sm:hidden">
+                                        {failure.size} · {moment(failure.failed_at)}
+                                    </Text>
+                                </Table.Cell>
+                                <Table.Cell align="end" className="max-sm:hidden">
+                                    {failure.size}
+                                </Table.Cell>
+                                <Table.Cell className="max-sm:hidden">{moment(failure.failed_at)}</Table.Cell>
+                            </Table.Row>
+                        ))}
+                    </Table.Rows>
+                </Table>
+            )}
+        </AdminLayout>
+    );
+}
+
+function reason({ reason, imported }: Failure) {
+    if (imported) {
+        return 'The import from Zenodo failed. Only the owner sees why, because the reason can name a file.';
+    }
+
+    return reason ?? 'Something went wrong on the server. Its log says more.';
+}
+
+function moment(time: string) {
+    return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}

@@ -5,6 +5,7 @@ import {
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
+    WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
@@ -36,6 +37,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
                         Catalog
                     </Sidebar.Item>
+                    {user?.is_admin && (
+                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
+                            Administration
+                        </Sidebar.Item>
+                    )}
                 </Sidebar.Nav>
 
                 <Sidebar.Spacer />
