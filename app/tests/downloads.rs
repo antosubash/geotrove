@@ -296,6 +296,26 @@ async fn a_download_stops_after_the_part_in_which_access_ends(app: Application) 
 }
 
 #[laravel::test]
+async fn a_download_stops_after_the_part_in_which_the_version_is_withdrawn(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = version_with(&app, &people.dataset, "a.tif", numbered_file(TWO_PARTS)?.path()).await?;
+
+    let response = open(&app, &people.colleague, &url(&version)).await;
+    assert_eq!(response.status(), 200);
+    let (body, first) = first_chunk(response.into_body()).await;
+    app.post(format!("/versions/{}/withdraw", version.id))
+        .acting_as(&people.owner)
+        .await
+        .assert_redirect_to("/");
+
+    let seen = read_numbered(body, first).await;
+    delete_original(&version).await?;
+    assert_eq!(seen, (PART_SIZE, true, false));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_download_stops_when_the_account_behind_it_ends(app: Application) -> laravel::Result<()> {
     let dataset = dataset_of(&user().await?).await?;
     let version = version_with(&app, &dataset, "a.tif", numbered_file(TWO_PARTS)?.path()).await?;

@@ -15,8 +15,15 @@ export interface Latest {
     reason: string | null;
 }
 
+interface Props {
+    file: ReadyFile | null;
+    latest: Latest | null;
+    /** Then the page says elsewhere why there is no file. */
+    isWithdrawn: boolean;
+}
+
 /** The download of the newest ready file, and for the owner what is happening to a newer one. */
-export default function DatasetFile({ file, latest }: { file: ReadyFile | null; latest: Latest | null }) {
+export default function DatasetFile({ file, latest, isWithdrawn }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
             {latest?.status === 'converting' && <Converting latest={latest} />}
@@ -44,7 +51,7 @@ export default function DatasetFile({ file, latest }: { file: ReadyFile | null; 
                     </Button>
                 </>
             ) : (
-                !latest && <Text>There is no file to download yet.</Text>
+                !latest && !isWithdrawn && <Text>There is no file to download yet.</Text>
             )}
         </div>
     );
@@ -52,7 +59,7 @@ export default function DatasetFile({ file, latest }: { file: ReadyFile | null; 
 
 /** Asks again until the conversion has ended. */
 function Converting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'map', 'latest'] });
+    usePoll(5000, { only: ['file', 'withdrawn', 'map', 'latest'] });
 
     return (
         <Callout heading="Your file is being converted" className="self-stretch">

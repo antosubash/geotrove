@@ -9,10 +9,12 @@
 //!   without an account, with an unconfirmed address, and with a confirmed one.
 //!
 //! An answer is a status, or a status and the page that it leads to, plus `with errors` if the form
-//! was refused. Two more fields are optional:
+//! was refused. Three more fields are optional:
 //!
 //! - `send` is the body of the request.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
+//! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
+//!   differs from `answer`.
 //!
 //! `World::create` holds the value of each `{name}` in an address or a body.
 //!
@@ -35,7 +37,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use support::levels::{Right, arrange, levels};
+use support::levels::{Right, WITHDRAWN, arrange, levels};
 use support::{DECOY, People, comparable, people, raster, tile_at, user, vector, ways_to_ask};
 use tempfile::TempDir;
 
@@ -66,6 +68,7 @@ struct Guarded {
     answer: Value,
     send: Option<Value>,
     version: Option<Version>,
+    withdrawn: Option<Value>,
 }
 
 impl Route {
@@ -89,7 +92,19 @@ impl Route {
         self.guarded().and_then(|(_, route)| route.version)
     }
 
-    fn answer_for(&self, person: Option<&User>, has: Right) -> Value {
+    fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
+        if let Some((
+            _,
+            Guarded {
+                withdrawn: Some(refusal),
+                ..
+            },
+        )) = self.guarded()
+            && situation == WITHDRAWN
+            && has == Right::See
+        {
+            return refusal.clone();
+        }
         match self {
             Self::None(route) => match person {
                 None => route.guest.clone(),
@@ -233,7 +248,6 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         let people = people().await?;
-        arrange(situation);
         let dataset = &people.dataset;
         let grant = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
@@ -277,6 +291,7 @@ impl World {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
             }
         }
+        arrange(situation, dataset).await?;
 
         Ok(Self {
             people,
@@ -422,7 +437,7 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
 
         for (who, person) in world.people.everyone() {
             let right = rights[who];
-            let expected = route.answer_for(person, right);
+            let expected = route.answer_for(person, right, situation);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             let others: Vec<String> = Dataset::query()

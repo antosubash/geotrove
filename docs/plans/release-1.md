@@ -105,10 +105,10 @@ impl Dataset {
 impl DatasetVersion {
     /// The dataset is visible. #43 adds: and the version is released, or the visitor may edit it.
     pub fn visible_to(visitor: &Visitor) -> Condition;
-    /// What pages and lists pick the newest of: ready versions. #43 adds "released".
+    /// What pages and lists pick the newest of: ready versions, also a withdrawn one. #43 adds "released".
     pub fn shown() -> Condition;
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
-    /// #27 adds 410 if it is withdrawn, except for those who may edit.
+    /// 410 if it is withdrawn, except for those who may edit.
     pub async fn served_or_refused(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>;
     /// The same check during a long answer. It reloads the visitor itself.
     pub async fn still_served(visitor: &Visitor, id: Uuid) -> laravel::Result<()>;
@@ -152,7 +152,7 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
-| `dataset_deletions` | `dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys | #27 |
+| `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
 | `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
@@ -479,7 +479,9 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 
 **Withdrawing** hides a ready version and can be undone. Its files do not change. If it is the newest shown version, people who see the dataset find the notice, the date and the reason on its page. The version before it does not take its place, because it may have the same fault. Tiles and downloads answer 410 to them, and still work for those who may edit.
 
-**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. The owner types the title to confirm.
+**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version still exists. The owner types the title to confirm.
+
+Whatever adds a row for a dataset turns the error for a dataset deleted a moment before into a 404, with `deletions::gone_is_404`. New files of a version go into one of the three folders above, or `deletions::FOLDERS` has to name theirs.
 
 **Tests**
 

@@ -101,6 +101,17 @@ awk -F '\t' 'FILENAME == ARGV[1] { replaced[$1] = 1; print; next } !($1 in repla
     "$work/copied" "$folder/files.tsv" >"$folder/files.tsv.new"
 mv "$folder/files.tsv.new" "$folder/files.tsv"
 
+# What was deleted, for restoring this dump or an older one. Lines stay, also if the database no
+# longer has them. The table is missing in a system that is not updated yet.
+deletions "$folder" >"$work/deletions"
+if [ -n "$(database_query geotrove "SELECT to_regclass('dataset_deletions')")" ]; then
+    database_query geotrove "SELECT concat_ws(E'\t', dataset_id, coalesce(version_id::text, '-'), deleted_at)
+        FROM dataset_deletions" >>"$work/deletions"
+fi
+awk -F '\t' '!seen[$1 FS $2]++' "$work/deletions" >"$folder/deletions.tsv.new"
+# Before the dump, so that a dump is never newer than its list.
+mv "$folder/deletions.tsv.new" "$folder/deletions.tsv"
+
 (cd "$folder" && sha256sum database.dump.new | sed 's/\.new$//' >database.sha256.new)
 mv "$folder/database.dump.new" "$folder/database.dump"
 mv "$folder/database.sha256.new" "$folder/database.sha256"

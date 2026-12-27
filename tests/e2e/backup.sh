@@ -125,8 +125,13 @@ unfinished=$(announce "$unfinished_dataset" large.tif 100000000)
 head -c 67108864 /dev/zero >"$work/part"
 expect 204 owner PUT "/versions/$unfinished/parts/1" -H "Content-Type: application/octet-stream" --data-binary "@$work/part"
 
+# This one is backed up, and deleted afterwards.
+removed_dataset=$(dataset Removed)
+removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
+
 converted "$raster"
 converted "$vector"
+converted "$removed"
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
     storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
@@ -229,13 +234,33 @@ check "a file that changed at the same size does not replace its copy" keeps_the
 # The file is back as it was, with a new time.
 check "a file with only a new time is backed up" bash scripts/backup.sh "$backup"
 
+# A dataset is deleted after a backup. Its old dump is then restored with the list of a newer backup.
+bash scripts/backup.sh "$backup" >/dev/null
+mkdir "$work/older"
+cp -p "$backup"/{database.dump,database.sha256,deleted.txt} "$work/older"
+files_of() { storage lsf --recursive --files-only storage:geotrove | grep -F "/$1/" || true; }
+check "the dataset has files before it is deleted" test -n "$(files_of "$removed")"
+check "the owner deletes a dataset" expect 303 owner DELETE "/datasets/$removed_dataset" "${json[@]}" \
+    -d '{"title":"Removed"}'
+files_are_gone() {
+    for _ in $(seq 30); do
+        [ -n "$(files_of "$removed")" ] || return 0
+        sleep 1
+    done
+    return 1
+}
+check "its files leave the storage" files_are_gone
+check "a backup after a deletion succeeds" bash scripts/backup.sh "$backup"
+cp -p "$work/older"/* "$backup"
+check "an older dump with the newer list passes its check" bash scripts/restore.sh --check "$backup"
+
 # --- Restoring ------------------------------------------------------------------------------------
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
 docker compose stop app worker convert-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
-sql 'TRUNCATE users, datasets, dataset_versions, grants, access_logs, jobs CASCADE' >/dev/null
+sql 'TRUNCATE users, datasets, dataset_versions, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
 check "restoring is refused when the storage holds other files" refuses 'storage already holds'
 
@@ -286,6 +311,14 @@ check "a stranger gets no raster tile" expect 404 stranger GET "$raster_tile"
 check "a stranger gets no vector tile" expect 404 stranger GET "$vector_tile"
 maps_are_back() { [ "$(map_files)" = "$maps" ]; }
 check "the map files are back" maps_are_back
+
+check "the deleted dataset stays deleted" expect 404 owner GET "/datasets/$removed_dataset"
+check "its version stays deleted" expect 404 owner GET "/versions/$removed/download"
+check "its files stay deleted" test -z "$(files_of "$removed")"
+remembers_the_deletion() {
+    [ "$(sql "SELECT count(*) FROM dataset_deletions WHERE dataset_id = '$removed_dataset'")" = 2 ]
+}
+check "the restored system remembers the deletion for its next backup" remembers_the_deletion
 
 # The storage no longer knows the unfinished upload, and the usual clean-up removes what is left of it.
 unfinished_is_cleaned_up() {

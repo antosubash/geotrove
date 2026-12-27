@@ -45,7 +45,7 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
             forget(datasetId, file);
             setState({ step: 'done' });
             // Shows the conversion that has now started.
-            router.reload({ only: ['file', 'map', 'latest'] });
+            router.reload({ only: ['file', 'withdrawn', 'map', 'latest'] });
         } catch (error) {
             if (left.current?.signal.aborted) {
                 return;

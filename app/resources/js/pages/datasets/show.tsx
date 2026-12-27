@@ -6,6 +6,8 @@ import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFi
 import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
+import WithdrawOrDelete from '@/components/WithdrawOrDelete';
+import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
 import { offersUpload } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
@@ -15,6 +17,8 @@ interface Props {
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
     file: ReadyFile | null;
+    /** Set when the newest file was taken back. Only those who may edit the dataset are then given it. */
+    withdrawn: Withdrawal | null;
     map: MapVersion | null;
     latest: Latest | null;
     upload_limit: UploadLimit;
@@ -22,7 +26,17 @@ interface Props {
     invitations: Invitation[];
 }
 
-export default function Show({ dataset, is_owner, file, map, latest, upload_limit, grants, invitations }: Props) {
+export default function Show({
+    dataset,
+    is_owner,
+    file,
+    withdrawn,
+    map,
+    latest,
+    upload_limit,
+    grants,
+    invitations,
+}: Props) {
     const canUpload = is_owner && offersUpload(file !== null, latest?.status);
 
     return (
@@ -39,6 +53,7 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                     </Text>
                 </div>
 
+                {withdrawn && <Withdrawn withdrawal={withdrawn} versionId={file?.id} canUndo={is_owner} />}
                 {map && <DatasetMap key={map.version_id} version={map} />}
 
                 {dataset.description && (
@@ -52,7 +67,7 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                     </Button>
                 )}
 
-                <DatasetFile file={file} latest={latest} />
+                <DatasetFile file={file} latest={latest} isWithdrawn={withdrawn !== null} />
                 {canUpload && (
                     <UploadForm
                         datasetId={dataset.id}
@@ -65,6 +80,8 @@ export default function Show({ dataset, is_owner, file, map, latest, upload_limi
                     <>
                         <Separator />
                         <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
+                        <Separator />
+                        <WithdrawOrDelete dataset={dataset} versionId={withdrawn ? undefined : file?.id} />
                     </>
                 )}
             </div>

@@ -6,3 +6,4 @@ pub mod invitations;
 pub mod tiles;
 pub mod uploads;
 pub mod welcome;
+pub mod withdrawals;

@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::config::registration::Registration;
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
+use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome, withdrawals};
 use crate::services::large_files::PART_SIZE;
 
 pub fn routes(route: &mut Router, registration: Registration) {
@@ -62,6 +62,7 @@ pub fn routes(route: &mut Router, registration: Registration) {
     // No sign-in in front of these: being sent there would tell a guest that the dataset exists.
     route.get("/datasets/{dataset}", datasets::show);
     route.patch("/datasets/{dataset}", datasets::update);
+    route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
     route
         .post("/datasets/{dataset}/grants", grants::store)
@@ -88,6 +89,9 @@ pub fn routes(route: &mut Router, registration: Registration) {
     route
         .get("/versions/{version}/download", downloads::show)
         .middleware(CacheHeaders::new().private().no_cache());
+
+    route.post("/versions/{version}/withdraw", withdrawals::store);
+    route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 
     route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
     route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);

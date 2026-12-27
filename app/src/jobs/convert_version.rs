@@ -1,16 +1,17 @@
 use std::fs;
 
 use laravel::container::Inject;
-use laravel::db;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::{db, task};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetVersion, Kind, Meta, Status};
+use crate::services::deletions;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::scratch::{self, Scratch, Space};
 
@@ -86,7 +87,10 @@ impl ConvertVersion {
         let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
         let space = scratch.reserve(attempt, bytes).await?;
         let outcome = match has_space(&version, space).await {
-            Ok(true) => convert(version, attempt, &files, &scratch).await,
+            Ok(true) => tokio::select! {
+                outcome = convert(version, attempt, &files, &scratch) => outcome,
+                () = deleted(attempt.version_id) => Ok(Outcome::Done),
+            },
             Ok(false) => Ok(Outcome::Later(10)),
             Err(error) => Err(error),
         };
@@ -97,6 +101,11 @@ impl ConvertVersion {
             // The hourly clean-up tries again.
             Ok(false) => tracing::warn!(version = %attempt.version_id, "the converter does not stop"),
             Err(error) => laravel::report(error),
+        }
+
+        if !exists(attempt.version_id).await? {
+            // This worker may have stored the map after all files of the version were removed.
+            return deletions::remove_files(&files, attempt.version_id).await;
         }
 
         match outcome {
@@ -121,6 +130,24 @@ impl ConvertVersion {
         .await?;
 
         Ok(())
+    }
+}
+
+async fn exists(version_id: Uuid) -> laravel::Result<bool> {
+    DatasetVersion::query()
+        .filter(DatasetVersion::id.eq(version_id))
+        .exists()
+        .await
+}
+
+/// Waits until the version is deleted, so that its conversion does not go on for hours.
+async fn deleted(version_id: Uuid) {
+    loop {
+        task::sleep(5.seconds()).await;
+        // A database that does not answer now is no reason to give up a conversion.
+        if matches!(exists(version_id).await, Ok(false)) {
+            return;
+        }
     }
 }
 
@@ -252,8 +279,8 @@ async fn store(
     };
 
     // Another worker may have taken over, or may even have finished. A version never changes once it is ready.
-    let status = DatasetVersion::find_or_fail(version.id).await?.status;
-    if status != Status::Converting || !scratch.is_current(attempt).await? {
+    let status = DatasetVersion::find(version.id).await?.map(|version| version.status);
+    if status != Some(Status::Converting) || !scratch.is_current(attempt).await? {
         return Ok(());
     }
     files.store_file(&version.derived_key(), &output).await?;
