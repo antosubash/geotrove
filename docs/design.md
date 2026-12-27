@@ -179,7 +179,7 @@ Other rules:
 - [ ] Hosting: institute servers or a cloud provider?
 - [ ] DOIs: can the library issue them through DataCite?
 - [ ] Upkeep: who maintains the platform after the first year?
-- [ ] Licence: Apache 2.0 is proposed because other institutes can adopt it easily.
+- [x] Licence: Apache 2.0, because other institutes can adopt it easily.
 
 ## Sources
 
