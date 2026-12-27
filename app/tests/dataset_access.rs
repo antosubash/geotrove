@@ -7,7 +7,7 @@ use laravel::prelude::Params;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use support::{dataset_of, grant, in_days, people, user, version_of};
+use support::{comparable, dataset_of, grant, in_days, people, user, version_of};
 
 const CREATE_ACCOUNT_FIRST: &str = "Ask them to create an account and confirm their email first.";
 
@@ -84,23 +84,7 @@ async fn a_hidden_a_missing_and_an_impossible_dataset_answer_the_same(app: Appli
                     }
                     let response = request.await;
                     assert_eq!(response.status(), 404, "{method} {url} {headers:?}");
-                    // The page repeats the address that was asked for; nothing else may differ.
-                    let mut answer = vec![response.text().replace(id, "ID")];
-                    for (name, value) in response.headers() {
-                        // These change with every request, or with the length of the address.
-                        let varies = [
-                            "x-request-id",
-                            "date",
-                            "set-cookie",
-                            "content-length",
-                            "x-ratelimit-remaining",
-                        ];
-                        if !varies.contains(&name.as_str()) {
-                            let value = String::from_utf8_lossy(value.as_bytes()).replace(id, "ID");
-                            answer.push(format!("{name}: {value}"));
-                        }
-                    }
-                    answer[1..].sort();
+                    let answer = comparable(&response, id);
                     seen.push(((method, route, person.is_some()), answer, id));
                 }
             }

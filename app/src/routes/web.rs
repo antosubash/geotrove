@@ -1,9 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
-use laravel::http::middleware::{LimitBody, Throttle, Timeout};
+use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, grants, uploads, welcome};
+use crate::http::handlers::{datasets, downloads, grants, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 
 pub fn routes(route: &mut Router) {
@@ -68,6 +68,9 @@ pub fn routes(route: &mut Router) {
     route
         .delete("/versions/{version}/upload", uploads::destroy)
         .middleware(Timeout::after(5.minutes()));
+    route
+        .get("/versions/{version}/download", downloads::show)
+        .middleware(CacheHeaders::new().private().no_cache());
 
     route.fallback(async || laravel::abort(404));
 }

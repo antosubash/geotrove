@@ -84,6 +84,14 @@ impl DatasetVersion {
         Self::matching_or_404(id, Dataset::visible_to(user.as_ref())).await
     }
 
+    /// Checks again while a long answer is being sent. `Auth` would still hold the user as loaded at its start.
+    pub async fn still_visible_or_404(user_id: u64, id: Uuid) -> laravel::Result<()> {
+        let user = User::find(user_id).await?;
+        Self::matching_or_404(id, Dataset::visible_to(user.as_ref())).await?;
+
+        Ok(())
+    }
+
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let user = auth.user().await?;
         Self::matching_or_404(id, Dataset::managed_by(user.as_ref())).await
