@@ -1,4 +1,4 @@
-import { Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { Avatar, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
@@ -65,10 +65,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <Spacer />
                 {user ? (
                     <Dropdown position="top" align="end">
+                        {/* The initials only: a long name would push the page wider than a phone. */}
                         <Dropdown.Trigger>
-                            <Profile name={user.name} />
+                            <Profile avatar={<Avatar size="sm" name={user.name} />} aria-label={user.name} />
                         </Dropdown.Trigger>
-                        <UserMenu />
+                        <UserMenu name={user.name} />
                     </Dropdown>
                 ) : (
                     <Button href="/login" size="sm">
@@ -84,9 +85,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
-function UserMenu() {
+function UserMenu({ name }: { name?: string }) {
     return (
         <Dropdown.Menu>
+            {name && <Dropdown.Heading className="max-w-60 wrap-anywhere">{name}</Dropdown.Heading>}
             <Dropdown.Item href="/tokens" icon={KeyIcon}>
                 Access tokens
             </Dropdown.Item>

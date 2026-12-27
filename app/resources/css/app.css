@@ -12,3 +12,11 @@
 @theme {
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
+
+/* MapLibre's button to close a popup is too small for a finger. */
+.maplibregl-popup .maplibregl-popup-close-button {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1.25rem;
+    line-height: 1;
+}
