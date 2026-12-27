@@ -50,7 +50,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Originals are never modified. A version never changes once it is `ready`.
 - The setting `upload_limit` holds the largest file, 1 GB by default. Read it with `UploadLimit::current()`, never write the number elsewhere. It will rise to 300 GB, so no code holds a whole file in memory.
 - Uploaded files are hostile until checked. Only the converter opens them with GDAL. It has no network, and each job sees only its own files.
-- Never log a password, session, token or key.
+- Never log a password, session, token or key. A link that holds a secret carries it in the query, never in the path.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
 
 ## Code

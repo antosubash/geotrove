@@ -68,8 +68,8 @@
         "colleague": "302 /datasets",
         "owner": "302 /datasets"
     },
-    "GET /reset-password/{token}": {
-        "guest": 200,
+    "GET /reset-password": {
+        "guest": 404,
         "stranger": "302 /datasets",
         "unverified": "302 /datasets",
         "expired": "302 /datasets",

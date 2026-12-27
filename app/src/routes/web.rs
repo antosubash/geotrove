@@ -29,7 +29,7 @@ pub fn routes(route: &mut Router) {
             .post("/forgot-password", password_reset_links::store)
             .middleware(Throttle::per_minute(6).bucket("password-link"));
 
-        route.get("/reset-password/{token}", password_resets::create);
+        route.get("/reset-password", password_resets::create);
         route
             .post("/reset-password", password_resets::store)
             .middleware(Throttle::per_minute(6).bucket("password-reset"));
