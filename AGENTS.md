@@ -8,7 +8,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts work, and all services start. Datasets come next, with Task 2 of the build plan.
+**Status:** accounts, datasets, access rules and sharing work, with minimal pages. Uploads come next, with Task 3 of the build plan.
 
 ## Layout
 
@@ -25,7 +25,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 **Access**
 
 - Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
-- `DatasetPolicy` is the only place that decides access. Lists use the same query scope, so a list and a page cannot disagree.
+- `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Lists use the same query scope, so a list and a page cannot disagree.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404` or `managed_or_404`, never as a handler argument.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.

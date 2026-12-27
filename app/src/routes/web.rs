@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, welcome};
+use crate::http::handlers::{datasets, grants, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -45,7 +45,15 @@ pub fn routes(route: &mut Router) {
         .middleware(RequireVerifiedEmail)
         .group(|route| {
             route.get("/datasets", datasets::index);
+            route.post("/datasets", datasets::store);
         });
+
+    // No sign-in in front of these: being sent there would tell a guest that the dataset exists.
+    route.get("/datasets/{dataset}", datasets::show);
+    route
+        .post("/datasets/{dataset}/grants", grants::store)
+        .middleware(Throttle::per_minute(20).bucket("grants"));
+    route.delete("/datasets/{dataset}/grants/{grant}", grants::destroy);
 
     route.fallback(async || laravel::abort(404));
 }
