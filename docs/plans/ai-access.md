@@ -77,7 +77,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 - `access_logs` stores the way in and the id of the token.
 - A token may send 600 requests a minute.
 
-**Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
+**Tests.** `access-matrix/` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
 ## Step 2: command line
 
@@ -123,7 +123,7 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 - **Limits per token:** the 600 requests a minute of the API, and 30 pictures a minute. An answer has at most 20 datasets, or 50 layers with 100 columns each, and at most 200 characters of a name or coordinate system.
 - **Searching** by word, time, type and area joins `find_datasets` with the catalog ([#44](https://github.com/antosubash/geotrove/issues/44)).
 
-**Tests.** `access-matrix.json` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+**Tests.** `access-matrix/` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
 
 ## Where the code goes
 

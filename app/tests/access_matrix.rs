@@ -1,6 +1,8 @@
 //! Tries every route in every situation of a dataset, as every kind of person.
 //!
-//! `access-matrix.json` lists the routes. A new route goes into that file, or the build fails. Its
+//! The files in `access-matrix/` list the routes, one file for each feature, so that two pull
+//! requests seldom change the same one. A new route goes into the file of its feature, or into a new
+//! file for a new feature, or the build fails. A route may be listed only once. Its
 //! key is the method and the address as in `routes/web.rs`. `right` says what a person needs:
 //!
 //! - `see`, `edit` or `manage` for a route about a dataset. `answer` is what people with that right
@@ -13,6 +15,8 @@
 //! An answer is a status, or a status and the page that it leads to, plus `with errors` if the form
 //! was refused. More fields are optional:
 //!
+//! - `public` is true if a name in braces in the address says nothing about a dataset. All other such
+//!   addresses hide what the name stands for, so they need a right.
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
 //!   created, before the owner lets assistants read it.
@@ -34,6 +38,7 @@
 mod support;
 
 use std::collections::BTreeMap;
+use std::fs;
 
 use app::models::{Dataset, User};
 use app::services::tokens::{self, Holder};
@@ -49,7 +54,7 @@ use support::levels::{Right, WITHDRAWN, levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
-const MATRIX: &str = include_str!("access-matrix.json");
+const MATRIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/access-matrix");
 
 #[derive(Deserialize)]
 #[serde(tag = "right", rename_all = "snake_case")]
@@ -65,6 +70,8 @@ enum Route {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Open {
+    #[serde(default)]
+    public: bool,
     guest: Value,
     unverified: Value,
     verified: Value,
@@ -102,6 +109,10 @@ impl Route {
             Self::Edit(route) => Some((Right::Edit, route)),
             Self::Manage(route) => Some((Right::Manage, route)),
         }
+    }
+
+    fn is_public(&self) -> bool {
+        matches!(self, Self::None(route) if route.public)
     }
 
     fn send(&self) -> Option<&Value> {
@@ -151,8 +162,43 @@ impl Route {
     }
 }
 
+/// The routes of all files in `access-matrix/`.
 fn matrix() -> BTreeMap<String, Route> {
-    serde_json::from_str(MATRIX).expect("access-matrix.json names a right and its answers for every route")
+    let files = fs::read_dir(MATRIX).expect("app/tests/access-matrix").map(|entry| {
+        let path = entry.expect("a file").path();
+        let text = fs::read_to_string(&path).expect("a file that can be read");
+        (path.display().to_string(), text)
+    });
+    merge(files)
+}
+
+/// Puts together the routes of files, each with its name. Two files that list the same route would
+/// hide one of the two answers.
+fn merge(files: impl Iterator<Item = (String, String)>) -> BTreeMap<String, Route> {
+    let mut all = BTreeMap::new();
+    for (file, text) in files {
+        let routes: BTreeMap<String, Route> = serde_json::from_str(&text)
+            .unwrap_or_else(|error| panic!("{file} names a right and its answers for every route: {error}"));
+        for (name, route) in routes {
+            assert!(
+                all.insert(name.clone(), route).is_none(),
+                "`{name}` is listed twice, the second time in {file}"
+            );
+        }
+    }
+
+    all
+}
+
+#[test]
+#[should_panic(expected = "`GET /` is listed twice, the second time in b.json")]
+fn a_route_listed_in_two_files_is_refused() {
+    let routes = r#"{ "GET /": { "right": "none", "guest": 200, "unverified": 200, "verified": 200 } }"#;
+    merge(
+        ["a.json", "b.json"]
+            .into_iter()
+            .map(|file| (file.to_owned(), routes.to_owned())),
+    );
 }
 
 /// Every method and address that the app answers, as Laravel itself lists them.
@@ -181,13 +227,13 @@ fn differences(app: &Application) -> Vec<String> {
     let (matrix, routes) = (matrix(), routes(app));
     let missing = routes.iter().filter(|route| !matrix.contains_key(*route)).map(|route| {
         format!(
-            "`{route}` is not in app/tests/access-matrix.json. Add it there with the right it needs and its answer."
+            "`{route}` is not in app/tests/access-matrix/. Add it to the file of its feature, with the right it needs and its answer."
         )
     });
     let gone = matrix
         .keys()
         .filter(|route| !routes.contains(route))
-        .map(|route| format!("`{route}` is no route of the app. Remove it from app/tests/access-matrix.json."));
+        .map(|route| format!("`{route}` is no route of the app. Remove it from app/tests/access-matrix/."));
 
     missing.chain(gone).collect()
 }
@@ -221,26 +267,19 @@ fn a_forgotten_route_is_named(app: Application) {
     }
 }
 
-/// The addresses with a name in braces that say nothing about a dataset. All others hide what the
-/// name stands for.
-const PUBLIC_ADDRESSES: [&str; 6] = [
-    "/{fallback}",
-    "/api/{fallback}",
-    "/auth/{provider}/callback",
-    "/auth/{provider}/redirect",
-    "/tokens/{token}",
-    "/verify-email/{id}/{hash}",
-];
-
 #[test]
 fn every_route_about_a_dataset_needs_a_right() {
     for (name, route) in matrix() {
         let (_, address) = name.split_once(' ').expect("a method and an address");
-        let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address) && !address.starts_with("/admin");
+        assert!(
+            !route.is_public() || address.contains('{'),
+            "{name}: `public` is only for an address with a name in braces"
+        );
+        let hides = address.contains('{') && !route.is_public() && !address.starts_with("/admin");
         assert_eq!(
             hides,
             route.guarded().is_some(),
-            "{name} needs the right to see, edit or manage, unless its address is in PUBLIC_ADDRESSES"
+            "{name} needs the right to see, edit or manage, unless it is marked `public`"
         );
         let administers = matches!(route, Route::Administer(_));
         assert_eq!(
@@ -380,7 +419,7 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
 
     assert!(
         wrong.is_empty(),
-        "\nThese answers differ from app/tests/access-matrix.json:\n{}",
+        "\nThese answers differ from app/tests/access-matrix/:\n{}",
         wrong.join("\n")
     );
 

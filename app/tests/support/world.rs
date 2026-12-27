@@ -1,4 +1,4 @@
-//! One dataset with everyone around it, to try the routes of `access-matrix.json` on.
+//! One dataset with everyone around it, to try the routes of `access-matrix/` on.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -150,7 +150,7 @@ impl World {
             assert!(
                 !address.contains('{'),
                 "{address}: say in `World::create` in app/tests/support/world.rs what the name in braces stands for, \
-                 or give the route a `version` in access-matrix.json"
+                 or give the route a `version` in access-matrix/"
             );
         }
 

@@ -1,0 +1,111 @@
+{
+    "GET /api/datasets": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "POST /api/datasets": {
+        "right": "none",
+        "scope": "write",
+        "send": {
+            "title": "New dataset",
+            "licence": "CC BY 4.0"
+        },
+        "guest": 401,
+        "unverified": 403,
+        "verified": 201
+    },
+    "GET /api/datasets/{dataset}": {
+        "right": "see",
+        "scope": "read",
+        "answer": 200
+    },
+    "PATCH /api/datasets/{dataset}": {
+        "right": "edit",
+        "scope": "write",
+        "send": {
+            "title": "New title"
+        },
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/grants": {
+        "right": "manage",
+        "scope": "read",
+        "answer": 200
+    },
+    "POST /api/datasets/{dataset}/grants": {
+        "right": "manage",
+        "scope": "share",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": 200
+    },
+    "DELETE /api/datasets/{dataset}/grants/{grant}": {
+        "right": "manage",
+        "scope": "share",
+        "answer": 204
+    },
+    "POST /api/datasets/{dataset}/versions": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "send": {
+            "name": "snow.tif",
+            "size": 4
+        },
+        "answer": 200
+    },
+    "GET /api/versions/{version}": {
+        "right": "edit",
+        "scope": "read",
+        "upload": true,
+        "version": "uploading",
+        "answer": 200
+    },
+    "GET /api/versions/{version}/parts": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "answer": 200
+    },
+    "PUT /api/versions/{version}/parts/{number}": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "send": "part",
+        "answer": 204
+    },
+    "POST /api/versions/{version}/complete": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "answer": 204
+    },
+    "DELETE /api/versions/{version}/upload": {
+        "right": "edit",
+        "scope": "write",
+        "upload": true,
+        "version": "uploading",
+        "answer": 204
+    },
+    "GET /api/versions/{version}/download": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /api/{fallback}": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404,
+        "public": true
+    }
+}
