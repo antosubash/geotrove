@@ -1,0 +1,44 @@
+use laravel::auth::{Authenticate, RequireVerifiedEmail};
+use laravel::http::middleware::{CacheHeaders, Throttle};
+use laravel::prelude::*;
+
+use super::uploads;
+use crate::http::handlers::api::{datasets, grants, versions};
+use crate::http::handlers::downloads;
+use crate::http::middleware::{Needs, limit_requests};
+use crate::services::tokens::{READ, SHARE, WRITE};
+
+/// Laravel puts `/api` in front of each address. Every route is in a group that names the scope it
+/// needs, which is checked before anything is looked up.
+pub fn routes(route: &mut Router) {
+    route
+        .middleware(limit_requests)
+        .middleware(CacheHeaders::new().private().no_cache())
+        .group(|route| {
+            route.middleware(Needs(READ)).group(|route| {
+                route.get("/datasets", datasets::index);
+                route.get("/datasets/{dataset}", datasets::show);
+                route.get("/datasets/{dataset}/grants", grants::index);
+                route.get("/versions/{version}", versions::show);
+                route.get("/versions/{version}/download", downloads::show);
+            });
+
+            route.middleware(Needs(WRITE)).group(|route| {
+                route
+                    .post("/datasets", datasets::store)
+                    .middleware(Authenticate)
+                    .middleware(RequireVerifiedEmail);
+                route.patch("/datasets/{dataset}", datasets::update);
+                uploads::routes(route);
+            });
+
+            route.middleware(Needs(SHARE)).group(|route| {
+                // The same count as the page, for all of a person's tokens together: the answer says
+                // whether an address has an account.
+                route
+                    .post("/datasets/{dataset}/grants", grants::store)
+                    .middleware(Throttle::per_minute(20).bucket("grants"));
+                route.delete("/datasets/{dataset}/grants/{grant}", grants::destroy);
+            });
+        });
+}

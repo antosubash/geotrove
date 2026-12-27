@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
-use crate::services::details::{self, Details, entries};
+use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
@@ -27,6 +27,22 @@ pub struct NewDataset {
     description: Option<String>,
     #[validate(required, max_length(255), Storable)]
     licence: String,
+}
+
+impl NewDataset {
+    /// Creates the dataset for the visitor. It starts private to them.
+    pub async fn save(self, visitor: &Visitor) -> laravel::Result<Dataset> {
+        let owner = visitor.account().ok_or_else(|| laravel::abort(403))?;
+
+        create!(Dataset {
+            owner_id: owner.id,
+            title: self.title,
+            description: self.description.unwrap_or_default(),
+            licence: self.licence,
+            created_through: visitor.token_id(),
+        })
+        .await
+    }
 }
 
 #[laravel::auth::page(home)]
@@ -57,14 +73,8 @@ pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("datasets/create", props! {}))
 }
 
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) -> laravel::Result<Redirect> {
-    let dataset = create!(Dataset {
-        owner_id: user.id,
-        title: &form.title,
-        description: form.description.unwrap_or_default(),
-        licence: &form.licence,
-    })
-    .await?;
+pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel::Result<Redirect> {
+    let dataset = form.save(&Visitor::of(&auth).await?).await?;
 
     Ok(redirect!(show, dataset.id))
 }
@@ -113,26 +123,10 @@ pub async fn show(
 
     // Only the owner learns who else has access.
     let grants = if is_owner {
-        Grant::query()
-            .with(Grant::user)
-            .filter(Grant::dataset_id.eq(dataset.id))
-            .order_by(Grant::id.asc())
-            .get()
-            .await?
+        Grant::listed(dataset.id).await?
     } else {
         Vec::new()
     };
-    let grants: Vec<_> = grants
-        .iter()
-        .map(|grant| {
-            json!({
-                "id": grant.id,
-                "name": grant.user.name,
-                "email": grant.user.email,
-                "expires_at": grant.expires_at,
-            })
-        })
-        .collect();
 
     let invitations = if is_owner {
         Invitation::query()
@@ -156,11 +150,7 @@ pub async fn show(
         .collect();
 
     // Everyone with access may download a ready version.
-    let ready = DatasetVersion::query()
-        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::shown())
-        .order_by(DatasetVersion::number.desc())
-        .first()
-        .await?;
+    let ready = DatasetVersion::newest_shown(dataset.id).await?;
     let map = match &ready {
         Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
@@ -211,25 +201,14 @@ pub async fn show(
         })
     });
 
+    let mut shown = details::shown(&dataset, &owner);
+    shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
     let limit = UploadLimit::current().await?.bytes();
 
     Ok(inertia::render(
         "datasets/show",
         props! {
-            "dataset" => json!({
-                "id": dataset.id,
-                "title": dataset.title,
-                "description": dataset.description,
-                "licence": dataset.licence,
-                "owner": owner.name,
-                "keywords": entries(&dataset.keywords),
-                "authors": entries(&dataset.authors),
-                "covers_from": dataset.covers_from,
-                "covers_to": dataset.covers_to,
-                "source_url": dataset.source_url,
-                "source_doi": dataset.source_doi,
-                "open_to_assistants": is_owner.then_some(dataset.open_to_assistants),
-            }),
+            "dataset" => shown,
             is_owner,
             file,
             attachments,

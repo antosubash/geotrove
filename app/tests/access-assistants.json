@@ -6,6 +6,13 @@
         "colleague": "none",
         "owner": "none"
     },
+    "held back, shared with nobody": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
     "open to assistants": {
         "stranger": "none",
         "unverified account": "none",

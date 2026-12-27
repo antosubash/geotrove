@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::models::Dataset;
 
@@ -47,6 +48,28 @@ pub struct DatasetVersion {
 }
 
 impl DatasetVersion {
+    /// The version that everyone with access to a dataset gets.
+    pub async fn newest_shown(dataset_id: Uuid) -> laravel::Result<Option<Self>> {
+        DatasetVersion::query()
+            .filter(DatasetVersion::dataset_id.eq(dataset_id) & DatasetVersion::shown())
+            .order_by(DatasetVersion::number.desc())
+            .first()
+            .await
+    }
+
+    /// For the API. Only for people who may see the dataset.
+    pub fn described(&self) -> Value {
+        json!({
+            "id": self.id,
+            "dataset_id": self.dataset_id,
+            "number": self.number,
+            "kind": self.kind,
+            "status": self.status,
+            "name": self.original_name,
+            "size_bytes": self.size_bytes,
+        })
+    }
+
     /// Where the map-ready copy is stored. Built from the id, never from anything a user typed.
     pub fn derived_key(&self) -> String {
         format!("derived/{}/{}", self.id, self.derived_name())

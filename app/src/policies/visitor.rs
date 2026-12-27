@@ -1,6 +1,6 @@
 use laravel::auth::{Auth, Authorizable, MustVerifyEmail, PersonalAccessToken};
 
-use crate::models::User;
+use crate::models::{User, Way};
 use crate::services::tokens::{self, Holder};
 
 /// Whoever is asking: the account, if there is one, and the way they came in.
@@ -18,6 +18,17 @@ pub enum Through {
     Browser,
     Script(i64),
     Assistant(i64),
+}
+
+impl Through {
+    /// As the access log writes it.
+    pub fn way(self) -> Way {
+        match self {
+            Self::Browser => Way::Browser,
+            Self::Script(_) => Way::Script,
+            Self::Assistant(_) => Way::Assistant,
+        }
+    }
 }
 
 impl Authorizable for Visitor {}
@@ -61,6 +72,13 @@ impl Visitor {
         self.through
     }
 
+    pub fn token_id(&self) -> Option<i64> {
+        match self.through {
+            Through::Browser => None,
+            Through::Script(id) | Through::Assistant(id) => Some(id),
+        }
+    }
+
     /// The same visitor as the database knows them now. For checks during a long answer. Fails if
     /// their token has ended.
     pub async fn reload(&self) -> laravel::Result<Self> {
@@ -68,7 +86,7 @@ impl Visitor {
             Some(user) => user.fresh().await?,
             None => None,
         };
-        let (Through::Script(id) | Through::Assistant(id)) = self.through else {
+        let Some(id) = self.token_id() else {
             return Ok(Self::in_browser(user));
         };
 

@@ -5,6 +5,7 @@ pub mod assistants;
 pub mod levels;
 pub mod raster;
 pub mod vector;
+pub mod world;
 
 use std::path::Path;
 use std::process::Command;
