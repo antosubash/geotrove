@@ -11,5 +11,10 @@
         "right": "manage",
         "version": "raster",
         "answer": "302 /"
+    },
+    "POST /versions/{version}/release": {
+        "right": "edit",
+        "version": "raster",
+        "answer": "302 /"
     }
 }

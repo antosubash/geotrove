@@ -2,13 +2,17 @@
 
 mod support;
 
-use app::models::{AccessLog, Action, Dataset, User, Way};
+use app::models::{AccessLog, Action, AgreedAccess, Dataset, User, Way};
+use app::services::tokens::{self, Holder};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
+use support::levels::open;
+use support::mcp::{call, send};
+use support::raster::{elevation, raster_version};
 use support::{dataset_of, grant, people, user, version_of, version_with};
 
 const ELEVATION: &str = "../tests/data/elevation-float32.tif";
@@ -92,6 +96,30 @@ async fn opening_the_page_is_written_once_an_hour_for_each_person(app: Applicati
 }
 
 #[laravel::test]
+async fn visits_of_guests_are_written_once_an_hour_for_each_network(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    let url = format!("/datasets/{}", people.dataset.id);
+
+    app.get(url.clone()).await.assert_ok();
+    app.get(url.clone()).await.assert_ok();
+    // Nobody has shown that this address is theirs, so the owner is given no name.
+    app.get(url.clone())
+        .acting_as(people.named("unverified account"))
+        .await
+        .assert_ok();
+    let rows = AccessLog::query().get().await?;
+    let seen: Vec<_> = rows.iter().map(|row| (row.user_id, row.action)).collect();
+    assert_eq!(seen, [(None, Action::Open)]);
+
+    app.travel(61.minutes());
+    app.get(url).await.assert_ok();
+    assert_eq!(count().await?, 2);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn visits_that_show_nothing_and_the_owners_own_are_not_written(app: Application) -> laravel::Result<()> {
     let people = people().await?;
     let url = format!("/datasets/{}", people.dataset.id);
@@ -110,6 +138,98 @@ async fn visits_that_show_nothing_and_the_owners_own_are_not_written(app: Applic
         .assert_not_found();
     }
     assert_eq!(count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reads_with_a_token_are_written_with_the_way_in(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let mut dataset = people.dataset.clone();
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    let version = raster_version(&app, &dataset, &elevation().1).await?;
+    let url = format!("/api/datasets/{}", dataset.id);
+    let one = json!({ "dataset_id": dataset.id });
+    let ben = &people.colleague;
+    let script = tokens::issue(ben, "Script", Holder::Script, false, 30).await?;
+    let assistant = tokens::issue(ben, "Assistant", Holder::Assistant, false, 30).await?;
+
+    // The page, the script and the assistant each have a line of their own, once an hour.
+    for _ in 0..2 {
+        app.get(format!("/datasets/{}", dataset.id))
+            .acting_as(ben)
+            .await
+            .assert_ok();
+        app.get(&url).token(script.plain_text()).await.assert_ok();
+        for tool in ["get_dataset", "preview_dataset"] {
+            let result = call(&app, assistant.plain_text(), tool, one.clone()).await;
+            assert_ne!(result["isError"], true, "{result}");
+        }
+    }
+    let written = async || -> laravel::Result<Vec<_>> {
+        let rows = AccessLog::query().order_by(AccessLog::id.asc()).get().await?;
+        Ok(rows
+            .iter()
+            .map(|row| (row.user_id, row.version_id, row.action, row.through, row.token_id))
+            .collect())
+    };
+    let line = |way, token| (Some(ben.id), Some(version.id), Action::Open, way, token);
+    let expected = [
+        line(Way::Browser, None),
+        line(Way::Script, Some(script.token().id)),
+        line(Way::Assistant, Some(assistant.token().id)),
+    ];
+    assert_eq!(written().await?, expected);
+
+    // What shows nothing is not written: `HEAD`, a list, a refusal, and the owner's own reads.
+    app.request(laravel::axum::http::Method::HEAD, &url)
+        .token(script.plain_text())
+        .await
+        .assert_ok();
+    let stranger = tokens::issue(&user().await?, "Stranger", Holder::Assistant, false, 30).await?;
+    app.get(&url).token(stranger.plain_text()).await.assert_not_found();
+    call(&app, stranger.plain_text(), "get_dataset", one.clone()).await;
+    call(&app, assistant.plain_text(), "find_datasets", json!({})).await;
+    let own = tokens::issue(&people.owner, "Own", Holder::Assistant, false, 30).await?;
+    app.get(&url).token(own.plain_text()).await.assert_ok();
+    call(&app, own.plain_text(), "get_dataset", one.clone()).await;
+    assert_eq!(written().await?, expected);
+
+    // Each tool writes it, whichever comes first.
+    for (tool, lines) in [("preview_dataset", 4), ("get_dataset", 5)] {
+        app.travel(61.minutes());
+        call(&app, assistant.plain_text(), tool, one.clone()).await;
+        assert_eq!(count().await?, lines, "{tool}");
+    }
+
+    Ok(())
+}
+
+/// Nobody has shown that the address of the account is theirs, so it counts as a guest.
+#[laravel::test]
+async fn a_guest_with_a_token_is_written_without_a_name(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    let guest = people.named("unverified account");
+    let first = tokens::issue(guest, "First", Holder::Script, false, 30).await?;
+    let second = tokens::issue(guest, "Second", Holder::Script, false, 30).await?;
+
+    for token in [&first, &first, &second] {
+        app.get(format!("/api/datasets/{}", people.dataset.id))
+            .token(token.plain_text())
+            .await
+            .assert_ok();
+    }
+    let rows = AccessLog::query().order_by(AccessLog::id.asc()).get().await?;
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (row.user_id, row.through, row.token_id))
+        .collect();
+    let line = |token| (None, Way::Script, Some(token));
+    assert_eq!(seen, [line(first.token().id), line(second.token().id)]);
 
     Ok(())
 }
@@ -312,6 +432,34 @@ async fn nothing_is_sent_if_the_log_cannot_be_written(app: Application) -> larav
         .await;
     assert_eq!(response.status(), 500);
     assert_ne!(response.bytes().len(), std::fs::metadata(ELEVATION)?.len() as usize);
+    let token = tokens::issue(&people.colleague, "Script", Holder::Script, false, 30).await?;
+    let response = app
+        .get(format!("/api/datasets/{}", people.dataset.id))
+        .token(token.plain_text())
+        .await;
+    assert_eq!(response.status(), 500);
+    assert!(!response.text().contains("Snow depth"));
+    let mut dataset = dataset_of(&people.owner).await?;
+    grant(&dataset, &people.colleague, None).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    raster_version(&app, &dataset, &elevation().1).await?;
+    for tool in ["get_dataset", "preview_dataset"] {
+        let response = send(
+            &app,
+            token.plain_text(),
+            "tools/call",
+            json!({ "name": tool, "arguments": { "dataset_id": dataset.id } }),
+        )
+        .await;
+        let answer: Value = response.json();
+        assert!(
+            answer["error"].is_object() && answer["result"].is_null(),
+            "{tool}: {answer}"
+        );
+    }
     let response = app
         .get(format!("/datasets/{}", people.dataset.id))
         .acting_as(&people.colleague)

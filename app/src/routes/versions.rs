@@ -1,17 +1,21 @@
 use laravel::http::middleware::CacheHeaders;
 use laravel::prelude::*;
 
-use crate::http::handlers::{downloads, styles, tiles, withdrawals};
+use crate::http::handlers::{downloads, releases, styles, tiles, withdrawals};
+use crate::http::middleware::{limit_guest_downloads, limit_guest_tiles};
 
 pub fn routes(route: &mut Router) {
     route
         .get("/versions/{version}/download", downloads::show)
+        .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
     route
         .get("/attachments/{attachment}/download", downloads::attachment)
+        .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
+    route.post("/versions/{version}/release", releases::store);
     route.post("/versions/{version}/withdraw", withdrawals::store);
     route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 
@@ -19,6 +23,8 @@ pub fn routes(route: &mut Router) {
     route.put("/versions/{version}/style", styles::update);
     route.delete("/versions/{version}/style", styles::destroy);
 
-    route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
-    route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+    route.middleware(limit_guest_tiles).group(|route| {
+        route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
+        route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+    });
 }

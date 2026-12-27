@@ -107,5 +107,11 @@
         "unverified": 404,
         "verified": 404,
         "public": true
+    },
+    "POST /api/versions/{version}/release": {
+        "right": "edit",
+        "scope": "write",
+        "version": "raster",
+        "answer": 200
     }
 }

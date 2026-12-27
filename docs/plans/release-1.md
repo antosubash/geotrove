@@ -108,9 +108,9 @@ impl Dataset {
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
 }
 impl DatasetVersion {
-    /// The dataset is visible. #43 adds: and the version is released, or the visitor may edit it.
+    /// The dataset is visible, and the version is released or the visitor may edit it.
     pub fn visible_to(visitor: &Visitor) -> Condition;
-    /// What pages and lists pick the newest of: ready versions, also a withdrawn one. #43 adds "released".
+    /// What pages and lists pick the newest of: released versions, also a withdrawn one.
     pub fn shown() -> Condition;
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
     /// 410 if it is withdrawn, except for those who may edit.
@@ -121,7 +121,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, and #29 lets assistants read public datasets in `if_open_to`. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`. `if_open_to` lets assistants read what `by_level` opens to everyone. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
@@ -129,6 +129,7 @@ The access matrix lists each route with the status for each person. With levels 
 
 - `access-matrix/` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
+- `access-projects.json` says the same for the routes about a project, by what the project allows. Whoever may open its page still sees only the datasets there that `access-levels.json` lets them see.
 
 The test tries every route with every situation and person. Each task adds its situations to `access-levels.json` and `arrange` in `app/tests/support/levels.rs`, and its people to `people` in `app/tests/support/mod.rs`. Some need more of the test itself: #27 and #43 change a version, so `arrange` must also get that; #27 answers 410 to some who see a version, and gives nobody a right to a deleted dataset; and from #40 on, two people may change the same thing, so each needs a fresh one.
 
@@ -156,7 +157,7 @@ For every situation and person, one more test compares the page with the catalog
 | `projects` | `access` gains `internal` | #40 |
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
-| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; empty for versions converted before #49 | #49 |
+| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; for an archive of photos the size of the photos and their copies; empty for versions converted before #49 | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
 | `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
@@ -185,7 +186,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /invitations?token=…`, `POST /invitations` with the token in the form | whoever has the link | #65 |
 | `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback` | guests | #41 |
 | `POST` and `DELETE /versions/{version}/withdraw`, `DELETE /datasets/{dataset}` | manage | #27 |
-| `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
+| `GET` and `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
@@ -364,7 +365,9 @@ The scripts can be written now. The test of tiles needs #17, #18 and #19.
 
 **Files:** a new `services/convert/src/table.rs`, `services/convert/src/vector.rs`, `app/src/jobs/convert_version.rs`
 
-**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. It is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system. `ogr2ogr` writes the layer to FlatGeobuf, and our own code writes the Parquet file from it, because GDAL here cannot (see #46). Share the Parquet code with #46.
+**Interfaces:** the sandbox writes `work/table-{i}.parquet` for each layer in `meta.layers`, and the worker stores it as `derived/{ver}/table-{i}.parquet`. The worker records their number as `meta.tables`. A table is GeoParquet 1.1 with all rows in the order of the source, also those without a shape, all columns but binary ones, and shapes in the original coordinate system.
+
+GDAL here cannot write Parquet (see #46), so our own code does. For a GeoPackage, Shapefile or GeoJSON file, `ogr2ogr` first copies the layer to a GeoPackage, which keeps every value that fits the type of its column, and every shape. FlatGeobuf does not: it turns an empty point into the point 0 0, fails on an empty line and drops heights. A GeoParquet or CSV file is read directly, so GeoParquet keeps every type. Curves become straight lines. Column names are those of the map, which differ from the source where a name repeats or holds a line break. A CSV column of numbers stays text if a 64-bit float would change a value. A layer of more than 1998 columns is refused.
 
 **Tests**
 
@@ -442,9 +445,9 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 
 **Tests**
 
-- opening the page writes `open`, once an hour for each person and dataset; the owner's own visits are not written
+- opening the page writes `open`, once an hour for each person and dataset; reads of the details with a token count the same way, for each token; the owner's own visits are not written
 - the owner sees name, action, version and time, newest first, 50 to a page; the pieces of one download on one day are one line
-- guests appear as a daily number, without address
+- guests appear as a daily number, without address; it counts one visit an hour for each network address, or for each token, so people who share one count together
 - the entries of a person whose account is gone stay, without a name
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
@@ -518,9 +521,9 @@ Whatever adds a row for a dataset turns the error for a dataset deleted a moment
 The [image plan](image-collections.md#task-2-projects) has the tables, routes and most tests. This plan adds:
 
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
-- going public needs a shown version that is not withdrawn, and a page that lists what becomes visible, with every column name of a vector file, which the owner confirms
+- going public needs a shown version that is not withdrawn, and a page that lists what becomes visible: every released version and its attached files, withdrawn ones too, with every column name of a vector file. The owner confirms that list, and the server refuses if it has changed since
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
-- a guest's tiles and downloads have a request limit for each network address, which is a setting
+- a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on
 
 This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.
@@ -531,7 +534,9 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 **Files:** migration, `app/src/services/uploads.rs`, handlers `versions` and `datasets`, `app/src/policies/dataset.rs`, `app/src/jobs/convert_version.rs` for the checksum, `app/resources/js/pages/datasets/show.tsx`, `app/resources/js/lib/cite.ts`, `app/tests/versions.rs`
 
-`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. An archive of photos only adds to its collection, and only the owner sees those photos, so it needs no note and never waits. This has to change when collections can be shared. A file that was announced before the first release may have no note. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+
+`POST /versions/{version}/release` has a twin in the API, with the scope `write`. An assistant can use it only while nobody but the owner can find the dataset.
 
 The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
 

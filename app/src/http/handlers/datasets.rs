@@ -15,9 +15,9 @@ use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
-use crate::services::map;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
+use crate::services::{map, projects};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -48,7 +48,7 @@ impl NewDataset {
             invalid!(kind => "Only a person can say that photos may be uploaded. Create the collection in the browser.");
         }
         if is_collection && !collections::is_choice(&self.licence) {
-            invalid!(licence => "Choose a licence from the list.");
+            invalid!(licence => collections::refusal());
         }
         if is_collection && !self.rights_confirmed {
             invalid!(rights_confirmed => "Confirm that you may upload these photos.");
@@ -133,7 +133,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let mut dataset = Dataset::editable_or_404(&auth, id).await?;
     let form = request.validate::<Details>().await?;
 
-    details::save(&mut dataset, form).await?;
+    details::save(&Visitor::of(&auth).await?, &mut dataset, form).await?;
 
     Ok(redirect!(show, dataset.id))
 }
@@ -209,12 +209,10 @@ pub async fn show(
     let ready = DatasetVersion::newest_shown(dataset.id).await?;
     let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
     let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
-    // The owner's own visits say nothing, and `HEAD` shows nothing.
-    let opened_by = visitor
-        .account()
-        .filter(|_| !is_owner && request.method() != Method::HEAD);
-    if let Some(user) = opened_by {
-        AccessLog::opened(user.id, dataset.id, ready.as_ref().map(|version| version.id)).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        let version_id = ready.as_ref().map(|version| version.id);
+        AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, version_id).await?;
     }
     let map = match &ready {
         Some(version) => map::of(&tiles, files, version, is_owner).await.map(|drawn| drawn.map),
@@ -245,6 +243,13 @@ pub async fn show(
     // Only the owner follows an upload and its conversion, and learns why one failed.
     let latest = if is_owner { latest(&dataset).await? } else { None };
 
+    // Its name only for those who may open its page.
+    let project = match dataset.project_id {
+        Some(project_id) => projects::named(&visitor, project_id).await?,
+        None => None,
+    };
+    let seen_by = if is_owner { Some(dataset.seen_by().await?) } else { None };
+
     let mut shown = details::shown(&dataset, &owner);
     shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
 
@@ -253,6 +258,9 @@ pub async fn show(
         props! {
             "dataset" => shown,
             is_owner,
+            project,
+            seen_by,
+            "agreed_access" => dataset.agreed_access.filter(|_| is_owner),
             file,
             withdrawn,
             attachments,

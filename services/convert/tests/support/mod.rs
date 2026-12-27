@@ -71,10 +71,16 @@ impl Converter {
     }
 
     pub fn hand_over(&self, file: &Path, source: &str, order: &Value) -> Attempt {
-        let name = file.file_name().unwrap().to_str().unwrap();
+        self.hand_over_all(file.file_name().unwrap().to_str().unwrap(), &[(file, source)], order)
+    }
+
+    /// Hands over files with the names they get in `source/`.
+    pub fn hand_over_all(&self, name: &str, files: &[(&Path, &str)], order: &Value) -> Attempt {
         let folder = self.scratch.path().join(name).join("1");
         fs::create_dir_all(folder.join("source")).unwrap();
-        fs::copy(file, folder.join("source").join(source)).unwrap();
+        for (file, source) in files {
+            fs::copy(file, folder.join("source").join(source)).unwrap();
+        }
         fs::write(folder.join("job.tmp"), order.to_string()).unwrap();
         fs::rename(folder.join("job.tmp"), folder.join("job.json")).unwrap();
         Attempt { folder }

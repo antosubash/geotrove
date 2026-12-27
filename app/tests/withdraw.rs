@@ -99,6 +99,7 @@ async fn the_page_says_that_a_version_is_withdrawn_and_shows_no_older_one(app: A
         original_key: "originals/test",
         original_name: "secret-name.tif",
         size_bytes: 1,
+        released_at: laravel::now(),
     })
     .await?;
     page(&app, colleague, dataset)
