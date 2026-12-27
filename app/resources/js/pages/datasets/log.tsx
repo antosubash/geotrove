@@ -35,7 +35,7 @@ export default function Log({ dataset, entries }: Props) {
 
                 <Text>
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Your own visits are not listed.
+                    assistant. Of your own use, only downloads are listed.
                 </Text>
 
                 {entries.data.length === 0 ? (

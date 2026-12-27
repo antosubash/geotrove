@@ -61,33 +61,42 @@ impl AccessLog {
             return Ok(());
         }
 
-        let (user_id, dataset_id, way) = (user.id, dataset.id, visitor.through().way());
-        let token = match visitor.token_id() {
-            Some(id) => AccessLog::token_id.eq(id),
-            None => AccessLog::token_id.is_null(),
-        };
+        // Most reads end here. Only the first of an hour waits for the lock.
+        if Self::has_opening(visitor, user.id, dataset.id).await? {
+            return Ok(());
+        }
+
         // Two tabs that open at once would otherwise both find nothing written.
-        let key = format!("open:{user_id}:{dataset_id}:{:?}", visitor.through());
+        let key = format!("open:{}:{}:{:?}", user.id, dataset.id, visitor.through());
         cache::lock(&key, 30.seconds())?
             .block(5.seconds())
             .get(async || {
-                let written = Self::query()
-                    .filter(
-                        AccessLog::dataset_id.eq(dataset_id)
-                            & AccessLog::user_id.eq(user_id)
-                            & AccessLog::action.eq(Action::Open)
-                            & AccessLog::through.eq(way)
-                            & token
-                            & AccessLog::created_at.gt(laravel::now().minus(1.hours())),
-                    )
-                    .exists()
-                    .await?;
-                if !written {
-                    Self::write_opening(visitor, dataset_id, version_id).await?;
+                if !Self::has_opening(visitor, user.id, dataset.id).await? {
+                    Self::write_opening(visitor, dataset.id, version_id).await?;
                 }
 
                 Ok(())
             })
+            .await
+    }
+
+    /// Whether this person came the same way in the last hour.
+    async fn has_opening(visitor: &Visitor, user_id: u64, dataset_id: Uuid) -> laravel::Result<bool> {
+        let token = match visitor.token_id() {
+            Some(id) => AccessLog::token_id.eq(id),
+            None => AccessLog::token_id.is_null(),
+        };
+
+        Self::query()
+            .filter(
+                AccessLog::dataset_id.eq(dataset_id)
+                    & AccessLog::user_id.eq(user_id)
+                    & AccessLog::action.eq(Action::Open)
+                    & AccessLog::through.eq(visitor.through().way())
+                    & token
+                    & AccessLog::created_at.gt(laravel::now().minus(1.hours())),
+            )
+            .exists()
             .await
     }
 

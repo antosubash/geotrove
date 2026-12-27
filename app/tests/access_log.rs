@@ -11,7 +11,7 @@ use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 use support::levels::open;
-use support::mcp::call;
+use support::mcp::{call, send};
 use support::raster::{elevation, raster_version};
 use support::{dataset_of, grant, people, user, version_of, version_with};
 
@@ -198,9 +198,38 @@ async fn reads_with_a_token_are_written_with_the_way_in(app: Application) -> lar
     call(&app, own.plain_text(), "get_dataset", one.clone()).await;
     assert_eq!(written().await?, expected);
 
-    app.travel(61.minutes());
-    call(&app, assistant.plain_text(), "get_dataset", one).await;
-    assert_eq!(count().await?, 4);
+    // Each tool writes it, whichever comes first.
+    for (tool, lines) in [("preview_dataset", 4), ("get_dataset", 5)] {
+        app.travel(61.minutes());
+        call(&app, assistant.plain_text(), tool, one.clone()).await;
+        assert_eq!(count().await?, lines, "{tool}");
+    }
+
+    Ok(())
+}
+
+/// Nobody has shown that the address of the account is theirs, so it counts as a guest.
+#[laravel::test]
+async fn a_guest_with_a_token_is_written_without_a_name(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    let guest = people.named("unverified account");
+    let first = tokens::issue(guest, "First", Holder::Script, false, 30).await?;
+    let second = tokens::issue(guest, "Second", Holder::Script, false, 30).await?;
+
+    for token in [&first, &first, &second] {
+        app.get(format!("/api/datasets/{}", people.dataset.id))
+            .token(token.plain_text())
+            .await
+            .assert_ok();
+    }
+    let rows = AccessLog::query().order_by(AccessLog::id.asc()).get().await?;
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (row.user_id, row.through, row.token_id))
+        .collect();
+    let line = |token| (None, Way::Script, Some(token));
+    assert_eq!(seen, [line(first.token().id), line(second.token().id)]);
 
     Ok(())
 }
@@ -410,6 +439,27 @@ async fn nothing_is_sent_if_the_log_cannot_be_written(app: Application) -> larav
         .await;
     assert_eq!(response.status(), 500);
     assert!(!response.text().contains("Snow depth"));
+    let mut dataset = dataset_of(&people.owner).await?;
+    grant(&dataset, &people.colleague, None).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    raster_version(&app, &dataset, &elevation().1).await?;
+    for tool in ["get_dataset", "preview_dataset"] {
+        let response = send(
+            &app,
+            token.plain_text(),
+            "tools/call",
+            json!({ "name": tool, "arguments": { "dataset_id": dataset.id } }),
+        )
+        .await;
+        let answer: Value = response.json();
+        assert!(
+            answer["error"].is_object() && answer["result"].is_null(),
+            "{tool}: {answer}"
+        );
+    }
     let response = app
         .get(format!("/datasets/{}", people.dataset.id))
         .acting_as(&people.colleague)

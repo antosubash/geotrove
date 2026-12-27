@@ -35,6 +35,8 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
 
+The owner sees in the access log that you read the details or downloaded the file, and that you did it with a script or an assistant.
+
 ## Answers
 
 | Status | Means |
@@ -84,7 +86,5 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
-
-The owner of a dataset sees in its access log that you read it with a script or an assistant.
 
 Everyone who comes this way counts as an AI assistant, also with the token of a script. The server only reads so far.
