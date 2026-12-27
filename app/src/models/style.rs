@@ -1,5 +1,6 @@
 //! How a version looks on the map, as its owner saved it.
 
+use geotrove_tiles::Ramp;
 use laravel::model::model;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -37,6 +38,16 @@ pub enum RampName {
     Viridis,
     Magma,
     Grey,
+}
+
+impl From<RampName> for Ramp {
+    fn from(name: RampName) -> Self {
+        match name {
+            RampName::Viridis => Self::Viridis,
+            RampName::Magma => Self::Magma,
+            RampName::Grey => Self::Grey,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

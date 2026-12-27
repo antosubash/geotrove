@@ -107,6 +107,25 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 
 **Tests** in `crates/cli/tests/` run the program against the app on a real port, with a proxy between them that breaks connections.
 
+## Step 3: MCP, reading
+
+The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rmcp and keeps nothing between two requests, so each one is checked on its own. Older programs that start with `initialize` work as well.
+
+| Tool | Takes | Gives |
+| --- | --- | --- |
+| `find_datasets` | `page` | The datasets that the assistant may read, 20 per page |
+| `get_dataset` | `dataset_id` | The details, what the file holds, and links to the page and the download |
+| `preview_dataset` | `dataset_id` | A picture of a raster, 256 by 256 pixels, in the owner's colours, with the box that the whole picture covers. Not for vector data or photos |
+
+- **The visitor** is an assistant for every token: `Visitor::as_assistant`. The tools load datasets with `Dataset::seen_or_404` and versions with `DatasetVersion::served_to`.
+- **A hidden dataset** gets the same answer as a missing one, and as a text that is no id: an error of the tool, with a fixed text that names the AI setting.
+- **Text from datasets** only stands in fields of `structuredContent`, and in the same JSON as text. The instructions of the server say that it is data. Error texts never repeat it.
+- **Links** are for the person: they open in the browser, with the person's own sign-in and rights. A token does not open them.
+- **Limits per token:** the 600 requests a minute of the API, and 30 pictures a minute. An answer has at most 20 datasets, or 50 layers with 100 columns each, and at most 200 characters of a name or coordinate system.
+- **Searching** by word, time, type and area joins `find_datasets` with the catalog ([#44](https://github.com/antosubash/geotrove/issues/44)).
+
+**Tests.** `access-matrix.json` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+
 ## Where the code goes
 
 - `app/src/routes/api.rs` and the handlers it needs, for the API. Rules shared with the pages move out of the page handlers instead of being copied.

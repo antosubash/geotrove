@@ -332,6 +332,7 @@ fn reading_a_table_takes_little_memory() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
+// It runs alone: .config/nextest.toml names it.
 #[test]
 fn a_table_with_many_short_rows_gets_the_room_it_needs() {
     let converter = Converter::start();

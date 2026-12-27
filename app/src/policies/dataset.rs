@@ -134,7 +134,12 @@ impl Dataset {
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+        Self::seen_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `visible_or_404` for a visitor who is known already, such as an assistant at `/mcp`.
+    pub async fn seen_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(visitor)).await
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -203,8 +208,10 @@ impl DatasetVersion {
         Ok(())
     }
 
+    /// `served_or_refused` for a visitor who is known already.
+    ///
     /// Access comes first, so that every other answer is only for people who may see the dataset.
-    async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+    pub async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
         // An archive of photos holds every original, so it is never sent, also not to its owner.
         let served = DatasetVersion::kind.ne(Kind::Images);
         let version = Self::matching_or_404(id, Self::visible_to(visitor) & served).await?;

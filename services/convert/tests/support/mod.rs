@@ -3,6 +3,7 @@
 // Each test file uses only some of this.
 #![allow(dead_code)]
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output};
 use std::sync::OnceLock;
@@ -151,16 +152,28 @@ pub fn data(name: &str) -> PathBuf {
 
 pub fn fixture(name: &str) -> PathBuf {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
-    FOLDER
-        .get_or_init(|| {
-            let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(concat!("fixtures-", env!("CARGO_CRATE_NAME")));
-            _ = fs::remove_dir_all(&folder);
-            fs::create_dir_all(&folder).unwrap();
-            let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/make.sh");
-            run(Command::new("bash").arg(script).arg(&folder));
-            folder
-        })
-        .join(name)
+    FOLDER.get_or_init(make_fixtures).join(name)
+}
+
+/// Runs `make.sh` once for each test run. A runner that gives each test a process of its own, as
+/// cargo-nextest does, must not have one test remove the files that another is reading.
+fn make_fixtures() -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(concat!("fixtures-", env!("CARGO_CRATE_NAME")));
+    let lock = File::create(folder.with_extension("lock")).unwrap();
+    lock.lock().unwrap();
+    let made = folder.with_extension("run");
+    let run_id = std::env::var("NEXTEST_RUN_ID").ok();
+    if run_id.is_none() || fs::read_to_string(&made).ok() != run_id {
+        _ = fs::remove_dir_all(&folder);
+        _ = fs::remove_file(&made);
+        fs::create_dir_all(&folder).unwrap();
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/make.sh");
+        run(Command::new("bash").arg(script).arg(&folder));
+        if let Some(run_id) = run_id {
+            fs::write(made, run_id).unwrap();
+        }
+    }
+    folder
 }
 
 pub fn run(command: &mut Command) -> Output {
