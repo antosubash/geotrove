@@ -36,6 +36,7 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 - Lists from S3 are read page by page, and steps that may be repeated after a lost answer are safe to repeat.
 - Work that is cancelled or fails cleans up its temporary files and unfinished uploads.
 - A bug fix has a test that fails without it.
+- No new environment variable holds a value that could change while the system runs. That is a setting, and a variable for it is an Important finding.
 - Laravel code uses functions that exist in the pinned version of Laravel for Rust.
 - The design, the build plan and the READMEs still match the code.
 

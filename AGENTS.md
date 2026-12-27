@@ -36,6 +36,14 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every new route that touches a dataset is tested in the same pull request as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once Task 9 adds the access matrix, the route goes there too.
 - Only the Laravel app publishes a port.
 
+**Settings**
+
+- An environment variable is only for a value that cannot change after the start: how the system reaches its database and storage, the app's own key, the address and port it runs at, and where its folders are.
+- Everything else is a setting. It is stored in the database, has a default that works, and takes effect without a restart in the app and in every worker. If a value could change while the system runs, it is a setting, also when a variable would be less work.
+- A pull request that adds an environment variable says why the value cannot change after the start.
+- A setting that holds a secret is stored encrypted and never shown again.
+- Some older variables, and those of the institute sign-in in #77, still break this rule. [#85](https://github.com/antosubash/geotrove/issues/85) moves them. Do not follow their example.
+
 **Data**
 
 - Originals are never modified. A version never changes once it is `ready`.
