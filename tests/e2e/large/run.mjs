@@ -55,6 +55,7 @@ async function post(url, body) {
 async function signUp() {
     const email = `large-${randomBytes(6).toString('hex')}@example.org`;
     const password = randomBytes(24).toString('base64url');
+    compose('exec', '-T', 'app', 'geotrove', 'settings:set', 'open_registration', 'true');
     await fetch('/register');
     await post('/register', { name: 'Large run', email, password, password_confirmation: password });
     // The run is not about email.

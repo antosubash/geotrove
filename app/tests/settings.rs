@@ -16,21 +16,21 @@ fn stored() -> Application {
 
 #[laravel::test(app = stored)]
 async fn a_change_takes_effect_without_a_restart(app: Application) {
-    app.get("/register").await.assert_ok();
-    app.command("settings:set open_registration false")
+    app.get("/register").await.assert_not_found();
+    app.command("settings:set open_registration true")
         .await
         .assert_successful()
-        .assert_error_output_contains("open_registration is now false.");
-    app.get("/register").await.assert_not_found();
+        .assert_error_output_contains("open_registration is now true.");
+    app.get("/register").await.assert_ok();
     app.get("/login")
         .await
         .assert_inertia()
-        .equals("registration_open", false);
+        .equals("registration_open", true);
 
-    app.command("settings:set open_registration true")
+    app.command("settings:set open_registration false")
         .await
         .assert_successful();
-    app.get("/register").await.assert_ok();
+    app.get("/register").await.assert_not_found();
 }
 
 #[laravel::test(app = stored)]
@@ -82,7 +82,7 @@ async fn a_value_that_cannot_work_is_refused(app: Application) -> laravel::Resul
     app.command("settings:reset no_such_setting").await.assert_exit_code(1);
 
     assert_eq!(UploadLimit::current().await?.bytes(), most);
-    assert!(feature::active(settings::open_registration).await?);
+    assert!(!feature::active(settings::open_registration).await?);
     Ok(())
 }
 
@@ -105,10 +105,9 @@ async fn reset(app: &Application, name: &str) -> laravel::Result<TestResponse> {
 
 #[laravel::test(app = stored)]
 async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> laravel::Result<()> {
-    change(&app, "open_registration", Some("false"))
-        .await?
-        .assert_redirect();
     app.get("/register").await.assert_not_found();
+    change(&app, "open_registration", Some("true")).await?.assert_redirect();
+    app.get("/register").await.assert_ok();
 
     for (value, shown) in [(Some("2000"), "2000"), (Some("+0050"), "50"), (None, "1000000000")] {
         match value {
@@ -158,7 +157,7 @@ async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::R
     reset(&app, "no_such_setting").await?.assert_not_found();
 
     assert_eq!(UploadLimit::current().await?, UploadLimit::default());
-    assert!(feature::active(settings::open_registration).await?);
+    assert!(!feature::active(settings::open_registration).await?);
     Ok(())
 }
 

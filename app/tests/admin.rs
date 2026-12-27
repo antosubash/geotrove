@@ -5,11 +5,12 @@ mod support;
 use app::models::{Attachment, Dataset, DatasetVersion, Status, User, ZenodoImport};
 use app::policies::{AdminPolicy, Visitor};
 use app::services::tokens::Holder;
+use app::settings;
 use laravel::auth::{Authorizable, ResetPasswordEmail};
-use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::{feature, mail};
 use support::assistants::token;
 use support::{administrator, comparable, dataset_of, in_days, people, staff, user, version_of, ways_to_ask};
 
@@ -178,6 +179,7 @@ async fn the_command_makes_someone_staff_for_some_days(app: Application) -> lara
 
 #[laravel::test]
 async fn no_form_makes_an_administrator(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let _mail = mail::fake();
     app.post("/register")
         .form([
