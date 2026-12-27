@@ -28,6 +28,17 @@ describe('missingShapes', () => {
         ]);
     });
 
+    it('tells the owner how many rows of a table are not on the map', () => {
+        const table = (skipped: number) => ({ ...layer(0), skipped });
+        expect(missingShapes({ layers: [table(0)], complete_from: 0 }, 1)).toEqual([]);
+        expect(missingShapes({ layers: [table(1)], complete_from: 0 }, 1)).toEqual([
+            '1 row has no usable coordinates and is not on the map.',
+        ]);
+        expect(missingShapes({ layers: [table(2), table(3)], complete_from: 0 }, 1)).toEqual([
+            '5 rows have no usable coordinates and are not on the map.',
+        ]);
+    });
+
     it('does not claim that none is too small when they could not be counted', () => {
         expect(missingShapes({ layers: [layer(0), layer(null)], complete_from: 0 }, 1)).toEqual([
             'Very small shapes may not show on this map.',

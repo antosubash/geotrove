@@ -6,7 +6,6 @@
 
 use laravel::auth::social::{self, Provider};
 use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
-use laravel::config::Section;
 use laravel::db;
 use laravel::hash::Password;
 use laravel::model::{create, update};
@@ -14,10 +13,10 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Validate, ValidationError};
 
-use crate::config::institute::Institute;
 use crate::http::handlers::auth::{sessions, verifications};
 use crate::http::handlers::datasets;
 use crate::models::User;
+use crate::social::SignIn;
 use crate::validation::Storable;
 
 /// How long a sign-in with the staff mark counts, so that people who leave stop being staff.
@@ -32,27 +31,32 @@ const DISABLED: &str = "This account is disabled. Ask an administrator for help.
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 
-pub async fn redirect(Params(provider): Params<Provider>, institute: Section<Institute>) -> laravel::Result<Redirect> {
-    laravel::abort_unless(institute.provider.as_ref() == Some(&provider), 404)?;
+pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Redirect> {
+    chosen(&provider).await?.redirect()
+}
 
-    social::redirect(provider)
+/// The sign-in that is set up now, if it is the one in the address.
+async fn chosen(provider: &Provider) -> laravel::Result<SignIn> {
+    match SignIn::current().await? {
+        Some(sign_in) if sign_in.institute.system.provider() == *provider => Ok(sign_in),
+        _ => Err(laravel::abort(404)),
+    }
 }
 
 pub async fn callback(
     Params(provider): Params<Provider>,
-    institute: Section<Institute>,
     auth: Auth<User>,
     verification: EmailVerification<User>,
 ) -> laravel::Result<Redirect> {
-    laravel::abort_unless(institute.provider.as_ref() == Some(&provider), 404)?;
-
-    let profile = match social::user(provider).await {
+    let sign_in = chosen(&provider).await?;
+    let profile = match sign_in.user().await? {
         Ok(profile) => profile,
         Err(social::Error::Denied) => return Ok(refused(CANCELLED)),
         Err(social::Error::InvalidState) => return Ok(refused(EXPIRED)),
         Err(error) => return Err(error.into()),
     };
-    let staff_until = institute
+    let staff_until = sign_in
+        .institute
         .marks_as_staff(&profile.raw)
         .then(|| laravel::now().plus(STAFF_DAYS.days()).into());
 

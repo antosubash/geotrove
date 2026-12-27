@@ -90,7 +90,7 @@ geotrove/
 
 ## Shared contracts
 
-**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`. The app builds them from the version id and never from a user's input.
+**Storage keys:** `originals/{ver}/source.{tif|gpkg}`, with the other endings of [release 1](release-1.md#46-more-vector-formats), `derived/{ver}/raster.tif`, `derived/{ver}/vector.pmtiles`. The app builds them from the version id and never from a user's input.
 
 **Routes.** All are in the `web` group and use the session. "See" means the owner or someone with a valid grant.
 
@@ -242,7 +242,7 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 and 300 GB would use about 4,500. Parts are numbered from 1, as in S3.
 
 - [x] **Step 1: Write the failing server tests** against SeaweedFS
-  - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
+  - rejects other names; [release 1](release-1.md#46-more-vector-formats) says which, and with what message
   - with no setting, accepts 1,000,000,000 bytes and rejects one byte more with "Files can be at most 1 GB"
   - with `upload_limit` at 2000, rejects 2,001 bytes, and the message names the new limit
   - `settings:set` refuses a limit that is zero, not a number, or above 10,000 parts of 64 MiB
@@ -279,7 +279,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   | Path | Written by | Holds |
   | --- | --- | --- |
-  | `job.json` | worker | `{"kind":"raster"\|"vector"}`, and `"format"` for the formats of [release 1](release-1.md#46-more-vector-formats); written last, because the converter starts when it sees it |
+  | `job.json` | worker | `{"kind":"raster"\|"vector"}`, and `"format"` for the formats of [release 1](release-1.md#46-more-vector-formats). `"time_limit"` in seconds replaces the usual 22 hours. Written last, because the converter starts when it sees it |
   | `source/source.tif` or `source/source.gpkg`, and the other names of release 1 | worker | the original; read-only in the sandbox |
   | `work/` | sandbox | the output `raster.tif` or `vector.pmtiles`, and temporary files; the converter makes the folder when it starts the job |
   | `size.json` | converter | `{"bytes":…}`, the uncompressed size of the output raster, or for vectors 5 times the source, of a zip what it unpacks to, and of a CSV or GeoParquet file what its rows and columns need |

@@ -21,7 +21,7 @@ pub async fn edit(
 ) -> laravel::Result<Page> {
     let version = styled_version(&auth, id).await?;
     let dataset = Dataset::find_or_fail(version.dataset_id).await?;
-    let Some(drawn) = map::of(&tiles, files, &version).await else {
+    let Some(drawn) = map::of(&tiles, files, &version, false).await else {
         return Err(laravel::abort_with(409, "This file cannot be shown on a map."));
     };
 

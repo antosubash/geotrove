@@ -3,6 +3,7 @@ import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
     KeyIcon,
+    MagnifyingGlassIcon,
     MapIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
@@ -11,7 +12,7 @@ import type { ReactNode } from 'react';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth } = usePage().props;
-    // Guests see public datasets.
+    // Guests see the catalog and public datasets.
     const user = auth.user;
 
     return (
@@ -19,7 +20,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Sidebar sticky collapsible className="bg-zinc-50 dark:bg-zinc-900">
                 <Sidebar.Header>
                     <Sidebar.Brand
-                        href={user ? '/datasets' : '/'}
+                        href={user ? '/datasets' : '/catalog'}
                         name={name}
                         logo={<span className="font-semibold">{name.charAt(0)}</span>}
                         logoClassName="bg-accent text-accent-foreground"
@@ -33,6 +34,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             Datasets
                         </Sidebar.Item>
                     )}
+                    <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
+                        Catalog
+                    </Sidebar.Item>
                     {user?.is_admin && (
                         <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
                             Administration

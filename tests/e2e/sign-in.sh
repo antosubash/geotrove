@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs in to a running `docker compose up -d --wait` through a real Keycloak, once as staff and once
-# as a guest of the institute's system. Restarts `app` with the settings for it, and again without them.
+# as a guest of the institute's system. Sets up the sign-in while the system runs, and removes it again.
 # It makes accounts, so run it only on a system for tests.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -9,19 +9,25 @@ keycloak=http://localhost:8080/realms/institute
 name=geotrove-e2e-keycloak
 failed=0
 
+geotrove() { docker compose exec -T app geotrove "$@"; }
 clean_up() {
     docker rm -f "$name" >/dev/null 2>&1 || true
-    docker compose up -d --wait app >/dev/null 2>&1
+    geotrove settings:reset institute_sign_in >/dev/null 2>&1 || true
+    geotrove settings:reset institute_client_secret >/dev/null 2>&1 || true
 }
 trap clean_up EXIT
 docker rm -f "$name" >/dev/null 2>&1 || true
 
-INSTITUTE_SIGN_IN=openid INSTITUTE_NAME="Example Institute" INSTITUTE_STAFF_CLAIM=roles=staff \
-    OPENID_AUTHORIZE_URL=$keycloak/protocol/openid-connect/auth \
-    OPENID_TOKEN_URL=$keycloak/protocol/openid-connect/token \
-    OPENID_USER_URL=$keycloak/protocol/openid-connect/userinfo \
-    OPENID_CLIENT_ID=geotrove OPENID_CLIENT_SECRET=only-for-tests \
-    docker compose up -d --wait app
+geotrove settings:set institute_client_secret <<<only-for-tests
+geotrove settings:set institute_sign_in "$(
+    cat <<JSON
+{"system": {"openid": {
+    "authorize_url": "$keycloak/protocol/openid-connect/auth",
+    "token_url": "$keycloak/protocol/openid-connect/token",
+    "user_url": "$keycloak/protocol/openid-connect/userinfo"
+ }}, "client_id": "geotrove", "name": "Example Institute", "staff_claim": "roles=staff"}
+JSON
+)"
 
 # It shares the network of `app`, so that both find each other at localhost and no port is opened.
 docker run -d --name "$name" --network "container:$(docker compose ps -q app)" \

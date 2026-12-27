@@ -192,7 +192,7 @@ pub async fn show(
         }
     }
     let map = match &ready {
-        Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
+        Some(version) => map::of(&tiles, files, version, is_owner).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
