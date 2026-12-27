@@ -2,12 +2,12 @@
 
 use std::f64::consts::PI;
 use std::fs;
-use std::io;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::job::{Failure, Tools};
+use crate::notes::Notes;
 use crate::raster::CoordinateSystem;
 
 pub const OUTPUT: &str = "vector.pmtiles";
@@ -193,11 +193,11 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     if make_fitting_tiles(tools, least, &inputs)? != 0 {
         return Err(Failure::refused("This file could not be turned into map tiles"));
     }
-    let Made {
+    let Notes {
         minzoom,
         maxzoom,
         complete_from,
-    } = made(tools)?;
+    } = Notes::read(&tools.work().join(OUTPUT))?;
     for (layer, copy) in layers.iter_mut().zip(&copies) {
         if let Some((file, name)) = copy {
             layer.too_small = too_small(tools, file, name, maxzoom)?;
@@ -316,6 +316,8 @@ fn make_tiles(tools: &Tools, options: &[&str], inputs: &[String]) -> Result<i32,
     let mut args = vec!["--quiet", "--drop-densest-as-needed", "-t", "/work/tmp", "-o", OUTPUT];
     // Otherwise several small polygons become one square, also at the last zoom level.
     args.push("--no-tiny-polygon-reduction-at-maximum-zoom");
+    // Nothing uses the samples of all values, which can be long.
+    args.push("--no-tile-stats");
     args.extend(options);
     for input in inputs {
         args.extend(["-L", input]);
@@ -323,69 +325,8 @@ fn make_tiles(tools: &Tools, options: &[&str], inputs: &[String]) -> Result<i32,
     tools.run("tippecanoe", &args).map(|finished| finished.code)
 }
 
-#[derive(Debug, PartialEq)]
-struct Made {
-    minzoom: u8,
-    maxzoom: u8,
-    complete_from: Option<u8>,
-}
-
-/// What tippecanoe noted in its output.
-#[derive(Deserialize)]
-struct Notes {
-    minzoom: String,
-    maxzoom: String,
-    /// JSON in a text. Missing if there is nothing to say about any zoom level.
-    strategies: Option<String>,
-}
-
-/// How many shapes one zoom level lacks, summed over its tiles.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Dropped {
-    dropped_by_rate: u64,
-    dropped_as_needed: u64,
-}
-
-fn made(tools: &Tools) -> Result<Made, Failure> {
-    #[derive(Deserialize)]
-    struct Decoded {
-        properties: Notes,
-    }
-    // There is no zoom level 30, so this gives the notes and no tile. `json` holds samples of all
-    // values and can be long.
-    let args = ["-Z30", "-z30", "--exclude-metadata-row=json", OUTPUT];
-    let decoded = tools.run("tippecanoe-decode", &args)?.json::<Decoded>();
-    let made = decoded.and_then(|decoded| decoded.properties.read());
-    made.ok_or_else(|| io::Error::other("the output is not a readable PMTiles file").into())
-}
-
-impl Notes {
-    fn read(&self) -> Option<Made> {
-        let (minzoom, maxzoom) = (self.minzoom.parse().ok()?, self.maxzoom.parse().ok()?);
-        let levels: Vec<Dropped> = match &self.strategies {
-            Some(levels) => serde_json::from_str(levels).ok()?,
-            None => Vec::new(),
-        };
-        let lacks_shapes = |zoom: &u8| {
-            let level = levels.get(usize::from(*zoom));
-            level.is_some_and(|level| level.dropped_by_rate + level.dropped_as_needed > 0)
-        };
-        let complete_from = match (minzoom..=maxzoom).rev().find(lacks_shapes) {
-            Some(zoom) if zoom == maxzoom => None,
-            Some(zoom) => Some(zoom + 1),
-            None => Some(minzoom),
-        };
-        Some(Made {
-            minzoom,
-            maxzoom,
-            complete_from,
-        })
-    }
-}
-
 /// Counts the lines and polygons of a copied layer that are smaller than the grid of the last zoom
-/// level, 4096 steps to a tile. Tippecanoe leaves most of them out without a note.
+/// level, 4096 steps to a tile. Tippecanoe leaves most of them out without a note. This does not count long slivers.
 fn too_small(tools: &Tools, file: &str, layer: &str, maxzoom: u8) -> Result<Option<i64>, Failure> {
     #[derive(Deserialize)]
     struct Counted {
@@ -547,6 +488,12 @@ mod tests {
         assert_eq!(meta.complete_from, Some(0));
         assert_eq!(meta.layers[0].too_small, Some(1));
         assert_eq!(shapes_in_last_tile(folder.path(), meta.maxzoom), 3000);
+
+        let input = json!({"file": "layer-0.fgb", "layer": "stacked"}).to_string();
+        let small = ["-z1", "--force", "--maximum-tile-bytes=20000"];
+        assert!(matches!(make_tiles(&tools, &small, &[input]), Ok(0)));
+        assert!(shapes_in_last_tile(folder.path(), 1) < 3000);
+        assert_eq!(Notes::read(&tools.work().join(OUTPUT)).unwrap().complete_from, None);
     }
 
     #[test]
@@ -571,24 +518,5 @@ mod tests {
         let meta = plan(&tools).and_then(|plan| convert(&tools, &plan)).ok().unwrap();
         assert_eq!(meta.layers[0].fields[0].name, "Geometry");
         assert_eq!(meta.layers[0].too_small, None);
-    }
-
-    #[test]
-    fn notes_tell_from_which_zoom_level_all_shapes_are_there() {
-        let complete_from = |strategies: Option<&str>| {
-            let notes = Notes {
-                minzoom: "0".into(),
-                maxzoom: "2".into(),
-                strategies: strategies.map(str::to_owned),
-            };
-            notes.read().unwrap().complete_from
-        };
-        assert_eq!(complete_from(None), Some(0));
-        assert_eq!(complete_from(Some(r#"[{},{"tiny_polygons":3},{}]"#)), Some(0));
-        assert_eq!(
-            complete_from(Some(r#"[{"dropped_by_rate":9},{"dropped_as_needed":3},{}]"#)),
-            Some(2)
-        );
-        assert_eq!(complete_from(Some(r#"[{},{},{"dropped_as_needed":3}]"#)), None);
     }
 }
