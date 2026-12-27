@@ -67,7 +67,7 @@ flowchart TB
 
 - **Access is checked on every request,** also for each tile and each part of a download. Removing someone’s access therefore takes effect at once. What a person has already downloaded stays with them.
 - **Tile drawing** is a separate library that knows nothing about users. It runs inside the app with a limit on how many tiles are drawn at once, so pages stay fast. If map traffic outgrows one app, several copies can run side by side.
-- **The converter** opens files that strangers may have made, so it has no network and no storage credentials, and each conversion sees only its own files.
+- **The converter** opens files that strangers may have made, so it has no network and no storage credentials, and each conversion sees only its own files. Each job runs in a bubblewrap sandbox inside the converter's container. For this, the container gets a few more system calls than Docker allows by default, listed at the end of `services/convert/seccomp.json`, and no other rights. The server must let ordinary programs create user namespaces, which recent Ubuntu versions block by default.
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
 - **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia.

@@ -1,0 +1,28 @@
+# Build from the repository root: docker build -f app/Dockerfile .
+FROM node:24-trixie-slim AS assets
+WORKDIR /src/app
+COPY app/package.json app/package-lock.json app/.npmrc ./
+RUN npm ci
+COPY app/ ./
+RUN npm run build
+
+FROM rust:1.100-slim-trixie AS build
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p geotrove && cp target/release/geotrove /geotrove
+
+FROM ubuntu:26.04
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+# The converter runs as the same user, so both can use the files in /scratch.
+RUN useradd --uid 10001 --no-create-home geotrove && install -d -o geotrove -g geotrove /app/storage /scratch
+WORKDIR /app
+COPY --from=build /geotrove /usr/local/bin/geotrove
+COPY app/resources/views resources/views
+COPY app/public public
+COPY --from=assets /src/app/public/build public/build
+USER geotrove
+ENV APP_BASE_PATH=/app SERVER_HOST=0.0.0.0 SERVER_PORT=8000
+EXPOSE 8000
+CMD ["geotrove", "serve"]

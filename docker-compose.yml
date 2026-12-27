@@ -1,0 +1,113 @@
+x-app: &app
+  image: geotrove-app
+  build:
+    context: .
+    dockerfile: app/Dockerfile
+  init: true
+  restart: unless-stopped
+  networks: [public, private]
+  environment: &app-environment
+    APP_NAME: Geotrove
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+    APP_URL: ${APP_URL:-http://localhost:8000}
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: postgres
+    DATABASE_URL: postgres://geotrove:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db/geotrove
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+    MAIL_FROM_NAME: Geotrove
+
+services:
+  migrate:
+    <<: *app
+    command: geotrove migrate --force
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *app
+    # Only this machine can reach the port. Put a web server with HTTPS in front to open it to others.
+    ports: ["127.0.0.1:${APP_PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
+    healthcheck:
+      test: curl -fsS http://127.0.0.1:8000/up
+      interval: 5s
+      retries: 12
+
+  worker:
+    <<: *app
+    command: geotrove queue:work
+    volumes: ["scratch:/scratch"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
+
+  # Opens files that strangers may have made, so it has no network, no secrets and no rights.
+  convert:
+    image: geotrove-convert
+    build:
+      context: .
+      dockerfile: services/convert/Dockerfile
+    init: true
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+      # Docker's own rules stop bubblewrap from making a sandbox for each job.
+      - seccomp:./services/convert/seccomp.json
+      - apparmor:unconfined
+    volumes: ["scratch:/scratch"]
+    healthcheck:
+      test: geotrove-convert check
+      interval: 30s
+      start_interval: 1s
+      start_period: 10s
+
+  db:
+    image: postgis/postgis:18-3.7
+    restart: unless-stopped
+    networks: [private]
+    environment:
+      POSTGRES_USER: geotrove
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: geotrove
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      # The server that sets up a new database listens on a socket only, so ask over the network.
+      test: pg_isready -h 127.0.0.1 -U geotrove
+      interval: 5s
+      retries: 12
+
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    networks: [private]
+    command: mini -dir=/data -bucket=geotrove -master.telemetry=false -admin.ui=false -webdav=false -mq.broker=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-geotrove}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
+    volumes: ["storage:/data"]
+    healthcheck:
+      test: wget -qO /dev/null http://127.0.0.1:8333/healthz
+      interval: 5s
+      retries: 12
+
+networks:
+  public:
+  private:
+    internal: true
+
+volumes:
+  db:
+  scratch:
+  storage:
