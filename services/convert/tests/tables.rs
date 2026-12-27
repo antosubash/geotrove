@@ -282,6 +282,8 @@ fn numbers_that_a_table_of_numbers_would_change_stay_text() {
     assert_eq!(table.columns[1].1, DataType::Utf8);
     assert_eq!(table.columns[2].1, DataType::Float64);
     assert_eq!(table.columns[3].1, DataType::Int64);
+    // All 17 digits of a float, as GDAL writes them.
+    assert_eq!(table.columns[4].1, DataType::Float64);
     assert_eq!(
         table.texts("mixed"),
         ["9007199254740993", "0.5"].map(|v| Some(v.to_owned()))

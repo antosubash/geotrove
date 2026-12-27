@@ -79,7 +79,7 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// A GeoPackage may hold larger numbers in a column than its type says.
+/// A GeoPackage may hold a number that is too large for a small type, such as `Int16`.
 fn integer_kind(database: &Connection, name: &str, kind: Kind) -> Result<Kind, Refusal> {
     let sql = format!("SELECT min({0}), max({0}) FROM t", quoted(name));
     let (least, most): (Option<i64>, Option<i64>) = database

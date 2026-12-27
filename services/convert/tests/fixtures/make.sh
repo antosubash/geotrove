@@ -261,7 +261,7 @@ printf '"WKT","String","String","Date","DateTime","Integer(Boolean)"\n' >shapes.
 ogr2ogr -f GPKG -a_srs EPSG:4326 -nln shapes -lco GEOMETRY_NAME=geom shapes.gpkg shapes.csv -oo SEPARATOR=SEMICOLON -oo KEEP_GEOM_COLUMNS=NO -oo EMPTY_STRING_AS_NULL=YES
 ogrinfo -q shapes.gpkg -sql "ALTER TABLE shapes ADD COLUMN photo BLOB" >/dev/null
 printf 'code;count;lon;lat\n007;5;16,5;48\n8;;;\n;-2;17;47\nx y;;200;1\n' >rows.csv
-printf 'mixed,long,plain,whole,lon,lat\n9007199254740993,0.12345678901234567890,1.50,9007199254740993,15,48\n0.5,1.5,1e-05,2,15,48\n' >precise.csv
+printf 'mixed,long,plain,whole,full,lon,lat\n9007199254740993,0.12345678901234567890,1.50,9007199254740993,48.858370000000001,15,48\n0.5,1.5,1e-05,2,0.10000000000000001,15,48\n' >precise.csv
 printf 'WKT,small,single\n"POINT (15 48)",1,0.5\n' >oversized.csv
 printf '"WKT","Integer(Int16)","Real(Float32)"\n' >oversized.csvt
 ogr2ogr -f GPKG -a_srs EPSG:4326 -nln oversized -lco GEOMETRY_NAME=geom oversized.gpkg oversized.csv -oo KEEP_GEOM_COLUMNS=NO

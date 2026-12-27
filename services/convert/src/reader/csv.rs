@@ -87,8 +87,13 @@ fn survives(value: &str) -> bool {
         let kept = kept.trim_start_matches('0');
         Some((kept.to_owned(), if kept.is_empty() { 0 } else { power }))
     }
-    // `{:e}` writes the fewest digits that give the same float.
-    number(value).is_some_and(|number| digits(value) == digits(&format!("{number:e}")))
+    let (Some(number), Some(given)) = (number(value), digits(value)) else {
+        return false;
+    };
+    // No float says more than 17 digits. Programs often write all of them, such as
+    // `48.858370000000001`, so the float is written with as many digits as the value has.
+    let count = given.0.len().max(1);
+    count <= 17 && digits(&format!("{number:.*e}", count - 1)) == Some(given)
 }
 
 fn number(value: &str) -> Option<f64> {
