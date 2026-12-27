@@ -8,6 +8,7 @@ pub mod lost_jobs;
 pub mod map;
 pub mod plain_text;
 pub mod scratch;
+pub mod sizes;
 pub mod smtp;
 pub mod tiles;
 pub mod uploads;

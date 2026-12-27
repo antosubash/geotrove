@@ -1,13 +1,13 @@
-use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::config::uploads::{Uploads, readable_size};
 use crate::models::User;
 use crate::services::imports::{self, Use};
+use crate::services::sizes::readable_size;
 use crate::services::zenodo::{self, Record, Zenodo};
+use crate::settings::UploadLimit;
 
 #[laravel::query]
 pub struct Search {
@@ -20,21 +20,21 @@ pub async fn create(
     _user: Authenticated<User>,
     Query(Search { record: typed }): Query<Search>,
     zenodo: Inject<Zenodo>,
-    uploads: Section<Uploads>,
 ) -> laravel::Result<Page> {
+    let limit = UploadLimit::current().await?.bytes();
     let found = match typed.as_deref().map(zenodo::record_id) {
         None => Ok(None),
         Some(None) => Err("Enter the address or DOI of a record, such as 10.5281/zenodo.7254221.".to_owned()),
         Some(Some(id)) => zenodo.record(id).await.map(Some).map_err(|trouble| trouble.to_string()),
     };
     let (record, error) = match found {
-        Ok(record) => (record.map(|record| shown(&record, uploads.max_bytes)), None),
+        Ok(record) => (record.map(|record| shown(&record, limit)), None),
         Err(error) => (None, Some(error)),
     };
 
     Ok(inertia::render(
         "imports/zenodo",
-        props! { typed, record, error, "max_size" => uploads.max_size() },
+        props! { typed, record, error, "max_size" => readable_size(limit) },
     ))
 }
 
@@ -78,9 +78,9 @@ pub struct NewImport {
 pub async fn store(
     user: Authenticated<User>,
     zenodo: Inject<Zenodo>,
-    uploads: Section<Uploads>,
     Valid(form): Valid<NewImport>,
 ) -> laravel::Result<Redirect> {
+    let limit = UploadLimit::current().await?.bytes();
     // Asked again, because the form could claim anything about the files.
     let record = match zenodo.record(form.record).await {
         Ok(record) => record,
@@ -90,15 +90,15 @@ pub async fn store(
     let Some(map) = record.files.iter().find(|file| file.name.trim() == form.file) else {
         invalid!(file => "This record has no such file.");
     };
-    let kind = match Use::of(map, uploads.max_bytes) {
+    let kind = match Use::of(map, limit) {
         Use::Map(kind, extension) => (kind, extension),
-        Use::TooLarge => invalid!(file => format!("Files can be at most {}", uploads.max_size())),
+        Use::TooLarge => invalid!(file => format!("Files can be at most {}", readable_size(limit))),
         Use::Attachment => invalid!(file => "Choose a GeoTIFF or GeoPackage file"),
     };
     let others: Vec<_> = record
         .files
         .iter()
-        .filter(|file| file.name != map.name && Use::of(file, uploads.max_bytes) != Use::TooLarge)
+        .filter(|file| file.name != map.name && Use::of(file, limit) != Use::TooLarge)
         .collect();
 
     let dataset = imports::start(&user, &record, map, kind, &others).await?;
