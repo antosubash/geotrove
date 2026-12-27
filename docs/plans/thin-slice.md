@@ -297,6 +297,9 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - the UTM raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
   - `elevation-float32.tif`, which has no no-data value, keeps its minimum of 177.5, and its padding is NaN
   - the 16-bit copy without a no-data value has an alpha band that is 0 in the padding
+  - a source with its own overviews, such as only every second one, gets overviews that each halve the one before
+  - a source with a short non-ASCII artist tag converts to a file the tile crate opens
+  - a source with more than four bands keeps only the drawn ones and its alpha band
   - both GeoPackages give PMTiles with every layer that has geometry, under its own name; rows without geometry and empty layers are left out, and collections are split
   - a GeoPackage with nothing to draw → reason is exactly `This file has nothing to show on a map`
   - no coordinate system, raster or vector → reason is exactly `This file has no coordinate system`
@@ -312,8 +315,14 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 ```
 gdal_translate -if GTiff -of COG -co TILING_SCHEME=GoogleMapsCompatible \
   -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST {empty pixels} source/source.tif work/raster.tif
+  -co RESAMPLING=NEAREST -co OVERVIEWS=IGNORE_EXISTING {empty pixels} {bands} {texts} source/source.tif work/raster.tif
 ```
+
+  `OVERVIEWS=IGNORE_EXISTING` matters: GDAL otherwise keeps a source's own overviews, and the tile reader needs each to halve the one before.
+
+  `{texts}` empties the text tags, because the tile reader stops at a short one that is not ASCII: `-mo TIFFTAG_DOCUMENTNAME= -mo TIFFTAG_IMAGEDESCRIPTION= -mo TIFFTAG_SOFTWARE= -mo TIFFTAG_DATETIME= -mo TIFFTAG_ARTIST= -mo TIFFTAG_HOSTCOMPUTER= -mo TIFFTAG_COPYRIGHT=`.
+
+  `{bands}` is empty for up to four bands. A file with more keeps only the bands that are drawn, so that one tile never decodes hundreds: `-b 1 -b 2 -b 3` if those are red, green and blue, else `-b 1`, plus its alpha band. The original keeps them all.
 
   | Source | `{empty pixels}` |
   | --- | --- |
@@ -357,8 +366,11 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 
 **Interfaces:**
 - Consumes: `DatasetVersion::visible_or_404`, `meta` from Task 4
+- Produces: `Cog::open(store: Arc<dyn ObjectStore>, path: Path)`, with `cog.levels()` and `cog.level_for(z)`
+- Produces: `async fn tile(cog: &Cog, z: u8, x: u32, y: u32, style: &Style) -> Result<Option<Vec<u8>>, RasterError>`, which the route calls; `None` means there is no data there
+- Produces: `fn tile_exists(z: u8, x: u32, y: u32) -> bool`
 - Produces: `fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow>`
-- Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`
+- Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`, the tile's 256×256 values
 - Produces: `fn render(win: &Window, style: &Style) -> Vec<u8>`, a 256×256 PNG
 - Produces: `struct Style { min: f64, max: f64, ramp: Ramp }`, with `Ramp` = `viridis` (default), `magma` or `grey`
 
@@ -377,8 +389,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
   - after a grant is removed, the next request answers 404, also with `If-None-Match`
   - while 200 tiles are being drawn, `/up` answers within 200 ms
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`. Its zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, rounded. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
-- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. Decode and draw in `spawn_blocking`, with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache of 256 entries, keyed by version, and use it only after the access check.
+- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`, or else the nearest, taking each pixel from the nearest source pixel. The full-resolution zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, and each overview halves it. A GeoTIFF that says its values are points puts its tie point half a pixel inside the corner. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
+- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. `tile` decodes and draws in `spawn_blocking`; call it with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache, keyed by version and bounded to 256 MiB by `Cog::memory_bytes`, because a header lists every block of its file (about 75 MB for 4.6 million blocks). Open a version once at a time, and use the cache only after the access check.
 - [ ] **Step 6: Run** → PASS.
 - [ ] **Step 7: Commit.** `git commit -m "draw raster tiles"`
 
