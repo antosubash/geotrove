@@ -1,0 +1,93 @@
+//! Disabled accounts and administrators.
+
+use laravel::auth::{RememberToken, UserProvider};
+use laravel::container::singleton;
+use laravel::db::{self, col, values};
+use laravel::hash::PasswordHash;
+use laravel::model::update;
+
+use crate::models::User;
+
+/// Finds the account of a session, a remembered browser, a login form or a reset link.
+///
+/// It never finds a disabled account, so such a person is a guest from their next request on.
+#[singleton]
+pub struct Accounts;
+
+impl UserProvider for Accounts {
+    type User = User;
+
+    async fn find(&self, id: &u64) -> laravel::Result<Option<User>> {
+        User::query()
+            .use_write_connection()
+            .filter(User::id.eq(*id) & User::disabled_at.is_null())
+            .first()
+            .await
+    }
+
+    async fn find_for_login(&self, login: &str) -> laravel::Result<Option<User>> {
+        User::query()
+            .use_write_connection()
+            .filter(User::email.eq(login) & User::disabled_at.is_null())
+            .first()
+            .await
+    }
+
+    async fn update_password(&self, user: &User, password: &PasswordHash) -> laravel::Result<()> {
+        let mut user = user.clone();
+        update!(user {
+            password: password.clone()
+        })
+        .await
+    }
+
+    async fn update_remember_token(&self, user: &User, token: &str) -> laravel::Result<()> {
+        // Not if another request has replaced the token since.
+        User::query()
+            .filter(User::id.eq(user.id) & User::remember_token.eq(user.remember_token.clone()))
+            .update_values(values! { "remember_token": token })
+            .await?;
+
+        Ok(())
+    }
+
+    async fn mark_email_as_verified(&self, user: &User) -> laravel::Result<()> {
+        let mut user = user.clone();
+        update!(user {
+            email_verified_at: laravel::now()
+        })
+        .await
+    }
+}
+
+/// Makes the person a guest at once. What they own and have shared stays as it is.
+pub async fn disable(user: &User) -> laravel::Result<()> {
+    User::query()
+        .filter(User::id.eq(user.id) & User::disabled_at.is_null())
+        .update_values(values! { "disabled_at": laravel::now() })
+        .await?;
+
+    Ok(())
+}
+
+/// Lets the person sign in again. Sessions and remembered browsers from before stay signed out.
+pub async fn enable(user: &User) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        // Here and not in `disable`: a request that was still running then could have saved its
+        // session again.
+        db::table(laravel::config().session.table.as_str())
+            .filter(col("user_id").eq(user.id))
+            .delete()
+            .await?;
+        User::query()
+            .filter(User::id.eq(user.id))
+            .update_values(values! {
+                "disabled_at": None::<laravel::time::Timestamp>,
+                "remember_token": None::<RememberToken>,
+            })
+            .await?;
+
+        Ok(())
+    })
+    .await
+}

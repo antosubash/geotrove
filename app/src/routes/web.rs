@@ -3,8 +3,10 @@ use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
 use laravel::prelude::*;
 
 use crate::config::registration::Registration;
+use crate::http::handlers::admin::{self, accounts, conversions, storage};
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
 use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
+use crate::http::middleware::administrators_only;
 use crate::services::large_files::PART_SIZE;
 
 pub fn routes(route: &mut Router, registration: Registration) {
@@ -91,6 +93,16 @@ pub fn routes(route: &mut Router, registration: Registration) {
 
     route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
     route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
+
+    // No sign-in in front of these either: a guest gets the 404 of a page that does not exist.
+    route.prefix("/admin").middleware(administrators_only).group(|route| {
+        route.get("/", admin::show);
+        route.get("/accounts", accounts::index);
+        route.post("/accounts/{user}/disabled", accounts::disable);
+        route.delete("/accounts/{user}/disabled", accounts::enable);
+        route.get("/storage", storage::index);
+        route.get("/conversions", conversions::index);
+    });
 
     route.fallback(async || laravel::abort(404));
 }

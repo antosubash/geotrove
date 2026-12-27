@@ -15,6 +15,14 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    /// May open the administration screens. Only a command on the server sets it.
+    #[default]
+    pub is_admin: bool,
+    /// Since when the account counts as a guest, whatever it owns or was given.
+    #[serde(skip)]
+    pub disabled_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub last_login_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

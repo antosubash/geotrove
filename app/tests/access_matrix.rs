@@ -5,8 +5,10 @@
 //!
 //! - `see`, `edit` or `manage` for a route about a dataset. `answer` is what people with that right
 //!   get. Everyone else gets 404.
+//! - `administer` for the administration screens, in the same way.
 //! - `none` for any other route. `guest`, `unverified` and `verified` are the answers for someone
-//!   without an account, with an unconfirmed address, and with a confirmed one.
+//!   without an account, with an unconfirmed address, and with a confirmed one. A disabled account
+//!   counts as a guest.
 //!
 //! An answer is a status, or a status and the page that it leads to, plus `with errors` if the form
 //! was refused. Two more fields are optional:
@@ -14,7 +16,8 @@
 //! - `send` is the body of the request.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
 //!
-//! `World::create` holds the value of each `{name}` in an address or a body.
+//! `World::create` holds the value of each `{name}` in an address or a body. `{unused}` is different
+//! in each request.
 //!
 //! The right of each person comes from `access-levels.json`, which `support/levels.rs` explains.
 //!
@@ -28,11 +31,12 @@ use std::path::PathBuf;
 use app::models::{Dataset, DatasetVersion, Grant, Invitation, User};
 use laravel::auth::MustVerifyEmail;
 use laravel::axum::http::{Method, header};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 use support::levels::{Right, arrange, levels};
@@ -48,6 +52,7 @@ enum Route {
     See(Guarded),
     Edit(Guarded),
     Manage(Guarded),
+    Administer(Guarded),
 }
 
 /// A route that is not about a dataset.
@@ -71,7 +76,7 @@ struct Guarded {
 impl Route {
     fn guarded(&self) -> Option<(Right, &Guarded)> {
         match self {
-            Self::None(_) => None,
+            Self::None(_) | Self::Administer(_) => None,
             Self::See(route) => Some((Right::See, route)),
             Self::Edit(route) => Some((Right::Edit, route)),
             Self::Manage(route) => Some((Right::Manage, route)),
@@ -81,7 +86,7 @@ impl Route {
     fn send(&self) -> Option<&Value> {
         match self {
             Self::None(route) => route.send.as_ref(),
-            Self::See(route) | Self::Edit(route) | Self::Manage(route) => route.send.as_ref(),
+            Self::See(route) | Self::Edit(route) | Self::Manage(route) | Self::Administer(route) => route.send.as_ref(),
         }
     }
 
@@ -93,12 +98,14 @@ impl Route {
         match self {
             Self::None(route) => match person {
                 None => route.guest.clone(),
+                Some(person) if person.disabled_at.is_some() => route.guest.clone(),
                 Some(person) if person.has_verified_email() => route.verified.clone(),
                 Some(_) => route.unverified.clone(),
             },
             Self::See(route) if has >= Right::See => route.answer.clone(),
             Self::Edit(route) if has >= Right::Edit => route.answer.clone(),
             Self::Manage(route) if has >= Right::Manage => route.answer.clone(),
+            Self::Administer(route) if person.is_some_and(|person| person.is_admin) => route.answer.clone(),
             _ => json!(404),
         }
     }
@@ -190,11 +197,17 @@ const PUBLIC_ADDRESSES: [&str; 2] = ["/{fallback}", "/verify-email/{id}/{hash}"]
 fn every_route_about_a_dataset_needs_a_right() {
     for (name, route) in matrix() {
         let (_, address) = name.split_once(' ').expect("a method and an address");
-        let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address);
+        let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address) && !address.starts_with("/admin");
         assert_eq!(
             hides,
             route.guarded().is_some(),
             "{name} needs the right to see, edit or manage, unless its address is in PUBLIC_ADDRESSES"
+        );
+        let administers = matches!(route, Route::Administer(_));
+        assert_eq!(
+            address.starts_with("/admin"),
+            administers,
+            "{name}: the administration screens, and nothing else, need `administer`"
         );
         if let Some((_, route)) = route.guarded() {
             // Otherwise the request is wrong, and the answers of the others prove nothing.
@@ -223,6 +236,8 @@ struct World {
     values: BTreeMap<&'static str, String>,
     /// What only shows up in the answers of people with access.
     private: Vec<String>,
+    /// The browser in which the disabled account was signed in and remembered.
+    disabled: TestResponse,
 }
 
 impl World {
@@ -234,6 +249,7 @@ impl World {
     ) -> laravel::Result<Self> {
         let people = people().await?;
         arrange(situation);
+        let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
         let grant = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
@@ -256,6 +272,7 @@ impl World {
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
+            ("user", people.colleague.id.to_string()),
         ]);
         let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
 
@@ -282,6 +299,7 @@ impl World {
             people,
             values,
             private,
+            disabled,
         })
     }
 
@@ -342,6 +360,36 @@ async fn upload(app: &Application, people: &People) -> laravel::Result<DatasetVe
 
 const PART: &str = "part";
 
+/// Signs the disabled account in as if it were not disabled yet.
+async fn browser_of_disabled(app: &Application, people: &People) -> laravel::Result<TestResponse> {
+    let mut person = people
+        .refused
+        .iter()
+        .find_map(|(_, person)| person.clone().filter(|person| person.disabled_at.is_some()))
+        .expect("a disabled account");
+    let disabled_at = person.disabled_at;
+    update!(person {
+        disabled_at: None::<Timestamp>
+    })
+    .await?;
+    let browser = app
+        .post("/login")
+        .form([
+            ("email", person.email.as_str()),
+            ("password", "password"),
+            ("remember", "true"),
+        ])
+        .await;
+    browser.assert_authenticated();
+    let mut person = User::find_or_fail(person.id).await?;
+    update!(person {
+        disabled_at: disabled_at
+    })
+    .await?;
+
+    Ok(browser)
+}
+
 /// Sends one request. A text in `body` goes out as it is, and anything else as JSON.
 async fn ask(
     app: &Application,
@@ -350,6 +398,7 @@ async fn ask(
     headers: &[(&str, String)],
     body: Option<&Value>,
     person: Option<&User>,
+    disabled: &TestResponse,
 ) -> TestResponse {
     let mut request = app.request(method.clone(), address);
     request = match body {
@@ -363,6 +412,8 @@ async fn ask(
         request = request.header(name, value);
     }
     match person {
+        // `acting_as` would skip the check that ends the sessions of a disabled account.
+        Some(person) if person.disabled_at.is_some() => request.with_cookies_from(disabled).await,
         Some(person) => request.acting_as(person).await,
         None => request.await,
     }
@@ -413,15 +464,18 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
         let name = format!("{route_name} ({situation})");
         let method: Method = method.parse().expect("a method");
         let world = World::create(&app, &files, situation, route.version()).await?;
-        let body = route
-            .send()
-            .map(|body| serde_json::from_str::<Value>(&world.fill(&body.to_string())))
-            .transpose()?;
         let addresses = world.addresses(uri);
         let address = &addresses[0];
 
         for (who, person) in world.people.everyone() {
             let right = rights[who];
+            let body = route
+                .send()
+                .map(|body| {
+                    let body = world.fill(&body.to_string());
+                    serde_json::from_str::<Value>(&body.replace("{unused}", &laravel::str::uuid7().to_string()))
+                })
+                .transpose()?;
             let expected = route.answer_for(person, right);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
@@ -434,13 +488,16 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                 .collect();
 
             if method == Method::GET {
-                let head = answer(&app, &ask(&app, &Method::HEAD, address, &ways[0], None, person).await);
+                let head = answer(
+                    &app,
+                    &ask(&app, &Method::HEAD, address, &ways[0], None, person, &world.disabled).await,
+                );
                 // Some handlers of Laravel refuse `HEAD` for everyone, which tells nobody anything.
                 if head != expected && head != json!(405) {
                     wrong.push(format!("{name} as {who}: {head} for HEAD instead of {expected}"));
                 }
             }
-            let response = ask(&app, &method, address, &ways[0], body.as_ref(), person).await;
+            let response = ask(&app, &method, address, &ways[0], body.as_ref(), person, &world.disabled).await;
             let got = answer(&app, &response);
             if got != expected {
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
@@ -455,7 +512,7 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                         app.travel(1.minutes());
                         let mut answers = Vec::new();
                         for address in &addresses {
-                            let response = ask(&app, &method, address, headers, body, person).await;
+                            let response = ask(&app, &method, address, headers, body, person, &world.disabled).await;
                             if response.status() != 404 {
                                 wrong.push(format!("{name} as {who}: {} for {address}", response.status()));
                             }
@@ -475,6 +532,8 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                     .people
                     .everyone()
                     .into_iter()
+                    // Administrators see all accounts, but not who has access to what.
+                    .filter(|_| !matches!(route, Route::Administer(_)))
                     .filter(|(other, _)| right < Right::Manage && *other != who)
                     .filter_map(|(other, user)| Some((other, user?)))
                     // The page of a dataset names its owner.

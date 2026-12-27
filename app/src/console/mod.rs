@@ -2,11 +2,13 @@
 
 use laravel::auth::MustVerifyEmail;
 use laravel::console::{Console, command};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 use laravel::validation::{Validate, ValidationError};
 
 use crate::models::User;
+use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
 use crate::services::{conversions, invitations, uploads};
@@ -35,6 +37,36 @@ pub async fn clean_conversions(scratch: Inject<Scratch>, console: &mut Console) 
     console.success(format!("Conversions sent again: {sent}, cleaned up: {removed}."));
 
     Ok(())
+}
+
+/// Make someone an administrator, who manages accounts but sees no private data by that.
+#[command("accounts:admin")]
+pub async fn administer(
+    /// The email address of the account.
+    email: String,
+    /// Take the role away instead.
+    #[arg(long)]
+    remove: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let email = email.to_lowercase();
+    let Some(mut user) = User::query().filter(User::email.eq(&email)).first().await? else {
+        console.error("There is no account with this address.");
+        return Ok(1);
+    };
+    if !remove && Visitor::in_browser(Some(user.clone())).account().is_none() {
+        console.error("This account is disabled, or its address is not confirmed yet.");
+        return Ok(1);
+    }
+
+    update!(user { is_admin: !remove }).await?;
+    console.success(if remove {
+        format!("{email} is no longer an administrator.")
+    } else {
+        format!("{email} is now an administrator.")
+    });
+
+    Ok(0)
 }
 
 #[derive(Validate)]

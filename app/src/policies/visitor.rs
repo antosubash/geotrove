@@ -35,7 +35,13 @@ impl Visitor {
 
     /// The account, if it may own and receive data. Anyone else counts as a guest.
     pub fn account(&self) -> Option<&User> {
-        self.user.as_ref().filter(|user| user.has_verified_email())
+        self.user
+            .as_ref()
+            .filter(|user| user.has_verified_email() && user.disabled_at.is_none())
+    }
+
+    pub fn through(&self) -> Through {
+        self.through
     }
 
     /// The same visitor as the database knows them now. For checks during a long answer.
