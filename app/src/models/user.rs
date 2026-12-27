@@ -12,7 +12,7 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
-    /// Nothing for someone who has only signed in through the institute.
+    /// Nothing, or one that nobody knows, for someone who has only signed in through the institute.
     #[serde(skip)]
     pub password: Option<PasswordHash>,
     #[serde(skip)]
