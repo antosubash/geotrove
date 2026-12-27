@@ -1,0 +1,187 @@
+//! What an assistant can do. `tests/access-tools.json` lists every tool with the right that it needs.
+
+use std::sync::LazyLock;
+
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use laravel::rate_limit::{self, Limit, TooManyAttempts};
+use laravel::str::Uuid;
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::schemars::{self, JsonSchema};
+use rmcp::{ErrorData, tool, tool_router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Geotrove, facts};
+use crate::models::{Dataset, DatasetVersion, Meta};
+use crate::services::details::{self, Described};
+use crate::services::large_files::LargeFiles;
+use crate::services::styles;
+use crate::services::tiles::Tiles;
+
+/// Datasets in one answer.
+const PER_PAGE: u64 = 20;
+
+/// The same for a dataset that is hidden and for one that does not exist.
+const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for can open it \
+in Geotrove, its owner has not let AI assistants read it.";
+
+pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> = LazyLock::new(Geotrove::tool_router);
+
+#[derive(Deserialize, JsonSchema)]
+struct Find {
+    /// The page of the list, from 1.
+    page: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct One {
+    /// The `id` of a dataset, as `find_datasets` gives it.
+    dataset_id: String,
+}
+
+#[tool_router]
+impl Geotrove {
+    #[tool(
+        title = "Find datasets",
+        description = "Lists the datasets that you may read, newest first, 20 per page.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn find_datasets(&self, Parameters(asked): Parameters<Find>) -> Result<CallToolResult, ErrorData> {
+        finish(self.found(asked).await)
+    }
+
+    #[tool(
+        title = "Describe a dataset",
+        description = "Gives the details of one dataset: who made it, its licence, the time and area it covers, and \
+            what its file holds, such as the columns of a table or the size and value range of a raster. `page` and \
+            `download` are links for the person you work for, who has to be signed in to open them.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
+        finish(self.details(asked).await)
+    }
+
+    #[tool(
+        title = "Look at a raster",
+        description = "Draws a raster dataset as one picture of 256 by 256 pixels, with north at the top, in the \
+            colours that its owner chose. Pixels without data are transparent. The picture cannot show a vector \
+            dataset.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn preview_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
+        finish(self.picture(asked).await)
+    }
+}
+
+impl Geotrove {
+    async fn found(&self, asked: Find) -> laravel::Result<CallToolResult> {
+        let page = asked.page.unwrap_or(1).max(1);
+        let datasets = Dataset::query()
+            .with(Dataset::owner)
+            .filter(Dataset::visible_to(&self.visitor))
+            .order_by(Dataset::created_at.desc())
+            .order_by(Dataset::id.desc())
+            .paginate(PER_PAGE)
+            .page(u64::from(page))
+            .await?;
+
+        Ok(CallToolResult::structured(json!({
+            "total": datasets.total(),
+            "page": page,
+            "datasets": datasets.items().iter().map(|dataset| json!({
+                "id": dataset.id,
+                "title": dataset.title,
+                "licence": dataset.licence,
+                "owner": dataset.owner.name,
+            })).collect::<Vec<_>>(),
+        })))
+    }
+
+    async fn details(&self, asked: One) -> laravel::Result<CallToolResult> {
+        let dataset = self.dataset(&asked).await?;
+        let Described { mut shown, version, .. } = details::described(&self.visitor, &dataset).await?;
+        shown["page"] = laravel::url::to(&format!("/datasets/{}", dataset.id)).into();
+        if let Some(version) = version {
+            // The rest of the answer helps without the facts.
+            let facts = Meta::of(&version).map_err(laravel::report).ok();
+            shown["version"]["file"] = facts.as_ref().map(facts::of).into();
+            shown["version"]["download"] = laravel::url::to(&format!("/versions/{}/download", version.id)).into();
+        }
+
+        Ok(CallToolResult::structured(shown))
+    }
+
+    async fn picture(&self, asked: One) -> laravel::Result<CallToolResult> {
+        let dataset = self.dataset(&asked).await?;
+        let version = DatasetVersion::newest_shown(dataset.id)
+            .await?
+            .ok_or_else(|| laravel::abort_with(409, "This dataset has no file that is ready."))?;
+        let version = DatasetVersion::served_to(&self.visitor, version.id).await?;
+        let meta = Meta::of(&version)?;
+        let Meta::Raster(raster) = &meta else {
+            return Err(laravel::abort_with(
+                422,
+                "This is a vector dataset. Only rasters have a picture.",
+            ));
+        };
+        let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
+        rate_limit::attempt(&format!("previews:{token}"), Limit::per_minute(30)).await??;
+
+        let tiles = laravel::resolve::<Tiles>().await?;
+        let files = laravel::resolve::<LargeFiles>().await?;
+        let colouring = tiles.colouring(files.clone(), &version).await?;
+        let saved = styles::of(&version).await?;
+        let style = saved.and_then(|(style, _)| styles::fit(style, &meta, Some(colouring)).style);
+        let drawn = styles::raster(style.as_ref(), raster);
+        let range = colouring.range && drawn.classes.is_empty();
+        let shown = json!({
+            "bounds": raster.extent.bounds,
+            "colours": if range { json!({ "from": drawn.min, "to": drawn.max }) } else { Value::Null },
+            "style": style,
+        });
+        let Some(png) = tiles.preview(files, &version, raster.extent.bounds, drawn).await? else {
+            return Err(laravel::abort_with(422, "This raster has no data to show."));
+        };
+
+        let mut result = CallToolResult::structured(shown);
+        result
+            .content
+            .insert(0, ContentBlock::image(BASE64_STANDARD.encode(png), "image/png"));
+
+        Ok(result)
+    }
+
+    async fn dataset(&self, asked: &One) -> laravel::Result<Dataset> {
+        // A text that is no id gets the same answer as an id of nothing.
+        let id: Uuid = asked.dataset_id.parse().map_err(|_| laravel::abort(404))?;
+
+        Dataset::seen_or_404(&self.visitor, id).await
+    }
+}
+
+/// Tells the assistant what went wrong if it can do something about it. Anything else goes to the log only.
+fn finish(result: laravel::Result<CallToolResult>) -> Result<CallToolResult, ErrorData> {
+    let error = match result {
+        Ok(result) => return Ok(result),
+        Err(error) => error,
+    };
+    let message = if let Some(limit) = error.downcast_ref::<TooManyAttempts>() {
+        let seconds = limit.retry_after().as_secs().max(1);
+        format!("Too many pictures. Try again in {seconds} seconds.")
+    } else if error.status() == 404 {
+        NOT_FOUND.to_owned()
+    } else if error.status().is_client_error() {
+        error.to_string()
+    } else {
+        laravel::report(error);
+        return Err(ErrorData::internal_error(
+            "Something went wrong. Try again later.",
+            None,
+        ));
+    };
+
+    Ok(CallToolResult::error(vec![ContentBlock::text(message)]))
+}

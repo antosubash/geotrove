@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use crate::http::handlers::datasets::NewDataset;
-use crate::models::{Dataset, DatasetVersion, User};
+use crate::models::{Dataset, User};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::details::{self, Details};
 use crate::services::tokens::{SHARE, WRITE};
@@ -57,19 +57,11 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 
 async fn described(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Value> {
     let visitor = Visitor::of(auth).await?;
-    let owner = User::find_or_fail(dataset.owner_id).await?;
-    let may_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
-    let version = DatasetVersion::newest_shown(dataset.id).await?;
-    let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
-    // Others learn only that it is withdrawn, as on the page.
-    let version = version.filter(|_| withdrawn.is_none() || may_edit);
+    let details::Described {
+        mut shown, may_edit, ..
+    } = details::described(&visitor, dataset).await?;
+    shown["can_edit"] = (auth.token_can(WRITE).await? && may_edit).into();
+    shown["can_share"] = (auth.token_can(SHARE).await? && visitor.can(DatasetPolicy::manage, dataset).await?).into();
 
-    let mut described = details::shown(dataset, &owner);
-    described["can_edit"] = (auth.token_can(WRITE).await? && may_edit).into();
-    described["can_share"] =
-        (auth.token_can(SHARE).await? && visitor.can(DatasetPolicy::manage, dataset).await?).into();
-    described["withdrawn"] = withdrawn.into();
-    described["version"] = version.as_ref().map(DatasetVersion::described).into();
-
-    Ok(described)
+    Ok(shown)
 }

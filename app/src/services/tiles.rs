@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::thread::available_parallelism;
 use std::time::Duration;
 
-use geotrove_tiles::{Archive, Cog, Shading, Style, vector_tile};
+use geotrove_tiles::{Archive, Cog, RasterError, Shading, Style, vector_tile};
 use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
@@ -117,21 +117,48 @@ impl Tiles {
         (z, x, y): (u8, u32, u32),
         style: Style,
     ) -> laravel::Result<Option<Vec<u8>>> {
+        self.draw(files, version, move |cog| async move {
+            geotrove_tiles::tile(&cog, z, x, y, &style).await
+        })
+        .await
+    }
+
+    /// One small PNG of all of `bounds`: west, south, east and north.
+    pub async fn preview(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        bounds: [f64; 4],
+        style: Style,
+    ) -> laravel::Result<Option<Vec<u8>>> {
+        self.draw(files, version, move |cog| async move {
+            geotrove_tiles::preview(&cog, bounds, &style).await
+        })
+        .await
+    }
+
+    async fn draw<F>(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        picture: impl FnOnce(Arc<Cog>) -> F + Send + 'static,
+    ) -> laravel::Result<Option<Vec<u8>>>
+    where
+        F: Future<Output = Result<Option<Vec<u8>>, RasterError>> + Send,
+    {
         let permit = Arc::clone(&self.drawing).acquire_owned().await?;
         let (rasters, id, key) = (self.rasters.clone(), version.id, version.derived_key());
 
         // Goes on if the browser gives up, so that a header that takes long is opened once and not
         // started again by every tile. The permit goes with it, until the work has really ended.
-        let tile = tokio::spawn(async move {
+        let drawn = tokio::spawn(async move {
             let _permit = permit;
             let cog = open_raster(rasters, files, id, key).await?;
 
-            geotrove_tiles::tile(&cog, z, x, y, &style)
-                .await
-                .map_err(|error| failure(id, &error))
+            picture(cog).await.map_err(|error| failure(id, &error))
         });
 
-        tile.await?
+        drawn.await?
     }
 }
 

@@ -8,7 +8,7 @@ use async_tiff::error::AsyncTiffError;
 
 pub use cog::{Cog, Level, Shading};
 pub use render::{Class, Ramp, Style, render};
-pub use window::{PixelWindow, Window, read_window, tile_window};
+pub use window::{PixelWindow, Window, preview_window, read_window, tile_window};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RasterError {
@@ -26,7 +26,20 @@ pub async fn tile(cog: &Cog, z: u8, x: u32, y: u32, style: &Style) -> Result<Opt
     let Some(window) = tile_window(z, x, y, &cog.levels()[index]) else {
         return Ok(None);
     };
-    let window = read_window(cog, index, window).await?;
+    draw(cog, index, window, style).await
+}
+
+/// Draws all of `bounds` as one PNG of 256 by 256 pixels, or nothing if the raster has no data there. The bounds
+/// are west, south, east and north in degrees.
+pub async fn preview(cog: &Cog, bounds: [f64; 4], style: &Style) -> Result<Option<Vec<u8>>, RasterError> {
+    let Some((index, window)) = preview_window(bounds, cog.levels()) else {
+        return Ok(None);
+    };
+    draw(cog, index, window, style).await
+}
+
+async fn draw(cog: &Cog, level: usize, window: PixelWindow, style: &Style) -> Result<Option<Vec<u8>>, RasterError> {
+    let window = read_window(cog, level, window).await?;
     if window.is_empty() {
         return Ok(None);
     }

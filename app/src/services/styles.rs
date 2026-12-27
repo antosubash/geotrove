@@ -2,12 +2,13 @@
 
 use std::collections::HashSet;
 
+use geotrove_tiles::Ramp;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::meta::{FieldType, Layer};
+use crate::models::meta::{FieldType, Layer, RasterMeta};
 use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
 use crate::services::deletions;
 use crate::services::tiles::Colouring;
@@ -382,4 +383,41 @@ pub async fn forget(version: Uuid) -> laravel::Result<()> {
         .await?;
 
     Ok(())
+}
+
+/// The colours of a raster as the map first shows it. `style` is what `fit` has kept.
+pub fn raster(style: Option<&Style>, meta: &RasterMeta) -> geotrove_tiles::Style {
+    let mut drawn = geotrove_tiles::Style {
+        min: meta.min,
+        max: meta.max,
+        ramp: Ramp::default(),
+        classes: Vec::new(),
+    };
+    match style {
+        Some(Style::Ramp { min, max, ramp }) => (drawn.min, drawn.max, drawn.ramp) = (*min, *max, (*ramp).into()),
+        Some(Style::Classes { classes }) => {
+            drawn.classes = classes
+                .iter()
+                .filter_map(|class| {
+                    Some(geotrove_tiles::Class {
+                        value: class.value,
+                        colour: rgb(class.colour.strip_prefix('#')?)?,
+                    })
+                })
+                .collect();
+        }
+        Some(Style::Vector { .. }) | None => {}
+    }
+
+    drawn
+}
+
+/// Red, green and blue from six hex digits and nothing else, such as a sign, which `from_str_radix` would take.
+pub fn rgb(digits: &str) -> Option<[u8; 3]> {
+    if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let [_, red, green, blue] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
+
+    Some([red, green, blue])
 }

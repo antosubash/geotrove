@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use crate::models::{DatasetVersion, Kind, Meta, RampName, User};
 use crate::services::hex_sha256;
 use crate::services::large_files::LargeFiles;
-use crate::services::styles::MOST;
+use crate::services::styles::{MOST, rgb};
 use crate::services::tiles::Tiles;
 
 /// What `?min=&max=&ramp=` asks for. What cannot be used is left out. `?classes=` is `value:rrggbb`
@@ -40,11 +40,7 @@ pub async fn raster(
     let style = Style {
         min,
         max,
-        ramp: match look.ramp {
-            Some(RampName::Magma) => Ramp::Magma,
-            Some(RampName::Grey) => Ramp::Grey,
-            Some(RampName::Viridis) | None => Ramp::Viridis,
-        },
+        ramp: look.ramp.map(Ramp::from).unwrap_or_default(),
         classes: match &look.classes {
             Some(text) => classes(text).ok_or_else(|| laravel::abort_with(422, "These classes cannot be drawn."))?,
             None => Vec::new(),
@@ -102,15 +98,10 @@ fn classes(text: &str) -> Option<Vec<Class>> {
         .map(|class| {
             let (value, colour) = class.split_once(':')?;
             let value: f64 = value.parse().ok().filter(|value: &f64| value.is_finite())?;
-            // Six hex digits and nothing else, such as a sign, which `from_str_radix` would take.
-            if colour.len() != 6 || !colour.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return None;
-            }
-            let [_, red, green, blue] = u32::from_str_radix(colour, 16).ok()?.to_be_bytes();
 
             Some(Class {
                 value,
-                colour: [red, green, blue],
+                colour: rgb(colour)?,
             })
         })
         .collect::<Option<_>>()?;

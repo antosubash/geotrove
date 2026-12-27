@@ -12,6 +12,7 @@ name = "app"
 
 [dependencies]
 async-trait = "0.1"
+base64 = "0.23"
 futures-util = "0.3"
 geotrove-tiles = { version = "0.1.0", path = "../crates/tiles" }
 http-body = "1"
@@ -40,9 +41,13 @@ sync_wrapper = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "rt", "sync", "time"] }
 tracing = "0.1"
+rmcp = { version = "3.17", default-features = false, features = [
+    "macros",
+    "server",
+    "transport-streamable-http-server",
+] }
 
 [dev-dependencies]
-base64 = "0.23"
 object_store = "0.14"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "time"] }

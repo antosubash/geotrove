@@ -2,7 +2,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Scripts can create, upload, share and download datasets through an [API](docs/api.md), and AI assistants can do part of that. Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Uploaded files are converted and shown on a map. Scripts can create, upload, share and download datasets through an [API](docs/api.md), and AI assistants can do part of that. They can also find, describe and look at datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
 
 - [Design](docs/design.md)
 - [API for scripts and AI assistants](docs/api.md)

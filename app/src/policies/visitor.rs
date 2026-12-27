@@ -63,6 +63,17 @@ impl Visitor {
         }
     }
 
+    /// The same person, with what is left for an assistant. For `/mcp`, where every token counts as one.
+    pub fn as_assistant(self) -> Self {
+        Self {
+            through: match self.through {
+                Through::Script(id) | Through::Assistant(id) => Through::Assistant(id),
+                Through::Browser => Through::Browser,
+            },
+            ..self
+        }
+    }
+
     /// The account, if it may own and receive data. Anyone else counts as a guest.
     pub fn account(&self) -> Option<&User> {
         self.user.as_ref().filter(|user| user.has_verified_email())
@@ -92,11 +103,15 @@ impl Visitor {
 
         let ended = || laravel::abort(401);
         let user = user.ok_or_else(ended)?;
-        let token = PersonalAccessToken::find(&user, id)
+        PersonalAccessToken::find(&user, id)
             .await?
             .filter(|token| !tokens::has_expired(token))
             .ok_or_else(ended)?;
 
-        Ok(Self::with_token(user, &token))
+        // The way in stays: a script's token still counts as an assistant's if it came to `/mcp`.
+        Ok(Self {
+            user: Some(user),
+            through: self.through,
+        })
     }
 }

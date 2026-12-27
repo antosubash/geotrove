@@ -7,7 +7,7 @@ use async_tiff::tags::PlanarConfiguration;
 use async_tiff::{Array, Tile, TileByteRange, TypedArray};
 
 use super::{Class, Cog, Level, RasterError, Shading};
-use crate::grid::{TILE, tile_exists};
+use crate::grid::{TILE, tile_exists, world_position};
 
 /// A tile can touch four blocks, or a few more below the smallest overview. A file that would need
 /// more has no overviews worth the name, and reading it would cost too much.
@@ -78,6 +78,37 @@ pub fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow> 
     };
     let overlaps = |start: f64, size: u32| start < f64::from(size) && start + span > 0.0;
     (overlaps(window.x0, level.width) && overlaps(window.y0, level.height)).then_some(window)
+}
+
+/// The level, and the place on it, of a picture that holds all of `bounds`: west, south, east and north in degrees.
+/// The picture is square, so the shorter side has room around it.
+pub fn preview_window([west, south, east, north]: [f64; 4], levels: &[Level]) -> Option<(usize, PixelWindow)> {
+    let finest = levels.first()?;
+    let ((left, top), (right, bottom)) = (world_position(west, north), world_position(east, south));
+    // A box without an area, such as that of a single pixel, still needs one pixel.
+    let pixel = 1.0 / world_pixels(finest.zoom);
+    let span = (right - left).max(bottom - top).max(pixel);
+    if !span.is_finite() {
+        return None;
+    }
+
+    // The coarsest level that still has a pixel for each one of the picture.
+    let scale = |level: &Level| span * world_pixels(level.zoom) / TILE as f64;
+    let index = levels.iter().rposition(|level| scale(level) >= 1.0).unwrap_or(0);
+    let level = &levels[index];
+    let corner = |start: f64, end: f64| ((start + end - span) / 2.0) * world_pixels(level.zoom);
+    let window = PixelWindow {
+        x0: corner(left, right) - level.left,
+        y0: corner(top, bottom) - level.top,
+        scale: scale(level),
+    };
+
+    Some((index, window))
+}
+
+/// Pixels along one side of the whole map at a zoom level.
+fn world_pixels(zoom: u8) -> f64 {
+    TILE as f64 * 2f64.powi(i32::from(zoom))
 }
 
 /// The level pixel that each of the 256 tile pixels along one side takes its value from.

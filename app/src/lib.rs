@@ -4,6 +4,7 @@ mod console;
 pub mod http;
 pub mod jobs;
 pub mod mail;
+mod mcp;
 pub mod models;
 pub mod policies;
 pub mod routes;
