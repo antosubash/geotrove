@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Meta, Status, User};
+use crate::models::{Dataset, DatasetVersion, Kind, Meta, Status, User};
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::styles::{self, StyleForm};
@@ -47,6 +47,7 @@ pub async fn update(
     // Check access before the form, or a wrong form would answer something other than 404.
     let version = styled_version(&auth, id).await?;
     let form = request.validate::<StyleForm>().await?;
+    let by = auth.id().await?.ok_or_else(|| laravel::abort(404))?;
     let meta = Meta::of(&version)?;
     // Which colours a raster takes is only in its file, so this waits for it.
     let colouring = match meta {
@@ -54,7 +55,7 @@ pub async fn update(
         Meta::Vector(_) => None,
     };
 
-    styles::save(version.id, &form.into_style(&meta, colouring)?).await?;
+    styles::save(version.id, &form.into_style(&meta, colouring)?, by).await?;
 
     Ok(redirect!(edit, version.id))
 }
@@ -70,6 +71,9 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
 /// The version whose style is being changed. Access comes first.
 async fn styled_version(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetVersion> {
     let version = DatasetVersion::editable_or_404(auth, id).await?;
+    if version.kind == Kind::Images {
+        return Err(laravel::abort(404));
+    }
     if version.status != Status::Ready {
         return Err(laravel::abort_with(409, "This dataset is not ready yet."));
     }

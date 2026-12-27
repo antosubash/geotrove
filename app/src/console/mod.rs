@@ -4,19 +4,23 @@ mod settings;
 
 use laravel::auth::MustVerifyEmail;
 use laravel::console::{Console, command};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 use laravel::validation::{Validate, ValidationError};
 
 use crate::models::User;
+use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, invitations, uploads};
+use crate::services::{conversions, deletions, images, imports, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
+    schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
+    schedule.command("deletions:clean").hourly().without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -28,13 +32,61 @@ pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> 
     Ok(())
 }
 
-/// Send lost conversions again and remove what they left on the scratch disk.
+/// Send lost imports and conversions again, and remove what conversions left on the scratch disk.
 #[command("conversions:clean")]
-pub async fn clean_conversions(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+pub async fn clean_conversions(
+    scratch: Inject<Scratch>,
+    files: Inject<LargeFiles>,
+    console: &mut Console,
+) -> laravel::Result<()> {
     // First, because it also works while the converter does not answer.
+    let imports = imports::send_again().await?;
     let sent = conversions::send_again().await?;
+    imports::remove_leftovers(&files).await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
-    console.success(format!("Conversions sent again: {sent}, cleaned up: {removed}."));
+    images::clean_up(None).await?;
+    console.success(format!(
+        "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}."
+    ));
+
+    Ok(())
+}
+
+/// Make someone an administrator, who manages accounts but sees no private data by that.
+#[command("accounts:admin")]
+pub async fn administer(
+    /// The email address of the account.
+    email: String,
+    /// Take the role away instead.
+    #[arg(long)]
+    remove: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let email = email.to_lowercase();
+    let Some(mut user) = User::query().filter(User::email.eq(&email)).first().await? else {
+        console.error("There is no account with this address.");
+        return Ok(1);
+    };
+    if !remove && Visitor::in_browser(Some(user.clone())).account().is_none() {
+        console.error("This account is disabled, or its address is not confirmed yet.");
+        return Ok(1);
+    }
+
+    update!(user { is_admin: !remove }).await?;
+    console.success(if remove {
+        format!("{email} is no longer an administrator.")
+    } else {
+        format!("{email} is now an administrator.")
+    });
+
+    Ok(0)
+}
+
+/// Remove files of deleted datasets that are still in the storage.
+#[command("deletions:clean")]
+pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
+    let done = deletions::clean(&files).await?;
+    console.success(format!("Deleted versions without any files left: {done}."));
 
     Ok(())
 }

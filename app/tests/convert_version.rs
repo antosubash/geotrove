@@ -1,4 +1,4 @@
-//! Runs the job against a stand-in for the converter, which keeps to the contract in the build plan.
+//! Runs the job against a stand-in for the converter.
 
 mod support;
 
@@ -7,12 +7,12 @@ use std::num::NonZeroU64;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::thread;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use app::jobs::ConvertVersion;
-use app::models::{DatasetVersion, Kind, Status, User};
+use app::models::{Dataset, DatasetVersion, Kind, Status, User};
+use app::services::deletions;
 use app::services::large_files::LargeFiles;
 use app::services::scratch::Scratch;
 use app::settings;
@@ -20,89 +20,10 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::{db, feature, storage};
 use serde_json::Value;
+use support::converter::{Converter, attempts, fresh, give, send, work};
 use support::{dataset_of, user, version_with, ways_to_ask};
-use tempfile::TempDir;
 
 const TIFF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/elevation-float32.tif");
-
-/// Answers in all attempts' folders until it is dropped.
-struct Converter {
-    scratch: TempDir,
-    starts: Arc<AtomicUsize>,
-    stop: Arc<AtomicBool>,
-}
-
-impl Converter {
-    /// `convert` runs once a job may convert. If it returns false, the job goes on until it is cancelled.
-    fn start(convert: impl Fn(&Path) -> bool + Send + 'static) -> Self {
-        let scratch = tempfile::tempdir().unwrap();
-        let (starts, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
-        let (folder, counter, stopped) = (scratch.path().to_owned(), starts.clone(), stop.clone());
-        thread::spawn(move || {
-            while !stopped.load(Ordering::Relaxed) {
-                for attempt in attempts(&folder) {
-                    answer(&attempt, &counter, &convert);
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-        });
-        Self { scratch, starts, stop }
-    }
-
-    fn starts(&self) -> usize {
-        self.starts.load(Ordering::Relaxed)
-    }
-
-    fn app(&self) -> Application {
-        app::testing::configure()
-            .with_env("SCRATCH_DIR", self.scratch.path().to_str().unwrap())
-            .with_env("QUEUE_CONNECTION", "database")
-            .create()
-    }
-
-    async fn assert_clean(&self) -> laravel::Result<()> {
-        assert_eq!(fs::read_dir(self.scratch.path())?.count(), 0);
-        let reserved = db::query!("SELECT count(*) FROM scratch_reservations")
-            .scalar::<i64>()
-            .await?;
-        assert_eq!(reserved, Some(0));
-        Ok(())
-    }
-}
-
-impl Drop for Converter {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
-
-fn attempts(scratch: &Path) -> Vec<PathBuf> {
-    let folders = |folder: &Path| -> Vec<PathBuf> {
-        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-        entries.map(|entry| entry.path()).filter(|path| path.is_dir()).collect()
-    };
-    folders(scratch).iter().flat_map(|version| folders(version)).collect()
-}
-
-fn answer(folder: &Path, starts: &AtomicUsize, convert: &impl Fn(&Path) -> bool) {
-    let has = |name: &str| folder.join(name).exists();
-    // The worker may have removed the folder in the meantime.
-    let write = |name: &str, content: &str| fs::write(folder.join(name), content).ok();
-    if has("stopped") {
-        return;
-    }
-    if has("cancel") {
-        write("stopped", "");
-    } else if has("job.json") && !has("work") {
-        if fs::create_dir(folder.join("work")).is_err() {
-            return;
-        }
-        starts.fetch_add(1, Ordering::Relaxed);
-        write("size.json", r#"{"bytes":1000}"#);
-    } else if has("work") && has("go") && convert(folder) {
-        write("stopped", "");
-    }
-}
 
 fn meta() -> Value {
     json!({
@@ -110,11 +31,6 @@ fn meta() -> Value {
         "minzoom": 3, "maxzoom": 9, "bounds": [10.0, 45.0, 16.0, 48.0],
         "source": {"crs": "EPSG:4326", "bands": 1, "width": 6, "height": 3, "pixel_size": [1.0, 1.0]},
     })
-}
-
-fn give(folder: &Path, result: &Value) -> bool {
-    fs::write(folder.join("result.json"), result.to_string()).unwrap();
-    true
 }
 
 fn succeed(folder: &Path) -> bool {
@@ -132,23 +48,6 @@ async fn uploaded(app: &Application, owner: &User) -> laravel::Result<DatasetVer
     Ok(version)
 }
 
-async fn send(version: &DatasetVersion) -> laravel::Result<()> {
-    let sent = ConvertVersion { version_id: version.id }.dispatch().await?;
-    assert!(sent.is_some());
-    Ok(())
-}
-
-/// Runs what is due now, as a worker does.
-async fn work(app: &Application) {
-    app.command("queue:work --queue=conversions --stop-when-empty")
-        .await
-        .assert_successful();
-}
-
-async fn fresh(version: &DatasetVersion) -> laravel::Result<DatasetVersion> {
-    DatasetVersion::find_or_fail(version.id).await
-}
-
 async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> Value {
     let [.., open_page] = ways_to_ask(app).await;
     let request = app.get(format!("/datasets/{}", version.dataset_id)).acting_as(owner);
@@ -157,6 +56,11 @@ async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> V
         .fold(request, |request, (name, value)| request.header(name, value))
         .await;
     page.json()["props"]["latest"].clone()
+}
+
+async fn waiting_jobs_named(name: &str) -> laravel::Result<i64> {
+    let count = db::query!("SELECT count(*) FROM jobs WHERE payload::json ->> 'job' = {name}");
+    Ok(count.scalar().await?.unwrap_or(0))
 }
 
 async fn waiting_jobs() -> laravel::Result<i64> {
@@ -185,6 +89,7 @@ async fn a_conversion_makes_a_version_ready() -> laravel::Result<()> {
         let version = fresh(&version).await?;
         assert_eq!((version.status, &version.failure_reason), (Status::Ready, &None));
         assert_eq!((&version.meta, version.convert_bytes), (&Some(meta()), Some(2000)));
+        assert_eq!(version.derived_bytes, Some("a map".len() as i64));
         let id = version.id;
         let footprint = db::query!("SELECT ST_AsText(footprint) FROM dataset_versions WHERE id = {id}")
             .scalar::<String>()
@@ -392,6 +297,41 @@ async fn a_conversion_that_takes_too_long_fails_once() -> laravel::Result<()> {
             Some("This file takes too long to convert")
         );
         assert_eq!(converter.starts(), 1);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn deleting_the_dataset_ends_its_conversion_and_leaves_no_file() -> laravel::Result<()> {
+    let converting = Arc::new(AtomicBool::new(false));
+    let seen = converting.clone();
+    let converter = Converter::start(move |_| {
+        seen.store(true, Ordering::Relaxed);
+        false
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded(&app, &user().await?).await?;
+        send(&version).await?;
+        let files = app.resolve::<LargeFiles>().await;
+        let delete = async {
+            while !converting.load(Ordering::Relaxed) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let dataset = Dataset::find_or_fail(version.dataset_id).await?;
+            deletions::delete(&dataset).await?;
+            // As if the worker had just been storing the map.
+            files.store_file(&version.derived_key(), Path::new(TIFF)).await
+        };
+        let (_, deleted) = tokio::join!(work(&app), delete);
+        deleted?;
+
+        assert_eq!(files.size(&version.derived_key()).await?, None);
+        assert_eq!(
+            (converter.starts(), waiting_jobs_named("versions.convert").await?),
+            (1, 0)
+        );
         converter.assert_clean().await
     })
     .await

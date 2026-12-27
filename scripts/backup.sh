@@ -22,9 +22,14 @@ grep -qx db <<<"$running" && grep -qx storage <<<"$running" ||
 exec 9>"$folder/.lock"
 flock -n 9 || die "Another backup into $folder is running."
 
-# The database first: every file of a version that it calls finished is stored by now.
+# Before hours of copying, because a damaged list stops the backup at the end.
+deletions "$folder" >/dev/null
+
+# The database first: every file of a version that it calls finished is stored by now. Without sessions
+# and access tokens, or a restore would bring back those that ended since.
 docker compose exec -T db pg_dump -U geotrove -d geotrove --format=custom \
     --exclude-table-data=sessions --exclude-table-data=cache --exclude-table-data=cache_locks \
+    --exclude-table-data=personal_access_tokens \
     >"$folder/database.dump.new" </dev/null
 
 # Then the files that are new, or that changed since the last backup. They wait in `incoming/`, so
@@ -33,7 +38,8 @@ work=$(mktemp -d)
 rm -rf "${folder:?}/incoming"
 trap 'rm -rf "${work:?}" "${folder:?}/incoming"' EXIT
 mkdir "$folder/incoming"
-storage_list "$folder" >"$work/stored"
+# An archive of photos is deleted once they are stored one by one. In a backup it would stay.
+storage_list "$folder" | awk -F '\t' '$1 !~ /^originals\/[^\/]*\/source\.photos\.zip$/' >"$work/stored"
 touch "$folder/files.tsv"
 awk -F '\t' '
     FILENAME == ARGV[1] { copied[$1 FS $2 FS $3] = 1; next }
@@ -100,6 +106,19 @@ done <"$work/copied"
 awk -F '\t' 'FILENAME == ARGV[1] { replaced[$1] = 1; print; next } !($1 in replaced)' \
     "$work/copied" "$folder/files.tsv" >"$folder/files.tsv.new"
 mv "$folder/files.tsv.new" "$folder/files.tsv"
+
+# What was deleted, for restoring this dump or an older one. Lines stay, also if the database no
+# longer has them. The table is missing in a system that is not updated yet.
+deletions "$folder" >"$work/deletions"
+# On a line of its own, because `if` would take a query that fails for a missing table.
+has_list=$(database_query geotrove "SELECT to_regclass('dataset_deletions')")
+if [ -n "$has_list" ]; then
+    database_query geotrove "SELECT concat_ws(E'\t', dataset_id, coalesce(version_id::text, '-'), deleted_at)
+        FROM dataset_deletions" >>"$work/deletions"
+fi
+awk -F '\t' '!seen[$1 FS $2]++' "$work/deletions" >"$folder/deletions.tsv.new"
+# Before the dump, so that a dump is never newer than its list.
+mv "$folder/deletions.tsv.new" "$folder/deletions.tsv"
 
 (cd "$folder" && sha256sum database.dump.new | sed 's/\.new$//' >database.sha256.new)
 mv "$folder/database.dump.new" "$folder/database.dump"

@@ -17,6 +17,14 @@ pub struct User {
     pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    /// May open the administration screens. Only a command on the server sets it.
+    #[default]
+    pub is_admin: bool,
+    /// Since when the account counts as a guest, whatever it owns or was given.
+    #[serde(skip)]
+    pub disabled_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub last_login_at: Option<Timestamp>,
     /// The institute account that opens this one, if any. The id never changes; the address may.
     #[serde(skip)]
     pub provider: Option<Provider>,
@@ -30,6 +38,13 @@ pub struct User {
     pub staff_by_hand_until: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl User {
+    /// Until when the person is staff, or was.
+    pub fn staff_date(&self) -> Option<Timestamp> {
+        self.staff_until.max(self.staff_by_hand_until)
+    }
 }
 
 impl From<&User> for Address {

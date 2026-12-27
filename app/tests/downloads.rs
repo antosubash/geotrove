@@ -247,11 +247,11 @@ async fn each_download_is_logged_once(app: Application) -> laravel::Result<()> {
         .collect();
     let row = |from| {
         (
-            people.colleague.id,
+            Some(people.colleague.id),
             people.dataset.id,
-            version.id,
+            Some(version.id),
             Action::Download,
-            from,
+            Some(from),
         )
     };
     assert_eq!(seen, [row(0), row(100)]);
@@ -287,6 +287,26 @@ async fn a_download_stops_after_the_part_in_which_access_ends(app: Application) 
     assert_eq!(response.status(), 200);
     let (body, first) = first_chunk(response.into_body()).await;
     Grant::query().filter(Grant::id.eq(granted.id)).delete().await?;
+
+    let seen = read_numbered(body, first).await;
+    delete_original(&version).await?;
+    assert_eq!(seen, (PART_SIZE, true, false));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_download_stops_after_the_part_in_which_the_version_is_withdrawn(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = version_with(&app, &people.dataset, "a.tif", numbered_file(TWO_PARTS)?.path()).await?;
+
+    let response = open(&app, &people.colleague, &url(&version)).await;
+    assert_eq!(response.status(), 200);
+    let (body, first) = first_chunk(response.into_body()).await;
+    app.post(format!("/versions/{}/withdraw", version.id))
+        .acting_as(&people.owner)
+        .await
+        .assert_redirect_to("/");
 
     let seen = read_numbered(body, first).await;
     delete_original(&version).await?;

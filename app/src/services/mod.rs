@@ -1,15 +1,24 @@
+pub mod accounts;
 pub mod conversions;
+pub mod deletions;
 pub mod derived_files;
 pub mod details;
+pub mod images;
+pub mod imports;
 pub mod invitations;
 pub mod large_files;
+pub mod lost_jobs;
 pub mod map;
+pub mod plain_text;
 pub mod scratch;
 pub mod sizes;
 pub mod smtp;
+pub mod storage_use;
 pub mod styles;
 pub mod tiles;
+pub mod tokens;
 pub mod uploads;
+pub mod zenodo;
 
 use sha2::{Digest, Sha256};
 

@@ -1,18 +1,22 @@
 use std::fs;
 use std::path::PathBuf;
+use std::pin::pin;
 
 use laravel::container::Inject;
-use laravel::db;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
+use laravel::stream::StreamExt;
 use laravel::time::Timestamp;
+use laravel::{db, task};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetVersion, Kind, Meta, Status, table_name};
-use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::deletions;
+use crate::services::images::{self, Imported};
+use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 
 /// The name of the job in the queue.
@@ -78,6 +82,11 @@ impl ConvertVersion {
             job.release(1.minutes());
             return Ok(());
         }
+        // Asked again once the photos are ready to be stored, but by then the work would be done in vain.
+        if version.kind == Kind::Images && images::must_wait(&version).await? {
+            job.release(1.minutes());
+            return Ok(());
+        }
 
         let attempt = scratch::Attempt {
             version_id: version.id,
@@ -87,7 +96,7 @@ impl ConvertVersion {
         let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
         let space = scratch.reserve(attempt, bytes).await?;
         let outcome = match has_space(&version, space).await {
-            Ok(true) => convert(version, attempt, &files, &scratch).await,
+            Ok(true) => convert_until_deleted(version, attempt, &files, &scratch).await,
             Ok(false) => Ok(Outcome::Later(10)),
             Err(error) => Err(error),
         };
@@ -98,6 +107,11 @@ impl ConvertVersion {
             // The hourly clean-up tries again.
             Ok(false) => tracing::warn!(version = %attempt.version_id, "the converter does not stop"),
             Err(error) => laravel::report(error),
+        }
+
+        if deletions::is_deleted(attempt.version_id).await? {
+            // This worker may have stored the map after all files of the version were removed.
+            return deletions::remove_files(&files, attempt.version_id).await;
         }
 
         match outcome {
@@ -120,8 +134,31 @@ impl ConvertVersion {
         )
         .update()
         .await?;
+        // The hourly clean-up tries again.
+        images::clean_up(Some(id)).await.unwrap_or_else(laravel::report);
 
         Ok(())
+    }
+}
+
+/// Converts, and gives up when the version is deleted, so that this does not go on for hours.
+async fn convert_until_deleted(
+    version: DatasetVersion,
+    attempt: scratch::Attempt,
+    files: &LargeFiles,
+    scratch: &Scratch,
+) -> laravel::Result<Outcome> {
+    let mut converting = pin!(convert(version, attempt, files, scratch));
+    loop {
+        tokio::select! {
+            outcome = &mut converting => return outcome,
+            () = task::sleep(5.seconds()) => {}
+        }
+        // Not inside `select!`, which would break the query off when the conversion ends first. A database that does
+        // not answer now is no reason to give up a conversion.
+        if matches!(deletions::is_deleted(attempt.version_id).await, Ok(true)) {
+            return Ok(Outcome::Done);
+        }
     }
 }
 
@@ -186,12 +223,19 @@ async fn convert(
         Some(Answer::Refused { reason }) => return Err(refused(reason)),
         None => return Err(laravel::Error::msg("the converter stopped without a result")),
     };
+    if version.kind == Kind::Images {
+        return Ok(match images::import(&version, attempt, meta, files, scratch).await? {
+            Imported::Stored | Imported::NotWanted => Outcome::Done,
+            Imported::MustWait => Outcome::Later(1),
+            Imported::Unusable => return Err(refused("This archive could not be read")),
+        });
+    }
     store(version, attempt, meta, files, scratch).await?;
 
     Ok(Outcome::Done)
 }
 
-/// Copies the original to the converter. Reads it in parts, because the storage closes long downloads.
+/// Copies the original to the converter.
 async fn fetch(
     version: &DatasetVersion,
     attempt: scratch::Attempt,
@@ -201,32 +245,15 @@ async fn fetch(
     let name = match version.kind {
         Kind::Raster => "source.tif",
         Kind::Vector => "source.gpkg",
+        Kind::Images => "source.zip",
     };
     let folder = scratch.folder(attempt).join("source");
     fs::create_dir_all(&folder)?;
     let mut file = tokio::fs::File::create(folder.join(name)).await?;
 
-    let size = version.size_bytes.unsigned_abs();
-    let mut position = 0;
-    while position < size {
-        let mut part = files
-            .read(&version.original_key, position..size.min(position + PART_SIZE))
-            .await?;
-        let before = position;
-        while let Some(chunk) = part.next().await {
-            match chunk {
-                Ok(chunk) => {
-                    file.write_all(&chunk).await?;
-                    position += chunk.len() as u64;
-                }
-                // The connection broke. Ask for the rest.
-                Err(_) if position > before => break,
-                Err(error) => return Err(error.into()),
-            }
-        }
-        if position == before {
-            return Err(laravel::Error::msg("the storage sent nothing"));
-        }
+    let mut original = pin!(files.read_whole(&version.original_key, version.size_bytes.unsigned_abs()));
+    while let Some(chunk) = original.next().await {
+        file.write_all(&chunk?).await?;
     }
     file.flush().await?;
 
@@ -263,8 +290,8 @@ async fn store(
     };
 
     // Another worker may have taken over, or may even have finished. A version never changes once it is ready.
-    let status = DatasetVersion::find_or_fail(version.id).await?.status;
-    if status != Status::Converting || !scratch.is_current(attempt).await? {
+    let status = DatasetVersion::find(version.id).await?.map(|version| version.status);
+    if status != Some(Status::Converting) || !scratch.is_current(attempt).await? {
         return Ok(());
     }
     for (number, table) in tables.iter().enumerate() {
@@ -274,13 +301,17 @@ async fn store(
     if version.kind == Kind::Vector {
         value["tables"] = json!(tables.len());
     }
+    let mut derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
+    for table in &tables {
+        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(table)?.len())?);
+    }
 
     let [west, south, east, north] = meta.extent().bounds;
     let id = version.id;
     let now: Timestamp = laravel::now().into();
     db::query!(
         "UPDATE dataset_versions
-         SET status = 'ready', meta = {value}, failure_reason = NULL, updated_at = {now},
+         SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL, updated_at = {now},
              footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
          WHERE id = {id} AND status = 'converting'"
     )
