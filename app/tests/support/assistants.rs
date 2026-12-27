@@ -26,6 +26,7 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
     let mut dataset = people.dataset.clone();
     let (to_assistants, shared, invited) = match situation {
         "held back" => (false, true, false),
+        "held back, shared with nobody" => (false, false, false),
         "open to assistants" => (true, true, false),
         "open to assistants, shared with nobody" => (true, false, false),
         "open to assistants, someone is invited" => (true, false, true),
@@ -66,6 +67,10 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
             .delete()
             .await?;
     }
+    Invitation::query()
+        .filter(Invitation::dataset_id.eq(dataset.id))
+        .delete()
+        .await?;
     invite(&dataset, "too-late@example.org", -1).await?;
     if invited {
         invite(&dataset, "invited@example.org", 1).await?;

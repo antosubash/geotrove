@@ -101,6 +101,8 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
+    /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
+    pub fn filled_by(visitor: &Visitor) -> Condition;
     /// For the list at `/datasets`: by_ownership | by_grant | by_project. The rest is in the catalog.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition;
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
@@ -156,7 +158,7 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
-| `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
+| `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
 | `dataset_versions` | `status` gains `importing` | #50 |
@@ -423,7 +425,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 **Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`, a new `app/tests/access-levels.json`
 
-Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Uploads, details and styles use `editable_or_404`. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
+Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Details and styles use `editable_or_404`, and uploads `fillable_or_404` since #23. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
 
 **Tests**
 

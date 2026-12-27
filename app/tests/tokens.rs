@@ -1,16 +1,15 @@
 //! Access tokens, and what is left of a person's rights when an AI assistant or a script asks.
 mod support;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, User};
+use app::models::{Dataset, DatasetVersion, User};
 use app::policies::{DatasetPolicy, Through, Visitor};
 use app::services::tokens::{self, Holder};
 use laravel::auth::{Authorizable, PersonalAccessToken};
 use laravel::db;
-use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use support::assistants::{arrange_for_assistants, assistant_levels, token};
-use support::levels::Right;
+use support::levels::{Right, hold_all_back};
 use support::{dataset_of, people, user, version_of};
 
 async fn rights_of(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Right> {
@@ -84,11 +83,7 @@ async fn an_assistant_gets_what_the_owner_allows(app: Application) -> laravel::R
             );
         }
 
-        // Or everyone would see it in the next situation too.
-        update!(Dataset::query() {
-            agreed_access: None::<AgreedAccess>
-        })
-        .await?;
+        hold_all_back().await?;
     }
 
     Ok(())

@@ -9,14 +9,20 @@
 //!   without an account, with an unconfirmed address, and with a confirmed one.
 //!
 //! An answer is a status, or a status and the page that it leads to, plus `with errors` if the form
-//! was refused. Three more fields are optional:
+//! was refused. More fields are optional:
 //!
 //! - `send` is the body of the request.
+//! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
+//!   created, before the owner lets assistants read it.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`.
 //!
-//! `World::create` holds the value of each `{name}` in an address or a body.
+//! Every route of the API also names the `scope` that a token needs for it. With a token, 401 and 403
+//! come before any dataset is looked up, so they are the same for every address.
+//! `access-assistants.json` says which right an AI assistant has.
+//!
+//! `World::create` in `support/world.rs` holds the value of each `{name}` in an address or a body.
 //!
 //! The right of each person comes from `access-levels.json`, which `support/levels.rs` explains.
 //!
@@ -25,21 +31,20 @@
 mod support;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
-use app::models::{Attachment, Dataset, DatasetVersion, Grant, Invitation, User};
+use app::models::{Dataset, User};
+use app::services::tokens::{self, Holder};
 use laravel::auth::MustVerifyEmail;
-use laravel::axum::http::{Method, header};
-use laravel::model::create;
+use laravel::axum::http::Method;
+use laravel::model::update;
 use laravel::queue;
-use laravel::str::Uuid;
-use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use support::levels::{Right, WITHDRAWN, arrange, levels};
-use support::{DECOY, People, comparable, people, raster, tile_at, user, vector, ways_to_ask};
-use tempfile::TempDir;
+use support::assistants::{arrange_for_assistants, assistant_levels};
+use support::levels::{Right, WITHDRAWN, levels};
+use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
+use support::{DECOY, comparable, ways_to_ask};
 
 const MATRIX: &str = include_str!("access-matrix.json");
 
@@ -60,6 +65,7 @@ struct Open {
     unverified: Value,
     verified: Value,
     send: Option<Value>,
+    scope: Option<Scope>,
 }
 
 #[derive(Deserialize)]
@@ -68,7 +74,19 @@ struct Guarded {
     answer: Value,
     send: Option<Value>,
     version: Option<Version>,
+    scope: Option<Scope>,
+    #[serde(default)]
+    upload: bool,
     withdrawn: Option<Value>,
+}
+
+/// What a token must be allowed to do.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Scope {
+    Read,
+    Write,
+    Share,
 }
 
 impl Route {
@@ -85,6 +103,13 @@ impl Route {
         match self {
             Self::None(route) => route.send.as_ref(),
             Self::See(route) | Self::Edit(route) | Self::Manage(route) => route.send.as_ref(),
+        }
+    }
+
+    fn scope(&self) -> Option<Scope> {
+        match self {
+            Self::None(route) => route.scope,
+            Self::See(route) | Self::Edit(route) | Self::Manage(route) => route.scope,
         }
     }
 
@@ -117,14 +142,6 @@ impl Route {
             _ => json!(404),
         }
     }
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Version {
-    Uploading,
-    Raster,
-    Vector,
 }
 
 fn matrix() -> BTreeMap<String, Route> {
@@ -199,8 +216,9 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 5] = [
+const PUBLIC_ADDRESSES: [&str; 6] = [
     "/{fallback}",
+    "/api/{fallback}",
     "/auth/{provider}/callback",
     "/auth/{provider}/redirect",
     "/tokens/{token}",
@@ -225,6 +243,14 @@ fn every_route_about_a_dataset_needs_a_right() {
 }
 
 #[test]
+fn every_route_of_the_api_names_a_scope() {
+    for (name, route) in matrix() {
+        let needs_one = name.contains(" /api/") && name != "GET /api/{fallback}";
+        assert_eq!(needs_one, route.scope().is_some(), "{name}");
+    }
+}
+
+#[test]
 fn a_route_without_a_right_is_refused() {
     let refused = |route: Value| serde_json::from_value::<Route>(route).is_err();
 
@@ -233,202 +259,6 @@ fn a_route_without_a_right_is_refused() {
     assert!(refused(json!({ "right": "see" })));
     assert!(refused(json!({ "right": "see", "answer": 200, "guest": 200 })));
     assert!(refused(json!({ "right": "none", "guest": 200, "verified": 200 })));
-}
-
-/// Someone with an open invitation to the dataset. Only its owner learns about them.
-const INVITED: &str = "invited@example.org";
-
-/// One dataset with everyone around it, and what the names in an address stand for.
-struct World {
-    people: People,
-    values: BTreeMap<&'static str, String>,
-    /// What only shows up in the answers of people with access.
-    private: Vec<String>,
-}
-
-impl World {
-    async fn create(
-        app: &Application,
-        files: &Files,
-        situation: &str,
-        version: Option<Version>,
-    ) -> laravel::Result<Self> {
-        let people = people().await?;
-        let dataset = &people.dataset;
-        let grant = Grant::query()
-            .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
-            .first_or_fail()
-            .await?;
-        let invitation = create!(Invitation {
-            dataset_id: dataset.id,
-            email: INVITED,
-            token_hash: laravel::str::uuid7().to_string(),
-            expires_at: laravel::now().plus(1.days()),
-        })
-        .await?;
-        let mut values = BTreeMap::from([
-            ("invitation", invitation.id.to_string()),
-            ("dataset", dataset.id.to_string()),
-            ("grant", grant.id.to_string()),
-            ("number", "1".to_owned()),
-            ("email", user().await?.email),
-            ("new_email", format!("{}@example.org", laravel::str::uuid7())),
-            ("id", people.owner.id.to_string()),
-            ("hash", "wrong".to_owned()),
-            ("token", "wrong".to_owned()),
-            ("fallback", "no-such-page".to_owned()),
-            // No sign-in with an institute account is set up here. Its own tests cover the rest.
-            ("provider", "openid".to_owned()),
-        ]);
-        let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
-
-        if let Some(version) = version {
-            let (version, tile) = match version {
-                Version::Uploading => (upload(app, &people).await?, None),
-                Version::Raster => (
-                    raster::raster_version(app, dataset, &files.raster.1).await?,
-                    Some((raster::ZOOM, tile_at(raster::ZOOM, raster::LONGITUDE, raster::LATITUDE))),
-                ),
-                Version::Vector => (
-                    vector::vector_version(app, dataset, &files.vector.1).await?,
-                    Some((vector::ZOOM, tile_at(vector::ZOOM, vector::VIENNA.0, vector::VIENNA.1))),
-                ),
-            };
-            values.insert("version", version.id.to_string());
-            // An upload has no attachments.
-            if tile.is_some() {
-                let attachment = create!(Attachment {
-                    version_id: version.id,
-                    name: "legend.txt",
-                    size_bytes: version.size_bytes,
-                    checksum: "",
-                    // Any stored file will do.
-                    key: version.original_key.clone(),
-                })
-                .await?;
-                values.insert("attachment", attachment.id.to_string());
-                private.push(attachment.id.to_string());
-            }
-            private.push(version.id.to_string());
-            if let Some((z, (x, y))) = tile {
-                values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
-            }
-        }
-        arrange(situation, &people).await?;
-
-        Ok(Self {
-            people,
-            values,
-            private,
-        })
-    }
-
-    fn fill(&self, text: &str) -> String {
-        self.values.iter().fold(text.to_owned(), |text, (name, value)| {
-            text.replace(&format!("{{{name}}}"), value)
-        })
-    }
-
-    /// The address on this dataset, and the same one with each name in turn standing for something
-    /// that does not exist.
-    fn addresses(&self, uri: &str) -> Vec<String> {
-        let missing = laravel::str::uuid7().to_string();
-        let mut addresses = vec![self.fill(uri)];
-        for name in uri.split('/').filter(|part| part.starts_with('{')) {
-            for other in [&missing, "999999999", "not-an-id"] {
-                addresses.push(self.fill(&uri.replace(name, other)));
-            }
-        }
-        for address in &addresses {
-            assert!(
-                !address.contains('{'),
-                "{address}: say in `World::create` in app/tests/access_matrix.rs what the name in braces stands for, \
-                 or give the route a `version` in access-matrix.json"
-            );
-        }
-
-        addresses
-    }
-}
-
-/// The map-ready copies, made once for all routes.
-struct Files {
-    raster: (TempDir, PathBuf),
-    vector: (TempDir, PathBuf),
-}
-
-/// An upload whose only part has arrived.
-async fn upload(app: &Application, people: &People) -> laravel::Result<DatasetVersion> {
-    app.post(format!("/datasets/{}/versions", people.dataset.id))
-        .json(json!({ "name": "snow.tif", "size": PART.len() }))
-        .acting_as(&people.owner)
-        .await
-        .assert_ok();
-    let version = DatasetVersion::query()
-        .filter(DatasetVersion::dataset_id.eq(people.dataset.id))
-        .first_or_fail()
-        .await?;
-    app.put(format!("/versions/{}/parts/1", version.id))
-        .header("content-length", PART.len().to_string())
-        .body(PART)
-        .acting_as(&people.owner)
-        .await
-        .assert_no_content();
-
-    Ok(version)
-}
-
-const PART: &str = "part";
-
-/// Sends one request. A text in `body` goes out as it is, and anything else as JSON.
-async fn ask(
-    app: &Application,
-    method: &Method,
-    address: &str,
-    headers: &[(&str, String)],
-    body: Option<&Value>,
-    person: Option<&User>,
-) -> TestResponse {
-    let mut request = app.request(method.clone(), address);
-    request = match body {
-        Some(Value::String(text)) => request
-            .header("content-length", text.len().to_string())
-            .body(text.clone()),
-        Some(body) => request.json(body),
-        None => request,
-    };
-    for (name, value) in headers {
-        request = request.header(name, value);
-    }
-    match person {
-        Some(person) => request.acting_as(person).await,
-        None => request.await,
-    }
-}
-
-/// The answer as the matrix writes it: a status, where a redirect leads to, and whether that page
-/// says what was wrong with the form.
-fn answer(app: &Application, response: &TestResponse) -> Value {
-    let status = response.status().as_u16();
-    let Some(location) = response.headers().get(header::LOCATION) else {
-        return json!(status);
-    };
-    let location = String::from_utf8_lossy(location.as_bytes()).into_owned();
-    let path = location
-        .strip_prefix(app.config().app.url.as_str())
-        .unwrap_or(&location);
-    let path: Vec<_> = path
-        .split('/')
-        .map(|part| if part.parse::<Uuid>().is_ok() { "{id}" } else { part })
-        .collect();
-
-    let errors = if response.session("errors").is_some() {
-        " with errors"
-    } else {
-        ""
-    };
-
-    json!(format!("{status} {}{errors}", path.join("/")))
 }
 
 // Each of these takes a share of the routes, so that they run at the same time.
@@ -457,10 +287,7 @@ const SHARES: usize = 4;
 async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
     // Nothing converts here.
     let _queue = queue::fake();
-    let files = Files {
-        raster: raster::elevation(),
-        vector: vector::cities(),
-    };
+    let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
     let (matrix, levels) = (matrix(), levels());
@@ -475,7 +302,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
         let (method, uri) = route_name.split_once(' ').expect("a method and an address");
         let name = format!("{route_name} ({situation})");
         let method: Method = method.parse().expect("a method");
-        let world = World::create(&app, &files, situation, route.version()).await?;
+        let world = World::create(&app, &files, Some(situation), route.version()).await?;
         let body = route
             .send()
             .map(|body| serde_json::from_str::<Value>(&world.fill(&body.to_string())))
@@ -488,22 +315,30 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             let expected = route.answer_for(person, right, situation);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
-            let others: Vec<String> = Dataset::query()
-                .filter(Dataset::id.ne(world.people.dataset.id))
-                .get()
-                .await?
-                .iter()
-                .map(|dataset| dataset.id.to_string())
-                .collect();
+            // An answer of 404 is compared as a whole below.
+            let others: Vec<String> = if expected == json!(404) {
+                Vec::new()
+            } else {
+                Dataset::query()
+                    .filter(Dataset::id.ne(world.people.dataset.id))
+                    .get()
+                    .await?
+                    .iter()
+                    .map(|dataset| dataset.id.to_string())
+                    .collect()
+            };
 
             if method == Method::GET {
-                let head = answer(&app, &ask(&app, &Method::HEAD, address, &ways[0], None, person).await);
+                let head = answer(
+                    &app,
+                    &ask(&app, &Method::HEAD, address, &ways[0], None, Sender::Browser(person)).await,
+                );
                 // Some handlers of Laravel refuse `HEAD` for everyone, which tells nobody anything.
                 if head != expected && head != json!(405) {
                     wrong.push(format!("{name} as {who}: {head} for HEAD instead of {expected}"));
                 }
             }
-            let response = ask(&app, &method, address, &ways[0], body.as_ref(), person).await;
+            let response = ask(&app, &method, address, &ways[0], body.as_ref(), Sender::Browser(person)).await;
             let got = answer(&app, &response);
             if got != expected {
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
@@ -520,7 +355,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                         app.travel(1.minutes());
                         let mut answers = Vec::new();
                         for address in &addresses {
-                            let response = ask(&app, &method, address, headers, body, person).await;
+                            let response = ask(&app, &method, address, headers, body, Sender::Browser(person)).await;
                             if response.status() != 404 {
                                 wrong.push(format!("{name} as {who}: {} for {address}", response.status()));
                             }
@@ -568,6 +403,180 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
         "\nThese answers differ from app/tests/access-matrix.json:\n{}",
         wrong.join("\n")
     );
+
+    Ok(())
+}
+
+/// The routes of the API, with a new world for each.
+fn api_routes() -> impl Iterator<Item = (String, Method, String, Route)> {
+    matrix()
+        .into_iter()
+        .filter(|(_, route)| route.scope().is_some())
+        .map(|(name, route)| {
+            let (method, uri) = name.split_once(' ').expect("a method and an address");
+            let (method, uri) = (method.parse().expect("a method"), uri.to_owned());
+            (name, method, uri, route)
+        })
+}
+
+fn body_of(world: &World, route: &Route) -> Option<Value> {
+    let body = world.fill(&route.send()?.to_string());
+    Some(serde_json::from_str(&body).expect("JSON"))
+}
+
+/// Asks for something that exists and for things that do not. All must get the same answer.
+async fn assert_refused(
+    app: &Application,
+    world: &World,
+    (name, method, uri, route): &(String, Method, String, Route),
+    secret: &str,
+    status: u16,
+    case: &str,
+) {
+    let body = body_of(world, route);
+    let mut answers = Vec::new();
+    for address in &world.addresses(uri) {
+        for body in [body.as_ref(), None] {
+            app.travel(1.seconds());
+            let response = ask(app, method, address, &[], body, Sender::Token(secret)).await;
+            assert_eq!(response.status(), status, "{name} {case}: {address}");
+            answers.push(comparable(&response, address));
+        }
+    }
+    assert!(
+        answers.iter().all(|answer| *answer == answers[0]),
+        "{name} {case}: a hidden and a missing one answer differently"
+    );
+}
+
+#[laravel::test]
+async fn a_bad_token_gets_401_everywhere(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let files = Files::make();
+    for route in api_routes() {
+        let world = World::create(&app, &files, None, route.3.version()).await?;
+        let owner = &world.people.owner;
+        let ended = tokens::issue(owner, "Ended", Holder::Script, true, 30).await?;
+        let expired = tokens::issue(owner, "Expired", Holder::Script, true, 1).await?;
+        ended.token().revoke().await?;
+        app.travel(1.days());
+
+        for (case, secret) in [
+            ("an unknown token", "geotrove_unknown"),
+            ("an ended token", ended.plain_text()),
+            ("an expired token", expired.plain_text()),
+        ] {
+            assert_refused(&app, &world, &route, secret, 401, case).await;
+        }
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let files = Files::make();
+    let assistants = assistant_levels();
+    let people = &levels()["held back"];
+
+    for route in api_routes() {
+        for (holder, may_write) in [
+            (Holder::Script, false),
+            (Holder::Script, true),
+            (Holder::Assistant, false),
+            (Holder::Assistant, true),
+        ] {
+            let allowed = match route.3.scope().expect("a scope") {
+                Scope::Read => true,
+                Scope::Write => may_write,
+                Scope::Share => may_write && holder == Holder::Script,
+            };
+            // What the owner lets assistants do makes no difference for a script.
+            let situations: Vec<_> = match holder {
+                Holder::Script => vec![("held back", people)],
+                Holder::Assistant => assistants
+                    .iter()
+                    .map(|(name, rights)| (name.as_str(), rights))
+                    .collect(),
+            };
+
+            for (situation, rights) in situations {
+                let world = World::create(&app, &files, None, route.3.version()).await?;
+                arrange_for_assistants(situation, &world.people).await?;
+
+                for (who, person) in world.people.everyone() {
+                    let Some(person) = person else { continue };
+                    let case = format!("as {who}, {holder:?}, may write: {may_write} ({situation})");
+                    let token = tokens::issue(person, "Test", holder, may_write, 30).await?;
+                    if !allowed {
+                        assert_refused(&app, &world, &route, token.plain_text(), 403, &case).await;
+                        continue;
+                    }
+
+                    let expected = route.3.answer_for(Some(person), rights[who], situation);
+                    if expected == json!(404) {
+                        assert_refused(&app, &world, &route, token.plain_text(), 404, &case).await;
+                        continue;
+                    }
+                    let (name, method, uri, _) = &route;
+                    let sender = Sender::Token(token.plain_text());
+                    let address = world.fill(uri);
+                    let response = ask(&app, method, &address, &[], body_of(&world, &route.3).as_ref(), sender).await;
+                    assert_eq!(answer(&app, &response), expected, "{name} {case}");
+                    if rights[who] < Right::See {
+                        let text = response.text();
+                        assert!(
+                            !world.private.iter().any(|secret| text.contains(secret)),
+                            "{name} {case}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// The owner has not let assistants read the dataset. The one that created it can only finish the
+/// upload, and no longer than nobody else can open the dataset.
+#[laravel::test]
+async fn an_assistant_finishes_the_upload_of_what_it_created(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let files = Files::make();
+    for route in api_routes() {
+        let Some((_, guarded)) = route.3.guarded() else {
+            continue;
+        };
+        if route.3.scope() == Some(Scope::Share) {
+            continue;
+        }
+
+        for (situation, may_upload) in [("held back, shared with nobody", true), ("held back", false)] {
+            let world = World::create(&app, &files, None, route.3.version()).await?;
+            arrange_for_assistants(situation, &world.people).await?;
+            let creator = tokens::issue(&world.people.owner, "Creator", Holder::Assistant, true, 30).await?;
+            let other = tokens::issue(&world.people.owner, "Other", Holder::Assistant, true, 30).await?;
+            let mut dataset = world.people.dataset.clone();
+            update!(dataset {
+                created_through: Some(creator.token().id)
+            })
+            .await?;
+
+            assert_refused(&app, &world, &route, other.plain_text(), 404, "another assistant").await;
+            if !(guarded.upload && may_upload) {
+                assert_refused(&app, &world, &route, creator.plain_text(), 404, situation).await;
+                continue;
+            }
+            let (name, method, uri, _) = &route;
+            let sender = Sender::Token(creator.plain_text());
+            let body = body_of(&world, &route.3);
+            let response = ask(&app, method, &world.fill(uri), &[], body.as_ref(), sender).await;
+            assert_eq!(answer(&app, &response), guarded.answer, "{name}");
+            assert!(!response.text().contains(&dataset.title), "{name}");
+        }
+    }
 
     Ok(())
 }

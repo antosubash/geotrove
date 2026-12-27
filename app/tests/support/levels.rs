@@ -62,6 +62,17 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Closes every dataset there is, so that a public one of an earlier situation does not turn up in the next.
+pub async fn hold_all_back() -> laravel::Result<()> {
+    // Only those that need it: storing every row again for each situation makes the tests ever slower.
+    update!(Dataset::query().filter(Dataset::agreed_access.is_not_null()) {
+        agreed_access: None::<AgreedAccess>
+    })
+    .await?;
+
+    Ok(())
+}
+
 /// What the owner agreed to, and what the project of the dataset allows, if it is in one.
 fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAccess>)> {
     let (agreed, project) = situation.strip_prefix("agreed to ")?.split_once(", ")?;

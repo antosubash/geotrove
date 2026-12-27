@@ -2,13 +2,12 @@
 //! `access_matrix.rs` then tries every route.
 mod support;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion};
+use app::models::{Dataset, DatasetVersion};
 use app::policies::{DatasetPolicy, Visitor};
 use laravel::auth::Authorizable;
-use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use support::levels::{DELETED, Right, arrange, levels};
+use support::levels::{DELETED, Right, arrange, hold_all_back, levels};
 use support::{people, version_of};
 
 /// What holds in every situation, and for a dataset that nobody has opened to others.
@@ -121,11 +120,7 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
             );
         }
 
-        // Or everyone would see it in the next situation too.
-        update!(Dataset::query() {
-            agreed_access: None::<AgreedAccess>
-        })
-        .await?;
+        hold_all_back().await?;
     }
 
     Ok(())
