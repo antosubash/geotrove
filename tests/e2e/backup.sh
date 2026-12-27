@@ -120,6 +120,10 @@ raster_dataset=$(dataset Elevation)
 raster=$(upload "$raster_dataset" tests/data/elevation-float32.tif)
 vector_dataset=$(dataset Europe)
 vector=$(upload "$vector_dataset" tests/data/europe.gpkg)
+photos_dataset=$(dataset Photos)
+sql "UPDATE datasets SET kind = 'images' WHERE id = '$photos_dataset'" >/dev/null
+(cd tests/data/images && zip -q -0 "$work/photos.zip" brick-wall.jpg)
+photos=$(upload "$photos_dataset" "$work/photos.zip")
 unfinished_dataset=$(dataset Unfinished)
 unfinished=$(announce "$unfinished_dataset" large.tif 100000000)
 head -c 67108864 /dev/zero >"$work/part"
@@ -131,6 +135,16 @@ removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
 
 converted "$raster"
 converted "$vector"
+converted "$photos"
+photo_id=$(sql "SELECT id FROM images WHERE version_id = '$photos'")
+photo_run=$(sql "SELECT current_run_id FROM images WHERE version_id = '$photos'")
+photo_files() {
+    local name
+    for name in original "$photo_run/small" "$photo_run/medium" "$photo_run/full"; do
+        storage cat "storage:geotrove/images/$photos/$photo_id/$name.jpg" | sha256sum
+    done
+}
+photo_sums=$(photo_files)
 converted "$removed"
 # What an import leaves: a ready version with a second file, and a failed one whose files are gone.
 attachment=attachments/$raster/legend/file
@@ -157,8 +171,14 @@ tile "$vector_tile" "$work/vector.tile"
 
 # --- Backups --------------------------------------------------------------------------------------
 
+# What the storage holds while an archive of photos is being converted.
+archive=originals/00000000-0000-0000-0000-000000000000/source.photos.zip
+storage rcat "storage:geotrove/$archive" <"$work/photos.zip"
 check "a backup made during an upload succeeds" bash scripts/backup.sh "$backup" >"$work/backup.log" 2>&1
 cat "$work/backup.log"
+storage deletefile "storage:geotrove/$archive"
+no_archive() { [ ! -e "$backup/files/$archive" ] && ! grep -q 'photos\.zip' "$backup/files.tsv"; }
+check "the backup holds no archive of photos" no_archive
 no_secret_printed() { ! grep -qF -e "$DB_PASSWORD" -e "$STORAGE_SECRET_KEY" "$work/backup.log"; }
 check "the backup prints no password" no_secret_printed
 only_the_app_has_a_port() {
@@ -216,14 +236,16 @@ check "a ready version's file that no list names fails the check too" refuses_da
 check "so does an attachment that no list names" refuses_damage unlisted "$attachment"
 
 lost_in_storage() {
-    local derived=storage:geotrove/derived/$vector/vector.pmtiles status=0
-    storage moveto "$derived" storage:geotrove/aside
+    local status=0
+    rm -rf "${work:?}/incomplete"
+    storage moveto "storage:geotrove/$1" storage:geotrove/aside
     bash scripts/backup.sh "$work/incomplete" >"$work/check.log" 2>&1 || status=$?
-    storage moveto storage:geotrove/aside "$derived"
-    [ "$status" -ne 0 ] && grep -q "derived/$vector/vector.pmtiles" "$work/check.log" &&
-        [ ! -e "$work/incomplete/database.dump" ]
+    storage moveto storage:geotrove/aside "storage:geotrove/$1"
+    [ "$status" -ne 0 ] && grep -q "$1" "$work/check.log" && [ ! -e "$work/incomplete/database.dump" ]
 }
-check "a backup of a system that lost a file fails and names it" lost_in_storage
+check "a backup of a system that lost a map fails and names it" lost_in_storage "derived/$vector/vector.pmtiles"
+check "a backup of a system that lost a photo fails and names it" \
+    lost_in_storage "images/$photos/$photo_id/$photo_run/small.jpg"
 
 # Changes the raster's original in the storage, the way `$1` says. The next backup into the same
 # folder must fail, name the file and leave the last backup whole.
@@ -283,7 +305,7 @@ refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && gre
 check "restoring is refused while the system runs" refuses 'still running'
 docker compose stop app worker convert-worker import-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
-sql 'TRUNCATE users, datasets, dataset_versions, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
+sql 'TRUNCATE users, datasets, dataset_versions, images, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
 check "restoring is refused when the storage holds other files" refuses 'storage already holds'
 
@@ -334,6 +356,8 @@ check "a stranger gets no raster tile" expect 404 stranger GET "$raster_tile"
 check "a stranger gets no vector tile" expect 404 stranger GET "$vector_tile"
 maps_are_back() { [ "$(map_files)" = "$maps" ]; }
 check "the map files are back" maps_are_back
+photos_are_back() { [ "$(photo_files)" = "$photo_sums" ]; }
+check "the photos are back" photos_are_back
 
 check "the deleted dataset stays deleted" expect 404 owner GET "/datasets/$removed_dataset"
 check "its version stays deleted" expect 404 owner GET "/versions/$removed/download"

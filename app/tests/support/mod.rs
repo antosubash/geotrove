@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod assistants;
+pub mod converter;
 pub mod levels;
 pub mod raster;
 pub mod vector;
@@ -24,6 +25,10 @@ use tower::ServiceExt;
 /// A person with a confirmed email address.
 pub async fn user() -> laravel::Result<User> {
     User::factory().create().await
+}
+
+pub async fn administrator() -> laravel::Result<User> {
+    create!(User::factory() { is_admin: true }).await
 }
 
 pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
@@ -92,6 +97,12 @@ pub async fn people() -> laravel::Result<People> {
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
     grant(&dataset, &unverified, None).await?;
+    let mut disabled = user().await?;
+    update!(disabled {
+        disabled_at: laravel::now()
+    })
+    .await?;
+    grant(&dataset, &disabled, None).await?;
 
     // Someone else's dataset, shared with someone else, which must not turn up anywhere.
     let mut decoy = dataset_of(&user().await?).await?;
@@ -107,6 +118,8 @@ pub async fn people() -> laravel::Result<People> {
             ("stranger", Some(user().await?)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
+            ("disabled account with a grant", Some(disabled)),
+            ("administrator", Some(administrator().await?)),
         ],
     })
 }

@@ -736,3 +736,21 @@ async fn the_first_person_is_invited_on_the_server(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn an_invitation_does_not_open_a_disabled_account(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let disabled = create!(User::factory().unverified() { disabled_at: laravel::now() }).await?;
+    let (_, _, link) = invited(&app, &mail, &disabled.email).await?;
+
+    join(&app, &link).await.assert_invalid(&["email"]).assert_guest();
+
+    let after = User::find_or_fail(disabled.id).await?;
+    assert_eq!((after.name, after.email_verified_at), (disabled.name, None));
+    assert!(after.last_login_at.is_none());
+    assert_eq!(Grant::query().count().await?, 0);
+    // The invitation still works once the account is enabled.
+    app.get(&link).await.assert_ok();
+
+    Ok(())
+}

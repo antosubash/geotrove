@@ -54,7 +54,7 @@ deleted_versions() {
 # for a file whose size the database does not know.
 required_files() {
     docker compose exec -T db pg_restore --data-only --table=dataset_versions --table=attachments \
-        --table=zenodo_imports --file=- <"$1" | awk -F '\t' '
+        --table=zenodo_imports --table=images --file=- <"$1" | awk -F '\t' '
         /^COPY public\.[a-z_]+ \(/ {
             table = $0
             sub(/^COPY public\./, "", table)
@@ -80,9 +80,20 @@ required_files() {
             status = $at["status"]
             # An upload that is not finished has no file yet.
             if (status == "uploading") next
+            # An archive is deleted once its photos are stored, and they are in the table `images`.
+            if ($at["kind"] == "images") { if (status != "ready") unfinished[id] = 1; next }
             needed[id] = needed[id] id "\t" $at["original_key"] "\t" $at["size_bytes"] "\n"
             if (status == "ready")
                 needed[id] = needed[id] id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-\n"
+        }
+        table == "images" {
+            id = $at["version_id"]
+            run = $at["current_run_id"]
+            if ($at["original_key"] != "\\N") needed[id] = needed[id] id "\t" $at["original_key"] "\t-\n"
+            if (run == "\\N") next
+            split("small medium full", sizes, " ")
+            for (size in sizes)
+                needed[id] = needed[id] id "\timages/" id "/" $at["id"] "/" run "/" sizes[size] ".jpg\t-\n"
         }
         END {
             if (!found) exit 1
