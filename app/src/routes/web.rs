@@ -47,6 +47,7 @@ pub fn routes(route: &mut Router) {
         .group(|route| {
             route.get("/datasets", datasets::index);
             route.post("/datasets", datasets::store);
+            route.get("/datasets/create", datasets::create);
         });
 
     // No sign-in in front of these: being sent there would tell a guest that the dataset exists.

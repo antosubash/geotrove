@@ -95,6 +95,7 @@ geotrove/
 | Route | Who | Task |
 | --- | --- | --- |
 | `GET /datasets`, `POST /datasets` | signed in and verified | 2 |
+| `GET /datasets/create` | signed in and verified | 8 |
 | `GET /datasets/{dataset}` | see | 2 |
 | `POST /datasets/{dataset}/grants`, `DELETE /datasets/{dataset}/grants/{grant}` | owner | 2 |
 | `POST /datasets/{dataset}/versions` | owner | 3 |
@@ -440,6 +441,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 
 ### Task 8: Dataset page and sharing
 
+This task is two pull requests: the pages without a map, then the map (`dataset-map.ts`, its test and the browser test).
+
 **Files:**
 - Create: `app/resources/js/pages/datasets/{index,show,create}.tsx`, `app/resources/js/lib/dataset-map.ts`
 - Test: `app/resources/js/lib/dataset-map.test.ts`, `tests/e2e/slice.spec.ts` (Playwright)
@@ -463,7 +466,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 **Interfaces:**
 - Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner
 
-- [ ] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
+- [ ] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets`, `GET /datasets/create` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
 - [ ] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list, and fails naming any route that is missing.
 - [ ] **Step 3: Write `every_route_answers_as_listed`,** which calls each route as each person. For each 404, it also compares status, headers and body with those for an id that does not exist, in HTML, Inertia and JSON.
 - [ ] **Step 4: Prove the guard works.** Add a temporary route `/leak`, run the tests, see `every_route_is_listed` fail naming `/leak`, and remove the route.
