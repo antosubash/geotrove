@@ -11,13 +11,14 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset. Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page. Administrators disable accounts and see storage use and failed conversions, but no private data.
+**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset. Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page. [`geotrove`](docs/cli.md) does the same from a command line. Administrators disable accounts and see storage use and failed conversions, but no private data.
 
 ## Layout
 
 | Path | Holds |
 | --- | --- |
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
+| `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs and makes clean copies of photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
@@ -100,6 +101,8 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `npm run check` and `npm run types:check` | `app/` | check the pages |
 | `npm test` | `app/` | test the scripts of the pages |
 | `cargo run -p geotrove -- serve` | `app/` | run only the app |
+| `cargo run -p geotrove-cli -- --help` | root | run the command line tool |
+| `cargo test -p geotrove-cli` | root | test it against the app; needs what the app's upload tests need |
 | `docker compose up -d --build --wait` | root | run everything; needs a `.env`, see the README |
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |

@@ -15,7 +15,7 @@ COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target \
     cargo build --profile $PROFILE --locked -p geotrove && \
-    cp target/$([ $PROFILE = dev ] && echo debug || echo $PROFILE)/geotrove /geotrove
+    cp target/$([ $PROFILE = dev ] && echo debug || echo $PROFILE)/geotrove-server /geotrove
 
 FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
