@@ -11,7 +11,10 @@ use crate::settings;
 
 pub async fn index() -> laravel::Result<Page> {
     let mut rows = Vec::new();
-    for setting in feature::defined() {
+    let mut defined: Vec<_> = feature::defined().collect();
+    // First what can be changed here.
+    defined.sort_by_key(|setting| !settings::is_open_to_administrators(setting.name()));
+    for setting in defined {
         let name = setting.name();
         let value = feature::value(&setting).await?;
         rows.push(json!({

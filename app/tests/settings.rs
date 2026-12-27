@@ -175,7 +175,8 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
 
     settings::store(&feature::find("mail_password").expect("a setting"), "open sesame").await?;
     let before = feature::value(settings::mail_password).await?.expect("a password");
-    for name in ["mail_password", "mail_server"] {
+    for setting in feature::defined().filter(|setting| !settings::is_open_to_administrators(setting.name())) {
+        let name = setting.name();
         change(
             &app,
             name,
