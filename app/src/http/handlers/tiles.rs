@@ -67,6 +67,35 @@ pub async fn raster(
     Ok(cached(response, etag))
 }
 
+pub async fn vector(
+    auth: Auth<User>,
+    Params((id, z, x, y)): Params<(Uuid, u8, u32, u32)>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let version = map_version(&auth, id, Kind::Vector, (z, x, y)).await?;
+
+    // A version never changes once it is ready, so its id stands for every tile at its address.
+    let etag = format!("\"{id}\"");
+    if already_has(&request, &etag) {
+        return Ok(cached(Response::new(()).with_status(304), etag));
+    }
+
+    let response = match tiles.vector(files, &version, (z, x, y)).await? {
+        Some((tile, encoding)) => {
+            let response = Response::new(tile).with_header(header::CONTENT_TYPE, "application/vnd.mapbox-vector-tile");
+            match encoding {
+                Some(encoding) => response.with_header(header::CONTENT_ENCODING, encoding),
+                None => response,
+            }
+        }
+        None => Response::new(()).with_status(204),
+    };
+
+    Ok(cached(response, etag))
+}
+
 /// The version whose tile is asked for. Access comes first, so that every other answer is only for
 /// people who may see the dataset.
 async fn map_version(

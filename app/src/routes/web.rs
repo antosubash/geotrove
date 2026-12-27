@@ -74,6 +74,7 @@ pub fn routes(route: &mut Router) {
         .middleware(CacheHeaders::new().private().no_cache());
 
     route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
+    route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
 
     route.fallback(async || laravel::abort(404));
 }
