@@ -173,7 +173,14 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
     open.sort_unstable();
     assert_eq!(open, ["conversion_space", "open_registration", "upload_limit"]);
 
-    settings::store(&feature::find("mail_password").expect("a setting"), "open sesame").await?;
+    // Found by name, to notice one that `is_secret` forgets.
+    let secrets = || {
+        feature::defined()
+            .filter(|setting| setting.name().ends_with("_secret") || setting.name().ends_with("_password"))
+    };
+    for setting in secrets() {
+        settings::store(&setting, "open sesame").await?;
+    }
     let before = feature::value(settings::mail_password).await?.expect("a password");
     for setting in feature::defined().filter(|setting| !settings::is_open_to_administrators(setting.name())) {
         let name = setting.name();
@@ -195,11 +202,8 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
         .acting_as(&administrator().await?)
         .await
         .text();
-    assert!(page.contains("set, not shown"));
-    let stored = serde_json::to_value(&after)?["encrypted"].to_string();
-    for secret in ["open sesame", stored.trim_matches('"')] {
-        assert!(!page.contains(secret));
-    }
+    assert_eq!(page.matches("set, not shown").count(), secrets().count());
+    assert!(!page.contains("open sesame") && !page.contains("encrypted"));
 
     Ok(())
 }
