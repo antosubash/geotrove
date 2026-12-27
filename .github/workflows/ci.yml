@@ -41,8 +41,8 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Install GDAL, which the tile tests compare with
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin
+      - name: Install GDAL and tippecanoe, which the tile tests use
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin tippecanoe
       - run: cargo test --locked --workspace
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS

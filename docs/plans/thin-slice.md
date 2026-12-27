@@ -401,7 +401,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -nlt GEOMETRY -explodecollection
 - Test: `crates/tiles/tests/vector.rs`, `app/tests/tiles.rs`
 
 **Interfaces:**
-- Produces: `async fn tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`
+- Produces: `Archive::open(store: Arc<dyn ObjectStore>, path: Path)`, with `archive.content_encoding()`
+- Produces: `async fn vector_tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`; the bytes are as stored, still compressed
 
 - [ ] **Step 1: Write the failing tests**
   - a known tile made from `europe.gpkg` decodes to the layers `countries` and `places`
