@@ -14,6 +14,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetVersion, Kind, Meta, Status};
 use crate::services::deletions;
+use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 
@@ -80,6 +81,11 @@ impl ConvertVersion {
             job.release(1.minutes());
             return Ok(());
         }
+        // Asked again once the photos are ready to be stored, but by then the work would be done in vain.
+        if version.kind == Kind::Images && images::must_wait(&version).await? {
+            job.release(1.minutes());
+            return Ok(());
+        }
 
         let attempt = scratch::Attempt {
             version_id: version.id,
@@ -127,6 +133,8 @@ impl ConvertVersion {
         )
         .update()
         .await?;
+        // The hourly clean-up tries again.
+        images::clean_up(Some(id)).await.unwrap_or_else(laravel::report);
 
         Ok(())
     }
@@ -214,6 +222,13 @@ async fn convert(
         Some(Answer::Refused { reason }) => return Err(refused(reason)),
         None => return Err(laravel::Error::msg("the converter stopped without a result")),
     };
+    if version.kind == Kind::Images {
+        return Ok(match images::import(&version, attempt, meta, files, scratch).await? {
+            Imported::Stored | Imported::NotWanted => Outcome::Done,
+            Imported::MustWait => Outcome::Later(1),
+            Imported::Unusable => return Err(refused("This archive could not be read")),
+        });
+    }
     store(version, attempt, meta, files, scratch).await?;
 
     Ok(Outcome::Done)
@@ -229,6 +244,7 @@ async fn fetch(
     let name = match version.kind {
         Kind::Raster => "source.tif",
         Kind::Vector => "source.gpkg",
+        Kind::Images => "source.zip",
     };
     let folder = scratch.folder(attempt).join("source");
     fs::create_dir_all(&folder)?;

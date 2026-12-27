@@ -4,7 +4,7 @@ mod support;
 use std::num::NonZeroU32;
 use std::path::Path;
 
-use app::models::{AccessLog, AgreedAccess, Attachment, Dataset, DatasetVersion, ProjectAccess, User};
+use app::models::{AccessLog, Action, AgreedAccess, Attachment, Dataset, DatasetVersion, ProjectAccess, User};
 use app::services::deletions;
 use app::settings;
 use laravel::feature;
@@ -76,7 +76,11 @@ async fn guests_open_everything_of_a_public_dataset(app: Application) -> laravel
     }
 
     // An unconfirmed address may be someone else's, so the log does not name the account.
-    let log = AccessLog::query().order_by(AccessLog::id.asc()).get().await?;
+    let log = AccessLog::query()
+        .filter(AccessLog::action.eq(Action::Download))
+        .order_by(AccessLog::id.asc())
+        .get()
+        .await?;
     let seen: Vec<_> = log
         .iter()
         .map(|row| (row.user_id, row.dataset_id, row.attachment_id))

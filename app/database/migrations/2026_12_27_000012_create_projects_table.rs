@@ -36,12 +36,5 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                 .restrict_on_delete();
             table.enumeration("agreed_access", ["shared", "public"]).nullable();
         })
-        .await?;
-
-    tx.schema()
-        .alter("access_logs", |table| {
-            // A guest has no account.
-            table.foreign_id("user_id").nullable().change();
-        })
         .await
 }

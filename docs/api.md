@@ -47,13 +47,13 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | 413 | A part is larger than `part_size`. |
 | 416 | The `Range` is outside the file. |
 | 422 | A field is wrong. `errors` names each one. |
-| 429 | Too many requests. A token may send 600 a minute, and a person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
+| 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
 
 ## AI assistants
 
 What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
 
-- It sees a dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
-- It changes a dataset only while nobody but you can open it.
+- It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
+- It changes a dataset only while nobody but you can open it, and its project could not open it to others either.
 - It never shares anything, and never learns who has access.
 - It can create a dataset and upload its file. Until you let assistants read the dataset, it only learns the status of that upload.

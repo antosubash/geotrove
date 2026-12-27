@@ -12,8 +12,8 @@ use laravel::str::Uuid;
 
 use super::{Through, Visitor};
 use crate::models::{
-    AgreedAccess, Attachment, Dataset, DatasetVersion, Grant, Invitation, Project, ProjectAccess, ProjectMember,
-    Status, User,
+    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Kind, Project, ProjectAccess,
+    ProjectMember, Status, User,
 };
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
@@ -59,10 +59,16 @@ fn by_ownership(visitor: &Visitor) -> Condition {
     }
 }
 
+/// Photos cannot be shared before their faces are covered and someone has checked them, so nothing opens a collection
+/// to anyone but its owner.
+fn can_be_shared() -> Condition {
+    Dataset::kind.eq(DatasetKind::Data)
+}
+
 /// The dataset is shared with the visitor, and the end date has not passed.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
+        Some(user) => can_be_shared() & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
         None => nothing(),
     }
 }
@@ -74,7 +80,8 @@ fn by_project(visitor: &Visitor) -> Condition {
             let belongs = Project::owner_id.eq(user.id)
                 | Project::members.exists_where(ProjectMember::user_id.eq(user.id) & ProjectMember::active());
 
-            Dataset::agreed_access.is_not_null()
+            can_be_shared()
+                & Dataset::agreed_access.is_not_null()
                 & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
         }
         None => nothing(),
@@ -84,7 +91,8 @@ fn by_project(visitor: &Visitor) -> Condition {
 /// The dataset is open to everyone, also without an account: its owner agreed to that, and its project, if it has one,
 /// allows it.
 fn by_level() -> Condition {
-    Dataset::agreed_access.eq(AgreedAccess::Public)
+    can_be_shared()
+        & Dataset::agreed_access.eq(AgreedAccess::Public)
         & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.eq(ProjectAccess::Public)))
 }
 
@@ -225,7 +233,9 @@ impl DatasetVersion {
 
     /// Access comes first, so that every other answer is only for people who may see the dataset.
     async fn served_to(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
-        let version = Self::matching_or_404(id, Self::visible_to(visitor)).await?;
+        // An archive of photos holds every original, so it is never sent, also not to its owner.
+        let served = DatasetVersion::kind.ne(Kind::Images);
+        let version = Self::matching_or_404(id, Self::visible_to(visitor) & served).await?;
         if version.status != Status::Ready {
             return Err(laravel::abort_with(409, "This dataset is not ready yet."));
         }

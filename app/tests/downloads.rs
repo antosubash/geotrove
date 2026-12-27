@@ -249,9 +249,9 @@ async fn each_download_is_logged_once(app: Application) -> laravel::Result<()> {
         (
             Some(people.colleague.id),
             people.dataset.id,
-            version.id,
+            Some(version.id),
             Action::Download,
-            from,
+            Some(from),
         )
     };
     assert_eq!(seen, [row(0), row(100)]);

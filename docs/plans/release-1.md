@@ -448,6 +448,8 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
 
+The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UTC, and the pieces of one download are those of one person and version on that day. The owner's downloads are listed, because every download of data that is not public is logged.
+
 **Done when** the owner sees the entries of their own datasets only.
 
 ### #49 Administration
@@ -520,7 +522,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on
 
-This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download be logged without a person.
+This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.
 
 **Done when** a guest opens a public dataset, and nothing else.
 
@@ -610,7 +612,6 @@ None of these holds up the first tasks.
 | Does the institute's sign-in offer OpenID Connect, or is it Microsoft Entra? | using #41 for real | a test provider |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
-| How long are access logs kept? They hold names. | real private data | they are kept |
 | May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |
 
 The others in [#60](https://github.com/antosubash/geotrove/issues/60) do not touch this release.

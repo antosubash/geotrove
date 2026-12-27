@@ -13,7 +13,7 @@ export default function AssistantAccess({ datasetId, open }: { datasetId: string
             </Heading>
             <Switch
                 label="AI assistants may read this"
-                description="For you and the people you share it with. What an assistant reads goes to the company that runs it."
+                description="For you and the people you share it with. What an assistant reads goes to the company that runs it. Assistants can always read a public dataset."
                 checked={open}
                 disabled={isSaving}
                 onCheckedChange={(next) =>
