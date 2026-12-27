@@ -42,6 +42,8 @@ struct Written {
     gap: Gap,
     /// Inside a script or a style sheet.
     is_hidden: bool,
+    /// Inside `<pre>`, where a line break counts.
+    is_pre: bool,
 }
 
 impl Written {
@@ -52,7 +54,8 @@ impl Written {
     fn write(&mut self, characters: &str) {
         for character in characters.chars() {
             if character.is_whitespace() || character.is_control() {
-                self.leave(Gap::Space);
+                let is_break = self.is_pre && character == '\n';
+                self.leave(if is_break { Gap::Line } else { Gap::Space });
                 continue;
             }
             let gap = std::mem::take(&mut self.gap);
@@ -90,9 +93,15 @@ impl TokenSink for Text {
                 }
                 // People also write two of them for a new paragraph.
                 "br" if written.gap >= Gap::Line => written.leave(Gap::Paragraph),
-                "br" | "div" | "li" | "tr" | "dt" | "dd" | "section" | "article" => written.leave(Gap::Line),
-                "p" | "ul" | "ol" | "dl" | "table" | "blockquote" | "pre" | "hr" | "h1" | "h2" | "h3" | "h4" | "h5"
-                | "h6" => written.leave(Gap::Paragraph),
+                "br" | "div" | "li" | "tr" | "dt" | "dd" | "section" | "article" | "header" | "footer" | "main"
+                | "aside" | "address" | "figure" | "figcaption" | "caption" => written.leave(Gap::Line),
+                "pre" => {
+                    written.is_pre = kind == TagKind::StartTag;
+                    written.leave(Gap::Paragraph);
+                }
+                "p" | "ul" | "ol" | "dl" | "table" | "blockquote" | "hr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                    written.leave(Gap::Paragraph)
+                }
                 "td" | "th" => written.leave(Gap::Space),
                 _ => {}
             },
@@ -124,6 +133,8 @@ mod tests {
                 "x 1\ny",
             ),
             ("a<script>if (1 < 2) '<p>'</script>b<style>p {}</style><!-- c -->", "ab"),
+            ("<pre>a\nb  c</pre>d\ne", "a\nb c\n\nd e"),
+            ("<figcaption>a</figcaption><header>b</header>", "a\nb"),
             ("nul\0 and 2 < 3", "nul and 2 < 3"),
             ("cut <a href=", "cut"),
             ("", ""),
