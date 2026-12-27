@@ -158,6 +158,27 @@
         "colleague": 200,
         "owner": 200
     },
+    "GET /datasets/{dataset}/edit": {
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": 200
+    },
+    "PATCH /datasets/{dataset}": {
+        "send": {
+            "title": "New title",
+            "description": "",
+            "licence": "CC BY 4.0"
+        },
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": "302 /datasets/{id}"
+    },
     "POST /datasets/{dataset}/grants": {
         "send": {
             "email": "{email}"

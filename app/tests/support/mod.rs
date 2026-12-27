@@ -59,6 +59,9 @@ pub fn in_days(days: i64) -> Option<Timestamp> {
     Some(laravel::now().plus(days.days()).into())
 }
 
+/// The title of the dataset that nobody in `People` may see.
+pub const DECOY: &str = "Hidden depth";
+
 /// Everyone who may ask for a dataset, and who of them may see and manage it.
 pub struct People {
     pub dataset: Dataset,
@@ -77,7 +80,9 @@ pub async fn people() -> laravel::Result<People> {
     grant(&dataset, &unverified, None).await?;
 
     // Someone else's dataset, shared with someone else, which must not turn up anywhere.
-    grant(&dataset_of(&user().await?).await?, &user().await?, None).await?;
+    let mut decoy = dataset_of(&user().await?).await?;
+    update!(decoy { title: DECOY }).await?;
+    grant(&decoy, &user().await?, None).await?;
 
     Ok(People {
         dataset,
@@ -93,7 +98,7 @@ pub async fn people() -> laravel::Result<People> {
 }
 
 /// An answer without what may differ between two requests, to compare the one for a hidden record
-/// with the one for a missing record.
+/// with the one for a missing record. `id` is the id or the whole address that was asked for.
 pub fn comparable(response: &TestResponse, id: &str) -> Vec<String> {
     // These change with every request, or with the length of the address.
     let varies = [
@@ -115,7 +120,8 @@ pub fn comparable(response: &TestResponse, id: &str) -> Vec<String> {
     [response.status().to_string(), response.text()]
         .into_iter()
         .chain(headers)
-        .map(|part| part.replace(id, "ID"))
+        // JSON inside a page may write a slash as `\/`.
+        .map(|part| part.replace("\\/", "/").replace(id, "ID"))
         .collect()
 }
 
