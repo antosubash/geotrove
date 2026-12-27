@@ -2,18 +2,21 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::{CacheHeaders, LimitBody, Throttle, Timeout};
 use laravel::prelude::*;
 
+use crate::config::registration::Registration;
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, downloads, grants, uploads, welcome};
+use crate::http::handlers::{datasets, downloads, grants, invitations, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 
-pub fn routes(route: &mut Router) {
+pub fn routes(route: &mut Router, registration: Registration) {
     route.get("/", welcome::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        route.get("/register", registrations::create);
-        route
-            .post("/register", registrations::store)
-            .middleware(Throttle::per_minute(6).bucket("register"));
+        if registration.open {
+            route.get("/register", registrations::create);
+            route
+                .post("/register", registrations::store)
+                .middleware(Throttle::per_minute(6).bucket("register"));
+        }
 
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
@@ -28,6 +31,12 @@ pub fn routes(route: &mut Router) {
             .post("/reset-password", password_resets::store)
             .middleware(Throttle::per_minute(6).bucket("password-reset"));
     });
+
+    // For guests and for people who are signed in: the page says what each has to do.
+    route.get("/invitations", invitations::show);
+    route
+        .post("/invitations", invitations::accept)
+        .middleware(Throttle::per_minute(12).bucket("invitation-accept"));
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
@@ -56,6 +65,11 @@ pub fn routes(route: &mut Router) {
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));
     route.delete("/datasets/{dataset}/grants/{grant}", grants::destroy);
+
+    route
+        .post("/datasets/{dataset}/invitations", invitations::store)
+        .middleware(Throttle::per_minute(20).bucket("invitations"));
+    route.delete("/datasets/{dataset}/invitations/{invitation}", invitations::destroy);
 
     route.post("/datasets/{dataset}/versions", uploads::store);
     route.get("/versions/{version}/parts", uploads::index);

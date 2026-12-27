@@ -2,6 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
 use crate::config::network::Network;
+use crate::config::registration::Registration;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
@@ -15,8 +16,15 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
-        .with_routing(|routing, _| {
-            routing.web(routes::web::routes).health("/up");
+        .with_routing(|routing, config| {
+            let registration = *config.section::<Registration>();
+            routing
+                .web(move |route| routes::web::routes(route, registration))
+                .health("/up");
+        })
+        .with_errors(|errors, _| {
+            // Otherwise a wrong form would store the secret of an invitation or a new password in the session.
+            errors.dont_flash(["token"]);
         })
         .with_middleware(|middleware, config| {
             middleware.trust_proxies(&config.section::<Network>().trusted_proxies);

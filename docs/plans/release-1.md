@@ -169,7 +169,7 @@ For every situation and person, one more test compares the page with the catalog
 | --- | --- | --- |
 | `GET /datasets/{dataset}/edit`, `PATCH /datasets/{dataset}` | edit (manage until #40) | #64 |
 | `POST /datasets/{dataset}/invitations`, `DELETE /datasets/{dataset}/invitations/{invitation}` | manage | #65 |
-| `GET /invitations/{token}`, `POST /invitations/{token}` | whoever has the link | #65 |
+| `GET /invitations?token=…`, `POST /invitations` with the token in the form | whoever has the link | #65 |
 | `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback` | guests | #41 |
 | `POST` and `DELETE /versions/{version}/withdraw`, `DELETE /datasets/{dataset}` | manage | #27 |
 | `PATCH /datasets/{dataset}/project`, and the project routes | see the [image plan](image-collections.md#shared-contracts) | #29 |
@@ -220,7 +220,7 @@ Each task writes the failing tests first, adds its routes to the access matrix, 
 
 **Files:** migration, model `Invitation`, handler `invitations`, `app/resources/js/pages/invitations/show.tsx`, `Sharing.tsx`, `app/tests/invitations.rs`
 
-An owner who shares with an address that has no verified account is offered to invite it. The email holds a link with 32 random bytes. The database keeps only their SHA-256 hash. The link works for 14 days and once.
+An owner who shares with an address that has no verified account is offered to invite it. The email holds a link with 43 random letters and digits, which are as hard to guess as 32 random bytes. The database keeps only their SHA-256 hash. The link works for 14 days and once. Its secret is in the query and not in the path, because the framework logs the path of each request.
 
 The page shows who invites, but nothing of the dataset. The address is fixed. Opening the link proves that the person reads that mailbox, so the new account is verified.
 
@@ -231,10 +231,11 @@ The page shows who invites, but nothing of the dataset. The address is fixed. Op
 - an invited person sets a name and password, is signed in and verified, and sees the dataset until `access_until`
 - an old, used, withdrawn or unknown link gives the same 404
 - inviting the same address again replaces the first link
-- an existing verified account with that address signs in and accepts; another signed-in account cannot
+- an existing verified account with that address gives its password on the page and accepts; another signed-in account cannot
 - an unverified account with that address gets a new password, and its old password and sessions stop working, because anyone could have registered it
 - if the inviter no longer owns the dataset, or it is deleted, accepting makes the account but gives no access
 - accepting twice at once makes one account and one grant
+- sharing with the person directly, or removing their access, closes the open invitation for that dataset
 - the owner sees open invitations and can withdraw them; 20 invitations a minute are the limit
 
 **Done when** an invited partner creates an account and opens the dataset.

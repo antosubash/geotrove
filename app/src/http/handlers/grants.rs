@@ -1,51 +1,59 @@
 use laravel::auth::{Auth, MustVerifyEmail};
-use laravel::model::row;
+use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::models::{Dataset, Grant, User};
+use crate::services::invitations;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct NewGrant {
     #[transform(lowercase)]
     #[validate(required, email, max_length(255))]
-    email: String,
+    pub email: String,
     /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
-    expires_at: Option<Timestamp>,
+    pub expires_at: Option<Timestamp>,
+}
+
+impl NewGrant {
+    /// The checked form, for a person who may manage `dataset`.
+    pub async fn from(request: &Request, dataset: &Dataset) -> laravel::Result<Self> {
+        let form = request.validate::<Self>().await?;
+
+        if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
+            invalid!(expires_at => "Choose a date in the future.");
+        }
+        let owner = User::find_or_fail(dataset.owner_id).await?;
+        if form.email == owner.email {
+            invalid!(email => "You own this dataset, so you already have access.");
+        }
+
+        Ok(form)
+    }
 }
 
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    let form = request.validate::<NewGrant>().await?;
-
-    if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
-        invalid!(expires_at => "Choose a date in the future.");
-    }
+    let form = NewGrant::from(&request, &dataset).await?;
 
     let person = User::query().filter(User::email.eq(&form.email)).first().await?;
     // An unconfirmed address answers like an unknown one, so nobody learns who has started to register.
     let Some(person) = person.filter(|person| person.has_verified_email()) else {
-        invalid!(email => "Ask them to create an account and confirm their email first.");
+        invalid!(
+            email => "Nobody has confirmed an account with this address yet.",
+            invite => "You can invite them by email.",
+        );
     };
 
-    if person.id == dataset.owner_id {
-        invalid!(email => "You own this dataset, so you already have access.");
-    }
-
-    // One statement, so that sharing twice at once changes the end date instead of failing.
-    Grant::upsert(
-        [row!(Grant {
-            dataset_id: dataset.id,
-            user_id: person.id,
-            expires_at: form.expires_at,
-        })],
-        (Grant::dataset_id, Grant::user_id),
-        [Grant::expires_at],
-    )
+    db::transaction(async |_| {
+        // An open invitation would later set its own end date.
+        invitations::close(dataset.id, &person.email).await?;
+        Grant::give(dataset.id, person.id, form.expires_at).await
+    })
     .await?;
 
     Ok(Redirect::back().with("status", format!("{} can now see this dataset.", person.name)))
@@ -56,13 +64,20 @@ pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>)
 
     // The database counts up to what fits an i64, so take one and refuse the rest as not found.
     let grant = u64::try_from(grant).map_err(|_| laravel::abort(404))?;
-    let removed = Grant::query()
+    let grant = Grant::query()
+        .with(Grant::user)
         .filter(Grant::id.eq(grant) & Grant::dataset_id.eq(dataset.id))
-        .delete()
-        .await?;
-    if removed == 0 {
-        return Err(laravel::abort(404));
-    }
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    db::transaction(async |_| {
+        // An open invitation would let them back in. It goes first, because someone who accepts it
+        // right now holds it until their grant is stored.
+        invitations::close(dataset.id, &grant.user.email).await?;
+        Grant::query().filter(Grant::id.eq(grant.id)).delete().await
+    })
+    .await?;
 
     Ok(Redirect::back().with("status", "Access removed."))
 }
