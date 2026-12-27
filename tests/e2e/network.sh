@@ -46,12 +46,12 @@ can_use_storage() {
         --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" "$AWS_ENDPOINT/$AWS_BUCKET"')" = 200 ]
 }
 
-for service in app worker convert-worker scheduler convert db storage; do
+for service in app worker convert-worker import-worker scheduler convert db storage; do
     check "$service is running" is_running "$service"
 done
 check "the app answers on its port" app_answers
 check "the app's port is open to this machine only" only_this_machine
-for service in worker convert-worker scheduler convert db storage; do
+for service in worker convert-worker import-worker scheduler convert db storage; do
     check "$service publishes no port" no_published_port "$service"
 done
 check "the converter cannot find the storage" cannot_find_storage

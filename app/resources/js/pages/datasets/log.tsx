@@ -8,6 +8,9 @@ interface Line {
     name: string | null;
     guest: boolean;
     version: number | null;
+    through: 'browser' | 'script' | 'assistant';
+    attached: boolean;
+    attachment: string | null;
     at: string;
     times: number;
 }
@@ -78,10 +81,12 @@ function who(line: Line): string {
 
 function what(line: Line): string {
     const action = line.action === 'download' ? 'Downloaded' : 'Opened';
+    const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
     const version = line.version === null ? '' : ` version ${line.version}`;
+    const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
     const times = line.times > 1 ? `, ${line.times} times` : '';
 
-    return `${action}${version}${times}`;
+    return `${action}${file}${version}${way}${times}`;
 }
 
 /** Guests are counted for a whole day in UTC, so their lines have no time. */

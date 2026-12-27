@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Action, Dataset, User};
+use crate::models::{Action, Dataset, User, Way};
 
 const PER_PAGE: u64 = 50;
 
@@ -20,6 +20,11 @@ struct Line {
     name: Option<String>,
     guest: bool,
     version: Option<i32>,
+    through: Way,
+    /// Set when it was a file that came with the original, not the original itself.
+    attached: bool,
+    /// Empty for an original, and once the attached file is gone.
+    attachment: Option<String>,
     /// The latest of what the line stands for.
     at: Timestamp,
     /// How often, for a line that stands for several: the downloads of one day, or what guests did.
@@ -35,11 +40,15 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
     let entries = db::table("access_logs as l")
         .left_join("users as u", col("u.id").eq(col("l.user_id")))
         .left_join("dataset_versions as v", col("v.id").eq(col("l.version_id")))
+        .left_join("attachments as a", col("a.id").eq(col("l.attachment_id")))
         .select((
             col("l.action"),
             col("u.name"),
             db::raw!("l.user_id is null").alias("guest"),
             col("v.number").alias("version"),
+            col("l.through"),
+            db::raw!("l.attachment_id is not null").alias("attached"),
+            col("a.name").alias("attachment"),
             db::raw!("max(l.created_at)").alias("at"),
             db::raw!("greatest(1, count(*) filter (where coalesce(l.bytes_from, 0) = 0))").alias("times"),
         ))
@@ -49,6 +58,9 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
             db::raw!("u.name"),
             db::raw!("l.action"),
             db::raw!("v.number"),
+            db::raw!("l.through"),
+            db::raw!("l.attachment_id"),
+            db::raw!("a.name"),
             db::raw!("case when l.user_id is null or l.action = 'download' then l.created_at::date end"),
             db::raw!("case when l.user_id is not null and l.action = 'open' then l.id end"),
         ])

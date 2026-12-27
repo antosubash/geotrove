@@ -2,9 +2,9 @@
 
 mod support;
 
-use app::models::{AccessLog, Action, Dataset, User};
+use app::models::{AccessLog, Action, Dataset, User, Way};
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
@@ -29,6 +29,7 @@ async fn entry(
         dataset_id: dataset.id,
         action: action,
         bytes_from: bytes_from,
+        through: Way::Browser,
         created_at: at(when),
     })
     .await
@@ -210,6 +211,39 @@ async fn the_pieces_of_one_download_on_one_day_are_one_line(app: Application) ->
         .map(|row| &row["at"])
         .collect();
     assert_eq!(times, ["2026-03-02T09:00:00Z", "2026-03-01T11:00:00Z"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_way_in_and_an_attached_file_have_lines_of_their_own(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    let person = Some(&people.colleague);
+    entry(dataset, person, Action::Download, Some(0), "2026-03-01T09:00:00Z").await?;
+    let mut script = entry(dataset, person, Action::Download, Some(0), "2026-03-01T10:00:00Z").await?;
+    update!(script { through: Way::Script }).await?;
+    let mut attached = entry(dataset, person, Action::Download, Some(0), "2026-03-01T11:00:00Z").await?;
+    update!(attached {
+        attachment_id: laravel::str::uuid7()
+    })
+    .await?;
+
+    let seen = entries(&app, &people.owner, dataset, "").await;
+    let lines: Vec<Value> = seen["data"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|row| json!([row["through"], row["attached"], row["attachment"], row["times"]]))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            json!(["browser", true, null, 1]),
+            json!(["script", false, null, 1]),
+            json!(["browser", false, null, 1]),
+        ]
+    );
 
     Ok(())
 }

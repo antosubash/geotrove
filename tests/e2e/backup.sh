@@ -125,8 +125,22 @@ unfinished=$(announce "$unfinished_dataset" large.tif 100000000)
 head -c 67108864 /dev/zero >"$work/part"
 expect 204 owner PUT "/versions/$unfinished/parts/1" -H "Content-Type: application/octet-stream" --data-binary "@$work/part"
 
+# This one is backed up, and deleted afterwards.
+removed_dataset=$(dataset Removed)
+removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
+
 converted "$raster"
 converted "$vector"
+converted "$removed"
+# What an import leaves: a ready version with a second file, and a failed one whose files are gone.
+attachment=attachments/$raster/legend/file
+echo legend | storage rcat "storage:geotrove/$attachment"
+sql "INSERT INTO attachments (id, version_id, name, size_bytes, checksum, key)
+     VALUES (gen_random_uuid(), '$raster', 'legend.txt', 7, '', '$attachment')" >/dev/null
+failed_dataset=$(dataset Failed)
+sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
+     VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/gone', 'gone.tif', 7, now(), now());
+     INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$failed_dataset', 1, '')" >/dev/null
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
     storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
@@ -181,7 +195,8 @@ check "that backup passes its check" bash scripts/restore.sh --check "$work/with
 
 # Damages a copy of the backup in the named way. The check must fail and name the file.
 refuses_damage() {
-    local copy=$work/damaged file=files/originals/$raster/source.tif
+    local copy=$work/damaged key=${2:-originals/$raster/source.tif}
+    local file=files/$key
     rm -rf "${copy:?}"
     cp -a "$backup" "$copy"
     case $1 in
@@ -189,15 +204,16 @@ refuses_damage() {
         changed) printf 'X' | dd of="$copy/$file" bs=1 seek=100 conv=notrunc status=none ;;
         unlisted)
             rm "${copy:?}/$file"
-            sed -i "\|originals/$raster/|d" "$copy/files.tsv"
+            sed -i "\|$key|d" "$copy/files.tsv"
             ;;
     esac
     ! bash scripts/restore.sh --check "$copy" >"$work/check.log" 2>&1 &&
-        grep -q "originals/$raster/source.tif" "$work/check.log"
+        grep -q "$key" "$work/check.log"
 }
 check "a missing file fails the check by name" refuses_damage missing
 check "a changed file fails the check by name" refuses_damage changed
 check "a ready version's file that no list names fails the check too" refuses_damage unlisted
+check "so does an attachment that no list names" refuses_damage unlisted "$attachment"
 
 lost_in_storage() {
     local derived=storage:geotrove/derived/$vector/vector.pmtiles status=0
@@ -229,13 +245,45 @@ check "a file that changed at the same size does not replace its copy" keeps_the
 # The file is back as it was, with a new time.
 check "a file with only a new time is backed up" bash scripts/backup.sh "$backup"
 
+# A dataset is deleted after a backup. Its old dump is then restored with the list of a newer backup.
+bash scripts/backup.sh "$backup" >/dev/null
+mkdir "$work/older"
+cp -p "$backup"/{database.dump,database.sha256,deleted.txt} "$work/older"
+files_of() { storage lsf --recursive --files-only storage:geotrove | grep -F "/$1/" || true; }
+check "the dataset has files before it is deleted" test -n "$(files_of "$removed")"
+check "the owner deletes a dataset" expect 302 owner DELETE "/datasets/$removed_dataset" "${json[@]}" \
+    -d '{"title":"Removed"}'
+files_are_gone() {
+    for _ in $(seq 30); do
+        [ -n "$(files_of "$removed")" ] || return 0
+        sleep 1
+    done
+    return 1
+}
+check "its files leave the storage" files_are_gone
+cat >"$work/bin/docker" <<SHIM
+#!/usr/bin/env bash
+[[ "\$*" != *to_regclass* ]] || { touch "$work/list-failed"; exit 1; }
+exec $real "\$@"
+SHIM
+keeps_the_last_backup() {
+    local before
+    before=$(cat "$backup/database.sha256")
+    ! PATH="$work/bin:$PATH" bash scripts/backup.sh "$backup" >"$work/check.log" 2>&1 &&
+        [ -e "$work/list-failed" ] && [ "$(cat "$backup/database.sha256")" = "$before" ]
+}
+check "a backup that cannot read the deletions fails" keeps_the_last_backup
+check "a backup after a deletion succeeds" bash scripts/backup.sh "$backup"
+cp -p "$work/older"/* "$backup"
+check "an older dump with the newer list passes its check" bash scripts/restore.sh --check "$backup"
+
 # --- Restoring ------------------------------------------------------------------------------------
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
-docker compose stop app worker convert-worker scheduler >/dev/null
+docker compose stop app worker convert-worker import-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
-sql 'TRUNCATE users, datasets, dataset_versions, grants, access_logs, jobs CASCADE' >/dev/null
+sql 'TRUNCATE users, datasets, dataset_versions, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
 check "restoring is refused when the storage holds other files" refuses 'storage already holds'
 
@@ -286,6 +334,14 @@ check "a stranger gets no raster tile" expect 404 stranger GET "$raster_tile"
 check "a stranger gets no vector tile" expect 404 stranger GET "$vector_tile"
 maps_are_back() { [ "$(map_files)" = "$maps" ]; }
 check "the map files are back" maps_are_back
+
+check "the deleted dataset stays deleted" expect 404 owner GET "/datasets/$removed_dataset"
+check "its version stays deleted" expect 404 owner GET "/versions/$removed/download"
+check "its files stay deleted" test -z "$(files_of "$removed")"
+remembers_the_deletion() {
+    [ "$(sql "SELECT count(*) FROM dataset_deletions WHERE dataset_id = '$removed_dataset'")" = 2 ]
+}
+check "the restored system remembers the deletion for its next backup" remembers_the_deletion
 
 # The storage no longer knows the unfinished upload, and the usual clean-up removes what is left of it.
 unfinished_is_cleaned_up() {

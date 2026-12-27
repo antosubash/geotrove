@@ -12,6 +12,15 @@ pub enum Action {
     Open,
 }
 
+/// The way in, without the token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Way {
+    Browser,
+    Script,
+    Assistant,
+}
+
 /// Who used a dataset, and when. Rows are only ever added.
 #[model]
 pub struct AccessLog {
@@ -20,9 +29,14 @@ pub struct AccessLog {
     pub user_id: Option<u64>,
     pub dataset_id: Uuid,
     pub version_id: Option<Uuid>,
+    /// Empty when it was the original.
+    pub attachment_id: Option<Uuid>,
     pub action: Action,
     /// Where the download started: above 0 when it continues an earlier one or asks for a piece.
     pub bytes_from: Option<i64>,
+    pub through: Way,
+    /// The token of a script or an assistant. It may have ended since.
+    pub token_id: Option<i64>,
     pub created_at: Timestamp,
 }
 
@@ -48,6 +62,8 @@ impl AccessLog {
                         dataset_id: dataset_id,
                         version_id: version_id,
                         action: Action::Open,
+                        // Only the page writes this, and only a browser gets the page.
+                        through: Way::Browser,
                     })
                     .await?;
                 }

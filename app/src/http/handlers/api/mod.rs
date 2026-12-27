@@ -1,0 +1,5 @@
+//! What the API answers where the pages answer with a page or a redirect.
+
+pub mod datasets;
+pub mod grants;
+pub mod versions;

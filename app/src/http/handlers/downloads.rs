@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::stream::{Stream, try_stream};
 
-use crate::models::{AccessLog, Action, DatasetVersion, User};
+use crate::models::{AccessLog, Action, Attachment, DatasetVersion, User};
 use crate::policies::Visitor;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 
@@ -23,14 +23,43 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Response> {
     let version = DatasetVersion::served_or_refused(&auth, id).await?;
-    let visitor = Visitor::of(&auth).await?;
+    let (key, name) = (version.original_key.clone(), version.original_name.clone());
+
+    send(&auth, version, None, key, name, files, &request).await
+}
+
+/// The same for a file that came with the original.
+pub async fn attachment(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let (attachment, version) = Attachment::served_or_refused(&auth, id).await?;
+    let Attachment { key, name, .. } = attachment;
+
+    send(&auth, version, Some(id), key, name, files, &request).await
+}
+
+/// Sends a file of a version that this person may see: an attachment, or else the original.
+async fn send(
+    auth: &Auth<User>,
+    version: DatasetVersion,
+    attachment_id: Option<Uuid>,
+    key: String,
+    name: String,
+    files: Inject<LargeFiles>,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let id = attachment_id.unwrap_or(version.id);
+    let visitor = Visitor::of(auth).await?;
     let user_id = visitor.account().ok_or_else(|| laravel::abort(404))?.id;
     let size = files
-        .size(&version.original_key)
+        .size(&key)
         .await?
-        .ok_or_else(|| laravel::Error::msg(format!("the original of version {id} is missing in storage")))?;
+        .ok_or_else(|| laravel::Error::msg(format!("the file {id} is missing in storage")))?;
 
-    // A version never changes once it is ready, so its id stands for the exact bytes.
+    // A version never changes once it is ready, and neither do its attachments, so the id stands for the exact bytes.
     let etag = format!("\"{id}\"");
     let is_head = request.method() == Method::HEAD;
     let same_file = request.header(header::IF_RANGE).is_none_or(|tag| tag == etag);
@@ -51,16 +80,18 @@ pub async fn show(
             user_id: user_id,
             dataset_id: version.dataset_id,
             version_id: version.id,
+            attachment_id: attachment_id,
             action: Action::Download,
             bytes_from: Some(i64::try_from(range.start)?),
+            through: visitor.through().way(),
+            token_id: visitor.token_id(),
         })
         .await?;
     }
 
-    let name = version.original_name.clone();
     let response = Response::new(Download::try_stream(
         name,
-        original(files, version, visitor, range.clone()),
+        contents(files, version.id, key, visitor, range.clone()),
     ))
     .with_status(status)
     .with_header(header::CONTENT_LENGTH, range.end - range.start)
@@ -77,21 +108,22 @@ pub async fn show(
     })
 }
 
-/// Reads the original part by part, and checks access before each one.
-fn original(
+/// Reads the file part by part, and checks access before each one.
+fn contents(
     files: Inject<LargeFiles>,
-    version: DatasetVersion,
+    version_id: Uuid,
+    key: String,
     visitor: Visitor,
     range: Range<u64>,
 ) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
     try_stream! {
         let mut position = range.start;
         while position < range.end {
-            DatasetVersion::still_served(&visitor, version.id).await?;
+            DatasetVersion::still_served(&visitor, version_id).await?;
 
             let start = position;
             let end = range.end.min(start + PART_SIZE);
-            let mut part = files.read(&version.original_key, start..end).await?;
+            let mut part = files.read(&key, start..end).await?;
             while let Some(chunk) = part.next().await {
                 match chunk {
                     Ok(chunk) => {

@@ -1,7 +1,11 @@
 //! See and change the settings. Laravel stores them, but only has a command to delete them.
 
+use std::io::IsTerminal;
+
 use laravel::console::{Console, command};
 use laravel::feature::{self, AnyFlag};
+use laravel::mail::{self, Message};
+use laravel::task;
 use serde_json::Value;
 
 use crate::settings;
@@ -28,22 +32,28 @@ pub async fn list(console: &mut Console) -> laravel::Result<()> {
 pub async fn set(
     /// The name, as `settings:list` shows it.
     name: String,
-    /// The new value.
-    value: String,
+    /// The new value, such as `2000`, `false` or `{"host": "mail.example.org", …}`. Leave it out for a password:
+    /// the command asks for it, or reads it from its input.
+    value: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let Some(setting) = find(&name, console) else {
         return Ok(1);
     };
-    // A word that is not JSON, such as an email address, is text.
-    let value = serde_json::from_str(&value).unwrap_or(Value::String(value));
-
-    let changed = if value == Value::Bool(false) && !setting.is_rich() {
-        feature::deactivate(&setting).await
-    } else {
-        feature::activate_with(&setting, value).await
+    let text = match (settings::is_secret(&name), value) {
+        (true, None) => ask_secret(console).await?,
+        (true, Some(_)) => {
+            console.error("Leave out the value, or it stays in the history of your shell. The command asks for it.");
+            return Ok(1);
+        }
+        (false, Some(text)) => text,
+        (false, None) => {
+            console.error("Give the new value too.");
+            return Ok(1);
+        }
     };
-    match changed {
+
+    match settings::store(&setting, &text).await {
         Ok(()) => {
             let value = feature::value(&setting).await?;
             console.success(format!("{name} is now {}.", shown(&setting, &value)));
@@ -75,6 +85,35 @@ pub async fn reset(
     Ok(0)
 }
 
+/// Send a short email, to see whether the mail server takes it.
+#[command("mail:test")]
+pub async fn test_mail(
+    /// The email address that gets it.
+    email: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    if feature::value(settings::mail_server).await?.is_none() {
+        console.error("There is no mail server yet. Set `mail_server` first.");
+        return Ok(1);
+    }
+    let name = &laravel::config().app.name;
+    let message = Message::new()
+        .subject(format!("Test from {name}"))
+        .text(format!("{name} can send email."));
+
+    match mail::to(email.as_str()).send(message).await {
+        Ok(_) => {
+            console.success(format!("The mail server took the email to {email}."));
+            Ok(0)
+        }
+        Err(error) => {
+            let reasons: Vec<_> = error.chain().map(ToString::to_string).collect();
+            console.error(format!("The email was not sent: {}", reasons.join(": ")));
+            Ok(1)
+        }
+    }
+}
+
 fn find(name: &str, console: &mut Console) -> Option<AnyFlag> {
     let setting = feature::find(name);
     if setting.is_none() {
@@ -84,11 +123,24 @@ fn find(name: &str, console: &mut Console) -> Option<AnyFlag> {
     setting
 }
 
+async fn ask_secret(console: &mut Console) -> laravel::Result<String> {
+    if std::io::stdin().is_terminal() {
+        return Ok(console.password("The new value").required(true).await?);
+    }
+    let text = task::spawn_blocking(|| std::io::read_to_string(std::io::stdin())).await??;
+    let text = text.trim_end_matches(['\r', '\n']);
+    if text.is_empty() {
+        return Err(laravel::Error::msg("the input is empty"));
+    }
+
+    Ok(text.to_owned())
+}
+
 fn shown(setting: &AnyFlag, value: &Value) -> String {
     match value {
         // How Laravel stores the absence of a value.
         Value::Bool(false) if setting.is_rich() => "not set".to_owned(),
-        Value::String(text) => text.clone(),
+        _ if settings::is_secret(setting.name()) => "set, not shown".to_owned(),
         value => value.to_string(),
     }
 }

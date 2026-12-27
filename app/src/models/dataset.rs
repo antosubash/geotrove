@@ -3,9 +3,10 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::{DatasetVersion, Grant, User};
+use crate::models::{DatasetVersion, Grant, Invitation, User};
 
-/// Load one with `visible_or_404`, `editable_or_404` or `managed_or_404` from `policies/dataset.rs`, never as a handler argument.
+/// Load one with `visible_or_404`, `editable_or_404`, `managed_or_404` or, for an upload, `fillable_or_404` from
+/// `policies/dataset.rs`, never as a handler argument.
 #[model]
 pub struct Dataset {
     pub id: Uuid,
@@ -22,6 +23,11 @@ pub struct Dataset {
     pub covers_to: Option<Date>,
     pub source_url: Option<String>,
     pub source_doi: Option<String>,
+    /// Whether AI assistants may read it for the people who can.
+    #[default]
+    pub open_to_assistants: bool,
+    /// The token that created it, if a program did.
+    pub created_through: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -31,4 +37,6 @@ pub struct Dataset {
     pub versions: HasMany<DatasetVersion>,
     #[has_many]
     pub grants: HasMany<Grant>,
+    #[has_many]
+    pub invitations: HasMany<Invitation>,
 }

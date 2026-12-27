@@ -65,13 +65,13 @@ const schemes = new WeakMap<Map, string>();
 const styles = new WeakMap<Map, Style | null>();
 
 /**
- * Draws a version in `element`. Tiles are asked for one by one, and each request checks access. When one is not
- * found, the map is removed and `onEnded` is called. The caller removes the map otherwise.
+ * Draws a version in `element`. Tiles are asked for one by one, and each request checks access. When one is
+ * refused, the map is removed and `onEnded` is called, with whether the version was withdrawn. The caller removes the map otherwise.
  */
 export async function createDatasetMap(
     element: HTMLElement,
     version: MapVersion,
-    { onEnded }: { onEnded: () => void },
+    { onEnded }: { onEnded: (isWithdrawn: boolean) => void },
 ): Promise<Map> {
     // A protocol of its own lets this map see the status of its tiles, which MapLibre does not pass on.
     const scheme = `tiles${++maps}`;
@@ -83,10 +83,10 @@ export async function createDatasetMap(
         if (response.status === 204) {
             return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };
         }
-        if (response.status === 404 && !ended) {
+        if ((response.status === 404 || response.status === 410) && !ended) {
             ended = true;
             map?.remove();
-            onEnded();
+            onEnded(response.status === 410);
         }
         if (!response.ok) {
             throw new Error(`The tile could not be loaded: ${response.status}`);

@@ -6,5 +6,21 @@
         "colleague with an expired grant": "none",
         "colleague": "see",
         "owner": "manage"
+    },
+    "version withdrawn": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "see",
+        "owner": "manage"
+    },
+    "dataset deleted": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "colleague": "none",
+        "owner": "none"
     }
 }

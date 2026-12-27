@@ -5,11 +5,14 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, User};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
-use crate::services::details::{self, Details, entries};
+use crate::services::deletions;
+use crate::services::details::{self, Details};
+use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::sizes::readable_size;
@@ -27,6 +30,22 @@ pub struct NewDataset {
     description: Option<String>,
     #[validate(required, max_length(255), Storable)]
     licence: String,
+}
+
+impl NewDataset {
+    /// Creates the dataset for the visitor. It starts private to them.
+    pub async fn save(self, visitor: &Visitor) -> laravel::Result<Dataset> {
+        let owner = visitor.account().ok_or_else(|| laravel::abort(403))?;
+
+        create!(Dataset {
+            owner_id: owner.id,
+            title: self.title,
+            description: self.description.unwrap_or_default(),
+            licence: self.licence,
+            created_through: visitor.token_id(),
+        })
+        .await
+    }
 }
 
 #[laravel::auth::page(home)]
@@ -57,14 +76,8 @@ pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("datasets/create", props! {}))
 }
 
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) -> laravel::Result<Redirect> {
-    let dataset = create!(Dataset {
-        owner_id: user.id,
-        title: &form.title,
-        description: form.description.unwrap_or_default(),
-        licence: &form.licence,
-    })
-    .await?;
+pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel::Result<Redirect> {
+    let dataset = form.save(&Visitor::of(&auth).await?).await?;
 
     Ok(redirect!(show, dataset.id))
 }
@@ -101,6 +114,28 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     Ok(redirect!(show, dataset.id))
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct Confirmation {
+    #[validate(required)]
+    title: String,
+}
+
+/// Deletes a dataset for good, once the owner has typed its title.
+pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Confirmation>().await?;
+    // A page shows several spaces as one, so nobody can know how many to type.
+    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
+        invalid!(title => "This is not the title of the dataset.");
+    }
+
+    deletions::delete(&dataset).await?;
+
+    Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))
+}
+
 pub async fn show(
     auth: Auth<User>,
     Params(id): Params<Uuid>,
@@ -111,30 +146,15 @@ pub async fn show(
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     let visitor = Visitor::of(&auth).await?;
     let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
+    let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
 
     // Only the owner learns who else has access.
     let grants = if is_owner {
-        Grant::query()
-            .with(Grant::user)
-            .filter(Grant::dataset_id.eq(dataset.id))
-            .order_by(Grant::id.asc())
-            .get()
-            .await?
+        Grant::listed(dataset.id).await?
     } else {
         Vec::new()
     };
-    let grants: Vec<_> = grants
-        .iter()
-        .map(|grant| {
-            json!({
-                "id": grant.id,
-                "name": grant.user.name,
-                "email": grant.user.email,
-                "expires_at": grant.expires_at,
-            })
-        })
-        .collect();
 
     let invitations = if is_owner {
         Invitation::query()
@@ -157,12 +177,10 @@ pub async fn show(
         })
         .collect();
 
-    // Everyone with access may download a ready version.
-    let ready = DatasetVersion::query()
-        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::shown())
-        .order_by(DatasetVersion::number.desc())
-        .first()
-        .await?;
+    // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
+    let ready = DatasetVersion::newest_shown(dataset.id).await?;
+    let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
+    let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     // The owner's own visits say nothing, and `HEAD` shows nothing.
     let opened_by = visitor
         .account()
@@ -174,6 +192,20 @@ pub async fn show(
         Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
     };
+    let attachments = match &ready {
+        Some(version) => imports::attachments_of(version.id).await?,
+        None => Vec::new(),
+    };
+    let attachments: Vec<_> = attachments
+        .iter()
+        .map(|attachment| {
+            json!({
+                "id": attachment.id,
+                "name": attachment.name,
+                "size": readable_size(attachment.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect();
     let file = ready.map(|version| {
         json!({
             "id": version.id,
@@ -192,34 +224,32 @@ pub async fn show(
     } else {
         None
     };
+    // The row stays when an import fails, so it tells that from a failed conversion.
+    let is_import = match &latest {
+        Some(version) => ZenodoImport::find(version.id).await?.is_some(),
+        None => false,
+    };
     let latest = latest.map(|version| {
         json!({
+            "is_import": is_import,
             "status": version.status,
             "name": version.original_name,
             "reason": version.failure_reason,
         })
     });
 
+    let mut shown = details::shown(&dataset, &owner);
+    shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
     let limit = UploadLimit::current().await?.bytes();
 
     Ok(inertia::render(
         "datasets/show",
         props! {
-            "dataset" => json!({
-                "id": dataset.id,
-                "title": dataset.title,
-                "description": dataset.description,
-                "licence": dataset.licence,
-                "owner": owner.name,
-                "keywords": entries(&dataset.keywords),
-                "authors": entries(&dataset.authors),
-                "covers_from": dataset.covers_from,
-                "covers_to": dataset.covers_to,
-                "source_url": dataset.source_url,
-                "source_doi": dataset.source_doi,
-            }),
+            "dataset" => shown,
             is_owner,
             file,
+            withdrawn,
+            attachments,
             map,
             latest,
             "upload_limit" => json!({ "max_bytes": limit, "max_size": readable_size(limit) }),
