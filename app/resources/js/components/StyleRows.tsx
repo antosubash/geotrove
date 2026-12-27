@@ -39,7 +39,7 @@ export default function StyleRows({
                     />
                     <Input
                         aria-label={`Name ${index + 1}`}
-                        placeholder="Name (optional)"
+                        placeholder="Name"
                         maxLength={100}
                         value={row.label}
                         onChange={(event) => change(index, { label: event.target.value })}

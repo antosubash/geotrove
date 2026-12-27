@@ -23,6 +23,8 @@ pub struct Drawn {
     pub own_style: bool,
     /// What the saved style names that this file does not have.
     pub dropped: Vec<String>,
+    /// A raster's file could not be opened now, so which colours it takes is not known.
+    pub unread: bool,
 }
 
 /// Which colour controls fit a raster, or `None` if its file cannot be opened now.
@@ -70,6 +72,7 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
         }
     };
 
+    let unread = matches!(meta, Meta::Raster(_)) && colouring.is_none();
     // A map without its style still shows the data.
     let saved = styles::of(version).await.map_err(laravel::report).ok().flatten();
     let own_style = saved.as_ref().is_some_and(|(_, own)| *own);
@@ -97,5 +100,6 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
         map,
         own_style,
         dropped,
+        unread,
     })
 }

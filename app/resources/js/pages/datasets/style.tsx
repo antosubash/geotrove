@@ -16,9 +16,12 @@ interface Props {
     own_style: boolean;
     /** What the saved style of an earlier file names that this one does not have. */
     dropped: string[];
+    /** The file could not be read just now, so its colour controls are not known. */
+    unread: boolean;
 }
 
-export default function StylePage({ dataset, map, own_style, dropped }: Props) {
+export default function StylePage(props: Props) {
+    const { dataset, map } = props;
     return (
         <AppLayout>
             <Head title={`Map style of ${dataset.title}`} />
@@ -32,13 +35,13 @@ export default function StylePage({ dataset, map, own_style, dropped }: Props) {
                         Everyone who may open “{dataset.title}” sees the saved style first.
                     </Text>
                 </div>
-                <Editor key={map.version_id} dataset={dataset} map={map} own_style={own_style} dropped={dropped} />
+                <Editor key={`${map.version_id}${props.unread}`} {...props} />
             </div>
         </AppLayout>
     );
 }
 
-function Editor({ dataset, map, own_style, dropped }: Props) {
+function Editor({ dataset, map, own_style, dropped, unread }: Props) {
     const [draft, setDraft] = useState(() => draftFrom(map));
     const [errors, setErrors] = useState<string[]>([]);
     const [state, setState] = useState<'edited' | 'saving' | 'saved'>('edited');
@@ -101,7 +104,12 @@ function Editor({ dataset, map, own_style, dropped }: Props) {
                     ))}
                 </Callout>
             )}
-            {!editable && <Text>This file is drawn in its own colours, so there is nothing to change.</Text>}
+            {unread && (
+                <Callout variant="warning" heading="The file cannot be read right now">
+                    <Text>Its colours can be changed once it can. Try this page again in a moment.</Text>
+                </Callout>
+            )}
+            {!editable && !unread && <Text>This file is drawn in its own colours, so there is nothing to change.</Text>}
 
             {draft.kind !== 'vector' && editable && (
                 <div className="flex flex-col gap-4">

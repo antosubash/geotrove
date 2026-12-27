@@ -32,6 +32,7 @@ pub async fn edit(
             "map" => drawn.map,
             "own_style" => drawn.own_style,
             "dropped" => drawn.dropped,
+            "unread" => drawn.unread,
         },
     ))
 }
