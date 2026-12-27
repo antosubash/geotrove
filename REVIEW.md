@@ -28,7 +28,7 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 
 ## Always check
 
-- Each new or changed route that touches a dataset is tested as guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Once the access matrix exists, the route is in it.
+- Each new or changed route has the right answers in `app/tests/access-matrix.json` for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner.
 - Every refusal for lack of access looks the same as for a missing dataset: status, headers and body, in HTML, Inertia and JSON.
 - Sizes, names, coordinates and tile numbers from outside are checked before use.
 - A file that is damaged, empty or not what its name says ends as `failed` with a readable reason.

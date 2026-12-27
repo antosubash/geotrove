@@ -1,6 +1,9 @@
 //! What several test files share. Each file uses only some of it.
 #![allow(dead_code)]
 
+pub mod raster;
+pub mod vector;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -193,6 +196,19 @@ pub async fn store_derived(app: &Application, version: &DatasetVersion, file: &P
         .await
 }
 
+/// The three ways to ask for a page: as a browser, as a script, and as a page that is already open.
+pub async fn ways_to_ask(app: &Application) -> [Vec<(&'static str, String)>; 3] {
+    // Without the current version, Inertia answers 409 and asks for a fresh page.
+    let page = app.get("/login").await.assert_inertia().page().version.clone();
+    let html = ("accept", "text/html".to_owned());
+
+    [
+        vec![html.clone()],
+        vec![("accept", "application/json".to_owned())],
+        vec![html, ("x-inertia", "true".to_owned()), ("x-inertia-version", page)],
+    ]
+}
+
 /// Checks that everyone who may not see a version gets the same answer for it as for one that does
 /// not exist, also when they know the tag of what they ask for. `addresses` lists what to ask for.
 pub async fn assert_hidden(
@@ -203,20 +219,10 @@ pub async fn assert_hidden(
     addresses: impl Fn(&str) -> Vec<String>,
 ) {
     let missing = laravel::str::uuid7().to_string();
-    // Without the current version, Inertia answers 409 and asks for a fresh page.
-    let page = app.get("/login").await.assert_inertia().page().version.clone();
-    let kinds: [&[(&str, &str)]; 3] = [
-        &[("accept", "text/html")],
-        &[("accept", "application/json")],
-        &[
-            ("accept", "text/html"),
-            ("x-inertia", "true"),
-            ("x-inertia-version", page.as_str()),
-        ],
-    ];
+    let kinds = ways_to_ask(app).await;
     let ids = [hidden, &missing, "not-an-id"];
     for (who, person) in &people.refused {
-        for headers in kinds {
+        for headers in &kinds {
             for index in 0..addresses(hidden).len() {
                 for tag in [None, Some(etag), Some("*")] {
                     let mut answers = Vec::new();
