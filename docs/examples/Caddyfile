@@ -1,0 +1,19 @@
+# The web server in front of Geotrove: docs/install.md. Put your own name in place of
+# geotrove.example.org. Caddy gets the certificate, sends HTTP on to HTTPS, passes on the Host and sets
+# the X-Forwarded headers that the app relies on.
+{
+	# Links in emails hold a secret after the `?`, so no log may show it, or the Referer header.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ?removed
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+geotrove.example.org {
+	reverse_proxy 127.0.0.1:8000
+}

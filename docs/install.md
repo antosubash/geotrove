@@ -1,0 +1,101 @@
+# Install on a server
+
+This sets up Geotrove on one Linux server, with HTTPS. [Caddy](https://caddyserver.com) stands in front, gets the certificate and passes requests on. Geotrove is an early experiment with no release yet, so do not use it for licensed or personal data.
+
+## What you need
+
+- A server with Ubuntu 24.04 or another current Linux. Large files were [measured](large-file-results.md) with 4 cores and 16 GB of memory.
+- Enough disk. Each upload is stored twice, the original and a copy for the map, and converting a 1 GB file can need 10 GB for a while.
+- A domain name, such as `geotrove.example.org`, that points to the server.
+- Ports 80 and 443 open to those who use it. No other port needs to be open.
+- [Docker Engine with Compose](https://docs.docker.com/engine/install/), Git and [Caddy](https://caddyserver.com/docs/install).
+
+The commands below run `docker` without `sudo`. Add your user to the `docker` group, which gives it full control of the server, or put `sudo` in front.
+
+## Prepare the server
+
+The converter opens every upload in a sandbox of its own. Ubuntu 23.10 and later block ordinary programs from making one, so allow it. This applies to every program on the server.
+
+```sh
+echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/60-geotrove.conf
+sudo sysctl --system
+```
+
+## Get Geotrove
+
+```sh
+sudo git clone https://github.com/antosubash/geotrove.git /srv/geotrove
+sudo chown -R "$USER" /srv/geotrove
+cd /srv/geotrove
+cp .env.example .env
+chmod 600 .env
+```
+
+In `.env`, fill in these. The three secrets must be different from each other.
+
+| Name | Value |
+| --- | --- |
+| `APP_KEY` | the output of `echo "base64:$(openssl rand -base64 32)"` |
+| `DB_PASSWORD` | the output of `openssl rand -hex 24` |
+| `STORAGE_SECRET_KEY` | the output of `openssl rand -hex 24` |
+| `APP_URL` | `https://geotrove.example.org`, with your name |
+| `TRUSTED_PROXIES` | `*` |
+
+Keep a copy of `.env` somewhere safe, such as a password manager. A [backup](backups.md) does not hold it.
+
+`TRUSTED_PROXIES=*` tells the app to believe Caddy about who is asking. This is safe because the app's port answers the server itself only. Do not open port 8000 to others.
+
+## Start it
+
+```sh
+docker compose up -d --build --wait
+```
+
+The first build takes a while, about 10 minutes on 4 cores. If `convert` does not become healthy, see "Prepare the server".
+
+Close registration before others can reach the server. Then only invited people, and staff with an [institute sign-in](../README.md#institute-sign-in), can get an account.
+
+```sh
+docker compose exec app geotrove settings:set open_registration false
+```
+
+## Add HTTPS
+
+```sh
+sudo cp docs/examples/Caddyfile /etc/caddy/Caddyfile
+sudo nano /etc/caddy/Caddyfile   # put your name in place of geotrove.example.org
+sudo systemctl reload caddy
+```
+
+This replaces the file that came with Caddy. If Caddy already serves other sites, add the two blocks to your file instead. Open `https://geotrove.example.org`; Geotrove should show.
+
+Another web server works too, if it does what the [example](examples/Caddyfile) does: it passes on the `Host` that the visitor asked for, sets `X-Forwarded-For` and `X-Forwarded-Proto` itself, allows request bodies of at least 100 MB, and keeps what follows the `?` and the `Referer` header out of its logs.
+
+## Send email
+
+Geotrove sends the links that confirm an address, reset a password and invite people. Set up your mail server as the [README](../README.md#try-it) says, and send a test.
+
+Until you do, each email is written to `docker compose logs worker` instead. Anyone who can read that log can use the links in it.
+
+## Make the first administrator
+
+1. Invite yourself: `docker compose exec app geotrove accounts:invite you@example.org`
+2. Open the link in the email, or in the worker's log, and create your account.
+3. Make it an administrator: `docker compose exec app geotrove accounts:admin you@example.org`
+
+## Back up
+
+Set up [backups](backups.md) before anyone uploads data, and copy them to another machine.
+
+## Update
+
+```sh
+cd /srv/geotrove
+bash scripts/backup.sh /srv/geotrove-backup
+git pull
+docker compose up -d --build --wait
+```
+
+The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart. Read what changed in this guide and `.env.example` before you update.
+
+There is no way back in place. To return to an older version, [restore](backups.md#restore) the backup into a new system that runs it.
