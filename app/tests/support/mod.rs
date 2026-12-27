@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 use std::path::Path;
+use std::process::Command;
 
 use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
 use app::services::large_files::LargeFiles;
@@ -161,4 +162,87 @@ pub async fn version_with(
 /// Frees the space of a large original, because all test runs share one bucket.
 pub async fn delete_original(version: &DatasetVersion) -> laravel::Result<()> {
     storage::disk("s3")?.delete(&version.original_key).await
+}
+
+/// Runs one of the programs that make map-ready files.
+pub fn run(program: &str, args: &[&str]) {
+    let out = Command::new(program)
+        .args(args)
+        .output()
+        .unwrap_or_else(|error| panic!("{program} is needed for these tests: {error}"));
+    assert!(
+        out.status.success(),
+        "{program}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// The map tile that holds a point.
+pub fn tile_at(z: u8, longitude: f64, latitude: f64) -> (u32, u32) {
+    let size = f64::from(1u32 << z);
+    let x = (longitude + 180.0) / 360.0 * size;
+    let y = (1.0 - latitude.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0 * size;
+    (x as u32, y as u32)
+}
+
+/// Puts `file` where the map-ready copy of a version belongs.
+pub async fn store_derived(app: &Application, version: &DatasetVersion, file: &Path) -> laravel::Result<()> {
+    app.resolve::<LargeFiles>()
+        .await
+        .store_file(&version.derived_key(), file)
+        .await
+}
+
+/// Checks that everyone who may not see a version gets the same answer for it as for one that does
+/// not exist, also when they know the tag of what they ask for. `addresses` lists what to ask for.
+pub async fn assert_hidden(
+    app: &Application,
+    people: &People,
+    hidden: &str,
+    etag: &str,
+    addresses: impl Fn(&str) -> Vec<String>,
+) {
+    let missing = laravel::str::uuid7().to_string();
+    // Without the current version, Inertia answers 409 and asks for a fresh page.
+    let page = app.get("/login").await.assert_inertia().page().version.clone();
+    let kinds: [&[(&str, &str)]; 3] = [
+        &[("accept", "text/html")],
+        &[("accept", "application/json")],
+        &[
+            ("accept", "text/html"),
+            ("x-inertia", "true"),
+            ("x-inertia-version", page.as_str()),
+        ],
+    ];
+    let ids = [hidden, &missing, "not-an-id"];
+    for (who, person) in &people.refused {
+        for headers in kinds {
+            for index in 0..addresses(hidden).len() {
+                for tag in [None, Some(etag), Some("*")] {
+                    let mut answers = Vec::new();
+                    for id in ids {
+                        let address = addresses(id).swap_remove(index);
+                        let mut request = app.get(address.clone());
+                        for (name, value) in headers {
+                            request = request.header(name, value);
+                        }
+                        if let Some(tag) = tag {
+                            request = request.header("if-none-match", tag);
+                        }
+                        if let Some(person) = person {
+                            request = request.acting_as(person);
+                        }
+                        let response = request.await;
+                        assert_eq!(response.status(), 404, "{who} {address}");
+                        answers.push(comparable(&response, id));
+                    }
+                    assert!(
+                        answers.iter().all(|answer| *answer == answers[0]),
+                        "{who} {headers:?} {}",
+                        addresses(hidden)[index]
+                    );
+                }
+            }
+        }
+    }
 }

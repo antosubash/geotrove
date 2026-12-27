@@ -50,6 +50,8 @@ pub async fn raster(
             Some(RampName::Grey) => Ramp::Grey,
             Some(RampName::Viridis) | None => Ramp::Viridis,
         },
+        // Classes come with the style editor.
+        classes: Vec::new(),
     };
 
     let etag = format!("\"{id}-{}-{}-{:?}\"", style.min, style.max, style.ramp);
@@ -59,6 +61,35 @@ pub async fn raster(
 
     let response = match tiles.raster(files, &version, (z, x, y), style).await? {
         Some(png) => Response::new(png).with_header(header::CONTENT_TYPE, "image/png"),
+        None => Response::new(()).with_status(204),
+    };
+
+    Ok(cached(response, etag))
+}
+
+pub async fn vector(
+    auth: Auth<User>,
+    Params((id, z, x, y)): Params<(Uuid, u8, u32, u32)>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let version = map_version(&auth, id, Kind::Vector, (z, x, y)).await?;
+
+    // A version never changes once it is ready, so its id stands for every tile at its address.
+    let etag = format!("\"{id}\"");
+    if already_has(&request, &etag) {
+        return Ok(cached(Response::new(()).with_status(304), etag));
+    }
+
+    let response = match tiles.vector(files, &version, (z, x, y)).await? {
+        Some((tile, encoding)) => {
+            let response = Response::new(tile).with_header(header::CONTENT_TYPE, "application/vnd.mapbox-vector-tile");
+            match encoding {
+                Some(encoding) => response.with_header(header::CONTENT_ENCODING, encoding),
+                None => response,
+            }
+        }
         None => Response::new(()).with_status(204),
     };
 
