@@ -1,0 +1,18 @@
+# How CI runs the Rust tests: `cargo nextest run`, which runs the test files side by side.
+# It runs as many tests at once as there are cores. With more, a conversion in a test takes so long
+# that it comes close to the time the test waits for it.
+[profile.default]
+# Report every failure, as one run of CI takes minutes.
+fail-fast = false
+
+# It measures how long a page takes while tiles are drawn, so nothing else may run beside it.
+[[profile.default.overrides]]
+filter = "test(pages_stay_fast_while_many_tiles_are_drawn)"
+threads-required = "num-test-threads"
+
+# The longest tests start first, so that none of them runs alone at the end.
+[[profile.default.overrides]]
+filter = """
+test(every_route_answers_as_listed) | test(a_slow_reader_gets_the_whole_file) \
+| test(a_part_may_take_longer_than_other_requests) | test(values_match_gdal) | test(values_match_the_original)"""
+priority = 10

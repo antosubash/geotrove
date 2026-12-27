@@ -106,7 +106,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap gdal-bin unzip
           sudo install ~/tippecanoe/bin/* /usr/local/bin
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: cargo test --locked --workspace
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.154
+      # Runs the test files side by side, where `cargo test` runs one after another.
+      # See .config/nextest.toml. It leaves out the examples in the documentation.
+      - run: cargo nextest run --locked --workspace
+      - run: cargo test --locked --workspace --doc
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS
         working-directory: tests/data
@@ -149,20 +155,28 @@ jobs:
           sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
           sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
           sed -i "s|^STORAGE_SECRET_KEY=.*|STORAGE_SECRET_KEY=$(openssl rand -hex 24)|" .env
-      - run: docker compose build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      # The browser for the tests is installed while the images build, which takes much longer.
+      - name: Build the images and install the test browser
+        run: |
+          (cd tests/e2e && npm ci && npx playwright install --with-deps chromium) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          built=0
+          docker compose build || built=$?
+          installed=0
+          wait "$browser" || installed=$?
+          cat "$RUNNER_TEMP/browser.log"
+          [ "$built" = 0 ] && [ "$installed" = 0 ]
         env:
           # The slow release build, which people get by default, is checked after each merge that can change it.
           BUILD_PROFILE: ${{ github.event_name == 'pull_request' && 'dev' || 'release' }}
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
       - run: bash tests/e2e/convert.sh
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tests/e2e/package-lock.json
-      - run: npm ci && npx playwright install --with-deps chromium
-        working-directory: tests/e2e
       - name: Upload, draw and share in a browser
         run: npm test
         working-directory: tests/e2e
