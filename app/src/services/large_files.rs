@@ -6,15 +6,19 @@
 use std::ops::Range;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, ready};
 
 use http_body::Frame;
 use laravel::axum::body::{Body, Bytes, HttpBody};
 use laravel::container::singleton;
-use laravel::storage::aws_sdk_s3::error::ProvideErrorMetadata;
+use laravel::storage::aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
+use laravel::storage::aws_sdk_s3::operation::upload_part::UploadPartError;
 use laravel::storage::aws_sdk_s3::primitives::{ByteStream, Length};
 use laravel::storage::aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::storage::{self, S3Bucket};
+use laravel::time::Timestamp;
 use sync_wrapper::SyncWrapper;
 
 /// The size of every part but the last.
@@ -29,6 +33,7 @@ pub struct Part {
     /// Counted from 1, as in S3.
     pub number: i32,
     pub size: u64,
+    pub stored_at: Timestamp,
     etag: String,
 }
 
@@ -82,6 +87,7 @@ impl LargeFiles {
                 parts.push(Part {
                     number: part.part_number.unwrap_or_default(),
                     size: part.size.and_then(|size| u64::try_from(size).ok()).unwrap_or_default(),
+                    stored_at: Timestamp::from_second(part.last_modified.map_or(0, |time| time.secs()))?,
                     etag: part.e_tag.unwrap_or_default(),
                 });
             }
@@ -92,7 +98,8 @@ impl LargeFiles {
 
     /// Stores one part while it arrives. A part with the same number is replaced.
     ///
-    /// Nothing is stored unless the body has exactly `size` bytes.
+    /// Nothing is stored unless the body has exactly `size` bytes. Returns false when the upload was completed or
+    /// aborted, and an error with status 400 when the fault lies with the body.
     pub async fn store_part(
         &self,
         path: &str,
@@ -100,29 +107,39 @@ impl LargeFiles {
         number: i32,
         size: u64,
         body: Body,
-    ) -> laravel::Result<()> {
+    ) -> laravel::Result<bool> {
+        let broken = Arc::new(AtomicBool::new(false));
         let body = SizedBody {
             body: SyncWrapper::new(body),
             missing: size,
+            broken: Arc::clone(&broken),
         };
-        self.send_part(path, upload_id, number, size, ByteStream::from_body_1_x(body))
+        let sent = self
+            .send_part(path, upload_id, number, size, ByteStream::from_body_1_x(body))
             .await?;
 
-        Ok(())
+        match sent {
+            Ok(_) => Ok(true),
+            Err(_) if broken.load(Ordering::Relaxed) => Err(laravel::abort_with(
+                400,
+                "The part broke off or does not have the announced size.",
+            )),
+            Err(error) if is_gone(&error) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// Joins the parts into one file. The upload's id is gone afterwards.
     pub async fn complete(&self, path: &str, upload_id: &str, parts: &[Part]) -> laravel::Result<()> {
         let parts = parts
             .iter()
-            .map(|part| {
-                CompletedPart::builder()
-                    .part_number(part.number)
-                    .e_tag(&part.etag)
-                    .build()
-            })
+            .map(|part| completed_part(part.number, &part.etag))
             .collect();
 
+        self.join(path, upload_id, parts).await
+    }
+
+    async fn join(&self, path: &str, upload_id: &str, parts: Vec<CompletedPart>) -> laravel::Result<()> {
         self.bucket
             .client
             .complete_multipart_upload()
@@ -211,17 +228,14 @@ impl LargeFiles {
                 .build()
                 .await?;
             let number = i32::try_from(index + 1)?;
-            let etag = self.send_part(path, upload_id, number, length, body).await?;
-            parts.push(Part {
-                number,
-                size: length,
-                etag,
-            });
+            let etag = self.send_part(path, upload_id, number, length, body).await??;
+            parts.push(completed_part(number, &etag));
         }
 
-        self.complete(path, upload_id, &parts).await
+        self.join(path, upload_id, parts).await
     }
 
+    /// The outer error is a request that could not be made, the inner one the storage's answer.
     async fn send_part(
         &self,
         path: &str,
@@ -229,8 +243,8 @@ impl LargeFiles {
         number: i32,
         size: u64,
         body: ByteStream,
-    ) -> laravel::Result<String> {
-        let stored = self
+    ) -> laravel::Result<Result<String, SdkError<UploadPartError>>> {
+        let sent = self
             .bucket
             .client
             .upload_part()
@@ -241,12 +255,13 @@ impl LargeFiles {
             .content_length(i64::try_from(size)?)
             .body(body)
             .send()
-            .await?;
+            .await;
 
-        Ok(stored.e_tag.unwrap_or_default())
+        Ok(sent.map(|part| part.e_tag.unwrap_or_default()))
     }
 
-    async fn abort_unfinished(&self, path: &str) -> laravel::Result<()> {
+    /// Gives up every unfinished upload to a path, also those whose id was lost.
+    pub async fn abort_unfinished(&self, path: &str) -> laravel::Result<()> {
         let key = self.bucket.key(path)?;
         let mut unfinished = Vec::new();
         let (mut key_marker, mut upload_marker) = (None, None);
@@ -298,6 +313,10 @@ impl LargeFiles {
     }
 }
 
+fn completed_part(number: i32, etag: &str) -> CompletedPart {
+    CompletedPart::builder().part_number(number).e_tag(etag).build()
+}
+
 fn is_gone(error: &impl ProvideErrorMetadata) -> bool {
     error.code() == Some("NoSuchUpload")
 }
@@ -307,6 +326,8 @@ struct SizedBody {
     // The SDK wants a body that threads can share; this one is only ever read by one at a time.
     body: SyncWrapper<Body>,
     missing: u64,
+    /// Set when reading failed, to tell a broken request from a storage that failed.
+    broken: Arc<AtomicBool>,
 }
 
 impl HttpBody for SizedBody {
@@ -319,7 +340,7 @@ impl HttpBody for SizedBody {
     ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
         let frame = ready!(Pin::new(self.body.get_mut()).poll_frame(context));
 
-        Poll::Ready(match frame {
+        let checked = match frame {
             Some(Ok(frame)) => {
                 let length = frame.data_ref().map_or(0, |data| data.len() as u64);
                 match self.missing.checked_sub(length) {
@@ -333,7 +354,12 @@ impl HttpBody for SizedBody {
             Some(Err(error)) => Some(Err(error.into())),
             None if self.missing > 0 => Some(Err("the part ended early".into())),
             None => None,
-        })
+        };
+        if let Some(Err(_)) = &checked {
+            self.broken.store(true, Ordering::Relaxed);
+        }
+
+        Poll::Ready(checked)
     }
 
     fn size_hint(&self) -> http_body::SizeHint {

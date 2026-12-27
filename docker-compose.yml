@@ -26,6 +26,7 @@ x-app: &app
     AWS_BUCKET: geotrove
     AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-geotrove}
     AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
+    UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-}
     TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     MAIL_MAILER: ${MAIL_MAILER:-log}
     RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -57,6 +58,14 @@ services:
     <<: *app
     command: geotrove queue:work
     volumes: ["scratch:/scratch"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
+
+  # Starts the daily clean-up of unfinished uploads.
+  scheduler:
+    <<: *app
+    command: geotrove schedule:work
     depends_on:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }

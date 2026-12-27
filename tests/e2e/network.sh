@@ -46,12 +46,12 @@ can_use_storage() {
         --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" "$AWS_ENDPOINT/$AWS_BUCKET"')" = 200 ]
 }
 
-for service in app worker convert db storage; do
+for service in app worker scheduler convert db storage; do
     check "$service is running" is_running "$service"
 done
 check "the app answers on its port" app_answers
 check "the app's port is open to this machine only" only_this_machine
-for service in worker convert db storage; do
+for service in worker scheduler convert db storage; do
     check "$service publishes no port" no_published_port "$service"
 done
 check "the converter cannot find the storage" cannot_find_storage
@@ -63,5 +63,6 @@ check "the worker and the converter share /scratch" scratch_is_shared
 check "the storage asks for a key" storage_asks_for_a_key
 check "the app can use the storage" can_use_storage app
 check "the worker can use the storage" can_use_storage worker
+check "the scheduler can clean up uploads" docker compose exec -T scheduler geotrove uploads:clean
 
 exit "$failed"
