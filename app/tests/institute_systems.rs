@@ -334,6 +334,17 @@ async fn a_change_takes_effect_without_a_restart(app: Application) -> laravel::R
     );
 
     set_up(microsoft()).await;
+    let mut unnamed = openid();
+    unnamed["openid_sign_in"]
+        .as_object_mut()
+        .expect("settings")
+        .remove("name");
+    set(unnamed).await?;
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .equals("institutes.1.name", "your institute account");
+
     feature::forget(settings::openid_sign_in).await?;
     app.get("/auth/openid/redirect").await.assert_not_found();
     let address = goes_to("microsoft").await;
@@ -357,6 +368,17 @@ async fn settings_that_fit_are_accepted(_app: Application) -> laravel::Result<()
     // An address may be written in any case, and Google sends it in lower case.
     set(changed(google(), "/google_sign_in/domain", json!("Example.ORG"))).await?;
     set(microsoft()).await
+}
+
+#[laravel::test]
+async fn an_unknown_field_is_named(_app: Application) {
+    // Otherwise nobody would notice that a misspelt mark makes no one staff.
+    let mut settings = openid();
+    settings["openid_sign_in"]["staff_clam"] = json!("roles=staff");
+
+    let error = set(settings).await.unwrap_err();
+    assert_eq!(error.status(), 422);
+    assert!(error.to_string().contains("staff_clam"), "{error}");
 }
 
 #[laravel::test]

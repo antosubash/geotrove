@@ -27,7 +27,7 @@ const EXPIRED: &str = "The sign-in took too long or was already used. Please try
 const OTHER_DOMAIN: &str = "This Google account does not belong to the institute. Choose your institute account.";
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
-     address is yours. Sign in with your password instead.";
+     address is yours. Log in the way you did before, or reset your password.";
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 

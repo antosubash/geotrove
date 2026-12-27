@@ -58,9 +58,9 @@ Microsoft, Google and one other OpenID Connect system can be on at the same time
 | Google Workspace | `google_sign_in`, `google_client_secret` | `/auth/google/callback` |
 | Keycloak and others | `openid_sign_in`, `openid_client_secret` | `/auth/openid/callback` |
 
-A button is there once both settings of its system are set, without a restart. It says `Microsoft` or `Google`, or what you give as `name`. To turn a system off, reset its `…_sign_in`.
+A button is there once both settings of its system are set, without a restart. It says `Microsoft` or `Google`, or what you give as `name`. Give one for `openid_sign_in`, so that people know which account it means. To turn a system off, reset its `…_sign_in`.
 
-**An account belongs to one system,** the first one that its owner signs in through. If they try another, the sign-in page names the right button. So all systems must be ones that you trust to confirm email addresses.
+**An account belongs to one system,** the first one that its owner signs in through. If they try another that confirms the same email address, the sign-in page names the right button. With another address, they get a second account. All systems must be ones that you trust to confirm email addresses.
 
 **Who is staff** depends only on `staff_claim`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
 

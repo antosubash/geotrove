@@ -42,7 +42,7 @@ const CANCELLED: &str = "The sign-in was cancelled.";
 const EXPIRED: &str = "The sign-in took too long or was already used. Please try again.";
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
-     address is yours. Sign in with your password instead.";
+     address is yours. Log in the way you did before, or reset your password.";
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 
@@ -563,6 +563,35 @@ async fn the_shared_user_does_not_show_how_someone_signs_in(app: Application) ->
         .missing("auth.user.provider_id")
         .missing("auth.user.staff_until")
         .missing("auth.user.staff_by_hand_until");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_system_that_confirms_the_address_takes_over_from_one_that_did_not(app: Application) -> laravel::Result<()> {
+    set_up(openid()).await;
+    set_up(google()).await;
+    let _mail = mail::fake();
+    let old = sign_in(&app, ada().unverified_email("ada@example.org")).await;
+    let before = account("ada@example.org").await?;
+
+    let person = social::User::fake("google-1")
+        .verified_email("ada@example.org")
+        .raw(json!({ "hd": "example.org" }));
+    let social = social::fake().with("google", person);
+    app.get("/auth/google/callback").await.assert_authenticated_as(&before);
+    drop(social);
+
+    let after = reloaded(&before).await?;
+    assert_eq!(after.provider, Some(Provider::GOOGLE));
+    assert_eq!(after.provider_id.as_deref(), Some("google-1"));
+    assert!(after.email_verified_at.is_some());
+    app.get("/datasets")
+        .with_cookies_from(&old)
+        .await
+        .assert_redirect_to_route(sessions::create, ());
+    let response = sign_in(&app, ada().unverified_email("ada@example.org")).await;
+    assert_refused(&app, &response, UNCONFIRMED).await;
 
     Ok(())
 }
