@@ -165,12 +165,13 @@ async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::R
 /// Whoever decides where email goes could reset the password of anyone and open their data.
 #[laravel::test(app = stored)]
 async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: Application) -> laravel::Result<()> {
-    for setting in feature::defined() {
-        let name = setting.name();
-        if settings::is_secret(name) || name.starts_with("mail_") || name.starts_with("institute_") {
-            assert!(!settings::is_open_to_administrators(name), "{name}");
-        }
-    }
+    // Every other setting stays closed, also one that someone adds later.
+    let mut open: Vec<_> = feature::defined()
+        .map(|setting| setting.name().to_owned())
+        .filter(|name| settings::is_open_to_administrators(name))
+        .collect();
+    open.sort_unstable();
+    assert_eq!(open, ["conversion_space", "open_registration", "upload_limit"]);
 
     settings::store(&feature::find("mail_password").expect("a setting"), "open sesame").await?;
     let before = feature::value(settings::mail_password).await?.expect("a password");
