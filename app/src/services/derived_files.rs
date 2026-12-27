@@ -1,6 +1,7 @@
 //! Lets the tile crate read the map-ready copies, through the same storage settings as everything else.
 
 use std::fmt;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -15,7 +16,17 @@ use object_store::{
 use crate::services::large_files::LargeFiles;
 
 /// Reads byte ranges, which is all that drawing tiles needs. Everything else is refused.
-pub struct DerivedFiles(pub Inject<LargeFiles>);
+pub struct DerivedFiles {
+    files: Inject<LargeFiles>,
+    /// How long one range may take. The storage disk itself waits for ever once connected.
+    limit: Duration,
+}
+
+impl DerivedFiles {
+    pub fn new(files: Inject<LargeFiles>, limit: Duration) -> Self {
+        Self { files, limit }
+    }
+}
 
 impl fmt::Debug for DerivedFiles {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -46,12 +57,15 @@ impl ObjectStore for DerivedFiles {
             store: "DerivedFiles",
             source: error,
         };
-        let body = self
-            .0
-            .read(location.as_ref(), range.clone())
+        let read = async {
+            let body = self.files.read(location.as_ref(), range.clone()).await;
+            let body = body.map_err(|error| failed(error.into()))?;
+            let bytes = body.collect().await.map_err(|error| failed(error.into()))?;
+            Ok::<_, object_store::Error>(bytes.into_bytes())
+        };
+        let bytes = tokio::time::timeout(self.limit, read)
             .await
-            .map_err(|error| failed(error.into()))?;
-        let bytes = body.collect().await.map_err(|error| failed(error.into()))?.into_bytes();
+            .map_err(|error| failed(error.into()))??;
         let range = range.start..range.start + bytes.len() as u64;
 
         Ok(GetResult {

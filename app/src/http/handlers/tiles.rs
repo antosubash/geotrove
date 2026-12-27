@@ -39,9 +39,12 @@ pub async fn raster(
         return Err(laravel::abort(404));
     };
     let look = request.query::<Look>().await?;
+    let min = look.min.filter(|min| min.is_finite()).unwrap_or(meta.min);
+    let max = look.max.filter(|max| max.is_finite()).unwrap_or(meta.max);
+    let (min, max) = if min < max { (min, max) } else { (meta.min, meta.max) };
     let style = Style {
-        min: look.min.filter(|min| min.is_finite()).unwrap_or(meta.min),
-        max: look.max.filter(|max| max.is_finite()).unwrap_or(meta.max),
+        min,
+        max,
         ramp: match look.ramp {
             Some(RampName::Magma) => Ramp::Magma,
             Some(RampName::Grey) => Ramp::Grey,
@@ -51,12 +54,12 @@ pub async fn raster(
 
     let etag = format!("\"{id}-{}-{}-{:?}\"", style.min, style.max, style.ramp);
     if already_has(&request, &etag) {
-        return Ok(cached(Response::new("").with_status(304), etag));
+        return Ok(cached(Response::new(()).with_status(304), etag));
     }
 
     let response = match tiles.raster(files, &version, (z, x, y), style).await? {
         Some(png) => Response::new(png).with_header(header::CONTENT_TYPE, "image/png"),
-        None => Response::new("").with_status(204),
+        None => Response::new(()).with_status(204),
     };
 
     Ok(cached(response, etag))

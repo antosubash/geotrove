@@ -6,12 +6,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use app::models::{Dataset, DatasetVersion, Grant, Kind, Status};
+use app::services::derived_files::DerivedFiles;
 use app::services::large_files::LargeFiles;
+use app::services::tiles::Tiles;
 use geotrove_tiles::{Cog, Ramp, Style};
 use laravel::axum::body::Body;
 use laravel::axum::http::Request;
+use laravel::container::Inject;
 use laravel::model::update;
 use laravel::testing::prelude::*;
+use object_store::ObjectStoreExt;
 use object_store::local::LocalFileSystem;
 use serde_json::json;
 use support::{comparable, dataset_of, grant, people, user, version_of};
@@ -120,6 +124,9 @@ async fn a_tile_is_drawn_with_the_range_and_ramp_that_were_asked_for(app: Applic
         // What cannot be used is left out, as for any filter in an address.
         ("min=abc&max=inf&ramp=rainbow", MIN, MAX, Ramp::Viridis),
         ("min=NaN&max=", MIN, MAX, Ramp::Viridis),
+        // A range that runs backwards, or from a number to itself, cannot be used either.
+        ("min=5000", MIN, MAX, Ramp::Viridis),
+        ("min=400&max=400&ramp=grey", MIN, MAX, Ramp::Grey),
     ] {
         let response = app.get(format!("{}?{query}", inside(&version))).acting_as(&owner).await;
         response.assert_ok();
@@ -139,6 +146,7 @@ async fn a_tile_without_data_is_empty_and_one_that_cannot_exist_is_not_found(app
     assert_eq!(empty.status(), 204);
     assert!(empty.bytes().is_empty());
     empty.assert_header("cache-control", "private, no-cache");
+    assert_eq!(empty.header("content-type"), None);
 
     for tile in ["0/1/0", "3/0/8", "31/0/0", "256/0/0", "11/-1/0", "a/0/0", "11/0/0.png"] {
         let address = format!("/versions/{}/raster/{tile}", version.id);
@@ -169,6 +177,8 @@ async fn a_tile_the_browser_already_has_is_not_sent_again(app: Application) -> l
             assert!(again.bytes().is_empty());
             assert_eq!(again.header("etag"), Some(etag.as_str()));
             again.assert_header("cache-control", "private, no-cache");
+            // The browser may replace what it stored about the picture with what a 304 says.
+            assert_eq!(again.header("content-type"), None);
         }
 
         let styled = app
@@ -362,4 +372,89 @@ async fn pages_stay_fast_while_many_tiles_are_drawn(app: Application) -> laravel
     assert!(slowest < Duration::from_millis(200), "{slowest:?}");
 
     Ok(())
+}
+
+/// Opens the header of `version`, as a request for one of its tiles does.
+async fn ask(app: &Application, tiles: &Tiles, version: &DatasetVersion) -> laravel::Result<Option<Vec<u8>>> {
+    let (x, y) = tile_at(ZOOM, LONGITUDE, LATITUDE);
+    let style = Style {
+        min: MIN,
+        max: MAX,
+        ramp: Ramp::Viridis,
+    };
+    let files = app.resolve::<LargeFiles>().await;
+
+    tiles.raster(files, version, (ZOOM, x, y), style).await
+}
+
+#[laravel::test]
+async fn a_header_stays_opening_when_the_browser_gives_up(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let (_dir, file) = elevation();
+    let version = raster_version(&app, &dataset_of(&owner).await?, &file).await?;
+    let tiles = Tiles::new(1 << 20);
+
+    // Long enough to start, and far too short to finish.
+    let given_up = tokio::time::timeout(Duration::from_micros(1), ask(&app, &tiles, &version)).await;
+    assert!(given_up.is_err());
+
+    for _ in 0..500 {
+        if tiles.holds(version.id).await {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the header was never opened");
+}
+
+#[laravel::test]
+async fn a_full_cache_makes_room_for_what_was_asked_for_last(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let (_dir, file) = elevation();
+    let first = raster_version(&app, &dataset, &file).await?;
+    let mut second = first.clone();
+    second.id = laravel::str::uuid7();
+    store(&app, &second, &file).await?;
+    let store = Arc::new(LocalFileSystem::new_with_prefix(file.parent().unwrap()).unwrap());
+    let weight = Cog::open(store, "raster.tif".into()).await.unwrap().memory_bytes();
+    // Room for one header, not two.
+    let tiles = Tiles::new(weight * 3 / 2);
+
+    for _ in 0..10 {
+        ask(&app, &tiles, &first).await?;
+    }
+    ask(&app, &tiles, &second).await?;
+
+    assert!(tiles.holds(second.id).await);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_storage_that_says_nothing_does_not_hold_a_read_for_good() -> laravel::Result<()> {
+    // Takes connections and never answers.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move {
+        let mut open = Vec::new();
+        while let Ok((connection, _)) = listener.accept().await {
+            open.push(connection);
+        }
+    });
+    let app = app::testing::configure().with_env("AWS_ENDPOINT", address).create();
+
+    app.scope(async || {
+        let files = app.resolve::<LargeFiles>().await;
+        let store = DerivedFiles::new(files, Duration::from_millis(500));
+
+        let read = tokio::time::timeout(
+            Duration::from_secs(5),
+            store.get_range(&"derived/x/raster.tif".into(), 0..100),
+        )
+        .await;
+
+        assert!(read.expect("the read gave up by itself").is_err());
+        Ok(())
+    })
+    .await
 }
