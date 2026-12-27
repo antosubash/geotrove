@@ -26,8 +26,9 @@ fn vector() -> Value {
                 "crs": "EPSG:4326", "rows": 12,
                 "columns": [{"name": "lanes", "type": "Integer"}, {"name": "photo", "type": "Binary"}],
             },
+            "too_small": 2,
         }],
-        "minzoom": 0, "maxzoom": 14, "bounds": [-180.0, -60.0, 180.0, 85.0],
+        "minzoom": 0, "maxzoom": 14, "complete_from": 5, "bounds": [-180.0, -60.0, 180.0, 85.0],
     })
 }
 
@@ -57,6 +58,12 @@ fn a_vector_file_is_read() {
     assert_eq!(meta.layers[0].geometry, Geometry::Line);
     assert_eq!(meta.layers[0].fields[0].kind, FieldType::Number);
     assert_eq!(meta.layers[0].source.columns[1].kind, "Binary");
+    assert_eq!((meta.complete_from, meta.layers[0].too_small), (Some(5), Some(2)));
+
+    let Ok(Meta::Vector(meta)) = Meta::read(Kind::Vector, &changed(vector(), "complete_from", Value::Null)) else {
+        panic!("not a vector file");
+    };
+    assert_eq!(meta.complete_from, None);
 }
 
 #[test]
