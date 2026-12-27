@@ -43,8 +43,9 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 ## Laravel for Rust: what to know
 
 - It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
-- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load it with `Dataset::visible_or_404`, which answers both cases with `laravel::abort(404)`.
+- **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `Dataset::visible_or_404` or `DatasetVersion::visible_or_404`, which answer both cases with `laravel::abort(404)`.
 - Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
+- **The starter kit's UI package states no licence.** `@fluxui-dev/react` 0.0.1-beta has none, in its metadata or its files. Keep the kit's sign-in code but replace the Flux components with ones under an open licence, such as `@base-ui/react` (MIT), which the kit already includes.
 
 ## File Structure
 
@@ -109,7 +110,7 @@ geotrove/
 
 **Files:**
 - Create: `docker-compose.yml`, `LICENSE`, `.github/workflows/ci.yml`; modify `README.md`, `.gitignore`
-- Create: `app/` (Laravel for Rust with its official Flux React starter kit, which includes sign-in), `crates/pass/`, `services/data/`, `services/convert/`, and the workspace `Cargo.toml`
+- Create: `app/` (Laravel for Rust with its official [Flux React starter kit](https://github.com/laravel/laravel-rust-flux-react), whose MIT code covers registration, login and password reset), `crates/pass/`, `services/data/`, `services/convert/`, and the workspace `Cargo.toml`
 - Test: `tests/e2e/network.sh`, `services/data/tests/health.rs`
 
 **Interfaces:**
@@ -148,6 +149,7 @@ async fn health_returns_ok() {
 - Produces: `grants(dataset_id, user_id, expires_at nullable)`, unique on the pair
 - Produces: `DatasetPolicy::view(user: Option<&User>, dataset: &Dataset) -> laravel::Result<Access>` and `::manage(...)`, both denying with `Access::deny_as_not_found()`
 - Produces: `Dataset::visible_to(user: Option<&User>) -> db::Condition` and `Dataset::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Dataset>`
+- Produces: `DatasetVersion::visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetVersion>`, for routes that hold only a version id
 - Produces: `GET /datasets`, `POST /datasets`, `GET /datasets/{dataset}`, `POST|DELETE /datasets/{dataset}/grants`
 
 - [ ] **Step 1: Write the failing tests**
@@ -235,6 +237,7 @@ The code shows what to test. Adjust names to the pinned version where they diffe
 - [ ] **Step 1: Write the failing tests**
   - `issues_a_tiles_pass_that_lasts_300_seconds`: decoded claims equal the contract, and `exp - iat == 300`
   - `refuses_a_pass_to_someone_without_access`: 404
+  - `a_hidden_and_a_missing_version_answer_the_same`: status and JSON body are equal
   - `refuses_an_upload_pass_to_a_colleague`: 404
   - `refuses_tiles_and_download_passes_until_ready`: 409 for the owner
   - `logs_a_download_pass`: one `access_logs` row with action `download`
@@ -291,7 +294,7 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 300 GB uses a
   - rejects `countries.shp.zip` with "Upload a GeoTIFF or GeoPackage file"
   - rejects a size above 300 GB (300,000,000,000 bytes)
   - `complete` returns 409 when the total size of stored parts differs from the announced size
-- [ ] **Step 2: Write the failing Rust tests** against SeaweedFS
+- [ ] **Step 2: Write the failing data service tests** against SeaweedFS
   - a part is stored and appears in `ListParts`
   - a body above 64 MiB returns 413
   - part number 0 or 10,001 returns 404
@@ -333,7 +336,7 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ADD_ALPHA=NO \
 
   Force the driver with `-if GTiff`. Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
 - [ ] **Step 5: Implement the vector path.** For each layer, `ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -lco SPATIAL_INDEX=NO`, then one `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t /scratch/{ver}/tmp -o vector.pmtiles -L name:file …`.
-- [ ] **Step 6: Implement `ConvertVersion`.** It streams the original to scratch, writes the job, waits for the result, stores the output, saves `meta` and `footprint`, and sets `ready` or `failed`. It clears scratch in every case. It is a queued job with `timeout = 24.hours()`, unique per version; the default timeout is 60 seconds. It refuses to start with less free scratch space than 3 times the file size.
+- [ ] **Step 6: Implement `ConvertVersion`.** It streams the original to scratch, writes the job, waits for the result, stores the output, saves `meta` and `footprint`, and sets `ready` or `failed`. It clears scratch in every case, also after a timeout, which cancels the job at an `.await`: clean up from a drop guard, not from code after the wait. It is a queued job with `timeout = 24.hours()`, unique per version; the default timeout is 60 seconds. It refuses to start with less free scratch space than 3 times the file size.
 - [ ] **Step 7: Write and run the Laravel tests** with a prepared `result.json`: success sets `ready`; failure sets `failed` and shows the reason to the owner; scratch is empty afterwards.
 - [ ] **Step 8: Commit.** `git commit -m "convert uploads to map-ready files"`
 

@@ -28,9 +28,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every upload starts private to its owner.
 - `DatasetPolicy` is the only place in Laravel that decides access. Lists use the same query scope, so a list and a page cannot disagree.
 - Someone who may not see a dataset gets 404 from both services, never 401 or 403, and the same body as for a dataset that does not exist.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets with `Dataset::visible_or_404`, never as a handler argument.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, never as a handler argument.
 - The data service answers no request for data without a valid pass. A pass covers one version and one purpose and lasts 300 seconds.
-- Every new route is tested in the same pull request as guest, stranger, colleague, colleague with an expired grant, and owner. Once Task 10 adds the access matrix, the route goes there too.
+- Every new app route that touches a dataset is tested in the same pull request as guest, stranger, colleague, colleague with an expired grant, and owner. Once Task 10 adds the access matrix, the route goes there too. Data service routes are tested with valid, wrong and missing passes.
 - Only the Laravel app and the data service publish ports.
 
 **Data**
