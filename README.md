@@ -1,4 +1,9 @@
-# Geotrove
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo-light.svg" alt="Geotrove" height="56">
+  </picture>
+</h1>
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
@@ -7,6 +12,7 @@ An open-source platform to keep, control and show public and private GIS data in
 - [Design](docs/design.md)
 - [API for scripts and AI assistants](docs/api.md)
 - [Command line tool](docs/cli.md)
+- [Logo, colours and type](docs/brand.md)
 - [Build plan for the first slice](docs/plans/thin-slice.md)
 
 ## Try it

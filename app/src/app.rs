@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::head::{Head, Icon, ImageType, Media};
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia};
 
@@ -29,6 +30,17 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).api(routes::api::routes).health("/up");
+        })
+        .with_head(|head, _| {
+            head.defaults(
+                Head::new()
+                    // Safari and older browsers take the .ico, all others the sharper .svg.
+                    .icon(Icon::new("/favicon.ico").sizes("48x48"))
+                    .icon(Icon::new("/favicon.svg").mime(ImageType::Svg))
+                    .apple_touch_icon(Icon::new("/apple-touch-icon.png").sizes("180x180"))
+                    .theme_color("#f8fafc")
+                    .theme_color_for(Media::Dark, "#0f172a"),
+            );
         })
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.

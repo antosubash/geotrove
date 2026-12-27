@@ -1,4 +1,4 @@
-import { Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { Brand, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
@@ -8,6 +8,8 @@ import {
 } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+
+import Mark from '@/components/Mark';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { name, auth } = usePage().props;
@@ -20,8 +22,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <Sidebar.Brand
                         href="/datasets"
                         name={name}
-                        logo={<span className="font-semibold">{name.charAt(0)}</span>}
-                        logoClassName="bg-accent text-accent-foreground"
+                        logo={<Mark className="size-6" />}
+                        logoClassName="rounded-none"
                     />
                     <Sidebar.Collapse className="in-data-flux-sidebar-on-desktop:not-in-data-flux-sidebar-collapsed-desktop:-mr-2" />
                 </Sidebar.Header>
@@ -49,6 +51,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
             <Header className="bg-white lg:hidden dark:bg-zinc-800">
                 <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
+                <Brand
+                    href="/datasets"
+                    name={name}
+                    logo={<Mark className="size-6" />}
+                    logoClassName="rounded-none"
+                    className="min-w-0"
+                />
                 <Spacer />
                 <Dropdown position="top" align="end">
                     <Dropdown.Trigger>
