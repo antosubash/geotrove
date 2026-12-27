@@ -23,7 +23,7 @@ It ran on a cloud machine with 4 virtual cores (Intel Xeon, 2.3 GHz), 16 GB of m
 
 | | Raster | GeoPackage |
 | --- | --- | --- |
-| Contents | 20,360 × 12,216 float32 | 1,062,961 polygons |
+| Contents | 20,361 × 12,216 float32 | 1,062,961 polygons |
 | Size | 995 MB | 963 MB |
 | Upload, stopped halfway and continued | 11.7 s, then 1.8 s | 13.5 s, then 3.0 s |
 | Conversion, from the last part to `ready` | 40 s | 234 s |
@@ -47,7 +47,7 @@ Most memory of each service, without and with the file cache. The system can tak
 | storage | 672 MiB | 2,377 MiB | 728 MiB | 1,043 MiB |
 
 - The scratch space and the memory without cache are sampled every 0.2 seconds, so a shorter peak can be missed. The memory with cache is the kernel's own record since the service started, which was just before each file.
-- The storage is the largest user of memory. It keeps each original and its map-ready copy.
+- The converter and the storage use the most memory. The storage keeps each original and its map-ready copy.
 - The vector map leaves out shapes below zoom level 7, and the page says to zoom in. Its tiles may be up to 5 MB, because the usual limit of 500 kB did not fit the data. Tile sizes are those sent, compressed.
 - The lower zoom levels have few tiles, so some of the 200 requests ask for the same one again.
 
