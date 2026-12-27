@@ -18,7 +18,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
-    let form = NewGrant::from(&request, &owner).await?;
+    let form = NewGrant::from(&request, &dataset, &owner).await?;
 
     let offer = Offer {
         dataset: &dataset,

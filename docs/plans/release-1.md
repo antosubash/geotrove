@@ -612,7 +612,6 @@ None of these holds up the first tasks.
 | Does the institute's sign-in offer OpenID Connect, or is it Microsoft Entra? | using #41 for real | a test provider |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
-| How long are access logs kept? They hold names. | real private data | they are kept |
 | May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |
 
 The others in [#60](https://github.com/antosubash/geotrove/issues/60) do not touch this release.

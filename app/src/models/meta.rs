@@ -136,6 +136,7 @@ impl Meta {
         let meta = match kind {
             Kind::Raster => Self::Raster(RasterMeta::deserialize(value)?),
             Kind::Vector => Self::Vector(VectorMeta::deserialize(value)?),
+            Kind::Images => return Err(laravel::Error::msg("an archive of photos has no such facts")),
         };
 
         let is_usable = meta.extent().is_usable()

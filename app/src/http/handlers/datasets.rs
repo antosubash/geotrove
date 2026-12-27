@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, Kind, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::deletions;
 use crate::services::details::{self, Details};
@@ -178,7 +178,9 @@ pub async fn show(
         .collect();
 
     // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
-    let ready = DatasetVersion::newest_shown(dataset.id).await?;
+    let ready = DatasetVersion::newest_shown(dataset.id)
+        .await?
+        .filter(|version| version.kind != Kind::Images);
     let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
     let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     // The owner's own visits say nothing, and `HEAD` shows nothing.
