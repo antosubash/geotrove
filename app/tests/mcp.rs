@@ -271,8 +271,17 @@ async fn photos_are_described_but_neither_drawn_nor_offered(app: Application) ->
     assert_eq!(version["kind"], "images");
     // The archive of the originals is never sent, so there is no link to it.
     assert_eq!((version.get("download"), version.get("file")), (None, None));
-    let refused = call(&app, &secret, "preview_dataset", one).await;
+    let refused = call(&app, &secret, "preview_dataset", one.clone()).await;
     assert!(message(&refused).contains("photos"));
+
+    // A grant opens no collection, also not through an assistant.
+    let ben = user().await?;
+    grant(&dataset, &ben, None).await?;
+    let secret = assistant(&ben).await?;
+    let hidden = call(&app, &secret, "get_dataset", one).await;
+    assert!(message(&hidden).starts_with("There is no dataset"));
+    let found = call(&app, &secret, "find_datasets", json!({})).await;
+    assert_eq!(found["structuredContent"]["total"], 0);
 
     Ok(())
 }
