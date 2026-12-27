@@ -111,8 +111,12 @@ export async function createDatasetMap(
 /** Draws a raster again in other colours. */
 export function setLook(map: Map, version: MapVersion, look: Look): void {
     const scheme = schemes.get(map);
-    if (scheme) {
-        map.getSource<RasterTileSource>('data')?.setTiles([tileUrl(scheme, version, look)]);
+    const source = map.getSource<RasterTileSource>('data');
+    if (!source) {
+        // MapLibre adds the sources a frame after the map is made.
+        map.once('style.load', () => setLook(map, version, look));
+    } else if (scheme) {
+        source.setTiles([tileUrl(scheme, version, look)]);
     }
 }
 

@@ -121,7 +121,11 @@ function Colours({
                 event.preventDefault();
                 const look = lookFrom(applied, fields);
                 setWrong(!look);
-                if (look) onChange(look);
+                if (look) {
+                    onChange(look);
+                    // As they will be compared next time.
+                    setFields(fieldsFor(look));
+                }
             }}
         >
             {withRamp && <div className="h-3 rounded" style={{ background: RAMPS[applied.ramp].gradient }} />}

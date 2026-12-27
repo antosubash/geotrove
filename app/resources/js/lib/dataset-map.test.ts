@@ -6,7 +6,7 @@ type Handler = (request: { url: string }, abort: AbortController) => Promise<{ d
 
 const fake = vi.hoisted(() => ({
     handlers: new Map<string, unknown>(),
-    maps: [] as { options: any; removed: number; tiles: string[] }[],
+    maps: [] as { options: any; removed: number; tiles: string[]; loaded: boolean; load: () => void }[],
 }));
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
@@ -18,6 +18,8 @@ vi.mock('maplibre-gl', () => ({
     NavigationControl: class {},
     Map: class {
         removed = 0;
+        loaded = true;
+        private loading: (() => void)[] = [];
         tiles: string[] = [];
         private removal: (() => void)[] = [];
         constructor(readonly options: any) {
@@ -27,11 +29,15 @@ vi.mock('maplibre-gl', () => ({
         touchZoomRotate = { disableRotation: () => {} };
         keyboard = { disableRotation: () => {} };
         on() {}
-        once(_: string, listener: () => void) {
-            this.removal.push(listener);
+        once(event: string, listener: () => void) {
+            (event === 'style.load' ? this.loading : this.removal).push(listener);
+        }
+        load() {
+            this.loaded = true;
+            this.loading.splice(0).forEach((listener) => listener());
         }
         getSource() {
-            return { setTiles: (tiles: string[]) => (this.tiles = tiles) };
+            return this.loaded ? { setTiles: (tiles: string[]) => (this.tiles = tiles) } : undefined;
         }
         remove() {
             this.removed += 1;
@@ -134,6 +140,17 @@ describe('createDatasetMap', () => {
         setLook(map, raster, { min: 200, max: 300.5, ramp: 'magma' });
 
         expect(seen.tiles[0]).toMatch(/\/versions\/v1\/raster\/\{z\}\/\{x\}\/\{y\}\?min=200&max=300\.5&ramp=magma$/);
+    });
+
+    it('keeps colours that are chosen before the map has its sources', async () => {
+        const { map, seen } = await open(raster);
+        seen.loaded = false;
+
+        setLook(map, raster, { min: 200, max: 300, ramp: 'magma' });
+        setLook(map, raster, { min: 200, max: 300, ramp: 'grey' });
+        seen.load();
+
+        expect(seen.tiles[0]).toContain('ramp=grey');
     });
 });
 
