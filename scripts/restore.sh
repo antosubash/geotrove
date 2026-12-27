@@ -28,7 +28,8 @@ if $check_only; then
     exit
 fi
 
-# Fails when the app runs or the database holds data. Sessions and the cache say nothing about that.
+# Fails when the app runs or the database holds data. Sessions, the cache and
+# the settings, whose defaults are stored when someone opens a page, say nothing about that.
 check_unused() {
     local running others exists tables table row
     running=$(docker compose ps --status running --services)
@@ -40,7 +41,7 @@ check_unused() {
     exists=$(database_query postgres "SELECT 1 FROM pg_database WHERE datname = 'geotrove'")
     [ -n "$exists" ] || return 0
     tables=$(database_query geotrove "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = 'public'
-        AND tablename NOT IN ('migrations', 'spatial_ref_sys', 'sessions', 'cache', 'cache_locks')")
+        AND tablename NOT IN ('migrations', 'spatial_ref_sys', 'sessions', 'cache', 'cache_locks', 'features')")
     for table in $tables; do
         row=$(database_query geotrove "SELECT 1 FROM public.$table LIMIT 1")
         [ -z "$row" ] || die "Refusing to restore: the database already holds data, in the table $table."

@@ -4,8 +4,8 @@ use laravel::time::Timestamp;
 use serde_json::json;
 
 use super::PER_PAGE;
-use crate::config::uploads::readable_size;
 use crate::models::Status;
+use crate::services::sizes::readable_size;
 
 #[derive(FromRow)]
 struct Failure {

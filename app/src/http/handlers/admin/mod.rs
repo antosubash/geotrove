@@ -11,8 +11,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::config::uploads::readable_size;
 use crate::models::{DatasetVersion, Status, User};
+use crate::services::sizes::readable_size;
 use crate::services::storage_use;
 
 /// How many rows a list shows at once.

@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use serde_json::{Value, json};
 
 use super::PER_PAGE;
-use crate::config::uploads::readable_size;
+use crate::services::sizes::readable_size;
 use crate::services::storage_use::{self, StorageUse};
 
 pub async fn index() -> laravel::Result<Page> {

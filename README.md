@@ -16,7 +16,19 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 3. Open <http://localhost:8000> and register.
 4. Emails are not sent by default. Find the link that confirms your address with `docker compose logs worker`.
 
-To let only invited people create an account, set `REGISTRATION=invited` in `.env` and start the system again. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
+`.env` holds what the system needs to start, and for now the values for email and for signing in with an institute account. The rest are settings, and a change needs no restart:
+
+```sh
+docker compose exec app geotrove settings:list
+docker compose exec app geotrove settings:set upload_limit 2000000000
+docker compose exec app geotrove settings:reset upload_limit
+```
+
+`geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
+
+`REGISTRATION`, `UPLOAD_MAX_BYTES` and `SCRATCH_MAX_BYTES` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit` and `conversion_space` before you open it to others, or anyone can register.
+
+To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
 
 Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
 
@@ -26,7 +38,7 @@ If `convert` does not become healthy, the system does not let ordinary programs 
 
 ## Institute sign-in
 
-Staff can sign in with the account they have at the institute. Without these settings, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also with `REGISTRATION=invited`. The callback address to register at the provider is your `APP_URL` followed by `/auth/microsoft/callback` or `/auth/openid/callback`.
+Staff can sign in with the account they have at the institute. Without these settings, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is `false`. The callback address to register at the provider is your `APP_URL` followed by `/auth/microsoft/callback` or `/auth/openid/callback`.
 
 **Who is staff** depends only on `INSTITUTE_STAFF_CLAIM`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
 
