@@ -1,0 +1,27 @@
+{
+    "GET /": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /_workflow/resume": {
+        "right": "none",
+        "guest": 403,
+        "unverified": 403,
+        "verified": 403
+    },
+    "POST /_workflow/resume": {
+        "right": "none",
+        "guest": 403,
+        "unverified": 403,
+        "verified": 403
+    },
+    "GET /{fallback}": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404,
+        "public": true
+    }
+}

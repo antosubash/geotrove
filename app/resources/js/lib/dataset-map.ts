@@ -154,7 +154,7 @@ function showPopups(map: Map, version: MapVersion): void {
 /** Names and values come from uploaded files, so they are only ever text. */
 export function popupContent(columns: string[], properties: Record<string, unknown>): HTMLElement {
     const list = document.createElement('dl');
-    list.className = 'max-h-48 overflow-y-auto pr-4 text-sm text-zinc-900 wrap-anywhere';
+    list.className = 'max-h-48 overflow-y-auto pr-6 text-sm text-zinc-900 wrap-anywhere';
     for (const column of columns) {
         const name = document.createElement('dt');
         name.className = 'font-semibold';

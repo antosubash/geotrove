@@ -107,9 +107,10 @@ async fn pages_of_other_sites_cannot_ask(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test]
-async fn every_tool_says_that_it_only_reads(app: Application) -> laravel::Result<()> {
+async fn every_tool_says_whether_it_changes_something(app: Application) -> laravel::Result<()> {
     for tool in tools(&app, &assistant(&user().await?).await?).await {
-        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
+        let changes = ["create_dataset", "edit_dataset"].contains(&tool["name"].as_str().expect("a name"));
+        assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{tool}");
         assert!(
             tool["description"].as_str().is_some_and(|text| !text.is_empty()),
             "{tool}"
@@ -346,6 +347,31 @@ async fn photos_are_described_but_neither_drawn_nor_offered(app: Application) ->
     assert!(message(&hidden).starts_with("There is no dataset"));
     let found = call(&app, &secret, "find_datasets", json!({})).await;
     assert_eq!(found["structuredContent"]["total"], 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_that_waits_for_its_release_is_not_mentioned(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let dataset = open_dataset(&ada).await?;
+    let first = version_of(&dataset).await?;
+    let mut second = version_of(&dataset).await?;
+    update!(second {
+        released_at: None,
+        change_note: Some("Not for others yet".to_owned())
+    })
+    .await?;
+    let secret = assistant(&ada).await?;
+    let one = json!({ "dataset_id": dataset.id });
+
+    let result = call(&app, &secret, "get_dataset", one).await;
+    assert_eq!(result["structuredContent"]["version"]["number"], first.number);
+    let found = call(&app, &secret, "find_datasets", json!({})).await;
+    for answer in [result, found] {
+        assert!(!answer.to_string().contains("Not for others yet"));
+        assert!(!answer.to_string().contains(&second.id.to_string()));
+    }
 
     Ok(())
 }

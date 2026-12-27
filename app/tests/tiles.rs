@@ -198,8 +198,10 @@ async fn a_version_that_is_not_ready_or_not_a_raster_has_no_tiles(app: Applicati
 
     for status in [Status::Uploading, Status::Converting, Status::Failed] {
         update!(version { status: status }).await?;
-        let response = app.get(inside(&version)).acting_as(&people.colleague).await;
+        let response = app.get(inside(&version)).acting_as(&people.owner).await;
         assert_eq!(response.status(), 409);
+        let response = app.get(inside(&version)).acting_as(&people.colleague).await;
+        response.assert_not_found();
         app.get(inside(&version)).await.assert_not_found();
     }
 

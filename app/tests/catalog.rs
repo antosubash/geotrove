@@ -287,6 +287,31 @@ async fn kind_and_outline_come_from_the_newest_ready_version(app: Application) -
 }
 
 #[laravel::test]
+async fn a_version_that_waits_for_its_release_gives_nothing(app: Application) -> laravel::Result<()> {
+    let (owner, colleague) = (user().await?, user().await?);
+    let dataset = named(&owner, "Corrected", "", "").await?;
+    grant(&dataset, &colleague, None).await?;
+    version(&dataset, 1, Kind::Vector, Status::Ready, [0.0, 0.0, 1.0, 1.0]).await?;
+    version(&dataset, 2, Kind::Raster, Status::Ready, [20.0, 20.0, 21.0, 21.0]).await?;
+    let id = dataset.id;
+    db::query!("UPDATE dataset_versions SET released_at = NULL WHERE dataset_id = {id} AND number = 2")
+        .update()
+        .await?;
+
+    // Not even its owner finds it by what only the waiting version has: the catalog shows what others get.
+    for person in [&owner, &colleague] {
+        for filter in ["?bbox=19,19,22,22", "?kind=raster"] {
+            assert_eq!(found(&app, person, filter).await?, Vec::<String>::new(), "{filter}");
+        }
+        assert_eq!(found(&app, person, "?bbox=0,0,2,2").await?, ["Corrected"]);
+        let page = app.get("/catalog").acting_as(person).await;
+        page.assert_inertia().equals("results.data.0.kind", "vector");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_withdrawn_version_gives_only_those_who_may_edit_its_outline(app: Application) -> laravel::Result<()> {
     let (owner, colleague) = (user().await?, user().await?);
     let dataset = named(&owner, "Faulty", "", "").await?;
@@ -365,9 +390,10 @@ async fn ten_thousand_datasets_are_answered_quickly(app: Application) -> laravel
     .await?;
     db::query!(
         "INSERT INTO dataset_versions
-             (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, footprint, created_at, updated_at)
+             (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, footprint, released_at, created_at,
+              updated_at)
          SELECT gen_random_uuid(), id, 1, 'raster', 'ready', 'k', 'n', 1,
-                ST_MakeEnvelope(random() * 90, 0, 91, 1, 4326), now(), now()
+                ST_MakeEnvelope(random() * 90, 0, 91, 1, 4326), now(), now(), now()
          FROM datasets"
     )
     .statement()
