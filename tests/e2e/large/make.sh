@@ -9,9 +9,11 @@ data=$(realpath "$(dirname "$0")/../../data")
 mkdir -p "$folder"
 cd "$folder"
 
-# Real heights, drawn larger. Uncompressed, with 4 bytes per pixel, like much research data.
-read -r width height < <(awk -v bytes="${size}e9" 'BEGIN { w = sqrt(bytes / 4 * 600 / 360); print int(w), int(w * 0.6) }')
-gdal_translate -q -r cubic -outsize "$width" "$height" -co TILED=YES -co BIGTIFF=IF_SAFER \
+# Real heights, drawn larger. Uncompressed, with 4 bytes per pixel, like much research data. A little under
+# the size, which is also the upload limit, and in strips, as tiles would add padding.
+read -r width height < <(awk -v bytes="${size}e9" \
+    'BEGIN { w = sqrt(bytes * 0.995 / 4 * 600 / 360); print int(w), int(w * 0.6) }')
+gdal_translate -q -r cubic -outsize "$width" "$height" -co BIGTIFF=IF_SAFER \
     "$data/elevation-float32.tif" raster.tif
 
 # Fields side by side across Europe, each with 40 corners and a few facts: about 940 bytes in a GeoPackage.

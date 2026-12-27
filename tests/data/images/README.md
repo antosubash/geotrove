@@ -1,6 +1,6 @@
 # Sample photos
 
-28 photos for image collections, and for trying out the blurring of faces and number plates. No test uses them yet.
+28 photos for image collections, and for trying out the blurring of faces and number plates. The tests of the converter use those in this folder.
 
 - **In this folder:** 8 photos without people or number plates.
 - **In `private/`:** 20 photos, most with real people or number plates. Git ignores this folder, because the repository is public. Run `./fetch.sh` to download them.

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{raster, table, vector};
+use crate::{images, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 pub const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -34,6 +34,8 @@ struct Order {
 enum Kind {
     Raster,
     Vector,
+    /// An archive of photos, which becomes many files.
+    Images,
 }
 
 /// Why a job ends without a map.
@@ -110,10 +112,13 @@ fn convert(folder: &Path, time_limit: Duration) -> Result<Value, Failure> {
             tables = meta.layers();
             (to_value(meta)?, vector::OUTPUT)
         }
+        Kind::Images => {
+            tools.wait_for_space(images::plan(&tools)?)?;
+            return Ok(to_value(images::convert(&tools)?)?);
+        }
     };
-    // What the sandbox left behind may be anything, also a link to another file.
     for output in (0..tables).map(table::name).chain([output.to_owned()]) {
-        if !fs::symlink_metadata(tools.work().join(output))?.is_file() {
+        if !tools.has_output(&output)? {
             return Err(io::Error::other("the output is not a plain file").into());
         }
     }
@@ -141,6 +146,24 @@ impl Tools {
         self.folder.join("work")
     }
 
+    /// Whether a file is there. What the sandbox left behind may be anything, also a link to another file.
+    pub fn has_output(&self, name: &str) -> io::Result<bool> {
+        Ok(fs::symlink_metadata(self.work().join(name))?.is_file())
+    }
+
+    /// Gives a part of the work less time than the whole job has left.
+    pub fn within<T>(&self, limit: Duration, part: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+        let whole = self.deadline.get();
+        self.deadline.set(whole.min(Instant::now() + limit));
+        let result = part();
+        self.deadline.set(whole);
+        result
+    }
+
+    pub fn is_out_of_time(&self) -> bool {
+        Instant::now() >= self.deadline.get()
+    }
+
     /// Runs a program in the sandbox, where the folders of the job are `/source` and `/work`.
     /// It may end with any exit code; what remains is an answer about the file.
     pub fn run(&self, program: &str, args: &[&str]) -> Result<Finished, Failure> {
@@ -158,7 +181,7 @@ impl Tools {
                 is_full.set(space_used(&work).map_or(true, |bytes| bytes > self.space.get()));
                 measured.set(Instant::now());
             }
-            is_full.get() || self.is_cancelled() || Instant::now() >= self.deadline.get()
+            is_full.get() || self.is_cancelled() || self.is_out_of_time()
         };
         let finished = match sandbox.run(program, args, must_stop)? {
             Ended::ByItself(finished) => finished,
@@ -214,7 +237,7 @@ impl Tools {
         let what = [".", "-mindepth", "1", "-maxdepth", "1", "!", "-name", kept];
         let args = [&what[..], &["-exec", "rm", "-rf", "--", "{}", "+"]].concat();
         // Not `run`, which would stop it because the folder is full.
-        let must_stop = || self.is_cancelled() || Instant::now() >= self.deadline.get();
+        let must_stop = || self.is_cancelled() || self.is_out_of_time();
         match sandbox.run("find", &args, must_stop)? {
             Ended::ByItself(finished) if finished.code == 0 => Ok(()),
             Ended::Stopped if self.is_cancelled() => Err(Failure::Cancelled),
@@ -291,6 +314,16 @@ mod tests {
         let script = "for i in $(seq 100); do head -c 100000 /dev/zero > tmp/$i; done; sleep 20";
         let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", script]);
         assert!(matches!(result, Err(Failure::TooLarge)));
+    }
+
+    #[test]
+    fn a_part_that_runs_out_of_time_leaves_time_for_the_rest() {
+        let folder = tempfile::tempdir().unwrap();
+        let tools = Tools::for_test(folder.path(), 1_000_000);
+        let part = tools.within(Duration::from_millis(200), || tools.run("sleep", &["20"]));
+        assert!(matches!(part, Err(Failure::Refused(_))));
+        assert!(!tools.is_out_of_time());
+        assert!(tools.run("true", &[]).is_ok());
     }
 
     #[test]

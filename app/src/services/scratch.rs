@@ -3,6 +3,7 @@
 
 use std::fs::{self, Permissions};
 use std::io;
+use std::num::NonZeroU64;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -11,10 +12,10 @@ use laravel::container::singleton;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::{db, task};
+use laravel::{db, feature, task};
 use serde::de::DeserializeOwned;
 
-use crate::config;
+use crate::{config, settings};
 
 /// The converter's answers are far smaller, even for a file with thousands of columns.
 const LARGEST_ANSWER: u64 = 16 * 1024 * 1024;
@@ -88,6 +89,9 @@ impl Scratch {
         save: impl AsyncFnOnce() -> laravel::Result<()>,
     ) -> laravel::Result<Space> {
         let id = attempt.id;
+        let most = feature::value(settings::conversion_space)
+            .await?
+            .map_or(u64::MAX, NonZeroU64::get);
         db::transaction(async |_| {
             // One at a time, so that two attempts cannot count on the same space.
             db::query!("LOCK TABLE scratch_reservations IN EXCLUSIVE MODE")
@@ -103,7 +107,7 @@ impl Scratch {
             .ok_or_else(|| laravel::Error::msg("a sum has no row"))?;
             let (others, before) = (sum.try_get("others")?, sum.try_get("before")?);
 
-            let space = self.disk()?.space_for(bytes, before, others);
+            let space = self.disk(most)?.space_for(bytes, before, others);
             if space == Space::Reserved {
                 save().await?;
             }
@@ -112,11 +116,11 @@ impl Scratch {
         .await
     }
 
-    fn disk(&self) -> io::Result<Disk> {
+    fn disk(&self, most: u64) -> io::Result<Disk> {
         let disk = rustix::fs::statvfs(&self.config.folder)?;
         let size = disk.f_blocks.saturating_mul(disk.f_frsize);
         Ok(Disk {
-            size: saturated(size.min(self.config.max_bytes.unwrap_or(u64::MAX))),
+            size: saturated(size.min(most)),
             free: saturated(disk.f_bavail.saturating_mul(disk.f_frsize)),
         })
     }

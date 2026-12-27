@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { createDatasetMap, datasetStyle, setLook, type MapVersion } from './dataset-map';
+import { applyStyle, createDatasetMap, datasetStyle, popupContent, setLook, type MapVersion } from './dataset-map';
 
 type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
 
@@ -26,6 +26,9 @@ vi.mock('maplibre-gl', () => ({
             fake.maps.push(this);
         }
         addControl() {}
+        setStyle(style: any) {
+            this.tiles = style.sources.data.tiles;
+        }
         touchZoomRotate = { disableRotation: () => {} };
         keyboard = { disableRotation: () => {} };
         on() {}
@@ -54,6 +57,8 @@ const raster: MapVersion = {
     maxzoom: 11,
     range: { min: 150, max: 1000 },
     ramp: true,
+    classes: true,
+    style: null,
     layers: [],
     complete_from: null,
 };
@@ -64,8 +69,8 @@ const vector: MapVersion = {
     range: null,
     ramp: false,
     layers: [
-        { name: 'places', geometry: 'point', too_small: 0 },
-        { name: 'countries', geometry: 'polygon', too_small: 0 },
+        { name: 'places', geometry: 'point', too_small: 0, fields: [] },
+        { name: 'countries', geometry: 'polygon', too_small: 0, fields: [] },
     ],
 };
 
@@ -154,6 +159,53 @@ describe('createDatasetMap', () => {
     });
 });
 
+describe('a saved style', () => {
+    it('is what raster tiles are first asked for in', async () => {
+        const ramp = datasetStyle({ ...raster, style: { type: 'ramp', min: 2, max: 3, ramp: 'grey' } }, 'tiles1');
+        const classes = datasetStyle(
+            { ...raster, style: { type: 'classes', classes: [{ value: 1e21, colour: '#1f77b4', label: null }] } },
+            'tiles1',
+        );
+
+        expect(ramp.sources.data).toMatchObject({ tiles: [expect.stringContaining('?min=2&max=3&ramp=grey')] });
+        expect(classes.sources.data).toMatchObject({ tiles: [expect.stringContaining('?classes=1e%2B21%3A1f77b4')] });
+    });
+
+    it('draws a preview without saying that the saved one changed', async () => {
+        const { map, seen } = await open(raster);
+
+        applyStyle(map, raster, { type: 'ramp', min: 1, max: 2, ramp: 'magma' });
+
+        expect(seen.tiles[0]).toContain('?min=1&max=2&ramp=magma');
+    });
+
+    it('writes a label above the shapes of its layer only', () => {
+        const style = datasetStyle(
+            {
+                ...vector,
+                style: {
+                    type: 'vector',
+                    layers: [
+                        {
+                            layer: 'places',
+                            colour: '#000000',
+                            mode: 'single',
+                            by: null,
+                            stops: [],
+                            label: 'name',
+                            popup: [],
+                        },
+                    ],
+                },
+            },
+            'tiles1',
+        );
+
+        expect(style.layers.at(-1)).toMatchObject({ type: 'symbol', 'source-layer': 'places' });
+        expect(style.layers.filter((layer) => layer.type === 'symbol')).toHaveLength(1);
+    });
+});
+
 describe('datasetStyle', () => {
     it('shows a raster with its own pixels, also zoomed out past its overviews', () => {
         const style = datasetStyle(raster, 'tiles1');
@@ -183,5 +235,25 @@ describe('the outline of the countries', () => {
                 expect(ring.at(-1)).toEqual(ring[0]);
             }
         }
+    });
+});
+
+describe('popupContent', () => {
+    it('shows markup in a name or a value as plain text', () => {
+        const element = () => ({ children: [] as unknown[], className: '', textContent: '', append: vi.fn() });
+        const made: ReturnType<typeof element>[] = [];
+        vi.stubGlobal('document', {
+            createElement: () => {
+                made.push(element());
+                return made.at(-1);
+            },
+        });
+        const markup = '<img src=x onerror=alert(1)>';
+
+        popupContent([markup, 'missing'], { [markup]: markup });
+
+        // `textContent` only, so nothing is read as HTML.
+        expect(made.map((one) => one.textContent)).toEqual(['', markup, markup, 'missing', '–']);
+        expect(made.some((one) => 'innerHTML' in one)).toBe(false);
     });
 });

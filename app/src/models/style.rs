@@ -1,0 +1,80 @@
+//! How a version looks on the map, as its owner saved it.
+
+use laravel::model::model;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The saved look of one version. It can change, unlike the version's files.
+#[model]
+pub struct VersionStyle {
+    pub id: u64,
+    pub version_id: Uuid,
+    /// A [`Style`].
+    pub style: Value,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Style {
+    /// A raster whose colours run between two values.
+    Ramp { min: f64, max: f64, ramp: RampName },
+    /// A raster whose values stand for classes. Values without one are not drawn.
+    Classes { classes: Vec<Class> },
+    /// Layers that are not named look as they do without a style.
+    Vector { layers: Vec<LayerStyle> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum RampName {
+    Viridis,
+    Magma,
+    Grey,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Class {
+    pub value: f64,
+    /// `#rrggbb`.
+    pub colour: String,
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerStyle {
+    pub layer: String,
+    /// The colour of the layer, and of shapes that no stop colours.
+    pub colour: Option<String>,
+    pub mode: Mode,
+    /// The column that the stops colour by.
+    pub by: Option<String>,
+    pub stops: Vec<Stop>,
+    /// The column that is written next to each shape.
+    pub label: Option<String>,
+    /// The columns that a tap on a shape shows.
+    pub popup: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// One colour for the whole layer.
+    Single,
+    /// A colour for each value.
+    Categories,
+    /// A colour from each number on, up to the next.
+    Steps,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stop {
+    /// A number, a text or a boolean, as the column holds it.
+    pub value: Value,
+    pub colour: String,
+    pub label: Option<String>,
+}
