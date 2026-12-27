@@ -1,0 +1,53 @@
+# Review guide
+
+Each pull request gets one full review for bugs, maintainability and code reuse. [AGENTS.md](AGENTS.md) holds the rules for the code; this file says how to judge a change against them.
+
+## Labels
+
+**Important** blocks the merge. A finding is Important only if the change does one of these:
+
+- Lets someone see, find or change a dataset they have no access to, or shows that a hidden dataset exists.
+- Weakens security in another way, such as leaking a pass or key, or letting a failed check through.
+- Loses or alters stored data, changes an original or a `ready` version, or breaks an existing database.
+- Shows wrong values, colours or positions on a map without saying so.
+- Gives a wrong result, crashes, hangs or repeats work in a case a user can reach, including dropped connections, retries and requests at the same time.
+- Fails on a 300 GB file, for example by holding it in memory or by needing a pass to outlast the transfer.
+- Breaks a rule under "Rules that must hold" in `AGENTS.md`, or a shared contract in the build plan.
+- Copies logic that the project, the framework or an installed package already has, where the copies could drift apart.
+- Tells the reader something untrue in the documentation.
+
+**Nit** is everything else worth saying: naming, wording, style, optional tidying. Report at most five.
+
+**Pre-existing** is a bug that is older than the pull request.
+
+## Evidence
+
+- Give the file, the line, and the input or steps that cause the failure. Without these, drop the finding.
+- Name the type of bug and list every other place in the change that has it.
+- If nothing is Important, say so plainly.
+
+## Always check
+
+- Each new or changed route is in the access matrix, and is tested as guest, stranger, colleague, colleague with an expired grant, and owner.
+- Every refusal looks the same: status, headers and body.
+- Sizes, names, coordinates and tile numbers from outside are checked before use.
+- A file that is damaged, empty or not what its name says ends as `failed` with a readable reason.
+- No-data, NaN and a missing coordinate system are handled.
+- Work that is cancelled or fails cleans up its temporary files and unfinished uploads.
+- A bug fix has a test that fails without it.
+- The design, the build plan and the READMEs still match the code.
+
+## Do not report
+
+- What CI already checks, such as formatting, lints and types.
+- Lock files and build output.
+- Test code that breaks a rule on purpose.
+- Limits that the design or the build plan states as deliberate.
+- Findings already raised on the pull request, unless the fix is wrong.
+
+## Rounds
+
+- Fix every Important finding, including every other case of the same bug, then review again.
+- Rounds two and three cover only what changed since the last round. Stop at the first round without Important findings.
+- If Important findings remain after round three, stop. Rethink the approach or split the pull request.
+- Fix Nits and Pre-existing findings when that is cheap, or open an issue. Never describe an unfixed security hole in public; tell the maintainer privately.

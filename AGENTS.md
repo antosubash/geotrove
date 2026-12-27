@@ -1,0 +1,84 @@
+# Agent guide
+
+Geotrove is an open-source platform where a research institute keeps, controls and shows its public and private GIS data. A Laravel app manages people and access; Rust services move and draw the data.
+
+This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE.md` only imports it.
+
+- [docs/design.md](docs/design.md) says what is built and why. Check it before adding a feature, and change it in the same pull request when a decision changes.
+- [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
+- [REVIEW.md](REVIEW.md) says how a change is judged.
+
+**Status:** nothing runs yet. The folders `app/` and `services/` arrive with Task 1 of the build plan.
+
+## Layout
+
+| Path | Holds |
+| --- | --- |
+| `app/` | Laravel app: accounts, datasets, access rules, pages; signs passes |
+| `services/data/` | Rust data service: checks passes; uploads, tiles, downloads |
+| `services/convert/` | Rust converter: runs GDAL and tippecanoe-rs, with no network |
+| `tests/data/` | Small public datasets shared by all tests |
+| `tests/e2e/` | Tests across services: access matrix, browser, large files |
+
+## Rules that must hold
+
+**Access**
+
+- Every upload starts private to its owner.
+- `DatasetPolicy` is the only place in Laravel that decides access. Lists use the same query scope, so a list and a page cannot disagree.
+- Someone who may not see a dataset gets 404 from both services, never 401 or 403, and the same body as for a dataset that does not exist.
+- The data service answers no request for data without a valid pass. A pass covers one version and one purpose and lasts 300 seconds.
+- Every new route is added to the access matrix in the same pull request.
+- Only the Laravel app and the data service publish ports.
+
+**Data**
+
+- Originals are never modified. A version never changes once it is `ready`.
+- Files up to 300 GB must work, so no code holds a whole file in memory.
+- Uploaded files are hostile until checked. Only the converter opens them with GDAL.
+- Never log a pass, a key or a query string that holds one.
+- No secrets and no restricted or personal data in the repository, in tests or in a demo.
+
+## Code
+
+- Follow the usual style of each language: Pint for PHP, `rustfmt` and Clippy for Rust. Warnings count as errors.
+- Rust: no `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
+- Laravel: use what the framework offers before writing your own. Check input in form requests. Send slow work to the queue.
+- Before writing something yourself, look for it first in the standard library or framework, then in a package already installed, then in a new, maintained package with a licence that fits Apache 2.0. Do not wrap a package only to rename it.
+- Keep a file under about 600 lines.
+- Comments say why, not what. Write documentation and messages in short, plain sentences.
+
+## Tests
+
+- Write the failing test first, then the code. A bug fix includes a test that fails without it.
+- Start from the files in `tests/data/` and never change them; its README lists what each one is good for. Make damaged or unusual files from them during the test.
+- Compare raster values with GDAL's results, not with values the code produced itself.
+- While working, run the tests for what you touched. Run the full suite once before opening a pull request. Documentation changes need no test run.
+- Never skip or weaken a test to make it pass.
+
+`sha256sum -c SHA256SUMS`, run in `tests/data/`, checks that the test files are unchanged. Task 1 adds the build and test commands here.
+
+## Pull requests
+
+- Keep each one small and about one thing. A task from the build plan is usually one pull request.
+- Branch from `main`. Write titles as plain statements, such as "Add resumable uploads".
+- Say what changed, why, and what you checked.
+
+## Review and ship
+
+1. Review the full diff against its base using `REVIEW.md`, preferably with a reviewer that has not seen the work.
+2. Fix every Important finding and every other case of the same bug, then review what changed. Stop at the first round without Important findings, and after three rounds at most.
+3. Open or update the pull request and wait until all checks pass.
+4. Post a short review summary as a comment: rounds, what was fixed, what was left. Never describe an unfixed security hole there; tell the maintainer privately.
+5. Review any later commit before merging, and update the summary.
+6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI.
+
+Never publish a release without the maintainer's go-ahead.
+
+## Choosing a model
+
+| Model | Use it for |
+| --- | --- |
+| Small (Haiku) | Searches, lookups, mechanical edits |
+| Medium (Sonnet), the default | Ordinary features, fixes, tests, documentation, reviews |
+| Strongest (Opus) | Architecture, security, concurrency, stored data and migrations, and problems the medium model could not solve |
