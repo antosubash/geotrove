@@ -11,3 +11,4 @@ pub mod tiles;
 pub mod tokens;
 pub mod uploads;
 pub mod welcome;
+pub mod withdrawals;

@@ -305,3 +305,34 @@ async fn a_token_that_only_reads_is_told_so(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_withdrawn_version_is_only_announced(app: Application) -> laravel::Result<()> {
+    let (ada, ben) = (user().await?, user().await?);
+    let dataset = dataset_of(&ada).await?;
+    grant(&dataset, &ben, None).await?;
+    let mut version = version_of(&dataset).await?;
+    let address = format!("/api/datasets/{}", dataset.id);
+    let reader = secret(&ben, Holder::Script).await?;
+
+    let before = app.get(&address).token(&reader).await.json();
+    assert_eq!(before["version"]["id"], json!(version.id));
+    assert_eq!(before["withdrawn"], Value::Null);
+
+    update!(version {
+        withdrawn_at: laravel::now(),
+        withdrawn_reason: "Wrong unit"
+    })
+    .await?;
+
+    let after = app.get(&address).token(&reader).await.json();
+    assert_eq!(after["version"], Value::Null);
+    assert_eq!(after["withdrawn"]["reason"], "Wrong unit");
+
+    let owner = secret(&ada, Holder::Script).await?;
+    let owned = app.get(&address).token(&owner).await.json();
+    assert_eq!(owned["version"]["id"], json!(version.id));
+    assert_eq!(owned["withdrawn"]["reason"], "Wrong unit");
+
+    Ok(())
+}

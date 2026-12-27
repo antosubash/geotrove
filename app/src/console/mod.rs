@@ -11,13 +11,14 @@ use laravel::validation::{Validate, ValidationError};
 use crate::models::User;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, imports, invitations, uploads};
+use crate::services::{conversions, deletions, imports, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
     schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
+    schedule.command("deletions:clean").hourly().without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -44,6 +45,15 @@ pub async fn clean_conversions(
     console.success(format!(
         "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}."
     ));
+
+    Ok(())
+}
+
+/// Remove files of deleted datasets that are still in the storage.
+#[command("deletions:clean")]
+pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
+    let done = deletions::clean(&files).await?;
+    console.success(format!("Deleted versions without any files left: {done}."));
 
     Ok(())
 }

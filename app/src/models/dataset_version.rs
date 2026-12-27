@@ -40,6 +40,9 @@ pub struct DatasetVersion {
     pub convert_bytes: Option<i64>,
     pub upload_id: Option<String>,
     pub meta: Option<serde_json::Value>,
+    /// Set while only those who may edit the dataset get the version's files.
+    pub withdrawn_at: Option<Timestamp>,
+    pub withdrawn_reason: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -55,6 +58,13 @@ impl DatasetVersion {
             .order_by(DatasetVersion::number.desc())
             .first()
             .await
+    }
+
+    /// What everyone who sees the dataset learns about a withdrawn version.
+    pub fn withdrawal(&self) -> Option<Value> {
+        let at = self.withdrawn_at.as_ref()?;
+
+        Some(json!({ "at": at, "reason": self.withdrawn_reason }))
     }
 
     /// For the API. Only for people who may see the dataset.

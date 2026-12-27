@@ -109,7 +109,7 @@ impl Dataset {
         Self::edited_by(visitor) | by_creation(visitor)
     }
 
-    /// The datasets this visitor may share.
+    /// The datasets this visitor may share, withdraw and delete.
     pub fn managed_by(visitor: &Visitor) -> Condition {
         match visitor.through() {
             Through::Browser | Through::Script(_) => by_ownership(visitor),
@@ -155,7 +155,8 @@ impl DatasetVersion {
         DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
     }
 
-    /// The versions that everyone with access gets. Pages and lists pick the newest of them.
+    /// The versions that pages and lists pick the newest of. It may be withdrawn: an older one does not take its
+    /// place, because it may have the same fault.
     pub fn shown() -> Condition {
         DatasetVersion::status.eq(Status::Ready)
     }
@@ -197,6 +198,12 @@ impl DatasetVersion {
         let version = Self::matching_or_404(id, Self::visible_to(visitor)).await?;
         if version.status != Status::Ready {
             return Err(laravel::abort_with(409, "This dataset is not ready yet."));
+        }
+        if version.withdrawn_at.is_some() {
+            let editable = Dataset::id.eq(version.dataset_id) & Dataset::edited_by(visitor);
+            if !Dataset::query().filter(editable).exists().await? {
+                return Err(laravel::abort_with(410, "This version has been withdrawn."));
+            }
         }
 
         Ok(version)

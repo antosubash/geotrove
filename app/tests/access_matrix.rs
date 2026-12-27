@@ -15,6 +15,8 @@
 //! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
 //!   created, before the owner lets assistants read it.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
+//! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
+//!   differs from `answer`.
 //!
 //! Every route of the API also names the `scope` that a token needs for it. With a token, 401 and 403
 //! come before any dataset is looked up, so they are the same for every address.
@@ -40,7 +42,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{Right, levels};
+use support::levels::{Right, WITHDRAWN, levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -75,6 +77,7 @@ struct Guarded {
     scope: Option<Scope>,
     #[serde(default)]
     upload: bool,
+    withdrawn: Option<Value>,
 }
 
 /// What a token must be allowed to do.
@@ -114,7 +117,19 @@ impl Route {
         self.guarded().and_then(|(_, route)| route.version)
     }
 
-    fn answer_for(&self, person: Option<&User>, has: Right) -> Value {
+    fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
+        if let Some((
+            _,
+            Guarded {
+                withdrawn: Some(refusal),
+                ..
+            },
+        )) = self.guarded()
+            && situation == WITHDRAWN
+            && has == Right::See
+        {
+            return refusal.clone();
+        }
         match self {
             Self::None(route) => match person {
                 None => route.guest.clone(),
@@ -272,7 +287,7 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
 
         for (who, person) in world.people.everyone() {
             let right = rights[who];
-            let expected = route.answer_for(person, right);
+            let expected = route.answer_for(person, right, situation);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             let others: Vec<String> = Dataset::query()
@@ -467,7 +482,7 @@ async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -
                         continue;
                     }
 
-                    let expected = route.3.answer_for(Some(person), rights[who]);
+                    let expected = route.3.answer_for(Some(person), rights[who], situation);
                     if expected == json!(404) {
                         assert_refused(&app, &world, &route, token.plain_text(), 404, &case).await;
                         continue;

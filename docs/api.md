@@ -20,7 +20,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | --- | --- | --- |
 | `GET /api/datasets` | read | Lists the datasets you can open, 50 per page. `next_page_url` leads to the next page. |
 | `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. |
-| `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest ready `version`. |
+| `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest ready `version`. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
 | `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
 | `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
 | `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
@@ -42,6 +42,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | 403 | The token may not do this, whatever the dataset. An account without a confirmed address gets this when it creates a dataset. |
 | 404 | There is no such dataset, or you may not do this with it. The answer is the same, so that nobody can find out about hidden data. |
 | 409 | Not in this state. `message` says why: the file is not ready yet, parts are missing or have the wrong size, the upload has already finished, or it has ended and has to start again. |
+| 410 | The version has been withdrawn. |
 | 411 | A part was sent without `Content-Length`. |
 | 413 | A part is larger than `part_size`. |
 | 416 | The `Range` is outside the file. |

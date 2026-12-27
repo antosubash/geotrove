@@ -4,10 +4,12 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
+use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
@@ -111,6 +113,28 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     Ok(redirect!(show, dataset.id))
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct Confirmation {
+    #[validate(required)]
+    title: String,
+}
+
+/// Deletes a dataset for good, once the owner has typed its title.
+pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Confirmation>().await?;
+    // A page shows several spaces as one, so nobody can know how many to type.
+    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
+        invalid!(title => "This is not the title of the dataset.");
+    }
+
+    deletions::delete(&dataset).await?;
+
+    Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))
+}
+
 pub async fn show(
     auth: Auth<User>,
     Params(id): Params<Uuid>,
@@ -118,7 +142,9 @@ pub async fn show(
     files: Inject<LargeFiles>,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
-    let is_owner = Visitor::of(&auth).await?.can(DatasetPolicy::manage, &dataset).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
+    let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
 
     // Only the owner learns who else has access.
@@ -149,8 +175,10 @@ pub async fn show(
         })
         .collect();
 
-    // Everyone with access may download a ready version.
+    // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
     let ready = DatasetVersion::newest_shown(dataset.id).await?;
+    let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
+    let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
     let map = match &ready {
         Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,
@@ -211,6 +239,7 @@ pub async fn show(
             "dataset" => shown,
             is_owner,
             file,
+            withdrawn,
             attachments,
             map,
             latest,

@@ -43,9 +43,6 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         let people = people().await?;
-        if let Some(situation) = situation {
-            arrange(situation);
-        }
         let dataset = &people.dataset;
         let grant = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
@@ -64,6 +61,7 @@ impl World {
             ("grant", grant.id.to_string()),
             ("number", "1".to_owned()),
             ("email", user().await?.email),
+            ("new_email", format!("{}@example.org", laravel::str::uuid7())),
             ("id", people.owner.id.to_string()),
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),
@@ -104,6 +102,9 @@ impl World {
             if let Some((z, (x, y))) = tile {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
             }
+        }
+        if let Some(situation) = situation {
+            arrange(situation, dataset).await?;
         }
 
         Ok(Self {
