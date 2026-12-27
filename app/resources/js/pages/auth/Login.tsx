@@ -13,7 +13,11 @@ export default function Login({ institute }: Props) {
     return (
         <AuthLayout
             title="Log in to your account"
-            description="Enter your email and password below to log in"
+            description={
+                institute
+                    ? 'Use your institute account, or your email and password'
+                    : 'Enter your email and password below to log in'
+            }
             footer={
                 <>
                     Don't have an account? <Link href="/register">Sign up</Link>
