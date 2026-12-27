@@ -100,7 +100,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 1. Read the open issues and pull requests. Skip work that is claimed or that an open pull request already does. Sharing a file with other work is fine; changing the same route, table or function is not.
 2. Find the issue for the work, or open one with the template in `.github/ISSUE_TEMPLATE/work.md`. Label it `ready` if it depends on nothing and the maintainer asked for it or the build plan has it. A small fix needs no issue: open its draft pull request at once.
-3. Take the first `ready` issue in the [order of work](https://github.com/antosubash/geotrove/issues/25), unless your user asks for another. Start only issues labelled `ready`. One with neither `ready` nor `claimed` is waiting for something, and its text says what.
+3. Take the first `ready` issue in the [order of work](https://github.com/antosubash/geotrove/issues/25), unless your user asks for another. Start only issues labelled `ready`. One with neither `ready` nor `claimed` is waiting for something, and its text says what. If all of that is merged and no decision is open, the label was forgotten: add `ready` yourself and update the order of work.
 4. Claim it with a comment that names your branch, such as "Claimed on `feature/tile-routes`", and replace the label `ready` with `claimed`. Then read the comments again. If someone else claimed it first and has not released it, leave the issue alone.
 
 **While working**
