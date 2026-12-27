@@ -22,12 +22,16 @@ pub struct Login {
 
 #[laravel::auth::page(login)]
 pub async fn create() -> laravel::Result<Page> {
-    let institute = SignIn::current().await?.map(|SignIn { institute, .. }| {
-        let url = format!("/auth/{}/redirect", institute.system.provider());
-        json!({ "name": institute.name, "url": url })
-    });
+    let institutes: Vec<_> = SignIn::all()
+        .await?
+        .into_iter()
+        .map(|SignIn { institute, .. }| {
+            let url = format!("/auth/{}/redirect", institute.system.provider());
+            json!({ "name": institute.name, "url": url })
+        })
+        .collect();
 
-    Ok(inertia::render("auth/Login", props! { institute }))
+    Ok(inertia::render("auth/Login", props! { institutes }))
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {

@@ -1,15 +1,16 @@
-//! Sign-in with an institute account, through the system that the settings name now.
+//! Sign-in with an institute account, through the systems that the settings name now.
 //!
 //! Laravel makes its drivers once, when the app starts, and its Microsoft driver keeps the organisation from then
-//! on. The driver here looks up the system at each sign-in instead, so that a change needs no restart.
+//! on. The driver here looks up the system at each sign-in instead, so that a change needs no restart. Laravel's
+//! driver for Google keeps nothing, so that one is used as it is.
 
-use laravel::auth::social::{self, Driver, Email, Error, PendingRedirect, Profile, Tokens};
+use laravel::auth::social::{self, Driver, Email, Error, PendingRedirect, Profile, Provider, Tokens};
 use laravel::config::social::Credentials;
 use laravel::feature;
 use laravel::prelude::Redirect;
 use serde_json::Value;
 
-use crate::settings::{self, Institute, Secret, System};
+use crate::settings::{self, Institute, OPENID, Secret, System};
 
 tokio::task_local! {
     /// The system of the sign-in that is going on. A driver's methods cannot read a setting themselves.
@@ -22,10 +23,33 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    /// Nothing unless both the system and the client's secret are set, so that no button leads nowhere.
-    pub async fn current() -> laravel::Result<Option<Self>> {
-        let institute = feature::value(settings::institute_sign_in).await?;
-        let secret = feature::value(settings::institute_client_secret).await?;
+    /// The systems that are set up now, in the order of their buttons.
+    pub async fn all() -> laravel::Result<Vec<Self>> {
+        let mut all = Vec::new();
+        for provider in [Provider::MICROSOFT, Provider::GOOGLE, Provider::new(OPENID)] {
+            all.extend(Self::with(&provider).await?);
+        }
+
+        Ok(all)
+    }
+
+    /// Nothing unless both the system and its client's secret are set, so that no button leads nowhere.
+    pub async fn with(provider: &Provider) -> laravel::Result<Option<Self>> {
+        let (institute, secret) = match provider.as_str() {
+            "microsoft" => (
+                feature::value(settings::microsoft_sign_in).await?.map(Institute::from),
+                feature::value(settings::microsoft_client_secret).await?,
+            ),
+            "google" => (
+                feature::value(settings::google_sign_in).await?.map(Institute::from),
+                feature::value(settings::google_client_secret).await?,
+            ),
+            OPENID => (
+                feature::value(settings::openid_sign_in).await?.map(Institute::from),
+                feature::value(settings::openid_client_secret).await?,
+            ),
+            _ => return Ok(None),
+        };
 
         Ok(institute
             .zip(secret)
@@ -33,7 +57,11 @@ impl SignIn {
     }
 
     pub fn redirect(&self) -> laravel::Result<Redirect> {
-        let pending = self.pending()?;
+        let mut pending = self.pending()?;
+        if let System::Google { domain } = &self.institute.system {
+            // Google then offers the accounts of this domain first. It is no more than a hint.
+            pending = pending.with([("hd", domain.as_str())]);
+        }
 
         SYSTEM.sync_scope(self.institute.system.clone(), || pending.redirect())
     }
@@ -46,16 +74,20 @@ impl SignIn {
     }
 
     fn pending(&self) -> laravel::Result<PendingRedirect> {
-        Ok(social::provider(self.institute.system.provider()).client(Credentials {
+        let provider = self.institute.system.provider();
+
+        Ok(social::provider(provider.clone()).client(Credentials {
             client_id: self.institute.client_id.clone(),
             client_secret: self
                 .secret
                 .reveal()
-                .map_err(|error| error.context("`institute_client_secret` cannot be read"))?,
+                .map_err(|error| error.context(format!("`{provider}_client_secret` cannot be read")))?,
             redirect: None,
         }))
     }
 }
+
+const NOT_GOOGLE: &str = "Laravel's own driver is the one for Google";
 
 /// Works only within [`SignIn`].
 pub struct InstituteDriver;
@@ -64,6 +96,7 @@ impl Driver for InstituteDriver {
     fn authorize_url(&self) -> String {
         SYSTEM.with(|system| match system {
             System::Microsoft { tenant } => microsoft(tenant.as_str(), "oauth2/v2.0/authorize"),
+            System::Google { .. } => unreachable!("{NOT_GOOGLE}"),
             System::OpenId { authorize_url, .. } => authorize_url.as_str().to_owned(),
         })
     }
@@ -71,6 +104,7 @@ impl Driver for InstituteDriver {
     fn token_url(&self) -> String {
         SYSTEM.with(|system| match system {
             System::Microsoft { tenant } => microsoft(tenant.as_str(), "oauth2/v2.0/token"),
+            System::Google { .. } => unreachable!("{NOT_GOOGLE}"),
             System::OpenId { token_url, .. } => token_url.as_str().to_owned(),
         })
     }
@@ -84,9 +118,10 @@ impl Driver for InstituteDriver {
 
         match SYSTEM.get() {
             System::Microsoft { tenant } => microsoft_profile(tenant.as_str(), claims),
+            System::Google { .. } => unreachable!("{NOT_GOOGLE}"),
             System::OpenId { user_url, .. } => {
-                let profile = tokens.user_info(user_url.as_str()).await?;
-                openid_profile(&claims, profile)
+                let details = tokens.user_info(user_url.as_str()).await?;
+                openid_profile(claims, details)
             }
         }
     }
@@ -121,19 +156,51 @@ fn microsoft_profile(tenant: &str, claims: Value) -> Result<Profile, Error> {
     })
 }
 
-fn openid_profile(claims: &Value, profile: Profile) -> Result<Profile, Error> {
+/// Joins the ID token with the user details. Some systems put a person's details in only one of them.
+fn openid_profile(mut claims: Value, details: Profile) -> Result<Profile, Error> {
     // The standard asks for this check, so that nobody gets the details of someone else.
-    if claims["sub"].as_str() != Some(&profile.id) {
+    if claims["sub"].as_str() != Some(&details.id) {
         return Err(Error::Provider(
             "the user details are not for the person in the ID token".to_owned(),
         ));
     }
-    // The standard's own limit, which is also what the column holds.
-    if profile.id.len() > 255 || profile.id.contains('\0') {
-        return Err(Error::Provider(
-            "the user's id is too long or cannot be stored".to_owned(),
-        ));
+
+    let mut details = details.raw;
+    if let (Some(claims), Some(details)) = (claims.as_object_mut(), details.as_object_mut()) {
+        details.remove("sub");
+        // An empty field says nothing, so it must not hide what the token says.
+        details.retain(|_, value| !value.is_null() && value != "");
+        // Whether an address is confirmed counts only for that same address.
+        match details.get("email") {
+            None => drop(details.remove("email_verified")),
+            Some(address) if claims.get("email") != Some(address) => drop(claims.remove("email_verified")),
+            Some(_) => {}
+        }
+        claims.append(details);
     }
 
-    Ok(profile)
+    standard_profile(claims)
+}
+
+/// The person in claims with the names from the OpenID Connect standard.
+fn standard_profile(claims: Value) -> Result<Profile, Error> {
+    let text = |name: &str| claims[name].as_str().map(str::to_owned);
+    // The longest id that the standard allows, which is also what the column holds.
+    let Some(id) = text("sub").filter(|id| !id.is_empty() && id.len() <= 255 && !id.contains('\0')) else {
+        return Err(Error::Provider(
+            "the user's id is missing, too long or cannot be stored".to_owned(),
+        ));
+    };
+    // Some systems send it as text.
+    let verified =
+        matches!(&claims["email_verified"], Value::Bool(true)) || claims["email_verified"].as_str() == Some("true");
+
+    Ok(Profile {
+        id,
+        name: text("name"),
+        nickname: None,
+        email: text("email").map(|address| Email { address, verified }),
+        avatar: None,
+        raw: claims,
+    })
 }
