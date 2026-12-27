@@ -41,6 +41,11 @@ storage_asks_for_a_key() {
     [ "$(docker compose exec -T app curl -s -o /dev/null -w '%{http_code}' http://storage:8333/geotrove)" = 403 ]
 }
 
+can_use_storage() {
+    [ "$(docker compose exec -T "$1" sh -c 'curl -s -o /dev/null -w "%{http_code}" --aws-sigv4 "aws:amz:$AWS_DEFAULT_REGION:s3" \
+        --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" "$AWS_ENDPOINT/$AWS_BUCKET"')" = 200 ]
+}
+
 for service in app worker convert db storage; do
     check "$service is running" is_running "$service"
 done
@@ -56,5 +61,7 @@ check "the converter's own files are read-only" convert_is_read_only
 check "the converter's sandbox starts" sandbox_starts
 check "the worker and the converter share /scratch" scratch_is_shared
 check "the storage asks for a key" storage_asks_for_a_key
+check "the app can use the storage" can_use_storage app
+check "the worker can use the storage" can_use_storage worker
 
 exit "$failed"

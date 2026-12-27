@@ -53,7 +53,7 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 - It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
 - **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `visible_or_404` or `managed_or_404`, which answer every refusal with `laravel::abort(404)`.
 - Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
-- Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore go through `aws-sdk-s3`.
+- Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore use the `aws-sdk-s3` client of Laravel's own `s3` disk, through `LargeFiles`.
 - It answers 503 when a handler takes over 30 seconds, which includes reading the body, and it limits bodies to 2 MB. The routes for parts and for `complete` need limits of their own.
 - Requests other than `GET` need the CSRF token over plain HTTP. `fetch` does not send it by itself, so the uploader copies the `XSRF-TOKEN` cookie into the `X-XSRF-TOKEN` header.
 - The pages use Flux for React (`@fluxui-dev/react`), as the starter kit does. The kit still targets `laravel-rust` 0.1, so move its code to the pinned version with the crate's `docs/upgrade.md`.
@@ -221,7 +221,7 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 ### Task 3: Resumable upload
 
 **Files:**
-- Create: `app/src/config/uploads.rs`, `app/src/services/large_files.rs`, handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
+- Create: `app/src/config/uploads.rs`, `app/src/services/large_files.rs` (done), handler `uploads`, console command `uploads:clean`, an empty job `app/src/jobs/convert_version.rs` that Task 4 fills, `app/resources/js/lib/uploader.ts`
 - Test: `app/tests/uploads.rs`, `app/resources/js/lib/uploader.test.ts`
 
 **Interfaces:**
@@ -232,7 +232,7 @@ Also test that an unverified account with a grant gets 404, and that sharing wit
 - Produces: `PUT /versions/{version}/parts/{n}`, whose body is the part itself
 - Produces: `POST /versions/{version}/complete`, which sets the status to `converting` and dispatches `ConvertVersion`
 - Produces: `DELETE /versions/{version}/upload`, which gives up an unfinished upload and removes its parts
-- Produces: `LargeFiles`, with functions to start, list, store a part of, complete and abort a multipart upload, to store a local file, and to read a byte range
+- Produces (done): `LargeFiles` in `app/src/services/large_files.rs`, on Laravel's `s3` disk, with `start`, `parts`, `store_part`, `complete` and `abort` for a multipart upload, `store_file` for a local file, `size`, and `read` for a byte range. Take it as `Inject<LargeFiles>`. Delete files with `storage::disk("s3")`.
 - Produces: `uploadFile(file, versionId, partSize, {onProgress}): Promise<void>`
 
 Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 and 300 GB would use about 4,500. Parts are numbered from 1, as in S3.
@@ -257,7 +257,7 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 
   - a failed part is retried 5 times, waiting 1, 2, 4, 8 and 16 seconds; after that, the page offers to continue
   - when the session has ended, the page asks the person to sign in and then continues
 - [ ] **Step 3: Run both** → FAIL.
-- [ ] **Step 4: Implement** with `aws-sdk-s3`. Read the body as a stream, and set `LimitBody` to 64 MiB and `Timeout` to one hour on the part route; `complete` gets 15 minutes. `complete` first looks for the finished object and skips the storage step if it exists with the right size. Then, in one transaction, it moves the status from `uploading` to `converting` and dispatches the job. If the status is already `converting`, it only dispatches again, in case the job was lost; the job is unique per version. On `ready` or `failed` it does nothing. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
+- [ ] **Step 4: Implement** with `LargeFiles`. Read the body as a stream, and set `LimitBody` to 64 MiB and `Timeout` to one hour on the part route; `complete` gets 15 minutes. `complete` first looks for the finished object and skips the storage step if it exists with the right size. Then, in one transaction, it moves the status from `uploading` to `converting` and dispatches the job. If the status is already `converting`, it only dispatches again, in case the job was lost; the job is unique per version. On `ready` or `failed` it does nothing. `uploads:clean` runs daily from the schedule. The browser sends 3 parts at a time.
 - [ ] **Step 5: Run** → PASS.
 - [ ] **Step 6: Commit.** `git commit -m "add resumable uploads"`
 

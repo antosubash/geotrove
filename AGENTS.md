@@ -67,6 +67,13 @@ The app's tests need PostgreSQL with PostGIS and a user that may create database
 
 The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
+The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
+
+```sh
+docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET_ACCESS_KEY=password \
+  chrislusf/seaweedfs:4.59 mini -dir=/data -bucket=geotrove -master.telemetry=false
+```
+
 | Run | In | To |
 | --- | --- | --- |
 | `cargo test --workspace` | root | run all Rust tests |
