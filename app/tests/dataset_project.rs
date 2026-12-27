@@ -360,7 +360,8 @@ async fn nothing_goes_public_that_cannot_be_shown_first(app: Application) -> lar
     refused("withdrawn").await?;
     update!(changed { withdrawn_at: None }).await?;
 
-    // Once it is ready, it would open without anyone having seen what is in it.
+    // The first file opens once it is ready, without anyone having seen what is in it.
+    update!(changed { released_at: None }).await?;
     for status in [Status::Uploading, Status::Importing, Status::Converting] {
         let next = create!(DatasetVersion {
             dataset_id: people.dataset.id,
@@ -382,6 +383,41 @@ async fn nothing_goes_public_that_cannot_be_shown_first(app: Application) -> lar
     Ok(())
 }
 
+/// Its release is a step of its own.
+#[laravel::test]
+async fn a_corrected_file_that_waits_is_neither_opened_nor_in_the_way(app: Application) -> laravel::Result<()> {
+    let (people, first) = ready(&app).await?;
+    let mut second = create!(DatasetVersion {
+        dataset_id: people.dataset.id,
+        number: 2,
+        kind: first.kind,
+        status: Status::Converting,
+        original_key: "none",
+        original_name: "next.tif",
+        size_bytes: 1,
+        meta: first.meta.clone(),
+    })
+    .await?;
+    for status in [Status::Converting, Status::Ready] {
+        update!(second { status: status }).await?;
+        page(&app, &people)
+            .await
+            .assert_inertia()
+            .equals("opening.blocked", Value::Null)
+            .equals("opening.versions.0.id", first.id.to_string())
+            .missing("opening.versions.1");
+    }
+
+    let wish = json!({ "project": null, "agreed_access": "public", "confirmed": true, "versions": [first.id] });
+    set(&app, &people, wish).await.assert_valid(&[]);
+    app.get(format!("/versions/{}/download", first.id)).await.assert_ok();
+    app.get(format!("/versions/{}/download", second.id))
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
 /// Making an older file available again asks for no confirmation, so it is confirmed now.
 #[laravel::test]
 async fn an_older_withdrawn_version_is_on_the_list(app: Application) -> laravel::Result<()> {
@@ -398,6 +434,7 @@ async fn an_older_withdrawn_version_is_on_the_list(app: Application) -> laravel:
         original_key: "none",
         original_name: "next.tif",
         size_bytes: 1,
+        released_at: laravel::now(),
         meta: first.meta.clone(),
     })
     .await?;

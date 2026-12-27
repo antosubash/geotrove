@@ -61,20 +61,22 @@ struct OpenAttachment {
     size: String,
 }
 
-/// Lists every file that would open, also of older versions: whoever sees a dataset can download them all.
+/// Lists every file that would open, also of older versions: whoever sees a dataset can download them all. A version
+/// that waits for its release does not open: releasing it is a step of its own.
 pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     let all = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.ne(Status::Failed))
         .order_by(DatasetVersion::number.desc())
         .get()
         .await?;
-    // It would open by itself once it is ready, and nobody would have seen what is in it.
-    let is_expecting = all.iter().any(|version| version.status != Status::Ready);
-    let is_withdrawn = all.first().is_some_and(|newest| newest.withdrawn_at.is_some());
+    let (released, others): (Vec<_>, Vec<_>) = all.iter().partition(|version| version.released_at.is_some());
+    // The first file opens by itself once it is ready, and nobody would have seen what is in it.
+    let is_expecting = released.is_empty() && others.iter().any(|version| version.status != Status::Ready);
+    let is_withdrawn = released.first().is_some_and(|newest| newest.withdrawn_at.is_some());
 
     let mut versions = Vec::new();
     let mut unread = false;
-    for version in all.iter().filter(|version| version.status == Status::Ready) {
+    for version in released {
         let layers = match Meta::of(version) {
             Ok(Meta::Vector(vector)) => vector
                 .layers
@@ -116,6 +118,8 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
         Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
     } else if is_withdrawn {
         Some("You have withdrawn the file. Make it available again first.")
+    } else if versions.is_empty() && !others.is_empty() {
+        Some("The file waits for its release. Release it first.")
     } else if versions.is_empty() {
         Some("There is no file yet that others could see.")
     } else if unread {

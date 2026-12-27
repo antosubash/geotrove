@@ -41,7 +41,7 @@ export default function WhatOpens({ versions }: Pick<Opening, 'versions'>) {
             ))}
             <Text>
                 The download is the file as you uploaded it. It holds everything that was in it, also layers, tables and
-                notes that the map and this list leave out. A file that you add later opens as soon as it is ready.
+                notes that the map and this list leave out. A file that you add later opens once you release it.
             </Text>
         </div>
     );

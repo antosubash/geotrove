@@ -9,7 +9,7 @@ use crate::http::handlers::auth::{
 };
 use crate::http::handlers::{
     access_logs, assistants, catalog, dataset_projects, datasets, downloads, grants, images, imports, invitations,
-    projects, styles, tiles, tokens, welcome, withdrawals,
+    projects, releases, styles, tiles, tokens, welcome, withdrawals,
 };
 use crate::http::middleware::{administrators_only, limit_guest_downloads, limit_guest_tiles};
 use crate::settings;
@@ -134,6 +134,7 @@ pub fn routes(route: &mut Router) {
         .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
+    route.post("/versions/{version}/release", releases::store);
     route.post("/versions/{version}/withdraw", withdrawals::store);
     route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 

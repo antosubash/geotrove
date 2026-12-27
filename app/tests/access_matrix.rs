@@ -21,7 +21,7 @@
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one. With
 //!   `images` the dataset is a collection, and `{image}` is a photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
-//!   differs from `answer`.
+//!   differs from `answer`. While it is not released, they get 404 on every route with a `version`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
 //! Every route of the API, and `/mcp`, also names the `scope` that a token needs for it. With a token, 401 and 403
@@ -48,7 +48,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{Right, WITHDRAWN, levels, project_in, project_levels};
+use support::levels::{Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -147,6 +147,9 @@ impl Route {
     }
 
     fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
+        if situation == UNRELEASED && has == Right::See && self.version().is_some() {
+            return json!(404);
+        }
         if let Some((
             _,
             Guarded {
@@ -447,7 +450,13 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                     .iter()
                     .chain(&decoy)
                     .chain(&others_with_access)
-                    .chain(world.private.iter().filter(|_| right < Right::See));
+                    .chain(world.private.iter().filter(|_| right < Right::See))
+                    .chain(
+                        world
+                            .of_version
+                            .iter()
+                            .filter(|_| situation == UNRELEASED && right < Right::Edit),
+                    );
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(
                         "{name} as {who}: the answer shows {secret}, which is hidden from them"

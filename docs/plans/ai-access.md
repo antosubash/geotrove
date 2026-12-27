@@ -88,11 +88,12 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 | `login <address>` | asks for a token without showing it, or reads it from a pipe, tries it and keeps it |
 | `logout` | forgets the address and the token |
 | `list` | every dataset the token can open |
-| `show <dataset>` | its details and newest ready version |
+| `show <dataset>` | its details and newest released version |
 | `edit <dataset>` with `--title`, `--description` or `--licence` | changes those |
-| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion |
+| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion, and `--note` says what has changed since the last version |
 | `status <version>` | how an upload and its conversion are going |
-| `download <dataset>` | fetches the original of the newest ready version; `--to` names the file |
+| `release <version>` | gives a later version to everyone who can open the dataset |
+| `download <dataset>` | fetches the original of the newest released version; `--to` names the file |
 | `grants <dataset>` | who it is shared with |
 | `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
 

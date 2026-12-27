@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Project, ProjectAccess, Status};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
 use app::services::deletions;
 use laravel::model::update;
 use serde::Deserialize;
@@ -49,6 +49,9 @@ pub fn project_in(situation: &str) -> &'static str {
 /// The situation in which some who see a version are refused its files.
 pub const WITHDRAWN: &str = "version withdrawn";
 
+/// The situation in which only those who may edit learn that the version exists.
+pub const UNRELEASED: &str = "newest version not released";
+
 /// The situation in which nobody has a right any more.
 pub const DELETED: &str = "dataset deleted";
 
@@ -70,6 +73,12 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
                 })
                 .await?;
             }
+        }
+        // An archive of photos never waits.
+        UNRELEASED => {
+            let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
+            let versions = DatasetVersion::query().filter(waits);
+            update!(versions { released_at: None }).await?;
         }
         DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
