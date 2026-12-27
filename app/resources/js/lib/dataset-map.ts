@@ -126,6 +126,8 @@ export function applyStyle(map: Map, version: MapVersion, style: Style | null): 
 
 /** Takes these layers of a vector file off the map, and shows all others. */
 export function hideLayers(map: Map, version: MapVersion, names: string[]): void {
+    // Nothing to draw again, as when the map has just been made.
+    if (names.length === 0 && !hidden.get(map)?.size) return;
     hidden.set(map, new Set(names));
     // It may tell of a shape that is not there any more.
     popups.get(map)?.remove();

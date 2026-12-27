@@ -144,9 +144,16 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
             )}
             {version.kind === 'vector' &&
                 zoom !== undefined &&
-                missingShapes(version, zoom).map((note) => <Text key={note}>{note}</Text>)}
+                missingShapes(shownOf(version, hidden), zoom).map((note) => <Text key={note}>{note}</Text>)}
         </div>
     );
+}
+
+/** A layer that is switched off has no shapes to miss. Its rows without coordinates are still worth knowing of. */
+function shownOf(version: MapVersion, hidden: string[]): MapVersion {
+    const layers = version.layers.map((layer) => (hidden.includes(layer.name) ? { ...layer, too_small: 0 } : layer));
+
+    return { ...version, layers };
 }
 
 /** Which values the colours run between, and which colours those are. */

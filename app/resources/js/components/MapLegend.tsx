@@ -35,7 +35,8 @@ export function LayerLegend({ layers, style, hidden, onToggle }: LayerLegendProp
                 const entries = legendOf(saved, layerColour(index));
                 const title =
                     entries.length > 0 ? (
-                        <Text className="font-medium wrap-anywhere">
+                        // Inline, as a paragraph may not stand in the label of a box.
+                        <Text inline className="font-medium wrap-anywhere">
                             {layer.name} by {saved!.by}
                         </Text>
                     ) : (
@@ -54,7 +55,12 @@ export function LayerLegend({ layers, style, hidden, onToggle }: LayerLegendProp
                         ) : (
                             title
                         )}
-                        {entries.length > 0 && !hidden.includes(layer.name) && <Entries entries={entries} />}
+                        {entries.length > 0 && !hidden.includes(layer.name) && (
+                            // Under the name, not under the box.
+                            <div className={several ? 'ps-7' : undefined}>
+                                <Entries entries={entries} />
+                            </div>
+                        )}
                     </div>
                 );
             })}
@@ -81,7 +87,9 @@ function Entry({ colour, text }: { colour: string; text: string }) {
                 className="size-3 shrink-0 rounded-full border border-zinc-300 dark:border-zinc-600"
                 style={{ background: colour }}
             />
-            <Text className="wrap-anywhere">{text}</Text>
+            <Text inline className="wrap-anywhere">
+                {text}
+            </Text>
         </span>
     );
 }
