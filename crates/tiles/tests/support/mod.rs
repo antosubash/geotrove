@@ -1,12 +1,16 @@
 //! Makes map-ready files from `tests/data/` with GDAL, and reads them back with GDAL.
 
+// Each test file uses its own part of these.
+#![allow(dead_code)]
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use geotrove_tiles::{Cog, Window};
+use geotrove_tiles::{Cog, Level, Window};
 use object_store::local::LocalFileSystem;
+use tempfile::TempDir;
 
 pub const HALF_WORLD: f64 = 20_037_508.342_789_244;
 
@@ -146,4 +150,43 @@ impl Random {
 
 pub fn gdal_with_input(program: &str, args: &[&str], input: &str) -> String {
     run(program, args, input)
+}
+
+/// A map-ready file made from a shared test file, in a folder of its own.
+pub fn ready(source: &str, empty_pixels: &[&str]) -> (TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("raster.tif");
+    convert(&data(source), &target, empty_pixels);
+    (dir, target)
+}
+
+/// The same, after changing the source with `gdalwarp` or `gdal_translate` first.
+pub fn changed(source: &str, program: &str, change: &[&str], empty_pixels: &[&str]) -> (TempDir, PathBuf, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let between = dir.path().join("source.tif");
+    let target = dir.path().join("raster.tif");
+    let mut args = vec!["-q"];
+    args.extend_from_slice(change);
+    let original = data(source);
+    args.extend([path(&original), path(&between)]);
+    gdal(program, &args);
+    convert(&between, &target, empty_pixels);
+    (dir, between, target)
+}
+
+/// Every map tile at `level.zoom` that overlaps the level.
+pub fn tiles_over(level: &Level) -> Vec<(u32, u32)> {
+    let range = |start: f64, size: u32| (start as u32 / 256)..=((start as u32 + size - 1) / 256);
+    range(level.top, level.height)
+        .flat_map(|y| range(level.left, level.width).map(move |x| (x, y)))
+        .collect()
+}
+
+/// The RGBA pixels of a PNG and its size.
+pub fn decode(png: &[u8]) -> (Vec<u8>, (u32, u32)) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    (pixels, (info.width, info.height))
 }

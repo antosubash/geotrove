@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::config::registration::Registration;
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions, verifications};
-use crate::http::handlers::{datasets, downloads, grants, invitations, uploads, welcome};
+use crate::http::handlers::{datasets, downloads, grants, invitations, tiles, uploads, welcome};
 use crate::services::large_files::PART_SIZE;
 
 pub fn routes(route: &mut Router, registration: Registration) {
@@ -86,6 +86,9 @@ pub fn routes(route: &mut Router, registration: Registration) {
     route
         .get("/versions/{version}/download", downloads::show)
         .middleware(CacheHeaders::new().private().no_cache());
+
+    route.get("/versions/{version}/raster/{z}/{x}/{y}", tiles::raster);
+    route.get("/versions/{version}/vector/{z}/{x}/{y}", tiles::vector);
 
     route.fallback(async || laravel::abort(404));
 }

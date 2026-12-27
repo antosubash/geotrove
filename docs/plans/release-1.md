@@ -242,7 +242,7 @@ The page shows who invites, but nothing of the dataset. The address is fixed. Op
 
 ### #66 Class colours
 
-**Files:** `crates/tiles/src/raster/render.rs`, `crates/tiles/tests/raster.rs`
+**Files:** `crates/tiles/src/raster/{render,window}.rs`, `crates/tiles/tests/classes.rs`
 
 **Interfaces:** `Style` gains `classes: Vec<Class>`, with `struct Class { value: f64, colour: [u8; 3] }`. If it is empty, everything is drawn as today. The tile route passes an empty list until #45.
 

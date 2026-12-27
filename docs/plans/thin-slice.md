@@ -390,9 +390,9 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 - Produces: `fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow>`
 - Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`, the tile's 256×256 values
 - Produces: `fn render(win: &Window, style: &Style) -> Vec<u8>`, a 256×256 PNG
-- Produces: `struct Style { min: f64, max: f64, ramp: Ramp }`, with `Ramp` = `viridis` (default), `magma` or `grey`
+- Produces: `struct Style { min: f64, max: f64, ramp: Ramp, classes: Vec<Class> }`, with `Ramp` = `viridis` (default), `magma` or `grey`, and `struct Class { value: f64, colour: [u8; 3] }` (see [class colours](release-1.md#66-class-colours))
 
-- [ ] **Step 1: Write the failing tests of the crate**
+- [x] **Step 1: Write the failing tests of the crate**
   - `window_spans_four_blocks`: a tile at an overview whose origin is offset by 128 pixels equals the same area read with GDAL
   - `values_match_gdal`: 500 seeded random points are equal in `raster.tif` read by Rust and read by GDAL, for uint8, int16, uint16 and float32 (int16 is made from `elevation-float32.tif`)
   - `values_match_the_original`: the same points match the original file to within one pixel
@@ -401,35 +401,35 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
   - `below_the_smallest_overview_still_draws`: zoom 0 gives a PNG, sampled from the smallest overview
   - `rgb_image_keeps_its_colours`: `satellite-rgb-uint8.tif` is not coloured by a ramp
   - `class_colours_are_used`: `landcover-classes-uint8.tif` is drawn with the colour table in the file
-- [ ] **Step 2: Write the failing tests of the route**
+- [x] **Step 2: Write the failing tests of the route**
   - a tile outside the raster answers 204; a zoom, column or row that cannot exist answers 404
   - the answer has `Cache-Control: private, no-cache` and an `ETag`, and the same request with `If-None-Match` answers 304
   - after a grant is removed, the next request answers 404, also with `If-None-Match`
   - while 200 tiles are being drawn, `/up` answers within 200 ms
-- [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`, or else the nearest, taking each pixel from the nearest source pixel. The full-resolution zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, and each overview halves it. A GeoTIFF that says its values are points puts its tie point half a pixel inside the corner. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
-- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. `tile` decodes and draws in `spawn_blocking`; call it with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache, keyed by version and bounded to 256 MiB by `Cog::memory_bytes`, because a header lists every block of its file (about 75 MB for 4.6 million blocks). Open a version once at a time, and use the cache only after the access check.
-- [ ] **Step 6: Run** → PASS.
-- [ ] **Step 7: Commit.** `git commit -m "draw raster tiles"`
+- [x] **Step 3: Run** → FAIL.
+- [x] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`, or else the nearest, taking each pixel from the nearest source pixel. The full-resolution zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, and each overview halves it. A GeoTIFF that says its values are points puts its tie point half a pixel inside the corner. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
+- [x] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. `min`, `max` and `ramp` that cannot be used are left out, and `min` and `max` then come from `meta`. The app gives the crate its storage as a small `object_store` that only reads byte ranges through `LargeFiles`, so there is one set of storage settings. `tile` decodes and draws in `spawn_blocking`; run opening and drawing in a task of their own, so that a header is opened even if the browser gives up, and give every storage read a time limit, because the disk has none. Call it with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache, keyed by version, bounded to 256 MiB by `Cog::memory_bytes` and dropping the least recently used, because a header lists every block of its file (about 75 MB for 4.6 million blocks). Open a version once at a time, and use the cache only after the access check. Reading a large header takes about six times its size for a moment, so before the size limit rises, open only one or two such headers at once.
+- [x] **Step 6: Run** → PASS.
+- [x] **Step 7: Commit.** `git commit -m "draw raster tiles"`
 
 ### Task 6: Vector tiles
 
 **Files:**
 - Create: `crates/tiles/src/vector.rs`; modify handler `tiles`
-- Test: `crates/tiles/tests/vector.rs`, `app/tests/tiles.rs`
+- Test: `crates/tiles/tests/vector.rs`, `app/tests/vector_tiles.rs`
 
 **Interfaces:**
 - Produces: `Archive::open(store: Arc<dyn ObjectStore>, path: Path)`, with `archive.content_encoding()`
 - Produces: `async fn vector_tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`; the bytes are as stored, still compressed
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - a known tile made from `europe.gpkg` decodes to the layers `countries` and `places`
   - an empty tile answers 204
   - the answer has `Content-Type: application/vnd.mapbox-vector-tile`, a `Content-Encoding` matching the archive, and the same caching rules as raster tiles
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** with the `pmtiles` crate's `object-store` feature. Keep opened archives in a 256-entry cache, used only after the access check.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit.** `git commit -m "serve vector tiles"`
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement** with the `pmtiles` crate's `object-store` feature. Keep opened archives in a 256-entry cache, used only after the access check. An address always gives the same vector tile, so its `ETag` is the version id.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit.** `git commit -m "serve vector tiles"`
 
 ### Task 7: Downloads
 
