@@ -50,6 +50,8 @@ pub async fn raster(
             Some(RampName::Grey) => Ramp::Grey,
             Some(RampName::Viridis) | None => Ramp::Viridis,
         },
+        // Classes come with the style editor.
+        classes: Vec::new(),
     };
 
     let etag = format!("\"{id}-{}-{}-{:?}\"", style.min, style.max, style.ramp);
