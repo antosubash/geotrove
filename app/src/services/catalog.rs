@@ -8,7 +8,8 @@ use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use laravel::validation::InvalidInput;
 
-use crate::models::{Dataset, Kind, User};
+use crate::models::{Dataset, DatasetVersion, Kind};
+use crate::policies::Visitor;
 
 /// The longest text to search for.
 const WORDS: usize = 200;
@@ -119,14 +120,14 @@ fn bounds(text: &str) -> Option<[f64; 4]> {
 }
 
 /// The datasets that match, best first with words and newest first without.
-pub fn matching(user: Option<&User>, filters: &Filters) -> Builder<Dataset> {
+pub fn matching(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
     let search = filters.words.as_deref().map(|words| {
         db::search(["title", "description", "keywords"], words)
             .language("simple")
             .websearch()
     });
 
-    let mut query = Dataset::query().filter(Dataset::visible_to(user));
+    let mut query = Dataset::query().filter(Dataset::visible_to(visitor));
     if let Some(search) = search {
         query = query.filter(search.clone()).order_by(search.relevance().desc());
     }
@@ -157,17 +158,18 @@ fn overlapping(from: Option<Date>, to: Option<Date>) -> Condition {
     condition
 }
 
-/// Datasets whose shown version fits. The shown version is the newest ready one: the kind and the outline
-/// come from it and no other, or they could give away a version that is not shown.
+/// Datasets whose newest shown version fits. The kind and the outline come from it and no other, or they
+/// could give away a version that is not shown.
 fn shown_where(condition: Condition) -> Condition {
     let dataset = Dataset::id.into_expr();
+    let shown = DatasetVersion::shown().into_expr();
     // Read once for the whole query: a subquery for each dataset made large catalogs slow.
     db::raw!(
         "{dataset} IN (
             SELECT dataset_id FROM (
                 SELECT DISTINCT ON (dataset_id) dataset_id, kind, footprint FROM dataset_versions
-                WHERE status = 'ready' ORDER BY dataset_id, number DESC
-            ) AS shown WHERE {condition})"
+                WHERE {shown} ORDER BY dataset_id, number DESC
+            ) AS newest WHERE {condition})"
     )
     .into()
 }
@@ -195,6 +197,16 @@ pub fn outlined() -> Condition {
     shown_where(db::raw!("footprint IS NOT NULL").into())
 }
 
+#[derive(db::FromRow)]
+struct Row {
+    dataset_id: Uuid,
+    kind: String,
+    west: Option<f64>,
+    south: Option<f64>,
+    east: Option<f64>,
+    north: Option<f64>,
+}
+
 /// The version of a dataset that the catalog shows.
 pub struct Shown {
     pub kind: String,
@@ -208,25 +220,30 @@ pub async fn shown(ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, Shown>> {
         return Ok(HashMap::new());
     }
 
-    let ids = ids.to_vec();
-    let rows = db::query!(
-        "SELECT DISTINCT ON (dataset_id) dataset_id, kind::text AS kind, ST_XMin(footprint) AS west,
-                ST_YMin(footprint) AS south, ST_XMax(footprint) AS east, ST_YMax(footprint) AS north
-         FROM dataset_versions WHERE dataset_id IN ({...ids}) AND status = 'ready'
-         ORDER BY dataset_id, number DESC"
-    )
-    .select()
-    .await?;
+    // Not through the model, which does not have the footprint.
+    let rows = db::table("dataset_versions")
+        .select(["dataset_id"])
+        .add_select([
+            db::raw!("kind::text").alias("kind"),
+            db::raw!("ST_XMin(footprint)").alias("west"),
+            db::raw!("ST_YMin(footprint)").alias("south"),
+            db::raw!("ST_XMax(footprint)").alias("east"),
+            db::raw!("ST_YMax(footprint)").alias("north"),
+        ])
+        .filter(DatasetVersion::dataset_id.is_in(ids.to_vec()) & DatasetVersion::shown())
+        // The newest of each dataset comes last, and so stays.
+        .order_by("number")
+        .get::<Row>()
+        .await?;
 
-    rows.iter()
+    Ok(rows
+        .into_iter()
         .map(|row| {
-            let side = |name| row.try_get::<Option<f64>>(name);
-            let bounds = match (side("west")?, side("south")?, side("east")?, side("north")?) {
+            let bounds = match (row.west, row.south, row.east, row.north) {
                 (Some(west), Some(south), Some(east), Some(north)) => Some([west, south, east, north]),
                 _ => None,
             };
-            let kind = row.try_get("kind")?;
-            Ok((row.try_get("dataset_id")?, Shown { kind, bounds }))
+            (row.dataset_id, Shown { kind: row.kind, bounds })
         })
-        .collect()
+        .collect())
 }

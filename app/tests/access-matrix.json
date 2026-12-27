@@ -6,20 +6,16 @@
         "verified": 200
     },
     "GET /catalog": {
+        "right": "none",
         "guest": 200,
-        "stranger": 200,
         "unverified": 200,
-        "expired": 200,
-        "colleague": 200,
-        "owner": 200
+        "verified": 200
     },
     "GET /catalog/outlines": {
+        "right": "none",
         "guest": 200,
-        "stranger": 200,
         "unverified": 200,
-        "expired": 200,
-        "colleague": 200,
-        "owner": 200
+        "verified": 200
     },
     "GET /register": {
         "right": "none",

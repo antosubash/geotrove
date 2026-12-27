@@ -5,6 +5,7 @@ use laravel::validation::ValidationError;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, User};
+use crate::policies::Visitor;
 use crate::services::catalog::{self, Asked};
 
 /// A page of the list.
@@ -22,9 +23,9 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
         // the same address again. The whole catalog says what was wrong.
         Err(errors) => return Ok(redirect!(index).with_errors(errors).into_response()),
     };
-    let user = auth.user().await?;
+    let visitor = Visitor::of(&auth).await?;
 
-    let results = catalog::matching(user.as_ref(), &filters)
+    let results = catalog::matching(&visitor, &filters)
         .with(Dataset::owner)
         .paginate(PER_PAGE)
         .await?
@@ -66,10 +67,10 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
         .await?
         .filters()
         .map_err(ValidationError::Invalid)?;
-    let user = auth.user().await?;
+    let visitor = Visitor::of(&auth).await?;
 
-    let total = catalog::matching(user.as_ref(), &filters).count().await?;
-    let datasets = catalog::matching(user.as_ref(), &filters)
+    let total = catalog::matching(&visitor, &filters).count().await?;
+    let datasets = catalog::matching(&visitor, &filters)
         .filter(catalog::outlined())
         .limit(OUTLINES)
         .get()
