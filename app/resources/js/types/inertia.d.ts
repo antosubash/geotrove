@@ -13,6 +13,8 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            /** Whether people can create an account without an invitation. */
+            registration_open: boolean;
             auth: { user: User | null };
             status: string | null;
         };
