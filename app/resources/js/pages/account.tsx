@@ -47,8 +47,8 @@ function FromInstitute({ name, email }: { name: string; email: string }) {
     return (
         <div className="flex flex-col gap-6">
             <Text>
-                You sign in with your institute account. Your name and email address come from there and cannot be
-                changed here. You have no password here.
+                You sign in with your institute account. Your name and email address came from there when you first
+                signed in, and cannot be changed here. You have no password here.
             </Text>
             <Input label="Name" value={name} readOnly />
             <Input label="Email address" value={email} readOnly />

@@ -1,5 +1,6 @@
 mod support;
 
+use app::http::handlers::datasets;
 use app::mail::InvitationEmail;
 use app::models::{Dataset, Grant, Invitation, User};
 use app::settings;
@@ -378,6 +379,24 @@ async fn an_invitation_gives_no_access_that_the_inviter_no_longer_has_to_give(ap
     assert!(account("moved@example.org").await?.is_some());
     assert!(account("deleted@example.org").await?.is_some());
     assert_eq!(Grant::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owners_who_took_the_invited_address_get_no_grant_on_their_own_dataset(
+    app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (mut owner, dataset, link) = invited(&app, &mail, PARTNER).await?;
+    update!(owner { email: PARTNER }).await?;
+
+    accept(&app, &link, "")
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to_route(datasets::show, dataset.id);
+
+    assert!(!Grant::query().filter(Grant::dataset_id.eq(dataset.id)).exists().await?);
 
     Ok(())
 }

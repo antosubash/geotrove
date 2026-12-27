@@ -6,6 +6,8 @@ use app::http::handlers::account;
 use app::http::handlers::auth::sessions;
 use app::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
 use app::models::User;
+use app::services::accounts;
+use laravel::auth::ResetPasswordEmail;
 use laravel::auth::social::Provider;
 use laravel::hash::PasswordHash;
 use laravel::mail;
@@ -230,6 +232,62 @@ async fn an_address_that_was_taken_meanwhile_is_refused(app: Application) -> lar
     app.get(&url).acting_as(&waiting).await.assert_invalid(&["link"]);
 
     assert_eq!(now(&other).await?.email, NEW);
+
+    Ok(())
+}
+
+/// Whoever knew the old password may have asked for that address.
+#[laravel::test]
+async fn a_new_password_cancels_a_waiting_address(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (reset, changed, mut enabled) = (user().await?, user().await?, user().await?);
+    for (person, address) in [
+        (&reset, "a@new.example"),
+        (&changed, "b@new.example"),
+        (&enabled, "c@new.example"),
+    ] {
+        ask_for(&app, person, address).await.assert_redirect();
+    }
+
+    app.post("/forgot-password")
+        .form([("email", reset.email.as_str())])
+        .await
+        .assert_redirect();
+    let token = mail.queued::<ResetPasswordEmail>()[0].mailable().token.clone();
+    app.post("/reset-password")
+        .form([
+            ("token", token.as_str()),
+            ("email", reset.email.as_str()),
+            ("password", "correct-horse-battery"),
+            ("password_confirmation", "correct-horse-battery"),
+        ])
+        .await
+        .assert_redirect_to_route(sessions::create, ());
+    app.put("/account/password")
+        .form([
+            ("current_password", "password"),
+            ("password", "correct-horse-battery"),
+            ("password_confirmation", "correct-horse-battery"),
+        ])
+        .acting_as(&now(&changed).await?)
+        .await
+        .assert_redirect();
+    enabled = now(&enabled).await?;
+    accounts::disable(&enabled).await?;
+    accounts::enable(&enabled).await?;
+
+    for (person, link) in [&reset, &changed, &enabled]
+        .into_iter()
+        .zip(mail.queued::<ConfirmNewAddressEmail>())
+    {
+        let person = now(person).await?;
+        assert_eq!(person.new_email, None);
+        app.get(&link.mailable().url)
+            .acting_as(&person)
+            .await
+            .assert_invalid(&["link"]);
+        assert_eq!(now(&person).await?.email, person.email);
+    }
 
     Ok(())
 }
