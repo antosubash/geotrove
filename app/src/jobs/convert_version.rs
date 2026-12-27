@@ -1,5 +1,21 @@
-use laravel::queue::{Queueable, job};
+use std::fs;
+
+use laravel::container::Inject;
+use laravel::db;
+use laravel::prelude::*;
+use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
+
+use crate::models::{DatasetVersion, Kind, Meta, Status};
+use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::scratch::{self, Scratch, Space};
+
+/// The name of the job in the queue.
+pub const NAME: &str = "versions.convert";
 
 /// Turns an uploaded original into its map-ready copy.
 #[derive(Queueable)]
@@ -7,15 +23,256 @@ pub struct ConvertVersion {
     pub version_id: Uuid,
 }
 
-// The lock ends by itself, so a job that was lost can be sent again.
-#[job(name = "versions.convert", unique_for = 8.days())]
+/// The file is to blame, or this server for good. The owner reads the reason, and nobody tries again.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Refused(String);
+
+enum Outcome {
+    Done,
+    /// Try again in this many minutes, because of something that is nobody's fault.
+    Later(i64),
+}
+
+#[derive(Deserialize)]
+struct Size {
+    bytes: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Answer {
+    Converted { meta: Value },
+    Refused { reason: String },
+}
+
+// Plain `tries` would count each wait for disk space. The lock ends by itself, so a job that was lost can be sent again.
+#[job(
+    name = "versions.convert",
+    // Has a worker of its own, so that emails never wait for a file that takes hours.
+    queue = "conversions",
+    unique_for = 8.days(),
+    timeout = 24.hours(),
+    retry_for = 7.days(),
+    max_errors = 3,
+    backoff = 1.minutes(),
+)]
 impl ConvertVersion {
     fn unique_id(&self) -> Uuid {
         self.version_id
     }
 
-    // Task 4 of the build plan fills this in. Until then a version stays `converting`.
-    pub async fn handle(self) -> laravel::Result<()> {
+    pub async fn handle(
+        self,
+        job: &Attempt,
+        files: Inject<LargeFiles>,
+        scratch: Inject<Scratch>,
+    ) -> laravel::Result<()> {
+        let version = DatasetVersion::find(self.version_id).await?;
+        let Some(version) = version.filter(|version| version.status == Status::Converting) else {
+            return Ok(());
+        };
+        // A worker that was killed leaves its attempt behind.
+        if !scratch.end_all(version.id).await? {
+            job.release(1.minutes());
+            return Ok(());
+        }
+
+        let attempt = scratch::Attempt {
+            version_id: version.id,
+            id: laravel::str::uuid7(),
+        };
+        // Space for converting is only known after an earlier attempt.
+        let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
+        let space = scratch.reserve(attempt, bytes).await?;
+        let outcome = match has_space(&version, space).await {
+            Ok(true) => convert(version, attempt, &files, &scratch).await,
+            Ok(false) => Ok(Outcome::Later(10)),
+            Err(error) => Err(error),
+        };
+        // The queue gives a job to another worker when this one was silent for a minute. That is nobody's error.
+        let is_taken_over = space == Space::Reserved && !scratch.is_current(attempt).await?;
+        match scratch.end(attempt).await {
+            Ok(true) => {}
+            // The hourly clean-up tries again.
+            Ok(false) => tracing::warn!(version = %attempt.version_id, "the converter does not stop"),
+            Err(error) => laravel::report(error),
+        }
+
+        match outcome {
+            _ if is_taken_over => tracing::warn!(version = %attempt.version_id, "another worker has taken over"),
+            Ok(Outcome::Done) => {}
+            Ok(Outcome::Later(delay)) => job.release(delay.minutes()),
+            Err(error) if error.is::<Refused>() => job.fail(error),
+            Err(error) => return Err(error),
+        }
         Ok(())
     }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        // Without a reason, the page says that the server is to blame.
+        let reason = error.downcast_ref::<Refused>().map(|Refused(reason)| reason.clone());
+        let (id, now): (Uuid, Timestamp) = (self.version_id, laravel::now().into());
+        db::query!(
+            "UPDATE dataset_versions SET status = 'failed', failure_reason = {reason}, updated_at = {now}
+             WHERE id = {id} AND status = 'converting'"
+        )
+        .update()
+        .await?;
+
+        Ok(())
+    }
+}
+
+/// Tells the owner when a conversion has to wait for space, and when it no longer has to.
+async fn has_space(version: &DatasetVersion, space: Space) -> laravel::Result<bool> {
+    let reason = match space {
+        Space::TooSmall => return Err(refused("This file needs more disk space than the server has")),
+        Space::Short => Some("Waiting for disk space"),
+        Space::Reserved => None,
+    };
+    let id = version.id;
+    db::query!("UPDATE dataset_versions SET failure_reason = {reason} WHERE id = {id} AND status = 'converting'")
+        .update()
+        .await?;
+
+    Ok(space == Space::Reserved)
+}
+
+async fn convert(
+    version: DatasetVersion,
+    attempt: scratch::Attempt,
+    files: &LargeFiles,
+    scratch: &Scratch,
+) -> laravel::Result<Outcome> {
+    // Shorter than the job may take, so that there is time to clean up.
+    let end: Timestamp = laravel::now().plus(23.hours()).into();
+    fetch(&version, attempt, files, scratch).await?;
+    scratch.write(attempt, "job.json", &json!({ "kind": version.kind }).to_string())?;
+
+    // A converter that is not there says nothing about the file.
+    if !scratch
+        .wait_for(attempt, &["work", "stopped"], laravel::now().plus(5.minutes()).into())
+        .await
+    {
+        return Ok(Outcome::Later(1));
+    }
+    let too_long = || refused("This file takes too long to convert");
+    if !scratch.wait_for(attempt, &["size.json", "stopped"], end).await {
+        return Err(too_long());
+    }
+    if let Some(Size { bytes }) = scratch.read(attempt, "size.json")? {
+        // The result and the temporary files together needed up to 1.73 times the announced size.
+        let needed = i64::try_from(bytes.saturating_mul(2)).unwrap_or(i64::MAX);
+        let id = version.id;
+        db::query!("UPDATE dataset_versions SET convert_bytes = {needed} WHERE id = {id} AND status = 'converting'")
+            .update()
+            .await?;
+        let bytes = version.size_bytes.saturating_add(needed);
+        let space = scratch.reserve_more(attempt, bytes).await?;
+        if !has_space(&version, space).await? {
+            return Ok(Outcome::Later(10));
+        }
+        scratch.write(attempt, "go", "")?;
+    }
+
+    // After `stopped`, nothing changes the output any more.
+    if !scratch.wait_for(attempt, &["stopped"], end).await {
+        return Err(too_long());
+    }
+    let meta = match scratch.read(attempt, "result.json")? {
+        Some(Answer::Converted { meta }) => meta,
+        Some(Answer::Refused { reason }) => return Err(refused(reason)),
+        None => return Err(laravel::Error::msg("the converter stopped without a result")),
+    };
+    store(version, attempt, meta, files, scratch).await?;
+
+    Ok(Outcome::Done)
+}
+
+/// Copies the original to the converter. Reads it in parts, because the storage closes long downloads.
+async fn fetch(
+    version: &DatasetVersion,
+    attempt: scratch::Attempt,
+    files: &LargeFiles,
+    scratch: &Scratch,
+) -> laravel::Result<()> {
+    let name = match version.kind {
+        Kind::Raster => "source.tif",
+        Kind::Vector => "source.gpkg",
+    };
+    let folder = scratch.folder(attempt).join("source");
+    fs::create_dir_all(&folder)?;
+    let mut file = tokio::fs::File::create(folder.join(name)).await?;
+
+    let size = version.size_bytes.unsigned_abs();
+    let mut position = 0;
+    while position < size {
+        let mut part = files
+            .read(&version.original_key, position..size.min(position + PART_SIZE))
+            .await?;
+        let before = position;
+        while let Some(chunk) = part.next().await {
+            match chunk {
+                Ok(chunk) => {
+                    file.write_all(&chunk).await?;
+                    position += chunk.len() as u64;
+                }
+                // The connection broke. Ask for the rest.
+                Err(_) if position > before => break,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if position == before {
+            return Err(laravel::Error::msg("the storage sent nothing"));
+        }
+    }
+    file.flush().await?;
+
+    Ok(())
+}
+
+/// Keeps the converter's output, and with that ends the conversion.
+async fn store(
+    version: DatasetVersion,
+    attempt: scratch::Attempt,
+    value: Value,
+    files: &LargeFiles,
+    scratch: &Scratch,
+) -> laravel::Result<()> {
+    let output = scratch.folder(attempt).join("work").join(version.derived_name());
+    // The converter checks both too. But what opened the file may have been taken over by it.
+    let is_file = fs::symlink_metadata(&output).is_ok_and(|about| about.is_file());
+    let meta = match Meta::read(version.kind, &value) {
+        Ok(meta) if is_file => meta,
+        result => {
+            tracing::warn!(version = %version.id, is_file, error = ?result.err(), "the converter gave a result that cannot be used");
+            return Err(refused("This file could not be turned into a map"));
+        }
+    };
+
+    // Another worker may have taken over, or may even have finished. A version never changes once it is ready.
+    let status = DatasetVersion::find_or_fail(version.id).await?.status;
+    if status != Status::Converting || !scratch.is_current(attempt).await? {
+        return Ok(());
+    }
+    files.store_file(&version.derived_key(), &output).await?;
+
+    let [west, south, east, north] = meta.extent().bounds;
+    let id = version.id;
+    let now: Timestamp = laravel::now().into();
+    db::query!(
+        "UPDATE dataset_versions
+         SET status = 'ready', meta = {value}, failure_reason = NULL, updated_at = {now},
+             footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
+         WHERE id = {id} AND status = 'converting'"
+    )
+    .update()
+    .await?;
+
+    Ok(())
+}
+
+fn refused(reason: impl Into<String>) -> laravel::Error {
+    Refused(reason.into()).into()
 }

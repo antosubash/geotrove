@@ -1,10 +1,10 @@
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Status};
+use app::models::{DatasetVersion, Grant, Kind, Status};
 use app::services::derived_files::DerivedFiles;
 use app::services::large_files::LargeFiles;
 use app::services::tiles::Tiles;
@@ -15,46 +15,9 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use object_store::ObjectStoreExt;
 use object_store::local::LocalFileSystem;
-use serde_json::json;
-use support::{assert_hidden, dataset_of, grant, people, run, store_derived, tile_at, user, version_of};
-use tempfile::TempDir;
+use support::raster::{LATITUDE, LONGITUDE, MAX, MIN, ZOOM, elevation, raster_version};
+use support::{assert_hidden, dataset_of, grant, people, store_derived, tile_at, user, version_of};
 use tower::ServiceExt;
-
-/// A place inside `elevation-float32.tif`, at the deepest zoom of its map-ready copy.
-const ZOOM: u8 = 11;
-const LONGITUDE: f64 = 15.6;
-const LATITUDE: f64 = 48.4;
-/// The range that the version's facts give.
-const MIN: f64 = 150.0;
-const MAX: f64 = 1000.0;
-
-/// `elevation-float32.tif` as the converter turns it into raster tiles.
-fn elevation() -> (TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("raster.tif");
-    #[rustfmt::skip]
-    run("gdal_translate", &[
-        "-q", "-if", "GTiff", "-of", "COG", "-co", "TILING_SCHEME=GoogleMapsCompatible",
-        "-co", "COMPRESS=ZSTD", "-co", "PREDICTOR=YES", "-co", "BIGTIFF=YES", "-co", "RESAMPLING=NEAREST",
-        "-co", "OVERVIEWS=IGNORE_EXISTING", "-co", "ADD_ALPHA=NO", "-a_nodata", "nan",
-        "../tests/data/elevation-float32.tif", target.to_str().unwrap(),
-    ]);
-    (dir, target)
-}
-
-/// A ready version of `dataset` with `file` as its map-ready copy.
-async fn raster_version(app: &Application, dataset: &Dataset, file: &Path) -> laravel::Result<DatasetVersion> {
-    let mut version = version_of(dataset).await?;
-    let facts = json!({
-        "bands": 1, "dtype": "float32", "nodata": "NaN", "alpha": false,
-        "min": MIN, "max": MAX, "minzoom": 9, "maxzoom": ZOOM, "bounds": [15.29, 48.22, 15.99, 48.69],
-        "source": {"crs": "EPSG:4326", "bands": 1, "width": 600, "height": 360, "pixel_size": [0.00083, 0.00083]},
-    });
-    update!(version { meta: facts }).await?;
-    store_derived(app, &version, file).await?;
-
-    Ok(version)
-}
 
 fn url(version: &DatasetVersion, z: u8, x: u32, y: u32) -> String {
     format!("/versions/{}/raster/{z}/{x}/{y}", version.id)
