@@ -1,0 +1,259 @@
+//! Reads the part of a level that one map tile covers.
+
+use std::sync::Arc;
+
+use async_tiff::decoder::DecoderRegistry;
+use async_tiff::tags::PlanarConfiguration;
+use async_tiff::{Array, Tile, TileByteRange, TypedArray};
+
+use super::{Cog, Level, RasterError};
+use crate::grid::{TILE, tile_exists};
+
+/// A tile can touch four blocks, or a few more below the smallest overview. A file that would need
+/// more has no overviews worth the name, and reading it would cost too much.
+const MAX_BLOCKS: usize = 16;
+
+/// Where a map tile lies on a level, in that level's pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PixelWindow {
+    /// Left edge of the tile.
+    pub x0: f64,
+    /// Top edge of the tile.
+    pub y0: f64,
+    /// Level pixels per tile pixel: 1 when the zooms match.
+    pub scale: f64,
+}
+
+/// The pixels of one map tile, 256 by 256, taken from a level without blending.
+#[derive(Debug)]
+pub struct Window {
+    channels: usize,
+    values: Vec<f64>,
+    alpha: Vec<u8>,
+    pub(super) palette: Option<Arc<[u16]>>,
+    /// Three 8-bit bands, which are colours as they are.
+    pub(super) colours: bool,
+}
+
+impl Window {
+    /// Values per pixel: 3 for a colour image, otherwise 1.
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Row after row, with the channels of a pixel next to each other.
+    pub fn values(&self) -> &[f64] {
+        &self.values
+    }
+
+    /// One per pixel. 0 where there is no data.
+    pub fn alpha(&self) -> &[u8] {
+        &self.alpha
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.alpha.iter().all(|&a| a == 0)
+    }
+}
+
+/// The place of tile `z/x/y` on a level, or nothing if the two do not overlap.
+pub fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow> {
+    if !tile_exists(z, x, y) {
+        return None;
+    }
+    let scale = 2f64.powi(i32::from(level.zoom) - i32::from(z));
+    let span = TILE as f64 * scale;
+    let window = PixelWindow {
+        x0: f64::from(x) * span - level.left,
+        y0: f64::from(y) * span - level.top,
+        scale,
+    };
+    let overlaps = |start: f64, size: u32| start < f64::from(size) && start + span > 0.0;
+    (overlaps(window.x0, level.width) && overlaps(window.y0, level.height)).then_some(window)
+}
+
+/// The level pixel that each of the 256 tile pixels along one side takes its value from.
+fn sources(start: f64, scale: f64, size: u32) -> Vec<Option<u32>> {
+    let size = f64::from(size);
+    (0..TILE)
+        .map(|i| {
+            let from = start + i as f64 * scale;
+            let mut centre = from + scale / 2.0;
+            // A tile pixel wider than a level pixel still shows a raster that misses its centre.
+            if scale > 1.0 && !(0.0..size).contains(&centre) {
+                let (low, high) = (from.max(0.0), (from + scale).min(size));
+                if low < high {
+                    centre = (low + high) / 2.0;
+                }
+            }
+            (0.0..size).contains(&centre).then_some(centre as u32)
+        })
+        .collect()
+}
+
+/// Fetches the blocks that the window touches, all at once, and picks its pixels out of them.
+pub async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError> {
+    let image = cog.image(level)?;
+    let columns = sources(win.x0, win.scale, image.image_width());
+    let rows = sources(win.y0, win.scale, image.image_height());
+    let (Some(block_width), Some(block_height)) = (image.tile_width(), image.tile_height()) else {
+        return Err(RasterError::Unsupported("it is not stored in blocks"));
+    };
+
+    let touched = |pixels: &[Option<u32>], block: u32| {
+        let mut blocks: Vec<usize> = pixels.iter().flatten().map(|&p| (p / block) as usize).collect();
+        blocks.dedup();
+        blocks
+    };
+    let (across, down) = (touched(&columns, block_width), touched(&rows, block_height));
+    if across.len() * down.len() > MAX_BLOCKS {
+        return Err(RasterError::Unsupported("it has no overview small enough"));
+    }
+    // Blocks without any data are left out of the file, and stay empty here.
+    let stored: Vec<(usize, usize)> = down
+        .iter()
+        .flat_map(|&y| across.iter().map(move |&x| (x, y)))
+        .filter(|&(x, y)| match image.tile_byte_range(x, y) {
+            Some(TileByteRange::Chunky(range)) => !range.is_empty(),
+            Some(TileByteRange::Planar(ranges)) => ranges.iter().all(|range| !range.is_empty()),
+            None => false,
+        })
+        .collect();
+    let blocks = image.fetch_tiles(&stored, &cog.reader).await?;
+
+    let sampler = Sampler {
+        columns,
+        rows,
+        block: (block_width, block_height),
+        planar: image.planar_configuration() == PlanarConfiguration::Planar,
+        bands: cog.bands.clone(),
+        alpha_band: cog.alpha_band,
+        nodata: cog.nodata,
+        palette: cog.palette.clone(),
+    };
+    tokio::task::spawn_blocking(move || sampler.sample(blocks)).await?
+}
+
+/// Everything decoding needs, owned, so it can run away from the request threads.
+struct Sampler {
+    columns: Vec<Option<u32>>,
+    rows: Vec<Option<u32>>,
+    block: (u32, u32),
+    planar: bool,
+    bands: Vec<usize>,
+    alpha_band: Option<usize>,
+    nodata: Option<f64>,
+    palette: Option<Arc<[u16]>>,
+}
+
+impl Sampler {
+    fn sample(self, blocks: Vec<Tile>) -> Result<Window, RasterError> {
+        let decoders = DecoderRegistry::default();
+        let channels = self.bands.len();
+        let mut values = vec![0.0; TILE * TILE * channels];
+        let mut alpha = vec![0u8; TILE * TILE];
+        let mut eight_bit = false;
+
+        for block in blocks {
+            let at = (block.x() as u32, block.y() as u32);
+            let array = block.decode(&decoders)?;
+            let pixels = Pixels::new(&array, self.planar)?;
+            eight_bit = matches!(array.data(), TypedArray::UInt8(_));
+            let needed = self.bands.iter().chain(self.alpha_band.iter()).max();
+            if needed.is_none_or(|&band| band >= pixels.bands) {
+                return Err(RasterError::Unsupported("a block has too few bands"));
+            }
+            // GDAL writes the no-data value as text. A 32-bit raster holds it rounded.
+            let nodata = self.nodata.map(|value| match array.data() {
+                TypedArray::Float32(_) => f64::from(value as f32),
+                _ => value,
+            });
+
+            for (row, source_row) in self.rows.iter().enumerate() {
+                let Some(source_row) = source_row.filter(|r| r / self.block.1 == at.1) else {
+                    continue;
+                };
+                for (col, source_col) in self.columns.iter().enumerate() {
+                    let Some(source_col) = source_col.filter(|c| c / self.block.0 == at.0) else {
+                        continue;
+                    };
+                    let inside = (
+                        (source_col % self.block.0) as usize,
+                        (source_row % self.block.1) as usize,
+                    );
+                    let index = row * TILE + col;
+                    let out = &mut values[index * channels..(index + 1) * channels];
+                    for (value, &band) in out.iter_mut().zip(&self.bands) {
+                        *value = pixels.get(band, inside)?;
+                    }
+                    let not_a_number = out.iter().any(|v| v.is_nan());
+                    let empty = nodata.is_some_and(|nodata| out.iter().all(|&v| v == nodata));
+                    alpha[index] = match self.alpha_band {
+                        _ if not_a_number || empty => 0,
+                        None => 255,
+                        Some(band) => match pixels.get(band, inside)? {
+                            a if eight_bit => a as u8,
+                            0.0 => 0,
+                            _ => 255,
+                        },
+                    };
+                }
+            }
+        }
+
+        Ok(Window {
+            channels,
+            values,
+            alpha,
+            colours: eight_bit && channels == 3,
+            palette: self.palette,
+        })
+    }
+}
+
+/// A decoded block, whichever way its bands are laid out.
+struct Pixels<'a> {
+    data: &'a TypedArray,
+    width: usize,
+    height: usize,
+    bands: usize,
+    planar: bool,
+}
+
+impl<'a> Pixels<'a> {
+    fn new(array: &'a Array, planar: bool) -> Result<Self, RasterError> {
+        let [a, b, c] = array.shape();
+        let (bands, height, width) = if planar { (a, b, c) } else { (c, a, b) };
+        Ok(Self {
+            data: array.data(),
+            width,
+            height,
+            bands,
+            planar,
+        })
+    }
+
+    fn get(&self, band: usize, (x, y): (usize, usize)) -> Result<f64, RasterError> {
+        let short = RasterError::Unsupported("a block is too small");
+        if x >= self.width || y >= self.height {
+            return Err(short);
+        }
+        let index = if self.planar {
+            (band * self.height + y) * self.width + x
+        } else {
+            (y * self.width + x) * self.bands + band
+        };
+        let value = match self.data {
+            TypedArray::UInt8(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::UInt16(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::UInt32(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::Int8(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::Int16(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::Int32(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::Float32(d) => d.get(index).map(|&v| f64::from(v)),
+            TypedArray::Float64(d) => d.get(index).copied(),
+            _ => return Err(RasterError::Unsupported("the pixel type is not supported")),
+        };
+        value.ok_or(short)
+    }
+}

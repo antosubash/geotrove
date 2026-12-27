@@ -79,7 +79,7 @@ geotrove/
     src/raster/{cog,window,render}.rs
     src/vector.rs               PMTiles
   services/convert/             converter (crate geotrove-convert)
-    src/{main,job,raster,vector}.rs
+    src/{main,job,sandbox,grid,raster,vector}.rs
   tests/data/                   ten small public datasets shared by all tests
   tests/e2e/                    browser test, network check, large-file run
 ```
@@ -266,8 +266,8 @@ Part size is 64 MiB (67,108,864 bytes). S3 allows 10,000 parts, so 1 GB uses 15 
 This task is two pull requests: the converter (steps 1 to 6) and the job that runs it (steps 7 to 11).
 
 **Files:**
-- Create: `services/convert/src/{job,raster,vector}.rs`, the migration for `scratch_reservations`; extend `main.rs` and `sandbox.rs`; fill `app/src/jobs/convert_version.rs`
-- Test: `services/convert/tests/convert.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
+- Create: `services/convert/src/{job,grid,raster,vector}.rs`, the migration for `scratch_reservations`; extend `main.rs` and `sandbox.rs`; fill `app/src/jobs/convert_version.rs`
+- Test: `services/convert/tests/{jobs,raster,vector}.rs`, `app/tests/convert_version.rs`, `services/convert/tests/fixtures/make.sh`
 
 **Interfaces:**
 - Consumes: `LargeFiles` from Task 3
@@ -286,7 +286,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   Files are written under a temporary name and then renamed. The sandbox sees only `source/` and `work/`.
 
-  `stopped` without `result.json` means that the job was cancelled, or that the server was to blame, for example after a restart or with a full disk. The worker may then try again with a new attempt. The converter refuses a file whose `work/` would grow past twice the announced size plus 64 MiB.
+  `stopped` without `result.json` means that the job was cancelled, or that the server was to blame, for example after a restart or with a full disk. The worker may then try again with a new attempt. The converter looks at `work/` every second and refuses a file for which it holds more than twice the announced size plus 64 MiB. No single file there can grow past that at all.
 - Produces: `scratch_reservations(version_id, attempt, bytes)`
 - Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source}`; vector `meta` = `{layers:[{name, geometry, fields, source}], minzoom, maxzoom, bounds}`.
   - `bounds` is `[west, south, east, north]` in degrees. A dataset that crosses longitude 180 reaches from -180 to 180.
@@ -294,7 +294,7 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - `nodata` is a number, `null`, or a text such as `"NaN"`, which JSON has no number for.
   - `min` and `max` are the 2nd and 98th percentiles of the first band, from an overview, without empty pixels.
   - `geometry` is `point`, `line`, `polygon` or `mixed`. `fields` is `[{name, type}]`, with `number`, `string` or `boolean` as the type. Columns with binary data are not in the tiles, so they are not in `fields`.
-  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows and columns and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
+  - `source` describes the original, so that nobody has to open it again. For a raster it is `{crs, bands, width, height, pixel_size: [x, y]}`, with the pixel size in the units of `crs`. For a layer it is `{crs, rows, columns: [{name, type}]}`, with all rows, and all columns but the row number, and GDAL's names for the types. `crs` is a code such as `EPSG:3035`, or the whole definition (WKT) if the system has no code.
   - `ConvertVersion` checks these keys and accepts others, because more may follow.
 
 - [x] **Step 1: Write `make.sh`** to make the cases `tests/data/` lacks.
@@ -306,6 +306,9 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
   - the UTM raster gives a file in EPSG:3857 with 256-pixel blocks, float32 values and no-data -9999
   - `elevation-float32.tif`, which has no no-data value, keeps its minimum of 177.5, and its padding is NaN
   - the 16-bit copy without a no-data value has an alpha band that is 0 in the padding
+  - a source with its own overviews, such as only every second one, gets overviews that each halve the one before
+  - a source with a short non-ASCII artist tag converts to a file the tile crate opens
+  - a source with more than four bands keeps only the drawn ones and its alpha band
   - both GeoPackages give PMTiles with every layer that has geometry, under its own name; rows without geometry and empty layers are left out, and collections are split
   - a GeoPackage with nothing to draw → reason is exactly `This file has nothing to show on a map`
   - no coordinate system, raster or vector → reason is exactly `This file has no coordinate system`
@@ -324,8 +327,14 @@ gdalwarp -of VRT -t_srs EPSG:3857 -r near -te {edges} -tr {pixel} {pixel} {empty
   work/picked.vrt work/warped.vrt
 gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ZOOM_LEVEL={zoom} \
   -co BLOCKSIZE=256 -co COMPRESS=ZSTD -co PREDICTOR=YES -co BIGTIFF=YES -co NUM_THREADS=ALL_CPUS \
-  -co RESAMPLING=NEAREST -co ADD_ALPHA=NO {emptied text tags} work/warped.vrt work/raster.tif
+  -co RESAMPLING=NEAREST -co OVERVIEWS=IGNORE_EXISTING -co ADD_ALPHA=NO {texts} work/warped.vrt work/raster.tif
 ```
+
+  `OVERVIEWS=IGNORE_EXISTING` matters: GDAL otherwise keeps a source's own overviews, and the tile reader needs each to halve the one before.
+
+  `{texts}` empties the text tags, because the tile reader stops at a short one that is not ASCII: `-mo TIFFTAG_DOCUMENTNAME= -mo TIFFTAG_IMAGEDESCRIPTION= -mo TIFFTAG_SOFTWARE= -mo TIFFTAG_DATETIME= -mo TIFFTAG_ARTIST= -mo TIFFTAG_HOSTCOMPUTER= -mo TIFFTAG_COPYRIGHT=`.
+
+  `{bands}` is empty for up to four bands. A file with more keeps only the bands that are drawn, so that one tile never decodes hundreds: `-b 1 -b 2 -b 3` if those are red, green and blue, else `-b 1`, plus its alpha band. The original keeps them all.
 
   | Source | `{empty pixels}` |
   | --- | --- |
@@ -333,10 +342,8 @@ gdal_translate -of COG -co TILING_SCHEME=GoogleMapsCompatible -co ZOOM_LEVEL={zo
   | decimal values, no no-data value | `-srcnodata nan -dstnodata nan` |
   | whole numbers, no such no-data value; or any raster with a mask | `-srcnodata none -dstalpha` |
 
-  - `{bands}`: with more than four bands, keep only the ones that are drawn: 1, 2 and 3 if they are red, green and blue, otherwise 1, plus alpha.
-  - `{zoom}` is the zoom level nearest to the size of the raster's middle pixel. `{edges}` are those of all map tiles that the raster touches. Both come from descriptions made by GDAL, without reading a pixel, and give the exact size of the output.
+  - `{zoom}` is the zoom level nearest to the size of the raster's middle pixel, or of one nearer to the edge if the middle is beyond the end of the web map. `{edges}` are those of all map tiles that the raster touches. Both come from descriptions made by GDAL, without reading a pixel, and give the exact size of the output.
   - GDAL left alone reduces a raster across longitude 180, or from 0 to 360, to a single tile, because its two ends lie at the two ends of the map. So its extent is measured on a map that is centred on the raster, and the output spans the whole width of the web map.
-  - `{emptied text tags}` are `-mo TIFFTAG_ARTIST=` and the like, because async-tiff cannot read a file with an accent in one of them.
 
   Accept 8, 16 and 32-bit whole numbers and 32 and 64-bit decimals; for anything else, fail with "This file uses a pixel type that is not supported". Nearest-neighbour keeps class codes valid; smoother overviews for continuous data come later.
 - [x] **Step 6: Implement the vector path.** Skip tables without geometry. For layer number `i`, run:
@@ -348,7 +355,7 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
   work/layer-{i}.fgb source/source.gpkg
 ```
 
-  Leave out layers that end up without rows. Then run `tippecanoe -zg --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote all names for SQL. `{columns}` leaves out binary data, at which tippecanoe-rs stops.
+  Leave out layers that end up without rows. Then run `tippecanoe -zg --smallest-maximum-zoom-guess={least} --drop-densest-as-needed --extend-zooms-if-still-dropping -t work/tmp -o work/vector.pmtiles`, with one `-L '{"file":"work/layer-{i}.fgb","layer":"{name}"}'` per layer. Tippecanoe rounds places to 1/4096 of a tile at the last zoom level, and guesses a low one for a few shapes far apart, which would move them by kilometres. So `{least}` is 14 for a small number of points, and otherwise the deepest level, up to 14, at which the extent has at most 65,536 tiles: 8 for the whole world, where places are right to about 20 metres. If it cannot guess the zoom (exit code 110, for example with a single point), run it again with `-z14 --force` instead of `-zg`, because the first run leaves an unfinished file behind. Pass arguments as a list, never through a shell, and quote all names for SQL. `{columns}` leaves out binary data, at which tippecanoe-rs stops.
 - [ ] **Step 7: Write the failing job tests** with a prepared `result.json`
   - success sets `ready`; failure sets `failed` and shows the reason to the owner
   - an output that is a symlink or not a plain file, or `meta` that does not fit its type, ends as `failed`
@@ -375,8 +382,11 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 
 **Interfaces:**
 - Consumes: `DatasetVersion::visible_or_404`, `meta` from Task 4
+- Produces: `Cog::open(store: Arc<dyn ObjectStore>, path: Path)`, with `cog.levels()` and `cog.level_for(z)`
+- Produces: `async fn tile(cog: &Cog, z: u8, x: u32, y: u32, style: &Style) -> Result<Option<Vec<u8>>, RasterError>`, which the route calls; `None` means there is no data there
+- Produces: `fn tile_exists(z: u8, x: u32, y: u32) -> bool`
 - Produces: `fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow>`
-- Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`
+- Produces: `async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError>`, the tile's 256×256 values
 - Produces: `fn render(win: &Window, style: &Style) -> Vec<u8>`, a 256×256 PNG
 - Produces: `struct Style { min: f64, max: f64, ramp: Ramp }`, with `Ramp` = `viridis` (default), `magma` or `grey`
 
@@ -395,8 +405,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
   - after a grant is removed, the next request answers 404, also with `If-None-Match`
   - while 200 tiles are being drawn, `/up` answers within 200 ms
 - [ ] **Step 3: Run** → FAIL.
-- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`. Its zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, rounded. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
-- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. Decode and draw in `spawn_blocking`, with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache of 256 entries, keyed by version, and use it only after the access check.
+- [ ] **Step 4: Implement the crate.** Pick the overview whose zoom equals `z`, or else the nearest, taking each pixel from the nearest source pixel. The full-resolution zoom is `log2(2 * 20037508.342789244 / 256 / resolution)`, and each overview halves it. A GeoTIFF that says its values are points puts its tie point half a pixel inside the corner. Subtract the raster's origin from the tile's origin in pixels to get the window, then fetch every block it touches at the same time.
+- [ ] **Step 5: Implement the route.** Check access first, then the `ETag`, which is made from the version id and the style. `tile` decodes and draws in `spawn_blocking`; call it with at most as many tiles at once as the machine has cores; other tile requests wait their turn. Keep opened headers in an in-memory cache, keyed by version and bounded to 256 MiB by `Cog::memory_bytes`, because a header lists every block of its file (about 75 MB for 4.6 million blocks). Open a version once at a time, and use the cache only after the access check.
 - [ ] **Step 6: Run** → PASS.
 - [ ] **Step 7: Commit.** `git commit -m "draw raster tiles"`
 
@@ -407,7 +417,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
 - Test: `crates/tiles/tests/vector.rs`, `app/tests/tiles.rs`
 
 **Interfaces:**
-- Produces: `async fn tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`
+- Produces: `Archive::open(store: Arc<dyn ObjectStore>, path: Path)`, with `archive.content_encoding()`
+- Produces: `async fn vector_tile(archive: &Archive, z: u8, x: u32, y: u32) -> Result<Option<Bytes>, VectorError>`; the bytes are as stored, still compressed
 
 - [ ] **Step 1: Write the failing tests**
   - a known tile made from `europe.gpkg` decodes to the layers `countries` and `places`

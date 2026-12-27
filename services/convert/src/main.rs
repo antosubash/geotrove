@@ -1,5 +1,6 @@
 //! Turns uploaded files into map-ready ones, each job in a sandbox of its own.
 
+mod grid;
 mod job;
 mod raster;
 mod sandbox;

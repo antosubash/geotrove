@@ -26,6 +26,7 @@ gdal_translate -q -a_srs EPSG:32601 -a_ullr 100000 1000000 300000 900000 "$eleva
 gdal_translate -q -a_ullr -180 90 180 -90 "$elevation" world.tif
 gdal_translate -q -a_srs EPSG:3413 -a_ullr -3000000 3000000 3000000 -3000000 "$elevation" pole.tif
 gdal_translate -q -a_srs EPSG:3413 -a_ullr -800000 800000 800000 -800000 "$elevation" near-pole.tif
+gdal_translate -q -a_ullr -30 90 50 0 "$elevation" north.tif
 gdal_translate -q -a_ullr 10 87.5 20 83.5 "$elevation" past-the-map.tif
 gdal_translate -q -a_srs '+proj=tmerc +lat_0=48 +lon_0=15 +ellps=GRS80 +units=m' -a_ullr 0 9000 9000 0 "$elevation" named.vrt -of VRT
 sed -i 's|PROJCS\["[^"]*"|PROJCS["Mod\xe8le"|' named.vrt
@@ -77,8 +78,9 @@ ogr2ogr dash.gpkg point.csv -nln point -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON
 # GDAL does not make such a name, but it reads one.
 ogrinfo -q dash.gpkg -sql 'ALTER TABLE "point" RENAME TO "-point"'
 # Weather stations, whose attributes tell where each one should be.
-stations=(-oo X_POSSIBLE_NAMES=LON -oo Y_POSSIBLE_NAMES=LAT -a_srs EPSG:4326 -limit 20)
-ogr2ogr stations.gpkg "$data/weather-stations.csv" "${stations[@]}" -nln stations
+head -n 21 "$data/weather-stations.csv" >stations.csv
+ogr2ogr stations.gpkg stations.csv -nln stations -a_srs EPSG:4326 -dialect SQLite \
+    -sql 'SELECT MakePoint(CAST(LON AS REAL), CAST(LAT AS REAL)) AS shape, CAST(LON AS REAL) AS lon, CAST(LAT AS REAL) AS lat FROM stations'
 place() { printf 'WKT;name\n%s;x\n' "$2" >"$1.csv" && ogr2ogr "$1.gpkg" "$1.csv" -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON; }
 place past-180 'LINESTRING (190 -20,200 -10)'
 place over-180 'LINESTRING (170 -20,190 -10)'

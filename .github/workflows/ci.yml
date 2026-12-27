@@ -49,7 +49,7 @@ jobs:
           key: tippecanoe-rs-${{ env.TIPPECANOE }}-ubuntu-24.04
       - if: steps.tippecanoe.outputs.cache-hit != 'true'
         run: cargo install tippecanoe-rs --version "=$TIPPECANOE" --locked --root ~/tippecanoe
-      - name: Prepare the converter's sandbox
+      - name: Install what the tile and converter tests use
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap gdal-bin unzip

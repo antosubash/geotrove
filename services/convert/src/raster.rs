@@ -1,12 +1,12 @@
 //! Makes a Cloud-Optimized GeoTIFF on the web map grid.
 
-use std::f64::consts::PI;
 use std::fs;
 use std::io;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::grid::Grid;
 use crate::job::{Failure, Tools};
 
 pub const OUTPUT: &str = "raster.tif";
@@ -14,7 +14,7 @@ pub const OUTPUT: &str = "raster.tif";
 const DAMAGED: &str = "This file is damaged or is not a GeoTIFF";
 
 /// The source with only the bands that the map draws.
-const PICKED: &str = "picked.vrt";
+pub const PICKED: &str = "picked.vrt";
 
 /// Emptied, because the tile code cannot read a file with an accent in one of them.
 const TEXT_TAGS: [&str; 7] = [
@@ -27,38 +27,24 @@ const TEXT_TAGS: [&str; 7] = [
     "TIFFTAG_COPYRIGHT=",
 ];
 
-/// Half the width of the web map, in metres.
-const HALF_WORLD: f64 = 20_037_508.342_789_244;
-const TILE_PIXELS: f64 = 256.0;
-/// The last zoom level that GDAL's web map grid has.
-const LAST_ZOOM: f64 = 24.0;
-
 /// Enough for good percentiles, and 64 MB in memory.
 const SAMPLE_PIXELS: u64 = 4_000_000;
 
 /// What `gdalinfo -json` says about a raster.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Info {
-    size: [u64; 2],
-    coordinate_system: Option<CoordinateSystem>,
-    geo_transform: Option<[f64; 6]>,
-    #[serde(rename = "wgs84Extent")]
-    outline: Option<Outline>,
+pub struct Info {
+    pub size: [u64; 2],
+    pub coordinate_system: Option<CoordinateSystem>,
+    pub geo_transform: Option<[f64; 6]>,
     #[serde(default)]
     bands: Vec<Band>,
-}
-
-/// The corners in degrees: upper left, lower left, lower right, upper right.
-#[derive(Deserialize)]
-struct Outline {
-    coordinates: [Vec<[f64; 2]>; 1],
 }
 
 #[derive(Deserialize)]
 pub struct CoordinateSystem {
     #[serde(default)]
-    wkt: String,
+    pub wkt: String,
 }
 
 impl CoordinateSystem {
@@ -226,6 +212,11 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
     for band in &kept {
         pick.extend(["-b", band]);
     }
+    // GDAL reads a system whose name is not UTF-8, but newer versions do not reproject from it.
+    let repaired = system.wkt.replace(char::REPLACEMENT_CHARACTER, "?");
+    if repaired != system.wkt {
+        pick.extend(["-a_srs", &repaired]);
+    }
     pick.extend(["/source/source.tif", PICKED]);
     if tools.run("gdal_translate", &pick)?.code != 0 {
         return Err(Failure::refused(DAMAGED));
@@ -257,146 +248,6 @@ fn kept_bands(bands: &[Band]) -> Vec<String> {
     };
     let kept = bands.iter().enumerate().filter(is_kept);
     kept.map(|(index, _)| (index + 1).to_string()).collect()
-}
-
-/// The map tiles that a raster touches, at the zoom level nearest to its own detail.
-struct Grid {
-    zoom: u32,
-    /// Columns from the west and rows from the north, each up to but without the second number.
-    columns: [f64; 2],
-    rows: [f64; 2],
-    bounds: [f64; 4],
-}
-
-impl Grid {
-    /// Reads no pixels. Reprojecting to the web map itself would misjudge a raster that crosses
-    /// longitude 180, because its two ends lie at the two ends of the map. So this measures on a
-    /// map that is cut open on the other side of the Earth.
-    fn of(tools: &Tools, source: &Info) -> Result<Self, Failure> {
-        let refused = || Failure::refused("This file cannot be placed on the web map");
-        let [right, bottom] = source.size.map(|pixels| pixels.saturating_sub(1));
-        // Some rasters have a pole in the middle, so this then tries places nearer to the edges.
-        let places = [
-            (right / 2, bottom / 2),
-            (right / 2, bottom / 4),
-            (right / 2, 0),
-            (right / 2, bottom),
-            (0, 0),
-            (right, bottom),
-        ];
-        let mut pixel = None;
-        for place in places {
-            pixel = Pixel::measure(tools, place)?;
-            if pixel.is_some() {
-                break;
-            }
-        }
-        let pixel = pixel.ok_or_else(refused)?;
-        let zoom = (2.0 * HALF_WORLD / TILE_PIXELS / pixel.size).log2().round();
-        let zoom = zoom.clamp(0.0, LAST_ZOOM);
-
-        // With the poles in it, a map in small pixels has more rows than GDAL can count.
-        let step = pixel.size.max(1.0);
-        let metres = step.to_string();
-        let [west, south, east, north] =
-            extent(tools, PICKED, pixel.longitude, ["-tr", &metres, &metres])?.ok_or_else(refused)?;
-        let margin = if step > pixel.size { step } else { 0.0 };
-        let centre = pixel.longitude / 180.0 * HALF_WORLD;
-        let (mut west, mut east) = (west + centre - margin, east + centre + margin);
-        if west < -HALF_WORLD - step || east > HALF_WORLD + step || east - west > 1.8 * HALF_WORLD {
-            (west, east) = (-HALF_WORLD, HALF_WORLD);
-        }
-
-        let last = zoom.exp2();
-        let tile = 2.0 * HALF_WORLD / last;
-        // A raster that ends where a tile ends does not touch the next one.
-        let tiles = |from: f64, to: f64| {
-            let first = (from / tile + 1e-6).floor().clamp(0.0, last - 1.0);
-            [first, (to / tile - 1e-6).ceil().clamp(first + 1.0, last)]
-        };
-        let longitude = |x: f64| (x / HALF_WORLD * 180.0).clamp(-180.0, 180.0);
-        let latitude = |y: f64| {
-            let y = y.clamp(-HALF_WORLD, HALF_WORLD);
-            (y / HALF_WORLD * PI).sinh().atan().to_degrees()
-        };
-        Ok(Self {
-            zoom: zoom as u32,
-            columns: tiles(west + HALF_WORLD, east + HALF_WORLD),
-            rows: tiles(HALF_WORLD - north - margin, HALF_WORLD - south + margin),
-            bounds: [longitude(west), latitude(south), longitude(east), latitude(north)],
-        })
-    }
-
-    fn pixels(&self) -> u64 {
-        let tiles = (self.columns[1] - self.columns[0]) * (self.rows[1] - self.rows[0]);
-        // Stops at the largest number instead of wrapping around.
-        (tiles * TILE_PIXELS * TILE_PIXELS) as u64
-    }
-
-    /// The edges in metres, as `gdalwarp -te` takes them, and the size of a pixel.
-    fn in_metres(&self) -> ([String; 4], String) {
-        let tile = 2.0 * HALF_WORLD / f64::from(self.zoom).exp2();
-        let [west, east] = self.columns.map(|column| column * tile - HALF_WORLD);
-        let [north, south] = self.rows.map(|row| HALF_WORLD - row * tile);
-        let edges = [west, south, east, north].map(|edge| edge.to_string());
-        (edges, (tile / TILE_PIXELS).to_string())
-    }
-}
-
-/// One pixel of the source on the web map.
-struct Pixel {
-    longitude: f64,
-    /// In metres on the map.
-    size: f64,
-}
-
-impl Pixel {
-    /// Gives nothing if the pixel is beyond the end of the web map.
-    fn measure(tools: &Tools, (x, y): (u64, u64)) -> Result<Option<Self>, Failure> {
-        const FILE: &str = "pixel.vrt";
-        let (x, y) = (x.to_string(), y.to_string());
-        let args = ["-of", "VRT", "-srcwin", &x, &y, "1", "1", PICKED, FILE];
-        if tools.run("gdal_translate", &args)?.code != 0 {
-            return Ok(None);
-        }
-        let Some(Outline { coordinates: [corners] }) = info(tools, &[FILE])?.outline else {
-            return Ok(None);
-        };
-        let [first, _, opposite, ..] = corners[..] else {
-            return Ok(None);
-        };
-        // The corners may lie on both sides of longitude 180.
-        let across = (opposite[0] - first[0] + 180.0).rem_euclid(360.0) - 180.0;
-        let longitude = (first[0] + across / 2.0 + 180.0).rem_euclid(360.0) - 180.0;
-        if [first, opposite].iter().any(|corner| corner[1].abs() > 85.0) {
-            return Ok(None);
-        }
-        let Some([west, south, east, north]) = extent(tools, FILE, longitude, ["-ts", "1", "1"])? else {
-            return Ok(None);
-        };
-        let size = ((east - west) * (north - south)).sqrt();
-        Ok((size > 0.0).then_some(Self { longitude, size }))
-    }
-}
-
-/// West, south, east and north of a file in metres on the web map, if the given longitude were its
-/// middle. `pixels` tells GDAL how large its pixels are, or how many there are.
-fn extent(tools: &Tools, file: &str, longitude: f64, pixels: [&str; 3]) -> Result<Option<[f64; 4]>, Failure> {
-    const FILE: &str = "extent.vrt";
-    let map = format!("+proj=merc +a=6378137 +b=6378137 +lon_0={longitude} +units=m +no_defs");
-    let mut args = vec!["-overwrite", "-of", "VRT", "-t_srs", &map];
-    args.extend(pixels);
-    args.extend([file, FILE]);
-    if tools.run("gdalwarp", &args)?.code != 0 {
-        return Ok(None);
-    }
-    let warped = info(tools, &[FILE])?;
-    Ok(warped.geo_transform.and_then(|[west, across, _, north, _, down]| {
-        let east = west + across * warped.size[0] as f64;
-        let south = north + down * warped.size[1] as f64;
-        let edges = [west, south, east, north];
-        edges.iter().all(|edge| edge.is_finite()).then_some(edges)
-    }))
 }
 
 #[derive(Serialize)]
@@ -527,7 +378,7 @@ fn full_range(tools: &Tools) -> Result<(f64, f64), Failure> {
         .ok_or_else(|| Failure::refused("This file has nothing to show on a map"))
 }
 
-fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
+pub fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
     let finished = tools.run("gdalinfo", &[&["-json"], args].concat())?;
     if finished.code != 0 {
         return Err(Failure::refused(DAMAGED));

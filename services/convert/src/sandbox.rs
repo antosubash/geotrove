@@ -162,7 +162,7 @@ fn run(mut command: Command, must_stop: impl Fn() -> bool) -> io::Result<Ended> 
             stopped = true;
             break;
         }
-        thread::sleep(Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(20));
     }
 
     let output = join(output)?;
