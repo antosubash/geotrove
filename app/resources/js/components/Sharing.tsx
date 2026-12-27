@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { day } from '@/lib/day';
 import { endOfDay, today } from '@/lib/end-of-day';
 
 export interface Grant {
@@ -35,9 +36,14 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
 
     return (
         <section className="flex flex-col gap-4">
-            <Heading size="lg" level={2}>
-                Sharing
-            </Heading>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <Heading size="lg" level={2}>
+                    Sharing
+                </Heading>
+                <Button href={`/datasets/${datasetId}/log`} size="sm">
+                    Access log
+                </Button>
+            </div>
             {status && <Callout variant="success" heading={status} />}
 
             {grants.length === 0 ? (
@@ -150,8 +156,4 @@ function linkUntil(expiresAt: string): string {
 
 function isOver(moment: string): boolean {
     return new Date(moment).getTime() <= Date.now();
-}
-
-function day(moment: string): string {
-    return new Date(moment).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }

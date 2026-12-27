@@ -1,13 +1,13 @@
 use laravel::auth::social::Provider;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::TrimStrings;
-use laravel::{Application, inertia, model};
+use laravel::{Application, inertia};
 
 use crate::config::mail::MAILER;
 use crate::config::network::Network;
 use crate::http::middleware::HandleInertiaRequests;
-use crate::models::User;
 use crate::routes;
+use crate::services::accounts::Accounts;
 use crate::services::smtp::SmtpTransport;
 use crate::settings::OPENID;
 use crate::social::InstituteDriver;
@@ -19,7 +19,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
-            auth.session::<model::Users<User>>();
+            auth.session::<Accounts>();
+            // Lets secret scanners recognise a token that someone published by accident.
+            auth.tokens().prefix("geotrove_");
         })
         .with_services(|app| {
             app.social().extend(OPENID, |_| InstituteDriver);
@@ -27,7 +29,7 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend(MAILER, async |_app, _mailer| Ok(SmtpTransport));
         })
         .with_routing(|routing, _| {
-            routing.web(routes::web::routes).health("/up");
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.

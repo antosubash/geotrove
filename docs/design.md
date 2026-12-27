@@ -42,6 +42,8 @@ Every upload starts private to its owner. The owner then picks one of five level
 - Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.
 - Administrators manage accounts and groups, and see no private data by default. They can open a dataset for one hour with a reason. The log records it, and the owner sees it.
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
+  - **Withdrawing can be undone** and changes no file. The page says when and why to those who could already see it. No older version takes its place, because it may have the same fault. The owner still gets the file.
+  - **Deleting is final,** so the owner types the title first. The rows go at once, and the files right after. A list of what was deleted stays, so that files are removed even if the storage fails at that moment, and so that restoring a backup does not bring the data back.
 - Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
 
 ## AI assistants, scripts and the command line
@@ -88,7 +90,7 @@ flowchart TB
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
 - **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. A page can follow with the administration screens. Environment variables hold only what the system needs to start.
-- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. A street map is a later decision.
+- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. There is no street map for now.
 - **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
 ## Large rasters and vectors
@@ -168,7 +170,7 @@ Other rules:
 
 - Raster values shown on the map are compared with GDAL’s results for the same points.
 - Backups are restored on a test server on a schedule, not only taken.
-- Every download of non-public data is logged.
+- Every download of non-public data is logged. For now, log entries are kept without a time limit, although they hold names.
 
 ## Open decisions
 

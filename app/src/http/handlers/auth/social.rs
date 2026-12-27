@@ -28,6 +28,7 @@ const OTHER_DOMAIN: &str = "This Google account does not belong to the institute
 const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
 const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
      address is yours. Log in the way you did before, or reset your password.";
+const DISABLED: &str = "This account is disabled. Ask an administrator for help.";
 const TAKEN: &str =
     "This email address already belongs to another institute account here. Ask your administrator for help.";
 
@@ -117,6 +118,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
             .await?;
 
         if let Some(mut user) = linked {
+            if user.disabled_at.is_some() {
+                return Ok(Found::Refused(DISABLED));
+            }
             let confirms = confirmed && address.as_ref() == Some(&user.email);
             let email_verified_at = user.email_verified_at.or(confirms.then_some(now));
             update!(user {
@@ -153,6 +157,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
 
         if !confirmed {
             return Ok(Found::Refused(UNCONFIRMED));
+        }
+        if user.disabled_at.is_some() {
+            return Ok(Found::Refused(DISABLED));
         }
         if user.has_verified_email()
             && let Some(provider) = &user.provider

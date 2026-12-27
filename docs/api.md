@@ -1,0 +1,59 @@
+# The API
+
+A script or an AI assistant can use Geotrove through a JSON API at `/api`. It answers by the same access rules as the pages. The [command line tool](cli.md) uses it for you.
+
+## Start
+
+1. Open **Access tokens** in the menu under your name and create a token. Say whether it is for a script or for an AI assistant, and whether it may make changes. You see it only once.
+2. Send it with each request: `Authorization: Bearer geotrove_…`
+
+```sh
+export GEOTROVE=https://geotrove.example.org TOKEN=geotrove_…
+curl -H "Authorization: Bearer $TOKEN" "$GEOTROVE/api/datasets"
+```
+
+Never put a token in an address, because logs keep addresses. If one leaks, end it on the same page. It stops at once. A running download stops before its next 64 MiB.
+
+## Routes
+
+| Request | Token | Does |
+| --- | --- | --- |
+| `GET /api/datasets` | read | Lists the datasets you can open, 50 per page. `next_page_url` leads to the next page. |
+| `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. |
+| `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest ready `version`. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
+| `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
+| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
+| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
+| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
+| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Answers with `version_id` and `part_size`. |
+| `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
+| `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
+| `POST /api/versions/{version}/complete` | write | Ends the upload and starts the conversion. You may repeat it after a lost answer. |
+| `DELETE /api/versions/{version}/upload` | write | Gives up an unfinished upload. |
+| `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
+| `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
+
+## Answers
+
+| Status | Means |
+| --- | --- |
+| 400 | The request is broken, for example because a part broke off. Send it again. |
+| 401 | The token is unknown, or it has ended. Creating a dataset without a token also gets this. |
+| 403 | The token may not do this, whatever the dataset. An account without a confirmed address gets this when it creates a dataset. |
+| 404 | There is no such dataset, or you may not do this with it. The answer is the same, so that nobody can find out about hidden data. |
+| 409 | Not in this state. `message` says why: the file is not ready yet, parts are missing or have the wrong size, the upload has already finished, or it has ended and has to start again. |
+| 410 | The version has been withdrawn. |
+| 411 | A part was sent without `Content-Length`. |
+| 413 | A part is larger than `part_size`. |
+| 416 | The `Range` is outside the file. |
+| 422 | A field is wrong. `errors` names each one. |
+| 429 | Too many requests. A token may send 600 a minute, and a person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
+
+## AI assistants
+
+What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
+
+- It sees a dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
+- It changes a dataset only while nobody but you can open it.
+- It never shares anything, and never learns who has access.
+- It can create a dataset and upload its file. Until you let assistants read the dataset, it only learns the status of that upload.

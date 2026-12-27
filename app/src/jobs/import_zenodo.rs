@@ -2,9 +2,9 @@ use laravel::container::Inject;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
 
-use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::zenodo::{Trouble, Zenodo};
+use crate::services::{deletions, imports};
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.import-zenodo";
@@ -32,7 +32,13 @@ impl ImportZenodo {
     }
 
     pub async fn handle(self, job: &Attempt, zenodo: Inject<Zenodo>, files: Inject<LargeFiles>) -> laravel::Result<()> {
-        match imports::run(&zenodo, &files, self.version_id).await {
+        let result = imports::run(&zenodo, &files, self.version_id).await;
+        if deletions::is_deleted(self.version_id).await? {
+            // This worker may have stored something after all files of the version were removed.
+            return deletions::remove_files(&files, self.version_id).await;
+        }
+
+        match result {
             Err(error) if matches!(error.downcast_ref(), Some(Trouble::Refused(_))) => {
                 job.fail(error);
                 Ok(())

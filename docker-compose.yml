@@ -74,7 +74,8 @@ services:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }
 
-  # Starts the regular clean-up of unfinished uploads, lost imports and lost conversions.
+  # Starts the regular clean-up of unfinished uploads, lost imports and
+  # conversions, and files of deleted datasets.
   scheduler:
     <<: *app
     command: geotrove schedule:work
