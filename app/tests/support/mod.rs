@@ -4,6 +4,7 @@
 pub mod assistants;
 pub mod converter;
 pub mod levels;
+pub mod mcp;
 pub mod raster;
 pub mod vector;
 pub mod world;

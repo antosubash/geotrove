@@ -19,10 +19,11 @@
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`.
+//! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
-//! Every route of the API also names the `scope` that a token needs for it. With a token, 401 and 403
+//! Every route of the API, and `/mcp`, also names the `scope` that a token needs for it. With a token, 401 and 403
 //! come before any dataset is looked up, so they are the same for every address.
-//! `access-assistants.json` says which right an AI assistant has.
+//! `access-assistants.json` says which right an AI assistant has. `mcp_access.rs` tries the tools behind `/mcp`.
 //!
 //! `World::create` in `support/world.rs` holds the value of each `{name}` in an address or a body.
 //!
@@ -69,6 +70,7 @@ struct Open {
     verified: Value,
     send: Option<Value>,
     scope: Option<Scope>,
+    token: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -256,7 +258,7 @@ fn every_route_about_a_dataset_needs_a_right() {
 #[test]
 fn every_route_of_the_api_names_a_scope() {
     for (name, route) in matrix() {
-        let needs_one = name.contains(" /api/") && name != "GET /api/{fallback}";
+        let needs_one = (name.contains(" /api/") && name != "GET /api/{fallback}") || name.ends_with(" /mcp");
         assert_eq!(needs_one, route.scope().is_some(), "{name}");
     }
 }
@@ -444,11 +446,13 @@ async fn assert_refused(
     case: &str,
 ) {
     let body = body_of(world, route);
+    // Outside `/api`, a request that does not ask for JSON gets a page instead.
+    let headers = [("accept", "application/json".to_owned())];
     let mut answers = Vec::new();
     for address in &world.addresses(uri) {
         for body in [body.as_ref(), None] {
             app.travel(1.seconds());
-            let response = ask(app, method, address, &[], body, Sender::Token(secret)).await;
+            let response = ask(app, method, address, &headers, body, Sender::Token(secret)).await;
             assert_eq!(response.status(), status, "{name} {case}: {address}");
             answers.push(comparable(&response, address));
         }
@@ -528,7 +532,12 @@ async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -
                         continue;
                     }
 
-                    let expected = route.3.answer_for(Some(person), rights[who], situation);
+                    let expected = match &route.3 {
+                        Route::None(Open {
+                            token: Some(answer), ..
+                        }) => answer.clone(),
+                        other => other.answer_for(Some(person), rights[who], situation),
+                    };
                     if expected == json!(404) {
                         assert_refused(&app, &world, &route, token.plain_text(), 404, &case).await;
                         continue;
@@ -536,7 +545,9 @@ async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -
                     let (name, method, uri, _) = &route;
                     let sender = Sender::Token(token.plain_text());
                     let address = world.fill(uri);
-                    let response = ask(&app, method, &address, &[], body_of(&world, &route.3).as_ref(), sender).await;
+                    let headers = [("accept", "application/json, text/event-stream".to_owned())];
+                    let body = body_of(&world, &route.3);
+                    let response = ask(&app, method, &address, &headers, body.as_ref(), sender).await;
                     assert_eq!(answer(&app, &response), expected, "{name} {case}");
                     if rights[who] < Right::See {
                         let text = response.text();

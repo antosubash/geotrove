@@ -2,7 +2,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. Do not use it for licensed or personal data.
+**Status:** early experiment. You can create an account and sign in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe and look at datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
 
 - [Design](docs/design.md)
 - [API for scripts and AI assistants](docs/api.md)
@@ -88,6 +88,10 @@ Staff can sign in with the account they have at the institute. Until it is set u
 ## Back up
 
 `bash scripts/backup.sh DIR` backs up a running system, and `bash scripts/restore.sh DIR` restores it into an empty one. [Backups](docs/backups.md) says how to run and protect them.
+
+## Contributing and security
+
+[Contributing](CONTRIBUTING.md) says how to help. Report a security hole in private, as the [security policy](SECURITY.md) says.
 
 ## Licence
 
