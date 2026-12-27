@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::thread::available_parallelism;
 use std::time::Duration;
 
-use geotrove_tiles::{Archive, Cog, RasterError, Shading, Style, vector_tile};
+use geotrove_tiles::{Archive, Cog, Preview, RasterError, Shading, Style, vector_tile};
 use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
@@ -123,28 +123,29 @@ impl Tiles {
         .await
     }
 
-    /// One small PNG of all of `bounds`: west, south, east and north.
+    /// One small picture of all of `bounds`: west, south, east and north.
     pub async fn preview(
         &self,
         files: Inject<LargeFiles>,
         version: &DatasetVersion,
         bounds: [f64; 4],
         style: Style,
-    ) -> laravel::Result<Option<Vec<u8>>> {
+    ) -> laravel::Result<Option<Preview>> {
         self.draw(files, version, move |cog| async move {
             geotrove_tiles::preview(&cog, bounds, &style).await
         })
         .await
     }
 
-    async fn draw<F>(
+    async fn draw<F, T>(
         &self,
         files: Inject<LargeFiles>,
         version: &DatasetVersion,
         picture: impl FnOnce(Arc<Cog>) -> F + Send + 'static,
-    ) -> laravel::Result<Option<Vec<u8>>>
+    ) -> laravel::Result<Option<T>>
     where
-        F: Future<Output = Result<Option<Vec<u8>>, RasterError>> + Send,
+        F: Future<Output = Result<Option<T>, RasterError>> + Send,
+        T: Send + 'static,
     {
         let permit = Arc::clone(&self.drawing).acquire_owned().await?;
         let (rasters, id, key) = (self.rasters.clone(), version.id, version.derived_key());

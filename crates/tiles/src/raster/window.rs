@@ -7,7 +7,7 @@ use async_tiff::tags::PlanarConfiguration;
 use async_tiff::{Array, Tile, TileByteRange, TypedArray};
 
 use super::{Class, Cog, Level, RasterError, Shading};
-use crate::grid::{TILE, tile_exists, world_position};
+use crate::grid::{TILE, degrees, tile_exists, world_position};
 
 /// A tile can touch four blocks, or a few more below the smallest overview. A file that would need
 /// more has no overviews worth the name, and reading it would cost too much.
@@ -104,6 +104,17 @@ pub fn preview_window([west, south, east, north]: [f64; 4], levels: &[Level]) ->
     };
 
     Some((index, window))
+}
+
+/// The box that a picture from this place on a level covers: west, south, east and north in degrees.
+pub(super) fn picture_bounds(level: &Level, window: &PixelWindow) -> [f64; 4] {
+    let world = world_pixels(level.zoom);
+    let span = TILE as f64 * window.scale;
+    let (left, top) = (level.left + window.x0, level.top + window.y0);
+    let (west, north) = degrees(left / world, top / world);
+    let (east, south) = degrees((left + span) / world, (top + span) / world);
+
+    [west, south, east, north]
 }
 
 /// Pixels along one side of the whole map at a zoom level.

@@ -75,6 +75,16 @@ pub fn shown(dataset: &Dataset, owner: &User) -> Value {
     })
 }
 
+/// A dataset in a list for programs. Its owner has to be loaded.
+pub fn listed(dataset: &Dataset) -> Value {
+    json!({
+        "id": dataset.id,
+        "title": dataset.title,
+        "licence": dataset.licence,
+        "owner": dataset.owner.name,
+    })
+}
+
 /// A dataset as a program gets it, for a visitor who may see it.
 pub struct Described {
     /// The details, with `withdrawn` and the newest `version`.

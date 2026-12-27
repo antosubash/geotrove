@@ -22,14 +22,7 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Json<Paginator<Value>>> 
         .paginate(PER_PAGE)
         .await?;
 
-    Ok(Json(datasets.map(|dataset| {
-        json!({
-            "id": dataset.id,
-            "title": dataset.title,
-            "licence": dataset.licence,
-            "owner": dataset.owner.name,
-        })
-    })))
+    Ok(Json(datasets.map(|dataset| details::listed(&dataset))))
 }
 
 pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Json<Value>> {

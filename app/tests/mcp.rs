@@ -193,10 +193,17 @@ async fn a_raster_is_described_and_drawn(app: Application) -> laravel::Result<()
         colours(raster::MIN, raster::MAX)
     );
     assert_eq!(picture["structuredContent"]["style"], Value::Null);
+    // On the web map the raster is a little higher than wide, so the square picture has room at its sides.
+    let number = |value: &Value| value.as_f64().expect("degrees");
+    let (whole, data) = (&picture["structuredContent"]["picture_bounds"], &facts["bounds"]);
+    let beyond = |side: usize| (number(&whole[side]) - number(&data[side])).abs();
+    assert!(beyond(1) < 1e-6 && beyond(3) < 1e-6, "{whole} {data}");
+    assert!(number(&whole[0]) < number(&data[0]) - 0.001, "{whole} {data}");
+    assert!(number(&whole[2]) > number(&data[2]) + 0.001, "{whole} {data}");
 
     // In the colours that the owner chose.
     let style: Style = serde_json::from_value(json!({ "type": "ramp", "min": 200.0, "max": 400.0, "ramp": "magma" }))?;
-    styles::save(version.id, &style).await?;
+    styles::save(version.id, &style, ada.id).await?;
     let styled = call(&app, &secret, "preview_dataset", one).await;
     assert_eq!(styled["structuredContent"]["colours"], colours(200.0, 400.0));
     assert_eq!(styled["structuredContent"]["style"]["ramp"], "magma");
@@ -216,6 +223,7 @@ async fn a_vector_file_is_described_but_not_drawn(app: Application) -> laravel::
         .map(|number| json!({ "name": format!("c{number}"), "type": "String" }))
         .collect();
     facts["layers"][0]["source"]["columns"] = columns.into();
+    facts["layers"][0]["source"]["crs"] = format!("PROJCRS[\"Local\",{}]", "x".repeat(5000)).into();
     update!(version { meta: facts }).await?;
     let secret = assistant(&ada).await?;
     let one = json!({ "dataset_id": dataset.id });
@@ -228,6 +236,11 @@ async fn a_vector_file_is_described_but_not_drawn(app: Application) -> laravel::
     // A table can have thousands, which would flood the assistant.
     assert_eq!(layer["columns"].as_array().map(Vec::len), Some(100));
     assert_eq!(layer["columns"][0], json!({ "name": "c0", "type": "String" }));
+    let system = layer["crs"].as_str().expect("a coordinate system");
+    assert!(
+        system.starts_with("PROJCRS[\"Local\"") && system.len() < 300,
+        "{system}"
+    );
     assert_eq!(facts["bounds"].as_array().map(Vec::len), Some(4));
 
     let refused = call(&app, &secret, "preview_dataset", one).await;

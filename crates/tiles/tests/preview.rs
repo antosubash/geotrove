@@ -88,8 +88,17 @@ async fn the_box_fills_the_picture() {
 async fn it_is_a_picture_or_nothing() {
     let (_dir, file) = ready("elevation-float32.tif", HAS_NODATA);
     let cog = open(&file).await;
-    let png = preview(&cog, BOUNDS, &style()).await.unwrap().unwrap();
-    assert_eq!(decode(&png).1, (256, 256));
+    let drawn = preview(&cog, BOUNDS, &style()).await.unwrap().unwrap();
+    assert_eq!(decode(&drawn.png).1, (256, 256));
+
+    // The box is that of the picture: as wide as the raster, and higher by the room above and below it.
+    let [west, south, east, north] = drawn.bounds;
+    assert!((west - BOUNDS[0]).abs() < 1e-6 && (east - BOUNDS[2]).abs() < 1e-6);
+    // In metres on the web map it is as high as wide.
+    let metres = |latitude: f64| latitude.to_radians().tan().asinh().to_degrees();
+    assert!((metres(north) - metres(south) - (east - west)).abs() < 1e-6);
+    let (above, below) = (metres(north) - metres(BOUNDS[3]), metres(BOUNDS[1]) - metres(south));
+    assert!(above > 0.02 && (above - below).abs() < 1e-6, "{above} {below}");
 
     // No data there, no area, and more than the map can show.
     assert!(

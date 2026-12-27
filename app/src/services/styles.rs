@@ -323,6 +323,21 @@ fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, &'s
     Ok(typed)
 }
 
+/// What `of` finds, as far as the file can show it, and whether it is the version's own. A style that cannot be read
+/// only goes to the log, because a picture without it still shows the data.
+pub async fn fitted(version: &DatasetVersion, meta: &Meta, colouring: Option<Colouring>) -> (Fitted, bool) {
+    match of(version).await.map_err(laravel::report).ok().flatten() {
+        Some((style, own)) => (fit(style, meta, colouring), own),
+        None => (
+            Fitted {
+                style: None,
+                dropped: Vec::new(),
+            },
+            false,
+        ),
+    }
+}
+
 /// The style that a version is shown with, and whether it is its own. A version without one takes
 /// that of the newest earlier version that has one and is shown, so that a corrected file keeps its
 /// look. A style of a later or unshown version never counts.

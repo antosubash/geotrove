@@ -20,3 +20,9 @@ pub(crate) fn world_position(longitude: f64, latitude: f64) -> (f64, f64) {
     let down = (1.0 - latitude.to_radians().tan().asinh() / PI) / 2.0;
     (across.clamp(0.0, 1.0), down.clamp(0.0, 1.0))
 }
+
+/// The longitude and latitude of a place on the web map, the other way round from `world_position`.
+pub(crate) fn degrees(across: f64, down: f64) -> (f64, f64) {
+    let latitude = (PI * (1.0 - 2.0 * down)).sinh().atan().to_degrees();
+    (across * 360.0 - 180.0, latitude)
+}

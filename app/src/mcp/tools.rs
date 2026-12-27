@@ -18,7 +18,7 @@ use super::{Geotrove, facts};
 use crate::models::{Dataset, DatasetVersion, Meta};
 use crate::services::details::{self, Described};
 use crate::services::large_files::LargeFiles;
-use crate::services::styles;
+use crate::services::styles::{self, Fitted};
 use crate::services::tiles::Tiles;
 
 /// Datasets in one answer.
@@ -56,8 +56,9 @@ impl Geotrove {
     #[tool(
         title = "Describe a dataset",
         description = "Gives the details of one dataset: who made it, its licence, the time and area it covers, and \
-            what its file holds, such as the columns of a table or the size and value range of a raster. `page` and \
-            `download` are links for the person you work for, who has to be signed in to open them.",
+            what its file holds, such as the columns of a table or the size of a raster. `typical_range` of a raster \
+            leaves out the lowest and highest 2 percent of the first band, so it is not the minimum and maximum. \
+            `page` and `download` are links for the person you work for, who has to be signed in to open them.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -67,8 +68,9 @@ impl Geotrove {
     #[tool(
         title = "Look at a raster",
         description = "Draws a raster dataset as one picture of 256 by 256 pixels, with north at the top, in the \
-            colours that its owner chose. Pixels without data are transparent. The picture cannot show a vector \
-            dataset.",
+            colours that its owner chose. Pixels without data are transparent. The picture is in web mercator, and a \
+            raster that is not square has transparent room around it. `picture_bounds` is what the whole picture \
+            covers: west, south, east and north in degrees. The picture cannot show a vector dataset.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn preview_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -91,12 +93,7 @@ impl Geotrove {
         Ok(CallToolResult::structured(json!({
             "total": datasets.total(),
             "page": page,
-            "datasets": datasets.items().iter().map(|dataset| json!({
-                "id": dataset.id,
-                "title": dataset.title,
-                "licence": dataset.licence,
-                "owner": dataset.owner.name,
-            })).collect::<Vec<_>>(),
+            "datasets": datasets.items().iter().map(details::listed).collect::<Vec<_>>(),
         })))
     }
 
@@ -133,23 +130,25 @@ impl Geotrove {
         let tiles = laravel::resolve::<Tiles>().await?;
         let files = laravel::resolve::<LargeFiles>().await?;
         let colouring = tiles.colouring(files.clone(), &version).await?;
-        let saved = styles::of(&version).await?;
-        let style = saved.and_then(|(style, _)| styles::fit(style, &meta, Some(colouring)).style);
+        let (Fitted { style, .. }, _) = styles::fitted(&version, &meta, Some(colouring)).await;
         let drawn = styles::raster(style.as_ref(), raster);
         let range = colouring.range && drawn.classes.is_empty();
+        let Some(drawing) = tiles
+            .preview(files, &version, raster.extent.bounds, drawn.clone())
+            .await?
+        else {
+            return Err(laravel::abort_with(422, "This raster has no data to show."));
+        };
         let shown = json!({
-            "bounds": raster.extent.bounds,
+            "picture_bounds": drawing.bounds,
             "colours": if range { json!({ "from": drawn.min, "to": drawn.max }) } else { Value::Null },
             "style": style,
         });
-        let Some(png) = tiles.preview(files, &version, raster.extent.bounds, drawn).await? else {
-            return Err(laravel::abort_with(422, "This raster has no data to show."));
-        };
 
         let mut result = CallToolResult::structured(shown);
         result
             .content
-            .insert(0, ContentBlock::image(BASE64_STANDARD.encode(png), "image/png"));
+            .insert(0, ContentBlock::image(BASE64_STANDARD.encode(drawing.png), "image/png"));
 
         Ok(result)
     }

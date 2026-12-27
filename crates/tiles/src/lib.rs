@@ -6,7 +6,7 @@ mod vector;
 
 pub use grid::tile_exists;
 pub use raster::{
-    Class, Cog, Level, PixelWindow, Ramp, RasterError, Shading, Style, Window, preview, preview_window, read_window,
-    render, tile, tile_window,
+    Class, Cog, Level, PixelWindow, Preview, Ramp, RasterError, Shading, Style, Window, preview, preview_window,
+    read_window, render, tile, tile_window,
 };
 pub use vector::{Archive, VectorError, vector_tile};
