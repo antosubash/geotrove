@@ -22,6 +22,8 @@ const PROJECT_LEVELS: &str = include_str!("../access-projects.json");
 pub enum Right {
     None,
     See,
+    /// Only for assistants: their person decides about each change.
+    Propose,
     Edit,
     Manage,
 }

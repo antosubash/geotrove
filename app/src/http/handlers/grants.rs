@@ -22,19 +22,25 @@ impl NewGrant {
     /// The checked form, for a dataset of `owner`.
     pub async fn from(request: &Request, dataset: &Dataset, owner: &User) -> laravel::Result<Self> {
         let form = request.validate::<Self>().await?;
+        form.check(dataset, owner)?;
 
+        Ok(form)
+    }
+
+    /// What depends on the dataset and on the time.
+    pub fn check(&self, dataset: &Dataset, owner: &User) -> laravel::Result<()> {
         if dataset.kind == DatasetKind::Images {
             invalid!(email => "Photo collections cannot be shared yet.");
         }
 
-        if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
+        if self.expires_at.is_some_and(|end| end <= laravel::now().into()) {
             invalid!(expires_at => "Choose a date in the future.");
         }
-        if form.email == owner.email {
+        if self.email == owner.email {
             invalid!(email => "You own this dataset, so you already have access.");
         }
 
-        Ok(form)
+        Ok(())
     }
 }
 
@@ -51,11 +57,20 @@ pub async fn give(dataset: &Dataset, request: &Request) -> laravel::Result<User>
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
 
-    let Some(person) = accounts::confirmed(&form.email).await? else {
+    let Some(person) = give_to(dataset, &form).await? else {
         invalid!(
             email => "Nobody has confirmed an account with this address yet.",
             invite => "You can invite them by email.",
         );
+    };
+
+    Ok(person)
+}
+
+/// Shares a dataset with the account that has this address, if there is one. The caller has checked the form.
+pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Option<User>> {
+    let Some(person) = accounts::confirmed(&form.email).await? else {
+        return Ok(None);
     };
 
     db::transaction(async |_| {
@@ -65,7 +80,7 @@ pub async fn give(dataset: &Dataset, request: &Request) -> laravel::Result<User>
     })
     .await?;
 
-    Ok(person)
+    Ok(Some(person))
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {

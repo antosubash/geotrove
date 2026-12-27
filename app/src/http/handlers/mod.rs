@@ -12,6 +12,7 @@ pub mod images;
 pub mod imports;
 pub mod invitations;
 pub mod projects;
+pub mod proposals;
 pub mod styles;
 pub mod tiles;
 pub mod tokens;

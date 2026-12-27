@@ -150,11 +150,7 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Confirmation>().await?;
-    // A page shows several spaces as one, so nobody can know how many to type.
-    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
-        invalid!(title => "This is not the title of the dataset.");
-    }
-
+    deletions::confirm(&dataset, &form.title)?;
     deletions::delete(&dataset).await?;
 
     Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))

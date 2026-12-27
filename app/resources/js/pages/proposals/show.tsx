@@ -1,0 +1,225 @@
+import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
+import type { FormEvent, ReactNode } from 'react';
+
+import Plain from '@/components/Plain';
+import WhatOpens, { type Opening } from '@/components/WhatOpens';
+import AppLayout from '@/layouts/AppLayout';
+import { day } from '@/lib/day';
+import { type DetailName, detailNames } from '@/lib/proposal';
+
+type Details = Record<DetailName, string | null>;
+
+/** How someone can open the dataset now, through its owner alone. */
+interface Access {
+    has_account: boolean;
+    has_access: boolean;
+    until: string | null;
+    is_invited: boolean;
+}
+
+type Change =
+    | { kind: 'edit'; fields: { name: DetailName; before: string | null; after: string | null }[] }
+    | { kind: 'share'; email: string; expires_at: string | null; now: Access }
+    | { kind: 'stop_sharing'; email: string; now: Access }
+    | { kind: 'delete'; versions: number; people: number };
+
+interface Proposal {
+    id: string;
+    token: string;
+    created_at: string;
+    dataset: { id: string; title: string };
+    change: Change;
+    /** Only if more people will see the dataset. */
+    opens: { details: Details; opening: Opening } | null;
+    blocked: string | null;
+}
+
+interface Props {
+    proposal: Proposal;
+    /** Stands for what this page shows. The server refuses the change if the dataset is different by then. */
+    seen: string;
+}
+
+const questions: Record<Change['kind'], string> = {
+    edit: 'Change these details?',
+    share: 'Share this dataset?',
+    stop_sharing: 'Stop sharing this dataset?',
+    delete: 'Delete this dataset?',
+};
+
+const answers: Record<Change['kind'], string> = {
+    edit: 'Change them',
+    share: 'Share it',
+    stop_sharing: 'Stop sharing',
+    delete: 'Delete for good',
+};
+
+export default function Show({ proposal, seen }: Props) {
+    const { change, dataset, opens, blocked } = proposal;
+    const errors = usePage().props.errors as Record<string, string | undefined>;
+    const form = useForm({ title: '' });
+
+    function confirm(event: FormEvent) {
+        event.preventDefault();
+        form.transform((data) => ({ ...data, seen }));
+        form.post(`/proposals/${proposal.id}/confirm`);
+    }
+
+    return (
+        <AppLayout>
+            <Head title={questions[change.kind]} />
+
+            <form onSubmit={confirm} className="flex max-w-xl flex-col gap-6">
+                <div>
+                    <Heading size="xl" level={1}>
+                        {questions[change.kind]}
+                    </Heading>
+                    <Text className="mt-2">
+                        <Plain>{dataset.title}</Plain>
+                    </Text>
+                </div>
+                {errors.seen && <Callout variant="danger" heading={errors.seen} />}
+                <Callout heading="An AI assistant proposed this">
+                    <Callout.Text>
+                        It used your token “<Plain>{proposal.token}</Plain>”. Text in a dataset can mislead an
+                        assistant, so confirm only what you asked for.
+                    </Callout.Text>
+                </Callout>
+
+                <WhatChanges change={change} />
+                {opens && (
+                    <>
+                        <Everything details={opens.details} />
+                        <WhatOpens versions={opens.opening.versions} to="them" />
+                    </>
+                )}
+                {change.kind === 'delete' && (
+                    <Input
+                        name="title"
+                        label="Type the title to confirm"
+                        autoComplete="off"
+                        required
+                        value={form.data.title}
+                        onChange={(event) => form.setData('title', event.target.value)}
+                        error={form.errors.title}
+                    />
+                )}
+                {blocked && <Callout variant="warning" heading="You cannot confirm this yet" text={blocked} />}
+
+                <div className="flex flex-wrap gap-3">
+                    <Button
+                        type="submit"
+                        variant={change.kind === 'delete' ? 'danger' : 'primary'}
+                        disabled={form.processing || blocked !== null}
+                    >
+                        {answers[change.kind]}
+                    </Button>
+                    <Button
+                        type="button"
+                        disabled={form.processing}
+                        onClick={() => form.delete(`/proposals/${proposal.id}`)}
+                    >
+                        Decline
+                    </Button>
+                    <Button href={`/datasets/${dataset.id}`} variant="ghost">
+                        Open the dataset
+                    </Button>
+                </div>
+            </form>
+        </AppLayout>
+    );
+}
+
+function WhatChanges({ change }: { change: Change }) {
+    switch (change.kind) {
+        case 'edit':
+            return (
+                <div className="flex flex-col gap-6">
+                    {change.fields.map(({ name, before, after }) => (
+                        <section key={name} className="flex flex-col gap-2">
+                            <Heading level={2}>{detailNames[name]}</Heading>
+                            <dl className="flex flex-col gap-2">
+                                <Value label="Now">{before}</Value>
+                                <Value label="Afterwards">{after}</Value>
+                            </dl>
+                        </section>
+                    ))}
+                </div>
+            );
+        case 'share':
+            return (
+                <dl className="flex flex-col gap-2">
+                    <Value label="With">{change.email}</Value>
+                    <Value label="Now">{accessNow(change.now)}</Value>
+                    <Value label="Afterwards">
+                        {`${change.now.has_account ? 'Can open it' : 'Gets an invitation by email. After accepting it, they can open it'}${
+                            change.expires_at ? ` until ${day(change.expires_at)}` : ', without an end date'
+                        }`}
+                    </Value>
+                </dl>
+            );
+        case 'stop_sharing':
+            return (
+                <dl className="flex flex-col gap-2">
+                    <Value label="With">{change.email}</Value>
+                    <Value label="Now">{accessNow(change.now)}</Value>
+                    <Value label="Afterwards">
+                        Cannot open it through you. A project or public access that you agreed to stays.
+                    </Value>
+                </dl>
+            );
+        case 'delete':
+            return (
+                <Text>
+                    This removes the page, the map and every file of the dataset, for you and everyone else.{' '}
+                    <strong>It cannot be undone.</strong> It has {count(change.versions, 'version')}, and you share it
+                    with {count(change.people, 'person', 'people')}.
+                </Text>
+            );
+    }
+}
+
+function accessNow({ has_account, has_access, until, is_invited }: Access): string {
+    if (has_access) {
+        return until ? `Can open it until ${day(until)}` : 'Can open it, without an end date';
+    }
+    if (is_invited) {
+        return 'Invited, and has not answered yet';
+    }
+
+    return has_account ? 'You do not share it with them' : 'Has no account, and is not invited';
+}
+
+function count(number: number, one: string, many = `${one}s`): string {
+    return `${number} ${number === 1 ? one : many}`;
+}
+
+/** All details, because the assistant may have changed any of them on its own. */
+function Everything({ details }: { details: Details }) {
+    const filled = Object.entries(detailNames).filter(([name]) => details[name as DetailName]);
+
+    return (
+        <section className="flex flex-col gap-2">
+            <Heading level={2}>The details that they will see</Heading>
+            <dl className="flex flex-col gap-2">
+                {filled.map(([name, label]) => (
+                    <Value key={name} label={label}>
+                        {details[name as DetailName]}
+                    </Value>
+                ))}
+            </dl>
+        </section>
+    );
+}
+
+function Value({ label, children }: { label: string; children: string | null }): ReactNode {
+    return (
+        <div className="grid gap-x-4 text-sm sm:grid-cols-[6rem_1fr]">
+            <dt className="text-zinc-500 dark:text-white/70">{label}</dt>
+            <dd className="min-w-0 text-zinc-800 dark:text-white">
+                {children ? <Plain>{children}</Plain> : 'Nothing'}
+            </dd>
+        </div>
+    );
+}

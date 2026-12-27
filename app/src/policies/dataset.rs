@@ -173,6 +173,15 @@ impl Dataset {
         Self::edited_by(visitor) | by_creation(visitor)
     }
 
+    /// The datasets this visitor may propose changes to. Their owner decides about each one. A browser and a script
+    /// make their changes themselves.
+    pub fn proposed_by(visitor: &Visitor) -> Condition {
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => nothing(),
+            Through::Assistant(_) => if_open_to(visitor, by_ownership(visitor)),
+        }
+    }
+
     /// The datasets this visitor may share, withdraw and delete.
     pub fn managed_by(visitor: &Visitor) -> Condition {
         match visitor.through() {
@@ -213,12 +222,7 @@ impl Dataset {
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::edited_or_404(&Visitor::of(auth).await?, id).await
-    }
-
-    /// `editable_or_404` for a visitor who is known already.
-    pub async fn edited_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::edited_by(visitor)).await
+        Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
     }
 
     pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -228,6 +232,11 @@ impl Dataset {
     /// `fillable_or_404` for a visitor who is known already.
     pub async fn filled_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::filled_by(visitor)).await
+    }
+
+    /// For the tools at `/mcp`.
+    pub async fn proposable_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::proposed_by(visitor)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

@@ -9,7 +9,7 @@ use crate::http::handlers::auth::{
 };
 use crate::http::handlers::{
     access_logs, assistants, catalog, dataset_projects, datasets, downloads, grants, images, imports, invitations,
-    projects, styles, tiles, tokens, welcome, withdrawals,
+    projects, proposals, styles, tiles, tokens, welcome, withdrawals,
 };
 use crate::http::middleware::{administrators_only, limit_guest_downloads, limit_guest_tiles};
 use crate::settings;
@@ -75,6 +75,11 @@ pub fn routes(route: &mut Router) {
 
             route.get("/projects", projects::index);
             route.post("/projects", projects::store);
+
+            route.get("/proposals", proposals::index);
+            route.get("/proposals/{proposal}", proposals::show);
+            route.post("/proposals/{proposal}/confirm", proposals::confirm);
+            route.delete("/proposals/{proposal}", proposals::destroy);
 
             route.get("/tokens", tokens::index);
             route

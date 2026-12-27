@@ -39,7 +39,7 @@
         "disabled account with a grant": "none",
         "administrator": "none",
         "colleague": "see",
-        "owner": "see"
+        "owner": "propose"
     },
     "open to assistants, shared with nobody": {
         "stranger": "none",
@@ -67,7 +67,7 @@
         "disabled account with a grant": "none",
         "administrator": "none",
         "colleague": "none",
-        "owner": "see"
+        "owner": "propose"
     },
     "open to assistants, private project may open it later": {
         "stranger": "none",
@@ -81,7 +81,7 @@
         "disabled account with a grant": "none",
         "administrator": "none",
         "colleague": "none",
-        "owner": "see"
+        "owner": "propose"
     },
     "open to assistants, project members see it": {
         "stranger": "none",
@@ -95,7 +95,7 @@
         "disabled account with a grant": "none",
         "administrator": "none",
         "colleague": "none",
-        "owner": "see"
+        "owner": "propose"
     },
     "project members see it": {
         "stranger": "none",
@@ -123,7 +123,7 @@
         "disabled account with a grant": "see",
         "administrator": "see",
         "colleague": "see",
-        "owner": "see"
+        "owner": "propose"
     },
     "public, but only project members see it": {
         "stranger": "none",

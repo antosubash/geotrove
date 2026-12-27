@@ -1,4 +1,11 @@
 {
+    "check_proposal": {
+        "right": "none",
+        "unknown": true,
+        "send": {
+            "proposal_id": "0199b0a0-0000-7000-8000-000000000000"
+        }
+    },
     "create_dataset": {
         "right": "none",
         "write": true,
@@ -7,8 +14,15 @@
             "licence": "CC0-1.0"
         }
     },
+    "delete_dataset": {
+        "right": "propose",
+        "write": true,
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
     "edit_dataset": {
-        "right": "edit",
+        "right": "propose",
         "write": true,
         "send": {
             "dataset_id": "{dataset}",
@@ -27,7 +41,7 @@
         }
     },
     "prepare_upload": {
-        "right": "edit",
+        "right": "propose",
         "write": true,
         "upload": true,
         "send": {
@@ -39,6 +53,22 @@
         "version": "raster",
         "send": {
             "dataset_id": "{dataset}"
+        }
+    },
+    "share_dataset": {
+        "right": "propose",
+        "write": true,
+        "send": {
+            "dataset_id": "{dataset}",
+            "email": "{email}"
+        }
+    },
+    "stop_sharing_dataset": {
+        "right": "propose",
+        "write": true,
+        "send": {
+            "dataset_id": "{dataset}",
+            "email": "{email}"
         }
     }
 }

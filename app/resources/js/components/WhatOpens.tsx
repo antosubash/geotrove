@@ -1,5 +1,7 @@
 import { Heading, Text } from '@fluxui-dev/react';
 
+import Plain from './Plain';
+
 export interface Opening {
     /** Why the dataset cannot be made public now. */
     blocked: string | null;
@@ -15,26 +17,37 @@ export interface Opening {
     }[];
 }
 
-/** Everything that others get once the dataset is public. */
-export default function WhatOpens({ versions }: Pick<Opening, 'versions'>) {
+interface Props extends Pick<Opening, 'versions'> {
+    /** Who gets it. */
+    to?: 'everyone' | 'them';
+}
+
+/** Everything that others get once the dataset is open to them. */
+export default function WhatOpens({ versions, to = 'everyone' }: Props) {
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>What everyone will see</Heading>
-            <Text>The title, the description and all other details, your name, and the map.</Text>
+            <Heading level={2}>{to === 'everyone' ? 'What everyone will see' : 'The files that they will see'}</Heading>
+            <Text>
+                {to === 'everyone'
+                    ? 'The title, the description and all other details, your name, and the map.'
+                    : 'And your name and the map.'}
+            </Text>
+            {versions.length === 0 && <Text>There is no file yet.</Text>}
             {versions.map((version) => (
                 <div key={version.id} className="flex flex-col gap-2">
                     <Text variant="strong" className="wrap-anywhere">
-                        Version {version.number}: {version.name} ({version.size})
+                        Version {version.number}: <Plain>{version.name}</Plain> ({version.size})
                     </Text>
                     {version.withdrawn && <Text>Withdrawn. It opens if you make it available again.</Text>}
                     {version.layers.map((layer) => (
                         <Text key={layer.name} className="wrap-anywhere">
-                            Columns of “{layer.name}”: {layer.columns.join(', ') || 'none'}
+                            Columns of “<Plain>{layer.name}</Plain>”:{' '}
+                            <Plain>{layer.columns.join(', ') || 'none'}</Plain>
                         </Text>
                     ))}
                     {version.attachments.map((attachment) => (
                         <Text key={attachment.name} className="wrap-anywhere">
-                            Attached: {attachment.name} ({attachment.size})
+                            Attached: <Plain>{attachment.name}</Plain> ({attachment.size})
                         </Text>
                     ))}
                 </div>

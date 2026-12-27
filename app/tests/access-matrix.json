@@ -157,6 +157,30 @@
         "unverified": "302 /verify-email",
         "verified": 200
     },
+    "GET /proposals": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "GET /proposals/{proposal}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404
+    },
+    "POST /proposals/{proposal}/confirm": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404
+    },
+    "DELETE /proposals/{proposal}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404
+    },
     "GET /tokens": {
         "right": "none",
         "guest": "302 /login",

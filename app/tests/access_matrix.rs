@@ -256,15 +256,22 @@ const PUBLIC_ADDRESSES: [&str; 6] = [
     "/verify-email/{id}/{hash}",
 ];
 
+/// What an assistant proposed is open to one person only, whatever rights others have to its
+/// dataset. `tests/proposals.rs` checks that all others get the same 404.
+const OF_ONE_PERSON: [&str; 2] = ["/proposals/{proposal}", "/proposals/{proposal}/confirm"];
+
 #[test]
 fn every_route_about_a_dataset_needs_a_right() {
     for (name, route) in matrix() {
         let (_, address) = name.split_once(' ').expect("a method and an address");
-        let hides = address.contains('{') && !PUBLIC_ADDRESSES.contains(&address) && !address.starts_with("/admin");
+        let hides = address.contains('{')
+            && !PUBLIC_ADDRESSES.contains(&address)
+            && !OF_ONE_PERSON.contains(&address)
+            && !address.starts_with("/admin");
         assert_eq!(
             hides,
             route.guarded().is_some() || route.guarded_project().is_some(),
-            "{name} needs the right to see, edit or manage a dataset or a project, unless its address is in PUBLIC_ADDRESSES"
+            "{name} needs the right to see, edit or manage a dataset or a project, unless its address is in PUBLIC_ADDRESSES or OF_ONE_PERSON"
         );
         let administers = matches!(route, Route::Administer(_));
         assert_eq!(

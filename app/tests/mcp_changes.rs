@@ -143,24 +143,6 @@ async fn an_assistant_edits_what_only_the_owner_can_open(app: Application) -> la
     Ok(())
 }
 
-#[laravel::test]
-async fn an_assistant_does_not_edit_what_someone_else_can_open(app: Application) -> laravel::Result<()> {
-    let (ada, grace) = (user().await?, user().await?);
-    let secret = assistant(&ada).await?;
-    let dataset = open_dataset(&ada).await?;
-    Grant::give(dataset.id, grace.id, None).await?;
-
-    let send = json!({ "dataset_id": dataset.id, "description": "Copied from elsewhere" });
-    let refused = call(&app, &secret, "edit_dataset", send).await;
-    assert!(message(&refused).contains("in Geotrove"), "{refused}");
-    assert_eq!(
-        Dataset::find_or_fail(dataset.id).await?.description,
-        dataset.description
-    );
-
-    Ok(())
-}
-
 /// The first check and the change are two moments, and the owner may share the dataset in between.
 #[laravel::test]
 async fn a_change_that_comes_after_a_share_is_refused(app: Application) -> laravel::Result<()> {
@@ -169,7 +151,7 @@ async fn a_change_that_comes_after_a_share_is_refused(app: Application) -> larav
     let visitor = Visitor::with_token(ada.clone(), token.token());
     assert!(matches!(visitor.through(), Through::Assistant(_)));
     let id = open_dataset(&ada).await?.id;
-    let mut dataset = Dataset::edited_or_404(&visitor, id).await?;
+    let mut dataset = Dataset::find_or_fail(id).await?;
     let before = dataset.description.clone();
     Grant::give(id, grace.id, None).await?;
 

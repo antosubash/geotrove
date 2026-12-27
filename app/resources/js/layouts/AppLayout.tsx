@@ -2,6 +2,7 @@ import { Avatar, Brand, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
+    CheckCircleIcon,
     FolderIcon,
     KeyIcon,
     MagnifyingGlassIcon,
@@ -14,7 +15,7 @@ import type { ReactNode } from 'react';
 import Mark from '@/components/Mark';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-    const { name, auth } = usePage().props;
+    const { name, auth, proposals_waiting: waiting } = usePage().props;
     // Guests see the catalog and public datasets.
     const user = auth.user;
     const home = user ? '/datasets' : '/catalog';
@@ -46,6 +47,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
                         Catalog
                     </Sidebar.Item>
+                    {waiting > 0 && (
+                        <Sidebar.Item icon={CheckCircleIcon} href="/proposals" badge={waiting}>
+                            To confirm
+                        </Sidebar.Item>
+                    )}
                     {user?.is_admin && (
                         <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
                             Administration

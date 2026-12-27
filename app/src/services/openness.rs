@@ -33,6 +33,9 @@ pub struct Wish {
 pub struct Opening {
     /// Why it cannot be made public now.
     pub blocked: Option<&'static str>,
+    /// Why the list cannot say what is in every file. Nobody else may be let in then either.
+    #[serde(skip)]
+    pub unlisted: Option<&'static str>,
     pub versions: Vec<OpenVersion>,
 }
 
@@ -110,21 +113,30 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
         });
     }
 
-    let blocked = if dataset.kind == DatasetKind::Images {
-        Some(PHOTOS)
-    } else if is_expecting {
+    let unlisted = if is_expecting {
         Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
-    } else if is_withdrawn {
-        Some("You have withdrawn the file. Make it available again first.")
-    } else if versions.is_empty() {
-        Some("There is no file yet that others could see.")
     } else if unread {
         Some("It is not known what is in the file, so it cannot be shown to you first.")
     } else {
         None
     };
+    let blocked = if dataset.kind == DatasetKind::Images {
+        Some(PHOTOS)
+    } else if unlisted.is_some() {
+        unlisted
+    } else if is_withdrawn {
+        Some("You have withdrawn the file. Make it available again first.")
+    } else if versions.is_empty() {
+        Some("There is no file yet that others could see.")
+    } else {
+        None
+    };
 
-    Ok(Opening { blocked, versions })
+    Ok(Opening {
+        blocked,
+        unlisted,
+        versions,
+    })
 }
 
 const PHOTOS: &str = "Photo collections cannot be shared yet.";

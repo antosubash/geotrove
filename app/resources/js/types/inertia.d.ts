@@ -16,6 +16,8 @@ declare module '@inertiajs/core' {
             name: string;
             /** Whether people can create an account without an invitation. */
             registration_open: boolean;
+            /** How many changes of AI assistants the person has to decide about. */
+            proposals_waiting: number;
             auth: { user: User | null };
             status: string | null;
         };
