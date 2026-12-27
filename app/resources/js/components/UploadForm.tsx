@@ -39,6 +39,27 @@ export default function UploadForm({
         return () => controller.abort();
     }, []);
 
+    // Leaving stops the upload without a word otherwise.
+    const isSending = state.step === 'sending';
+    useEffect(() => {
+        if (!isSending) return;
+        // The browser words this question itself, for closing and reloading.
+        const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', unload);
+        // Links inside the app do not unload anything, so they are asked about here.
+        const stopAsking = router.on('before', (event) => {
+            const { method, url } = event.detail.visit;
+            if (method !== 'get' || url.pathname === window.location.pathname) return;
+            if (!window.confirm('Your file is still uploading. Leave and stop the upload?')) {
+                event.preventDefault();
+            }
+        });
+        return () => {
+            window.removeEventListener('beforeunload', unload);
+            stopAsking();
+        };
+    }, [isSending]);
+
     const upload = async (file: File) => {
         setState({ step: 'sending', percent: 0 });
         try {
@@ -74,7 +95,6 @@ export default function UploadForm({
         }
     };
 
-    const isSending = state.step === 'sending';
     const canContinue = state.step === 'stopped' && file !== null && recall(datasetId, file) !== null;
 
     return (
