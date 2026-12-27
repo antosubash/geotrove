@@ -45,7 +45,7 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 - It is in beta, and versions before 1.0 may break things. Read the guides of the pinned version, which ship inside the crate under `docs/`, not guides for the PHP framework.
 - **Its default 404s give hidden datasets away.** In JSON, a missing record answers "No query results for model `Dataset` with the key …", while `Access::deny_as_not_found()` answers "Not Found". So handlers never take a `Dataset` or `DatasetVersion` as an argument. They load them with `Dataset::visible_or_404` or `DatasetVersion::visible_or_404`, which answer both cases with `laravel::abort(404)`.
 - Handlers for dataset routes take `Auth<User>`, not `Authenticated<User>`, because the latter sends guests to sign-in instead of answering 404.
-- **The starter kit's UI package states no licence.** `@fluxui-dev/react` 0.0.1-beta has none, in its metadata or its files. Keep the kit's sign-in code but replace the Flux components with ones under an open licence, such as `@base-ui/react` (MIT), which the kit already includes.
+- **The starter kit's UI package states no licence.** `@fluxui-dev/react` 0.0.1-beta has none, in its metadata or its files. Keep the kit's sign-in code but replace the Flux components with ones under an open licence, such as `@base-ui/react` (MIT), which the kit already includes. The kit still targets `laravel-rust` 0.1, so move its code to the pinned version with the crate's `docs/upgrade.md`.
 
 ## File Structure
 
