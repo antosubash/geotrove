@@ -48,7 +48,7 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
             {status && <Callout variant="success" heading={status} />}
 
             {grants.length === 0 ? (
-                <Text>Only you can see this dataset.</Text>
+                <Text>You have not shared this dataset with anyone yourself.</Text>
             ) : (
                 <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
                     {grants.map((grant) => (

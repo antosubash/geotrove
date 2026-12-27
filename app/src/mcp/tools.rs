@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use laravel::rate_limit::{self, Limit, TooManyAttempts};
 use laravel::str::Uuid;
-use laravel::validation::ValidationError;
+use laravel::validation::{InvalidInput, ValidationError};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
@@ -27,11 +27,11 @@ use crate::services::tiles::Tiles;
 const PER_PAGE: u64 = 20;
 
 /// The same for a dataset that is hidden and for one that does not exist.
-const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for can open it \
-in Geotrove, its owner has not let AI assistants read it.";
+pub(super) const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for \
+can open it in Geotrove, its owner has not let AI assistants read it.";
 
 pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> =
-    LazyLock::new(|| Geotrove::tool_router() + Geotrove::question_router());
+    LazyLock::new(|| Geotrove::tool_router() + Geotrove::question_router() + Geotrove::changing());
 
 // An unknown name is an error, or a misspelled filter would list everything.
 #[derive(Deserialize, JsonSchema)]
@@ -83,9 +83,16 @@ impl Find {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct One {
-    /// The `id` of a dataset, as `find_datasets` gives it.
-    dataset_id: String,
+pub(super) struct One {
+    /// The `id` of a dataset, as `find_datasets` or `create_dataset` gives it.
+    pub(super) dataset_id: String,
+}
+
+impl One {
+    /// A text that is no id gets the same answer as an id of nothing.
+    pub(super) fn id(&self) -> laravel::Result<Uuid> {
+        self.dataset_id.parse().map_err(|_| laravel::abort(404))
+    }
 }
 
 #[tool_router]
@@ -98,7 +105,7 @@ impl Geotrove {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn find_datasets(&self, Parameters(asked): Parameters<Find>) -> Result<CallToolResult, ErrorData> {
-        finish(self.found(asked).await)
+        finish(self.found(asked).await, NOT_FOUND)
     }
 
     #[tool(
@@ -111,7 +118,7 @@ impl Geotrove {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
-        finish(self.details(asked).await)
+        finish(self.details(asked).await, NOT_FOUND)
     }
 
     #[tool(
@@ -123,7 +130,7 @@ impl Geotrove {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn preview_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
-        finish(self.picture(asked).await)
+        finish(self.picture(asked).await, NOT_FOUND)
     }
 }
 
@@ -155,8 +162,8 @@ impl Geotrove {
         })))
     }
 
-    async fn details(&self, asked: One) -> laravel::Result<CallToolResult> {
-        let dataset = self.dataset(&asked.dataset_id).await?;
+    pub(super) async fn details(&self, asked: One) -> laravel::Result<CallToolResult> {
+        let dataset = self.dataset(&asked).await?;
         let Described { mut shown, version, .. } = details::described(&self.visitor, &dataset).await?;
         let version_id = version.as_ref().map(|version| version.id);
         AccessLog::opened(&self.visitor, None, &dataset, version_id).await?;
@@ -173,7 +180,7 @@ impl Geotrove {
     }
 
     async fn picture(&self, asked: One) -> laravel::Result<CallToolResult> {
-        let dataset = self.dataset(&asked.dataset_id).await?;
+        let dataset = self.dataset(&asked).await?;
         if dataset.kind == DatasetKind::Images {
             return Err(laravel::abort_with(
                 422,
@@ -218,11 +225,8 @@ impl Geotrove {
         Ok(result)
     }
 
-    pub(super) async fn dataset(&self, id: &str) -> laravel::Result<Dataset> {
-        // A text that is no id gets the same answer as an id of nothing.
-        let id: Uuid = id.parse().map_err(|_| laravel::abort(404))?;
-
-        Dataset::seen_or_404(&self.visitor, id).await
+    pub(super) async fn dataset(&self, asked: &One) -> laravel::Result<Dataset> {
+        Dataset::seen_or_404(&self.visitor, asked.id()?).await
     }
 
     /// The version whose file the tools read.
@@ -236,16 +240,20 @@ impl Geotrove {
 }
 
 /// Tells the assistant what went wrong if it can do something about it. Anything else goes to the log only.
-pub(super) fn finish(result: laravel::Result<CallToolResult>) -> Result<CallToolResult, ErrorData> {
+pub(super) fn finish(result: laravel::Result<CallToolResult>, not_found: &str) -> Result<CallToolResult, ErrorData> {
     let error = match result {
         Ok(result) => return Ok(result),
         Err(error) => error,
     };
     let message = if let Some(limit) = error.downcast_ref::<TooManyAttempts>() {
         let seconds = limit.retry_after().as_secs().max(1);
-        format!("You asked for this too often. Try again in {seconds} seconds.")
+        format!("Too many calls of this tool. Try again in {seconds} seconds.")
     } else if error.status() == 404 {
-        NOT_FOUND.to_owned()
+        not_found.to_owned()
+    } else if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
+        // All at once, so that one more try is enough.
+        let messages: Vec<_> = invalid.errors().values().flatten().map(ToString::to_string).collect();
+        messages.join(" ")
     } else if error.status().is_client_error() {
         error.to_string()
     } else {

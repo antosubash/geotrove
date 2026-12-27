@@ -8,7 +8,7 @@ use rmcp::{ErrorData, tool, tool_router};
 use serde::Deserialize;
 
 use super::Geotrove;
-use super::tools::finish;
+use super::tools::{NOT_FOUND, One, finish};
 use crate::models::AccessLog;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions::{self, Questions};
@@ -43,7 +43,7 @@ impl Geotrove {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn read_rows(&self, Parameters(asked): Parameters<AboutRows>) -> Result<CallToolResult, ErrorData> {
-        finish(self.rows(asked).await)
+        finish(self.rows(asked).await, NOT_FOUND)
     }
 
     #[tool(
@@ -56,21 +56,21 @@ impl Geotrove {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn summarise_rows(&self, Parameters(asked): Parameters<AboutSummary>) -> Result<CallToolResult, ErrorData> {
-        finish(self.summary(asked).await)
+        finish(self.summary(asked).await, NOT_FOUND)
     }
 }
 
 impl Geotrove {
     async fn rows(&self, asked: AboutRows) -> laravel::Result<CallToolResult> {
-        self.answer(&asked.dataset_id, Question::Rows(asked.question)).await
+        self.answer(asked.dataset_id, Question::Rows(asked.question)).await
     }
 
     async fn summary(&self, asked: AboutSummary) -> laravel::Result<CallToolResult> {
-        self.answer(&asked.dataset_id, Question::Summary(asked.question)).await
+        self.answer(asked.dataset_id, Question::Summary(asked.question)).await
     }
 
-    async fn answer(&self, id: &str, question: Question) -> laravel::Result<CallToolResult> {
-        let dataset = self.dataset(id).await?;
+    async fn answer(&self, dataset_id: String, question: Question) -> laravel::Result<CallToolResult> {
+        let dataset = self.dataset(&One { dataset_id }).await?;
         let version = self.version(&dataset).await?;
         let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
         questions::count(&format!("token:{token}")).await?;

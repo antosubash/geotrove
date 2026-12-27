@@ -8,8 +8,8 @@ use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
 use crate::http::handlers::{
-    access_logs, assistants, catalog, datasets, downloads, grants, images, imports, invitations, projects, styles,
-    tiles, tokens, welcome, withdrawals,
+    access_logs, assistants, catalog, dataset_projects, datasets, downloads, grants, images, imports, invitations,
+    projects, styles, tiles, tokens, welcome, withdrawals,
 };
 use crate::http::middleware::{administrators_only, limit_guest_downloads, limit_guest_tiles};
 use crate::settings;
@@ -96,6 +96,8 @@ pub fn routes(route: &mut Router) {
     route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
     route.get("/datasets/{dataset}/log", access_logs::index);
+    route.get("/datasets/{dataset}/project", dataset_projects::edit);
+    route.patch("/datasets/{dataset}/project", dataset_projects::update);
     route.put("/datasets/{dataset}/assistants", assistants::update);
     route
         .post("/datasets/{dataset}/grants", grants::store)
