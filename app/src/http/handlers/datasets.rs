@@ -1,4 +1,5 @@
 use laravel::auth::Auth;
+use laravel::axum::http::Method;
 use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
@@ -7,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Kind, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Grant, Invitation, Kind, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::deletions;
 use crate::services::details::{self, Details};
@@ -140,6 +141,7 @@ pub async fn show(
     Params(id): Params<Uuid>,
     tiles: Inject<Tiles>,
     files: Inject<LargeFiles>,
+    request: Request,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     let visitor = Visitor::of(&auth).await?;
@@ -181,6 +183,13 @@ pub async fn show(
         .filter(|version| version.kind != Kind::Images);
     let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
     let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
+    // The owner's own visits say nothing, and `HEAD` shows nothing.
+    let opened_by = visitor
+        .account()
+        .filter(|_| !is_owner && request.method() != Method::HEAD);
+    if let Some(user) = opened_by {
+        AccessLog::opened(user.id, dataset.id, ready.as_ref().map(|version| version.id)).await?;
+    }
     let map = match &ready {
         Some(version) => map::of(&tiles, files, version).await.map(|drawn| drawn.map),
         None => None,

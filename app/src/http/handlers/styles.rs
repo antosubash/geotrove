@@ -47,6 +47,7 @@ pub async fn update(
     // Check access before the form, or a wrong form would answer something other than 404.
     let version = styled_version(&auth, id).await?;
     let form = request.validate::<StyleForm>().await?;
+    let by = auth.id().await?.ok_or_else(|| laravel::abort(404))?;
     let meta = Meta::of(&version)?;
     // Which colours a raster takes is only in its file, so this waits for it.
     let colouring = match meta {
@@ -54,7 +55,7 @@ pub async fn update(
         Meta::Vector(_) => None,
     };
 
-    styles::save(version.id, &form.into_style(&meta, colouring)?).await?;
+    styles::save(version.id, &form.into_style(&meta, colouring)?, by).await?;
 
     Ok(redirect!(edit, version.id))
 }

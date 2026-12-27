@@ -158,7 +158,7 @@ For every situation and person, one more test compares the page with the catalog
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
 | `dataset_versions` | `derived_bytes bigint nullable` | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
-| `version_styles` | `version_id` as primary key, `style jsonb, updated_by, timestamps` | #45 |
+| `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |
 | `zenodo_imports` | `version_id` as primary key, `record_id, checksum, files_removed_at nullable` | #50 |
 | `dataset_versions` | `status` gains `importing` | #50 |
@@ -448,6 +448,8 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 - a colleague, an editor and a stranger get 404
 - if the log cannot be written, a download of data that is not public is refused
 
+The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UTC, and the pieces of one download are those of one person and version on that day. The owner's downloads are listed, because every download of data that is not public is logged.
+
 **Done when** the owner sees the entries of their own datasets only.
 
 ### #49 Administration
@@ -520,7 +522,7 @@ The [image plan](image-collections.md#task-2-projects) has the tables, routes an
 - a guest's tiles and downloads have a request limit for each network address, set in the environment
 - lowering the level, or making the project private, counts from the next tile on
 
-This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download be logged without a person.
+This task changes the rule in `AGENTS.md` that only verified accounts can open datasets, and lets a guest's download and visit be logged without a person.
 
 **Done when** a guest opens a public dataset, and nothing else.
 
