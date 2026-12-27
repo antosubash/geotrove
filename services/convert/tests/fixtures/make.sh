@@ -236,4 +236,6 @@ shapefile("gbk-cpg", "东京".encode("gbk"), b"GBK")
 # Two of the three bytes of the last character fit.
 cut = ("x" * ((width - 2) % 3) + "東" * width).encode()
 shapefile("cut-utf-8", cut, b"UTF-8")
+# GDAL knows this encoding, and drops what is not part of it.
+shapefile("dropped-letters", "Zürich".encode("latin-1"), b"US-ASCII")
 PY

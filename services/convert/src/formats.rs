@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::job::{Failure, Tools};
 use crate::reader::{self, Archive, Measure, Table};
+use crate::sandbox::Finished;
 use crate::vector::{self, Input};
 
 /// More shapefiles in one archive would make a map with more layers than anyone can use.
@@ -144,13 +145,20 @@ fn table_bytes(source: u64, table: &Measure) -> u64 {
 const UNREADABLE_TEXT: &str =
     "This file has text that cannot be read. Check that its .cpg file names the right encoding";
 
-/// Why `ogr2ogr` could not copy the shapes of an upload.
-pub fn copy_failed(errors: &str) -> Failure {
-    // Newer GDAL refuses such text itself.
-    Failure::refused(match errors.contains("is not a valid UTF-8 string") {
-        true => UNREADABLE_TEXT,
-        false => "This file is damaged or has shapes that cannot be placed on the map",
-    })
+/// Why the copy that `ogr2ogr` made of an upload cannot be used.
+pub fn check_copy(format: Format, copy: &Finished) -> Result<(), Failure> {
+    // GDAL drops the bytes that are not part of the encoding a shapefile names, and only warns.
+    let dropped = format == Format::Shapefile && copy.errors.contains("couldn't be converted correctly");
+    // Newer GDAL refuses text that is not UTF-8 itself.
+    if dropped || copy.errors.contains("is not a valid UTF-8 string") {
+        return Err(Failure::refused(UNREADABLE_TEXT));
+    }
+    if copy.code != 0 {
+        return Err(Failure::refused(
+            "This file is damaged or has shapes that cannot be placed on the map",
+        ));
+    }
+    Ok(())
 }
 
 /// Older GDAL keeps the bytes of text in an encoding it does not know, which would show as other

@@ -387,10 +387,7 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
         args.extend(["-where", "OGR_GEOMETRY IS NOT NULL", "-mapFieldType", "Time=String"]);
     }
     args.extend([file, &input.path]);
-    let copy = tools.run("ogr2ogr", &args)?;
-    if copy.code != 0 {
-        return Err(formats::copy_failed(&copy.errors));
-    }
+    formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
 
     // Without rows, GDAL writes nothing at all.
     if fs::symlink_metadata(tools.work().join(file))?.len() == 0 {

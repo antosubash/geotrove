@@ -94,6 +94,10 @@ fn a_zip_that_cannot_be_shown_is_refused() {
             "This file has text that cannot be read. Check that its .cpg file names the right encoding",
         ),
         (
+            fixture("dropped-letters.shp.zip"),
+            "This file has text that cannot be read. Check that its .cpg file names the right encoding",
+        ),
+        (
             fixture("odd-cpg.shp.zip"),
             "This file has text that cannot be read. Check that its .cpg file names the right encoding",
         ),
