@@ -52,7 +52,7 @@ export default function DatasetFile({ file, latest }: { file: ReadyFile | null; 
 
 /** Asks again until the conversion has ended. */
 function Converting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'latest'] });
+    usePoll(5000, { only: ['file', 'map', 'latest'] });
 
     return (
         <Callout heading="Your file is being converted" className="self-stretch">

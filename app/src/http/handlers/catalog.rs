@@ -94,19 +94,21 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
     ))
 }
 
-/// A box without a size, such as that of a single point, would be a broken polygon.
+/// A box without an area, such as that of a single point, would be a broken polygon.
 fn geometry([west, south, east, north]: [f64; 4]) -> Value {
-    if west == east && south == north {
-        json!({ "type": "Point", "coordinates": [west, south] })
-    } else {
-        let ring = [
-            [west, south],
-            [east, south],
-            [east, north],
-            [west, north],
-            [west, south],
-        ];
-        json!({ "type": "Polygon", "coordinates": [ring] })
+    match (west == east, south == north) {
+        (true, true) => json!({ "type": "Point", "coordinates": [west, south] }),
+        (false, false) => {
+            let ring = [
+                [west, south],
+                [east, south],
+                [east, north],
+                [west, north],
+                [west, south],
+            ];
+            json!({ "type": "Polygon", "coordinates": [ring] })
+        }
+        _ => json!({ "type": "LineString", "coordinates": [[west, south], [east, north]] }),
     }
 }
 

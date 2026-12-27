@@ -253,7 +253,9 @@ async fn a_box_that_is_no_box_is_refused(app: Application) -> laravel::Result<()
         "bbox=0,10,1,5",
         "kind=movie",
         "from=2020-13-01",
-        "from=2021-01-01&to=2020-01-01",
+        "from=-005000-01-01",
+        "to=-009999-01-01",
+        "to=2020-01-01&from=2021-01-01",
     ] {
         app.get(format!("/catalog/outlines?{wrong}"))
             .acting_as(&owner)
@@ -264,7 +266,8 @@ async fn a_box_that_is_no_box_is_refused(app: Application) -> laravel::Result<()
         app.get(format!("/catalog?{wrong}"))
             .acting_as(&owner)
             .await
-            .assert_redirect_to("/catalog");
+            .assert_redirect_to("/catalog")
+            .assert_invalid(&[wrong.split('=').next().expect("a field")]);
     }
 
     Ok(())
@@ -347,11 +350,9 @@ async fn ten_thousand_datasets_are_answered_quickly(app: Application) -> laravel
     for query in ["", "?q=survey", "?bbox=10,0,20,1&kind=raster&q=field"] {
         for url in [format!("/catalog{query}"), format!("/catalog/outlines{query}")] {
             let started = std::time::Instant::now();
-            app.get(url.as_str())
-                .acting_as(&owner)
-                .header("accept", "application/json")
-                .await;
+            let answer = app.get(url.as_str()).acting_as(&owner).await;
             let took = started.elapsed();
+            answer.assert_ok();
             println!("{url}: {took:?}");
             assert!(took.as_millis() < 300, "{url} took {took:?}");
         }

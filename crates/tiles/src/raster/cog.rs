@@ -17,6 +17,17 @@ use crate::grid::{HALF_WORLD, MAX_ZOOM, TILE};
 /// The largest block, once decoded, that is worth holding in memory.
 const MAX_BLOCK_BYTES: u64 = 64 << 20;
 
+/// What of a [`Style`](super::Style) changes how a raster looks. Classes are not counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shading {
+    /// A single band: `min`, `max` and `ramp`.
+    Ramp,
+    /// Colours with more than 8 bits: `min` and `max`.
+    Range,
+    /// A colour table, or 8-bit colours: nothing.
+    Fixed,
+}
+
 /// One overview level, placed in the pixels of its zoom level on the web map grid.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Level {
@@ -84,6 +95,19 @@ impl Cog {
             palette,
             tiff,
         })
+    }
+
+    pub fn shading(&self) -> Shading {
+        let eight_bit = self.tiff.ifds().get(self.images[0]).is_some_and(|image| {
+            image.bits_per_sample().first() == Some(&8)
+                && matches!(image.sample_format().first(), Some(SampleFormat::Uint) | None)
+        });
+        match (self.bands.len(), &self.palette) {
+            (1, None) => Shading::Ramp,
+            (1, Some(_)) => Shading::Fixed,
+            _ if eight_bit => Shading::Fixed,
+            _ => Shading::Range,
+        }
     }
 
     /// Roughly what keeping this raster open costs.

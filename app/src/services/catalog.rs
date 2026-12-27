@@ -58,7 +58,8 @@ impl Asked {
         });
         let mut date = |field: &str, text: &str| {
             let text = some(text)?;
-            let date = text.parse::<Date>().ok();
+            // PostgreSQL holds no date from before 4713 BC, which the parser does accept.
+            let date = text.parse::<Date>().ok().filter(|date| date.year() >= 1);
             if date.is_none() {
                 errors.add(field, "Enter a date, such as 2024-05-31.");
             }

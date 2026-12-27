@@ -2,6 +2,7 @@ import { Badge, Button, Callout, Card, Heading, Input, Pagination, Select, Text 
 import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 
+import CatalogMap from '@/components/CatalogMap';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Filters {
@@ -42,6 +43,7 @@ const KINDS = { raster: 'Raster', vector: 'Vector' };
 export default function Catalog({ filters, results }: Props) {
     const { auth, errors } = usePage().props;
     const filtered = Object.values(filters).some((value) => value !== '');
+    const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '')).toString();
 
     return (
         <AppLayout>
@@ -51,6 +53,10 @@ export default function Catalog({ filters, results }: Props) {
                 <Heading size="xl" level={1}>
                     Catalog
                 </Heading>
+
+                {Object.keys(errors).length > 0 && (
+                    <Callout variant="danger" heading={Object.values(errors).join(' ')} className="mt-6" />
+                )}
 
                 {/* The key brings the fields back in line with the address after Back or "Clear filters". */}
                 <Form key={JSON.stringify(filters)} action="/catalog" method="get" className="mt-6 flex flex-col gap-4">
@@ -74,7 +80,6 @@ export default function Catalog({ filters, results }: Props) {
                         <Input type="date" name="to" label="Data to" defaultValue={filters.to} />
                     </div>
                     {filters.bbox && <input type="hidden" name="bbox" value={filters.bbox} />}
-                    {errors.bbox && <Callout variant="danger" heading={errors.bbox} />}
                     <div className="flex flex-wrap items-center gap-3">
                         <Button type="submit" variant="primary" icon={MagnifyingGlassIcon}>
                             Search
@@ -88,6 +93,8 @@ export default function Catalog({ filters, results }: Props) {
                     </div>
                 </Form>
 
+                <CatalogMap key={query} query={query} onArea={(bbox) => router.get('/catalog', { ...filters, bbox })} />
+
                 <Text className="mt-8" role="status">
                     {results.total === 1 ? '1 dataset' : `${results.total} datasets`}
                 </Text>
@@ -96,9 +103,11 @@ export default function Catalog({ filters, results }: Props) {
                     <Text className="mt-2">
                         {filtered
                             ? 'Nothing matches. Try other words or fewer filters.'
-                            : auth.user
+                            : auth.user?.email_verified_at
                               ? 'There are no datasets for you here yet.'
-                              : 'Log in to see the datasets that are yours or shared with you.'}
+                              : auth.user
+                                ? 'Confirm your email address to see your datasets.'
+                                : 'Log in to see the datasets that are yours or shared with you.'}
                     </Text>
                 ) : (
                     <ul className="mt-3 flex flex-col gap-3">

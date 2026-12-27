@@ -122,7 +122,7 @@ fn a_forgotten_route_is_named(app: Application) {
 
 /// The addresses with a name in braces that say nothing about a dataset. All others hide what the
 /// name stands for.
-const PUBLIC_ADDRESSES: [&str; 3] = ["/{fallback}", "/reset-password/{token}", "/verify-email/{id}/{hash}"];
+const PUBLIC_ADDRESSES: [&str; 2] = ["/{fallback}", "/verify-email/{id}/{hash}"];
 
 /// The dataset in the matrix is private, so no route may even show that it or a part of it exists.
 #[test]
