@@ -5,10 +5,11 @@ use std::path::PathBuf;
 
 use app::models::{Attachment, DatasetVersion, Grant, Invitation, User};
 use laravel::axum::http::{Method, header};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -33,6 +34,8 @@ pub struct World {
     values: BTreeMap<&'static str, String>,
     /// What only shows up in the answers of people with access.
     pub private: Vec<String>,
+    /// The browser in which the disabled account was signed in and remembered.
+    disabled: TestResponse,
 }
 
 impl World {
@@ -43,6 +46,7 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         let people = people().await?;
+        let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
         let grant = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
@@ -61,11 +65,11 @@ impl World {
             ("grant", grant.id.to_string()),
             ("number", "1".to_owned()),
             ("email", user().await?.email),
-            ("new_email", format!("{}@example.org", laravel::str::uuid7())),
             ("id", people.owner.id.to_string()),
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
+            ("user", people.colleague.id.to_string()),
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);
@@ -111,13 +115,25 @@ impl World {
             people,
             values,
             private,
+            disabled,
         })
     }
 
+    pub fn sender<'a>(&'a self, person: Option<&'a User>) -> Sender<'a> {
+        match person {
+            // `acting_as` would skip the check that ends the sessions of a disabled account.
+            Some(person) if person.disabled_at.is_some() => Sender::Remembered(&self.disabled),
+            person => Sender::Browser(person),
+        }
+    }
+
+    /// `{new_email}` is another address each time, so that two people can register in one world.
     pub fn fill(&self, text: &str) -> String {
-        self.values.iter().fold(text.to_owned(), |text, (name, value)| {
-            text.replace(&format!("{{{name}}}"), value)
-        })
+        let text = text.replace("{new_email}", &format!("{}@example.org", laravel::str::uuid7()));
+
+        self.values
+            .iter()
+            .fold(text, |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
     }
 
     /// The address on this dataset, and the same one with each name in turn standing for something
@@ -180,10 +196,42 @@ pub async fn upload(app: &Application, people: &People) -> laravel::Result<Datas
 
 pub const PART: &str = "part";
 
+/// Signs the disabled account in as if it were not disabled yet.
+async fn browser_of_disabled(app: &Application, people: &People) -> laravel::Result<TestResponse> {
+    let mut person = people
+        .refused
+        .iter()
+        .find_map(|(_, person)| person.clone().filter(|person| person.disabled_at.is_some()))
+        .expect("a disabled account");
+    let disabled_at = person.disabled_at;
+    update!(person {
+        disabled_at: None::<Timestamp>
+    })
+    .await?;
+    let browser = app
+        .post("/login")
+        .form([
+            ("email", person.email.as_str()),
+            ("password", "password"),
+            ("remember", "true"),
+        ])
+        .await;
+    browser.assert_authenticated();
+    let mut person = User::find_or_fail(person.id).await?;
+    update!(person {
+        disabled_at: disabled_at
+    })
+    .await?;
+
+    Ok(browser)
+}
+
 /// Who sends a request, and how they show it.
 #[derive(Clone, Copy)]
 pub enum Sender<'a> {
     Browser(Option<&'a User>),
+    /// With the cookies that an earlier sign-in left in the browser.
+    Remembered(&'a TestResponse),
     Token(&'a str),
 }
 
@@ -210,6 +258,7 @@ pub async fn ask(
     match sender {
         Sender::Browser(Some(person)) => request.acting_as(person).await,
         Sender::Browser(None) => request.await,
+        Sender::Remembered(browser) => request.with_cookies_from(browser).await,
         Sender::Token(secret) => request.token(secret).await,
     }
 }
