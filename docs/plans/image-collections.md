@@ -87,7 +87,7 @@ flowchart TB
 
 - **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only.
 - **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image.
-- **Withheld and hidden by a report are separate.** `withheld_at` is set and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
+- **Withheld and hidden by a report are separate.** `withheld_at` is set by a checker, or by an administrator who decides a report, and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
 
 **An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too.
@@ -105,7 +105,7 @@ flowchart TB
 | `GET /projects`, `POST /projects` | signed in and verified | 2 |
 | `GET /projects/{project}` | members; everyone if public | 2 |
 | `PATCH /projects/{project}`, `POST` and `DELETE` on its members | owner of the project | 2 |
-| `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset, who must own the project or be a contributor; any other project answers 404 | 2 |
+| `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset. Joining a project or agreeing to more needs to own the project or be a contributor, else 404. Agreeing to less and leaving always work | 2 |
 | `GET /datasets/{dataset}/check` | checker | 4 |
 | `POST /images/{image}/check` | checker | 4 |
 | `POST /images/{image}/areas` | checker | 4 |
@@ -116,7 +116,7 @@ flowchart TB
 | `GET /reports` | signed in and verified; lists only what the person checks, or all for an administrator | 5 |
 | `GET /reports/mine` | signed in and verified; own reports with reason and outcome, without the image | 5 |
 | `GET /reports/{report}/image` | checker or administrator; the cleaned image, never the original | 5 |
-| `POST /reports/{report}/decision` | checker or administrator; “delete” only by the owner | 5 |
+| `POST /reports/{report}/decision` | checker; “delete” only by the owner. An administrator can choose “withhold” or “keep” only | 5 |
 | `GET /public/images.geojson` | everyone, always as a guest | 6 |
 | `GET /public/images/{image}/{small\|medium\|full}` | everyone, always as a guest | 6 |
 
@@ -189,7 +189,7 @@ The checker sees the area outlined and the reason in words, most doubtful first.
 The owner checks, or someone the owner names as editor. Checkers see cleaned images only.
 
 - **Withhold** hides an image from everyone but the owner and checkers at once, before or after sharing. It can be undone.
-- **Cover more** marks a missed face or plate by hand and covers it in the full clean copy, so it also works when the original is gone.
+- **Cover more** marks a missed face or plate by hand and covers it in the full clean copy, so it also works when the original is gone. In the same transaction, the image goes from `checked` back to `waiting`, so the old copy is refused to others at once, also if the new run fails.
 - **Delete** removes the image and its original for good. Only the owner can do this.
 
 The access log records who withheld or deleted what.
@@ -253,6 +253,7 @@ Each task writes the failing tests first, and adds its routes to the access matr
 - nobody can put a dataset into a project they do not own or contribute to, and the answer does not show whether the project exists
 - a guest and an unverified account can open the page, tiles and download of a public dataset, and the download is logged without a person
 - a member whose end date has passed gets 404
+- a contributor whose end date has passed, or who was removed, can still take a dataset out of the project, but cannot open it further
 - the project page and its counts leave out what the visitor may not see
 
 **Done when** the access matrix covers private, shared and public projects.
@@ -278,6 +279,7 @@ Automated tests use the committed photos and staged or generated ones, never tho
 - a cleaned image that is not checked is 404 for a person the collection is shared with
 - withholding takes effect on the next request, also with `If-None-Match`, and can be undone
 - covering more makes a new run, also without the original; it must be checked again, and the old copies are deleted
+- after covering more, the old copy is refused to others before the new run ends, and also when it fails
 - deleting removes the row, the original and all copies from storage
 - originals are deleted 30 days after the check, unless the owner keeps them
 - each row of the table under [Access](#access) for collections, if Task 2 is built
@@ -292,6 +294,7 @@ Automated tests use the committed photos and staged or generated ones, never tho
 
 - a privacy report hides the image from the next request on; a report of a wrong place does not
 - an image withheld by a checker stays withheld when its report ends as “keep”, and one with two open privacy reports stays hidden until both are decided
+- when an administrator decides “withhold”, the image stays hidden, and every other decision but “keep” is refused to them
 - after a checker keeps the image, a second report does not hide it but is listed
 - a person cannot report an image they cannot see, and the answer is the usual 404
 - the reporter sees the outcome, but not the hidden image
