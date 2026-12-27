@@ -1,6 +1,7 @@
-import { Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
+import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFile';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
@@ -9,7 +10,7 @@ import { offersUpload } from '@/lib/offers-upload';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
-    dataset: { id: string; title: string; description: string; licence: string; owner: string };
+    dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
     file: ReadyFile | null;
     latest: Latest | null;
@@ -37,6 +38,13 @@ export default function Show({ dataset, is_owner, file, latest, upload_limit, gr
 
                 {dataset.description && (
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
+                )}
+
+                <DatasetDetails details={dataset} />
+                {is_owner && (
+                    <Button href={`/datasets/${dataset.id}/edit`} className="self-start">
+                        Edit details
+                    </Button>
                 )}
 
                 <DatasetFile file={file} latest={latest} />

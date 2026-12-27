@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::config::uploads::{Uploads, readable_size};
 use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Status, User};
+use crate::services::details::{self, Details, entries};
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -58,6 +59,38 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) ->
         licence: &form.licence,
     })
     .await?;
+
+    Ok(redirect!(show, dataset.id))
+}
+
+pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+
+    Ok(inertia::render(
+        "datasets/edit",
+        props! {
+            "dataset" => json!({
+                "id": dataset.id,
+                "title": dataset.title,
+                "description": dataset.description,
+                "licence": dataset.licence,
+                "keywords": dataset.keywords,
+                "authors": dataset.authors,
+                "covers_from": dataset.covers_from,
+                "covers_to": dataset.covers_to,
+                "source_url": dataset.source_url,
+                "source_doi": dataset.source_doi,
+            }),
+        },
+    ))
+}
+
+pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let mut dataset = Dataset::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Details>().await?;
+
+    details::save(&mut dataset, form).await?;
 
     Ok(redirect!(show, dataset.id))
 }
@@ -152,6 +185,12 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>, uploads: Section<U
                 "description": dataset.description,
                 "licence": dataset.licence,
                 "owner": owner.name,
+                "keywords": entries(&dataset.keywords),
+                "authors": entries(&dataset.authors),
+                "covers_from": dataset.covers_from,
+                "covers_to": dataset.covers_to,
+                "source_url": dataset.source_url,
+                "source_doi": dataset.source_doi,
             }),
             is_owner,
             file,

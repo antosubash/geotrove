@@ -61,6 +61,8 @@ pub fn routes(route: &mut Router, registration: Registration) {
 
     // No sign-in in front of these: being sent there would tell a guest that the dataset exists.
     route.get("/datasets/{dataset}", datasets::show);
+    route.patch("/datasets/{dataset}", datasets::update);
+    route.get("/datasets/{dataset}/edit", datasets::edit);
     route
         .post("/datasets/{dataset}/grants", grants::store)
         .middleware(Throttle::per_minute(20).bucket("grants"));
