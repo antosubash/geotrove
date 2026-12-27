@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# `geotrove` is the command line tool in `crates/cli`. The image gives the server that name again.
+[[bin]]
+name = "geotrove-server"
+path = "src/main.rs"
+
 # Laravel and the tests import the code under this name.
 [lib]
 name = "app"
