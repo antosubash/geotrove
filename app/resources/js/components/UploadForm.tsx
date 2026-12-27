@@ -87,9 +87,9 @@ export default function UploadForm({ datasetId, limit, unfinished }: Props) {
 
             <Input
                 type="file"
-                label="Upload a GeoTIFF or GeoPackage"
+                label="Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
                 description={`At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
-                accept=".tif,.tiff,.gpkg"
+                accept=".tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet"
                 disabled={isSending}
                 onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);
