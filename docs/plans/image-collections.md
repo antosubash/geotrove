@@ -85,7 +85,7 @@ flowchart TB
 
 `areas` and `unsure` hold boxes from 0 to 1 from the top left corner, as `boxes.csv` in `tests/data/images` does; `unsure` adds a reason to each. They never hold a cut-out of a face.
 
-- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only.
+- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
 - **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image.
 - **Withheld and hidden by a report are separate.** `withheld_at` is set by a checker, or by an administrator who decides a report, and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.

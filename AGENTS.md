@@ -6,6 +6,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - [docs/design.md](docs/design.md) says what is built and why. Check it before adding a feature, and change it in the same pull request when a decision changes.
 - [docs/plans/thin-slice.md](docs/plans/thin-slice.md) is the build plan for the first slice. Its names, routes and shared contracts are binding.
+- [docs/plans/release-1.md](docs/plans/release-1.md) is the plan for release 1: levels, pages, formats and administration. It shows what can be built at the same time.
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
@@ -64,7 +65,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ### Commands
 
-The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles` need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
+The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
 The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
