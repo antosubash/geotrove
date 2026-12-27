@@ -7,12 +7,13 @@ use std::io::{self, Read};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
 use crate::raster::CoordinateSystem;
+use crate::reader::{self, Table};
 
 pub const OUTPUT: &str = "vector.pmtiles";
 
-const DAMAGED: &str = "This file is damaged or is not a GeoPackage";
 const NOTHING_TO_SHOW: &str = "This file has nothing to show on a map";
 
 /// Tippecanoe cannot guess a zoom level, for example from a single point.
@@ -59,15 +60,84 @@ struct Field {
 pub struct Plan {
     /// A guess, because nothing is known before the work is done.
     pub bytes: u64,
-    layers: Vec<Layer>,
+    format: Format,
+    /// Empty for a table, which is read only once there is room for it.
+    inputs: Vec<Input>,
 }
 
-pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
-    let mut layers = info(tools, &["-if", "GPKG", "/source/source.gpkg"])?.layers;
-    layers.retain(|layer| !layer.geometry_fields.is_empty() && layer.feature_count > 0);
-    if layers.is_empty() {
+/// One layer of the map, and where GDAL finds it.
+pub struct Input {
+    /// The name of the layer on the map.
+    pub name: String,
+    /// The file, as the sandbox sees it.
+    path: String,
+    layer: Layer,
+    /// The system of the file, where GDAL cannot find it out itself.
+    system: Option<String>,
+    /// What the original says, where the file that GDAL reads no longer does.
+    source: Option<Source>,
+    skipped: Option<i64>,
+}
+
+impl Input {
+    /// The table that was made from a CSV or GeoParquet file.
+    pub fn table(table: Table) -> Self {
+        let fields = table
+            .columns
+            .iter()
+            .map(|(name, kind)| {
+                let (kind, sub_type) = match kind.strip_suffix("(Boolean)") {
+                    Some(kind) => (kind.to_owned(), Some("Boolean".to_owned())),
+                    None => (kind.clone(), None),
+                };
+                Field {
+                    name: name.clone(),
+                    kind,
+                    sub_type,
+                }
+            })
+            .collect();
+        let layer = Layer {
+            name: "source".to_owned(),
+            geometry_fields: vec![GeometryField {
+                name: String::new(),
+                shape: table.shape,
+                extent: None,
+                coordinate_system: None,
+            }],
+            fields,
+            feature_count: table.rows,
+        };
+        Self {
+            name: layer.name.clone(),
+            path: reader::TABLE.to_owned(),
+            source: Some(Source {
+                crs: table.crs,
+                ..layer.source()
+            }),
+            layer,
+            system: Some(table.system),
+            skipped: table.skipped,
+        }
+    }
+}
+
+pub fn plan(tools: &Tools, format: Format) -> Result<Plan, Failure> {
+    let found = formats::find(tools, format)?;
+    if found.inputs.is_empty() && !format.is_table() {
         return Err(Failure::refused(NOTHING_TO_SHOW));
     }
+    Ok(Plan {
+        bytes: found.bytes,
+        format,
+        inputs: found.inputs,
+    })
+}
+
+/// The layers with shapes in a file that GDAL reads as it is.
+pub fn inputs(tools: &Tools, format: Format, path: &str) -> Result<Vec<Input>, Failure> {
+    let mut layers = info(tools, format, path)?.layers;
+    layers.retain(|layer| !layer.geometry_fields.is_empty() && layer.feature_count > 0);
     for layer in &layers {
         let system = &layer.geometry_fields[0].coordinate_system;
         if !system.as_ref().is_some_and(CoordinateSystem::is_on_earth) {
@@ -85,11 +155,15 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
             ));
         }
     }
-    let source = fs::metadata(tools.source().join("source.gpkg"))?;
-    Ok(Plan {
-        bytes: source.len().saturating_mul(5),
-        layers,
-    })
+    let input = |layer: Layer| Input {
+        name: layer.name.clone(),
+        path: path.to_owned(),
+        layer,
+        system: None,
+        source: None,
+        skipped: None,
+    };
+    Ok(layers.into_iter().map(input).collect())
 }
 
 #[derive(Serialize)]
@@ -107,10 +181,13 @@ struct LayerMeta {
     geometry: &'static str,
     fields: Vec<FieldMeta>,
     source: Source,
+    /// Rows of a CSV file without usable coordinates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped: Option<i64>,
 }
 
 /// What the original says about itself, which the tiles no longer show.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Source {
     crs: String,
     /// Also those without a shape.
@@ -118,7 +195,7 @@ struct Source {
     columns: Vec<Column>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Column {
     name: String,
     /// As GDAL names it, such as `Integer64`, `DateTime` or `Binary`.
@@ -135,13 +212,20 @@ struct FieldMeta {
 }
 
 pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
+    let read;
+    let found = if plan.format.is_table() {
+        read = formats::read_table(tools, plan.format)?;
+        &read
+    } else {
+        &plan.inputs
+    };
     let mut layers = Vec::new();
     let mut inputs = Vec::new();
     let mut shapes = 0;
     let mut bounds = [180.0_f64, 90.0, -180.0, -90.0];
-    for (number, layer) in plan.layers.iter().enumerate() {
-        let file = format!("layer-{number}.fgb");
-        let Some(copied) = extract(tools, layer, &file)? else {
+    for (number, input) in found.iter().enumerate() {
+        let (layer, file) = (&input.layer, format!("layer-{number}.fgb"));
+        let Some(copied) = extract(tools, plan.format, input, &file)? else {
             continue;
         };
         let [west, south, east, north] = on_the_map(copied.extent)
@@ -153,11 +237,12 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
             bounds[3].max(north),
         ];
         shapes += copied.shapes;
-        inputs.push(json!({"file": file, "layer": layer.name}).to_string());
+        inputs.push(json!({"file": file, "layer": input.name}).to_string());
         layers.push(LayerMeta {
-            name: layer.name.clone(),
+            name: input.name.clone(),
             geometry: geometry(&layer.geometry_fields[0].shape),
-            source: layer.source(),
+            source: input.source.clone().unwrap_or_else(|| layer.source()),
+            skipped: input.skipped,
             fields: layer.shown_fields().map(Field::meta).collect(),
         });
     }
@@ -231,7 +316,8 @@ struct Copied {
 
 /// Copies one layer, in degrees, to a file that tippecanoe reads. Gives nothing if no row has a
 /// shape.
-fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<Copied>, Failure> {
+fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<Option<Copied>, Failure> {
+    let layer = &input.layer;
     let shape = quoted(&layer.geometry_fields[0].name);
     let mut columns = vec![shape.clone()];
     columns.extend(layer.shown_fields().map(|field| quoted(&field.name)));
@@ -240,10 +326,22 @@ fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<Copied>, F
         columns.join(", "),
         quoted(&layer.name)
     );
-    let mut args = vec!["-if", "GPKG", "-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY"];
+    let mut args = format.open_options().to_vec();
+    args.extend(["-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY"]);
     // The first `-nlt` accepts layers that mix kinds of shapes, the second straightens curves.
     args.extend(["-nlt", "GEOMETRY", "-nlt", "CONVERT_TO_LINEAR", "-explodecollections"]);
-    args.extend(["-lco", "SPATIAL_INDEX=NO", "-sql", &sql, file, "/source/source.gpkg"]);
+    args.extend(["-lco", "SPATIAL_INDEX=NO"]);
+    if let Some(system) = &input.system {
+        args.extend(["-s_srs", system]);
+    }
+    if format == Format::Gpkg {
+        args.extend(["-sql", &sql]);
+    } else {
+        // A box around everything leaves out empty shapes, at which FlatGeobuf breaks.
+        args.extend(["-spat", "-1e300", "-1e300", "1e300", "1e300"]);
+        args.extend(["-where", "OGR_GEOMETRY IS NOT NULL", "-mapFieldType", "Time=String"]);
+    }
+    args.extend([file, &input.path]);
     if tools.run("ogr2ogr", &args)?.code != 0 {
         return Err(Failure::refused(
             "This file is damaged or has shapes that cannot be placed on the map",
@@ -254,7 +352,9 @@ fn extract(tools: &Tools, layer: &Layer, file: &str) -> Result<Option<Copied>, F
     if fs::symlink_metadata(tools.work().join(file))?.len() == 0 {
         return Ok(None);
     }
-    let copied = info(tools, &["-if", "FlatGeobuf", file])?.layers.pop();
+    let finished = tools.run("ogrinfo", &["-json", "-if", "FlatGeobuf", file])?;
+    let copied = finished.json::<Info>().filter(|_| finished.code == 0);
+    let copied = copied.ok_or_else(|| format.damaged())?.layers.pop();
     Ok(copied.filter(|layer| layer.feature_count > 0).and_then(|layer| {
         Some(Copied {
             shapes: layer.feature_count,
@@ -342,10 +442,10 @@ impl Field {
     }
 }
 
-fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
-    let finished = tools.run("ogrinfo", &[&["-json"], args].concat())?;
+fn info(tools: &Tools, format: Format, path: &str) -> Result<Info, Failure> {
+    let finished = tools.run("ogrinfo", &[&["-json"], format.open_options(), &[path]].concat())?;
     if finished.code != 0 {
-        return Err(Failure::refused(DAMAGED));
+        return Err(format.damaged());
     }
-    finished.json().ok_or_else(|| Failure::refused(DAMAGED))
+    finished.json().ok_or_else(|| format.damaged())
 }

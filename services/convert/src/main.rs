@@ -1,8 +1,10 @@
 //! Turns uploaded files into map-ready ones, each job in a sandbox of its own.
 
+mod formats;
 mod grid;
 mod job;
 mod raster;
+mod reader;
 mod sandbox;
 mod vector;
 
@@ -16,6 +18,18 @@ use std::{env, fs, io};
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 
 fn main() -> ExitCode {
+    let args: Vec<String> = env::args().collect();
+    // Started by a job, inside its sandbox.
+    if let Some(args) = reader::command(&args) {
+        return match reader::run(args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     let version = match sandbox::gdal_version() {
         Ok(version) => version,
         Err(error) => {
@@ -24,7 +38,7 @@ fn main() -> ExitCode {
         }
     };
 
-    if env::args().nth(1).as_deref() == Some("check") {
+    if args.get(1).map(String::as_str) == Some("check") {
         println!("{version}");
         return ExitCode::SUCCESS;
     }

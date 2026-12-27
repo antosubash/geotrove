@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
 use crate::{raster, vector};
 
@@ -24,6 +25,8 @@ const SMALL_FILES: u64 = 64 * 1024 * 1024;
 #[derive(Deserialize)]
 struct Order {
     kind: Kind,
+    /// Left out for a GeoTIFF or a GeoPackage.
+    format: Option<Format>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -99,7 +102,7 @@ fn convert(folder: &Path, time_limit: Duration) -> Result<Value, Failure> {
             (to_value(raster::convert(&tools, &plan)?)?, raster::OUTPUT)
         }
         Kind::Vector => {
-            let plan = vector::plan(&tools)?;
+            let plan = vector::plan(&tools, order.format.unwrap_or(Format::Gpkg))?;
             tools.wait_for_space(plan.bytes)?;
             (to_value(vector::convert(&tools, &plan)?)?, vector::OUTPUT)
         }

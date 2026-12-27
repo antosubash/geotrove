@@ -1,0 +1,209 @@
+//! CSV with a column of longitudes and one of latitudes.
+
+use std::cell::Cell;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read};
+use std::rc::Rc;
+
+use csv::{ByteRecord, ReaderBuilder};
+
+use super::{Refusal, Table, Writer, names, refuse};
+
+const DAMAGED: &str = "This file is damaged or is not a CSV file";
+const NOT_UTF8: &str = "This file is not valid text (UTF-8). Save it as UTF-8 and upload it again";
+/// A longer row is a quote that never closes, which would pull the whole file into memory.
+const LONGEST_ROW: usize = 16 * 1024 * 1024;
+const BOM: &str = "\u{feff}";
+
+const LONGITUDES: [&str; 5] = ["longitude", "lon", "long", "lng", "x"];
+const LATITUDES: [&str; 3] = ["latitude", "lat", "y"];
+
+/// What all values of a column so far allow it to be.
+#[derive(Clone, Copy)]
+struct Kind {
+    is_empty: bool,
+    is_integer: bool,
+    is_number: bool,
+}
+
+impl Kind {
+    const UNKNOWN: Self = Self {
+        is_empty: true,
+        is_integer: true,
+        is_number: true,
+    };
+
+    fn add(&mut self, value: &str, comma: bool) {
+        if value.is_empty() {
+            return;
+        }
+        let value = decimal(value, comma);
+        let digits = value.strip_prefix('-').unwrap_or(&value);
+        // Codes such as `007` and `+43` are no numbers, because they would lose what they say.
+        let is_integer =
+            value.parse::<i64>().is_ok() && !value.starts_with('+') && (digits == "0" || !digits.starts_with('0'));
+        let is_fraction = value.contains(['.', 'e', 'E']) && number(&value).is_some();
+        self.is_empty = false;
+        self.is_integer &= is_integer;
+        self.is_number &= is_integer || is_fraction;
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self { is_empty: true, .. } => "String",
+            Self { is_integer: true, .. } => "Integer64",
+            Self { is_number: true, .. } => "Real",
+            _ => "String",
+        }
+    }
+}
+
+/// The value with a dot for its decimal comma, where semicolons separate the columns.
+fn decimal(value: &str, comma: bool) -> String {
+    let value = value.trim();
+    match value.split_once(',') {
+        Some((whole, part)) if comma && number(&format!("{whole}.{part}")).is_some() => format!("{whole}.{part}"),
+        _ => value.to_owned(),
+    }
+}
+
+fn number(value: &str) -> Option<f64> {
+    value.parse().ok().filter(|number: &f64| number.is_finite())
+}
+
+/// Stops reading once a row takes more than is allowed for one.
+struct Limited<R> {
+    inner: R,
+    left: Rc<Cell<usize>>,
+}
+
+impl<R: Read> Read for Limited<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.left.get() == 0 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let read = self.inner.read(buffer)?;
+        self.left.set(self.left.get().saturating_sub(read));
+        Ok(read)
+    }
+}
+
+/// The one of comma, semicolon and tab that the first line has most of, outside quotes.
+fn delimiter(source: &str) -> Result<u8, Refusal> {
+    let mut line = Vec::new();
+    BufReader::new(File::open(source)?.take(64 * 1024)).read_until(b'\n', &mut line)?;
+    let mut counts = [(b',', 0), (b';', 0), (b'\t', 0)];
+    let mut quoted = false;
+    for byte in line {
+        quoted ^= byte == b'"';
+        for (separator, count) in &mut counts {
+            *count += usize::from(!quoted && byte == *separator);
+        }
+    }
+    let most = counts.into_iter().rev().max_by_key(|(_, count)| *count);
+    Ok(most
+        .filter(|(_, count)| *count > 0)
+        .map_or(b',', |(separator, _)| separator))
+}
+
+/// Calls `each` with every row, the first one too, as text.
+fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Result<(), Refusal>) -> Result<(), Refusal> {
+    let left = Rc::new(Cell::new(LONGEST_ROW));
+    let file = Limited {
+        inner: File::open(source)?,
+        left: Rc::clone(&left),
+    };
+    let mut reader = ReaderBuilder::new()
+        .delimiter(delimiter)
+        .has_headers(false)
+        .from_reader(file);
+    let mut record = ByteRecord::new();
+    let mut row = 0;
+    // An error here is a row of the wrong length, or one without end.
+    while reader.read_byte_record(&mut record).map_err(|_| refuse(DAMAGED))? {
+        left.set(LONGEST_ROW);
+        if record.as_slice().contains(&0) {
+            return Err(refuse(DAMAGED));
+        }
+        let fields: Vec<&str> = record
+            .iter()
+            .map(std::str::from_utf8)
+            .collect::<Result<_, _>>()
+            .map_err(|_| refuse(NOT_UTF8))?;
+        each(row, &fields)?;
+        row += 1;
+    }
+    Ok(())
+}
+
+pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
+    let delimiter = delimiter(source)?;
+    let comma = delimiter == b';';
+    let mut header = Vec::new();
+    let mut kinds = Vec::new();
+    let mut place = (0, 0);
+    let place_of = |x: usize, y: usize, fields: &[&str]| {
+        let degrees =
+            |column: usize, most: f64| number(&decimal(fields[column], comma)).filter(|degrees| degrees.abs() <= most);
+        Some((degrees(x, 180.0)?, degrees(y, 90.0)?))
+    };
+    let (mut total, mut skipped) = (0, 0);
+    rows(source, delimiter, |row, fields| {
+        if row == 0 {
+            header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
+            kinds = vec![Kind::UNKNOWN; header.len()];
+            let find = |wanted: &[&str]| {
+                let is = |wanted: &&str| header.iter().position(|name| name.eq_ignore_ascii_case(wanted));
+                wanted.iter().find_map(is)
+            };
+            place = find(&LONGITUDES)
+                .zip(find(&LATITUDES))
+                .ok_or_else(|| refuse("This file has no coordinate columns. Name them longitude and latitude"))?;
+            return Ok(());
+        }
+        total += 1;
+        skipped += i64::from(place_of(place.0, place.1, fields).is_none());
+        for (kind, value) in kinds.iter_mut().zip(fields) {
+            kind.add(value, comma);
+        }
+        Ok(())
+    })?;
+    if header.is_empty() {
+        return Err(refuse(DAMAGED));
+    }
+
+    let columns: Vec<(&str, &str)> = header
+        .iter()
+        .map(String::as_str)
+        .zip(kinds.iter().map(|kind| kind.name()))
+        .collect();
+    let mut writer = Writer::create(table, &columns)?;
+    rows(source, delimiter, |row, fields| {
+        let Some((x, y)) = place_of(place.0, place.1, fields).filter(|_| row > 0) else {
+            return Ok(());
+        };
+        let shape = format!("POINT ({x} {y})");
+        let values: Vec<String> = fields
+            .iter()
+            .zip(&columns)
+            .map(|(value, (_, kind))| match *kind {
+                "String" => (*value).to_owned(),
+                _ => decimal(value, comma),
+            })
+            .collect();
+        writer.row([shape.as_str()].into_iter().chain(values.iter().map(String::as_str)))?;
+        Ok(())
+    })?;
+    writer.finish()?;
+    Ok(Table {
+        columns: columns
+            .iter()
+            .map(|&(name, kind)| (name.to_owned(), kind.to_owned()))
+            .collect(),
+        rows: total,
+        skipped: Some(skipped),
+        shape: "Point".to_owned(),
+        crs: "EPSG:4326".to_owned(),
+        system: "EPSG:4326".to_owned(),
+    })
+}

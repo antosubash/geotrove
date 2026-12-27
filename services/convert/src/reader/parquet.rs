@@ -1,0 +1,236 @@
+//! GeoParquet, one batch of rows after another.
+
+use std::fs::File;
+
+use arrow_array::cast::AsArray;
+use arrow_array::{Array, ArrayRef};
+use arrow_cast::cast;
+use arrow_cast::display::{ArrayFormatter, FormatOptions};
+use arrow_schema::{DataType, Field};
+use geozero::ToWkt;
+use geozero::wkb::Wkb;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use serde_json::Value;
+
+use super::{Refusal, Size, Table, Writer, names, refuse};
+
+const DAMAGED: &str = "This file is damaged or is not a GeoParquet file";
+const NO_SYSTEM: &str = "This file has no coordinate system";
+const NOT_WKB: &str = "This GeoParquet file stores shapes in a way that is not supported. Save them as WKB";
+
+fn damaged<E>(_: E) -> Refusal {
+    refuse(DAMAGED)
+}
+
+fn open(source: &str) -> Result<ParquetRecordBatchReaderBuilder<File>, Refusal> {
+    ParquetRecordBatchReaderBuilder::try_new(File::open(source)?).map_err(damaged)
+}
+
+pub fn size(source: &str) -> Result<Size, Refusal> {
+    let file = open(source)?;
+    let bytes = file.metadata().row_groups().iter().fold(0_u64, |sum, group| {
+        sum.saturating_add(group.total_byte_size().try_into().unwrap_or(0))
+    });
+    Ok(Size { bytes })
+}
+
+/// How the values of one column go into the table.
+struct Column {
+    number: usize,
+    name: String,
+    /// As GDAL names it.
+    kind: &'static str,
+}
+
+impl Column {
+    fn kind(data: &DataType) -> &'static str {
+        match data {
+            DataType::Boolean => "Integer(Boolean)",
+            DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::UInt8 | DataType::UInt16 => "Integer",
+            DataType::Int64 | DataType::UInt32 => "Integer64",
+            DataType::UInt64
+            | DataType::Float16
+            | DataType::Float32
+            | DataType::Float64
+            | DataType::Decimal32(..)
+            | DataType::Decimal64(..)
+            | DataType::Decimal128(..)
+            | DataType::Decimal256(..) => "Real",
+            DataType::Date32 | DataType::Date64 => "Date",
+            DataType::Timestamp(..) => "DateTime",
+            DataType::Binary | DataType::LargeBinary | DataType::BinaryView | DataType::FixedSizeBinary(_) => "Binary",
+            DataType::Dictionary(_, values) => Self::kind(values),
+            _ => "String",
+        }
+    }
+}
+
+/// The values of a column as text. Times are stored as UTC, and are marked as that.
+fn texts(column: &ArrayRef, kind: &str) -> Result<Vec<String>, Refusal> {
+    let mut column = column.clone();
+    let mut zone = "";
+    if let DataType::Dictionary(_, values) = column.data_type() {
+        column = cast(&column, values).map_err(damaged)?;
+    }
+    if let DataType::Timestamp(unit, Some(_)) = column.data_type() {
+        let unzoned = DataType::Timestamp(*unit, None);
+        column = cast(&column, &unzoned).map_err(damaged)?;
+        zone = "Z";
+    }
+    let settings = FormatOptions::default();
+    let formatter = ArrayFormatter::try_new(column.as_ref(), &settings).map_err(damaged)?;
+    (0..column.len())
+        .map(|row| {
+            if column.is_null(row) {
+                return Ok(String::new());
+            }
+            let text = formatter.value(row).try_to_string().map_err(damaged)?;
+            Ok(match kind {
+                "Integer(Boolean)" => u8::from(text == "true").to_string(),
+                // Tiles have no way to say that a number is not one.
+                "Real" if !text.parse::<f64>().is_ok_and(f64::is_finite) => String::new(),
+                "DateTime" => text + zone,
+                _ => text,
+            })
+        })
+        .collect()
+}
+
+/// What the `geo` entry of the file says about its shapes.
+struct Geo {
+    column: String,
+    shape: String,
+    crs: String,
+    system: String,
+    /// Boxes around the shapes, which help to search the file and mean nothing to a reader.
+    covering: Vec<String>,
+}
+
+/// The one kind that all shapes have, as far as the file says.
+fn shape(types: &Value) -> String {
+    let base = |kind: &Value| {
+        let kind = kind.as_str()?.split(' ').next()?;
+        Some(kind.trim_start_matches("Multi").to_owned())
+    };
+    let kinds: Option<Vec<String>> = types.as_array().map(|types| types.iter().filter_map(base).collect());
+    match kinds.as_deref() {
+        Some([first, rest @ ..]) if rest.iter().all(|kind| kind == first) => first.clone(),
+        _ => "Geometry".to_owned(),
+    }
+}
+
+fn geo(text: &str) -> Result<Geo, Refusal> {
+    let about: Value = serde_json::from_str(text).map_err(damaged)?;
+    let column = about["primary_column"].as_str().ok_or_else(|| refuse(DAMAGED))?;
+    let shapes = about["columns"].get(column).ok_or_else(|| refuse(DAMAGED))?;
+    if !shapes["encoding"]
+        .as_str()
+        .is_some_and(|encoding| encoding.eq_ignore_ascii_case("WKB"))
+    {
+        return Err(refuse(NOT_WKB));
+    }
+    let (crs, system) = match shapes.get("crs") {
+        // Longitude and latitude on WGS 84, as the specification has it.
+        None => ("EPSG:4326".to_owned(), "OGC:CRS84".to_owned()),
+        Some(crs) => {
+            let kind = crs["type"].as_str().unwrap_or_default();
+            if !kind.ends_with("CRS") || kind == "EngineeringCRS" {
+                return Err(refuse(NO_SYSTEM));
+            }
+            let code = crs["id"]["authority"].as_str().zip(match &crs["id"]["code"] {
+                Value::Number(code) => Some(code.to_string()),
+                code => code.as_str().map(str::to_owned),
+            });
+            let name = code.map_or_else(|| crs.to_string(), |(authority, code)| format!("{authority}:{code}"));
+            // It goes to `ogr2ogr` as one argument.
+            let definition = crs.to_string();
+            if definition.len() > 64 * 1024 {
+                return Err(refuse(NO_SYSTEM));
+            }
+            (name, definition)
+        }
+    };
+    let covering = shapes["covering"].as_object().into_iter().flatten();
+    let covering = covering
+        .filter_map(|(_, sides)| sides["xmin"][0].as_str().map(str::to_owned))
+        .collect();
+    Ok(Geo {
+        column: column.to_owned(),
+        shape: shape(&shapes["geometry_types"]),
+        crs,
+        system,
+        covering,
+    })
+}
+
+pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
+    let file = open(source)?;
+    let entries = file.metadata().file_metadata().key_value_metadata();
+    let text = entries
+        .into_iter()
+        .flatten()
+        .find(|entry| entry.key == "geo")
+        .and_then(|entry| entry.value.clone())
+        .ok_or_else(|| refuse(DAMAGED))?;
+    let geo = geo(&text)?;
+
+    let fields = file.schema().fields().clone();
+    let shapes = fields
+        .iter()
+        .position(|field| *field.name() == geo.column)
+        .ok_or_else(|| refuse(DAMAGED))?;
+    let others: Vec<(usize, &Field)> = fields
+        .iter()
+        .enumerate()
+        .filter(|(number, field)| *number != shapes && !geo.covering.contains(field.name()))
+        .map(|(number, field)| (number, field.as_ref()))
+        .collect();
+    let columns: Vec<Column> = names(others.iter().map(|(_, field)| field.name().clone()))?
+        .into_iter()
+        .zip(others)
+        .map(|(name, (number, field))| Column {
+            number,
+            name,
+            kind: Column::kind(field.data_type()),
+        })
+        .collect();
+    let shown: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
+
+    let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();
+    let mut writer = Writer::create(table, &header)?;
+    let mut rows = 0;
+    for batch in file.with_batch_size(1024).build().map_err(damaged)? {
+        let batch = batch.map_err(damaged)?;
+        let shapes = cast(batch.column(shapes), &DataType::LargeBinary).map_err(|_| refuse(NOT_WKB))?;
+        let shapes = shapes.as_binary::<i64>();
+        let values = shown
+            .iter()
+            .map(|column| texts(batch.column(column.number), column.kind))
+            .collect::<Result<Vec<_>, _>>()?;
+        for row in 0..batch.num_rows() {
+            let shape = if shapes.is_null(row) {
+                String::new()
+            } else {
+                Wkb(shapes.value(row)).to_wkt().map_err(damaged)?
+            };
+            writer.row(
+                [shape.as_str()]
+                    .into_iter()
+                    .chain(values.iter().map(|column| column[row].as_str())),
+            )?;
+        }
+        rows += i64::try_from(batch.num_rows()).map_err(damaged)?;
+    }
+    writer.finish()?;
+    Ok(Table {
+        columns: columns
+            .iter()
+            .map(|column| (column.name.clone(), column.kind.to_owned()))
+            .collect(),
+        rows,
+        skipped: None,
+        shape: geo.shape,
+        crs: geo.crs,
+        system: geo.system,
+    })
+}

@@ -101,3 +101,78 @@ quietly odd.gpkg "$countries" -limit 5 -nln odd -dialect SQLite \
 head -c 60000 many.gpkg >truncated.gpkg
 rm shapefile/*.prj
 quietly no-crs.gpkg "$countries" -nln countries
+
+# Shapefiles. `zipped` puts the named files of `parts/` into an archive, under the names given.
+mkdir parts
+cp "$data/countries.shp.zip" parts/countries.zip
+unzip -q "$data/countries.shp.zip" -d parts
+shp=parts/ne_110m_admin_0_countries
+ogr2ogr -f "ESRI Shapefile" latin.shp point.csv -nln latin -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON \
+    -dialect SQLite -sql "SELECT geometry, 'Zürich' AS city FROM point" -lco ENCODING=ISO-8859-1
+python3 - "$shp" <<'PY'
+import struct, sys, zipfile
+base = sys.argv[1]
+def make(name, entries):
+    with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED) as archive:
+        # `write` would tidy up the names.
+        for entry, path in entries:
+            archive.writestr(zipfile.ZipInfo(entry), open(path, "rb").read(), zipfile.ZIP_DEFLATED)
+def shapefile(stem, under, extensions=("shp", "shx", "dbf", "prj", "cpg")):
+    return [(f"{under}.{e}", f"{stem}.{e}") for e in extensions]
+make("two.shp.zip", shapefile(base, "first/countries") + shapefile(base, "second/countries"))
+make("latin.shp.zip", shapefile("latin", "latin"))
+make("no-prj.shp.zip", shapefile(base, "countries", ("shp", "shx", "dbf")))
+make("nested.shp.zip", [("inner.zip", "parts/countries.zip")])
+make("escaping.shp.zip", shapefile(base, "../countries") + shapefile(base, "/absolute"))
+make("no-shapefile.zip", [("readme.txt", "parts/countries.zip")])
+# A million and a half points, each with the same long text: 400 MB, which takes 2 MB in the archive.
+rows = 1_500_000
+record = struct.pack("<idd", 1, 15.0, 48.0)
+# Every row of the index points at the one shape.
+shp = struct.pack(">ii", 1, 10) + record
+def header(length):
+    return struct.pack(">i20xi", 9994, length // 2) + struct.pack("<ii8d", 1000, 1, 15, 48, 15, 48, 0, 0, 0, 0)
+shx = struct.pack(">ii", 50, 10) * rows
+field = struct.pack("<11sc4xBB14x", b"text", b"C", 254, 0)
+dbf = struct.pack("<BBBBIHH20x", 3, 26, 1, 1, rows, 32 + 32 + 1, 255) + field + b"\r" + (b" " + b"a" * 254) * rows
+with zipfile.ZipFile("bomb.shp.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+    archive.writestr("bomb.shp", header(100 + len(shp)) + shp)
+    archive.writestr("bomb.shx", header(100 + len(shx)) + shx)
+    archive.writestr("bomb.dbf", dbf)
+    archive.write(f"{base}.prj", "bomb.prj")
+PY
+head -c 100000 "$data/countries.shp.zip" >truncated.zip
+cp "$data/rivers.geojson" renamed.zip
+
+# GeoJSON
+cat >mixed.geojson <<'JSON'
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"tags":["a","b"],"counts":[1,2],"at":"12:00:00","nested":{"a":1}},"geometry":{"type":"Point","coordinates":[15,48]}},
+{"type":"Feature","properties":{},"geometry":null},
+{"type":"Feature","properties":{},"geometry":{"type":"MultiPoint","coordinates":[]}},
+{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[]}}
+]}
+JSON
+head -c 20000 "$data/rivers.geojson" >truncated.geojson
+cp "$data/places.parquet" renamed.geojson
+
+# CSV
+printf 'name;Longitude;Latitude;code\nWien;16,37;48,21;007\nfar;200;48;1\nsouth;16;-91;2\nnone;;;3\ntext;east;north;4\nGraz;15.44;47.07;010\n' >semicolons.csv
+printf 'x\ty\tWKT\n15\t48\tPOINT (0 0)\n' >tabs.csv
+printf 'lon,lat,whole,decimal,late\n' >types.csv
+for i in $(seq 5000); do echo "15,48,$i,$i,$i"; done >>types.csv
+printf '15,48,-7,2.5,unknown\n' >>types.csv
+printf '\xef\xbb\xbfLON,LAT\n15,48\n' >bom.csv
+printf 'name,height\nWien,151\n' >no-columns.csv
+printf 'name,lon,lat\n"Wien,16,48\n' >truncated.csv
+printf 'name,lon,lat\nK\xf6ln,7,51\n' >latin-1.csv
+printf 'lon,lat\nabc,def\n' >no-coordinates.csv
+cp "$data/places.parquet" renamed.csv
+cp "$data/rivers.geojson" renamed.parquet
+head -c 5000 "$data/places.parquet" >truncated.parquet
+python3 - <<'PY'
+import zipfile
+with zipfile.ZipFile("many.shp.zip", "w") as archive:
+    for number in range(101):
+        archive.writestr(f"{number}.shp", b"")
+PY
