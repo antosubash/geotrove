@@ -16,8 +16,9 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app::models::{Dataset, DatasetVersion, Grant, User};
+use app::models::{Dataset, DatasetVersion, Grant, Invitation, User};
 use laravel::axum::http::{Method, header};
+use laravel::model::create;
 use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -148,6 +149,9 @@ fn the_matrix_hides_datasets_and_what_belongs_to_them() {
     }
 }
 
+/// Someone with an open invitation to the dataset. Only its owner learns about them.
+const INVITED: &str = "invited@example.org";
+
 /// One dataset with everyone around it, and what the names in an address stand for.
 struct World {
     people: People,
@@ -164,7 +168,15 @@ impl World {
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(people.colleague.id))
             .first_or_fail()
             .await?;
+        let invitation = create!(Invitation {
+            dataset_id: dataset.id,
+            email: INVITED,
+            token_hash: laravel::str::uuid7().to_string(),
+            expires_at: laravel::now().plus(1.days()),
+        })
+        .await?;
         let mut values = BTreeMap::from([
+            ("invitation", invitation.id.to_string()),
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
             ("number", "1".to_owned()),
@@ -417,6 +429,7 @@ async fn every_route_answers_as_listed(app: Application) -> laravel::Result<()> 
                     .flat_map(|(other, user)| [Some(&user.email), (other != "owner").then_some(&user.name)])
                     .flatten()
                     .cloned()
+                    .chain((who != "owner").then(|| INVITED.to_owned()))
                     .collect();
                 let decoy = [DECOY.to_owned()];
                 let mut hidden = others

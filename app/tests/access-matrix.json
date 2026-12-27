@@ -90,6 +90,25 @@
         "colleague": "302 /datasets",
         "owner": "302 /datasets"
     },
+    "GET /invitations": {
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": 404
+    },
+    "POST /invitations": {
+        "send": {
+            "token": "{token}"
+        },
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": 404
+    },
     "POST /logout": {
         "guest": "302 /login",
         "stranger": "302 /",
@@ -191,6 +210,25 @@
         "owner": "302 /"
     },
     "DELETE /datasets/{dataset}/grants/{grant}": {
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": "302 /"
+    },
+    "POST /datasets/{dataset}/invitations": {
+        "send": {
+            "email": "partner@example.org"
+        },
+        "guest": 404,
+        "stranger": 404,
+        "unverified": 404,
+        "expired": 404,
+        "colleague": 404,
+        "owner": "302 /"
+    },
+    "DELETE /datasets/{dataset}/invitations/{invitation}": {
         "guest": 404,
         "stranger": 404,
         "unverified": 404,
