@@ -6,7 +6,9 @@ use laravel::prelude::*;
 use crate::http::handlers::auth::{
     password_reset_links, password_resets, registrations, sessions, social, verifications,
 };
-use crate::http::handlers::{datasets, downloads, grants, invitations, styles, tiles, uploads, welcome, withdrawals};
+use crate::http::handlers::{
+    datasets, downloads, grants, imports, invitations, styles, tiles, uploads, welcome, withdrawals,
+};
 use crate::services::large_files::PART_SIZE;
 use crate::settings;
 
@@ -64,6 +66,14 @@ pub fn routes(route: &mut Router) {
             route.get("/datasets", datasets::index);
             route.post("/datasets", datasets::store);
             route.get("/datasets/create", datasets::create);
+
+            // Each request asks Zenodo, which limits how often this server may do that.
+            route
+                .get("/imports/zenodo", imports::create)
+                .middleware(Throttle::per_minute(20).bucket("zenodo"));
+            route
+                .post("/imports/zenodo", imports::store)
+                .middleware(Throttle::per_minute(20).bucket("zenodo"));
         });
 
     // No sign-in in front of these: being sent there would tell a guest that the dataset exists.
@@ -95,6 +105,10 @@ pub fn routes(route: &mut Router) {
         .middleware(Timeout::after(5.minutes()));
     route
         .get("/versions/{version}/download", downloads::show)
+        .middleware(CacheHeaders::new().private().no_cache());
+
+    route
+        .get("/attachments/{attachment}/download", downloads::attachment)
         .middleware(CacheHeaders::new().private().no_cache());
 
     route.post("/versions/{version}/withdraw", withdrawals::store);

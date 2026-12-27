@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. Uploaded files are converted for the map.
+**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset.
 
 ## Layout
 

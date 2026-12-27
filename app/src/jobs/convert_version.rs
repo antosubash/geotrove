@@ -5,6 +5,7 @@ use laravel::container::Inject;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
+use laravel::stream::StreamExt;
 use laravel::time::Timestamp;
 use laravel::{db, task};
 use serde::Deserialize;
@@ -13,7 +14,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::models::{DatasetVersion, Kind, Meta, Status};
 use crate::services::deletions;
-use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 
 /// The name of the job in the queue.
@@ -218,7 +219,7 @@ async fn convert(
     Ok(Outcome::Done)
 }
 
-/// Copies the original to the converter. Reads it in parts, because the storage closes long downloads.
+/// Copies the original to the converter.
 async fn fetch(
     version: &DatasetVersion,
     attempt: scratch::Attempt,
@@ -233,27 +234,9 @@ async fn fetch(
     fs::create_dir_all(&folder)?;
     let mut file = tokio::fs::File::create(folder.join(name)).await?;
 
-    let size = version.size_bytes.unsigned_abs();
-    let mut position = 0;
-    while position < size {
-        let mut part = files
-            .read(&version.original_key, position..size.min(position + PART_SIZE))
-            .await?;
-        let before = position;
-        while let Some(chunk) = part.next().await {
-            match chunk {
-                Ok(chunk) => {
-                    file.write_all(&chunk).await?;
-                    position += chunk.len() as u64;
-                }
-                // The connection broke. Ask for the rest.
-                Err(_) if position > before => break,
-                Err(error) => return Err(error.into()),
-            }
-        }
-        if position == before {
-            return Err(laravel::Error::msg("the storage sent nothing"));
-        }
+    let mut original = pin!(files.read_whole(&version.original_key, version.size_bytes.unsigned_abs()));
+    while let Some(chunk) = original.next().await {
+        file.write_all(&chunk?).await?;
     }
     file.flush().await?;
 

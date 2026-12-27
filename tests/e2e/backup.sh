@@ -132,6 +132,15 @@ removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
 converted "$raster"
 converted "$vector"
 converted "$removed"
+# What an import leaves: a ready version with a second file, and a failed one whose files are gone.
+attachment=attachments/$raster/legend/file
+echo legend | storage rcat "storage:geotrove/$attachment"
+sql "INSERT INTO attachments (id, version_id, name, size_bytes, checksum, key)
+     VALUES (gen_random_uuid(), '$raster', 'legend.txt', 7, '', '$attachment')" >/dev/null
+failed_dataset=$(dataset Failed)
+sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
+     VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/gone', 'gone.tif', 7, now(), now());
+     INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$failed_dataset', 1, '')" >/dev/null
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
     storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
@@ -186,7 +195,8 @@ check "that backup passes its check" bash scripts/restore.sh --check "$work/with
 
 # Damages a copy of the backup in the named way. The check must fail and name the file.
 refuses_damage() {
-    local copy=$work/damaged file=files/originals/$raster/source.tif
+    local copy=$work/damaged key=${2:-originals/$raster/source.tif}
+    local file=files/$key
     rm -rf "${copy:?}"
     cp -a "$backup" "$copy"
     case $1 in
@@ -194,15 +204,16 @@ refuses_damage() {
         changed) printf 'X' | dd of="$copy/$file" bs=1 seek=100 conv=notrunc status=none ;;
         unlisted)
             rm "${copy:?}/$file"
-            sed -i "\|originals/$raster/|d" "$copy/files.tsv"
+            sed -i "\|$key|d" "$copy/files.tsv"
             ;;
     esac
     ! bash scripts/restore.sh --check "$copy" >"$work/check.log" 2>&1 &&
-        grep -q "originals/$raster/source.tif" "$work/check.log"
+        grep -q "$key" "$work/check.log"
 }
 check "a missing file fails the check by name" refuses_damage missing
 check "a changed file fails the check by name" refuses_damage changed
 check "a ready version's file that no list names fails the check too" refuses_damage unlisted
+check "so does an attachment that no list names" refuses_damage unlisted "$attachment"
 
 lost_in_storage() {
     local derived=storage:geotrove/derived/$vector/vector.pmtiles status=0
@@ -270,7 +281,7 @@ check "an older dump with the newer list passes its check" bash scripts/restore.
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
-docker compose stop app worker convert-worker scheduler >/dev/null
+docker compose stop app worker convert-worker import-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
 sql 'TRUNCATE users, datasets, dataset_versions, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other

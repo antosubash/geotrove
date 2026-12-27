@@ -1,4 +1,4 @@
-import { Button, Callout, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
@@ -10,25 +10,39 @@ export interface ReadyFile {
 
 /** The newest version, as its owner follows it. */
 export interface Latest {
-    status: 'uploading' | 'converting' | 'ready' | 'failed';
+    status: 'importing' | 'uploading' | 'converting' | 'ready' | 'failed';
+    /** Its files come from Zenodo and have not all arrived. */
+    is_import: boolean;
     name: string;
     reason: string | null;
 }
 
+/** A file that came with the ready one. */
+export interface Attachment {
+    id: string;
+    name: string;
+    size: string;
+}
+
 interface Props {
     file: ReadyFile | null;
+    attachments: Attachment[];
     latest: Latest | null;
     /** Then the page says elsewhere why there is no file. */
     isWithdrawn: boolean;
 }
 
 /** The download of the newest ready file, and for the owner what is happening to a newer one. */
-export default function DatasetFile({ file, latest, isWithdrawn }: Props) {
+export default function DatasetFile({ file, attachments, latest, isWithdrawn }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
-            {latest?.status === 'converting' && <Converting latest={latest} />}
+            {(latest?.status === 'importing' || latest?.status === 'converting') && <Waiting latest={latest} />}
             {latest?.status === 'failed' && (
-                <Callout variant="danger" heading="The file could not be converted" className="self-stretch">
+                <Callout
+                    variant="danger"
+                    heading={latest.is_import ? 'The import from Zenodo failed' : 'The file could not be converted'}
+                    className="self-stretch"
+                >
                     <Text className="wrap-anywhere">
                         {latest.name}: {latest.reason ?? 'Something went wrong on the server.'}
                     </Text>
@@ -49,6 +63,7 @@ export default function DatasetFile({ file, latest, isWithdrawn }: Props) {
                     >
                         Download
                     </Button>
+                    {attachments.length > 0 && <Attachments attachments={attachments} />}
                 </>
             ) : (
                 !latest && !isWithdrawn && <Text>There is no file to download yet.</Text>
@@ -57,14 +72,40 @@ export default function DatasetFile({ file, latest, isWithdrawn }: Props) {
     );
 }
 
-/** Asks again until the conversion has ended. */
-function Converting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'withdrawn', 'map', 'latest'] });
+function Attachments({ attachments }: { attachments: Attachment[] }) {
+    return (
+        <div className="self-stretch">
+            <Heading level={2}>Attachments</Heading>
+            <ul className="mt-2 flex flex-col gap-1">
+                {attachments.map((attachment) => (
+                    <li key={attachment.id}>
+                        <Text className="wrap-anywhere">
+                            <Link href={`/attachments/${attachment.id}/download`} render={<a />}>
+                                {attachment.name}
+                            </Link>{' '}
+                            · {attachment.size}
+                        </Text>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+/** Asks again until the file is ready or has failed. */
+function Waiting({ latest }: { latest: Latest }) {
+    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'latest'] });
+    const isImporting = latest.status === 'importing';
 
     return (
-        <Callout heading="Your file is being converted" className="self-stretch">
+        <Callout
+            heading={isImporting ? 'Your files are being fetched from Zenodo' : 'Your file is being converted'}
+            className="self-stretch"
+        >
             <Text className="wrap-anywhere">
-                {latest.reason ?? `${latest.name} has arrived. This page updates by itself.`}
+                {isImporting
+                    ? 'You can leave this page. It updates by itself.'
+                    : (latest.reason ?? `${latest.name} has arrived. This page updates by itself.`)}
             </Text>
         </Callout>
     );

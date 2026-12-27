@@ -2,7 +2,7 @@ import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
-import DatasetFile, { type Latest, type ReadyFile } from '@/components/DatasetFile';
+import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UploadForm from '@/components/UploadForm';
@@ -19,6 +19,7 @@ interface Props {
     file: ReadyFile | null;
     /** Set when the newest file was taken back. Only those who may edit the dataset are then given it. */
     withdrawn: Withdrawal | null;
+    attachments: Attachment[];
     map: MapVersion | null;
     latest: Latest | null;
     upload_limit: UploadLimit;
@@ -31,6 +32,7 @@ export default function Show({
     is_owner,
     file,
     withdrawn,
+    attachments,
     map,
     latest,
     upload_limit,
@@ -72,7 +74,7 @@ export default function Show({
                     </Button>
                 )}
 
-                <DatasetFile file={file} latest={latest} isWithdrawn={withdrawn !== null} />
+                <DatasetFile file={file} attachments={attachments} latest={latest} isWithdrawn={withdrawn !== null} />
                 {canUpload && (
                     <UploadForm
                         datasetId={dataset.id}

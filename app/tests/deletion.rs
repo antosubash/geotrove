@@ -4,6 +4,7 @@ mod support;
 
 use std::path::Path;
 
+use app::jobs::ImportZenodo;
 use app::models::{AccessLog, Dataset, DatasetDeletion, DatasetVersion, Grant, Invitation, Status, User};
 use app::services::large_files::LargeFiles;
 use app::services::{deletions, invitations, uploads};
@@ -180,7 +181,13 @@ async fn an_unfinished_upload_ends_in_the_storage(app: Application) -> laravel::
 #[laravel::test]
 async fn a_version_in_every_status_can_be_deleted(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
-    for status in [Status::Uploading, Status::Converting, Status::Ready, Status::Failed] {
+    for status in [
+        Status::Importing,
+        Status::Uploading,
+        Status::Converting,
+        Status::Ready,
+        Status::Failed,
+    ] {
         let dataset = dataset_of(&owner).await?;
         let mut version = stored_version(&app, &dataset).await?;
         update!(version { status: status }).await?;
@@ -191,6 +198,25 @@ async fn a_version_in_every_status_can_be_deleted(app: Application) -> laravel::
         assert_eq!(stored(&version).await?, Vec::<String>::new(), "{status:?}");
         assert!(DatasetVersion::find(version.id).await?.is_none(), "{status:?}");
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_import_removes_what_it_stored_after_the_deletion(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let version = stored_version(&app, &dataset).await?;
+    delete(&app, &owner, &dataset, &dataset.title)
+        .await
+        .assert_redirect_to("/datasets");
+    let files = app.resolve::<LargeFiles>().await;
+    files.store_file(&version.original_key, Path::new(ELEVATION)).await?;
+
+    app.job(ImportZenodo { version_id: version.id })
+        .await
+        .assert_succeeded();
+    assert_eq!(stored(&version).await?, Vec::<String>::new());
+
     Ok(())
 }
 

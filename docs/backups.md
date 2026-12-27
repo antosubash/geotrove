@@ -18,14 +18,14 @@ An upload that is not finished is not in the backup. After a restore, its owner 
 
 ## Protect them
 
-**A backup holds everything, private data included.** It has every file as it was uploaded, and a database with names, email addresses and password hashes. Nothing in it is encrypted.
+**A backup holds everything, private data included.** It has every file as it was uploaded, and a database with names, email addresses and password hashes. Only the secrets among the settings and waiting emails in it are encrypted.
 
 - The script makes the folder and its files readable by you alone, also a folder that was there before. Keep it that way.
 - Keep a copy on another machine, so that one failure does not take both. Encrypt it on the way and where it lies.
 - Treat access to a backup as access to every dataset in it.
 - **Removed data stays in a backup.** The files of a dataset that is deleted in Geotrove remain in the folder, also in older copies of it. To get rid of them, delete the folder and its copies, and make a new backup.
 
-`.env` is not in the backup. Keep a copy of it apart from the backups, such as in a password manager. It holds the keys of the system.
+`.env` is not in the backup. Keep a copy of it apart from the backups, such as in a password manager. It holds the keys of the system. Secrets among the settings, such as the password for the mail server, are encrypted in the backup with `APP_KEY`. Restored with another `APP_KEY`, they have to be set again.
 
 ## Run it on a schedule
 

@@ -22,7 +22,8 @@ export default function DatasetDetails({ details }: { details: Details }) {
     const covers = period(details.covers_from, details.covers_to);
 
     const rows = [
-        ['Authors', authors.join(', ')],
+        // Names may be written as "Lovelace, Ada".
+        ['Authors', authors.join('; ')],
         ['Time covered', covers],
         ['Keywords', keywords.join(', ')],
         ['Source', url && <Link href={url}>{url}</Link>],
