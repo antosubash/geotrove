@@ -8,7 +8,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::meta::{FieldType, Layer};
-use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Status, Stop, Style, VersionStyle};
+use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
 use crate::services::tiles::Colouring;
 use crate::validation::Storable;
 
@@ -328,7 +328,7 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
     let earlier: Vec<Uuid> = DatasetVersion::query()
         .filter(
             DatasetVersion::dataset_id.eq(version.dataset_id)
-                & DatasetVersion::status.eq(Status::Ready)
+                & DatasetVersion::shown()
                 & DatasetVersion::number.lt(version.number),
         )
         .order_by(DatasetVersion::number.desc())

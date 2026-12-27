@@ -1,7 +1,6 @@
 mod support;
 
 use app::models::{Dataset, DatasetVersion, Grant, User};
-use app::policies::DatasetPolicy;
 use laravel::auth::Auth;
 use laravel::prelude::Params;
 use laravel::str::Uuid;
@@ -126,20 +125,10 @@ async fn a_grant_counts_until_it_expires(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test]
-async fn the_list_and_the_policy_agree_with_the_page(app: Application) -> laravel::Result<()> {
+async fn the_list_agrees_with_the_page(app: Application) -> laravel::Result<()> {
     let people = people().await?;
 
-    for (person, visible, managed) in [(&people.owner, true, true), (&people.colleague, true, false)] {
-        let ids = Dataset::query().filter(Dataset::visible_to(Some(person))).get().await?;
-        assert_eq!(ids.len() == 1, visible);
-        assert_eq!(
-            DatasetPolicy::view(Some(person), &people.dataset).await?.allowed(),
-            visible
-        );
-        assert_eq!(
-            DatasetPolicy::manage(Some(person), &people.dataset).await?.allowed(),
-            managed
-        );
+    for (person, managed) in [(&people.owner, true), (&people.colleague, false)] {
         app.get("/datasets")
             .acting_as(person)
             .await
@@ -148,7 +137,6 @@ async fn the_list_and_the_policy_agree_with_the_page(app: Application) -> larave
             .equals("datasets.0.is_owner", managed);
     }
     for (who, person) in &people.refused {
-        let person = person.as_ref();
         let list = match person {
             Some(person) => app.get("/datasets").acting_as(person).await,
             None => app.get("/datasets").await,
@@ -158,21 +146,12 @@ async fn the_list_and_the_policy_agree_with_the_page(app: Application) -> larave
             "unverified account" => _ = list.assert_redirect_to("/verify-email"),
             _ => _ = list.assert_inertia().has_count("datasets", 0),
         }
-        assert!(
-            !Dataset::query().filter(Dataset::visible_to(person)).exists().await?,
-            "{who}"
-        );
-        assert!(!DatasetPolicy::view(person, &people.dataset).await?.allowed(), "{who}");
-        assert!(
-            !DatasetPolicy::manage(person, &people.dataset).await?.allowed(),
-            "{who}"
-        );
     }
 
     Ok(())
 }
 
-/// No route holds only a version id yet, so the tests of versions bring their own.
+/// Not every right has a route that holds only a version id, so the tests of versions bring their own.
 fn app_with_version_routes() -> Application {
     app::testing::configure()
         .with_routing(|routing, _| {
@@ -181,6 +160,12 @@ fn app_with_version_routes() -> Application {
                     "/test/visible/{version}",
                     async |auth: Auth<User>, Params(id): Params<Uuid>| {
                         DatasetVersion::visible_or_404(&auth, id).await.map(|_| "ok")
+                    },
+                );
+                route.get(
+                    "/test/editable/{version}",
+                    async |auth: Auth<User>, Params(id): Params<Uuid>| {
+                        DatasetVersion::editable_or_404(&auth, id).await.map(|_| "ok")
                     },
                 );
                 route.get(
@@ -205,15 +190,18 @@ async fn a_version_follows_its_dataset_in(app: &Application) -> laravel::Result<
     let version = version_of(&people.dataset).await?;
 
     let visible = format!("/test/visible/{}", version.id);
+    let editable = format!("/test/editable/{}", version.id);
     let managed = format!("/test/managed/{}", version.id);
 
     app.get(&visible).acting_as(&people.owner).await.assert_ok();
+    app.get(&editable).acting_as(&people.owner).await.assert_ok();
     app.get(&managed).acting_as(&people.owner).await.assert_ok();
     app.get(&visible).acting_as(&people.colleague).await.assert_ok();
+    app.get(&editable).acting_as(&people.colleague).await.assert_not_found();
     app.get(&managed).acting_as(&people.colleague).await.assert_not_found();
 
     for (who, person) in &people.refused {
-        for url in [&visible, &managed] {
+        for url in [&visible, &editable, &managed] {
             let request = app.get(url);
             let response = match person {
                 Some(person) => request.acting_as(person).await,
@@ -390,6 +378,7 @@ async fn an_owner_whose_email_is_not_confirmed_has_no_access() -> laravel::Resul
                 .form([("email", "x@example.org")]),
             app.delete(format!("{url}/invitations/{}", laravel::str::uuid7())),
             app.get(format!("/test/visible/{}", version.id)),
+            app.get(format!("/test/editable/{}", version.id)),
             app.get(format!("/test/managed/{}", version.id)),
         ] {
             request.acting_as(&owner).await.assert_not_found();

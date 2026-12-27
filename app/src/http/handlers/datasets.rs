@@ -8,7 +8,8 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::config::uploads::{Uploads, readable_size};
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Status, User};
+use crate::models::{Dataset, DatasetVersion, Grant, Invitation, User};
+use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::details::{self, Details, entries};
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
@@ -28,10 +29,10 @@ pub struct NewDataset {
 }
 
 #[laravel::auth::page(home)]
-pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
     let datasets = Dataset::query()
         .with(Dataset::owner)
-        .filter(Dataset::visible_to(Some(&user)))
+        .filter(Dataset::own_or_shared_with(&Visitor::of(&auth).await?))
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
@@ -68,7 +69,7 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewDataset>) ->
 }
 
 pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
-    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let dataset = Dataset::editable_or_404(&auth, id).await?;
 
     Ok(inertia::render(
         "datasets/edit",
@@ -91,7 +92,7 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
 
 pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let mut dataset = Dataset::managed_or_404(&auth, id).await?;
+    let mut dataset = Dataset::editable_or_404(&auth, id).await?;
     let form = request.validate::<Details>().await?;
 
     details::save(&mut dataset, form).await?;
@@ -107,7 +108,7 @@ pub async fn show(
     files: Inject<LargeFiles>,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
-    let is_owner = auth.id().await? == Some(dataset.owner_id);
+    let is_owner = Visitor::of(&auth).await?.can(DatasetPolicy::manage, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
 
     // Only the owner learns who else has access.
@@ -156,7 +157,7 @@ pub async fn show(
 
     // Everyone with access may download a ready version.
     let ready = DatasetVersion::query()
-        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.eq(Status::Ready))
+        .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::shown())
         .order_by(DatasetVersion::number.desc())
         .first()
         .await?;

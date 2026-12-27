@@ -68,7 +68,7 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
 
 /// The version whose style is being changed. Access comes first.
 async fn styled_version(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetVersion> {
-    let version = DatasetVersion::managed_or_404(auth, id).await?;
+    let version = DatasetVersion::editable_or_404(auth, id).await?;
     if version.status != Status::Ready {
         return Err(laravel::abort_with(409, "This dataset is not ready yet."));
     }
