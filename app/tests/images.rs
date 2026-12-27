@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use app::jobs::ConvertVersion;
 use app::models::{Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, Status, User};
+use app::services::deletions;
 use futures_util::TryStreamExt;
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -82,7 +83,7 @@ async fn images(dataset: &Dataset) -> laravel::Result<Vec<Image>> {
 
 async fn stored(image: &Image) -> laravel::Result<BTreeSet<String>> {
     storage::disk("s3")?
-        .all_files(&Image::folder(image.id))
+        .all_files(&Image::folder(image.version_id, image.id))
         .try_collect()
         .await
 }
@@ -145,7 +146,7 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
         );
 
         let run = full.current_run_id.unwrap();
-        let folder = Image::folder(full.id);
+        let folder = Image::folder(version.id, full.id);
         let expected = ["full.jpg", "medium.jpg", "small.jpg"].map(|name| format!("{folder}/{run}/{name}"));
         let mut expected = BTreeSet::from(expected);
         expected.insert(format!("{folder}/original.jpg"));
@@ -224,7 +225,9 @@ async fn left_behind(version: &DatasetVersion, mark: char) -> laravel::Result<la
     )
     .insert()
     .await?;
-    storage::disk("s3")?.put(&Image::original_key_of(id), "left").await?;
+    storage::disk("s3")?
+        .put(&Image::original_key_of(version_id, id), "left")
+        .await?;
     Ok(id)
 }
 
@@ -243,7 +246,11 @@ async fn a_new_attempt_removes_what_the_last_one_left() -> laravel::Result<()> {
         let rows = images(&dataset).await?;
         assert_eq!(rows.len(), 1);
         assert_ne!(rows[0].id, left);
-        assert!(!storage::disk("s3")?.exists(&Image::original_key_of(left)).await?);
+        assert!(
+            !storage::disk("s3")?
+                .exists(&Image::original_key_of(version.id, left))
+                .await?
+        );
         Ok(())
     })
     .await
@@ -326,7 +333,11 @@ async fn an_archive_that_is_refused_leaves_nothing() -> laravel::Result<()> {
             assert_eq!(version.status, Status::Failed, "case {number}");
             assert_eq!(version.failure_reason.as_deref(), Some(reason), "case {number}");
             assert!(images(&dataset).await?.is_empty(), "case {number}");
-            assert!(!storage::disk("s3")?.exists(&Image::original_key_of(left)).await?);
+            assert!(
+                !storage::disk("s3")?
+                    .exists(&Image::original_key_of(version.id, left))
+                    .await?
+            );
             assert!(!has_archive(&version).await?);
             assert!(version.original_deleted_at.is_some());
             converter.assert_clean().await
@@ -482,4 +493,59 @@ async fn each_kind_of_dataset_takes_its_own_files(app: Application) -> laravel::
         format!("originals/{}/source.photos.zip", version.id)
     );
     Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_collection_deletes_its_photos() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| photos(folder, &[photo(folder, 0, 'a')]));
+    let app = converter.app();
+    app.scope(async || {
+        let owner = user().await?;
+        let dataset = collection(&owner).await?;
+        let version = uploaded(&app, &dataset, 1).await?;
+        send(&version).await?;
+        work(&app).await;
+        let image = images(&dataset).await?.remove(0);
+        assert!(!stored(&image).await?.is_empty());
+
+        app.delete(format!("/datasets/{}", dataset.id))
+            .form([("title", dataset.title.as_str())])
+            .acting_as(&owner)
+            .await
+            .assert_redirect_to("/datasets");
+        app.command("deletions:clean").await.assert_successful();
+        assert!(images(&dataset).await?.is_empty());
+        assert!(stored(&image).await?.is_empty());
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_collection_that_is_deleted_while_it_is_stored_leaves_nothing() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| {
+        std::thread::sleep(Duration::from_millis(1500));
+        photos(folder, &[photo(folder, 0, 'a')])
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let owner = user().await?;
+        let dataset = collection(&owner).await?;
+        let version = uploaded(&app, &dataset, 1).await?;
+        let left = left_behind(&version, 'b').await?;
+        let delete = async {
+            while converter.starts() == 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            deletions::delete(&dataset).await
+        };
+        let (_, deleted) = tokio::join!(app.job(ConvertVersion { version_id: version.id }), delete);
+        deleted?;
+
+        assert!(images(&dataset).await?.is_empty());
+        let disk = storage::disk("s3")?;
+        assert!(!disk.exists(&Image::original_key_of(version.id, left)).await?);
+        converter.assert_clean().await
+    })
+    .await
 }

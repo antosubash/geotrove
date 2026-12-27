@@ -145,7 +145,7 @@ pub async fn import(
         "skipped": unpacked.skipped,
     });
     let is_ready = db::transaction(async |_| {
-        if lock_status(version.id).await? != Status::Converting || !scratch.is_current(attempt).await? {
+        if lock_status(version.id).await? != Some(Status::Converting) || !scratch.is_current(attempt).await? {
             return Ok(false);
         }
         let (id, now): (Uuid, Timestamp) = (version.id, laravel::now().into());
@@ -182,14 +182,16 @@ pub async fn must_wait(version: &DatasetVersion) -> laravel::Result<bool> {
 
 /// Whoever adds, removes or completes the photos of a version holds this lock, so that two workers never mix theirs.
 /// Under it, `Scratch::is_current` stays true until a new worker gets the lock and sees what this one did.
-async fn lock_status(version_id: Uuid) -> laravel::Result<Status> {
+///
+/// Returns nothing for a version that was deleted.
+async fn lock_status(version_id: Uuid) -> laravel::Result<Option<Status>> {
     let version = DatasetVersion::query()
         .filter(DatasetVersion::id.eq(version_id))
         .lock_for_update()
-        .first_or_fail()
+        .first()
         .await?;
 
-    Ok(version.status)
+    Ok(version.map(|version| version.status))
 }
 
 enum Added<'a> {
@@ -207,12 +209,15 @@ async fn add_rows<'a>(
     scratch: &Scratch,
 ) -> laravel::Result<Added<'a>> {
     db::transaction(async |_| {
-        let dataset = Dataset::query()
+        let Some(dataset) = Dataset::query()
             .filter(Dataset::id.eq(version.dataset_id))
             .lock_for_update()
-            .first_or_fail()
-            .await?;
-        if lock_status(version.id).await? != Status::Converting || !scratch.is_current(attempt).await? {
+            .first()
+            .await?
+        else {
+            return Ok(Added::NotWanted);
+        };
+        if lock_status(version.id).await? != Some(Status::Converting) || !scratch.is_current(attempt).await? {
             return Ok(Added::NotWanted);
         }
         if must_wait(version).await? {
@@ -262,7 +267,7 @@ async fn add_rows<'a>(
 /// Stores one photo. Returns false if its row is gone, because someone else has cleaned up.
 async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<bool> {
     let id = photo.id;
-    let result = store_files(photo, files).await;
+    let result = store_files(photo, version_id, files).await;
 
     let is_there = db::transaction(async |_| {
         // Whoever cleans up deletes the files first and then the rows, so a row alone says nothing.
@@ -270,7 +275,7 @@ async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> lara
         if result.is_err() {
             return Image::query().filter(Image::id.eq(id)).exists().await;
         }
-        let (original_key, run_id) = (Image::original_key_of(id), photo.run_id);
+        let (original_key, run_id) = (Image::original_key_of(version_id, id), photo.run_id);
         let now: Timestamp = laravel::now().into();
         let updated = db::query!(
             "UPDATE images SET original_key = {original_key}, current_run_id = {run_id}, updated_at = {now}
@@ -291,7 +296,7 @@ async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> lara
     })
     .await?;
     if !is_there {
-        files.delete_folder(&Image::folder(id)).await?;
+        files.remove_folder(&Image::folder(version_id, id)).await?;
         return Ok(false);
     }
 
@@ -306,12 +311,14 @@ struct Stored<'a> {
     run_id: Option<Uuid>,
 }
 
-async fn store_files(photo: &Stored<'_>, files: &LargeFiles) -> laravel::Result<()> {
+async fn store_files(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> laravel::Result<()> {
     let original = photo.folder.join("original.jpg");
-    files.store_file(&Image::original_key_of(photo.id), &original).await?;
+    files
+        .store_file(&Image::original_key_of(version_id, photo.id), &original)
+        .await?;
     if let Some(run_id) = photo.run_id {
         for size in ImageSize::ALL {
-            let key = Image::copy_key(photo.id, run_id, size);
+            let key = Image::copy_key(version_id, photo.id, run_id, size);
             files.store_file(&key, &photo.folder.join(size.file_name())).await?;
         }
     }
@@ -323,13 +330,10 @@ async fn store_files(photo: &Stored<'_>, files: &LargeFiles) -> laravel::Result<
 /// not have this status any more.
 async fn remove_photos(version_id: Uuid, status: Status, files: &LargeFiles) -> laravel::Result<bool> {
     db::transaction(async |_| {
-        if lock_status(version_id).await? != status {
+        if lock_status(version_id).await? != Some(status) {
             return Ok(false);
         }
-        let images = Image::query().filter(Image::version_id.eq(version_id)).get().await?;
-        for image in images {
-            files.delete_folder(&Image::folder(image.id)).await?;
-        }
+        files.remove_folder(&Image::folder_of(version_id)).await?;
         Image::query().filter(Image::version_id.eq(version_id)).delete().await?;
         Ok(true)
     })

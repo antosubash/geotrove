@@ -17,6 +17,8 @@ pub struct AccessLog {
     pub user_id: u64,
     pub dataset_id: Uuid,
     pub version_id: Uuid,
+    /// Empty when it was the original.
+    pub attachment_id: Option<Uuid>,
     pub action: Action,
     /// Where the download started: above 0 when it continues an earlier one or asks for a piece.
     pub bytes_from: i64,

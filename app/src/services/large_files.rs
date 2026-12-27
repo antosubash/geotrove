@@ -18,6 +18,7 @@ use laravel::storage::aws_sdk_s3::operation::upload_part::UploadPartError;
 use laravel::storage::aws_sdk_s3::primitives::{ByteStream, Length};
 use laravel::storage::aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::storage::{self, S3Bucket};
+use laravel::stream::{Stream, try_stream};
 use laravel::time::Timestamp;
 use sync_wrapper::SyncWrapper;
 
@@ -26,6 +27,17 @@ pub const PART_SIZE: u64 = 64 * 1024 * 1024;
 
 /// The most parts that S3 allows in one file.
 pub const MAX_PARTS: u64 = 10_000;
+
+/// How many parts a file of this size takes.
+pub fn part_count(size: u64) -> u64 {
+    // An empty file still needs one part.
+    size.div_ceil(PART_SIZE).max(1)
+}
+
+/// The size of a part, counted from 1.
+pub fn part_size(size: u64, number: u64) -> u64 {
+    PART_SIZE.min(size - (number - 1) * PART_SIZE)
+}
 
 /// A stored part of an unfinished upload.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -213,21 +225,45 @@ impl LargeFiles {
         Ok(object.body)
     }
 
+    /// Reads a whole file of `size` bytes, part by part, because the storage closes long downloads.
+    pub fn read_whole(&self, path: &str, size: u64) -> impl Stream<Item = laravel::Result<Bytes>> + Send {
+        try_stream! {
+            let mut position = 0;
+            while position < size {
+                let start = position;
+                let mut part = self.read(path, start..size.min(start + PART_SIZE)).await?;
+                while let Some(chunk) = part.next().await {
+                    match chunk {
+                        Ok(chunk) => {
+                            position += chunk.len() as u64;
+                            yield chunk;
+                        }
+                        // The connection broke. Ask for the rest.
+                        Err(_) if position > start => break,
+                        Err(error) => Err(error)?,
+                    }
+                }
+                if position == start {
+                    Err(laravel::Error::msg("the storage sent nothing"))?;
+                }
+            }
+        }
+    }
+
     async fn store_file_parts(&self, path: &str, upload_id: &str, file: &Path) -> laravel::Result<()> {
         let size = std::fs::metadata(file)?.len();
         let mut parts = Vec::new();
 
-        // An empty file still needs one part.
-        for index in 0..size.div_ceil(PART_SIZE).max(1) {
-            let offset = index * PART_SIZE;
-            let length = PART_SIZE.min(size - offset);
+        for number in 1..=part_count(size) {
+            let offset = (number - 1) * PART_SIZE;
+            let length = part_size(size, number);
             let body = ByteStream::read_from()
                 .path(file)
                 .offset(offset)
                 .length(Length::Exact(length))
                 .build()
                 .await?;
-            let number = i32::try_from(index + 1)?;
+            let number = i32::try_from(number)?;
             let etag = self.send_part(path, upload_id, number, length, body).await??;
             parts.push(completed_part(number, &etag));
         }
@@ -262,21 +298,38 @@ impl LargeFiles {
 
     /// Gives up every unfinished upload to a path, also those whose id was lost.
     pub async fn abort_unfinished(&self, path: &str) -> laravel::Result<()> {
-        let key = self.bucket.key(path)?;
-        // The prefix also finds longer keys.
-        self.abort_where(&key, |found| found == key).await
-    }
-
-    /// Deletes everything whose path starts with that of the folder, also what is still being uploaded.
-    pub async fn delete_folder(&self, path: &str) -> laravel::Result<()> {
-        let prefix = format!("{}/", self.bucket.key(path)?);
-        self.abort_where(&prefix, |_| true).await?;
-        storage::disk("s3")?.delete_directory(path).await?;
+        for upload_id in self.unfinished(path).await? {
+            self.abort(path, &upload_id).await?;
+        }
 
         Ok(())
     }
 
-    async fn abort_where(&self, prefix: &str, is_meant: impl Fn(&str) -> bool) -> laravel::Result<()> {
+    /// The ids of all unfinished uploads to a path.
+    pub async fn unfinished(&self, path: &str) -> laravel::Result<Vec<String>> {
+        let key = self.bucket.key(path)?;
+        let found = self.unfinished_below(&key).await?;
+
+        // The prefix also finds longer keys.
+        Ok(found
+            .into_iter()
+            .filter(|(found, _)| *found == key)
+            .map(|(_, upload_id)| upload_id)
+            .collect())
+    }
+
+    /// Removes everything below a path, unfinished uploads included. It succeeds when there is nothing.
+    pub async fn remove_folder(&self, path: &str) -> laravel::Result<()> {
+        // First, because an upload that is completed in between leaves a file.
+        for (key, upload_id) in self.unfinished_below(&format!("{}/", self.bucket.key(path)?)).await? {
+            self.abort_key(&key, &upload_id).await?;
+        }
+
+        storage::disk("s3")?.delete_directory(path).await
+    }
+
+    /// The key and the id of each unfinished upload whose key starts like this.
+    async fn unfinished_below(&self, prefix: &str) -> laravel::Result<Vec<(String, String)>> {
         let mut unfinished = Vec::new();
         let (mut key_marker, mut upload_marker) = (None, None);
         loop {
@@ -291,11 +344,7 @@ impl LargeFiles {
                 .send()
                 .await?;
             for upload in page.uploads.unwrap_or_default() {
-                if let (Some(key), Some(id)) = (upload.key, upload.upload_id)
-                    && is_meant(&key)
-                {
-                    unfinished.push((key, id));
-                }
+                unfinished.extend(upload.key.zip(upload.upload_id));
             }
             if page.is_truncated != Some(true) {
                 break;
@@ -303,11 +352,7 @@ impl LargeFiles {
             (key_marker, upload_marker) = (page.next_key_marker, page.next_upload_id_marker);
         }
 
-        for (key, upload_id) in unfinished {
-            self.abort_key(&key, &upload_id).await?;
-        }
-
-        Ok(())
+        Ok(unfinished)
     }
 
     async fn abort_key(&self, key: &str, upload_id: &str) -> laravel::Result<()> {

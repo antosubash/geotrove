@@ -27,4 +27,9 @@ impl Invitation {
     pub fn unanswered() -> Condition {
         Invitation::accepted_at.is_null()
     }
+
+    /// Its link still works.
+    pub fn open() -> Condition {
+        Self::unanswered() & Invitation::expires_at.gt(laravel::now())
+    }
 }

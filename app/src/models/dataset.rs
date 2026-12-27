@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{DatasetVersion, Grant, User};
+use crate::models::{DatasetVersion, Grant, Invitation, User};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -35,6 +35,9 @@ pub struct Dataset {
     pub covers_to: Option<Date>,
     pub source_url: Option<String>,
     pub source_doi: Option<String>,
+    /// Whether AI assistants may read it for the people who can.
+    #[default]
+    pub open_to_assistants: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -44,4 +47,6 @@ pub struct Dataset {
     pub versions: HasMany<DatasetVersion>,
     #[has_many]
     pub grants: HasMany<Grant>,
+    #[has_many]
+    pub invitations: HasMany<Invitation>,
 }

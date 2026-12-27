@@ -116,7 +116,7 @@ flowchart TB
 - `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`, or that macOS added.
 - Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone. If all files together need more than the space set aside, the archive is refused. So is one that holds two files with the same path, of any type.
 
-**Storage keys:** `images/{image}/original.jpg` and `images/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
+**Storage keys:** `images/{version}/{image}/original.jpg` and `images/{version}/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 
 **Routes.** “See” means the image or collection is visible to the person under [Access](#access). “Checker” means the owner of the collection, or someone with an `editor` grant on it. A role in a project never makes someone a checker. Everyone else gets the usual 404.
 
@@ -397,7 +397,7 @@ Later: round exact places, for example near homes or nests of rare species, find
 
 Images showed some topics that the design does not cover yet:
 
-- **Withdrawing** ([#27](https://github.com/antosubash/geotrove/issues/27)): an owner should be able to withdraw a shared version or delete a dataset. The page then says it was withdrawn, but only to people who could already see it. This is needed before anything is public.
+- **Withdrawing** ([#27](https://github.com/antosubash/geotrove/issues/27)): done. The [release 1 plan](release-1.md#27-withdraw-and-delete) describes it.
 - **Personal data in attribute tables:** before publishing, list the columns that look personal and ask the owner to confirm.
 - **Reports** should use the same form and screen for datasets.
 - **Owners who leave:** an administrator moves the dataset to a new owner, and the log records it.

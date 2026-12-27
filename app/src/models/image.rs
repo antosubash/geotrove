@@ -70,16 +70,21 @@ pub struct Image {
 }
 
 impl Image {
-    /// Everything that is stored of an image. Built from the id, never from anything a user typed.
-    pub fn folder(id: Uuid) -> String {
-        format!("images/{id}")
+    /// Everything that is stored of the images of a version, so that it can be removed at once.
+    pub fn folder_of(version_id: Uuid) -> String {
+        format!("images/{version_id}")
     }
 
-    pub fn original_key_of(id: Uuid) -> String {
-        format!("{}/original.jpg", Self::folder(id))
+    /// Everything that is stored of an image. Built from ids, never from anything a user typed.
+    pub fn folder(version_id: Uuid, id: Uuid) -> String {
+        format!("{}/{id}", Self::folder_of(version_id))
     }
 
-    pub fn copy_key(id: Uuid, run_id: Uuid, size: ImageSize) -> String {
-        format!("{}/{run_id}/{}", Self::folder(id), size.file_name())
+    pub fn original_key_of(version_id: Uuid, id: Uuid) -> String {
+        format!("{}/original.jpg", Self::folder(version_id, id))
+    }
+
+    pub fn copy_key(version_id: Uuid, id: Uuid, run_id: Uuid, size: ImageSize) -> String {
+        format!("{}/{run_id}/{}", Self::folder(version_id, id), size.file_name())
     }
 }

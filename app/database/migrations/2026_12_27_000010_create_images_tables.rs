@@ -17,12 +17,12 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("images", |table| {
             table.uuid("id").primary();
-            table.foreign_uuid("dataset_id").constrained().restrict_on_delete();
+            table.foreign_uuid("dataset_id").constrained().cascade_on_delete();
             table
                 .foreign_uuid("version_id")
                 .index()
                 .references("dataset_versions")
-                .restrict_on_delete();
+                .cascade_on_delete();
             table.string("name");
             // SHA-256 of the original. Empty for a photo that could not be unpacked.
             table.string("checksum").length(64).nullable();
