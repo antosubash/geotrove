@@ -242,3 +242,17 @@ mod behind_a_web_server_with_https {
         assert_eq!(login_redirect(&trusting("")).await, "http://gis.example.org/login");
     }
 }
+
+#[laravel::test]
+async fn a_name_that_cannot_be_stored_is_refused_politely(app: Application) {
+    app.post("/register")
+        .form([
+            ("name", "Ada\0Lovelace"),
+            ("email", "ada@example.org"),
+            ("password", "correct-horse-battery"),
+            ("password_confirmation", "correct-horse-battery"),
+        ])
+        .await
+        .assert_invalid(&["name"])
+        .assert_guest();
+}
