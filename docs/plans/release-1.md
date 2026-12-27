@@ -220,7 +220,7 @@ Each task writes the failing tests first, adds its routes to the access matrix, 
 
 **Files:** migration, model `Invitation`, handler `invitations`, `app/resources/js/pages/invitations/show.tsx`, `Sharing.tsx`, `app/tests/invitations.rs`
 
-An owner who shares with an address that has no verified account is offered to invite it. The email holds a link with 43 random letters and digits, which are as hard to guess as 32 random bytes. The database keeps only their SHA-256 hash. The link works for 14 days and once. Its secret is in the query and not in the path, because the framework logs the path of each request.
+An owner who shares with an address that has no verified account is offered to invite it. The email holds a link with 43 random letters and digits, which are as hard to guess as 32 random bytes. The database keeps only their SHA-256 hash. The link works for 14 days and once. Its secret is in the query and not in the path, because the framework logs the path of each request. Sessions are always encrypted in the database, because they hold the last address opened.
 
 The page shows who invites, but nothing of the dataset. The address is fixed. Opening the link proves that the person reads that mailbox, so the new account is verified.
 

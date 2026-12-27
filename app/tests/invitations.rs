@@ -2,6 +2,7 @@ mod support;
 
 use app::mail::InvitationEmail;
 use app::models::{Dataset, Grant, Invitation, User};
+use laravel::db;
 use laravel::mail::{self, MailFake};
 use laravel::model::{create, update};
 use laravel::testing::TestRequest;
@@ -407,6 +408,30 @@ async fn the_database_holds_only_a_hash_of_the_link(app: Application) -> laravel
     assert_ne!(stored.token_hash, token(&link));
     let hash = format!("http://localhost/invitations?token={}", stored.token_hash);
     app.get(hash).await.assert_not_found();
+
+    Ok(())
+}
+
+fn stored_sessions() -> Application {
+    app::testing::configure()
+        .with_env("SESSION_DRIVER", "database")
+        .create()
+}
+
+/// The framework stores the last address each visitor opened, which includes the secret.
+#[laravel::test(app = stored_sessions)]
+async fn opening_the_link_leaves_no_readable_copy_in_the_database(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (_, _, link) = invited(&app, &mail, PARTNER).await?;
+    app.get(&link).await.assert_ok();
+
+    let sessions: Vec<String> = db::table("sessions").pluck("payload").await?;
+    assert!(!sessions.is_empty());
+    for payload in sessions {
+        assert!(!payload.contains(token(&link)), "{payload}");
+        // Not merely in another spelling: a readable session names what it holds.
+        assert!(!payload.contains("_previous"), "{payload}");
+    }
 
     Ok(())
 }

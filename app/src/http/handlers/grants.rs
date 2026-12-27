@@ -19,14 +19,13 @@ pub struct NewGrant {
 }
 
 impl NewGrant {
-    /// The checked form, for a person who may manage `dataset`.
-    pub async fn from(request: &Request, dataset: &Dataset) -> laravel::Result<Self> {
+    /// The checked form, for a dataset of `owner`.
+    pub async fn from(request: &Request, owner: &User) -> laravel::Result<Self> {
         let form = request.validate::<Self>().await?;
 
         if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
             invalid!(expires_at => "Choose a date in the future.");
         }
-        let owner = User::find_or_fail(dataset.owner_id).await?;
         if form.email == owner.email {
             invalid!(email => "You own this dataset, so you already have access.");
         }
@@ -38,7 +37,8 @@ impl NewGrant {
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    let form = NewGrant::from(&request, &dataset).await?;
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let form = NewGrant::from(&request, &owner).await?;
 
     let person = User::query().filter(User::email.eq(&form.email)).first().await?;
     // An unconfirmed address answers like an unknown one, so nobody learns who has started to register.
