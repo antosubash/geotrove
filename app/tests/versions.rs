@@ -346,3 +346,29 @@ async fn a_first_file_from_an_assistant_waits_if_others_can_find_the_dataset() -
     })
     .await
 }
+
+#[laravel::test]
+async fn a_file_that_an_assistant_sends_is_marked_whoever_announced_it(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let owner = user().await?;
+    let mut dataset = dataset_of(&owner).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    announce(&app, &owner, &dataset, &json!({ "name": "snow.tif", "size": 4 }))
+        .await
+        .assert_ok();
+    let version = DatasetVersion::query().first_or_fail().await?;
+
+    for (holder, is_marked) in [(Holder::Script, false), (Holder::Assistant, true)] {
+        app.put(format!("/api/versions/{}/parts/1", version.id))
+            .token(token(&owner, holder).await?.plain_text())
+            .header("content-length", "4")
+            .body("part")
+            .await
+            .assert_no_content();
+        assert_eq!(fresh(&version).await?.needs_release, is_marked, "{holder:?}");
+    }
+    Ok(())
+}

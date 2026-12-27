@@ -10,8 +10,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
-    // What people see today stays visible.
-    tx.query("UPDATE dataset_versions SET released_at = coalesce(updated_at, now()) WHERE status = 'ready'")
+    // What people see today stays visible. Withdrawing changed `updated_at`, so the start of the upload is closest.
+    tx.query("UPDATE dataset_versions SET released_at = coalesce(created_at, now()) WHERE status = 'ready'")
         .update()
         .await?;
 

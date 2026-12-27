@@ -2,6 +2,7 @@ use laravel::auth::Auth;
 use laravel::axum::body::Body;
 use laravel::axum::http::{HeaderMap, header};
 use laravel::http::NoContent;
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -62,11 +63,15 @@ pub async fn store(
         name: &form.name,
         size: i64::try_from(form.size)?,
         change_note: form.change_note.as_deref(),
-        needs_release: matches!(Visitor::of(&auth).await?.through(), Through::Assistant(_)),
+        needs_release: is_assistant(&auth).await?,
     };
     let version = uploads::start(&files, &dataset, file, kind).await?;
 
     Ok(Json(json!({ "version_id": version.id, "part_size": PART_SIZE })))
+}
+
+async fn is_assistant(auth: &Auth<User>) -> laravel::Result<bool> {
+    Ok(matches!(Visitor::of(auth).await?.through(), Through::Assistant(_)))
 }
 
 /// The parts that have arrived, so that an upload can continue where it stopped.
@@ -94,11 +99,11 @@ pub async fn update(
     headers: HeaderMap,
     body: Body,
 ) -> laravel::Result<NoContent> {
-    let version = DatasetVersion::fillable_or_404(&auth, id).await?;
+    let mut version = DatasetVersion::fillable_or_404(&auth, id).await?;
     if !u64::try_from(number).is_ok_and(|number| (1..=uploads::part_count(&version)).contains(&number)) {
         return Err(laravel::abort(404));
     }
-    let (Status::Uploading, Some(upload_id)) = (version.status, &version.upload_id) else {
+    let (Status::Uploading, Some(upload_id)) = (version.status, version.upload_id.clone()) else {
         return Err(uploads::too_late(&files, &version).await?);
     };
     // The storage wants to know the size before the first byte. `LimitBody` has checked that it is not too large.
@@ -107,8 +112,13 @@ pub async fn update(
         .and_then(|length| length.to_str().ok()?.parse().ok())
         .ok_or_else(|| laravel::abort(411))?;
 
+    // Someone else may have announced the file.
+    if !version.needs_release && is_assistant(&auth).await? {
+        update!(version { needs_release: true }).await?;
+    }
+
     let stored = files
-        .store_part(&version.original_key, upload_id, number, size, body)
+        .store_part(&version.original_key, &upload_id, number, size, body)
         .await?;
 
     if stored {
