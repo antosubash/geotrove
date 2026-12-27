@@ -155,16 +155,13 @@ async fn the_account_emails_arrive_through_the_mail_server(app: Application) -> 
 
     let received = server.received();
     assert_eq!(received.len(), 2, "{received:?}");
+    let from = format!("From: \"{}\" <{SENDER}>", app.config().app.name);
     for (email, to, link) in [
         (&received[0], "ada@example.org", "/verify-email/"),
         (&received[1], "grace@example.org", "/reset-password?"),
     ] {
         assert_eq!(email.from, SENDER);
-        assert!(
-            email.data.contains("From: \"Geotrove\" <geotrove@institute.example>"),
-            "{}",
-            email.data
-        );
+        assert!(email.data.contains(&from), "{}", email.data);
         assert!(!email.data.contains("geotrove.invalid"), "{}", email.data);
         assert_eq!(email.recipients, [to]);
         assert!(email.text().contains(link), "{}", email.data);
