@@ -374,7 +374,7 @@ The raster tile route gains `classes=1:1f77b4,2:ff7f0e`. At most 64 classes or s
 - a raster with red, green and blue bands offers no colours to edit
 - two different styles never share an `ETag`; wrong `classes` in the address answer 422, but only to people who see the dataset
 - a popup shows `<img onerror=…>` in an attribute as plain text
-- deleting the style brings back the default
+- deleting the style brings back the earlier version's style, or the default if there is none
 - each colour scale has a legend, and the preview matches the saved map
 
 **Done when** a saved style is what everyone who may open the dataset sees first.
