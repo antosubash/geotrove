@@ -2,7 +2,7 @@ import type { MapVersion } from '@/lib/dataset-map';
 
 /** What a map of a vector file has to say about shapes that it does not show at this zoom. */
 export function missingShapes(
-    { layers, complete_from }: Pick<MapVersion, 'layers' | 'complete_from'>,
+    { layers, complete_from }: { layers: { too_small: number | null }[]; complete_from: MapVersion['complete_from'] },
     zoom: number,
 ): string[] {
     const notes: string[] = [];

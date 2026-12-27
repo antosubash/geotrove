@@ -2,13 +2,14 @@ mod support;
 
 use app::mail::InvitationEmail;
 use app::models::{Dataset, Grant, Invitation, User};
+use app::settings;
 use laravel::auth::social::Provider;
-use laravel::db;
 use laravel::mail::{self, MailFake};
 use laravel::model::{create, update};
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use laravel::{db, feature};
 use support::{comparable, dataset_of, grant, in_days, people, user};
 
 const PARTNER: &str = "partner@example.org";
@@ -667,10 +668,6 @@ async fn sharing_and_removing_access_close_an_open_invitation(app: Application) 
     Ok(())
 }
 
-fn only_invited() -> Application {
-    app::testing::configure().with_env("REGISTRATION", "invited").create()
-}
-
 #[laravel::test]
 async fn anyone_may_register_by_default(app: Application) {
     app.get("/register").await.assert_ok();
@@ -680,8 +677,9 @@ async fn anyone_may_register_by_default(app: Application) {
         .equals("registration_open", true);
 }
 
-#[laravel::test(app = only_invited)]
+#[laravel::test]
 async fn registration_can_be_limited_to_invited_people(app: Application) -> laravel::Result<()> {
+    feature::deactivate(settings::open_registration).await?;
     let mail = mail::fake();
     app.get("/register").await.assert_not_found();
     app.post("/register")
@@ -707,8 +705,9 @@ async fn registration_can_be_limited_to_invited_people(app: Application) -> lara
     Ok(())
 }
 
-#[laravel::test(app = only_invited)]
+#[laravel::test]
 async fn the_first_person_is_invited_on_the_server(app: Application) -> laravel::Result<()> {
+    feature::deactivate(settings::open_registration).await?;
     let mail = mail::fake();
     app.command("accounts:invite First@Example.org")
         .await
