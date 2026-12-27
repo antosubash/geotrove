@@ -1,0 +1,114 @@
+//! Checks `access-levels.json` itself, and that everything that decides access agrees with it.
+//! `access_matrix.rs` then tries every route.
+mod support;
+
+use app::models::{Dataset, DatasetVersion};
+use app::policies::{DatasetPolicy, Visitor};
+use laravel::auth::Authorizable;
+use laravel::testing::prelude::*;
+use support::levels::{Right, arrange, levels};
+use support::{people, version_of};
+
+/// What holds in every situation, and for a dataset that nobody has opened to others.
+#[laravel::test]
+async fn the_levels_keep_the_basic_rules(app: Application) -> laravel::Result<()> {
+    let _app = app;
+    let people = people().await?;
+    for (situation, rights) in levels() {
+        let listed: Vec<_> = rights.keys().map(String::as_str).collect();
+        let mut everyone: Vec<_> = people.everyone().iter().map(|(who, _)| *who).collect();
+        everyone.sort_unstable();
+        assert_eq!(listed, everyone, "access-levels.json, {situation}: list every person");
+
+        assert_eq!(
+            rights["unverified account"], rights["guest"],
+            "{situation}: an unverified account counts as a guest"
+        );
+        for (who, right) in &rights {
+            assert_eq!(
+                *right == Right::Manage,
+                who == "owner",
+                "{situation}: only the owner manages, not: {who}"
+            );
+        }
+    }
+    let held_back = &levels()["held back"];
+    for (who, _) in &people.refused {
+        assert_eq!(held_back[*who], Right::None, "held back: {who}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
+    for (situation, rights) in levels() {
+        let people = people().await?;
+        arrange(&situation);
+        let dataset = &people.dataset;
+        let version = version_of(dataset).await?;
+
+        for (who, person) in people.everyone() {
+            let case = format!("{who} ({situation})");
+            let right = rights[who];
+            let visitor = Visitor::in_browser(person.cloned());
+            let request = app.get(format!("/datasets/{}", dataset.id));
+            let page = match person {
+                Some(person) => request.acting_as(person).await,
+                None => request.await,
+            };
+            assert_eq!(page.status() == 200, right >= Right::See, "the page as {case}");
+
+            // The other dataset in `people` must not turn up either, so compare whole lists.
+            let sees = if right >= Right::See {
+                vec![dataset.id]
+            } else {
+                Vec::new()
+            };
+            let ids = |datasets: Vec<Dataset>| datasets.iter().map(|dataset| dataset.id).collect::<Vec<_>>();
+            let visible = Dataset::query().filter(Dataset::visible_to(&visitor)).get().await?;
+            assert_eq!(ids(visible), sees, "`visible_to` as {case}");
+            let versions = DatasetVersion::query()
+                .filter(DatasetVersion::visible_to(&visitor) & DatasetVersion::shown())
+                .get()
+                .await?;
+            let versions: Vec<_> = versions.iter().map(|version| version.id).collect();
+            assert_eq!(versions == [version.id], right >= Right::See, "versions as {case}");
+            assert!(right >= Right::See || versions.is_empty(), "versions as {case}");
+
+            let edited = Dataset::query().filter(Dataset::edited_by(&visitor)).get().await?;
+            assert_eq!(
+                ids(edited) == sees && !sees.is_empty(),
+                right >= Right::Edit,
+                "`edited_by` as {case}"
+            );
+            let managed = Dataset::query().filter(Dataset::managed_by(&visitor)).get().await?;
+            assert_eq!(
+                ids(managed) == sees && !sees.is_empty(),
+                right >= Right::Manage,
+                "`managed_by` as {case}"
+            );
+
+            for (needed, allowed) in [
+                (Right::See, visitor.can(DatasetPolicy::view, dataset).await?),
+                (Right::Edit, visitor.can(DatasetPolicy::edit, dataset).await?),
+                (Right::Manage, visitor.can(DatasetPolicy::manage, dataset).await?),
+            ] {
+                assert_eq!(allowed, right >= needed, "the policy for {needed:?} as {case}");
+            }
+
+            // A person's own list may leave out what they can only find in the catalog, but never
+            // names a dataset whose page is refused.
+            let own = Dataset::query()
+                .filter(Dataset::own_or_shared_with(&visitor))
+                .get()
+                .await?;
+            assert!(
+                ids(own).iter().all(|id| sees.contains(id)),
+                "`own_or_shared_with` as {case}"
+            );
+        }
+    }
+
+    Ok(())
+}

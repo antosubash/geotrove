@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{DatasetVersion, Kind, Meta, Status, User};
+use crate::models::{DatasetVersion, Kind, Meta, User};
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
 
@@ -104,10 +104,7 @@ async fn map_version(
     kind: Kind,
     (z, x, y): (u8, u32, u32),
 ) -> laravel::Result<DatasetVersion> {
-    let version = DatasetVersion::visible_or_404(auth, id).await?;
-    if version.status != Status::Ready {
-        return Err(laravel::abort_with(409, "This dataset is not ready yet."));
-    }
+    let version = DatasetVersion::served_or_refused(auth, id).await?;
     if version.kind != kind || !tile_exists(z, x, y) {
         return Err(laravel::abort(404));
     }

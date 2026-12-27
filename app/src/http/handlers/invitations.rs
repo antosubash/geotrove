@@ -10,6 +10,7 @@ use crate::http::handlers::datasets;
 use crate::http::handlers::grants::NewGrant;
 use crate::mail::Inviter;
 use crate::models::{Dataset, Invitation, User};
+use crate::policies::Visitor;
 use crate::services::invitations::{self, Details, Offer};
 use crate::validation::Storable;
 
@@ -154,8 +155,9 @@ pub async fn accept(auth: Auth<User>, request: Request) -> laravel::Result<Redir
     // Its end date may have passed already.
     let visible = match dataset {
         Some(id) => {
+            let visitor = Visitor::in_browser(Some(user));
             Dataset::query()
-                .filter(Dataset::id.eq(id) & Dataset::visible_to(Some(&user)))
+                .filter(Dataset::id.eq(id) & Dataset::visible_to(&visitor))
                 .exists()
                 .await?
         }
