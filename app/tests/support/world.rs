@@ -14,7 +14,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::levels::arrange;
-use super::{People, people, raster, tile_at, user, vector};
+use super::{People, people, photos, raster, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,6 +22,7 @@ pub enum Version {
     Uploading,
     Raster,
     Vector,
+    Images,
 }
 
 /// Someone with an open invitation to the dataset. Only its owner learns about them.
@@ -60,6 +61,7 @@ impl World {
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
             ("number", "1".to_owned()),
+            ("size", "small".to_owned()),
             ("email", user().await?.email),
             ("new_email", format!("{}@example.org", laravel::str::uuid7())),
             ("id", people.owner.id.to_string()),
@@ -73,6 +75,13 @@ impl World {
 
         if let Some(version) = version {
             let (version, tile) = match version {
+                Version::Images => {
+                    let version = photos::archive_of(dataset).await?;
+                    let image = photos::photo(&version, "walk.jpg", Some(photos::PLACE)).await?;
+                    values.insert("image", image.id.to_string());
+                    private.push(image.id.to_string());
+                    (version, None)
+                }
                 Version::Uploading => (upload(app, &people).await?, None),
                 Version::Raster => (
                     raster::raster_version(app, dataset, &files.raster.1).await?,

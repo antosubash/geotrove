@@ -27,6 +27,7 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Json<Paginator<Value>>> 
             "id": dataset.id,
             "title": dataset.title,
             "licence": dataset.licence,
+            "kind": dataset.kind,
             "owner": dataset.owner.name,
         })
     })))
