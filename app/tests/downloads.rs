@@ -13,7 +13,7 @@ use laravel::axum::http::Method;
 use laravel::model::update;
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
-use support::{comparable, dataset_of, grant, open, people, user, version_of, version_with};
+use support::{comparable, dataset_of, delete_original, grant, open, people, user, version_of, version_with};
 use tempfile::NamedTempFile;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -81,13 +81,27 @@ async fn the_owner_and_colleagues_get_the_original_and_nobody_else_does(app: App
     }
 
     let missing = laravel::str::uuid7().to_string();
+    // Without the current version, Inertia answers 409 and asks for a fresh page.
+    let page = app.get("/login").await.assert_inertia().page().version.clone();
+    let kinds: [&[(&str, &str)]; 3] = [
+        &[("accept", "text/html")],
+        &[("accept", "application/json")],
+        &[
+            ("accept", "text/html"),
+            ("x-inertia", "true"),
+            ("x-inertia-version", page.as_str()),
+        ],
+    ];
     for (who, person) in &people.refused {
-        for accept in ["text/html", "application/json"] {
+        for headers in kinds {
             let mut answers = Vec::new();
             for id in [&version.id.to_string(), &missing, "not-an-id"] {
                 // A range must not change the answer either.
                 for range in [None, Some("bytes=0-9"), Some("bytes=999999999-")] {
-                    let mut request = app.get(format!("/versions/{id}/download")).header("accept", accept);
+                    let mut request = app.get(format!("/versions/{id}/download"));
+                    for (name, value) in headers {
+                        request = request.header(name, value);
+                    }
                     if let Some(range) = range {
                         request = request.header("range", range);
                     }
@@ -99,7 +113,7 @@ async fn the_owner_and_colleagues_get_the_original_and_nobody_else_does(app: App
                     answers.push(comparable(&response, id));
                 }
             }
-            assert!(answers.iter().all(|answer| *answer == answers[0]), "{who} {accept}");
+            assert!(answers.iter().all(|answer| *answer == answers[0]), "{who} {headers:?}");
         }
     }
 
@@ -146,7 +160,11 @@ async fn a_range_gets_exactly_its_bytes(app: Application) -> laravel::Result<()>
         assert!(response.bytes()[..] == original[start..end], "{range}");
     }
 
-    for range in [format!("bytes={size}-"), "bytes=999999999-".to_owned()] {
+    for range in [
+        format!("bytes={size}-"),
+        "bytes=999999999-".to_owned(),
+        "bytes=200-100".to_owned(),
+    ] {
         let response = app.get(url(&version)).header("range", &range).acting_as(&owner).await;
         assert_eq!(response.status(), 416, "{range}");
         response.assert_header("content-range", &format!("bytes */{size}"));
@@ -277,7 +295,9 @@ async fn a_download_stops_after_the_part_in_which_access_ends(app: Application) 
     let (body, first) = first_chunk(response.into_body()).await;
     Grant::query().filter(Grant::id.eq(granted.id)).delete().await?;
 
-    assert_eq!(read_numbered(body, first).await, (PART_SIZE, true, false));
+    let seen = read_numbered(body, first).await;
+    delete_original(&version).await?;
+    assert_eq!(seen, (PART_SIZE, true, false));
 
     Ok(())
 }
@@ -293,7 +313,9 @@ async fn a_slow_reader_gets_the_whole_file(app: Application) -> laravel::Result<
     let (body, first) = first_chunk(response.into_body()).await;
     tokio::time::sleep(Duration::from_secs(40)).await;
 
-    assert_eq!(read_numbered(body, first).await, (TWO_PARTS, true, true));
+    let seen = read_numbered(body, first).await;
+    delete_original(&version).await?;
+    assert_eq!(seen, (TWO_PARTS, true, true));
 
     Ok(())
 }
@@ -340,7 +362,9 @@ async fn a_download_survives_a_storage_that_drops_connections() -> laravel::Resu
 
         let response = open(&app, &owner, &url(&version)).await;
         let body = response.into_body().into_data_stream();
-        assert_eq!(read_numbered(body, Vec::new()).await, (TWO_PARTS, true, true));
+        let seen = read_numbered(body, Vec::new()).await;
+        delete_original(&version).await?;
+        assert_eq!(seen, (TWO_PARTS, true, true));
         assert!(cuts.load(Ordering::Relaxed) >= 3);
 
         Ok(())

@@ -120,7 +120,7 @@ enum Asked {
 }
 
 impl Asked {
-    /// Anything but one well-formed range gets the whole file, as the standard allows.
+    /// A malformed header, or one with several ranges, gets the whole file, as the standard allows.
     fn parse(header: &str, size: u64) -> Self {
         let Ok(parsed) = parse_range_header(header) else {
             return Self::Everything;

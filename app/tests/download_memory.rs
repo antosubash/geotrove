@@ -5,7 +5,7 @@ mod support;
 
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
-use support::{dataset_of, open, user, version_with};
+use support::{dataset_of, delete_original, open, user, version_with};
 
 const MIB: u64 = 1024 * 1024;
 
@@ -38,6 +38,8 @@ async fn a_download_does_not_hold_the_file_in_memory(app: Application) -> larave
     while let Some(chunk) = body.next().await {
         read += chunk?.len() as u64;
     }
+
+    delete_original(&version).await?;
 
     assert_eq!(read, size);
     let peak = peak_memory()? / MIB;

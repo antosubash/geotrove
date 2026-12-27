@@ -8,6 +8,7 @@ use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
 use laravel::axum::http::{Request, Response};
 use laravel::model::{create, update};
+use laravel::storage;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
@@ -155,4 +156,9 @@ pub async fn version_with(
     .await?;
 
     Ok(version)
+}
+
+/// Frees the space of a large original, because all test runs share one bucket.
+pub async fn delete_original(version: &DatasetVersion) -> laravel::Result<()> {
+    storage::disk("s3")?.delete(&version.original_key).await
 }
