@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod catalog;
 pub mod collections;
 pub mod conversions;
 pub mod deletions;
