@@ -12,7 +12,6 @@ use reqwest::header::CONTENT_LENGTH;
 use reqwest::{Body, Method};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
@@ -53,9 +52,13 @@ struct Note {
     version: Option<String>,
     #[serde(default)]
     part_size: u64,
+    /// The file is complete on the server, and only the end of the conversion is waited for.
+    #[serde(default)]
+    sent: bool,
 }
 
 struct File {
+    /// Where it really is, to know it again.
     path: PathBuf,
     name: String,
     size: u64,
@@ -64,9 +67,10 @@ struct File {
 
 impl File {
     fn at(path: &Path) -> anyhow::Result<Self> {
-        let path = std::fs::canonicalize(path).with_context(|| format!("cannot open {}", path.display()))?;
+        // The name as given: a link may point to a file that is named after its content.
         let name = path.file_name().and_then(|name| name.to_str());
         let name = name.context("the file's name is not valid text")?.to_owned();
+        let path = std::fs::canonicalize(path).with_context(|| format!("cannot open {}", path.display()))?;
         let meta = std::fs::metadata(&path)?;
         if !meta.is_file() {
             bail!("{name} is not a file");
@@ -97,7 +101,8 @@ pub async fn run(upload: Upload) -> anyhow::Result<()> {
     };
     // The same file to the same place on the same server continues. Anything else is its own upload.
     let key = format!("{}\0{}\0{target}", api.server, file.path.display());
-    let key: String = Sha256::digest(key).iter().map(|byte| format!("{byte:02x}")).collect();
+    let key = config::hashed(&key);
+    let _lock = config::lock(&key)?;
     let note_path = config::upload_note(&key)?;
 
     let mut note: Option<Note> = config::read(&note_path)?;
@@ -106,15 +111,27 @@ pub async fn run(upload: Upload) -> anyhow::Result<()> {
         .filter(|note| (note.size, note.changed) != (file.size, file.changed))
     {
         eprintln!("The file has changed since the last try, so it is sent from the start.");
-        if let Some(version) = old.version.take() {
+        if let Some(version) = old.version.take().filter(|_| !old.sent) {
             // The server would end it after a while anyway.
             let _ = give_up(&api, &version).await;
         }
+        old.sent = false;
         (old.size, old.changed) = (file.size, file.changed);
     }
 
-    let mut started_again = false;
-    let (dataset, version) = loop {
+    // An earlier run sent the whole file, and broke off while it waited for the conversion.
+    if let Some(sent) = note.take_if(|note| note.sent) {
+        let version = sent.version.unwrap_or_default();
+        match api.get(&format!("versions/{}", api::id(&version)?)).await {
+            Ok(_) => return finish(&api, &upload, &file, &note_path, &sent.dataset, &version).await,
+            // Deleted since, so it is sent anew.
+            Err(error) if status_of(&error) == Some(404) => config::remove(&note_path)?,
+            Err(error) => return Err(error),
+        }
+    }
+
+    let (mut announced_again, mut created_again) = (false, false);
+    let (mut done, version) = loop {
         let mut current = match note.take() {
             Some(note) => note,
             None => Note {
@@ -126,38 +143,57 @@ pub async fn run(upload: Upload) -> anyhow::Result<()> {
                 },
                 version: None,
                 part_size: 0,
+                sent: false,
             },
         };
         // Kept before the file is announced, so that a break never makes a second dataset.
         config::write(&note_path, &current)?;
 
         match send(&api, &file, &mut current, &note_path).await {
-            Ok(version) => break (current.dataset, version),
-            Err(error) if started_again => return Err(error),
+            Ok(version) => break (current, version),
             // The server no longer knows this upload, or parts of it.
-            Err(error) if current.version.is_some() && matches!(status_of(&error), Some(404 | 409)) => {
+            Err(error)
+                if !announced_again && current.version.is_some() && matches!(status_of(&error), Some(404 | 409)) =>
+            {
+                announced_again = true;
                 eprintln!("The server has ended this upload, so it starts again.");
                 current.version = None;
                 note = Some(current);
             }
             // The dataset that an earlier try created is gone.
-            Err(error) if upload.dataset.is_none() && status_of(&error) == Some(404) => {
+            Err(error) if !created_again && upload.dataset.is_none() && status_of(&error) == Some(404) => {
+                created_again = true;
                 config::remove(&note_path)?;
             }
             Err(error) => {
                 return Err(error.context(format!("the file is not in dataset {}", current.dataset)));
             }
         }
-        started_again = true;
     };
-    config::remove(&note_path)?;
+    done.sent = true;
+    config::write(&note_path, &done)?;
 
+    finish(&api, &upload, &file, &note_path, &done.dataset, &version).await
+}
+
+/// Says where the file is, and waits if asked. The note goes once nothing is left to do.
+async fn finish(
+    api: &Api,
+    upload: &Upload,
+    file: &File,
+    note_path: &Path,
+    dataset: &str,
+    version: &str,
+) -> anyhow::Result<()> {
     println!("Uploaded {} to dataset {dataset} as version {version}.", file.name);
-    if upload.wait {
-        converted(&api, &version).await?;
+    if upload.wait
+        && let Some(failure) = converted(api, version).await?
+    {
+        config::remove(note_path)?;
+        bail!("the conversion failed: {failure}");
     }
 
-    Ok(())
+    config::remove(note_path)
 }
 
 async fn create(api: &Api, upload: &Upload) -> anyhow::Result<String> {
@@ -293,7 +329,8 @@ async fn give_up(api: &Api, version: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn converted(api: &Api, version: &str) -> anyhow::Result<()> {
+/// Waits until the conversion has ended. Answers with why it failed, if it did.
+async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
     eprintln!("Waiting for the conversion.");
     let mut pause = 1;
     loop {
@@ -301,9 +338,9 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<()> {
         match status["status"].as_str() {
             Some("ready") => {
                 println!("Ready.");
-                return Ok(());
+                return Ok(None);
             }
-            Some("failed") => bail!("the conversion failed: {}", field(&status, "failure_reason")),
+            Some("failed") => return Ok(Some(field(&status, "failure_reason"))),
             _ => {}
         }
         pause = (pause * 2).min(10);

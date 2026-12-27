@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 #[derive(Serialize, Deserialize)]
 pub struct Login {
@@ -88,6 +89,31 @@ pub fn keep(login: &Login) -> anyhow::Result<()> {
 
 pub fn forget() -> anyhow::Result<()> {
     remove(&login_file()?)
+}
+
+/// A short name for something that is too long, or not fit, for a file name.
+pub fn hashed(text: &str) -> String {
+    Sha256::digest(text).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Keeps a second run away from a transfer while the returned file is open. The system lets go of it
+/// when the program ends, however it ends. The files are left, because removing one would let two
+/// runs hold different locks of the same name.
+pub fn lock(what: &str) -> anyhow::Result<fs::File> {
+    let locks = folder()?.join("locks");
+    fs::create_dir_all(&locks).with_context(|| format!("cannot make {}", locks.display()))?;
+    let path = locks.join(hashed(what));
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .with_context(|| format!("cannot open {}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(fs::TryLockError::WouldBlock) => bail!("another geotrove is already doing this"),
+        Err(fs::TryLockError::Error(error)) => Err(error).context("cannot lock the transfer"),
+    }
 }
 
 /// The file of a note that lets an upload continue.

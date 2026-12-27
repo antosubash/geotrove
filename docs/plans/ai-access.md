@@ -100,7 +100,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 
 **Address and token** are kept in `geotrove/login.json` in the person's configuration folder, which only they can read. `GEOTROVE_URL` and `GEOTROVE_TOKEN` win over it. A token never goes on the command line, is never printed, goes only to the address it was given for, and goes over HTTPS unless the address is this machine. Redirects are not followed.
 
-**Breaks.** A request that broke off is sent again, and `429` is waited out. An upload keeps a note next to the login until the file is complete, so the same command continues it: it asks which parts have arrived and sends the rest. A download writes to a file that ends in `.part` and asks for the rest with `Range`.
+**Breaks.** A request that broke off is sent again, and `429` is waited out. An upload keeps a note next to the login until the file is complete, so the same command continues it: it asks which parts have arrived and sends the rest. A download writes to a file that ends in `.part` and asks for the rest with `Range`. A second run of the same transfer is refused while the first goes on.
 
 **Text from the server** is printed without control characters, and a downloaded file never gets a path or a hidden name from it. An existing file is kept unless `--force` is given.
 

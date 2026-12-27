@@ -12,6 +12,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::api::{self, Api, Failed, Tries};
 use crate::commands::field;
+use crate::config;
 use crate::text;
 
 /// The longest silence before the connection counts as broken.
@@ -50,10 +51,10 @@ pub async fn run(dataset: &str, to: Option<PathBuf>, force: bool) -> anyhow::Res
     };
     keep()?;
 
-    // The version is in the name, so the rest of another version is never added to it.
-    let mut partial = destination.clone().into_os_string();
-    partial.push(format!(".{id}.part"));
-    let partial = PathBuf::from(partial);
+    let partial = partial_of(&destination, id)?;
+    // Two runs would write over each other. Held until the file has its name.
+    let full = std::path::absolute(&partial)?;
+    let _lock = config::lock(&full.to_string_lossy())?;
     fetch(&api, id, size, &partial).await?;
 
     keep()?;
@@ -63,6 +64,15 @@ pub async fn run(dataset: &str, to: Option<PathBuf>, force: bool) -> anyhow::Res
     println!("Downloaded {}.", destination.display());
 
     Ok(())
+}
+
+/// The file to collect into. The version is in the name, so the rest of another version is never
+/// added to it. A long name is cut, so that the longer one still fits the file system.
+fn partial_of(destination: &Path, id: &str) -> anyhow::Result<PathBuf> {
+    let name = destination.file_name().context("give the name of a file")?;
+    let name = name.to_string_lossy();
+
+    Ok(destination.with_file_name(format!("{}.{id}.part", text::shortened(&name, 180))))
 }
 
 async fn fetch(api: &Api, id: &str, size: u64, partial: &Path) -> anyhow::Result<()> {
@@ -85,36 +95,55 @@ async fn fetch(api: &Api, id: &str, size: u64, partial: &Path) -> anyhow::Result
         let have = if have > size { 0 } else { have };
         bar.set_position(have);
 
-        match piece(api, id, have, size, partial, &bar).await {
-            Ok(()) => {}
-            Err(failed) => tries.failed(failed).await?,
-        }
-        let now = tokio::fs::metadata(partial).await.map_or(0, |meta| meta.len());
-        if now > have {
+        let outcome = piece(api, id, have, size, partial, &bar).await?;
+        if tokio::fs::metadata(partial).await.map_or(0, |meta| meta.len()) > have {
             tries.progressed();
-        } else if now < size {
-            tries
-                .failed(Failed::Broke(anyhow!("the server sends nothing more of the file")))
-                .await?;
+        }
+        match outcome {
+            Ok(()) => {
+                if tokio::fs::metadata(partial).await.map_or(0, |meta| meta.len()) <= have {
+                    let nothing = anyhow!("the server sends nothing more of the file");
+                    tries.failed(Failed::Broke(nothing)).await?;
+                }
+            }
+            Err(failed) => tries.failed(failed).await?,
         }
     }
 }
 
-/// One request for what is missing from `have` on.
-async fn piece(api: &Api, id: &str, have: u64, size: u64, partial: &Path, bar: &ProgressBar) -> Result<(), Failed> {
-    let local = |error: std::io::Error| {
-        Failed::Broke(anyhow::Error::new(error).context(format!("cannot write {}", partial.display())))
-    };
-    let mut request = api.request(Method::GET, &format!("versions/{id}/download"));
+/// One request for what is missing from `have` on. A break on the way is the inner error. The outer
+/// one is a file that cannot be written, which another try would not change.
+async fn piece(
+    api: &Api,
+    id: &str,
+    have: u64,
+    size: u64,
+    partial: &Path,
+    bar: &ProgressBar,
+) -> anyhow::Result<Result<(), Failed>> {
+    let local = || format!("cannot write {}", partial.display());
+    // Before the request, so that a folder that is not there fails at once.
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(partial)
+        .await
+        .with_context(local)?;
+    let mut request = api.endless(Method::GET, &format!("versions/{id}/download"));
     if have > 0 {
         request = request
             .header(RANGE, format!("bytes={have}-"))
             // Only the rest of the very same file. Otherwise the server sends all of it.
             .header(IF_RANGE, format!("\"{id}\""));
     }
-    let mut response = tokio::time::timeout(SILENCE, api::send(request))
+    let sent = tokio::time::timeout(SILENCE, api::send(request))
         .await
-        .map_err(|_| Failed::Broke(anyhow!("the server does not answer")))??;
+        .unwrap_or_else(|_| Err(Failed::Broke(anyhow!("the server does not answer"))));
+    let mut response = match sent {
+        Ok(response) => response,
+        Err(failed) => return Ok(Err(failed)),
+    };
 
     let from = if response.status() == StatusCode::PARTIAL_CONTENT {
         let starts = response
@@ -123,26 +152,18 @@ async fn piece(api: &Api, id: &str, have: u64, size: u64, partial: &Path, bar: &
             .and_then(|range| range.to_str().ok())
             .is_some_and(|range| range.starts_with(&format!("bytes {have}-")));
         if !starts {
-            return Err(Failed::Broke(anyhow!(
-                "the server sent another piece than was asked for"
-            )));
+            let other = anyhow!("the server sent another piece than was asked for");
+            return Ok(Err(Failed::Broke(other)));
         }
         have
     } else {
         0
     };
 
-    let mut file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(partial)
-        .await
-        .map_err(local)?;
-    file.set_len(from).await.map_err(local)?;
+    file.set_len(from).await.with_context(local)?;
     tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(from))
         .await
-        .map_err(local)?;
+        .with_context(local)?;
     let mut position = from;
     let ended = loop {
         match tokio::time::timeout(SILENCE, response.chunk()).await {
@@ -151,7 +172,7 @@ async fn piece(api: &Api, id: &str, have: u64, size: u64, partial: &Path, bar: &
                 if position > size {
                     break Err(anyhow!("the server sent more than the file holds"));
                 }
-                file.write_all(&chunk).await.map_err(local)?;
+                file.write_all(&chunk).await.with_context(local)?;
                 bar.set_position(position);
             }
             Ok(Ok(None)) => break Ok(()),
@@ -160,7 +181,7 @@ async fn piece(api: &Api, id: &str, have: u64, size: u64, partial: &Path, bar: &
         }
     };
     // What has arrived stays for the next try.
-    file.flush().await.map_err(local)?;
+    file.flush().await.with_context(local)?;
 
-    ended.map_err(Failed::Broke)
+    Ok(ended.map_err(Failed::Broke))
 }

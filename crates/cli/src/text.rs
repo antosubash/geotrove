@@ -41,13 +41,41 @@ fn steers(c: char) -> bool {
 pub fn file_name(name: &str) -> Option<String> {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     // `:` names a drive or a stream on Windows.
+    // The others, and `:`, mean something to Windows.
     let safe: String = last
         .chars()
-        .map(|c| if steers(c) || c == ':' { '_' } else { c })
+        .map(|c| if steers(c) || ":<>\"|?*".contains(c) { '_' } else { c })
         .collect();
     let safe = safe.trim_start_matches('.').trim_end_matches(['.', ' ']);
+    if safe.is_empty() {
+        return None;
+    }
+    let device = safe.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    let is_device = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (device.len() == 4
+            && (device.starts_with("COM") || device.starts_with("LPT"))
+            && device.ends_with(|c: char| c.is_ascii_digit()));
+    let safe = if is_device { format!("_{safe}") } else { safe.to_owned() };
 
-    (!safe.is_empty()).then(|| safe.to_owned())
+    Some(shortened(&safe, 200))
+}
+
+/// At most `limit` bytes of a name, keeping its ending.
+pub fn shortened(name: &str, limit: usize) -> String {
+    if name.len() <= limit {
+        return name.to_owned();
+    }
+    let ending = name
+        .rfind('.')
+        .map(|at| &name[at..])
+        .filter(|ending| ending.len() <= 16)
+        .unwrap_or_default();
+    let mut end = limit - ending.len();
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+
+    format!("{}{ending}", &name[..end])
 }
 
 #[cfg(test)]
@@ -65,6 +93,9 @@ mod tests {
             ("a\u{1b}b.tif", Some("a_b.tif")),
             ("..", None),
             ("data/", None),
+            ("CON.tif", Some("_CON.tif")),
+            ("com1", Some("_com1")),
+            ("a<b>?.tif", Some("a_b__.tif")),
         ] {
             assert_eq!(file_name(from).as_deref(), to, "{from:?}");
         }

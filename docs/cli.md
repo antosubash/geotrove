@@ -42,7 +42,7 @@ A command ends with 0 when it worked, 1 when it did not, and 2 when it was typed
 
 Run the same command again.
 
-- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset.
+- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset. With `--wait`, a file that has arrived is not sent again: the tool only waits.
 - `download` writes to a file that ends in `.part` and asks only for the rest.
 
-Short breaks do not need you: the tool tries again by itself.
+Short breaks do not need you: the tool tries again by itself. While a command runs, a second one for the same file is refused.

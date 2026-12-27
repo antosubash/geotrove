@@ -63,12 +63,18 @@ impl Api {
         })
     }
 
+    /// A request that gives up when no answer comes. A call with more to send sets a longer limit.
     pub fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        self.endless(method, path).timeout(ANSWER)
+    }
+
+    /// Without a limit for the whole request, for a file of any size. The caller watches for silence.
+    pub fn endless(&self, method: Method, path: &str) -> RequestBuilder {
         self.http.request(method, format!("{}/api/{path}", self.server))
     }
 
     pub async fn get(&self, path: &str) -> anyhow::Result<Value> {
-        let response = retried(|| async { send(self.request(Method::GET, path).timeout(ANSWER)).await }).await?;
+        let response = retried(|| async { send(self.request(Method::GET, path)).await }).await?;
 
         body(response).await
     }
@@ -77,12 +83,12 @@ impl Api {
     /// server turned away for coming too often is sent again.
     pub async fn once(&self, method: Method, path: &str, json: &Value) -> anyhow::Result<Value> {
         loop {
-            let request = self.request(method.clone(), path).json(json).timeout(ANSWER);
+            let request = self.request(method.clone(), path).json(json);
             match send(request).await {
                 Ok(response) => return body(response).await,
                 Err(Failed::Wait(seconds)) => wait(seconds).await,
                 // The server may have done it before the answer was lost.
-                Err(Failed::Broke(error)) if status_of(&error).is_none() => {
+                Err(Failed::Broke(error)) if status_of(&error).is_none() && !never_sent(&error) => {
                     return Err(error.context("the answer was lost, so look whether it happened before you try again"));
                 }
                 Err(Failed::Broke(error)) => return Err(error),
@@ -95,6 +101,14 @@ impl Api {
     pub async fn datasets(&self, page: u64) -> anyhow::Result<Value> {
         self.get(&format!("datasets?page={page}")).await
     }
+}
+
+fn never_sent(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<reqwest::Error>()
+            .is_some_and(reqwest::Error::is_connect)
+    })
 }
 
 /// Why a request did not succeed.
