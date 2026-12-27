@@ -310,18 +310,19 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 
 ### #41 Institute sign-in
 
-**Files:** migration, `app/src/settings/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`
+**Files:** migration, `app/src/settings/institute.rs`, `app/src/social.rs`, handler `auth/social`, `Login.tsx`, `app/tests/institute_sign_in.rs`, `app/tests/institute_systems.rs`
 
-The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). The setting `institute_sign_in` picks one system, or none, and `institute_client_secret` holds the secret, encrypted. Both can change while the app runs. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
+The framework signs people in with OAuth and OpenID Connect (`docs/social-login.md` in the crate). Each of the three systems below has a setting such as `google_sign_in`, and one such as `google_client_secret`, which is stored encrypted. They can be on together, each with its own button, and can change while the app runs. An account belongs to one of them, which alone says whether the person is staff. Laravel makes its drivers once, at the start, so a small driver of our own looks up the system at each sign-in:
 
 - `microsoft` does what the built-in driver does. `tenant` must be one organisation's id, and an ID token from another one is refused. The setting refuses `common`, `organizations` or `consumers`, because anyone could then become staff.
-- `openid` is for Keycloak and similar systems, set up with the three addresses `authorize_url`, `token_url` and `user_url`, which must use HTTPS.
+- `google` is for Google Workspace, and uses Laravel's own driver. `domain` must be one organisation's domain, and an account without it in the claim `hd` is refused with a message.
+- `openid` is for Keycloak and similar systems, set up with the three addresses `authorize_url`, `token_url` and `user_url`, which must use HTTPS. A person's details may be in the user info or in the ID token.
 
-`staff_claim` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. The README says how to set up both.
+`staff_claim` names the claim and value that mark staff, such as `roles=staff`. Without it, or for a person who lacks it, sign-in works but makes nobody staff, because such systems also hold guests and partners. Microsoft also needs the claim `xms_edov`, or every address counts as unconfirmed. Google sends no roles, so there the domain can be the mark. The README says how to set up each.
 
 An account whose address nobody confirmed belongs to whoever confirms it. So whatever confirms it, a sign-in, a new password or an invitation, also removes the ways in that were there before: the password, the link to an institute account, and all sessions. Sessions end only when the password changes, so an account without one gets a random one.
 
-This needs no decision about the institute's own system, unless it offers only SAML. Then this task builds the same thing for test systems, and SAML gets an issue of its own.
+The maintainer decided that any system with OpenID Connect should work, with support for Microsoft and Google. SAML is not planned.
 
 **Tests,** with the framework's fake provider
 
@@ -611,7 +612,6 @@ None of these holds up the first tasks.
 
 | Question | Needed for | Until then |
 | --- | --- | --- |
-| Does the institute's sign-in offer OpenID Connect, or is it Microsoft Entra? | using #41 for real | a test provider |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
 | May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |

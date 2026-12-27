@@ -11,7 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset. Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page. [`geotrove`](docs/cli.md) does the same from a command line. Administrators disable accounts and see storage use and failed conversions, but no private data.
+**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset. Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page. [`geotrove`](docs/cli.md) does the same from a command line. AI assistants can also read through an MCP server at `/mcp`. Administrators disable accounts and see storage use and failed conversions, but no private data.
 
 ## Layout
 
@@ -33,11 +33,11 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
 - `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404` and `served_to` in the same way. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
-- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. `app/tests/access-levels.json` says which right each person has, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
+- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
 - Only the Laravel app publishes a port.
 
 **Settings**
@@ -75,6 +75,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Compare raster values with GDAL's results, not with values the code produced itself.
 - While working, run the tests for what you touched. Run the full suite once before opening a pull request. Documentation changes need no test run.
 - Never skip or weaken a test to make it pass.
+- CI runs the Rust tests with [cargo-nextest](https://nexte.st), which runs each test in a process of its own and many at once. A file or folder that several tests share must cope with that, as the fixtures of the converter do. A test that measures time beside other work goes in `.config/nextest.toml`.
 
 ### Commands
 
@@ -92,6 +93,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | Run | In | To |
 | --- | --- | --- |
 | `cargo test --workspace` | root | run all Rust tests |
+| `cargo nextest run --workspace` | root | run them as CI does, much faster; first `cargo install cargo-nextest --version =0.9.154 --locked` |
 | `cargo test -p geotrove --test accounts` | root | run one test file of the app |
 | `cargo fmt --all` | root | format |
 | `cargo clippy --workspace --all-targets -- -D warnings` | root | lint |

@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+use laravel::auth::Authorizable;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
@@ -11,7 +12,8 @@ use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, User};
+use crate::models::{Dataset, DatasetVersion, User};
+use crate::policies::{DatasetPolicy, Visitor};
 use crate::validation::{Doi, Lines, Storable};
 
 /// One entry per line. The page sends one text, and the API may send a list instead.
@@ -70,6 +72,44 @@ pub fn shown(dataset: &Dataset, owner: &User) -> Value {
         "covers_to": dataset.covers_to,
         "source_url": dataset.source_url,
         "source_doi": dataset.source_doi,
+    })
+}
+
+/// A dataset in a list for programs. Its owner has to be loaded.
+pub fn listed(dataset: &Dataset) -> Value {
+    json!({
+        "id": dataset.id,
+        "title": dataset.title,
+        "licence": dataset.licence,
+        "owner": dataset.owner.name,
+    })
+}
+
+/// A dataset as a program gets it, for a visitor who may see it.
+pub struct Described {
+    /// The details, with `withdrawn` and the newest `version`.
+    pub shown: Value,
+    /// The newest version, unless it is withdrawn and the visitor may not edit the dataset.
+    pub version: Option<DatasetVersion>,
+    pub may_edit: bool,
+}
+
+pub async fn described(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Described> {
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let may_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
+    let version = DatasetVersion::newest_shown(dataset.id).await?;
+    let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
+    // Others learn only that it is withdrawn, as on the page.
+    let version = version.filter(|_| withdrawn.is_none() || may_edit);
+
+    let mut shown = shown(dataset, &owner);
+    shown["withdrawn"] = withdrawn.into();
+    shown["version"] = version.as_ref().map(DatasetVersion::described).into();
+
+    Ok(Described {
+        shown,
+        version,
+        may_edit,
     })
 }
 

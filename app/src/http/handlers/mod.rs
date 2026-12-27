@@ -3,6 +3,7 @@ pub mod admin;
 pub mod api;
 pub mod assistants;
 pub mod auth;
+pub mod catalog;
 pub mod datasets;
 pub mod downloads;
 pub mod grants;
