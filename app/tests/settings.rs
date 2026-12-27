@@ -94,6 +94,15 @@ async fn change(app: &Application, name: &str, value: Option<&str>) -> laravel::
         .await)
 }
 
+/// Goes back to the default on the page.
+async fn reset(app: &Application, name: &str) -> laravel::Result<TestResponse> {
+    Ok(app
+        .delete(format!("/admin/settings/{name}"))
+        .acting_as(&administrator().await?)
+        .json(json!({}))
+        .await)
+}
+
 #[laravel::test(app = stored)]
 async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> laravel::Result<()> {
     change(&app, "open_registration", Some("false"))
@@ -101,8 +110,12 @@ async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> lar
         .assert_redirect();
     app.get("/register").await.assert_not_found();
 
-    for (value, shown) in [(Some("2000"), "2000"), (None, "1000000000")] {
-        change(&app, "upload_limit", value).await?.assert_redirect();
+    for (value, shown) in [(Some("2000"), "2000"), (Some("+0050"), "50"), (None, "1000000000")] {
+        match value {
+            Some(_) => change(&app, "upload_limit", value).await?,
+            None => reset(&app, "upload_limit").await?,
+        }
+        .assert_redirect();
         let page = app
             .get("/admin/settings")
             .acting_as(&administrator().await?)
@@ -115,16 +128,34 @@ async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> lar
 }
 
 #[laravel::test(app = stored)]
-async fn the_page_refuses_what_the_command_refuses(app: Application) -> laravel::Result<()> {
-    for (name, value) in [
-        ("upload_limit", "0"),
-        ("upload_limit", "1 GB"),
-        ("upload_limit", "{"),
-        ("open_registration", "invited"),
+async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::Result<()> {
+    let number = "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB.";
+    let too_large = format!(
+        "This value does not work: give a number of bytes from 1 to {}.",
+        10_000 * PART_SIZE
+    );
+    for (name, value, message) in [
+        ("upload_limit", "0", number),
+        ("upload_limit", "1 GB", number),
+        ("upload_limit", "{", number),
+        ("conversion_space", "0", number),
+        ("upload_limit", "9000000000000", &too_large),
     ] {
-        change(&app, name, Some(value)).await?.assert_invalid(&["value"]);
+        change(&app, name, Some(value))
+            .await?
+            .assert_invalid_messages(&[("value", message)]);
+    }
+    change(&app, "open_registration", Some("invited"))
+        .await?
+        .assert_invalid(&["value"]);
+    // Nobody opens registration by leaving something out.
+    for value in [None, Some("")] {
+        change(&app, "open_registration", value)
+            .await?
+            .assert_invalid(&["value"]);
     }
     change(&app, "no_such_setting", Some("1")).await?.assert_not_found();
+    reset(&app, "no_such_setting").await?.assert_not_found();
 
     assert_eq!(UploadLimit::current().await?, UploadLimit::default());
     assert!(feature::active(settings::open_registration).await?);
@@ -144,9 +175,14 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
     settings::store(&feature::find("mail_password").expect("a setting"), "open sesame").await?;
     let before = feature::value(settings::mail_password).await?.expect("a password");
     for name in ["mail_password", "mail_server"] {
-        for value in [Some(r#"{"host": "mail.example.org", "from": "a@example.org"}"#), None] {
-            change(&app, name, value).await?.assert_invalid(&["value"]);
-        }
+        change(
+            &app,
+            name,
+            Some(r#"{"host": "mail.example.org", "from": "a@example.org"}"#),
+        )
+        .await?
+        .assert_invalid(&["value"]);
+        reset(&app, name).await?.assert_invalid(&["value"]);
     }
     let after = feature::value(settings::mail_password).await?.expect("a password");
     assert_eq!(after.reveal()?, before.reveal()?);

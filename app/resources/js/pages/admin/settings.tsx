@@ -1,4 +1,5 @@
-import { Badge, Button, Card, Heading, Input, Switch, Text } from '@fluxui-dev/react';
+import { Badge, Button, Card, Field, Heading, Input, Switch, Text } from '@fluxui-dev/react';
+import type { VisitOptions } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -20,8 +21,8 @@ export default function Settings({ settings }: { settings: Setting[] }) {
     return (
         <AdminLayout title="Settings">
             <Text>
-                A change takes effect at once, without a restart. Settings that decide where email goes or who can sign
-                in can only be changed on the server, because they could open private data.
+                A change takes effect at once, without a restart. Settings that decide where email goes or how people
+                sign in can only be changed on the server, because they could open private data.
             </Text>
             <ul className="mt-6 flex flex-col gap-4">
                 {settings.map((setting) => (
@@ -34,8 +35,7 @@ export default function Settings({ settings }: { settings: Setting[] }) {
                             <Text className="mt-1">{setting.description}</Text>
                             <div className="mt-4">
                                 {setting.is_changeable ? (
-                                    // A new value from the server starts the form again.
-                                    <Change key={setting.value} setting={setting} />
+                                    <Change setting={setting} />
                                 ) : (
                                     <Text variant="strong" className="wrap-anywhere">
                                         {setting.value ?? 'Not set'}
@@ -58,19 +58,25 @@ function Change({ setting }: { setting: Setting }) {
     const [typed, setTyped] = useState(setting.value ?? '');
     const [error, setError] = useState<string>();
     const [sending, setSending] = useState(false);
+    const address = `/admin/settings/${setting.name}`;
 
-    function save(value: string | null) {
-        router.patch(
-            `/admin/settings/${setting.name}`,
-            { value },
-            {
-                preserveScroll: true,
-                onStart: () => setSending(true),
-                onSuccess: () => setError(undefined),
-                onError: (errors) => setError(errors.value),
-                onFinish: () => setSending(false),
-            },
-        );
+    // Nothing is disabled while a change is on its way, because that would take the keyboard focus away.
+    const options: VisitOptions = {
+        preserveScroll: true,
+        onStart: () => setSending(true),
+        onSuccess: ({ props }) => {
+            const saved = (props.settings as Setting[]).find(({ name }) => name === setting.name);
+            setTyped(saved?.value ?? '');
+            setError(undefined);
+        },
+        onError: (errors) => setError(errors.value),
+        onFinish: () => setSending(false),
+    };
+
+    function save(value: string) {
+        if (!sending) {
+            router.patch(address, { value }, options);
+        }
     }
 
     if (setting.is_switch) {
@@ -80,7 +86,6 @@ function Change({ setting }: { setting: Setting }) {
                 label={setting.value === 'true' ? 'On' : 'Off'}
                 aria-label={title(setting)}
                 checked={setting.value === 'true'}
-                disabled={sending}
                 error={error}
                 onCheckedChange={(on) => save(String(on))}
             />
@@ -96,25 +101,28 @@ function Change({ setting }: { setting: Setting }) {
             }}
         >
             <div className="min-w-48 flex-1">
-                <Input
-                    aria-label={title(setting)}
-                    inputMode="numeric"
-                    value={typed}
-                    placeholder="Not set"
-                    error={error}
-                    onChange={(event) => setTyped(event.target.value)}
-                />
+                {/* Written out, because `error` on the input would build it anew and take the keyboard focus away. */}
+                <Field error={error}>
+                    <Input
+                        aria-label={title(setting)}
+                        inputMode="numeric"
+                        value={typed}
+                        placeholder="Not set"
+                        onChange={(event) => setTyped(event.target.value)}
+                    />
+                    <Field.Error />
+                </Field>
                 {setting.size && (
                     <Text size="sm" className="mt-1">
                         Now {setting.size}
                     </Text>
                 )}
             </div>
-            <Button type="submit" variant="primary" disabled={sending || typed.trim() === ''}>
+            <Button type="submit" variant="primary" disabled={typed.trim() === ''}>
                 Save
             </Button>
             {setting.value !== null && (
-                <Button variant="ghost" disabled={sending} onClick={() => save(null)}>
+                <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
                     Use the default
                 </Button>
             )}

@@ -18,16 +18,16 @@ pub use self::mail::{Encryption, MailServer};
 pub use self::secret::Secret;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
-/// What `settings:list` says about each setting.
+/// What `settings:list` and the page of the administrators say about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
-        "mail_password" => "The password of the user name in mail_server",
+        "mail_password" => "The password for the user name of the mail server",
         "mail_server" => {
             "Where email goes: host and from (the sender's address), and if needed port, encryption (starttls, tls or \
              none) and username. Not set: emails, with their secret links, are only written to the log"
         }
         "open_registration" => {
-            "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
+            "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
         "conversion_space" => {

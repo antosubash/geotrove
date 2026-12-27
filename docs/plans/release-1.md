@@ -194,6 +194,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
 | `/admin/groups` and its members; `POST /admin/datasets/{dataset}/openings`; `PATCH /admin/datasets/{dataset}/owner` | administrators | #68 |
 
 **Shared rules**

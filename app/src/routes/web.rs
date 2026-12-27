@@ -129,6 +129,7 @@ pub fn routes(route: &mut Router) {
         route.get("/conversions", conversions::index);
         route.get("/settings", admin_settings::index);
         route.patch("/settings/{name}", admin_settings::update);
+        route.delete("/settings/{name}", admin_settings::destroy);
     });
 
     route.fallback(async || laravel::abort(404));

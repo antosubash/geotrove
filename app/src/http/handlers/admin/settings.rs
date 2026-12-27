@@ -1,5 +1,5 @@
 use laravel::auth::Auth;
-use laravel::feature;
+use laravel::feature::{self, AnyFlag};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -31,32 +31,53 @@ pub async fn index() -> laravel::Result<Page> {
 // `administrators_only` has already checked who asks.
 #[validate(authenticated)]
 pub struct Change {
-    /// As the command on the server takes it. Without one, the setting goes back to its default.
-    #[validate(max_length(1000))]
-    value: Option<String>,
+    #[validate(required, max_length(1000))]
+    value: String,
 }
 
 pub async fn update(
     auth: Auth<User>,
     Params(name): Params<String>,
-    Valid(input): Valid<Change>,
+    Valid(Change { value }): Valid<Change>,
 ) -> laravel::Result<Redirect> {
-    let setting = feature::find(&name).ok_or_else(|| laravel::abort(404))?;
-    if !settings::is_open_to_administrators(&name) {
+    let setting = changeable(&name)?;
+    // All of them are numbers of bytes, apart from the switches.
+    let text = match value.parse::<u64>() {
+        _ if !setting.is_rich() => value,
+        Ok(bytes @ 1..) => bytes.to_string(),
+        _ => invalid!(value => "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB."),
+    };
+
+    match settings::store(&setting, &text).await {
+        Err(error) if error.status() == 422 => {
+            // Laravel names the flag first, and then says what the type of the setting says.
+            let message = error.to_string();
+            let reason = message.split_once("flag: ").map_or(&*message, |(_, reason)| reason);
+            invalid!(value => format!("This value does not work: {reason}."));
+        }
+        stored => stored?,
+    }
+
+    saved(&auth, &name).await
+}
+
+/// Gives a setting its default again.
+pub async fn destroy(auth: Auth<User>, Params(name): Params<String>) -> laravel::Result<Redirect> {
+    feature::forget(&changeable(&name)?).await?;
+
+    saved(&auth, &name).await
+}
+
+fn changeable(name: &str) -> laravel::Result<AnyFlag> {
+    let setting = feature::find(name).ok_or_else(|| laravel::abort(404))?;
+    if !settings::is_open_to_administrators(name) {
         invalid!(value => "This setting can only be changed on the server.");
     }
 
-    match input.value {
-        None => feature::forget(&setting).await?,
-        // The message of the type itself speaks to programmers.
-        Some(text) if setting.is_rich() && text.parse::<u64>().is_err() => {
-            invalid!(value => "Enter a whole number of bytes, such as 1000000000 for 1 GB.");
-        }
-        Some(text) => match settings::store(&setting, &text).await {
-            Err(error) if error.status() == 422 => invalid!(value => error.to_string()),
-            stored => stored?,
-        },
-    }
+    Ok(setting)
+}
+
+async fn saved(auth: &Auth<User>, name: &str) -> laravel::Result<Redirect> {
     let own_id = auth.id().await?;
     tracing::info!(setting = name, by = own_id, "setting changed");
 

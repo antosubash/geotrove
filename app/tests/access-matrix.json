@@ -465,6 +465,10 @@
         "send": { "value": "2000000000" },
         "answer": "302 /"
     },
+    "DELETE /admin/settings/{name}": {
+        "right": "administer",
+        "answer": "302 /"
+    },
     "GET /_workflow/resume": {
         "right": "none",
         "guest": 403,
