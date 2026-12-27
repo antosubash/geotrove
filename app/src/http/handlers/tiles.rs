@@ -81,14 +81,14 @@ pub async fn vector(
     }
 
     let response = match tiles.vector(files, &version, (z, x, y)).await? {
-        (Some(tile), encoding) => {
+        Some((tile, encoding)) => {
             let response = Response::new(tile).with_header(header::CONTENT_TYPE, "application/vnd.mapbox-vector-tile");
             match encoding {
                 Some(encoding) => response.with_header(header::CONTENT_ENCODING, encoding),
                 None => response,
             }
         }
-        (None, _) => Response::new(()).with_status(204),
+        None => Response::new(()).with_status(204),
     };
 
     Ok(cached(response, etag))

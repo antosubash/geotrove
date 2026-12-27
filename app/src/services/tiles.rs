@@ -63,14 +63,14 @@ impl Tiles {
         self.rasters.contains_key(&version)
     }
 
-    /// The stored bytes of a vector tile, or `None` where the archive has none, and how they are
-    /// compressed.
+    /// The stored bytes of a vector tile and how they are compressed, or `None` where the archive
+    /// has no tile.
     pub async fn vector(
         &self,
         files: Inject<LargeFiles>,
         version: &DatasetVersion,
         (z, x, y): (u8, u32, u32),
-    ) -> laravel::Result<(Option<Bytes>, Option<&'static str>)> {
+    ) -> laravel::Result<Option<(Bytes, Option<&'static str>)>> {
         let (id, key) = (version.id, version.derived_key());
         // Nothing is drawn and opening reads little, so this takes no permit and no task of its own.
         let archive = self
@@ -85,7 +85,7 @@ impl Tiles {
             .await
             .map_err(|error| failure(id, &error))?;
 
-        Ok((tile, archive.content_encoding()))
+        Ok(tile.map(|tile| (tile, archive.content_encoding())))
     }
 
     /// A PNG, or `None` where the raster has no data.

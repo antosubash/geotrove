@@ -185,3 +185,21 @@ async fn a_version_that_is_not_ready_or_not_vector_has_no_tiles(app: Application
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_copy_that_could_not_be_read_is_tried_again(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let (dir, file) = cities();
+    let version = vector_version(&app, &dataset_of(&owner).await?, &file).await?;
+    let broken = dir.path().join("broken");
+    std::fs::write(&broken, "not an archive".repeat(1000))?;
+    store_derived(&app, &version, &broken).await?;
+
+    let failed = app.get(vienna(&version)).acting_as(&owner).await;
+    assert_eq!(failed.status(), 500);
+
+    store_derived(&app, &version, &file).await?;
+    app.get(vienna(&version)).acting_as(&owner).await.assert_ok();
+
+    Ok(())
+}
