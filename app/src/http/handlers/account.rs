@@ -61,20 +61,21 @@ pub struct NewEmail {
 }
 
 /// Keeps the new address aside until its mailbox confirms it. Until then the old one counts.
-pub async fn update_email(
-    Authenticated(mut user): Authenticated<User>,
-    Valid(form): Valid<NewEmail>,
-) -> laravel::Result<Redirect> {
+pub async fn update_email(user: Authenticated<User>, Valid(form): Valid<NewEmail>) -> laravel::Result<Redirect> {
     let app = laravel::config().app.name.clone();
     // In the query, because the log of requests holds the path.
     let url = url::temporary_signed_route(confirm_email, MINUTES.minutes(), [("address", hex_sha256(&form.email))])?;
 
     // All or nothing, so that no address changes without a word to the old one.
     db::transaction(async |_| {
-        update!(user {
-            new_email: Some(form.email.clone())
-        })
-        .await?;
+        // Not if the password has changed since the form was checked: that cancels a waiting address.
+        let stored = User::query()
+            .filter(User::id.eq(user.id) & User::password.eq(user.password.clone()))
+            .update_values(values! { "new_email": &form.email })
+            .await?;
+        if stored == 0 {
+            invalid!(current_password => "The password is incorrect.");
+        }
         laravel::mail::to(&user)
             .queue(AddressChangeEmail {
                 app: app.clone(),
@@ -94,11 +95,11 @@ pub async fn update_email(
     Ok(Redirect::back().with("status", format!("We've sent a link to {}.", form.email)))
 }
 
-pub async fn cancel_email(Authenticated(mut user): Authenticated<User>) -> laravel::Result<Redirect> {
-    update!(user {
-        new_email: None::<String>
-    })
-    .await?;
+pub async fn cancel_email(user: Authenticated<User>) -> laravel::Result<Redirect> {
+    User::query()
+        .filter(User::id.eq(user.id))
+        .update_values(values! { "new_email": None::<String> })
+        .await?;
 
     Ok(Redirect::back().with("status", "Your email address stays as it is."))
 }

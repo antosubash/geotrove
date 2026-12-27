@@ -6,10 +6,10 @@ use app::http::handlers::account;
 use app::http::handlers::auth::sessions;
 use app::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
 use app::models::User;
-use app::services::accounts;
-use laravel::auth::ResetPasswordEmail;
+use app::services::accounts::{self, Accounts};
 use laravel::auth::social::Provider;
-use laravel::hash::PasswordHash;
+use laravel::auth::{ResetPasswordEmail, UserProvider};
+use laravel::hash::{self, Password, PasswordHash};
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -288,6 +288,27 @@ async fn a_new_password_cancels_a_waiting_address(app: Application) -> laravel::
             .assert_invalid(&["link"]);
         assert_eq!(now(&person).await?.email, person.email);
     }
+
+    Ok(())
+}
+
+/// Each request here still acts as a copy of the account from before the other one.
+#[laravel::test]
+async fn an_address_asked_for_while_the_password_changes_does_not_stay(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let before = user().await?;
+    let password = hash::make(&Password::from("correct-horse-battery")).await?;
+
+    ask_for(&app, &before, NEW).await.assert_redirect();
+    Accounts.update_password(&before, &password).await?;
+    assert_eq!(now(&before).await?.new_email, None);
+    let sent = mail.queued::<ConfirmNewAddressEmail>().len();
+
+    ask_for(&app, &before, NEW)
+        .await
+        .assert_invalid_in("new_email", &["current_password"]);
+    assert_eq!(now(&before).await?.new_email, None);
+    assert_eq!(mail.queued::<ConfirmNewAddressEmail>().len(), sent);
 
     Ok(())
 }
