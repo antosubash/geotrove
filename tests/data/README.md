@@ -19,6 +19,8 @@ The four GeoTIFFs overlap around Krems, Austria, so they can also be shown toget
 
 The first slice accepts only GeoTIFF and GeoPackage. Until the other formats are supported, their files serve as uploads that must be refused.
 
+[`images/`](images/README.md) holds sample photos, with their own list of sources and licences.
+
 Damaged files, a missing coordinate system and NaN values do not occur here. Tests that need them make them from these files.
 
 ## What was changed
