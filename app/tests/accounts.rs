@@ -155,6 +155,16 @@ async fn a_forgotten_password_can_be_replaced(app: Application) -> laravel::Resu
         .await
         .assert_redirect();
     let emails = mail.queued::<ResetPasswordEmail>();
+    let ResetPasswordEmail { url, token } = emails[0].mailable();
+    let (path, _) = url.split_once('?').unwrap_or((url, ""));
+    assert!(!path.contains(token.as_str()), "{path}");
+    app.get(url)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("auth/ResetPassword")
+        .equals("token", token.as_str())
+        .equals("email", user.email.as_str());
 
     app.post("/reset-password")
         .form([
@@ -172,6 +182,17 @@ async fn a_forgotten_password_can_be_replaced(app: Application) -> laravel::Resu
         .assert_authenticated_as(&user);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn the_page_for_a_new_password_needs_a_link(app: Application) {
+    for url in [
+        "/reset-password",
+        "/reset-password?token=",
+        "/reset-password?email=ada@example.org",
+    ] {
+        app.get(url).await.assert_not_found();
+    }
 }
 
 #[laravel::test]
