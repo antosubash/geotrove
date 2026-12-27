@@ -54,9 +54,9 @@
         "unverified": "302 /datasets",
         "verified": "302 /datasets"
     },
-    "GET /reset-password/{token}": {
+    "GET /reset-password": {
         "right": "none",
-        "guest": 200,
+        "guest": 404,
         "unverified": "302 /datasets",
         "verified": "302 /datasets"
     },
