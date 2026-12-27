@@ -12,10 +12,13 @@ use geozero::wkb::Wkb;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use serde_json::Value;
 
-use super::{Refusal, Size, Table, Writer, names, refuse};
+use super::{Measure, Refusal, Table, Writer, names, refuse};
 
+/// Few, because a batch is limited in rows and not in bytes, and one value may be large.
+const ROWS_AT_ONCE: usize = 32;
 const DAMAGED: &str = "This file is damaged or is not a GeoParquet file";
 const NO_SYSTEM: &str = "This file has no coordinate system";
+const ODD_SYSTEM: &str = "This file names its coordinate system in a way that is not supported";
 const NOT_WKB: &str = "This GeoParquet file stores shapes in a way that is not supported. Save them as WKB";
 
 fn damaged<E>(_: E) -> Refusal {
@@ -24,14 +27,6 @@ fn damaged<E>(_: E) -> Refusal {
 
 fn open(source: &str) -> Result<ParquetRecordBatchReaderBuilder<File>, Refusal> {
     ParquetRecordBatchReaderBuilder::try_new(File::open(source)?).map_err(damaged)
-}
-
-pub fn size(source: &str) -> Result<Size, Refusal> {
-    let file = open(source)?;
-    let bytes = file.metadata().row_groups().iter().fold(0_u64, |sum, group| {
-        sum.saturating_add(group.total_byte_size().try_into().unwrap_or(0))
-    });
-    Ok(Size { bytes })
 }
 
 /// How the values of one column go into the table.
@@ -84,7 +79,10 @@ fn texts(column: &ArrayRef, kind: &str) -> Result<Vec<String>, Refusal> {
             if column.is_null(row) {
                 return Ok(String::new());
             }
-            let text = formatter.value(row).try_to_string().map_err(damaged)?;
+            // A time outside the calendar, such as one that stands for "never", is left empty.
+            let Ok(text) = formatter.value(row).try_to_string() else {
+                return Ok(String::new());
+            };
             Ok(match kind {
                 "Integer(Boolean)" => u8::from(text == "true").to_string(),
                 // Tiles have no way to say that a number is not one.
@@ -134,8 +132,11 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
         None => ("EPSG:4326".to_owned(), "OGC:CRS84".to_owned()),
         Some(crs) => {
             let kind = crs["type"].as_str().unwrap_or_default();
-            if !kind.ends_with("CRS") || kind == "EngineeringCRS" {
+            if crs.is_null() || kind == "EngineeringCRS" {
                 return Err(refuse(NO_SYSTEM));
+            }
+            if !kind.ends_with("CRS") {
+                return Err(refuse(ODD_SYSTEM));
             }
             let code = crs["id"]["authority"].as_str().zip(match &crs["id"]["code"] {
                 Value::Number(code) => Some(code.to_string()),
@@ -145,7 +146,7 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
             // It goes to `ogr2ogr` as one argument.
             let definition = crs.to_string();
             if definition.len() > 64 * 1024 {
-                return Err(refuse(NO_SYSTEM));
+                return Err(refuse(ODD_SYSTEM));
             }
             (name, definition)
         }
@@ -163,7 +164,22 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
     })
 }
 
+/// Reads all rows without writing them, to know how much room the table needs.
+pub fn measure(source: &str) -> Result<Measure, Refusal> {
+    let (table, bytes) = walk(source, None)?;
+    Ok(Measure {
+        rows: table.rows.try_into().map_err(damaged)?,
+        columns: table.columns.len() as u64,
+        bytes,
+    })
+}
+
 pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
+    Ok(walk(source, Some(table))?.0)
+}
+
+/// Goes through the file, and gives what it holds and the size of its text.
+fn walk(source: &str, table: Option<&str>) -> Result<(Table, u64), Refusal> {
     let file = open(source)?;
     let entries = file.metadata().file_metadata().key_value_metadata();
     let text = entries
@@ -199,7 +215,7 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
     let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();
     let mut writer = Writer::create(table, &header)?;
     let mut rows = 0;
-    for batch in file.with_batch_size(1024).build().map_err(damaged)? {
+    for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
         let shapes = cast(batch.column(shapes), &DataType::LargeBinary).map_err(|_| refuse(NOT_WKB))?;
         let shapes = shapes.as_binary::<i64>();
@@ -211,7 +227,14 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
             let shape = if shapes.is_null(row) {
                 String::new()
             } else {
-                Wkb(shapes.value(row)).to_wkt().map_err(damaged)?
+                let wkb = shapes.value(row);
+                // Extended WKB marks a height or a system in the high bits of the type.
+                let is_extended = matches!(wkb, [0, high, ..] if *high >= 0x20)
+                    || matches!(wkb, [1, _, _, _, high, ..] if *high >= 0x20);
+                if is_extended {
+                    return Err(refuse(NOT_WKB));
+                }
+                Wkb(wkb).to_wkt().map_err(damaged)?
             };
             writer.row(
                 [shape.as_str()]
@@ -221,8 +244,8 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
         }
         rows += i64::try_from(batch.num_rows()).map_err(damaged)?;
     }
-    writer.finish()?;
-    Ok(Table {
+    let bytes = writer.finish()?;
+    let found = Table {
         columns: columns
             .iter()
             .map(|column| (column.name.clone(), column.kind.to_owned()))
@@ -232,5 +255,6 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
         shape: geo.shape,
         crs: geo.crs,
         system: geo.system,
-    })
+    };
+    Ok((found, bytes))
 }

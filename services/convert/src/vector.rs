@@ -72,6 +72,8 @@ pub struct Input {
     /// The file, as the sandbox sees it.
     path: String,
     layer: Layer,
+    /// Settings that GDAL needs to find the file.
+    config: &'static [&'static str],
     /// The system of the file, where GDAL cannot find it out itself.
     system: Option<String>,
     /// What the original says, where the file that GDAL reads no longer does.
@@ -116,6 +118,7 @@ impl Input {
                 ..layer.source()
             }),
             layer,
+            config: &[],
             system: Some(table.system),
             skipped: table.skipped,
         }
@@ -135,8 +138,13 @@ pub fn plan(tools: &Tools, format: Format) -> Result<Plan, Failure> {
 }
 
 /// The layers with shapes in a file that GDAL reads as it is.
-pub fn inputs(tools: &Tools, format: Format, path: &str) -> Result<Vec<Input>, Failure> {
-    let mut layers = info(tools, format, path)?.layers;
+pub fn inputs(
+    tools: &Tools,
+    format: Format,
+    path: &str,
+    config: &'static [&'static str],
+) -> Result<Vec<Input>, Failure> {
+    let mut layers = info(tools, format, path, config)?.layers;
     layers.retain(|layer| !layer.geometry_fields.is_empty() && layer.feature_count > 0);
     for layer in &layers {
         let system = &layer.geometry_fields[0].coordinate_system;
@@ -159,6 +167,7 @@ pub fn inputs(tools: &Tools, format: Format, path: &str) -> Result<Vec<Input>, F
         name: layer.name.clone(),
         path: path.to_owned(),
         layer,
+        config,
         system: None,
         source: None,
         skipped: None,
@@ -249,6 +258,10 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     if layers.is_empty() {
         return Err(Failure::refused(NOTHING_TO_SHOW));
     }
+    if plan.format.is_table() {
+        // Its rows are in the copy now, and tippecanoe needs the room.
+        fs::remove_file(tools.work().join(reader::TABLE))?;
+    }
 
     let only_points = layers.iter().all(|layer| layer.geometry == "point");
     let least = least_zoom(bounds, only_points.then_some(shapes));
@@ -327,6 +340,7 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
         quoted(&layer.name)
     );
     let mut args = format.open_options().to_vec();
+    args.extend(input.config);
     args.extend(["-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY"]);
     // The first `-nlt` accepts layers that mix kinds of shapes, the second straightens curves.
     args.extend(["-nlt", "GEOMETRY", "-nlt", "CONVERT_TO_LINEAR", "-explodecollections"]);
@@ -442,8 +456,9 @@ impl Field {
     }
 }
 
-fn info(tools: &Tools, format: Format, path: &str) -> Result<Info, Failure> {
-    let finished = tools.run("ogrinfo", &[&["-json"], format.open_options(), &[path]].concat())?;
+fn info(tools: &Tools, format: Format, path: &str, config: &[&str]) -> Result<Info, Failure> {
+    let args = [&["-json"], config, format.open_options(), &[path]].concat();
+    let finished = tools.run("ogrinfo", &args)?;
     if finished.code != 0 {
         return Err(format.damaged());
     }

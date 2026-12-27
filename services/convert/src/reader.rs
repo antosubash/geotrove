@@ -4,10 +4,11 @@
 mod csv;
 mod parquet;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,7 @@ pub const PROGRAM: &str = "/geotrove-convert";
 
 const COMMAND: &str = "read";
 pub const SHAPEFILES: &str = "shapefiles";
+pub const CSV_SIZE: &str = "csv-size";
 pub const PARQUET_SIZE: &str = "parquet-size";
 pub const CSV: &str = "csv";
 pub const PARQUET: &str = "parquet";
@@ -29,16 +31,25 @@ pub const TABLE: &str = "read.csv";
 const SHAPE: &str = "geom_wkt";
 /// GDAL reads no more columns than this from a table.
 const MOST_COLUMNS: usize = 2000;
+/// A damaged file can ask for any amount of memory, which must not be taken from other jobs.
+const MOST_MEMORY: u64 = 2 << 30;
+const OUT_OF_MEMORY: &str = "This file needs more memory to read than the converter has";
+const UNKNOWN_ENCODING: &str = "This file has text in an unknown encoding. Add a .cpg file that names it";
 
 #[derive(Serialize, Deserialize)]
 pub struct Archive {
     pub shapefiles: Vec<String>,
     /// What the files of the shapefiles claim to unpack to.
     pub bytes: u64,
+    /// Whether a name is in UTF-8, which the archive may leave unsaid.
+    pub utf8_names: bool,
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct Size {
+pub struct Measure {
+    pub rows: u64,
+    pub columns: u64,
+    /// The size of all values as text.
     pub bytes: u64,
 }
 
@@ -78,6 +89,9 @@ impl Tools {
     pub fn read<T: DeserializeOwned>(&self, format: Format, args: &[&str]) -> Result<T, Failure> {
         let finished = self.run(PROGRAM, &[&[COMMAND], args].concat())?;
         let answer: Option<Result<T, String>> = finished.json().filter(|_| finished.code == 0);
+        if finished.errors.contains("memory allocation") {
+            return Err(Failure::refused(OUT_OF_MEMORY));
+        }
         match answer {
             Some(Ok(found)) => Ok(found),
             Some(Err(reason)) => Err(Failure::refused(reason)),
@@ -96,10 +110,19 @@ pub fn command(args: &[String]) -> Option<&[String]> {
 }
 
 pub fn run(args: &[String]) -> io::Result<()> {
+    // A lower limit that is already set stays.
+    let already = getrlimit(Resource::As);
+    let most = |limit: Option<u64>| Some(limit.map_or(MOST_MEMORY, |limit| limit.min(MOST_MEMORY)));
+    let limit = Rlimit {
+        current: most(already.current),
+        maximum: most(already.maximum),
+    };
+    setrlimit(Resource::As, limit)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
         [SHAPEFILES, source] => answer(shapefiles(source)),
-        [PARQUET_SIZE, source] => answer(parquet::size(source)),
+        [CSV_SIZE, source] => answer(csv::measure(source)),
+        [PARQUET_SIZE, source] => answer(parquet::measure(source)),
         [CSV, source, table] => answer(csv::read(source, table)),
         [PARQUET, source, table] => answer(parquet::read(source, table)),
         _ => Err(io::Error::other("unknown reader")),
@@ -121,7 +144,8 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
     let damaged = || refuse("This file is damaged or is not a zipped Shapefile");
     let mut archive = zip::ZipArchive::new(File::open(source)?).map_err(|_| damaged())?;
     let mut shapefiles = Vec::new();
-    let mut sizes = Vec::new();
+    let mut parts = HashMap::new();
+    let mut utf8_names = false;
     for number in 0..archive.len() {
         let entry = archive.by_index_raw(number).map_err(|_| damaged())?;
         let name = entry.name().map_err(|_| damaged())?;
@@ -134,26 +158,65 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
         let Some((stem, ending)) = name.rsplit_once('.').filter(|_| is_plain) else {
             continue;
         };
-        if ["shp", "shx", "dbf"]
-            .iter()
-            .any(|part| ending.eq_ignore_ascii_case(part))
-        {
-            sizes.push((stem.to_owned(), entry.size()));
+        let ending = ending.to_ascii_lowercase();
+        if ["shp", "shx", "dbf", "cpg"].contains(&ending.as_str()) {
+            parts.insert((stem.to_owned(), ending.clone()), (number, entry.size()));
         }
-        if ending.eq_ignore_ascii_case("shp") {
+        if ending == "shp" {
+            utf8_names |= !name.is_ascii() && name.as_bytes() == entry.name_raw();
             shapefiles.push(name.to_string());
         }
     }
     shapefiles.sort_unstable();
-    let stems: HashSet<&str> = shapefiles
-        .iter()
-        .filter_map(|name| Some(name.rsplit_once('.')?.0))
-        .collect();
-    let bytes = sizes
-        .iter()
-        .filter(|(stem, _)| stems.contains(stem.as_str()))
-        .fold(0_u64, |sum, (_, size)| sum.saturating_add(*size));
-    Ok(Archive { shapefiles, bytes })
+    let mut bytes = 0_u64;
+    for name in &shapefiles {
+        let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+        let part = |ending: &str| parts.get(&(stem.to_owned(), ending.to_owned()));
+        for (_, size) in ["shp", "shx", "dbf"].into_iter().filter_map(part) {
+            bytes = bytes.saturating_add(*size);
+        }
+        if let (Some(&(number, _)), None) = (part("dbf"), part("cpg")) {
+            let entry = archive.by_index(number).map_err(|_| damaged())?;
+            if !is_readable(entry).map_err(|_| damaged())? {
+                return Err(refuse(UNKNOWN_ENCODING));
+            }
+        }
+    }
+    Ok(Archive {
+        shapefiles,
+        bytes,
+        utf8_names,
+    })
+}
+
+/// Whether GDAL reads the text of a `.dbf` file right: it names its encoding, or it is UTF-8.
+/// Without that, GDAL keeps the bytes as they are.
+fn is_readable(dbf: impl Read) -> io::Result<bool> {
+    let mut dbf = BufReader::new(dbf);
+    let mut header = [0; 32];
+    dbf.read_exact(&mut header)?;
+    // Byte 29 names the encoding, and bytes 8 and 9 say where the rows begin.
+    if header[29] != 0 {
+        return Ok(true);
+    }
+    let start = u64::from(u16::from_le_bytes([header[8], header[9]]));
+    io::copy(&mut dbf.by_ref().take(start.saturating_sub(32)), &mut io::sink())?;
+    // The first bytes of a character whose rest is still to come.
+    let mut left = Vec::new();
+    loop {
+        let read = dbf.fill_buf()?;
+        if read.is_empty() {
+            return Ok(left.is_empty());
+        }
+        let length = read.len();
+        left.extend_from_slice(read);
+        dbf.consume(length);
+        match std::str::from_utf8(&left) {
+            Ok(_) => left.clear(),
+            Err(error) if error.error_len().is_none() => _ = left.drain(..error.valid_up_to()),
+            Err(_) => return Ok(false),
+        }
+    }
 }
 
 /// Gives every column a name of its own, which is not that of the shapes.
@@ -188,29 +251,49 @@ fn names(given: impl Iterator<Item = String>) -> Result<Vec<String>, Refusal> {
     Ok(names)
 }
 
-/// Writes a table that GDAL reads, one row after another.
-struct Writer(::csv::Writer<File>);
+/// Writes a table that GDAL reads, one row after another, or only measures it.
+struct Writer {
+    file: Option<::csv::Writer<File>>,
+    bytes: u64,
+}
 
 impl Writer {
-    fn create(path: &str, columns: &[(&str, &str)]) -> io::Result<Self> {
-        let types: Vec<&str> = ["WKT"]
-            .into_iter()
-            .chain(columns.iter().map(|(_, kind)| *kind))
-            .collect();
-        std::fs::write(format!("{path}t"), types.join(",") + "\n")?;
-        let mut writer = Self(::csv::Writer::from_path(path).map_err(io::Error::other)?);
+    fn create(path: Option<&str>, columns: &[(&str, &str)]) -> io::Result<Self> {
+        let file = match path {
+            Some(path) => {
+                let types: Vec<&str> = ["WKT"]
+                    .into_iter()
+                    .chain(columns.iter().map(|(_, kind)| *kind))
+                    .collect();
+                std::fs::write(format!("{path}t"), types.join(",") + "\n")?;
+                Some(::csv::Writer::from_path(path).map_err(io::Error::other)?)
+            }
+            None => None,
+        };
+        let mut writer = Self { file, bytes: 0 };
         writer.row([SHAPE].into_iter().chain(columns.iter().map(|(name, _)| *name)))?;
         Ok(writer)
     }
 
     fn row<'a>(&mut self, values: impl IntoIterator<Item = &'a str>) -> io::Result<()> {
-        // The text of the error tells the runner whether the disk was full.
-        self.0
-            .write_record(values)
-            .map_err(|error| io::Error::other(error.to_string()))
+        let bytes = &mut self.bytes;
+        let values = values.into_iter().inspect(|value| *bytes += value.len() as u64 + 1);
+        match &mut self.file {
+            // The text of the error tells the runner whether the disk was full.
+            Some(file) => file
+                .write_record(values)
+                .map_err(|error| io::Error::other(error.to_string())),
+            None => {
+                values.for_each(drop);
+                Ok(())
+            }
+        }
     }
 
-    fn finish(mut self) -> io::Result<()> {
-        self.0.flush()
+    fn finish(mut self) -> io::Result<u64> {
+        if let Some(file) = &mut self.file {
+            file.flush()?;
+        }
+        Ok(self.bytes)
     }
 }

@@ -176,3 +176,29 @@ with zipfile.ZipFile("many.shp.zip", "w") as archive:
     for number in range(101):
         archive.writestr(f"{number}.shp", b"")
 PY
+
+# Short rows, which take far more room as a map than as text.
+awk 'BEGIN { print "lon,lat"; for (i = 0; i < 1000000; i++) printf "%d,%d\n", i % 9, i % 7 }' >short-rows.csv
+printf 'lon,lat,2020,name\n15,48,7,a\n16,48,8,b\n' >years.csv
+printf 'lon,lat,a;b;c;d;e\n15,48,kept\n' >separators.csv
+printf 'lon,lat,nace,power,measured,signed\n15,48,01.11,12e4,1.5e-3,+013.5\n16,48,10.10,3E10,2.0E+2,-007.5\n' >codes.csv
+printf 'sep=;\nlon;lat\n15;48\n' >excel.csv
+# Shapefiles with text in Latin-1 that nothing names, and with names that nothing calls UTF-8.
+python3 - <<'PY'
+import zipfile
+parts = {e: open(f"latin.{e}", "rb").read() for e in ("shp", "shx", "dbf", "prj")}
+unnamed = bytearray(parts["dbf"])
+unnamed[29] = 0
+with zipfile.ZipFile("no-encoding.shp.zip", "w") as archive:
+    for extension, content in {**parts, "dbf": bytes(unnamed)}.items():
+        archive.writestr(f"latin.{extension}", content)
+
+class Unflagged(zipfile.ZipInfo):
+    def _encodeFilenameFlags(self):
+        return self.filename.encode("utf-8"), self.flag_bits
+
+with zipfile.ZipFile("umlaut.shp.zip", "w") as archive:
+    for extension in ("shp", "shx", "dbf", "prj"):
+        archive.writestr(Unflagged(f"größe.{extension}"), parts[extension])
+    archive.write("latin.cpg", "größe.cpg")
+PY

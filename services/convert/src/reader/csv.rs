@@ -2,12 +2,12 @@
 
 use std::cell::Cell;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use csv::{ByteRecord, ReaderBuilder};
 
-use super::{Refusal, Table, Writer, names, refuse};
+use super::{Measure, Refusal, Table, Writer, names, refuse};
 
 const DAMAGED: &str = "This file is damaged or is not a CSV file";
 const NOT_UTF8: &str = "This file is not valid text (UTF-8). Save it as UTF-8 and upload it again";
@@ -42,7 +42,9 @@ impl Kind {
         // Codes such as `007` and `+43` are no numbers, because they would lose what they say.
         let is_integer =
             value.parse::<i64>().is_ok() && !value.starts_with('+') && (digits == "0" || !digits.starts_with('0'));
-        let is_fraction = value.contains(['.', 'e', 'E']) && number(&value).is_some();
+        // `01.11` and `12e4` are codes too. A sign marks a measurement, also with zeros before it.
+        let is_padded = value.len() > 1 && value.starts_with('0') && value.as_bytes()[1].is_ascii_digit();
+        let is_fraction = value.contains('.') && !is_padded && number(&value).is_some();
         self.is_empty = false;
         self.is_integer &= is_integer;
         self.is_number &= is_integer || is_fraction;
@@ -88,29 +90,72 @@ impl<R: Read> Read for Limited<R> {
     }
 }
 
-/// The one of comma, semicolon and tab that the first line has most of, outside quotes.
+/// The separator that a first line such as `sep=;` names, which Excel writes.
+fn named_delimiter(line: &[u8]) -> Option<u8> {
+    let line = line.strip_prefix(BOM.as_bytes()).unwrap_or(line);
+    match line.strip_prefix(b"sep=")?.trim_ascii_end() {
+        [separator @ (b',' | b';' | b'|')] => Some(*separator),
+        // The tab itself is trimmed away.
+        [] => Some(b'\t'),
+        _ => None,
+    }
+}
+
+/// Opens the file where its table begins.
+fn open(source: &str) -> io::Result<File> {
+    let mut file = File::open(source)?;
+    let mut line = Vec::new();
+    BufReader::new((&mut file).take(64)).read_until(b'\n', &mut line)?;
+    let start = named_delimiter(&line).map_or(0, |_| line.len() as u64);
+    file.seek(SeekFrom::Start(start))?;
+    Ok(file)
+}
+
+/// The one of comma, semicolon and tab under which the first line names both coordinate columns,
+/// and of those the one it has most of. Names may hold the other two.
 fn delimiter(source: &str) -> Result<u8, Refusal> {
     let mut line = Vec::new();
     BufReader::new(File::open(source)?.take(64 * 1024)).read_until(b'\n', &mut line)?;
-    let mut counts = [(b',', 0), (b';', 0), (b'\t', 0)];
-    let mut quoted = false;
-    for byte in line {
-        quoted ^= byte == b'"';
-        for (separator, count) in &mut counts {
-            *count += usize::from(!quoted && byte == *separator);
-        }
+    if let Some(separator) = named_delimiter(&line) {
+        return Ok(separator);
     }
-    let most = counts.into_iter().rev().max_by_key(|(_, count)| *count);
-    Ok(most
-        .filter(|(_, count)| *count > 0)
-        .map_or(b',', |(separator, _)| separator))
+    let text = String::from_utf8_lossy(&line);
+    let count = |separator: u8| {
+        let mut quoted = false;
+        line.iter()
+            .filter(|&&byte| {
+                quoted ^= byte == b'"';
+                !quoted && byte == separator
+            })
+            .count()
+    };
+    let places = |separator: u8| {
+        let names: Vec<String> = text
+            .trim_start_matches(BOM)
+            .split(char::from(separator))
+            .map(|name| name.trim().trim_matches('"').to_owned())
+            .collect();
+        coordinates(&names).is_some()
+    };
+    // The last of equals wins, so the comma comes last.
+    let found = (*b"\t;,").into_iter().max_by_key(|&s| (places(s), count(s)));
+    Ok(found.filter(|&s| count(s) > 0).unwrap_or(b','))
+}
+
+/// The columns of the longitude and of the latitude.
+fn coordinates(names: &[String]) -> Option<(usize, usize)> {
+    let find = |wanted: &[&str]| {
+        let is = |wanted: &&str| names.iter().position(|name| name.eq_ignore_ascii_case(wanted));
+        wanted.iter().find_map(is)
+    };
+    find(&LONGITUDES).zip(find(&LATITUDES))
 }
 
 /// Calls `each` with every row, the first one too, as text.
 fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Result<(), Refusal>) -> Result<(), Refusal> {
     let left = Rc::new(Cell::new(LONGEST_ROW));
     let file = Limited {
-        inner: File::open(source)?,
+        inner: open(source)?,
         left: Rc::clone(&left),
     };
     let mut reader = ReaderBuilder::new()
@@ -136,6 +181,21 @@ fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Resul
     Ok(())
 }
 
+/// Counts the rows and columns, before there is room for the table.
+pub fn measure(source: &str) -> Result<Measure, Refusal> {
+    let (mut all, mut columns) = (0_u64, 0);
+    rows(source, delimiter(source)?, |_, fields| {
+        all += 1;
+        columns = fields.len() as u64;
+        Ok(())
+    })?;
+    Ok(Measure {
+        rows: all.saturating_sub(1),
+        columns,
+        bytes: std::fs::metadata(source)?.len(),
+    })
+}
+
 pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
     let delimiter = delimiter(source)?;
     let comma = delimiter == b';';
@@ -152,12 +212,7 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
         if row == 0 {
             header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
             kinds = vec![Kind::UNKNOWN; header.len()];
-            let find = |wanted: &[&str]| {
-                let is = |wanted: &&str| header.iter().position(|name| name.eq_ignore_ascii_case(wanted));
-                wanted.iter().find_map(is)
-            };
-            place = find(&LONGITUDES)
-                .zip(find(&LATITUDES))
+            place = coordinates(&header)
                 .ok_or_else(|| refuse("This file has no coordinate columns. Name them longitude and latitude"))?;
             return Ok(());
         }
@@ -177,7 +232,7 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
         .map(String::as_str)
         .zip(kinds.iter().map(|kind| kind.name()))
         .collect();
-    let mut writer = Writer::create(table, &columns)?;
+    let mut writer = Writer::create(Some(table), &columns)?;
     rows(source, delimiter, |row, fields| {
         let Some((x, y)) = place_of(place.0, place.1, fields).filter(|_| row > 0) else {
             return Ok(());

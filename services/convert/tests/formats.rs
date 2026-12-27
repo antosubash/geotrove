@@ -5,7 +5,9 @@ use std::io::Write;
 use std::process::Command;
 use std::sync::Arc;
 
-use arrow_array::{ArrayRef, BinaryArray, Int32Array, ListArray, RecordBatch, types::Int32Type};
+use arrow_array::{
+    ArrayRef, BinaryArray, DictionaryArray, Int32Array, ListArray, RecordBatch, StringArray, types::Int32Type,
+};
 use parquet::arrow::ArrowWriter;
 use parquet::file::metadata::KeyValue;
 use parquet::file::properties::WriterProperties;
@@ -83,6 +85,10 @@ fn a_zip_that_cannot_be_shown_is_refused() {
         (fixture("no-prj.shp.zip"), "This file has no coordinate system"),
         (fixture("truncated.zip"), damaged),
         (fixture("renamed.zip"), damaged),
+        (
+            fixture("no-encoding.shp.zip"),
+            "This file has text in an unknown encoding. Add a .cpg file that names it",
+        ),
         (fixture("many.shp.zip"), "This archive holds more than 100 shapefiles"),
     ]);
 }
@@ -297,4 +303,103 @@ fn reading_a_table_takes_little_memory() {
         .current_dir(&folder));
     assert!(String::from_utf8_lossy(&output.stdout).contains("\"rows\":200000"));
     fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_table_with_many_short_rows_gets_the_room_it_needs() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("short-rows.csv")).meta();
+    assert_eq!(meta["layers"][0]["source"]["rows"], 1_000_000);
+}
+
+#[test]
+fn odd_column_names_keep_their_columns() {
+    let converter = Converter::start();
+    for (file, name, value) in [
+        ("years.csv", "2020", json!(7)),
+        ("separators.csv", "a;b;c;d;e", json!("kept")),
+    ] {
+        let attempt = converter.convert(&fixture(file));
+        let tile = first_tile(&attempt);
+        assert!(
+            tile[0].1.iter().any(|shape| shape["properties"][name] == value),
+            "{file}: {:?}",
+            tile[0].1
+        );
+    }
+}
+
+#[test]
+fn csv_codes_stay_as_they_are_written() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("codes.csv")).meta();
+    let columns: Vec<&str> = meta["layers"][0]["source"]["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|column| column["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(columns, ["Integer64", "Integer64", "String", "String", "Real", "Real"]);
+}
+
+#[test]
+fn the_separator_line_of_excel_is_read() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("excel.csv")).meta();
+    assert_eq!(meta["layers"][0]["source"]["rows"], 1);
+}
+
+#[test]
+fn file_names_in_utf_8_without_the_flag_are_found() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("umlaut.shp.zip"));
+    assert_eq!(layers(&attempt), [layer("größe", "point", 1)]);
+}
+
+/// A GeoParquet file of one point, repeated, with columns that hold one long text over and over.
+/// It is small, because Parquet writes a repeated text once.
+fn repeating(name: &str, rows: usize, columns: usize) -> std::path::PathBuf {
+    let mut point = vec![1, 1, 0, 0, 0];
+    point.extend(15.0_f64.to_le_bytes());
+    point.extend(48.0_f64.to_le_bytes());
+    let shapes: ArrayRef = Arc::new(BinaryArray::from_iter_values(std::iter::repeat_n(&point, rows)));
+    let long = "a".repeat(1 << 20);
+    let keys = Int32Array::from(vec![0; rows]);
+    let text: ArrayRef = Arc::new(DictionaryArray::new(keys, Arc::new(StringArray::from(vec![long]))));
+    let mut all = vec![("shape".to_owned(), shapes)];
+    all.extend((0..columns).map(|number| (format!("text_{number}"), text.clone())));
+    let batch = RecordBatch::try_from_iter(all).unwrap();
+    let geo = geo(json!({"encoding": "WKB"}));
+    let settings = WriterProperties::builder()
+        .set_key_value_metadata(Some(vec![KeyValue::new("geo".to_owned(), geo.to_string())]))
+        .set_dictionary_page_size_limit(4 << 20)
+        .build();
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("parquet");
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(name);
+    let mut writer = ArrowWriter::try_new(File::create(&path).unwrap(), batch.schema(), Some(settings)).unwrap();
+    writer.write(&batch).unwrap();
+    writer.close().unwrap();
+    path
+}
+
+#[test]
+fn long_values_are_read_a_few_rows_at_a_time() {
+    let file = repeating("long.parquet", 1024, 2);
+    let folder = file.parent().unwrap();
+    let script = "ulimit -v 600000 && exec \"$0\" read parquet long.parquet long.csv";
+    let output = run(Command::new("bash")
+        .args(["-c", script, env!("CARGO_BIN_EXE_geotrove-convert")])
+        .current_dir(folder));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("\"rows\":1024"));
+    fs::remove_file(folder.join("long.csv")).unwrap();
+}
+
+#[test]
+fn a_file_that_takes_too_much_memory_is_refused() {
+    let converter = Converter::start();
+    converter.refuses(&[(
+        repeating("greedy.parquet", 32, 200),
+        "This file needs more memory to read than the converter has",
+    )]);
 }

@@ -3,11 +3,30 @@
 use serde::Deserialize;
 
 use crate::job::{Failure, Tools};
-use crate::reader::{self, Archive, Size, Table};
+use crate::reader::{self, Archive, Measure, Table};
 use crate::vector::{self, Input};
 
 /// More shapefiles in one archive would make a map with more layers than anyone can use.
 const MOST_SHAPEFILES: usize = 100;
+
+/// How GDAL opens the table that was made from a CSV or GeoParquet file. It is told what the
+/// header is and what separates its columns, because it would guess both from the column names.
+const TABLE_OPTIONS: &[&str] = &[
+    "-if",
+    "CSV",
+    "-oo",
+    "HEADERS=YES",
+    "-oo",
+    "SEPARATOR=COMMA",
+    "-oo",
+    "GEOM_POSSIBLE_NAMES=geom_wkt",
+    "-oo",
+    "KEEP_GEOM_COLUMNS=NO",
+    "-oo",
+    "EMPTY_STRING_AS_NULL=YES",
+    "-oo",
+    "MAX_LINE_SIZE=-1",
+];
 
 /// Uploads rarely shrink to less than this, so an archive that claims more is not believed.
 const MOST_EXPANSION: u64 = 20;
@@ -60,18 +79,7 @@ impl Format {
             Self::Gpkg => &["-if", "GPKG"],
             Self::Shapefile => &["-if", "ESRI Shapefile"],
             Self::Geojson => &["-if", "GeoJSON", "-oo", "ARRAY_AS_STRING=YES"],
-            Self::Csv | Self::Parquet => &[
-                "-if",
-                "CSV",
-                "-oo",
-                "GEOM_POSSIBLE_NAMES=geom_wkt",
-                "-oo",
-                "KEEP_GEOM_COLUMNS=NO",
-                "-oo",
-                "EMPTY_STRING_AS_NULL=YES",
-                "-oo",
-                "MAX_LINE_SIZE=-1",
-            ],
+            Self::Csv | Self::Parquet => TABLE_OPTIONS,
         }
     }
 }
@@ -89,30 +97,49 @@ pub fn find(tools: &Tools, format: Format) -> Result<Found, Failure> {
     let size = std::fs::metadata(tools.source().join(format.source()))?.len();
     // What a compressed file unpacks to, as far as that is believable.
     let unpacked = |claimed: u64| claimed.clamp(size, size.saturating_mul(MOST_EXPANSION));
-    let (size, inputs) = match format {
+    let (bytes, inputs) = match format {
         Format::Geotiff => return Err(std::io::Error::other("a GeoTIFF is no vector file").into()),
-        Format::Gpkg | Format::Geojson => (size, vector::inputs(tools, format, &source)?),
+        Format::Gpkg | Format::Geojson => (size.saturating_mul(5), vector::inputs(tools, format, &source, &[])?),
         Format::Shapefile => {
             let archive: Archive = tools.read(format, &[reader::SHAPEFILES, &source])?;
-            (
-                unpacked(archive.bytes),
-                shapefiles(tools, &source, &archive.shapefiles)?,
-            )
+            // GDAL takes a name without a flag for the old DOS encoding.
+            let config: &'static [&'static str] = match archive.utf8_names {
+                true => &["--config", "CPL_ZIP_ENCODING", "UTF-8"],
+                false => &[],
+            };
+            let inputs = shapefiles(tools, &source, &archive.shapefiles, config)?;
+            (unpacked(archive.bytes).saturating_mul(5), inputs)
         }
-        Format::Parquet => {
-            let parquet: Size = tools.read(format, &[reader::PARQUET_SIZE, &source])?;
-            (unpacked(parquet.bytes), Vec::new())
+        Format::Csv | Format::Parquet => {
+            let command = match format {
+                Format::Csv => reader::CSV_SIZE,
+                _ => reader::PARQUET_SIZE,
+            };
+            let table: Measure = tools.read(format, &[command, &source])?;
+            (table_bytes(size, &table), Vec::new())
         }
-        Format::Csv => (size, Vec::new()),
     };
-    Ok(Found {
-        bytes: size.saturating_mul(5),
-        inputs,
-    })
+    Ok(Found { bytes, inputs })
+}
+
+/// Room for a table and its map. Short rows take far more on a map than in a file, and Parquet
+/// writes a repeated value only once, so this counts what was read and not what was uploaded.
+fn table_bytes(source: u64, table: &Measure) -> u64 {
+    let each_row = 100 + 20 * table.columns;
+    let read = table
+        .bytes
+        .saturating_mul(3)
+        .saturating_add(table.rows.saturating_mul(each_row));
+    read.max(source.saturating_mul(5))
 }
 
 /// One layer for each shapefile, named after it, or after its path where names repeat.
-fn shapefiles(tools: &Tools, archive: &str, names: &[String]) -> Result<Vec<Input>, Failure> {
+fn shapefiles(
+    tools: &Tools,
+    archive: &str,
+    names: &[String],
+    config: &'static [&'static str],
+) -> Result<Vec<Input>, Failure> {
     if names.is_empty() {
         return Err(Failure::refused("This archive holds no shapefile"));
     }
@@ -127,7 +154,7 @@ fn shapefiles(tools: &Tools, archive: &str, names: &[String]) -> Result<Vec<Inpu
         let layer = if is_repeated { without_ending(name) } else { stem(name) };
         // The braces keep GDAL from looking for further archives inside the name.
         let path = format!("/vsizip/{{{archive}}}/{name}");
-        for mut input in vector::inputs(tools, Format::Shapefile, &path)? {
+        for mut input in vector::inputs(tools, Format::Shapefile, &path, config)? {
             input.name.clone_from(&layer);
             inputs.push(input);
         }
