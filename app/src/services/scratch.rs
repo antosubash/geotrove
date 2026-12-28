@@ -24,11 +24,21 @@ pub struct Scratch {
     config: config::scratch::Scratch,
 }
 
-/// One attempt to convert a version.
+/// One attempt to convert a version, or to cover some of its photos.
 #[derive(Clone, Copy, Debug)]
 pub struct Attempt {
     pub version_id: Uuid,
     pub id: Uuid,
+}
+
+impl Attempt {
+    /// A new one.
+    pub fn of(version_id: Uuid) -> Self {
+        Self {
+            version_id,
+            id: laravel::str::uuid7(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

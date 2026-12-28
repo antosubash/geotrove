@@ -1,9 +1,11 @@
-export type Kind = 'edit' | 'share' | 'stop_sharing' | 'delete';
+export type Kind = 'edit' | 'share' | 'stop_sharing' | 'release' | 'publish' | 'delete';
 
 export const kindNames: Record<Kind, string> = {
     edit: 'Change details',
     share: 'Share',
     stop_sharing: 'Stop sharing',
+    release: 'Release a version',
+    publish: 'Make public',
     delete: 'Delete',
 };
 

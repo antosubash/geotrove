@@ -45,7 +45,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
   - **Withdrawing can be undone** and changes no file. The page says when and why to those who could already see it. No older version takes its place, because it may have the same fault, but each one keeps its own page. The owner still gets the file.
   - **Deleting is final,** so the owner types `delete` first. The rows go at once, and the files right after. A list of what was deleted stays, so that files are removed even if the storage fails at that moment, and so that restoring a backup does not bring the data back.
-- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
+- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data. People close their own account once they own no dataset or project. The access log keeps its lines, without their name.
 
 ## AI assistants, scripts and the command line
 

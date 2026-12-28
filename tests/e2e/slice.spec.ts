@@ -32,7 +32,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             const { page } = owner;
             await page.goto('/datasets/create');
             await page.getByLabel('Title').fill(file.title);
-            await page.getByLabel('Licence').fill('CC BY 4.0');
+            await page.getByLabel('Licence').selectOption('CC BY 4.0');
             await page.getByRole('button', { name: 'Create dataset' }).click();
             await expect(page.getByRole('heading', { name: file.title })).toBeVisible();
 
@@ -179,7 +179,10 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
 
     await page.goto('/datasets/create');
     await page.getByLabel('Title').fill(`Snow_depth_${'measured_every_winter_'.repeat(5)}`);
-    await page.getByLabel('Licence').fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
+    await page.getByLabel('Licence').selectOption('other');
+    await page
+        .getByLabel('Name of the licence')
+        .fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
     await page.getByRole('button', { name: 'Create dataset' }).click();
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
     const dataset = new URL(page.url()).pathname;

@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 use std::path::Path;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, ready};
@@ -18,9 +18,13 @@ use laravel::storage::aws_sdk_s3::operation::upload_part::UploadPartError;
 use laravel::storage::aws_sdk_s3::primitives::{ByteStream, Length};
 use laravel::storage::aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::storage::{self, S3Bucket};
-use laravel::stream::{Stream, try_stream};
+use laravel::stream::{Stream, StreamExt, try_stream};
 use laravel::time::Timestamp;
+use sha2::{Digest, Sha256};
 use sync_wrapper::SyncWrapper;
+use tokio::io::AsyncWriteExt;
+
+use crate::services::hex;
 
 /// The size of every part but the last.
 pub const PART_SIZE: u64 = 64 * 1024 * 1024;
@@ -248,6 +252,21 @@ impl LargeFiles {
                 }
             }
         }
+    }
+
+    /// Copies a file of `size` bytes to the local disk, and gives its SHA-256 checksum.
+    pub async fn fetch_file(&self, path: &str, size: u64, file: &Path) -> laravel::Result<String> {
+        let mut file = tokio::fs::File::create(file).await?;
+        let mut hash = Sha256::new();
+        let mut stored = pin!(self.read_whole(path, size));
+        while let Some(chunk) = stored.next().await {
+            let chunk = chunk?;
+            hash.update(&chunk);
+            file.write_all(&chunk).await?;
+        }
+        file.flush().await?;
+
+        Ok(hex(hash.finalize()))
     }
 
     async fn store_file_parts(&self, path: &str, upload_id: &str, file: &Path) -> laravel::Result<()> {
