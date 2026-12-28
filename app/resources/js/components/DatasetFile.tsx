@@ -14,8 +14,6 @@ export interface ReadyFile {
 
 /** The newest version, as those who may edit the dataset follow it. */
 export interface Latest {
-    /** Only while it is being uploaded. */
-    id: string | null;
     status: 'importing' | 'uploading' | 'converting' | 'ready' | 'failed';
     /** Its files come from Zenodo and have not all arrived. */
     is_import: boolean;

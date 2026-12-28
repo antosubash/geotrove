@@ -183,6 +183,7 @@ async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::R
         ("upload_limit", "1 GB", number),
         ("upload_limit", "{", number),
         ("conversion_space", "0", number),
+        ("storage_limit", "0", number),
         ("upload_limit", "9000000000000", &too_large),
     ] {
         change(&app, name, Some(value))
@@ -223,6 +224,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
             "conversion_warning",
             "disk_warning",
             "open_registration",
+            "storage_limit",
             "upload_limit"
         ]
     );

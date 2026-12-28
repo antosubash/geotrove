@@ -6,10 +6,11 @@ import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest } from '@/components/DatasetFile';
 import { FailedPhotos, UnplacedPhotos } from '@/components/PhotoLists';
 import PhotoMap from '@/components/PhotoMap';
+import type { Storage } from '@/components/StorageUse';
+import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
-import { unfinished } from '@/lib/offers-upload';
 import { type Photos, photos as countOf } from '@/lib/photos';
 import type { UploadLimit } from '@/lib/uploader';
 
@@ -17,11 +18,14 @@ interface Props {
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     photos: Photos;
     latest: Latest | null;
+    /** Only the owner is told these two. */
+    storage: Storage | null;
+    unfinished: Unfinished[];
     upload_limit: UploadLimit;
 }
 
 /** A collection of photos, as its owner sees it. Nobody else can open one yet. */
-export default function Collection({ dataset, photos, latest, upload_limit }: Props) {
+export default function Collection({ dataset, photos, latest, storage, unfinished, upload_limit }: Props) {
     const [placing, setPlacing] = useState<{ id: string; name: string } | null>(null);
     const hasPhotos = photos.placed + photos.unplaced.count > 0;
 
@@ -73,16 +77,19 @@ export default function Collection({ dataset, photos, latest, upload_limit }: Pr
                 {latest && latest.status !== 'ready' && (
                     <DatasetFile file={null} attachments={[]} latest={latest} isWithdrawn={false} />
                 )}
-                {latest?.status !== 'converting' && (
+                {latest?.status !== 'converting' ? (
                     <UploadForm
                         datasetId={dataset.id}
                         limit={upload_limit}
-                        unfinished={unfinished(latest)}
+                        storage={storage}
+                        unfinished={unfinished}
                         label={
                             hasPhotos ? 'Add another zip archive of JPEG photos' : 'Upload a zip archive of JPEG photos'
                         }
                         accept=".zip"
                     />
+                ) : (
+                    <UnfinishedUploads uploads={unfinished} canContinue={false} />
                 )}
                 <Separator />
                 <WithdrawOrDelete dataset={dataset} />

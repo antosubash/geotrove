@@ -9,6 +9,7 @@ use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::policies::Visitor;
 use crate::services::large_files::{self, LargeFiles, Part};
+use crate::services::storage_use;
 
 /// The files a dataset of data takes, for messages.
 pub const DATA_FILES: &str = "GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file";
@@ -55,6 +56,7 @@ pub async fn start(
     let mut version = db::transaction(async |_| {
         // One at a time per dataset, or two uploads could get the same number.
         Dataset::locked_or_404(dataset.id, Dataset::filled_by(visitor)).await?;
+        storage_use::make_room(dataset.owner_id, visitor.account(), file.size.unsigned_abs(), "size").await?;
         let last: Option<i32> = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(dataset.id))
             .max(DatasetVersion::number)
@@ -164,6 +166,15 @@ pub async fn complete(files: &LargeFiles, by: Option<&Visitor>, version: &Datase
     }
 
     Ok(())
+}
+
+/// The uploads of a dataset that are still running or were left.
+pub async fn unfinished(dataset_id: Uuid) -> laravel::Result<Vec<DatasetVersion>> {
+    DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset_id) & DatasetVersion::status.eq(Status::Uploading))
+        .order_by(DatasetVersion::number.asc())
+        .get()
+        .await
 }
 
 /// Removes an unfinished upload with everything that has arrived. Returns false if it had finished. `by` is as for
@@ -285,7 +296,7 @@ fn size_of(version: &DatasetVersion) -> u64 {
     version.size_bytes.unsigned_abs()
 }
 
-fn part_size(version: &DatasetVersion, number: u64) -> u64 {
+pub fn part_size(version: &DatasetVersion, number: u64) -> u64 {
     large_files::part_size(size_of(version), number)
 }
 
