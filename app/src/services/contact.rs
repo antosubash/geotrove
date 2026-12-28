@@ -9,6 +9,7 @@ use laravel::validation::invalid;
 use crate::http::handlers::datasets;
 use crate::mail::ContactEmail;
 use crate::models::{Dataset, User};
+use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
 use crate::settings;
@@ -18,6 +19,13 @@ pub async fn reachable_owner(dataset: &Dataset) -> laravel::Result<Option<User>>
     let owner = User::find_or_fail(dataset.owner_id).await?;
 
     Ok(Some(owner).filter(|owner| owner.disabled_at.is_none() && owner.has_verified_email()))
+}
+
+/// Whether the page offers this person to write to the owner.
+pub async fn is_offered_to(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<bool> {
+    let is_someone_else = visitor.account().is_some_and(|user| user.id != dataset.owner_id);
+
+    Ok(is_someone_else && reachable_owner(dataset).await?.is_some())
 }
 
 /// Puts the message into the queue for the owner. Refuses it if the sender has sent too many lately.

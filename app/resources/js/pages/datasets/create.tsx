@@ -19,7 +19,7 @@ export default function Create({ photo_licences }: { photo_licences: string[] })
                 </Heading>
                 <Text className="mt-2">
                     {kind === 'images'
-                        ? 'Only you can see it. Sharing photos is not possible yet.'
+                        ? 'Only you can see it until you share it. Others then see each photo once it is checked.'
                         : 'Only you can see it until you share it.'}{' '}
                     You add the file in the next step.
                 </Text>

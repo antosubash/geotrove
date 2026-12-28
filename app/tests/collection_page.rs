@@ -1,4 +1,4 @@
-//! What the owner of a collection sees and changes, and that nobody else does.
+//! What the owner of a collection sees and changes. `collection_access.rs` says what others get.
 
 mod support;
 
@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use app::models::{AccessLog, Action, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Status, User};
 use app::policies::Visitor;
-use app::services::collections::{LICENCES, UNKNOWN_LICENCE};
+use app::services::collections::{RESERVED, UNKNOWN_LICENCE};
 use app::services::details::{self, Details};
 use laravel::db;
 use laravel::model::update;
@@ -223,7 +223,7 @@ async fn nobody_else_learns_that_a_photo_exists(app: Application) -> laravel::Re
     let mut people = people().await?;
     let version = archive_of(&people.dataset).await?;
     let image = photo(&version, "a.jpg", Some(PLACE)).await?;
-    // A grant that is there somehow opens nothing.
+    // Nobody has checked it yet.
     people.refused.push(("colleague", Some(people.colleague.clone())));
     let id = image.id.to_string();
     let etag = format!("\"{}-small.jpg\"", image.current_run_id.unwrap());
@@ -233,6 +233,7 @@ async fn nobody_else_learns_that_a_photo_exists(app: Application) -> laravel::Re
             .to_vec()
     })
     .await;
+    people.refused.pop();
     let dataset = people.dataset.id.to_string();
     assert_hidden(&app, &people, &dataset, "x", |id| {
         vec![format!("/datasets/{id}"), format!("/datasets/{id}/images.geojson")]
@@ -248,7 +249,7 @@ async fn a_new_licence_reaches_the_photos_that_had_the_old_one(app: Application)
     let version = archive_of(&dataset).await?;
     let plain = photo(&version, "a.jpg", None).await?;
     let mut own = photo(&version, "b.jpg", None).await?;
-    update!(own { licence: LICENCES[0] }).await?;
+    update!(own { licence: RESERVED }).await?;
 
     for (licence, expected) in [
         ("CC0-1.0", Some("CC0-1.0")),
@@ -261,7 +262,7 @@ async fn a_new_licence_reaches_the_photos_that_had_the_old_one(app: Application)
             .await
             .assert_redirect();
         assert_eq!(Image::find_or_fail(plain.id).await?.licence.as_deref(), expected);
-        assert_eq!(Image::find_or_fail(own.id).await?.licence.as_deref(), Some(LICENCES[0]));
+        assert_eq!(Image::find_or_fail(own.id).await?.licence.as_deref(), Some(RESERVED));
     }
     app.patch(format!("/datasets/{}", dataset.id))
         .acting_as(&owner)

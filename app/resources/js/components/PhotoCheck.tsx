@@ -34,12 +34,13 @@ interface Props {
     ref?: Ref<Leaving>;
     photos: CheckedPhoto[];
     onChange: (change: (photos: CheckedPhoto[]) => CheckedPhoto[]) => void;
+    canDelete: boolean;
     /** What comes after the last photo. */
     end: (leave: Leave) => React.ReactNode;
 }
 
 /** Shows one photo after the other. A decision leads to the next one at once, and is stored meanwhile. */
-export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
+export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Props) {
     const [index, setIndex] = useState(0);
     /** What is marked on this photo to be covered, while the person does that. */
     const [marked, setMarked] = useState<Edges[] | null>(null);
@@ -363,7 +364,7 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
                         <Link href={addressOf(photo, 'full')} target="_blank" className="text-sm">
                             Open in full size
                         </Link>
-                        {canDecide && !marked && (
+                        {canDelete && canDecide && !marked && (
                             <DeletePhoto
                                 // A new one for each photo, or a double click would delete the next one too.
                                 key={photo.id}

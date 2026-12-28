@@ -6,7 +6,7 @@ export default function PhotoLicence({ choices, defaultValue }: { choices: strin
         <Select
             name="licence"
             label="Licence"
-            description="It holds for every photo in the collection."
+            description="It holds for every photo in the collection. Once the collection is public, everyone sees the checked photos, unless all rights are reserved or the licence is unknown."
             placeholder="Choose a licence"
             defaultValue={defaultValue}
             required

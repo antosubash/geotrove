@@ -302,7 +302,6 @@ async fn nobody_else_checks_or_withholds(app: Application) -> laravel::Result<()
     let mut people = people().await?;
     let version = archive_of(&people.dataset).await?;
     let image = covered_photo(&version, "a.jpg", &json!([])).await?;
-    // Sharing a collection opens nothing yet.
     people.refused.push(("colleague", Some(people.colleague.clone())));
     for (name, person) in &people.refused {
         for (method, action) in [

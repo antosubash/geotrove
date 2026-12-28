@@ -159,13 +159,22 @@ impl AccessLog {
     /// `opened` for the tiles of a map, which come in great numbers. Tiles of guests are not written: they only show public
     /// data, and their visits to the page are counted.
     pub async fn drawn(visitor: &Visitor, version: &DatasetVersion) -> laravel::Result<()> {
+        Self::seen(visitor, version.dataset_id, Some(version.id)).await
+    }
+
+    /// `drawn` for the photos of a collection, which are opened as a whole, whatever archive they came in.
+    pub async fn shown_photo(visitor: &Visitor, dataset_id: Uuid) -> laravel::Result<()> {
+        Self::seen(visitor, dataset_id, None).await
+    }
+
+    async fn seen(visitor: &Visitor, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
         let Some(user) = visitor.account() else {
             return Ok(());
         };
         // First, so that the owner of a map costs one query for each tile.
-        let others = Dataset::id.eq(version.dataset_id) & Dataset::owner_id.ne(user.id);
+        let others = Dataset::id.eq(dataset_id) & Dataset::owner_id.ne(user.id);
         match Dataset::query().filter(others).first().await? {
-            Some(dataset) => Self::opened(visitor, None, &dataset, Some(version.id)).await,
+            Some(dataset) => Self::opened(visitor, None, &dataset, version_id).await,
             None => Ok(()),
         }
     }

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
-import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
+import { addressOf, facing, named, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
 
@@ -14,12 +14,14 @@ interface Props {
     datasetId: string;
     /** Changes when the photos on the map have changed. */
     revision: string;
-    /** A photo that the owner gives a place. */
+    /** A photo that is given a place. */
     placing: { id: string; name: string } | null;
     onPlace: (photo: { id: string; name: string } | null) => void;
+    canEdit: boolean;
+    isOwner: boolean;
 }
 
-export default function PhotoMap({ datasetId, revision, placing, onPlace }: Props) {
+export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdit, isOwner }: Props) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
     const [problem, setProblem] = useState<'ended' | 'two-step' | 'failed' | null>(null);
@@ -67,6 +69,8 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                 throw new Error(`The photos could not be loaded: ${response.status}`);
             }
             const points = (await response.json()) as PhotoPoints;
+            const names = named(points.features.map(({ properties }) => properties));
+            points.features.forEach((feature, index) => (feature.properties = names[index]!));
             if (left.signal.aborted || !element.current) {
                 return;
             }
@@ -224,7 +228,8 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                         const row = openedFrom.current;
                         if (row) (row.isConnected ? row : listButton.current)?.focus();
                     }}
-                    onMove={onPlace}
+                    onMove={canEdit ? onPlace : undefined}
+                    canDelete={isOwner}
                     focusAfterDeleting={() => element.current?.querySelector('canvas')}
                 />
             )}
@@ -249,13 +254,16 @@ function ChosenPhoto({
     first,
     onClose,
     onMove,
+    canDelete,
     focusAfterDeleting,
 }: {
     photos: Photo[];
     /** Which of them to show first. */
     first: number;
     onClose: () => void;
-    onMove: (photo: Photo) => void;
+    /** Only for those who may give a photo another place. */
+    onMove?: (photo: Photo) => void;
+    canDelete: boolean;
     focusAfterDeleting: () => HTMLElement | null | undefined;
 }) {
     const section = useRef<HTMLElement>(null);
@@ -324,16 +332,18 @@ function ChosenPhoto({
                         Download original
                     </Button>
                 )}
-                <Button onClick={() => onMove(photo)}>Move on the map</Button>
-                <DeletePhoto
-                    name={photo.name}
-                    focusAfter={focusAfterDeleting}
-                    onDelete={async () => {
-                        await deleteNow(photo);
-                        onClose();
-                        router.reload({ only: ['photos', 'storage'] });
-                    }}
-                />
+                {onMove && <Button onClick={() => onMove(photo)}>Move on the map</Button>}
+                {canDelete && (
+                    <DeletePhoto
+                        name={photo.name}
+                        focusAfter={focusAfterDeleting}
+                        onDelete={async () => {
+                            await deleteNow(photo);
+                            onClose();
+                            router.reload({ only: ['photos', 'storage'] });
+                        }}
+                    />
+                )}
             </div>
         </section>
     );

@@ -31,6 +31,7 @@ pub mod projects;
 pub mod proposals;
 pub mod questions;
 pub mod scratch;
+pub mod shares;
 pub mod sizes;
 pub mod smtp;
 pub mod storage_use;

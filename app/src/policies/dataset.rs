@@ -15,8 +15,9 @@ use serde::Serialize;
 use super::{Through, Visitor};
 use crate::models::{
     AdminOpening, AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Group, Image,
-    Invitation, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
+    ImageState, Invitation, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
 };
+use crate::services::collections::OPEN_LICENCES;
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -53,6 +54,10 @@ fn nothing() -> Condition {
     Dataset::id.is_in(Vec::<Uuid>::new())
 }
 
+fn no_image() -> Condition {
+    Image::id.is_in(Vec::<Uuid>::new())
+}
+
 fn no_project() -> Condition {
     Project::id.is_in(Vec::<Uuid>::new())
 }
@@ -65,9 +70,9 @@ fn by_ownership(visitor: &Visitor) -> Condition {
     }
 }
 
-/// Photos cannot be shared before their faces are covered and someone has checked them, so nothing opens a collection
-/// to anyone but its owner.
-fn can_be_shared() -> Condition {
+/// It is no collection of photos. An administrator could see people in photos that nobody has checked yet, and an
+/// assistant sends no archive to a collection that others see.
+fn holds_data() -> Condition {
     Dataset::kind.eq(DatasetKind::Data)
 }
 
@@ -81,7 +86,7 @@ fn active_grant(user: &User) -> Condition {
 /// The dataset is shared with the visitor or a group of theirs.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => can_be_shared() & Dataset::grants.exists_where(active_grant(user)),
+        Some(user) => Dataset::grants.exists_where(active_grant(user)),
         None => nothing(),
     }
 }
@@ -89,9 +94,7 @@ fn by_grant(visitor: &Visitor) -> Condition {
 /// The dataset is shared with the visitor or a group of theirs as an editor.
 fn by_editor_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => {
-            can_be_shared() & Dataset::grants.exists_where(active_grant(user) & Grant::role.eq(GrantRole::Editor))
-        }
+        Some(user) => Dataset::grants.exists_where(active_grant(user) & Grant::role.eq(GrantRole::Editor)),
         None => nothing(),
     }
 }
@@ -113,9 +116,7 @@ fn by_project(visitor: &Visitor) -> Condition {
         Some(user) => {
             let belongs = Project::owner_id.eq(user.id) | by_membership(user);
 
-            can_be_shared()
-                & agreed_to_anything()
-                & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
+            agreed_to_anything() & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
         }
         None => nothing(),
     }
@@ -133,9 +134,7 @@ fn agreed_to_anything() -> Condition {
 
 /// The owner agreed to one of these levels, and the project of the dataset, if it has one, allows one of its own.
 fn opened_to<const A: usize, const P: usize>(agreed: [AgreedAccess; A], allowed: [ProjectAccess; P]) -> Condition {
-    can_be_shared()
-        & agreed_to(agreed)
-        & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.is_in(allowed)))
+    agreed_to(agreed) & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.is_in(allowed)))
 }
 
 /// The dataset is open to everyone, also without an account.
@@ -161,7 +160,7 @@ fn by_staff(visitor: &Visitor) -> Condition {
 fn by_opening(visitor: &Visitor) -> Condition {
     match (visitor.account(), visitor.through()) {
         (Some(user), Through::Browser) if user.is_admin => {
-            can_be_shared() & Dataset::openings.exists_where(active_opening(user))
+            holds_data() & Dataset::openings.exists_where(active_opening(user))
         }
         _ => nothing(),
     }
@@ -205,13 +204,13 @@ fn by_waiting_upload(visitor: &Visitor) -> Condition {
     let will_edit = Invitation::open() & Invitation::role.eq(GrantRole::Editor);
 
     Dataset::proposed_by(visitor)
-        & can_be_shared()
+        & holds_data()
         & !(Dataset::grants.exists_where(edits) | Dataset::invitations.exists_where(will_edit))
 }
 
 /// The dataset is in a project that is open to its members, and its owner agreed to that.
 fn open_to_members() -> Condition {
-    can_be_shared() & agreed_to_anything() & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
+    agreed_to_anything() & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
 }
 
 /// Who gets to see a dataset apart from its owner and the people that they share it with.
@@ -285,7 +284,7 @@ impl Dataset {
 
     /// The datasets that this administrator may open by giving a reason.
     pub fn openable_by(admin: &User) -> Condition {
-        can_be_shared() & Dataset::owner_id.ne(admin.id)
+        holds_data() & Dataset::owner_id.ne(admin.id)
     }
 
     /// When the hour of an administrator ends, if the visitor is one who has opened this dataset.
@@ -306,7 +305,7 @@ impl Dataset {
         let member = ProjectMember::group_id.eq(group.id) & ProjectMember::active();
         let in_project = Dataset::project.exists_where(Project::members.exists_where(member));
 
-        can_be_shared() & shared | open_to_members() & in_project
+        shared | open_to_members() & in_project
     }
 
     /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`
@@ -541,21 +540,84 @@ impl DatasetVersion {
 }
 
 impl Image {
-    /// The photos this visitor may open. Faces are not covered yet, so that is only who manages the collection.
-    /// The photos of an archive that is still being stored may disappear again.
+    /// The photos this visitor may open. Assistants get none.
     pub fn visible_to(visitor: &Visitor) -> Condition {
-        Self::managed_by(visitor) & Image::version.exists_where(DatasetVersion::shown())
+        // An opening by an administrator is no reason: it holds for no collection.
+        let by_name = by_grant(visitor) | by_project(visitor) | by_staff(visitor);
+
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => {
+                Self::checked_by(visitor)
+                    | (Self::open_to_named() & Image::dataset.exists_where(by_name))
+                    | (Self::open_to_everyone() & Image::dataset.exists_where(by_level()))
+            }
+            Through::Assistant(_) => no_image(),
+        }
+    }
+
+    /// The photos this visitor may check, cover, withhold and place. An editor gets only those that a program has
+    /// covered. The photos of an archive that is still being stored may disappear again.
+    fn checked_by(visitor: &Visitor) -> Condition {
+        let is_covered = Image::state.is_in([ImageState::Cleaned, ImageState::Checked]);
+        let edited = Image::dataset.exists_where(Dataset::edited_by(visitor));
+
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => {
+                (Self::managed_by(visitor) | (edited & is_covered))
+                    & Image::version.exists_where(DatasetVersion::shown())
+            }
+            Through::Assistant(_) => no_image(),
+        }
+    }
+
+    /// The photos that still wait to be covered, for those who will check them. Only their number is for an editor.
+    pub fn waiting_for(visitor: &Visitor) -> Condition {
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => {
+                Image::state.eq(ImageState::Waiting)
+                    & Image::dataset.exists_where(Dataset::edited_by(visitor))
+                    & Image::version.exists_where(DatasetVersion::shown())
+            }
+            Through::Assistant(_) => no_image(),
+        }
     }
 
     fn managed_by(visitor: &Visitor) -> Condition {
         Image::dataset.exists_where(Dataset::managed_by(visitor))
     }
 
+    /// What the people get that a collection is opened to by name, as a member or as staff: each covered photo that
+    /// someone has checked and nobody withholds.
+    pub fn open_to_named() -> Condition {
+        Image::state.eq(ImageState::Checked) & Self::opens_once_checked()
+    }
+
+    /// Nothing but a missing check keeps these photos from others.
+    pub fn opens_once_checked() -> Condition {
+        let is_served = DatasetVersion::shown() & DatasetVersion::withdrawn_at.is_null();
+
+        Image::withheld_at.is_null() & Image::version.exists_where(is_served)
+    }
+
+    /// What everyone else gets of a public collection: those of them whose licence lets others use them.
+    pub fn open_to_everyone() -> Condition {
+        Self::open_to_named() & Self::has_open_licence()
+    }
+
+    pub fn has_open_licence() -> Condition {
+        Image::licence.is_in(OPEN_LICENCES)
+    }
+
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
     }
 
-    /// For the original, and for changes.
+    /// For the decisions about a photo that an editor may take too.
+    pub async fn checkable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::checked_by(&Visitor::of(auth).await?)).await
+    }
+
+    /// For the original, and for deleting.
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let visitor = Visitor::of(auth).await?;
         Self::matching_or_404(id, Self::managed_by(&visitor) & Self::visible_to(&visitor)).await

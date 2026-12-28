@@ -12,9 +12,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::http::handlers::exports;
-use crate::models::{
-    AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Grant, Invitation, Meta, Status, User, ZenodoImport,
-};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Meta, Status, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::contact;
@@ -23,10 +21,11 @@ use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions;
+use crate::services::shares::Shares;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{facts, groups, map, openness, originals, projects, uploads, versions};
+use crate::services::{facts, map, openness, originals, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -179,9 +178,9 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel:
 
 pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let dataset = Dataset::editable_or_404(&auth, id).await?;
+    let visitor = Visitor::of(&auth).await?;
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
-        let visitor = Visitor::of(&auth).await?;
         AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, None).await?;
     }
 
@@ -200,8 +199,10 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) 
                 "source_url": dataset.source_url,
                 "source_doi": dataset.source_doi,
             }),
-            // Nothing for data, whose owner types the licence.
+            // Nothing for data, whose licence is typed.
             "photo_licences" => (dataset.kind == DatasetKind::Images).then(collections::choices),
+            // An editor cannot change the one of a collection, because that can open photos to everyone.
+            "can_change_licence" => dataset.kind != DatasetKind::Images || visitor.can(DatasetPolicy::manage, &dataset).await?,
         },
     ))
 }
@@ -244,8 +245,7 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     if dataset.kind == DatasetKind::Images {
-        // Log who opens a collection as well, once anyone but its owner can.
-        return collection(&auth, &dataset).await;
+        return collection(&auth, &dataset, &request).await;
     }
     let latest = followed(&auth, &dataset).await?;
     let newest = DatasetVersion::newest_shown(dataset.id).await?;
@@ -287,43 +287,10 @@ async fn page_of(
     let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
 
-    // Only the owner learns who else has access.
-    let grants = if is_owner {
-        Grant::listed(dataset.id).await?
-    } else {
-        Vec::new()
-    };
-
-    let groups = if is_owner {
-        groups::offered(&visitor).await?
-    } else {
-        Vec::new()
-    };
-
-    let invitations = if is_owner {
-        Invitation::query()
-            .filter(Invitation::dataset_id.eq(dataset.id) & Invitation::unanswered())
-            .order_by(Invitation::email.asc())
-            .get()
-            .await?
-    } else {
-        Vec::new()
-    };
-    let invitations: Vec<_> = invitations
-        .iter()
-        .map(|invitation| {
-            json!({
-                "id": invitation.id,
-                "email": invitation.email,
-                "role": invitation.role,
-                "access_until": invitation.access_until,
-                "expires_at": invitation.expires_at,
-            })
-        })
-        .collect();
+    let shares = Shares::of(&visitor, &dataset).await?;
 
     let is_favourite = is_favourite(&visitor, &dataset).await?;
-    let can_contact = !is_owner && visitor.account().is_some() && contact::reachable_owner(&dataset).await?.is_some();
+    let can_contact = contact::is_offered_to(&visitor, &dataset).await?;
 
     let versions = versions::listed(dataset.id, &visitor).get().await?;
     let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
@@ -398,14 +365,6 @@ async fn page_of(
         None
     };
 
-    // Its name only for those who may open its page.
-    let project = match dataset.project_id {
-        Some(project_id) => projects::named(&visitor, project_id).await?,
-        None => None,
-    };
-    let (agreed_access, public_from) = dataset.agreed_now();
-    let seen_by = if is_owner { Some(dataset.seen_by().await?) } else { None };
-
     let mut shown = details::shown(&dataset, &owner);
     shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
 
@@ -417,10 +376,10 @@ async fn page_of(
             can_edit,
             is_favourite,
             can_contact,
-            project,
-            seen_by,
-            "agreed_access" => agreed_access.filter(|_| is_owner),
-            "public_from" => public_from.filter(|_| is_owner),
+            "project" => shares.project,
+            "seen_by" => shares.seen_by,
+            "agreed_access" => shares.agreed_access,
+            "public_from" => shares.public_from,
             "opened_until" => dataset.opened_until(&visitor).await?,
             file,
             withdrawn,
@@ -433,9 +392,9 @@ async fn page_of(
             versions,
             to_release,
             "upload_limit" => upload_limit().await?,
-            grants,
-            groups,
-            invitations,
+            "grants" => shares.grants,
+            "groups" => shares.groups,
+            "invitations" => shares.invitations,
         },
     ))
 }
@@ -472,31 +431,60 @@ fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
     })
 }
 
-/// The page of a collection of photos. Until its photos are checked, nobody but the owner gets here.
-async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Page> {
+/// The page of a collection of photos, with those that this person may see.
+async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request) -> laravel::Result<Page> {
     let visitor = Visitor::of(auth).await?;
+    let is_owner = visitor.can(DatasetPolicy::manage, dataset).await?;
+    let can_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
+    let shares = Shares::of(&visitor, dataset).await?;
+    name_in_shared_links(dataset).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        AccessLog::opened(&visitor, Some(&request.ip_network()), dataset, None).await?;
+    }
+
     let is_favourite = is_favourite(&visitor, dataset).await?;
+    let can_contact = contact::is_offered_to(&visitor, dataset).await?;
+    // Only those who may upload follow an upload and its conversion.
     let latest = followed(auth, dataset).await?;
     let photos = collections::summary(&visitor, dataset).await?;
-    let (storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
-        (Some(Allowance::of(&owner).await?.shown()), unfinished(dataset).await?)
+    let unfinished = if can_edit {
+        unfinished(dataset).await?
     } else {
-        (None, Vec::new())
+        Vec::new()
+    };
+    let (storage, originals_ending) = if is_owner {
+        (
+            Some(Allowance::of(&owner).await?.shown()),
+            originals::ending(dataset).await?,
+        )
+    } else {
+        (None, None)
     };
 
     Ok(inertia::render(
         "datasets/collection",
         props! {
             "dataset" => details::shown(dataset, &owner),
+            is_owner,
+            can_edit,
             is_favourite,
+            can_contact,
             photos,
-            "keep_originals" => dataset.keep_originals,
-            "originals_ending" => originals::ending(dataset).await?,
+            "keep_originals" => is_owner.then_some(dataset.keep_originals),
+            originals_ending,
             latest,
             storage,
             unfinished,
             "upload_limit" => upload_limit().await?,
+            "project" => shares.project,
+            "seen_by" => shares.seen_by,
+            "agreed_access" => shares.agreed_access,
+            "public_from" => shares.public_from,
+            "grants" => shares.grants,
+            "groups" => shares.groups,
+            "invitations" => shares.invitations,
         },
     ))
 }

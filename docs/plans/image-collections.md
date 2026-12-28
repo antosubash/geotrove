@@ -27,11 +27,11 @@ The rest of this plan is a proposal. The names, routes and tables under [Shared 
 | **Done:** [1. Private collections](#task-1-private-collections) ([#28](https://github.com/antosubash/geotrove/issues/28)) | Archive upload, removal of hidden file data, map for the owner | Tasks 4, 8 and 9 of the thin slice |
 | [2. Projects](#task-2-projects) ([#29](https://github.com/antosubash/geotrove/issues/29)) | Project permissions, first for ordinary datasets, and the public level | Task 9 of the thin slice, and withdrawing a dataset ([#27](https://github.com/antosubash/geotrove/issues/27)) |
 | **Done:** [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1 |
-| [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting; opens sharing of collections | Task 3 |
+| **Done:** [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting; opens sharing of collections | Task 3 |
 | [5. Reports](#task-5-reports) ([#32](https://github.com/antosubash/geotrove/issues/32)) | Reports by signed-in people, the reports screen | Tasks 2 and 4 |
 | [6. Public address](#task-6-public-address) ([#33](https://github.com/antosubash/geotrove/issues/33)) | The public list, reports by guests | Tasks 2, 4 and 5 |
 
-Tasks 1 and 2 can run side by side. Until Task 4 is built, a collection can be neither shared with people nor opened by a project. Whichever of Tasks 2 and 4 comes second connects the two and tests it.
+Tasks 1 and 2 can run side by side.
 
 Task 3 uses the [chosen models](#detection-models).
 
@@ -185,8 +185,12 @@ Images are sent with `Cache-Control: private, no-cache` and an `ETag` made from 
 - **Originals are for the owner only,** also in downloads. Everyone else gets cleaned images, from every route.
 - **Nobody but the owner sees an image before it is cleaned,** and nobody but the owner and checkers before it is checked.
 - **One place decides.** Rules for projects, collections and images join the conditions in `app/src/policies/dataset.rs`.
-- **Counts and map dots** never include images the visitor may not see.
-- **AI assistants** follow the rule in the design, and never get originals.
+- **Counts and map dots** never include images the visitor may not see. The one exception: editors learn how many still wait to be covered, so that they know when they are done.
+- **File names** are for the owner only. Editors and everyone else see a photo without one.
+- **The licence** counts for each photo. All that a collection offers allow sharing, but “All rights reserved” and “Unknown or not the same for all photos”. Only the owner changes it, because another one can open photos to everyone.
+- **AI assistants** see the details of a public collection, but no photos. The owner cannot let them read another one, and they cannot propose to open one or to change its licence.
+- **Administrators** cannot open a collection for an hour with a reason, as they can a dataset, because it may hold photos that nobody has checked.
+- **The access log** counts a collection as opened with its page, its map or any of its photos; for guests, only the page.
 
 The table shows checked images. The columns are what the project allows and the owner of the collection agreed to; held back also stands for a private project.
 
@@ -198,6 +202,8 @@ The table shows checked images. The columns are what the project allows and the 
 | Project member, also the project's owner | Not found | Cleaned images | Cleaned images |
 | Administrator | Only reported images, on the reports screen | The same | The same, and as everyone else |
 | Everyone else | Not found | Not found | Cleaned images whose licence allows sharing |
+
+Staff who see a collection because it is open to [all staff](release-1.md) count like members, so the licence closes nothing to them.
 
 ### Rights by source
 

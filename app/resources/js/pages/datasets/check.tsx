@@ -5,10 +5,11 @@ import { useRef, useState } from 'react';
 import PhotoCheck, { type Leaving } from '@/components/PhotoCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { type CheckedPhoto, type Counts, countsNow, groupOf, type Show } from '@/lib/checking';
-import { photos as countOf } from '@/lib/photos';
+import { named, photos as countOf } from '@/lib/photos';
 
 interface Props {
     dataset: { id: string; title: string; keep_originals: boolean };
+    is_owner: boolean;
     show: Show;
     /** How many photos at the start of the list were stepped over. */
     skip: number;
@@ -18,8 +19,8 @@ interface Props {
 
 const TABS: Record<Show, string> = { open: 'To check', checked: 'Checked', withheld: 'Withheld' };
 
-export default function Check({ dataset, show, skip, counts, photos: given }: Props) {
-    const [photos, setPhotos] = useState(given);
+export default function Check({ dataset, is_owner, show, skip, counts, photos: given }: Props) {
+    const [photos, setPhotos] = useState(() => named(given));
     const check = useRef<Leaving>(null);
     const now = countsNow(counts, given, photos);
     const addressOf = (show: Show, skip = 0) =>
@@ -44,8 +45,9 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                     </Text>
                     {!dataset.keep_originals && (
                         <Text size="sm" className="mt-2">
-                            The original of a photo is deleted 30 days after you have checked it, unless you choose to
-                            keep the originals on the page of the collection.
+                            The original of a photo is deleted 30 days after the check, unless{' '}
+                            {is_owner ? 'you choose to keep' : 'the owner keeps'} the originals on the page of the
+                            collection.
                         </Text>
                     )}
                 </div>
@@ -78,6 +80,7 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
 
                 <PhotoCheck
                     ref={check}
+                    canDelete={is_owner}
                     photos={photos}
                     onChange={setPhotos}
                     end={(leave) => (

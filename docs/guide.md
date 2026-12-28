@@ -21,7 +21,9 @@ The map appears once the file has been converted. A new dataset is yours alone u
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page.
 
-Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. A program covers the faces and number plates that it finds. It can miss some, so check every photo: open the collection and press “Check the photos”. Say that a photo looks fine, withhold it, or press “Cover more” and draw over what the program has missed. The photo then has to be checked again. “Delete” removes a photo with its original for good. The other originals are deleted 30 days after the check, unless you turn on “Keep the originals” on the page of the collection. You get an email a week before; without it, nothing is deleted. Nobody else can see photos yet.
+Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. A program covers the faces and number plates that it finds. It can miss some, so check every photo: open the collection and press “Check the photos”. Say that a photo looks fine, withhold it, or press “Cover more” and draw over what the program has missed. The photo then has to be checked again. “Delete” removes a photo with its original for good. The other originals are deleted 30 days after the check, unless you turn on “Keep the originals” on the page of the collection. You get an email a week before; without it, nothing is deleted.
+
+Share the collection as in [Share](#share). Others see a photo only once it is checked, and never its original or the name of its file. An editor can check, cover, withhold and place photos too, and add more; what an editor has checked opens to everyone who sees the collection. Everyone else sees the photos of a public collection only if the licence lets others use them, so not with “All rights reserved”. Only you can change the licence, delete photos and download originals.
 
 ### Correct a file
 

@@ -20,7 +20,7 @@ pub async fn release_date(version: &DatasetVersion) -> laravel::Result<Option<Ti
         return Ok(None);
     };
 
-    // An archive only adds photos, and only the owner sees those. A later file could replace a good one by mistake.
+    // An archive only adds photos, and others see each one only once someone has checked it. A later file could replace a good one by mistake.
     let waits = version.kind != Kind::Images
         && (has_released(id).await? || (version.needs_release && dataset.is_open_to_others().await?));
 

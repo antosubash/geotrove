@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
+use app::models::{Attachment, DatasetVersion, Grant, ImageState, Invitation, ProjectMember, User};
 use app::settings;
 use laravel::axum::http::{Method, header};
 use laravel::feature;
@@ -19,7 +19,7 @@ use tempfile::TempDir;
 use super::levels::{arrange, hold_all_back};
 use super::{People, group_of, people, photos, raster, tile_at, user, vector};
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Version {
     Uploading,
@@ -110,7 +110,12 @@ impl World {
                 Version::Images => {
                     let version = photos::archive_of(dataset).await?;
                     let image = photos::photo(&version, "walk.jpg", Some(photos::PLACE)).await?;
-                    let image = photos::cover(image, &json!([])).await?;
+                    let mut image = photos::cover(image, &json!([])).await?;
+                    // Those who only see the collection get no other.
+                    update!(image {
+                        state: ImageState::Checked
+                    })
+                    .await?;
                     values.insert("run", image.current_run_id.unwrap_or_default().to_string());
                     values.insert("image", image.id.to_string());
                     private.push(image.id.to_string());

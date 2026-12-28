@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Textarea } from '@fluxui-dev/react';
+import { Button, Heading, Input, Text, Textarea } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
 import LicenceField from '@/components/LicenceField';
@@ -8,6 +8,7 @@ import AppLayout from '@/layouts/AppLayout';
 interface Props {
     /** Only for a collection of photos. */
     photo_licences: string[] | null;
+    can_change_licence: boolean;
     dataset: {
         id: string;
         title: string;
@@ -22,7 +23,7 @@ interface Props {
     };
 }
 
-export default function Edit({ dataset, photo_licences }: Props) {
+export default function Edit({ dataset, photo_licences, can_change_licence }: Props) {
     const url = `/datasets/${dataset.id}`;
 
     return (
@@ -44,7 +45,9 @@ export default function Edit({ dataset, photo_licences }: Props) {
                         maxLength={10000}
                         rows={4}
                     />
-                    {photo_licences ? (
+                    {!can_change_licence ? (
+                        <Text>Licence: {dataset.licence}. Only the owner of a collection can change it.</Text>
+                    ) : photo_licences ? (
                         <PhotoLicence choices={photo_licences} defaultValue={dataset.licence} />
                     ) : (
                         <LicenceField defaultValue={dataset.licence} />

@@ -11,9 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use app::jobs::ConvertVersion;
-use app::models::{
-    AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, ProjectAccess, Status, User,
-};
+use app::models::{Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, Status, User};
 use app::services::deletions;
 use app::services::lost_jobs;
 use futures_util::TryStreamExt;
@@ -23,7 +21,7 @@ use laravel::time::civil::date;
 use laravel::{db, storage};
 use serde_json::Value;
 use support::converter::{Converter, fresh, give, send, work};
-use support::{dataset_of, grant, project_of, user, version_with};
+use support::{dataset_of, user, version_with};
 
 const COPIES: [&str; 4] = ["original.jpg", "small.jpg", "medium.jpg", "full.jpg"];
 
@@ -426,45 +424,6 @@ async fn the_clean_up_deletes_archives_that_are_no_longer_needed(app: Applicatio
     }
     assert_eq!(left, [false, false, true, true]);
     support::delete_original(&data).await
-}
-
-#[laravel::test]
-async fn a_collection_cannot_be_shared(app: Application) -> laravel::Result<()> {
-    let (owner, colleague) = (user().await?, user().await?);
-    let dataset = collection(&owner).await?;
-    let message = "Photo collections cannot be shared yet.";
-    for path in ["grants", "invitations"] {
-        app.post(format!("/datasets/{}/{path}", dataset.id))
-            .acting_as(&owner)
-            .json(json!({"email": colleague.email}))
-            .await
-            .assert_invalid(&["email"])
-            .assert_see(message);
-    }
-
-    // Also a grant that is there somehow opens nothing.
-    grant(&dataset, &colleague, None).await?;
-    let address = format!("/datasets/{}", dataset.id);
-    app.get(&address).acting_as(&colleague).await.assert_not_found();
-    app.get(&address).acting_as(&owner).await.assert_ok();
-    app.get("/datasets")
-        .acting_as(&colleague)
-        .await
-        .assert_dont_see(&dataset.title);
-
-    // Nor does a project, or a level that is set somehow.
-    let project = project_of(&colleague, ProjectAccess::Public).await?;
-    let mut dataset = dataset;
-    for project_id in [None, Some(project.id)] {
-        update!(dataset {
-            project_id: project_id,
-            agreed_access: AgreedAccess::Public,
-        })
-        .await?;
-        app.get(&address).await.assert_not_found();
-        app.get(&address).acting_as(&colleague).await.assert_not_found();
-    }
-    Ok(())
 }
 
 #[laravel::test]

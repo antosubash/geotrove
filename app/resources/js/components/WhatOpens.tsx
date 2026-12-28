@@ -1,11 +1,28 @@
 import { Heading, Text } from '@fluxui-dev/react';
 
+import { photos as countOf } from '@/lib/photos';
+
 import Plain from './Plain';
 
 export interface Opening {
     /** Why the dataset cannot be opened that far now. */
     blocked: string | null;
+    /** Why it can be opened to staff, but not to everyone. */
+    blocked_for_everyone: string | null;
     versions: OpenVersion[];
+    /** Only of a collection, which has no files to list. */
+    photos: OpenPhotos | null;
+}
+
+/** How many photos open. */
+export interface OpenPhotos {
+    /** To staff and the members of the project. */
+    named: number;
+    /** To everyone, which depends on the licence. */
+    everyone: number;
+    /** Later, as soon as someone has checked them. */
+    unchecked: number;
+    unchecked_for_everyone: number;
 }
 
 export interface OpenVersion {
@@ -97,5 +114,38 @@ export function Contents({ version }: { version: OpenVersion }) {
                 </Text>
             ))}
         </>
+    );
+}
+
+/** How many photos of a collection others get. */
+export function PhotosThatOpen({ photos, to }: { photos: OpenPhotos; to: 'everyone' | 'staff' | 'members' }) {
+    const open = to === 'everyone' ? photos.everyone : photos.named;
+    const kept = photos.named - open;
+    const unchecked = to === 'everyone' ? photos.unchecked_for_everyone : photos.unchecked;
+    const who = { everyone: 'Everyone', staff: 'All staff', members: 'The members of the project' }[to];
+
+    return (
+        <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+            <Heading level={2}>
+                {who} will see {countOf(open)}
+            </Heading>
+            <Text>
+                And the title, the description and all other details, your name, and where the photos were taken. Nobody
+                else gets an original or the name of a file.
+            </Text>
+            {kept > 0 && (
+                <Text>
+                    {countOf(kept)} {kept === 1 ? 'stays' : 'stay'} closed to them, because the licence does not let
+                    everyone use {kept === 1 ? 'it' : 'them'}. Staff and the members of the project still see{' '}
+                    {kept === 1 ? 'it' : 'them'}.
+                </Text>
+            )}
+            {unchecked > 0 && (
+                <Text>
+                    {countOf(unchecked)} {unchecked === 1 ? 'is' : 'are'} not checked yet. Each one opens as soon as you
+                    or an editor has checked it.
+                </Text>
+            )}
+        </div>
     );
 }
