@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Builder, Condition, IntoExpr};
+use laravel::lang;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use laravel::validation::InvalidInput;
@@ -72,12 +73,15 @@ impl Asked {
         let words = some(&self.q);
         // PostgreSQL cannot take the NUL character.
         if words.is_some_and(|words| words.contains('\0') || words.chars().count() > WORDS) {
-            errors.add("q", "Search with at most 200 characters of text.");
+            errors.add("q", lang::get!("Search with at most 200 characters of text."));
         }
         let area = some(&self.bbox).and_then(|text| {
             let area = bounds(text);
             if area.is_none() {
-                errors.add("bbox", "Enter a box as west, south, east and north in degrees.");
+                errors.add(
+                    "bbox",
+                    lang::get!("Enter a box as west, south, east and north in degrees."),
+                );
             }
             area
         });
@@ -86,7 +90,7 @@ impl Asked {
             // PostgreSQL holds no date from before 4713 BC, which the parser does accept.
             let date = text.parse::<Date>().ok().filter(|date| date.year() >= 1);
             if date.is_none() {
-                errors.add(field, "Enter a date, such as 2024-05-31.");
+                errors.add(field, lang::get!("Enter a date, such as 2024-05-31."));
             }
             date
         };
@@ -94,7 +98,7 @@ impl Asked {
         if let (Some(from), Some(to)) = (from, to)
             && to < from
         {
-            errors.add("to", "The end cannot be before the start.");
+            errors.add("to", lang::get!("The end cannot be before the start."));
         }
         let kind = match some(&self.kind) {
             None => None,
@@ -102,14 +106,20 @@ impl Asked {
             Some("vector") => Some(Kind::Vector),
             Some("images") => Some(Kind::Images),
             Some(_) => {
-                errors.add("kind", "The type is raster, vector or images.");
+                errors.add("kind", lang::get!("The type is raster, vector or images."));
                 None
             }
         };
         let mut name = |field: &str, text: &str| {
             let text = some(text)?;
             if text.contains('\0') || text.chars().count() > NAME {
-                errors.add(field, format!("The {field} has at most {NAME} characters."));
+                errors.add(
+                    field,
+                    match field {
+                        "keyword" => lang::get!("The keyword has at most :count characters.", count = NAME),
+                        _ => lang::get!("The licence has at most :count characters.", count = NAME),
+                    },
+                );
             }
             Some(text.to_owned())
         };
@@ -120,7 +130,7 @@ impl Asked {
             Some("oldest") => Some(Sort::Oldest),
             Some("title") => Some(Sort::Title),
             Some(_) => {
-                errors.add("sort", "The order is newest, oldest or title.");
+                errors.add("sort", lang::get!("The order is newest, oldest or title."));
                 None
             }
         };

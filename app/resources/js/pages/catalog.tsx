@@ -1,10 +1,11 @@
-import { Badge, Button, Callout, Heading, Input, Pagination, Select, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Heading, Input, Select, Text } from '@fluxui-dev/react';
 import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon, MapIcon } from '@fluxui-dev/react/icons';
 import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import CatalogMap from '@/components/CatalogMap';
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
+import Pagination from '@/components/Pagination';
 import AppLayout from '@/layouts/AppLayout';
 import { t, tc } from '@/lib/i18n';
 import { useWide } from '@/lib/use-wide';
@@ -209,7 +210,8 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                 {results.last_page > 1 && (
                     <Pagination
                         className="mt-6"
-                        paginator={results}
+                        current={results.current_page}
+                        last={results.last_page}
                         onPageChange={(page) => router.get('/catalog', { ...filters, page }, { preserveScroll: false })}
                     />
                 )}

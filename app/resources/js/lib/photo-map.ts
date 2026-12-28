@@ -2,7 +2,7 @@
 
 import { type GeoJSONSource, Map, Marker } from 'maplibre-gl';
 
-import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
+import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
 import { boundsOf, type Photo, type PhotoPoints } from '@/lib/photos';
 
 /** Closer than this, the outline of the countries says nothing any more. */
@@ -49,7 +49,7 @@ export function createPhotoMap(element: HTMLElement, points: PhotoPoints, { onPh
         ),
         ...(bounds ? { bounds } : { center: [10, 30], zoom: 0.5 }),
         fitBoundsOptions: { padding: 48, maxZoom: CLOSEST },
-        ...PLAIN_MAP,
+        ...plainMap(),
     });
     keepNorthUp(map);
 
