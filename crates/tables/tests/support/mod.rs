@@ -14,6 +14,7 @@ use bytes::Bytes;
 use geotrove_tables::{Rows, RowsAsked, Source, Summaries, SummaryAsked, Table, TableError};
 use parquet::arrow::ArrowWriter;
 use parquet::basic::{Compression, ZstdLevel};
+use parquet::file::metadata::KeyValue;
 use parquet::file::properties::WriterProperties;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -86,6 +87,11 @@ impl Source for Stored {
 
 /// Writes a table with a row group for every `group_rows` rows.
 pub fn write(columns: Vec<(&str, ArrayRef)>, group_rows: usize) -> Written {
+    write_about(columns, group_rows, vec![])
+}
+
+/// The same, with entries about the file, such as `geo` of GeoParquet.
+pub fn write_about(columns: Vec<(&str, ArrayRef)>, group_rows: usize, about: Vec<KeyValue>) -> Written {
     let batch =
         RecordBatch::try_from_iter_with_nullable(columns.into_iter().map(|(name, values)| (name, values, true)));
     let batch = batch.unwrap();
@@ -94,6 +100,7 @@ pub fn write(columns: Vec<(&str, ArrayRef)>, group_rows: usize) -> Written {
     };
     let settings = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .set_key_value_metadata(Some(about))
         .build();
     let file = File::create(written.path()).unwrap();
     let mut writer = ArrowWriter::try_new(file, batch.schema(), Some(settings)).unwrap();

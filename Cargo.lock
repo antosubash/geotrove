@@ -2188,6 +2188,7 @@ dependencies = [
  "arrow-cast",
  "arrow-schema",
  "bytes",
+ "geozero",
  "parquet",
  "rustix",
  "schemars",

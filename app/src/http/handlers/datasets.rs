@@ -11,6 +11,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::http::handlers::exports;
 use crate::models::{
     AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Grant, Invitation, Meta, Status, User, ZenodoImport,
 };
@@ -381,6 +382,7 @@ async fn page_of(
             "has_table": questions::layers(&version).is_ok(),
             "uploaded_at": version.created_at,
             "facts": facts,
+            "exports": exports::offered(&version),
         })
     });
 

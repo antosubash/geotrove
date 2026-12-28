@@ -8,11 +8,12 @@ use std::sync::Arc;
 use app::models::{Dataset, DatasetVersion, Kind};
 use app::services::large_files::LargeFiles;
 use app::services::questions::PROGRAM;
-use arrow_array::{ArrayRef, Int64Array, RecordBatch, StringArray};
+use arrow_array::{ArrayRef, BinaryArray, Int64Array, RecordBatch, StringArray};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use parquet::arrow::ArrowWriter;
 use parquet::basic::{Compression, ZstdLevel};
+use parquet::file::metadata::KeyValue;
 use parquet::file::properties::WriterProperties;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -50,7 +51,19 @@ fn city_table() -> (TempDir, PathBuf) {
     let answer: Value = serde_json::from_slice(&out.stdout).expect("the cities as JSON");
     let cities = answer["layers"][0]["features"].as_array().expect("a list");
     let of = |name: &'static str| cities.iter().map(move |city| &city["properties"][name]);
-    let columns: [(&str, ArrayRef); 3] = [
+    // Each city as a WKB point: little-endian, type 1, then x and y.
+    let points: Vec<Vec<u8>> = cities
+        .iter()
+        .map(|city| {
+            let mut wkb = vec![1, 1, 0, 0, 0];
+            for axis in 0..2 {
+                let value = city["geometry"]["coordinates"][axis].as_f64().expect("a point");
+                wkb.extend(value.to_le_bytes());
+            }
+            wkb
+        })
+        .collect();
+    let columns: [(&str, ArrayRef); 4] = [
         ("name", Arc::new(of("name").map(Value::as_str).collect::<StringArray>())),
         (
             "country",
@@ -60,12 +73,18 @@ fn city_table() -> (TempDir, PathBuf) {
             "people",
             Arc::new(of("pop_max").map(Value::as_i64).collect::<Int64Array>()),
         ),
+        ("geometry", Arc::new(BinaryArray::from_iter_values(&points))),
     ];
     let rows = RecordBatch::try_from_iter(columns).expect("columns of one length");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("table-0.parquet");
     let settings = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .set_key_value_metadata(Some(vec![KeyValue::new(
+            "geo".to_owned(),
+            json!({ "version": "1.1.0", "primary_column": "geometry", "columns": { "geometry": { "encoding": "WKB" } } })
+                .to_string(),
+        )]))
         .build();
     let mut writer = ArrowWriter::try_new(File::create(&path).unwrap(), rows.schema(), Some(settings)).unwrap();
     writer.write(&rows).unwrap();
@@ -79,7 +98,7 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
     let facts = json!({
         "layers": [{
             "name": "places", "geometry": "point", "fields": [],
-            "source": {"crs": "EPSG:3035", "rows": 48, "columns": []},
+            "source": {"crs": "EPSG:4326", "rows": 48, "columns": []},
         }],
         "tables": 1, "minzoom": 0, "maxzoom": ZOOM, "bounds": [-25.0, 34.0, 45.0, 72.0],
     });

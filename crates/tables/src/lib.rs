@@ -1,5 +1,5 @@
-//! Answers questions about attribute tables: rows that fit filters, and summaries of columns. It knows nothing about
-//! users or access.
+//! Answers questions about attribute tables: rows that fit filters, and summaries of columns. Writes them as CSV or
+//! GeoJSON. It knows nothing about users or access.
 //!
 //! A question names columns and picks from fixed lists of tests and calculations. There is no query language, so a
 //! question cannot reach another file, the network or the disk. The table is hostile too, because the converter made
@@ -7,6 +7,7 @@
 
 mod ask;
 mod cell;
+mod export;
 mod filter;
 mod process;
 mod rows;
@@ -14,6 +15,7 @@ mod summary;
 mod table;
 
 pub use ask::{Calculation, Filter, MOST_FILTERS, MOST_ROWS, RowsAsked, Sort, Summary, SummaryAsked, Test};
+pub use export::{ExportAsked, Format};
 pub use process::{Line, MOST_MEMORY, Question, Task, answer_question};
 pub use rows::Rows;
 pub use summary::Summaries;
