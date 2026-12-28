@@ -39,6 +39,8 @@ docker compose exec app geotrove settings:reset upload_limit
 
 Two settings limit what one network address may ask for in a minute without a confirmed account: `guest_tiles` for map tiles, 1200 by default, and `guest_downloads` for downloads, 60 by default. Raise them if many people share one address. If a web server stands in front, `TRUSTED_PROXIES` must name it, or all guests share one limit.
 
+The setting `messages_per_day` holds how many messages each person may send to owners of datasets in a row, 10 by default. The allowance fills up again over a day.
+
 `geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
 
 `REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server` and the settings of the institute sign-in before you open it to others.
@@ -56,6 +58,10 @@ Administrators see all accounts, how much storage each one uses, and failed conv
 To make everyone with a password use two-step sign-in, turn on `require_two_step`. It takes effect at once, also for people who are signed in. Uploads and maps that they have open say so. Until they have set it up, they can open no other page, and their access tokens get 403. The same tokens work again afterwards, but scripts stop in the meantime, so tell people beforehand. A download that is already running goes on. People who have only an institute account and no password here are not asked: the institute decides about its own second step. If someone had registered with their address before without confirming it, the account has a password that nobody knows. Those people are asked, and first choose a new password with “Forgot password?”, so email has to work. On the page, administrators with a password can turn it on only once they use two-step sign-in themselves. If no administrator can get in, `docker compose exec app geotrove settings:reset require_two_step` turns it off.
 
 Administrators also make groups, which owners can share with, and choose who is in them, but cannot add themselves. The owner of each dataset that a group can open sees such a change in the access log. When someone in the group opens the dataset, the log says which administrator added them.
+
+When someone leaves, an administrator gives their datasets to a new owner, one at a time and by the address of the dataset, but cannot take one. The old and the new owner get an email with the name of the administrator.
+
+When an administrator must look at a private dataset, for example because its owner asks for help, they open it for one hour, by its address and with a reason. They can then see and download it, but not change it. Its owner gets an email with the name and the reason, and the access log also shows what was opened and downloaded. Collections of photos cannot be opened this way.
 
 Someone who uses two-step sign-in and has lost both their phone and their recovery codes needs your help. Once you are sure who is asking, run `docker compose exec app geotrove accounts:two-step-off them@example.org`. It also signs them out in every browser. Their access tokens go on until they end them, so if the phone was stolen, ask them to do that on the tokens page.
 

@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Dataset, Group, User};
+use crate::models::{AgreedAccess, Dataset, Group, User};
 
 /// The most that a project lets others see of its datasets. Each dataset's owner has to agree too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -18,6 +18,18 @@ pub enum ProjectAccess {
     /// For staff too.
     Internal,
     Public,
+}
+
+impl ProjectAccess {
+    /// What has an effect of all that the owner of a dataset can agree to.
+    pub fn at_most(self) -> Option<AgreedAccess> {
+        match self {
+            Self::Private => None,
+            Self::Shared => Some(AgreedAccess::Shared),
+            Self::Internal => Some(AgreedAccess::Internal),
+            Self::Public => Some(AgreedAccess::Public),
+        }
+    }
 }
 
 /// Groups datasets.

@@ -8,7 +8,7 @@ use laravel::validation::invalid;
 use crate::jobs::TellAboutShare;
 use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
 use crate::policies::Visitor;
-use crate::services::{accounts, deletions, groups, invitations};
+use crate::services::{accounts, groups, invitations};
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -62,7 +62,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 }
 
 /// Shares a dataset with the person or the group that the form names, and returns their name and role. The caller has made sure
-/// that the visitor may.
+/// that the visitor may, before the form was read. Someone else may own the dataset since, so this checks again.
 pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<(String, GrantRole)> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
@@ -70,12 +70,16 @@ pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> la
     if form.email.is_none() {
         // The rules of the form ask for one of the two.
         let group = groups::chosen(visitor, form.group.as_deref()).await?;
-        groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.role, form.expires_at).await)?;
+        db::transaction(async |_| {
+            Dataset::locked_or_404(dataset.id, Dataset::managed_by(visitor)).await?;
+            groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.role, form.expires_at).await)
+        })
+        .await?;
 
         return Ok((group.name, form.role));
     }
 
-    let Some(person) = give_to(dataset, &form).await? else {
+    let Some(person) = give_to(visitor, dataset, &form).await? else {
         invalid!(
             email => "Nobody has confirmed an account with this address yet.",
             invite => "You can invite them by email.",
@@ -86,7 +90,8 @@ pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> la
 }
 
 /// Shares a dataset with the account that has this address, if there is one. The caller has checked the form.
-pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Option<User>> {
+/// The dataset must still belong to the visitor.
+pub async fn give_to(visitor: &Visitor, dataset: &Dataset, form: &NewGrant) -> laravel::Result<Option<User>> {
     let person = match &form.email {
         Some(email) => accounts::confirmed(email).await?,
         None => None,
@@ -98,18 +103,14 @@ pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Opti
     db::transaction(async |_| {
         // An open invitation would later set its own end date.
         invitations::close(dataset.id, &person.email).await?;
-        // Otherwise two requests at once would both find no access, and send an email each.
-        Dataset::query()
-            .filter(Dataset::id.eq(dataset.id))
-            .lock_for_update()
-            .first()
-            .await?;
+        // The lock also keeps two requests at once from both finding no access, and sending an email each.
+        Dataset::locked_or_404(dataset.id, Dataset::managed_by(visitor)).await?;
         // Nobody needs an email when only the role or the end date changes.
         let has_access = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(person.id) & Grant::active())
             .exists()
             .await?;
-        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.role, form.expires_at).await)?;
+        Grant::give(dataset.id, person.id, form.role, form.expires_at).await?;
         if !has_access {
             let (dataset_id, user_id) = (dataset.id, person.id);
             TellAboutShare { dataset_id, user_id }.dispatch().await?;
@@ -124,7 +125,7 @@ pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Opti
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    take_back(&dataset, grant).await?;
+    take_back(&Visitor::of(&auth).await?, &dataset, grant).await?;
 
     Ok(Redirect::back().with(
         "status",
@@ -132,8 +133,8 @@ pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>)
     ))
 }
 
-/// Ends the access of a person or a group. The caller has made sure that the visitor may.
-pub async fn take_back(dataset: &Dataset, grant: i64) -> laravel::Result<()> {
+/// Ends the access of a person or a group, if the dataset still belongs to the visitor.
+pub async fn take_back(visitor: &Visitor, dataset: &Dataset, grant: i64) -> laravel::Result<()> {
     // The database counts up to what fits an i64, so take one and refuse the rest as not found.
     let grant = u64::try_from(grant).map_err(|_| laravel::abort(404))?;
     let grant = Grant::query()
@@ -149,6 +150,7 @@ pub async fn take_back(dataset: &Dataset, grant: i64) -> laravel::Result<()> {
         if let Some(user) = grant.user.as_ref() {
             invitations::close(dataset.id, &user.email).await?;
         }
+        Dataset::locked_or_404(dataset.id, Dataset::managed_by(visitor)).await?;
         Grant::query().filter(Grant::id.eq(grant.id)).delete().await
     })
     .await?;

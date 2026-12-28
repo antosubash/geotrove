@@ -1,0 +1,14 @@
+{
+    "GET /versions/{version}/download/csv": {
+        "right": "see",
+        "version": "vector",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /versions/{version}/download/geojson": {
+        "right": "see",
+        "version": "vector",
+        "answer": 200,
+        "withdrawn": 410
+    }
+}

@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
+import { accessible } from './accessible.ts';
 import { account, root } from './accounts.ts';
 
 const files = [
@@ -49,11 +50,13 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);
-            await expect(page.getByRole('link', { name: 'Download' })).toBeVisible();
+            await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
 
             await page.getByLabel('Email address').fill(colleague.email);
             await page.getByRole('button', { name: 'Share', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Remove access for colleague' })).toBeVisible();
+            // A screen reader hears that it was done.
+            await expect(page.getByRole('status').filter({ hasText: /colleague/ })).toBeVisible();
             shared.push({ url: page.url(), tile: drawn, tiles: file.tiles });
 
             await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -123,7 +126,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await expect(colleague.page.getByText('The heights were in feet').first()).toBeVisible();
         await colleague.page.getByRole('link', { name: 'Version 1', exact: true }).click();
         await expect(colleague.page.getByText(/\(Version 1\)\. .*\/versions\/1$/)).toBeVisible();
-        await expect(colleague.page.getByRole('link', { name: 'Download' })).toBeVisible();
+        await expect(colleague.page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
     });
 
     await test.step('a shared dataset, its access log and its style page fit a phone', async () => {
@@ -149,6 +152,9 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
+        // The second file is a vector file, which has a table of its own.
+        await fits(page, new URL(shared[1]!.url).pathname);
+        await fits(page, (await page.getByRole('link', { name: 'Look at the table' }).getAttribute('href'))!);
     });
     expect([...owner.errors, ...colleague.errors]).toEqual([]);
 
@@ -169,6 +175,7 @@ async function fits(page: Page, path: string) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(over, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+    await accessible(page);
 }
 
 test('no page scrolls sideways on a phone', async ({ browser }) => {
@@ -190,7 +197,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of [dataset, `${dataset}/edit`, `${dataset}/log`, '/datasets', '/datasets/create']) {
         await fits(page, path);
     }
-    for (const path of ['/catalog', '/tokens', '/imports/zenodo']) {
+    for (const path of ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/account', '/help']) {
         await fits(page, path);
     }
     // A token is shown once, so its button may say "Copied" only when it was.
@@ -224,7 +231,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await expect(found).toHaveCount(0);
     await page.getByLabel('Search your datasets').fill('snow_DEPTH');
     await expect(found).toBeVisible();
-    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions']) {
+    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings', '/admin/groups']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.
         const tabs = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
@@ -237,6 +244,9 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     // Leaving in the middle of an upload would stop it, so the page asks first.
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(dataset);
+    // Only a wide screen shows the menu beside the page.
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    await accessible(page);
     // Parts that never arrive keep the upload running.
     await page.route('**/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
     await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);
@@ -255,4 +265,11 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await (await askedAgain).dismiss();
     await expect(page).toHaveURL(new RegExp(`${dataset}$`));
     await expect(page.getByText(/^Uploading/)).toBeVisible();
+});
+
+test('the pages for someone who is not logged in', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    for (const path of ['/', '/login', '/register', '/forgot-password', '/catalog', '/help']) {
+        await fits(page, path);
+    }
 });

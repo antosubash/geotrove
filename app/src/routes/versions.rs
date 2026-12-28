@@ -1,12 +1,22 @@
 use laravel::http::middleware::CacheHeaders;
 use laravel::prelude::*;
 
-use crate::http::handlers::{downloads, releases, rows, styles, tiles, values, withdrawals};
+use crate::http::handlers::{downloads, exports, releases, rows, styles, tiles, values, withdrawals};
 use crate::http::middleware::{limit_guest_downloads, limit_guest_tiles};
 
 pub fn routes(route: &mut Router) {
     route
         .get("/versions/{version}/download", downloads::show)
+        .middleware(limit_guest_downloads)
+        .middleware(CacheHeaders::new().private().no_cache());
+
+    route
+        .get("/versions/{version}/download/csv", exports::csv)
+        .middleware(limit_guest_downloads)
+        .middleware(CacheHeaders::new().private().no_cache());
+
+    route
+        .get("/versions/{version}/download/geojson", exports::geojson)
         .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 

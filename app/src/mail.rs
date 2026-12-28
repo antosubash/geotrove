@@ -3,14 +3,14 @@ use serde::Serialize;
 
 use crate::models::User;
 
-/// Who invites. The email and the page name them with their address, so that people can check it.
+/// Someone whom an email or a page names with their address, so that people can check it.
 #[derive(Clone, Debug, Serialize)]
-pub struct Inviter {
+pub struct Contact {
     pub name: String,
     pub email: String,
 }
 
-impl From<&User> for Inviter {
+impl From<&User> for Contact {
     fn from(user: &User) -> Self {
         Self {
             name: user.name.clone(),
@@ -44,7 +44,7 @@ pub struct HeldBackEmail {
 pub struct InvitationEmail {
     pub app: String,
     /// Nobody, if the invitation was made on the server.
-    pub inviter: Option<Inviter>,
+    pub inviter: Option<Contact>,
     /// Holds the secret, so it goes nowhere but into this email.
     pub url: String,
     pub days: i64,
@@ -67,12 +67,47 @@ pub struct AddressChangeEmail {
     pub new_email: String,
 }
 
+/// Tells the old owner that an administrator gave their dataset to someone else. They cannot open its log any more, so this
+/// is the only record that they get.
+#[derive(Mailable)]
+#[mail(subject = "Your dataset has a new owner")]
+pub struct DatasetMovedEmail {
+    pub app: String,
+    pub title: String,
+    pub admin: Contact,
+    pub owner: Contact,
+}
+
+#[derive(Mailable)]
+#[mail(subject = "An administrator opened your dataset")]
+pub struct DatasetOpenedEmail {
+    pub app: String,
+    pub title: String,
+    pub admin: Contact,
+    pub reason: String,
+    /// The access log.
+    pub url: String,
+}
+
+#[derive(Mailable)]
+#[mail(subject = "You own a dataset now")]
+pub struct DatasetReceivedEmail {
+    pub app: String,
+    pub title: String,
+    pub admin: Contact,
+    /// The old owner had set a day on which it becomes public.
+    pub date_ended: bool,
+    /// The old owner had agreed to more than the project allows.
+    pub narrowed: bool,
+    pub url: String,
+}
+
 /// Tells someone that a dataset is shared with their account. `services::notices` checks that they may know its title.
 #[derive(Mailable)]
 #[mail(subject = "A dataset is shared with you")]
 pub struct DatasetSharedEmail {
     pub app: String,
-    pub owner: Inviter,
+    pub owner: Contact,
     pub title: String,
     /// What they may do with it, as a word: see or edit.
     pub allows: &'static str,
@@ -104,4 +139,19 @@ pub struct FileFailedEmail {
     pub reason: Option<String>,
     pub url: String,
     pub account_url: String,
+}
+
+/// What someone who sees a dataset writes to its owner. Replies go to the writer, so that the platform never has to
+/// tell them the owner's address.
+#[derive(Mailable)]
+#[mail(subject = "{app}: a message about {title}")]
+pub struct ContactEmail {
+    pub app: String,
+    pub title: String,
+    pub name: String,
+    #[mail(reply_to)]
+    pub reply_to: String,
+    /// The message, line by line, because a mail shows no line breaks of its own.
+    pub lines: Vec<String>,
+    pub url: String,
 }

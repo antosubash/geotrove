@@ -2,10 +2,12 @@ import { Button, Callout, Heading, Link, Separator, Text } from '@fluxui-dev/rea
 import { Head, usePage } from '@inertiajs/react';
 
 import AssistantAccess from '@/components/AssistantAccess';
+import ContactOwner from '@/components/ContactOwner';
 import CopyLink from '@/components/CopyLink';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
+import Favourite from '@/components/Favourite';
 import FileFacts from '@/components/FileFacts';
 import Fold from '@/components/Fold';
 import Openness, { type SeenBy } from '@/components/Openness';
@@ -38,6 +40,10 @@ interface Props {
     } & Details;
     is_owner: boolean;
     can_edit: boolean;
+    /** Nothing for those who keep no favourites, such as guests. */
+    is_favourite: boolean | null;
+    /** Whether this person can send the owner a message. */
+    can_contact: boolean;
     /** Only for those who may open its page. */
     project: { id: string; name: string } | null;
     /** Only the owner is told. */
@@ -45,6 +51,8 @@ interface Props {
     /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
     agreed_access: AgreedAccess | null;
     public_from: string | null;
+    /** For an administrator who gave a reason to see the dataset: when their hour ends. */
+    opened_until: string | null;
     file: ReadyFile | null;
     /** The newest released one, or the one that the address names. */
     version: ShownVersion | null;
@@ -70,10 +78,13 @@ export default function Show({
     dataset,
     is_owner,
     can_edit,
+    is_favourite,
+    can_contact,
     project,
     seen_by,
     agreed_access,
     public_from,
+    opened_until,
     file,
     version,
     versions,
@@ -118,6 +129,14 @@ export default function Show({
                     )}
                 </div>
 
+                {opened_until && (
+                    <Callout
+                        variant="warning"
+                        heading={`Open to you as an administrator until ${new Date(opened_until).toLocaleTimeString(undefined, { timeStyle: 'short' })}`}
+                    >
+                        <Text>Its owner knows your name and reason, and sees what you open and download.</Text>
+                    </Callout>
+                )}
                 {isOlder && version && newestReleased && (
                     <Callout heading={`This is version ${version.number}. There is a newer one.`}>
                         <Text>
@@ -163,6 +182,8 @@ export default function Show({
 
                 <div className="flex flex-wrap gap-3">
                     {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
+                    {is_favourite !== null && <Favourite datasetId={dataset.id} marked={is_favourite} />}
+                    {can_contact && <ContactOwner datasetId={dataset.id} owner={dataset.owner} />}
                     {/* Last, so that what it says after copying moves nothing. */}
                     <CopyLink path={url.split('?')[0]!} />
                 </div>

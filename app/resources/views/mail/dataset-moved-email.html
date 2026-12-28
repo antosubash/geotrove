@@ -1,0 +1,13 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Your dataset has a new owner</h1>
+    <p>
+        {{ admin.name }} ({{ admin.email }}), an administrator of {{ app }}, has given your dataset
+        “{{ title }}” to {{ owner.name }} ({{ owner.email }}).
+    </p>
+    <p>
+        You cannot change it any more, and you can open it only if it is open to you in another way.
+        If you did not expect this, ask the administrator, or the people who run {{ app }}.
+    </p>
+{% endblock %}

@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RequireVerifiedEmail};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{access_logs, assistants, dataset_projects, datasets, grants, imports, invitations};
+use crate::http::handlers::{
+    access_logs, assistants, contact, dataset_projects, datasets, favourites, grants, imports, invitations,
+};
 
 pub fn routes(route: &mut Router) {
     route
@@ -28,7 +30,12 @@ pub fn routes(route: &mut Router) {
     route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
     route.get("/datasets/{dataset}/versions/{number}", datasets::version);
+    route.put("/datasets/{dataset}/favourite", favourites::store);
+    route.delete("/datasets/{dataset}/favourite", favourites::destroy);
     route.get("/datasets/{dataset}/log", access_logs::index);
+    route
+        .post("/datasets/{dataset}/messages", contact::store)
+        .middleware(Throttle::per_minute(10).bucket("contact"));
     route.get("/datasets/{dataset}/project", dataset_projects::edit);
     route.patch("/datasets/{dataset}/project", dataset_projects::update);
     route.put("/datasets/{dataset}/assistants", assistants::update);

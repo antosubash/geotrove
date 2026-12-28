@@ -1,12 +1,15 @@
 import { Button, Heading, Table, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AppLayout from '@/layouts/AppLayout';
 
 type Change = { by: string } & (
     | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
     | { kind: 'group_renamed'; group: string; before: string }
     | { kind: 'group_deleted'; group: string }
+    | { kind: 'owner_changed'; from: string; from_email: string; to: string; to_email: string }
+    | { kind: 'opened'; reason: string }
     | { kind: 'photo_withheld' | 'photo_shown_again'; photo: string }
 );
 
@@ -18,7 +21,7 @@ interface ThroughGroup {
 }
 
 interface Line {
-    action: 'download' | 'open' | 'group_change' | 'withhold' | 'show_again';
+    action: 'download' | 'open' | 'group_change' | 'owner_change' | 'admin_open' | 'withhold' | 'show_again';
     name: string | null;
     guest: boolean;
     version: number | null;
@@ -53,14 +56,15 @@ export default function Log({ dataset, entries }: Props) {
 
                 <Text>
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Of your own use, only downloads are listed. Changes that an administrator makes to a
-                    group that the dataset is open to are listed too, and photos that someone withholds or shows again.
+                    assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for
+                    an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are
+                    photos that someone withholds or shows again.
                 </Text>
 
                 {entries.data.length === 0 ? (
                     <Text>Nothing to show.</Text>
                 ) : (
-                    <Table>
+                    <Table ref={scrollsByKeyboard}>
                         <Table.Columns>
                             <Table.Column>Who</Table.Column>
                             <Table.Column className="max-sm:hidden">What</Table.Column>
@@ -128,6 +132,10 @@ function changed(details: Change): string {
             return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
         case 'group_deleted':
             return `Administrator: deleted the group “${details.group}”`;
+        case 'owner_changed':
+            return `Administrator: moved the dataset from ${details.from} (${details.from_email}) to ${details.to} (${details.to_email})`;
+        case 'opened':
+            return `Administrator: opened the dataset for one hour. Reason: ${details.reason}`;
         case 'photo_withheld':
             return `Withheld the photo ${details.photo}`;
         case 'photo_shown_again':

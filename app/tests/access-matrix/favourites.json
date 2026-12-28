@@ -1,0 +1,10 @@
+{
+    "PUT /datasets/{dataset}/favourite": {
+        "right": "see",
+        "answer": "302 /"
+    },
+    "DELETE /datasets/{dataset}/favourite": {
+        "right": "see",
+        "answer": "302 /"
+    }
+}

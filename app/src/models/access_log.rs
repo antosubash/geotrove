@@ -17,6 +17,10 @@ pub enum Action {
     Open,
     /// An administrator changed a group that gives access to the dataset.
     GroupChange,
+    /// An administrator gave the dataset to a new owner.
+    OwnerChange,
+    /// An administrator gave a reason and may see the dataset for one hour.
+    AdminOpen,
     /// Someone who checks a collection hid one of its photos.
     Withhold,
     /// They ended that.
@@ -53,6 +57,15 @@ pub enum Deed {
     },
     GroupDeleted {
         group: String,
+    },
+    OwnerChanged {
+        from: String,
+        from_email: String,
+        to: String,
+        to_email: String,
+    },
+    Opened {
+        reason: String,
     },
     /// With the file name of the photo.
     PhotoWithheld {

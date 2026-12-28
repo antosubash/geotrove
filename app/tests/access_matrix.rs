@@ -27,6 +27,7 @@
 //!   `images` the dataset is a collection, and `{image}` is a photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`. While it is not released, they get 404 on every route with a `version`.
+//! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
 //! Every route of the API, and `/mcp`, also names the `scope` that a token needs for it. With a token, 401 and 403
@@ -54,7 +55,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
+use support::levels::{DELETED, Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -96,6 +97,7 @@ struct Guarded {
     #[serde(default)]
     upload: bool,
     withdrawn: Option<Value>,
+    deleted: Option<Value>,
 }
 
 /// What a token must be allowed to do.
@@ -184,7 +186,10 @@ impl Route {
             Self::See(route) | Self::SeeProject(route) if has >= Right::See => route.answer.clone(),
             Self::Edit(route) if has >= Right::Edit => route.answer.clone(),
             Self::Manage(route) | Self::ManageProject(route) if has >= Right::Manage => route.answer.clone(),
-            Self::Administer(route) if person.is_some_and(|person| person.is_admin) => route.answer.clone(),
+            Self::Administer(route) if person.is_some_and(|person| person.is_admin) => {
+                let deleted = route.deleted.as_ref().filter(|_| situation == DELETED);
+                deleted.unwrap_or(&route.answer).clone()
+            }
             _ => json!(404),
         }
     }
@@ -341,69 +346,71 @@ fn a_route_without_a_right_is_refused() {
     assert!(refused(json!({ "right": "none", "guest": 200, "verified": 200 })));
 }
 
-// Each of these takes a share of the routes, so that they run at the same time. Many small ones also take less time in
-// total: a test keeps all its rows until it ends, and every question gets slower with them.
-#[laravel::test]
-async fn every_route_answers_as_listed_1(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 0).await
+/// Makes a test for each share of the routes, so that they run at the same time. Many small ones also take less time in
+/// total: a test keeps all its rows until it ends, and every question gets slower with them.
+macro_rules! shares {
+    ($($name:ident: $share:literal,)*) => {
+        const SHARES: usize = [$($share),*].len();
+
+        $(
+            #[laravel::test]
+            async fn $name(app: Application) -> laravel::Result<()> {
+                routes_answer_as_listed(app, $share).await
+            }
+        )*
+    };
 }
 
-#[laravel::test]
-async fn every_route_answers_as_listed_2(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 1).await
+shares! {
+    every_route_answers_as_listed_1: 0,
+    every_route_answers_as_listed_2: 1,
+    every_route_answers_as_listed_3: 2,
+    every_route_answers_as_listed_4: 3,
+    every_route_answers_as_listed_5: 4,
+    every_route_answers_as_listed_6: 5,
+    every_route_answers_as_listed_7: 6,
+    every_route_answers_as_listed_8: 7,
+    every_route_answers_as_listed_9: 8,
+    every_route_answers_as_listed_10: 9,
+    every_route_answers_as_listed_11: 10,
+    every_route_answers_as_listed_12: 11,
+    every_route_answers_as_listed_13: 12,
+    every_route_answers_as_listed_14: 13,
+    every_route_answers_as_listed_15: 14,
+    every_route_answers_as_listed_16: 15,
+    every_route_answers_as_listed_17: 16,
+    every_route_answers_as_listed_18: 17,
+    every_route_answers_as_listed_19: 18,
+    every_route_answers_as_listed_20: 19,
+    every_route_answers_as_listed_21: 20,
+    every_route_answers_as_listed_22: 21,
+    every_route_answers_as_listed_23: 22,
+    every_route_answers_as_listed_24: 23,
+    every_route_answers_as_listed_25: 24,
+    every_route_answers_as_listed_26: 25,
+    every_route_answers_as_listed_27: 26,
+    every_route_answers_as_listed_28: 27,
+    every_route_answers_as_listed_29: 28,
+    every_route_answers_as_listed_30: 29,
+    every_route_answers_as_listed_31: 30,
+    every_route_answers_as_listed_32: 31,
+    every_route_answers_as_listed_33: 32,
+    every_route_answers_as_listed_34: 33,
+    every_route_answers_as_listed_35: 34,
+    every_route_answers_as_listed_36: 35,
+    every_route_answers_as_listed_37: 36,
+    every_route_answers_as_listed_38: 37,
+    every_route_answers_as_listed_39: 38,
+    every_route_answers_as_listed_40: 39,
+    every_route_answers_as_listed_41: 40,
+    every_route_answers_as_listed_42: 41,
+    every_route_answers_as_listed_43: 42,
+    every_route_answers_as_listed_44: 43,
+    every_route_answers_as_listed_45: 44,
+    every_route_answers_as_listed_46: 45,
+    every_route_answers_as_listed_47: 46,
+    every_route_answers_as_listed_48: 47,
 }
-
-#[laravel::test]
-async fn every_route_answers_as_listed_3(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 2).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_4(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 3).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_5(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 4).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_6(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 5).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_7(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 6).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_8(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 7).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_9(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 8).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_10(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 9).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_11(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 10).await
-}
-
-#[laravel::test]
-async fn every_route_answers_as_listed_12(app: Application) -> laravel::Result<()> {
-    routes_answer_as_listed(app, 11).await
-}
-
-const SHARES: usize = 12;
 
 /// Whether `people` in `support/mod.rs` puts this person into the project.
 fn in_project(who: &str) -> bool {
@@ -458,7 +465,8 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
 
         for who in names {
             // Two people may change the same thing, and the second would find it changed already.
-            if has_changed && rights[who] >= Right::Edit {
+            let administers = matches!(route, Route::Administer(_)) && who.ends_with("administrator");
+            if has_changed && (rights[who] >= Right::Edit || administers) {
                 world = World::create(&app, &files, Some(situation), route.version()).await?;
                 has_changed = false;
             }
@@ -505,7 +513,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
                 continue;
             }
-            has_changed |= method != Method::GET && right >= Right::Edit && got != json!(404);
+            has_changed |= method != Method::GET && (right >= Right::Edit || administers) && got != json!(404);
 
             if got == json!(404) {
                 // Someone who guesses must not learn from any answer whether they are right. A wrong

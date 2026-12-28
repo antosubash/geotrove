@@ -1,7 +1,8 @@
-import { Button, Callout, Heading, Input, Radio, Text } from '@fluxui-dev/react';
+import { Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import Status from '@/components/Status';
 import Recipient from '@/components/Recipient';
 import { isOver, until } from '@/lib/access-end';
 import { day } from '@/lib/day';
@@ -55,7 +56,7 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
                     Access log
                 </Button>
             </div>
-            {status && <Callout variant="success" heading={status} />}
+            <Status message={status} />
 
             {grants.length === 0 ? (
                 <Text>You have not shared this dataset with anyone yourself.</Text>

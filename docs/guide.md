@@ -36,7 +36,7 @@ On the dataset's page:
 
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
 
-The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted.
+The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted. If an administrator has to look at a private dataset, they open it for one hour with a reason. You get an email with the reason, and it is listed there too.
 
 ## Publish
 

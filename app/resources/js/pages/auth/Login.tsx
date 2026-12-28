@@ -1,6 +1,7 @@
 import { Button, Callout, Checkbox, Input, Link, Separator } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import AuthLayout from '@/layouts/AuthLayout';
 
 interface Props {
@@ -28,7 +29,7 @@ export default function Login({ institutes }: Props) {
         >
             <Head title="Log in" />
 
-            {status && <Callout variant="success" heading={status} className="mb-6" />}
+            <Status message={status} className="mb-6" />
             {errors.institute && <Callout variant="danger" heading={errors.institute} className="mb-6" />}
 
             {institutes.length > 0 && (
@@ -65,7 +66,7 @@ export default function Login({ institutes }: Props) {
                         viewable
                         required
                     />
-                    <Link href="/forgot-password" variant="subtle" className="absolute end-0 top-0 text-sm">
+                    <Link href="/forgot-password" variant="subtle" className="absolute end-0 -top-1.5 py-1.5 text-sm">
                         Forgot password?
                     </Link>
                 </div>

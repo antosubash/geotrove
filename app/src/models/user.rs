@@ -88,7 +88,7 @@ pub struct UserFactory;
 impl UserFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<User> {
         create!(User {
-            name: fake.name(),
+            name: fake.unique().name(),
             email: fake.unique().email(),
             email_verified_at: laravel::now(),
             password: "password",

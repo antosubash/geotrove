@@ -2,12 +2,14 @@
 //! `access_matrix.rs` then tries every route.
 mod support;
 
-use app::models::{Dataset, DatasetVersion};
+use std::collections::HashSet;
+
+use app::models::{Dataset, DatasetVersion, User};
 use app::policies::{DatasetPolicy, Visitor};
 use laravel::auth::Authorizable;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use support::levels::{DELETED, Right, UNRELEASED, arrange, hold_all_back, levels};
+use support::levels::{DELETED, OPENED, Right, UNRELEASED, arrange, hold_all_back, levels};
 use support::{people, version_of};
 
 /// What holds in every situation, and for a dataset that nobody has opened to others.
@@ -29,10 +31,14 @@ async fn the_levels_keep_the_basic_rules(app: Application) -> laravel::Result<()
             rights["disabled account with a grant"], rights["guest"],
             "{situation}: a disabled account counts as a guest"
         );
-        assert_eq!(
-            rights["administrator"], rights["stranger"],
-            "{situation}: an administrator sees no more than anyone else"
-        );
+        for administrator in ["administrator", "another administrator"] {
+            let has_opened = administrator == "administrator" && situation == OPENED;
+            assert_eq!(
+                rights[administrator],
+                if has_opened { Right::See } else { rights["stranger"] },
+                "{situation}: an administrator sees no more than anyone else without an opening, not: {administrator}"
+            );
+        }
         for (who, right) in &rights {
             assert_eq!(
                 *right == Right::Manage,
@@ -157,6 +163,16 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
 
         hold_all_back().await?;
     }
+
+    Ok(())
+}
+
+/// The access matrix looks for the names of others in each answer. Two people with one name would each see "the other".
+#[laravel::test]
+async fn no_two_invented_people_share_a_name(_app: Application) -> laravel::Result<()> {
+    let people = User::factory().count(10_000).create().await?;
+    let names: HashSet<_> = people.iter().map(|person| &person.name).collect();
+    assert_eq!(names.len(), people.len());
 
     Ok(())
 }

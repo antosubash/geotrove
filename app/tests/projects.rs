@@ -50,6 +50,7 @@ async fn the_levels_of_projects_list_everyone(app: Application) -> laravel::Resu
         assert_eq!(rights["unverified account"], rights["guest"], "{access}");
         assert_eq!(rights["disabled account with a grant"], rights["guest"], "{access}");
         assert_eq!(rights["administrator"], rights["stranger"], "{access}");
+        assert_eq!(rights["another administrator"], rights["stranger"], "{access}");
     }
 
     Ok(())

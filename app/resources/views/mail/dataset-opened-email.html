@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>An administrator opened your dataset</h1>
+    <p>
+        {{ admin.name }} ({{ admin.email }}), an administrator of {{ app }}, can see and download your dataset
+        “{{ title }}” for one hour, but not change it. This is the reason they gave:
+    </p>
+    <p>{{ reason }}</p>
+    <p>
+        The access log shows what they open. If you did not expect this, ask the administrator, or the people who
+        run {{ app }}.
+    </p>
+
+    {{ mail.button("Open the access log", url) }}
+{% endblock %}

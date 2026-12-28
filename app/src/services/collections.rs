@@ -179,17 +179,21 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
-/// Puts a photo on the map. The caller has made sure that this person may change it.
-pub async fn place(image: &Image, longitude: f64, latitude: f64) -> laravel::Result<()> {
+/// Puts a photo on the map, if the collection still belongs to the visitor.
+pub async fn place(visitor: &Visitor, image: &Image, longitude: f64, latitude: f64) -> laravel::Result<()> {
     let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
-    db::query!(
-        "UPDATE images SET position = ST_SetSRID(ST_MakePoint({longitude}, {latitude}), 4326), updated_at = {now}
-         WHERE id = {id}"
-    )
-    .update()
-    .await?;
+    db::transaction(async |_| {
+        Dataset::locked_or_404(image.dataset_id, Dataset::managed_by(visitor)).await?;
+        db::query!(
+            "UPDATE images SET position = ST_SetSRID(ST_MakePoint({longitude}, {latitude}), 4326), updated_at = {now}
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
 
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 /// Gives the photos the new licence of their collection, except those that have one of their own.

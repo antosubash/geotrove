@@ -90,6 +90,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How much disk conversions may take together; a file needs several times its own size. Stored in bytes. \
              Not set: the whole disk"
         }
+        "messages_per_day" => {
+            "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
+             day"
+        }
         "guest_tiles" => {
             "How many map tiles of public datasets one network address may ask for in a minute without a confirmed account"
         }
@@ -97,6 +101,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
              a confirmed account"
         }
+        "export_seconds" => "How long a download as CSV or GeoJSON may take, in seconds",
         "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",
         "questions_per_minute" => {
             "How many questions about the data of datasets each token or account may ask in a minute, also by looking \
@@ -268,6 +273,11 @@ pub fn conversion_space() -> Option<NonZeroU64> {
 }
 
 #[flag]
+pub fn messages_per_day() -> Option<NonZeroU32> {
+    NonZeroU32::new(10)
+}
+
+#[flag]
 pub fn guest_tiles() -> Option<NonZeroU32> {
     NonZeroU32::new(1200)
 }
@@ -275,6 +285,14 @@ pub fn guest_tiles() -> Option<NonZeroU32> {
 #[flag]
 pub fn guest_downloads() -> Option<NonZeroU32> {
     NonZeroU32::new(60)
+}
+
+/// Such a download keeps a program running for as long as the browser takes it.
+pub const EXPORT_SECONDS: NonZeroU32 = NonZeroU32::new(6 * 3600).unwrap();
+
+#[flag]
+pub fn export_seconds() -> Option<NonZeroU32> {
+    Some(EXPORT_SECONDS)
 }
 
 #[flag]

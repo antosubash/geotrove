@@ -123,7 +123,7 @@ impl DatasetVersion {
 }
 ```
 
-Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`. `if_open_to` lets assistants read what `by_level` opens to everyone. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
+Each `by_…` function is one reason to see a dataset, and is private to the file. `visible_to` joins them with "or", and `if_open_to` then narrows the result for assistants with "and". `edited_by` and `managed_by` do not go through `visible_to`, so each narrows its own. A new level that lets others find or open a dataset also goes into `only_for_its_owner`, except `by_opening`: an administrator's hour must not stop the owner's work. `if_open_to` lets assistants read what `by_level` opens to everyone. `app/tests/access-assistants.json` lists what assistants may do, and needs the new situations too. Lists, counts, outlines, pages, tiles and downloads all go through these conditions.
 
 ### Tests of access
 
@@ -598,10 +598,15 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 - without an opening, an administrator gets 404 on private data like anyone else
 - an opening needs a reason, lasts one hour, lets that administrator see and download, and never edit or manage
-- the opening is written to the log as `admin_open` with its reason before the first answer, and the owner sees both
+- the opening is written to the log as `admin_open` with its reason before the first answer; the owner sees both, and gets an email with the reason, also if the dataset then moves to someone else
 - an opening never counts for a token or an assistant
 - an administrator who loses the role loses the opening at once
-- a dataset can move to another verified account, but not to the administrator who moves it; the old owner loses access and gets an email, and the new owner sees who moved it in the log
+- a collection of photos cannot be opened, and answers like a dataset that does not exist
+- a dataset can move to another verified account, but not to the administrator who moves it; the old owner cannot change it any more, opens it only if it is open to them in another way, and gets an email, also with a disabled account, and the new owner gets one too and sees who moved it in the log
+- moving it ends open invitations, what assistants have proposed to the old owner, a day that still lies ahead on which it would become public, and what the old owner agreed to beyond what its project allows now; everything that is open stays open
+- a change that the old owner began before the move, such as sharing or deleting it, is refused after it
+- the files of a dataset that moves count for the new owner, also beyond their storage limit, which only stops their next upload
+- a collection of photos can move too, because its photos would otherwise be lost with an owner who leaves
 - administrators cannot add themselves to a group; adding anyone writes `group_change` with both names to the log of each dataset that the group reaches, where its owner sees it
 - when someone in a group opens or downloads a dataset, its log names the group and the administrator who added them, also if they joined before the group could open it
 - adding someone to a group shows how many datasets this opens, without naming them

@@ -2,9 +2,10 @@
 
 use std::ops::Range;
 
+use arrow_schema::Schema;
 use bytes::{Buf, Bytes};
 use parquet::arrow::arrow_reader::{
-    ArrowReaderMetadata, ArrowReaderOptions, ParquetRecordBatchReaderBuilder, RowSelection,
+    ArrowReaderMetadata, ArrowReaderOptions, ParquetRecordBatchReader, ParquetRecordBatchReaderBuilder, RowSelection,
 };
 use parquet::arrow::{ArrowStringType, ProjectionMask};
 use parquet::errors::ParquetError;
@@ -17,6 +18,9 @@ use crate::{TableError, refused};
 /// What the rows that are looked at together should take, and how many there are at most.
 const BATCH_BYTES: i64 = 16 << 20;
 const BATCH_ROWS: usize = 8192;
+/// The same when every column is read. The sizes in the file are those of values that are stored once, however often
+/// they are repeated, and a shape is copied into each of its rows. So only a few rows are read at once.
+const WHOLE_ROWS: usize = 16;
 
 /// Where a table is stored.
 pub trait Source: Clone + Send + Sync + 'static {
@@ -88,6 +92,31 @@ impl<S: Source> Table<S> {
     /// The columns that can be asked about. Shapes, lists and the like cannot.
     pub fn columns(&self) -> &[Column] {
         &self.columns
+    }
+
+    /// All columns of the file, also those that cannot be asked about.
+    pub(crate) fn schema(&self) -> &Schema {
+        self.header.schema()
+    }
+
+    /// The name of the column with the shapes, as GeoParquet tells it.
+    pub(crate) fn shape_column(&self) -> Option<String> {
+        let entries = self.header.metadata().file_metadata().key_value_metadata()?;
+        let geo = entries.iter().find(|entry| entry.key == "geo")?.value.as_ref()?;
+        let geo: serde_json::Value = serde_json::from_str(geo).ok()?;
+        geo["primary_column"].as_str().map(str::to_owned)
+    }
+
+    /// Every column of one row group, batch by batch.
+    pub(crate) fn whole_group(&self, group: usize) -> Result<ParquetRecordBatchReader, TableError> {
+        let about = self.header.metadata().row_group(group);
+        let leaves: Vec<usize> = (0..self.header.parquet_schema().num_columns()).collect();
+        let builder =
+            ParquetRecordBatchReaderBuilder::new_with_metadata(self.fetch(about, &leaves)?, self.header.clone());
+        let builder = builder
+            .with_row_groups(vec![group])
+            .with_batch_size(batch_rows(about, &leaves).min(WHOLE_ROWS));
+        Ok(builder.build()?)
     }
 
     pub fn rows(&self) -> u64 {

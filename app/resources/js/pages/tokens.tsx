@@ -2,6 +2,7 @@ import { Badge, Button, Callout, Heading, Input, Radio, Select, Separator, Switc
 import { Form, Head, router, useHttp, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
+import Status from '@/components/Status';
 import CopyField from '@/components/CopyField';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -34,7 +35,7 @@ export default function Tokens({ tokens }: { tokens: Token[] }) {
                         until its last day or until you end it here, also after you change your password.
                     </Text>
                 </div>
-                {status && <Callout variant="success" heading={status} />}
+                <Status message={status} />
 
                 <NewToken />
 
@@ -164,13 +165,7 @@ function NewToken() {
             {secret && (
                 <div className="flex flex-col gap-3">
                     {/* Without the field, whose "Copied" would have the whole block read out again. */}
-                    <div role="status">
-                        <Callout
-                            variant="success"
-                            heading="Copy the token now"
-                            text="You cannot see it again after you leave this page."
-                        />
-                    </div>
+                    <Status message="Copy the token now" text="You cannot see it again after you leave this page." />
                     <CopyField label="Token" value={secret} />
                 </div>
             )}

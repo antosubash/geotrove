@@ -86,6 +86,11 @@ impl Values {
         })
     }
 
+    /// Whether there is no value at all, which a text without characters is not.
+    pub(crate) fn is_missing(&self, row: usize) -> bool {
+        self.array.is_null(row)
+    }
+
     pub fn cell(&self, row: usize) -> Cell<'_> {
         if self.array.is_null(row) {
             return Cell::Empty;

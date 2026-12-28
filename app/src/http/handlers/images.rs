@@ -109,7 +109,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
         invalid!(latitude => "Nothing is at 0, 0 but sea. Choose the place of the photo.");
     }
 
-    collections::place(&image, place.longitude, place.latitude).await?;
+    collections::place(&Visitor::of(&auth).await?, &image, place.longitude, place.latitude).await?;
 
     Ok(redirect!(super::datasets::show, image.dataset_id))
 }

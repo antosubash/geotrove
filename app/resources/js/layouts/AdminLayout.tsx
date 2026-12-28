@@ -1,12 +1,14 @@
-import { Callout, Heading, Navbar } from '@fluxui-dev/react';
+import { Heading, Navbar } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
 
 const SCREENS = [
     ['Overview', '/admin'],
     ['Accounts', '/admin/accounts'],
+    ['Datasets', '/admin/datasets'],
     ['Groups', '/admin/groups'],
     ['Storage', '/admin/storage'],
     ['Failed conversions', '/admin/conversions'],
@@ -33,7 +35,7 @@ export default function AdminLayout({ title, children }: { title: string; childr
                     ))}
                 </Navbar>
 
-                {props.status && <Callout variant="success" heading={props.status} className="mb-6 wrap-anywhere" />}
+                <Status message={props.status} className="mb-6 wrap-anywhere" />
 
                 {children}
             </div>

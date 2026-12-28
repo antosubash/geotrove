@@ -58,7 +58,7 @@ fn of_layer(layer: &Layer) -> Value {
 
 /// What people call a coordinate system. The converter gives a code such as `EPSG:3035`, or the whole definition
 /// when there is none: as WKT, or as PROJJSON for GeoParquet.
-fn crs_name(crs: &str) -> String {
+pub fn crs_name(crs: &str) -> String {
     let name = if crs.starts_with('{') {
         // The keys come in any order, and many things inside have names of their own.
         serde_json::from_str::<Value>(crs).ok().and_then(|system| {

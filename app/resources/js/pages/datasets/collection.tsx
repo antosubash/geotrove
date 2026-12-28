@@ -5,6 +5,7 @@ import { useState } from 'react';
 import CoveringProgress from '@/components/CoveringProgress';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest } from '@/components/DatasetFile';
+import Favourite from '@/components/Favourite';
 import { FailedPhotos, UnplacedPhotos } from '@/components/PhotoLists';
 import PhotoMap from '@/components/PhotoMap';
 import type { Storage } from '@/components/StorageUse';
@@ -16,6 +17,8 @@ import { type Photos, photos as countOf } from '@/lib/photos';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
+    /** Nothing for those who keep no favourites. */
+    is_favourite: boolean | null;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     photos: Photos;
     latest: Latest | null;
@@ -26,7 +29,15 @@ interface Props {
 }
 
 /** A collection of photos, as its owner sees it. Nobody else can open one yet. */
-export default function Collection({ dataset, photos, latest, storage, unfinished, upload_limit }: Props) {
+export default function Collection({
+    dataset,
+    is_favourite,
+    photos,
+    latest,
+    storage,
+    unfinished,
+    upload_limit,
+}: Props) {
     const [placing, setPlacing] = useState<{ id: string; name: string } | null>(null);
     const hasPhotos = photos.placed + photos.unplaced.count > 0;
 
@@ -73,6 +84,7 @@ export default function Collection({ dataset, photos, latest, storage, unfinishe
                 <div className="flex flex-wrap gap-3">
                     <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>
                     <Button href={`/datasets/${dataset.id}/log`}>Access log</Button>
+                    {is_favourite !== null && <Favourite datasetId={dataset.id} marked={is_favourite} />}
                 </div>
 
                 <Separator />
