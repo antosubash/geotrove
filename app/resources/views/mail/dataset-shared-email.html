@@ -2,16 +2,32 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>{{ __("A dataset is shared with you") }}</h1>
+    {% if of_collection %}
+        <h1>{{ __("A collection is shared with you") }}</h1>
+    {% else %}
+        <h1>{{ __("A dataset is shared with you") }}</h1>
+    {% endif %}
     <p>
         {% if allows == "edit" %}
-            {{ __(":owner (:email) shared “:title” with you. You can edit it.", owner=owner.name, email=owner.email, title=title) }}
+            {% if of_collection %}
+                {{ __(":owner (:email) shared the collection “:title” with you. You can edit it.", owner=owner.name, email=owner.email, title=title) }}
+            {% else %}
+                {{ __(":owner (:email) shared “:title” with you. You can edit it.", owner=owner.name, email=owner.email, title=title) }}
+            {% endif %}
         {% else %}
-            {{ __(":owner (:email) shared “:title” with you. You can see it.", owner=owner.name, email=owner.email, title=title) }}
+            {% if of_collection %}
+                {{ __(":owner (:email) shared the collection “:title” with you. You can see it.", owner=owner.name, email=owner.email, title=title) }}
+            {% else %}
+                {{ __(":owner (:email) shared “:title” with you. You can see it.", owner=owner.name, email=owner.email, title=title) }}
+            {% endif %}
         {% endif %}
     </p>
     
-    {{ mail.button(__("Open the dataset"), url) }}
+    {% if of_collection %}
+        {{ mail.button(__("Open the collection"), url) }}
+    {% else %}
+        {{ mail.button(__("Open the dataset"), url) }}
+    {% endif %}
     
     {% include "mail.turn-off" %}
 {% endblock %}

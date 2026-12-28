@@ -1,3 +1,4 @@
+use laravel::lang;
 use laravel::mail::Mailable;
 use serde::Serialize;
 
@@ -71,12 +72,24 @@ pub struct AddressChangeEmail {
 /// Tells the old owner that an administrator gave their dataset to someone else. They cannot open its log any more, so this
 /// is the only record that they get.
 #[derive(Mailable)]
-#[mail(subject = "Your dataset has a new owner")]
+#[mail(subject = Self::subject)]
 pub struct DatasetMovedEmail {
     pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
     pub title: String,
     pub admin: Contact,
     pub owner: Contact,
+}
+
+impl DatasetMovedEmail {
+    fn subject(&self) -> String {
+        if self.of_collection {
+            lang::get!("Your collection has a new owner")
+        } else {
+            lang::get!("Your dataset has a new owner")
+        }
+    }
 }
 
 #[derive(Mailable)]
@@ -91,9 +104,11 @@ pub struct DatasetOpenedEmail {
 }
 
 #[derive(Mailable)]
-#[mail(subject = "You own a dataset now")]
+#[mail(subject = Self::subject)]
 pub struct DatasetReceivedEmail {
     pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
     pub title: String,
     pub admin: Contact,
     /// The old owner had set a day on which it becomes public.
@@ -103,11 +118,23 @@ pub struct DatasetReceivedEmail {
     pub url: String,
 }
 
+impl DatasetReceivedEmail {
+    fn subject(&self) -> String {
+        if self.of_collection {
+            lang::get!("You own a collection now")
+        } else {
+            lang::get!("You own a dataset now")
+        }
+    }
+}
+
 /// Tells someone that a dataset is shared with their account. `services::notices` checks that they may know its title.
 #[derive(Mailable)]
-#[mail(subject = "A dataset is shared with you")]
+#[mail(subject = Self::subject)]
 pub struct DatasetSharedEmail {
     pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
     pub owner: Contact,
     pub title: String,
     /// What they may do with it, as a word: see or edit.
@@ -116,11 +143,23 @@ pub struct DatasetSharedEmail {
     pub account_url: String,
 }
 
+impl DatasetSharedEmail {
+    fn subject(&self) -> String {
+        if self.of_collection {
+            lang::get!("A collection is shared with you")
+        } else {
+            lang::get!("A dataset is shared with you")
+        }
+    }
+}
+
 /// Tells the owner of a dataset that a file in it was converted.
 #[derive(Mailable)]
-#[mail(subject = "A file in your dataset is ready")]
+#[mail(subject = Self::subject)]
 pub struct FileReadyEmail {
     pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
     pub file: String,
     pub title: String,
     pub waits_for_release: bool,
@@ -128,11 +167,23 @@ pub struct FileReadyEmail {
     pub account_url: String,
 }
 
+impl FileReadyEmail {
+    fn subject(&self) -> String {
+        if self.of_collection {
+            lang::get!("A file in your collection is ready")
+        } else {
+            lang::get!("A file in your dataset is ready")
+        }
+    }
+}
+
 /// Tells the owner of a dataset that a file in it could not be imported or converted.
 #[derive(Mailable)]
-#[mail(subject = "A file in your dataset could not be used")]
+#[mail(subject = Self::subject)]
 pub struct FileFailedEmail {
     pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
     pub file: String,
     pub title: String,
     pub is_import: bool,
@@ -140,6 +191,16 @@ pub struct FileFailedEmail {
     pub reason: Option<String>,
     pub url: String,
     pub account_url: String,
+}
+
+impl FileFailedEmail {
+    fn subject(&self) -> String {
+        if self.of_collection {
+            lang::get!("A file in your collection could not be used")
+        } else {
+            lang::get!("A file in your dataset could not be used")
+        }
+    }
 }
 
 /// Tells the owner of a collection that originals of its photos are about to be deleted, while they can still keep them.
@@ -162,6 +223,8 @@ pub struct OriginalsEndEmail {
 #[mail(subject = "{app}: a message about {title}")]
 pub struct ContactEmail {
     pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
     pub title: String,
     pub name: String,
     #[mail(reply_to)]

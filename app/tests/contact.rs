@@ -5,7 +5,7 @@ mod support;
 use std::num::NonZeroU32;
 
 use app::mail::ContactEmail;
-use app::models::{AgreedAccess, Dataset, User};
+use app::models::{AgreedAccess, Dataset, DatasetKind, User};
 use app::settings;
 use laravel::feature;
 use laravel::mail::{self, MailFake};
@@ -156,5 +156,24 @@ async fn a_guest_who_sees_a_public_dataset_sends_nothing(app: Application) -> la
         .assert_status(302);
 
     assert_nothing_to(&mail);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_about_a_collection_calls_it_one(app: Application) -> laravel::Result<()> {
+    let People { dataset, colleague, .. } = &people().await?;
+    let mail = mail::fake();
+    let mut collection = dataset.clone();
+    update!(collection {
+        kind: DatasetKind::Images
+    })
+    .await?;
+
+    write(&app, colleague, dataset, "Hello").await.assert_status(302);
+
+    let queued = &mail.queued::<ContactEmail>()[0];
+    let text = queued.html().expect("a page");
+    assert!(text.contains("Open the collection"), "{text}");
+
     Ok(())
 }
