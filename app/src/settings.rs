@@ -112,11 +112,11 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "reports_per_day" => "How many photos each person may report in a row. The allowance fills up again over a day",
         "guest_tiles" => {
             "How many map tiles and photos of public datasets one network address may ask for in a minute without a \
-             confirmed account"
+             confirmed account. The photos of the public list count for everyone"
         }
         "guest_downloads" => {
             "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
-             a confirmed account"
+             a confirmed account. The public list of photos counts for everyone"
         }
         "export_seconds" => "How long a download as CSV or GeoJSON may take, in seconds",
         "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",

@@ -25,7 +25,16 @@ Photos are uploaded as a zip archive of JPEG files. They appear on a map where t
 
 Everyone who sees a photo and has an account can report it with “Report”. A report about something private or offensive hides the photo from others at once. The owner and the editors find such reports under “Reports” in the menu, and decide there: show the photo, withhold it, or say that it is corrected. The owner can also delete it. They do not see who sent the report. An email tells them at once when a photo is hidden, and at most once a day about other reports. Administrators can decide too if nobody else does: they look at the reported photo, which the access log shows, and keep or withhold it. Whoever sent it finds what became of it on their account page, under “Photos you have reported”.
 
-Share the collection as in [Share](#share). Others see a photo only once it is checked, and never its original or the name of its file. An editor can check, cover, withhold and place photos too, and add more; what an editor has checked opens to everyone who sees the collection. Everyone else sees the photos of a public collection only if the licence lets others use them, so not with “All rights reserved”. Only you can change the licence, delete photos and download originals.
+Share the collection as in [Share](#share). Others see a photo only once it is checked, and never its original or the name of its file. An editor can check, cover, withhold and place photos too, and add more; what an editor has checked opens to everyone who sees the collection. Everyone else sees the photos of a public collection only if the licence lets others use them, so not with “All rights reserved”. These photos can also be shown on other maps, see [below](#show-public-photos-on-another-map). Only you can change the licence, delete photos and download originals.
+
+### Show public photos on another map
+
+All photos that everyone may see, and that have a place, are in one list at `/public/images.geojson` below the address of your Geotrove. The page of a public project shows the address of a list with only its photos. No account is needed.
+
+- **QGIS:** choose **Layer**, **Add Layer**, **Add Vector Layer**, then **Protocol: HTTP(S)**, and paste the address.
+- **A website:** Leaflet, MapLibre and OpenLayers read GeoJSON from an address.
+
+Each point has the addresses of the photo in three sizes, `small`, `medium` and `full`, its `licence`, whom to name (`credit`, with at most three authors), its collection and the `page` of that collection. Read the list again instead of keeping copies: a photo that is withheld, or hidden by a report, is missing from it at once. It holds at most the newest 5,000 photos; `numberMatched` says how many there are.
 
 ### Correct a file
 

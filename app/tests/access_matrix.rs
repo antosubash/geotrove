@@ -27,6 +27,7 @@
 //!   `images` the dataset is a collection, which no administrator can open, and `{image}` is a checked photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`. While it is not released, they get 404 on every route with a `version` but `images`.
+//! - `as_guest` is true for an address that gives everyone what a guest gets, whatever right they have themselves.
 //! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
@@ -98,6 +99,8 @@ struct Guarded {
     upload: bool,
     withdrawn: Option<Value>,
     deleted: Option<Value>,
+    #[serde(default)]
+    as_guest: bool,
 }
 
 /// What a token must be allowed to do.
@@ -486,6 +489,8 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             let right = if situation == OPENED && who == "administrator" && route.version() == Some(Version::Images) {
                 // Nobody opens a collection by giving a reason.
                 Right::None
+            } else if route.guarded().is_some_and(|(_, route)| route.as_guest) {
+                rights["guest"]
             } else {
                 rights[who]
             };

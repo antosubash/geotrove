@@ -22,6 +22,7 @@ pub mod language;
 pub mod privacy;
 pub mod projects;
 pub mod proposals;
+pub mod public;
 pub mod releases;
 pub mod reports;
 pub mod rows;

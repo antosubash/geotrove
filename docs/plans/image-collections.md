@@ -275,11 +275,11 @@ Everyone who can see an image can report it, on public images also guests. They 
 
 ## The global address
 
-The first version is `/public/images.geojson`, a list that QGIS, Leaflet and MapLibre can open. It is enough for a few thousand images. Later come `/public/images/{z}/{x}/{y}.png`, dots for any map tool, and `/public/images/tiles.json`, vector tiles whose dots can be clicked. Each accepts a project as a filter.
+The first version is `/public/images.geojson`, a list that QGIS, Leaflet and MapLibre can open. It is enough for a few thousand images: it holds the newest 5,000, and says how many there are. Later come `/public/images/{z}/{x}/{y}.png`, dots for any map tool, and `/public/images/tiles.json`, vector tiles whose dots can be clicked. Each accepts a project as a filter, `?project=` with its id. The page of a project shows that address.
 
-- **An image appears only if** its project is public, the owner of its collection agreed to public, it is cleaned and checked, it is neither withheld nor hidden by a report, and its licence allows sharing.
+- **An image appears only if** a guest may see it and it has a place: its collection is public, and so is the project if it is in one, it is cleaned and checked, it is neither withheld nor hidden by a report, and its licence allows sharing.
 - **It ignores who is asking.** It always answers as for a guest, also when the visitor is signed in.
-- **Other websites may load it,** without cookies. This applies to the public addresses only. They have a request limit.
+- **Other websites may load it,** without cookies. Of the pages and files, this applies to the public addresses only; the API answers other websites too, for a token. They have a request limit for each network address, which counts people with an account too: `guest_downloads` for the list, `guest_tiles` for its photos.
 - **It reads from the database,** not from prepared files, so a withheld image is missing from the next request.
 - **Caching follows the tile routes:** `no-cache` with an `ETag`. Copies that others saved stay with them, which is why the check comes before publishing.
 
@@ -371,7 +371,7 @@ Automated tests use the committed photos and staged or generated ones, never tho
 
 **Tests**
 
-- one image for each condition under [The global address](#the-global-address) that is not met: each is missing from the list and 404 by its id
+- one image for each condition under [The global address](#the-global-address) that is not met: each is missing from the list and 404 by its id, but one without a place is only missing from the list
 - the owner, signed in, gets the same list as a guest
 - another website may read the public addresses, and no other route
 - a withheld image is missing from the next request
