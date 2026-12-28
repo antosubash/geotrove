@@ -10,6 +10,7 @@ pub fn routes(route: &mut Router) {
         .middleware(RequireVerifiedEmail)
         .group(|route| {
             route.get("/reports", reports::index);
+            route.get("/reports/mine", reports::mine);
         });
 
     // No sign-in in front of these: being sent there would tell a guest that the photo exists.

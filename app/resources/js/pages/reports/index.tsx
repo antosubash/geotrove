@@ -5,7 +5,8 @@ import { useRef, useState } from 'react';
 
 import DeletePhoto from '@/components/DeletePhoto';
 import AppLayout from '@/layouts/AppLayout';
-import { formats, rich, t, tc } from '@/lib/i18n';
+import { day } from '@/lib/day';
+import { rich, t, tc } from '@/lib/i18n';
 import { addressOf, named, takenAt } from '@/lib/photos';
 import { type Reason, reasonNames } from '@/lib/reports';
 
@@ -154,7 +155,7 @@ function ReportCard({ report, onDecided }: { report: Report; onDecided: () => vo
                     {rich(':photo in :collection, reported on :date', {
                         photo: photo.name,
                         collection: <Link href={`/datasets/${report.dataset.id}`}>{report.dataset.title}</Link>,
-                        date: new Date(report.created_at).toLocaleDateString(formats(), { dateStyle: 'medium' }),
+                        date: day(report.created_at),
                     })}
                 </Text>
                 {report.note && (
