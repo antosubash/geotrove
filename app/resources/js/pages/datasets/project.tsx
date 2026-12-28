@@ -2,6 +2,7 @@ import { Button, Callout, Checkbox, Heading, Input, Link, Radio, Select, Text } 
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import Status from '@/components/Status';
 import WhatOpens, { type Opening } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
@@ -109,7 +110,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 </Heading>
                 <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
             </div>
-            {status && <Callout variant="success" heading={status} />}
+            <Status message={status} />
 
             <Select
                 label="Project"

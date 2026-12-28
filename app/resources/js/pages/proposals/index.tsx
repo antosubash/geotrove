@@ -1,6 +1,7 @@
-import { Badge, Callout, Card, Heading, Text } from '@fluxui-dev/react';
+import { Badge, Card, Heading, Text } from '@fluxui-dev/react';
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import Plain from '@/components/Plain';
 import AppLayout from '@/layouts/AppLayout';
 import { type Kind, kindNames } from '@/lib/proposal';
@@ -17,7 +18,7 @@ export default function Index({ proposals }: Props) {
             <Head title="To confirm" />
 
             <div className="flex max-w-3xl flex-col gap-6">
-                {status && <Callout variant="success" heading={status} />}
+                <Status message={status} />
 
                 <div>
                     <Heading size="xl" level={1}>

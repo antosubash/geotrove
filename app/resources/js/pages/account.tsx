@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Link, Modal, Separator, Switch, Text }
 import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
@@ -28,7 +29,7 @@ export default function Account({ new_email, wants_emails, two_step, only_throug
                 <Heading size="xl" level={1}>
                     Account
                 </Heading>
-                {status && <Callout variant="success" heading={status} />}
+                <Status message={status} />
                 {errors.link && <Callout variant="danger" heading={errors.link} />}
 
                 {only_through_institute ? (

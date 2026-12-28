@@ -1,6 +1,7 @@
-import { Button, Callout, Link } from '@fluxui-dev/react';
+import { Button, Link } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import AuthLayout from '@/layouts/AuthLayout';
 
 export default function VerifyEmail({ email }: { email: string }) {
@@ -18,7 +19,7 @@ export default function VerifyEmail({ email }: { email: string }) {
         >
             <Head title="Confirm your email address" />
 
-            {status && <Callout heading={status} className="mb-6" />}
+            <Status message={status} variant="default" className="mb-6" />
 
             <Form action="/verify-email" method="post">
                 <Button type="submit" variant="primary" className="w-full">

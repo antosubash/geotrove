@@ -1,6 +1,7 @@
 // A collection of photos in a browser: upload an archive, cover what must not be seen, see it on a map, and refuse everyone else.
 import { expect, type Page, test } from '@playwright/test';
 
+import { accessible } from './accessible.ts';
 import { account, root } from './accounts.ts';
 import { archiveOf, type Place } from './photos.ts';
 
@@ -62,6 +63,8 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
         photo = (await image.getAttribute('src'))!;
         await opened.getByRole('button', { name: 'Next photo' }).click();
         await expect(opened.getByText('2 of 6 here')).toBeVisible();
+        // With the map, a photo and the lists on the page.
+        await accessible(page);
     });
 
     await test.step('a photo also opens without a pointer, from the list', async () => {

@@ -1,6 +1,8 @@
-import { Button, Callout, Heading, Modal, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Heading, Modal, Text, Textarea } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
+
+import Status from '@/components/Status';
 
 /** Writes to the owner of a dataset, whose address the writer does not learn. */
 export default function ContactOwner({ datasetId, owner }: { datasetId: string; owner: string }) {
@@ -20,7 +22,7 @@ export default function ContactOwner({ datasetId, owner }: { datasetId: string; 
         >
             {isSent ? (
                 <div className="flex flex-col gap-6">
-                    <Callout variant="success" heading="Your message is on its way." />
+                    <Status message="Your message is on its way." />
                     <Modal.Close>
                         <Button className="self-end">Close</Button>
                     </Modal.Close>

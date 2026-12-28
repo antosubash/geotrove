@@ -1,6 +1,7 @@
-import { Button, Callout, Card, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Card, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import ProjectMembers, { type Member } from '@/components/ProjectMembers';
 import ProjectSettings from '@/components/ProjectSettings';
 import AppLayout from '@/layouts/AppLayout';
@@ -28,7 +29,7 @@ export default function Show({ project, is_owner, datasets, members, groups }: P
             <Head title={project.name} />
 
             <div className="flex max-w-3xl flex-col gap-6">
-                {status && <Callout variant="success" heading={status} />}
+                <Status message={status} />
 
                 <div>
                     <Heading size="xl" level={1} className="wrap-anywhere">

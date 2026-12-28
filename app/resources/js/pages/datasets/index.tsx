@@ -1,7 +1,8 @@
-import { Badge, Button, Callout, Card, Heading, Input, Radio, Text } from '@fluxui-dev/react';
+import { Badge, Button, Card, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
 import { Head, Link, usePage, useRemember } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -52,7 +53,7 @@ export default function Index({ datasets, favourites, storage }: Props) {
             <Head title="Datasets" />
 
             <div className="max-w-3xl">
-                {status && <Callout variant="success" heading={status} className="mb-6" />}
+                <Status message={status} className="mb-6" />
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <Heading size="xl" level={1}>
