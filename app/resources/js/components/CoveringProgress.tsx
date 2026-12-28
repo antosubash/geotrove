@@ -67,9 +67,11 @@ function Waiting({ waiting, total }: { waiting: number; total: number }) {
 
     return (
         <Text>
-            {tc(total, ':waiting of :count photo still waits.', ':waiting of :count photos still wait.', {
-                waiting: waiting.toLocaleString(formats()),
-            })}{' '}
+            {total === 1
+                ? t('1 of 1 photo still waits.')
+                : tc(waiting, ':count of :total photos still waits.', ':count of :total photos still wait.', {
+                      total: total.toLocaleString(formats()),
+                  })}{' '}
             {t('This page updates by itself, and you can close it.')}
         </Text>
     );

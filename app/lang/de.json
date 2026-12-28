@@ -4,6 +4,7 @@
         "other": "(und :count weitere Fehler)"
     },
     "1 byte": "1 Byte",
+    "1 of 1 photo still waits.": "1 von 1 Foto wartet noch.",
     "1 year": "1 Jahr",
     ":across × :down, in the units of the coordinate system": ":across × :down, in den Einheiten des Koordinatensystems",
     ":action :object": ":action (:object)",
@@ -39,6 +40,10 @@
     ":count more photos follow.": {
         "one": ":count weiteres Foto folgt.",
         "other": ":count weitere Fotos folgen."
+    },
+    ":count of :total photos still wait.": {
+        "one": ":count von :total Fotos wartet noch.",
+        "other": ":count von :total Fotos warten noch."
     },
     ":count people": {
         "one": ":count Person",
@@ -159,10 +164,6 @@
     ":stored of :limit": ":stored von :limit",
     ":value arrived damaged: its checksum is not the one on Zenodo.": ":value ist beschädigt angekommen: Die Prüfsumme weicht von der auf Zenodo ab.",
     ":value is larger than Zenodo says.": ":value ist größer, als Zenodo angibt.",
-    ":waiting of :count photos still wait.": {
-        "one": ":waiting von :count Foto wartet noch.",
-        "other": ":waiting von :count Fotos warten noch."
-    },
     ":width × :height pixels": ":width × :height Pixel",
     "A backup has finished.": "Eine Sicherung ist fertig geworden.",
     "A change takes effect at once, without a restart. Settings that decide where email goes or how the institute signs people in can only be changed on the server, because they could open private data.": "Eine Änderung gilt sofort, ohne Neustart. Einstellungen, die bestimmen, wohin E-Mails gehen oder wie das Institut Personen anmeldet, lassen sich nur auf dem Server ändern, weil sie private Daten öffnen könnten.",
@@ -581,7 +582,7 @@
     "Give up this upload": "Diesen Upload verwerfen",
     "Give up this upload of :name": "Diesen Upload von :name verwerfen",
     "Give up this upload?": "Diesen Upload verwerfen?",
-    "Go back to it": "Zurück dorthin",
+    "Go back to it": "Zurück zu diesem Foto",
     "go back to your account": "zurück zu Ihrem Konto",
     "Go to datasets": "Zu den Datensätzen",
     "Gone": "Nicht mehr verfügbar",
@@ -752,6 +753,7 @@
     "Map copies": "Kartenkopien",
     "Map copies of older versions are missing from these numbers. Versions without a known size: :count.": "In diesen Zahlen fehlen Kartenkopien älterer Versionen. Versionen ohne bekannte Größe: :count.",
     "Map data": "Kartendaten",
+    "Map marker": "Kartenmarkierung",
     "Map of dataset outlines": "Karte der Datensatzumrisse",
     "Map of the dataset": "Karte des Datensatzes",
     "Map of the photos": "Karte der Fotos",
@@ -918,7 +920,7 @@
     "Originals and map copies": "Originale und Kartenkopien",
     "Originals are deleted from :date": "Ab dem :date werden Originale gelöscht",
     "Originals of your photos will be deleted": "Originale Ihrer Fotos werden gelöscht",
-    "Originals show every face and number plate. Unless you turn this on, each one is deleted for good 30 days after its photo was checked. You get an email a week before, and nothing is deleted without it. The covered copy always stays.": "Originale zeigen jedes Gesicht und Kennzeichen. Wenn Sie dies nicht einschalten, wird jedes 30 Tage nach der Prüfung des Fotos endgültig gelöscht. Sie bekommen eine Woche vorher eine E-Mail, ohne sie wird nichts gelöscht. Die verdeckte Kopie bleibt immer.",
+    "Originals show every face and number plate. Unless you turn this on, each one is deleted for good 30 days after its photo was checked. You get an email a week before, and nothing is deleted without it. The covered copy always stays.": "Originale zeigen jedes Gesicht und Kennzeichen. Wenn Sie dies nicht einschalten, wird jedes 30 Tage nach der Prüfung des Fotos endgültig gelöscht. Sie bekommen eine Woche vorher eine E-Mail, ohne diese E-Mail wird nichts gelöscht. Die verdeckte Kopie bleibt immer.",
     "Other bands": "Weitere Bänder",
     "Other people have reported photos of this collection. Some of these photos may be hidden until you decide.": "Andere haben Fotos dieser Sammlung gemeldet. Einige dieser Fotos sind vielleicht verborgen, bis Sie entscheiden.",
     "Other people have reported these photos. What you decide counts at once. You do not see who sent a report.": "Andere haben diese Fotos gemeldet. Ihre Entscheidung gilt sofort. Sie sehen nicht, von wem eine Meldung ist.",
@@ -1259,8 +1261,14 @@
     "The :privacy says what is stored about you, and who sees it.": "Die :privacy sagt, was über Sie gespeichert wird und wer es sieht.",
     "The access log shows what they open. If you did not expect this, ask the administrator, or the people who run :app.": "Das Zugriffsprotokoll zeigt, was dabei geöffnet wird. Wenn Sie das nicht erwartet haben, fragen Sie den Administrator oder die Personen, die :app betreiben.",
     "The account of :name is disabled.": "Das Konto von :name ist gesperrt.",
-    "The answer takes longer than :seconds seconds.": "Die Antwort dauert länger als :seconds Sekunden.",
-    "The answer takes longer than :seconds seconds. Ask about fewer columns, or download the file.": "Die Antwort dauert länger als :seconds Sekunden. Fragen Sie nach weniger Spalten oder laden Sie die Datei herunter.",
+    "The answer takes longer than :count seconds.": {
+        "one": "Die Antwort dauert länger als :count Sekunde.",
+        "other": "Die Antwort dauert länger als :count Sekunden."
+    },
+    "The answer takes longer than :count seconds. Ask about fewer columns, or download the file.": {
+        "one": "Die Antwort dauert länger als :count Sekunde. Fragen Sie nach weniger Spalten oder laden Sie die Datei herunter.",
+        "other": "Die Antwort dauert länger als :count Sekunden. Fragen Sie nach weniger Spalten oder laden Sie die Datei herunter."
+    },
     "The connection was lost.": "Die Verbindung wurde unterbrochen.",
     "The covered copies stay, and so does everything else in the collection. If you want to keep the originals, turn on “Keep the originals” on the page of the collection before that day, or download them.": "Die verdeckten Kopien bleiben, ebenso alles andere in der Sammlung. Wenn Sie die Originale behalten möchten, schalten Sie vor diesem Tag auf der Seite der Sammlung „Originale behalten“ ein oder laden Sie sie herunter.",
     "The data cannot end before it starts.": "Der Zeitraum kann nicht vor seinem Beginn enden.",
@@ -1295,7 +1303,7 @@
     "The language you chose, if you chose one: on your account, and in a cookie of this browser.": "Die Sprache, die Sie gewählt haben, falls Sie eine gewählt haben: in Ihrem Konto und in einem Cookie dieses Browsers.",
     "The largest file people may upload. Stored in bytes": "Die größte Datei, die hochgeladen werden darf. Gespeichert in Bytes",
     "The last backup failed.": "Die letzte Sicherung ist fehlgeschlagen.",
-    "The latitude has to be between -90 and 90.": "Die Breite muss zwischen -90 und 90 liegen.",
+    "The latitude has to be between -90 and 90.": "Der Breitengrad muss zwischen -90 und 90 liegen.",
     "The licence has at most :count characters.": "Die Lizenz hat höchstens :count Zeichen.",
     "The licence of these photos does not let everyone use them. Choose another one with the details of the collection.": "Die Lizenz dieser Fotos erlaubt nicht allen die Nutzung. Wählen Sie bei den Angaben der Sammlung eine andere.",
     "The lines about withheld or deleted photos also keep the name and email address of whoever did it.": "Die Zeilen zu zurückgehaltenen oder gelöschten Fotos behalten außerdem Namen und E-Mail-Adresse der Person, die das getan hat.",
@@ -1303,7 +1311,7 @@
     "The link works for :minutes minutes, while you are signed in to that account. If you did not expect this email, you can ignore it.": "Der Link gilt :minutes Minuten lang, solange Sie in diesem Konto angemeldet sind. Wenn Sie diese E-Mail nicht erwartet haben, können Sie sie ignorieren.",
     "The link works once, for :days days. Do not pass it on, because it lets its reader in under your address. If you did not expect this email, you can ignore it.": "Der Link funktioniert einmal und gilt :days Tage lang. Geben Sie ihn nicht weiter, denn wer ihn liest, kommt unter Ihrer Adresse herein. Wenn Sie diese E-Mail nicht erwartet haben, können Sie sie ignorieren.",
     "The logo of the institute that runs this system, for the same places as institute_name. A PNG or JPEG picture in RGB colours that is easy to see on white, of at most 2 MB and 4,000 pixels on each side, uploaded on the administrators' settings page. Not set: only the logo of Geotrove shows": "Das Logo des Instituts, das dieses System betreibt, für dieselben Stellen wie institute_name. Ein PNG- oder JPEG-Bild in RGB-Farben, das auf Weiß gut zu sehen ist, höchstens 2 MB und 4.000 Pixel je Seite, hochgeladen auf der Einstellungsseite der Administration. Nicht festgelegt: Es erscheint nur das Logo von Geotrove",
-    "The longitude has to be between -180 and 180.": "Die Länge muss zwischen -180 und 180 liegen.",
+    "The longitude has to be between -180 and 180.": "Der Längengrad muss zwischen -180 und 180 liegen.",
     "The lowest value must be below the highest.": "Der niedrigste Wert muss unter dem höchsten liegen.",
     "The map cannot be shown": "Die Karte kann nicht angezeigt werden",
     "The map cannot be shown in this browser": "Die Karte kann in diesem Browser nicht angezeigt werden",
@@ -1434,7 +1442,10 @@
     "This file could not be turned into a map": "Diese Datei ließ sich nicht in eine Karte umwandeln",
     "This file could not be turned into map tiles": "Aus dieser Datei ließen sich keine Kartenkacheln erzeugen",
     "This file does not say where on the map it belongs": "Diese Datei sagt nicht, wo sie auf der Karte liegt",
-    "This file has :count layers. Give the number of one, from 1.": "Diese Datei hat :count Ebenen. Geben Sie die Nummer einer an, ab 1.",
+    "This file has :count layers. Give the number of one, from 1.": {
+        "one": "Diese Datei hat :count Ebene. Geben Sie ihre Nummer an, ab 1.",
+        "other": "Diese Datei hat :count Ebenen. Geben Sie die Nummer einer an, ab 1."
+    },
     "This file has a layer or column name that is not valid text (UTF-8)": "Diese Datei hat einen Ebenen- oder Spaltennamen, der kein gültiger Text (UTF-8) ist",
     "This file has colours of its own, so it takes no value range.": "Diese Datei hat eigene Farben und nimmt deshalb keinen Wertebereich an.",
     "This file has coordinates that are not on the Earth": "Diese Datei hat Koordinaten, die nicht auf der Erde liegen",
@@ -1500,7 +1511,7 @@
     "This photo is damaged in the archive": "Dieses Foto ist im Archiv beschädigt",
     "This photo is damaged or is not a JPEG file": "Dieses Foto ist beschädigt oder keine JPEG-Datei",
     "This photo is empty": "Dieses Foto ist leer",
-    "This photo is gone, or you have been signed out.": "Dieses Foto ist weg, oder Sie wurden abgemeldet.",
+    "This photo is gone, or you have been signed out.": "Dieses Foto gibt es nicht mehr, oder Sie wurden abgemeldet.",
     "This photo is larger than 100 MB": "Dieses Foto ist größer als 100 MB",
     "This photo is protected with a password": "Dieses Foto ist mit einem Passwort geschützt",
     "This photo is stored in the colours of a printer (CMYK)": "Dieses Foto ist in Druckfarben (CMYK) gespeichert",

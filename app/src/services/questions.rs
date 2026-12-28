@@ -83,7 +83,11 @@ pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: 
         .map_err(|_| {
             laravel::abort_with(
                 422,
-                lang::get!("The answer takes longer than :seconds seconds.", seconds = seconds),
+                lang::choice!(
+                    seconds,
+                    "The answer takes longer than :count second.",
+                    "The answer takes longer than :count seconds."
+                ),
             )
         })??;
 
@@ -146,9 +150,10 @@ impl Questions {
         match last {
             Err(_) => Err(laravel::abort_with(
                 422,
-                lang::get!(
-                    "The answer takes longer than :seconds seconds. Ask about fewer columns, or download the file.",
-                    seconds = seconds
+                lang::choice!(
+                    seconds,
+                    "The answer takes longer than :count second. Ask about fewer columns, or download the file.",
+                    "The answer takes longer than :count seconds. Ask about fewer columns, or download the file."
                 ),
             )),
             Ok(Ok(Some(Line::Answer(answer)))) => Ok(answer),
@@ -307,9 +312,10 @@ pub fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Resu
         Some(layer) if (1..=count).contains(&layer) => Ok(layer - 1),
         _ => Err(invalid(
             "layer",
-            lang::get!(
-                "This file has :count layers. Give the number of one, from 1.",
-                count = count
+            lang::choice!(
+                count,
+                "This file has :count layer. Give the number of one, from 1.",
+                "This file has :count layers. Give the number of one, from 1."
             ),
         )),
     }

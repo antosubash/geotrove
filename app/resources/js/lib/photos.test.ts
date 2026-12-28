@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { addressOf, boundsOf, doubts, facing, photos, photosIn, takenAt, type PhotoPoints } from '@/lib/photos';
+import { addressOf, boundsOf, doubts, facing, photosIn, takenAt, type PhotoPoints } from '@/lib/photos';
 
 const at = (...places: [number, number][]): PhotoPoints => ({
     type: 'FeatureCollection',
@@ -77,9 +77,5 @@ describe('photos', () => {
     it('keeps the hours of the camera, and text that is no time', () => {
         expect(takenAt('2024-05-31T14:03:09')).toMatch(/14:03|2:03/);
         expect(takenAt('long ago')).toBe('long ago');
-    });
-
-    it('counts', () => {
-        expect([photos(1), photos(2)]).toEqual(['1 photo', '2 photos']);
     });
 });

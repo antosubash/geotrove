@@ -1,6 +1,6 @@
 /** What the server says about the photos of a collection. */
 
-import { formats, msg, t, tc } from '@/lib/i18n';
+import { formats, msg, t } from '@/lib/i18n';
 
 export interface Photo {
     id: string;
@@ -137,9 +137,4 @@ const POINTS = [
 
 export function facing(degrees: number): string {
     return t(POINTS[Math.round((((degrees % 360) + 360) % 360) / 45) % 8]!);
-}
-
-/** `1 photo`, `2 photos`. */
-export function photos(count: number): string {
-    return tc(count, ':count photo', ':count photos');
 }
