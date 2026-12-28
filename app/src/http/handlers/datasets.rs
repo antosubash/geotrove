@@ -22,6 +22,7 @@ use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions;
+use crate::services::reasons;
 use crate::services::shares::Shares;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
@@ -534,7 +535,7 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
             "is_import": is_import,
             "status": version.status,
             "name": version.original_name,
-            "reason": version.failure_reason,
+            "reason": version.failure_reason.as_deref().map(reasons::in_readers_language),
             // What an archive held besides new photos.
             "duplicates": count(&version, "duplicates"),
             "skipped": count(&version, "skipped"),
