@@ -1,0 +1,66 @@
+{
+    "GET /api/stac": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /api/stac/api": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /api/stac/conformance": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /api/stac/collections": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /api/stac/collections/datasets": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /api/stac/collections/datasets/items": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /api/stac/collections/datasets/items/{dataset}": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/stac/search": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "POST /api/stac/search": {
+        "right": "none",
+        "scope": "read",
+        "send": {},
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    }
+}

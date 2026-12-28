@@ -36,6 +36,7 @@ pub mod scratch;
 pub mod shares;
 pub mod sizes;
 pub mod smtp;
+pub mod stac;
 pub mod storage_use;
 pub mod styles;
 pub mod tiles;
