@@ -1,4 +1,4 @@
-import { Badge, Button, Callout, Card, Heading, Input, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Card, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
 import { Head, Link, usePage, useRemember } from '@inertiajs/react';
 
@@ -17,25 +17,35 @@ const STATES = {
 /** A phone shows about five at a time, so a long list comes in parts. */
 const PART = 20;
 
+interface Listed {
+    id: string;
+    title: string;
+    owner: string;
+    is_owner: boolean;
+    state: keyof typeof STATES | null;
+}
+
 interface Props {
-    datasets: {
-        id: string;
-        title: string;
-        owner: string;
-        is_owner: boolean;
-        state: keyof typeof STATES | null;
-    }[];
+    /** The person's own, and those shared with them. */
+    datasets: Listed[];
+    /** Those the person marked and may still see. */
+    favourites: Listed[];
     storage: Storage;
 }
 
-export default function Index({ datasets, storage }: Props) {
+export default function Index({ datasets, favourites, storage }: Props) {
     const { status } = usePage().props;
     // Kept, so that Back from a dataset returns to what was searched for.
     const [words, setWords] = useRemember('', 'datasets-words');
     const [count, setCount] = useRemember(PART, 'datasets-count');
 
+    const [list, setList] = useRemember('all', 'datasets-list');
+    // Once the last mark is gone there is nothing to choose.
+    const onlyFavourites = list === 'favourites' && favourites.length > 0;
+    const shown = onlyFavourites ? favourites : datasets;
+
     const wanted = words.trim().toLocaleLowerCase();
-    const found = datasets.filter((dataset) => dataset.title.toLocaleLowerCase().includes(wanted));
+    const found = shown.filter((dataset) => dataset.title.toLocaleLowerCase().includes(wanted));
 
     return (
         <AppLayout>
@@ -57,7 +67,23 @@ export default function Index({ datasets, storage }: Props) {
                     <StorageUse storage={storage} />
                 </Text>
 
-                {datasets.length === 0 ? (
+                {favourites.length > 0 && (
+                    <Radio.Group
+                        variant="segmented"
+                        aria-label="Which datasets"
+                        value={onlyFavourites ? 'favourites' : 'all'}
+                        onValueChange={(value) => {
+                            setList(value as string);
+                            setCount(PART);
+                        }}
+                        className="mt-6"
+                    >
+                        <Radio value="all" label="All" />
+                        <Radio value="favourites" label="Favourites" />
+                    </Radio.Group>
+                )}
+
+                {datasets.length === 0 && favourites.length === 0 ? (
                     <Text className="mt-4">
                         There are no datasets yet. Create one, or ask a colleague to share theirs with you.
                     </Text>
@@ -75,6 +101,12 @@ export default function Index({ datasets, storage }: Props) {
                             }}
                             className="mt-6"
                         />
+                        {/* Only favourites of other people's datasets: the person's own list is empty. */}
+                        {shown.length === 0 && (
+                            <Text className="mt-3">
+                                There are no datasets yet. Create one, or ask a colleague to share theirs with you.
+                            </Text>
+                        )}
                         {wanted !== '' && (
                             <Text className="mt-3" role="status">
                                 {found.length === 0 ? 'No title matches.' : `${found.length} found`}
@@ -87,7 +119,11 @@ export default function Index({ datasets, storage }: Props) {
                                         <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
                                             <Heading className="wrap-anywhere">{dataset.title}</Heading>
                                             <Text className="wrap-anywhere">
-                                                {dataset.is_owner ? 'Yours' : `Shared with you by ${dataset.owner}`}
+                                                {dataset.is_owner
+                                                    ? 'Yours'
+                                                    : onlyFavourites
+                                                      ? `By ${dataset.owner}`
+                                                      : `Shared with you by ${dataset.owner}`}
                                             </Text>
                                             {dataset.state && (
                                                 <Badge size="sm" color={STATES[dataset.state][1]} className="mt-2">
