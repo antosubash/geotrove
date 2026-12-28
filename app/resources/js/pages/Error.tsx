@@ -8,6 +8,9 @@ import { msg, t } from '@/lib/i18n';
 // their German texts.
 export const STANDARD_MESSAGES = [
     msg('Forbidden'),
+    // A form that waited until its session ended.
+    msg('CSRF token mismatch.'),
+    msg('Origin mismatch.'),
     msg('This action is unauthorized.'),
     msg('Not Found'),
     msg('Method Not Allowed'),

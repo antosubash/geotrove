@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Action, Dataset, Details, User, Way};
+use crate::models::{Action, Dataset, DatasetKind, Details, User, Way};
 
 const PER_PAGE: u64 = 50;
 
@@ -84,7 +84,11 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
     Ok(inertia::render(
         "datasets/log",
         props! {
-            "dataset" => serde_json::json!({ "id": dataset.id, "title": dataset.title }),
+            "dataset" => serde_json::json!({
+                "id": dataset.id,
+                "title": dataset.title,
+                "is_collection": dataset.kind == DatasetKind::Images,
+            }),
             entries,
         },
     ))

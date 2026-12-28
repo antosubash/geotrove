@@ -9,10 +9,11 @@ interface Props {
     versionId?: string;
     /** The number of that version. */
     number?: number;
+    isCollection?: boolean;
 }
 
 /** Takes data back, for a while or for good. Only the owner is given this. */
-export default function WithdrawOrDelete({ dataset, versionId, number }: Props) {
+export default function WithdrawOrDelete({ dataset, versionId, number, isCollection }: Props) {
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
@@ -20,11 +21,13 @@ export default function WithdrawOrDelete({ dataset, versionId, number }: Props) 
             </Heading>
             <Text>
                 {versionId && `${t('Withdraw this version if something is wrong with it. You can undo that.')} `}
-                {t('Deleting removes the dataset for everyone and cannot be undone.')}
+                {isCollection
+                    ? t('Deleting removes the collection for everyone and cannot be undone.')
+                    : t('Deleting removes the dataset for everyone and cannot be undone.')}
             </Text>
             <div className="flex flex-wrap gap-3">
                 {versionId && <Withdraw versionId={versionId} number={number} />}
-                <Delete dataset={dataset} />
+                <Delete dataset={dataset} isCollection={isCollection} />
             </div>
         </section>
     );
@@ -76,13 +79,11 @@ function Withdraw({ versionId, number }: { versionId: string; number?: number })
     );
 }
 
-function Delete({ dataset }: Pick<Props, 'dataset'>) {
+function Delete({ dataset, isCollection }: Pick<Props, 'dataset' | 'isCollection'>) {
+    const open = isCollection ? t('Delete the collection') : t('Delete the dataset');
+
     return (
-        <Modal
-            trigger={<Button variant="danger">{t('Delete the dataset')}</Button>}
-            aria-label={t('Delete the dataset')}
-            className="w-full max-w-lg"
-        >
+        <Modal trigger={<Button variant="danger">{open}</Button>} aria-label={open} className="w-full max-w-lg">
             <Form action={`/datasets/${dataset.id}`} method="delete" className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2} className="wrap-anywhere">

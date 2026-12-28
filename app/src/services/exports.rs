@@ -9,6 +9,7 @@ use geotrove_tables::{ExportAsked, Line, Question};
 use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
+use laravel::lang;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::{Instant, timeout};
 
@@ -65,7 +66,12 @@ pub type Pieces = mpsc::Receiver<laravel::Result<Option<Bytes>>>;
 
 impl Exports {
     fn place(&self, asker: String, is_guest: bool) -> laravel::Result<Place> {
-        let busy = || laravel::abort_with(429, "Geotrove is busy with other downloads. Try again in a minute.");
+        let busy = || {
+            laravel::abort_with(
+                429,
+                lang::get!("Geotrove is busy with other downloads. Try again in a minute."),
+            )
+        };
         let guest = is_guest
             .then(|| self.guests.clone().try_acquire_owned())
             .transpose()
@@ -75,7 +81,7 @@ impl Exports {
         if !askers.insert(asker.clone()) {
             return Err(laravel::abort_with(
                 429,
-                "Wait until your other download of this kind has finished.",
+                lang::get!("Wait until your other download of this kind has finished."),
             ));
         }
         Ok(Place {
@@ -162,8 +168,13 @@ fn broke_off(id: laravel::str::Uuid) -> laravel::Error {
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_asker_has_one_place_and_guests_leave_one_free() {
+    #[tokio::test]
+    async fn an_asker_has_one_place_and_guests_leave_one_free() {
+        // A refusal is in the reader's language, which only the application knows.
+        crate::app::create().scope(async || check_places()).await;
+    }
+
+    fn check_places() {
         let exports = Exports {
             places: Arc::new(Semaphore::new(AT_ONCE)),
             guests: Arc::new(Semaphore::new(GUESTS_AT_ONCE)),

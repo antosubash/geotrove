@@ -225,7 +225,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
     if is_picture(setting.name()) {
         return Err(laravel::abort_with(
             422,
-            "A picture is uploaded on the settings page of the administrators",
+            lang::get!("A picture is uploaded on the settings page of the administrators"),
         ));
     }
     let value = if is_secret(setting.name()) {
@@ -238,7 +238,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
             Err(error) if text.trim_start().starts_with('{') => {
                 return Err(laravel::abort_with(
                     422,
-                    format!("The value is not written as JSON: {error}"),
+                    lang::get!("The value is not written as JSON: :error", error = error),
                 ));
             }
             // A word that is not JSON does not fit any setting. Laravel says so.

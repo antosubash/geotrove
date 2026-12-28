@@ -7,7 +7,7 @@ use app::jobs::{TellAboutFile, TellAboutShare};
 use app::mail::{DatasetSharedEmail, FileFailedEmail, FileReadyEmail};
 use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status, User};
 use laravel::mail::{self, MailFake};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -199,6 +199,27 @@ async fn only_the_owner_learns_how_a_file_ended(_app: Application) -> laravel::R
     let text = failed.html().expect("a page");
     assert!(failed.has_to(&owner.email) && !failed.mailable().is_import);
     assert!(text.contains("This file has no &lt;b&gt;coordinate"), "{text}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_email_to_someone_who_reads_german_is_german(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let owner = user().await?;
+    let colleague = create!(User::factory() { locale: Some("de".to_owned()) }).await?;
+    let dataset = dataset_of(&owner).await?;
+
+    // The owner reads English, so the language is that of the reader.
+    share(&app, &dataset, &owner, &colleague, "viewer")
+        .await
+        .assert_redirect();
+
+    let sent = mail.sent::<DatasetSharedEmail>();
+    assert_eq!(sent[0].subject(), "Ein Datensatz wurde mit Ihnen geteilt");
+    let text = html(&mail);
+    assert!(text.contains("Sie können ihn ansehen"), "{text}");
+    assert!(!text.contains("You can see it"), "{text}");
 
     Ok(())
 }

@@ -469,7 +469,8 @@ async fn a_collection_is_shared_by_name(app: Application) -> laravel::Result<()>
         .acting_as(&people.owner)
         .json(json!({"email": stranger.email}))
         .await
-        .assert_valid(&[]);
+        .assert_valid(&[])
+        .assert_session_has("status", format!("{} can now see this collection.", stranger.name));
     assert_eq!(gets(&app, &photos, Some(stranger)).await, BY_NAME);
     app.get("/datasets")
         .acting_as(stranger)

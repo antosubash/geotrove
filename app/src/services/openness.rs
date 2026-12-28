@@ -287,7 +287,10 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
             return Err(laravel::abort(404));
         }
         if opens && wish.project.is_missing() {
-            invalid!(project => lang::get!("Choose a project, or none, to open the dataset further."));
+            invalid!(project => match dataset.kind {
+                DatasetKind::Data => lang::get!("Choose a project, or none, to open the dataset further."),
+                DatasetKind::Images => lang::get!("Choose a project, or none, to open the collection further."),
+            });
         }
         if project_id.is_none() && moves && (agreed.is_some() || public_from.is_some()) {
             // What was agreed for the project must not carry over: without one it could open to everyone.
@@ -330,10 +333,10 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         })
         .await?;
 
-        Ok(if moves && project_id.is_none() {
-            lang::get!("The dataset has left its project and is held back. Only you and the people you share it with can see it.")
-        } else {
-            lang::get!("Saved.")
+        Ok(match dataset.kind {
+            _ if !moves || project_id.is_some() => lang::get!("Saved."),
+            DatasetKind::Data => lang::get!("The dataset has left its project and is held back. Only you and the people you share it with can see it."),
+            DatasetKind::Images => lang::get!("The collection has left its project and is held back. Only you and the people you share it with can see it."),
         })
     })
     .await

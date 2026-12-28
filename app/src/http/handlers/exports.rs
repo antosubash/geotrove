@@ -6,6 +6,7 @@ use laravel::axum::body::Bytes;
 use laravel::axum::http::{Method, header};
 use laravel::container::Inject;
 use laravel::http::{Download, Response};
+use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -79,8 +80,12 @@ async fn send(
     let layers = questions::layers(&version)?;
     let asked = request.query::<Which>().await?.layer;
     // Not an error of a form, which would send the browser back instead of saying what is wrong.
-    let layer = questions::layer_of(&version, asked)
-        .map_err(|_| laravel::abort_with(422, format!("Ask for a layer from 1 to {}.", layers.len())))?;
+    let layer = questions::layer_of(&version, asked).map_err(|_| {
+        laravel::abort_with(
+            422,
+            lang::get!("Ask for a layer from 1 to :count.", count = layers.len()),
+        )
+    })?;
     let Meta::Vector(meta) = Meta::of(&version)? else {
         return Err(laravel::Error::msg("a vector version has the facts of a raster"));
     };
@@ -88,7 +93,9 @@ async fn send(
     if format == Format::Geojson && !holds_geojson(crs) {
         return Err(laravel::abort_with(
             422,
-            "GeoJSON only holds longitude and latitude on WGS 84, and this layer is in another system. Take CSV.",
+            lang::get!(
+                "GeoJSON only holds longitude and latitude on WGS 84, and this layer is in another system. Take CSV."
+            ),
         ));
     }
 
@@ -117,7 +124,7 @@ async fn send(
     let Some(Ok(first)) = pieces.recv().await else {
         return Err(laravel::abort_with(
             422,
-            "This download could not be made. Try again, or download the file as it was uploaded.",
+            lang::get!("This download could not be made. Try again, or download the file as it was uploaded."),
         ));
     };
 

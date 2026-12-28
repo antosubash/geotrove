@@ -18,8 +18,8 @@ use super::openness::{self, OpenVersion, Opening, Wish};
 use super::{accounts, deletions, hex_sha256, tokens, versions};
 use crate::http::handlers::grants::{self, NewGrant};
 use crate::models::{
-    AdminOpening, AgreedAccess, Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, ProjectAccess,
-    Proposal, User,
+    AdminOpening, AgreedAccess, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Invitation, Project,
+    ProjectAccess, Proposal, User,
 };
 use crate::policies::{SeenBy, Visitor};
 use crate::validation::reasons;
@@ -86,8 +86,9 @@ pub async fn propose(visitor: &Visitor, dataset: &Dataset, change: &Change) -> l
             if waiting.len() >= MOST_WAITING {
                 return Err(laravel::abort_with(
                     409,
-                    format!(
-                        "{MOST_WAITING} changes already wait for this person. They have to decide about some first."
+                    lang::get!(
+                        ":count changes already wait for this person. They have to decide about some first.",
+                        count = MOST_WAITING
                     ),
                 ));
             }
@@ -327,7 +328,11 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
         id: proposal.id,
         token: token.map(|token| token.name).unwrap_or_default(),
         created_at: proposal.created_at,
-        dataset: json!({ "id": dataset.id, "title": dataset.title }),
+        dataset: json!({
+            "id": dataset.id,
+            "title": dataset.title,
+            "is_collection": dataset.kind == DatasetKind::Images,
+        }),
         change,
         blocked,
         opens,

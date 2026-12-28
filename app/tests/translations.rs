@@ -12,16 +12,7 @@ const WAITING: &[&str] = &[];
 const KEYS: &[&str] = &["lang::get!(", ".message(", ".reject(", "label = ", "subject = ", "__("];
 
 /// Places where a text goes to a person as it is written.
-const WRITTEN: &[&str] = &[
-    "=> ",
-    "with(\"status\", ",
-    "abort(404, ",
-    "abort(403, ",
-    "abort(409, ",
-    "abort_with(403, ",
-    "abort_with(409, ",
-    "abort_with(422, ",
-];
+const WRITTEN: &[&str] = &["=> ", "with(\"status\", "];
 
 /// The text in quotes that `code` starts with, as the program reads it.
 fn literal(code: &str) -> Option<String> {
@@ -50,6 +41,19 @@ fn after<'a>(code: &'a str, markers: &'a [&str]) -> impl Iterator<Item = String>
         .iter()
         .flat_map(move |marker| code.match_indices(marker).map(|(at, _)| &code[at + marker.len()..]))
         .filter_map(literal)
+}
+
+/// The messages of `abort(` and `abort_with(`, which rustfmt may put on lines of their own.
+fn aborts(code: &str) -> impl Iterator<Item = String> {
+    ["abort(", "abort_with("].into_iter().flat_map(move |marker| {
+        code.match_indices(marker).filter_map(move |(at, _)| {
+            let (status, message) = code[at + marker.len()..].split_once(',')?;
+            // `abort(404)` has no message, and its comma belongs to what follows.
+            status.trim().parse::<u16>().ok()?;
+            let message = message.trim_start();
+            literal(message.strip_prefix("format!(").unwrap_or(message))
+        })
+    })
 }
 
 /// What a mail template says outside `__()`.
@@ -168,7 +172,8 @@ fn problems(path: &Path, code: &str, german: &BTreeMap<String, serde_json::Value
             .filter_map(|(at, _)| code[at..].split(");").next());
         let written = invalid
             .flat_map(|held| after(held, &WRITTEN[..1]).collect::<Vec<_>>())
-            .chain(after(code, &WRITTEN[1..]));
+            .chain(after(code, &WRITTEN[1..]))
+            .chain(aborts(code));
         found.extend(written.map(|text| format!("not translatable: {text}")));
     }
 
@@ -198,8 +203,8 @@ fn every_text_of_the_server_is_translated_apart_from_the_files_that_wait() -> st
     let german = german();
     let mut all = Vec::new();
     files(&root.join("src"), &mut all)?;
-    // Assistants read what the MCP server says, so it stays in English.
-    all.retain(|path| !path.starts_with(root.join("src/mcp")));
+    // Assistants and scripts read what the MCP server and the API say, so those stay in English.
+    all.retain(|path| !path.starts_with(root.join("src/mcp")) && !path.starts_with(root.join("src/http/handlers/api")));
     files(&root.join("resources/views"), &mut all)?;
     all.sort();
 
@@ -250,6 +255,11 @@ fn a_new_text_that_is_not_translated_is_noticed() {
             "not translatable: Too long.",
             "not translatable: Saved."
         ]
+    );
+    let wrapped = "laravel::abort_with(\n    422,\n    format!(\"No {name}.\"),\n)";
+    assert_eq!(
+        problems(Path::new("new.rs"), wrapped, &german()),
+        ["not translatable: No {name}."]
     );
     assert_eq!(
         problems(Path::new("new.html"), "<p class=\"x\">Hello {{ name }}</p>", &german()),

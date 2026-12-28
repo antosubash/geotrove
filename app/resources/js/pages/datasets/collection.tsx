@@ -233,7 +233,7 @@ export default function Collection({
                             isKept={keep_originals ?? false}
                             ending={originals_ending}
                         />
-                        <WithdrawOrDelete dataset={dataset} />
+                        <WithdrawOrDelete dataset={dataset} isCollection />
                     </>
                 )}
             </div>
