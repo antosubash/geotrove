@@ -38,7 +38,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// A dataset's details and its newest ready version.
+    /// A dataset's details and its newest released version.
     Show {
         dataset: String,
         #[arg(long)]
@@ -58,6 +58,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Give a corrected file to everyone who can open the dataset.
+    Release { version: String },
     /// Fetch the original of the newest version. The same command continues after a break.
     Download {
         dataset: String,
@@ -120,6 +122,7 @@ async fn run(command: Command) -> anyhow::Result<()> {
         }
         Command::Upload(upload) => upload::run(upload).await,
         Command::Status { version, json } => commands::status(&version, json).await,
+        Command::Release { version } => commands::release(&version).await,
         Command::Download { dataset, to, force } => download::run(&dataset, to, force).await,
         Command::Grants { dataset, json } => commands::grants(&dataset, json).await,
         Command::Share { dataset, email, until } => commands::share(&dataset, &email, until).await,

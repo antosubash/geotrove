@@ -19,6 +19,7 @@ name = "app"
 async-trait = "0.1"
 base64 = "0.23"
 futures-util = "0.3"
+geotrove-tables = { version = "0.1.0", path = "../crates/tables" }
 geotrove-tiles = { version = "0.1.0", path = "../crates/tiles" }
 http-body = "1"
 http-range-header = "0.4"
@@ -44,7 +45,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 sync_wrapper = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 tracing = "0.1"
 rmcp = { version = "3.17", default-features = false, features = [
     "macros",
@@ -53,7 +54,9 @@ rmcp = { version = "3.17", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+arrow-array = { version = "60", default-features = false }
 object_store = "0.14"
+parquet = { version = "60.3.0", default-features = false, features = ["arrow", "zstd"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "time"] }
 tower = { version = "0.5", features = ["util"] }

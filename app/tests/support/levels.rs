@@ -6,12 +6,16 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{Dataset, DatasetVersion, Status};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
 use app::services::deletions;
 use laravel::model::update;
+use laravel::time::Timestamp;
 use serde::Deserialize;
 
+use super::{People, in_days};
+
 const LEVELS: &str = include_str!("../access-levels.json");
+const PROJECT_LEVELS: &str = include_str!("../access-projects.json");
 
 /// Each right holds the ones before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -28,15 +32,43 @@ pub fn levels() -> BTreeMap<String, BTreeMap<String, Right>> {
     serde_json::from_str(LEVELS).expect("access-levels.json gives every person a right")
 }
 
+/// The right of each person to a project, by its access. This says nothing about the datasets in it.
+pub fn project_levels() -> BTreeMap<String, BTreeMap<String, Right>> {
+    serde_json::from_str(PROJECT_LEVELS).expect("access-projects.json gives every person a right")
+}
+
+/// The entry of `project_levels` that a situation of the dataset comes with.
+pub fn project_in(situation: &str) -> &'static str {
+    match opening(situation).and_then(|(_, access)| access) {
+        Some(ProjectAccess::Private) => "private project",
+        // As `people` makes it.
+        Some(ProjectAccess::Shared) | None => "shared project",
+        Some(ProjectAccess::Internal) => "internal project",
+        Some(ProjectAccess::Public) => "public project",
+    }
+}
+
 /// The situation in which some who see a version are refused its files.
 pub const WITHDRAWN: &str = "version withdrawn";
+
+/// The situation in which only those who may edit learn that the version exists.
+pub const UNRELEASED: &str = "newest version not released";
 
 /// The situation in which nobody has a right any more.
 pub const DELETED: &str = "dataset deleted";
 
 /// Brings the dataset and its version into a situation from `access-levels.json`.
-pub async fn arrange(situation: &str, dataset: &Dataset) -> laravel::Result<()> {
+pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
+    let dataset = &people.dataset;
+    if let Some((agreed, access)) = opening(situation) {
+        return open(people, agreed, access).await;
+    }
     match situation {
+        "public from tomorrow, no project" => open_from(people, in_days(1), None).await?,
+        "public since yesterday, no project" => open_from(people, in_days(-1), None).await?,
+        "public since yesterday, shared project" => {
+            open_from(people, in_days(-1), Some(ProjectAccess::Shared)).await?;
+        }
         // As it starts: private to its owner and the people it is shared with.
         "held back" => {}
         // An upload that is not finished cannot be withdrawn.
@@ -49,9 +81,82 @@ pub async fn arrange(situation: &str, dataset: &Dataset) -> laravel::Result<()> 
                 .await?;
             }
         }
+        // An archive of photos never waits.
+        UNRELEASED => {
+            let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
+            let versions = DatasetVersion::query().filter(waits);
+            update!(versions { released_at: None }).await?;
+        }
         DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
     }
 
     Ok(())
+}
+
+/// Closes every dataset there is, so that a public one of an earlier situation does not turn up in the next.
+pub async fn hold_all_back() -> laravel::Result<()> {
+    // Only those that need it: storing every row again for each situation makes the tests ever slower.
+    update!(Dataset::query().filter(Dataset::agreed_access.is_not_null() | Dataset::public_from.is_not_null()) {
+        agreed_access: None::<AgreedAccess>,
+        public_from: None::<Timestamp>,
+    })
+    .await?;
+
+    Ok(())
+}
+
+/// What the owner agreed to, and what the project of the dataset allows, if it is in one.
+fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAccess>)> {
+    let (agreed, project) = situation.strip_prefix("agreed to ")?.split_once(", ")?;
+    let agreed = match agreed {
+        "nothing" => None,
+        "members" => Some(AgreedAccess::Shared),
+        "internal" => Some(AgreedAccess::Internal),
+        "public" => Some(AgreedAccess::Public),
+        _ => return None,
+    };
+    let access = match project {
+        "no project" => None,
+        "private project" => Some(ProjectAccess::Private),
+        "shared project" => Some(ProjectAccess::Shared),
+        "internal project" => Some(ProjectAccess::Internal),
+        "public project" => Some(ProjectAccess::Public),
+        _ => return None,
+    };
+
+    Some((agreed, access))
+}
+
+/// Puts the dataset into the project of `people`, if there is an access to give that, and agrees to a level.
+pub async fn open(people: &People, agreed: Option<AgreedAccess>, access: Option<ProjectAccess>) -> laravel::Result<()> {
+    // As they are now, because Laravel only stores what differs from what was loaded.
+    let mut dataset = Dataset::find_or_fail(people.dataset.id).await?;
+    let mut project = Project::find_or_fail(people.project.id).await?;
+    if let Some(access) = access {
+        update!(project { access: access }).await?;
+    }
+    update!(dataset {
+        project_id: access.map(|_| project.id),
+        agreed_access: agreed,
+        public_from: None::<Timestamp>,
+    })
+    .await?;
+
+    Ok(())
+}
+
+/// The same, with nothing agreed but that the dataset is public from a moment on.
+pub async fn open_from(
+    people: &People,
+    public_from: Option<Timestamp>,
+    access: Option<ProjectAccess>,
+) -> laravel::Result<()> {
+    open(people, None, access).await?;
+    let mut dataset = Dataset::find_or_fail(people.dataset.id).await?;
+
+    update!(dataset {
+        public_from: public_from
+    })
+    .await
 }

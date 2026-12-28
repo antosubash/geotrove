@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../..', import.meta.url));
 // A new set of accounts each time, so that the tests can run again on the same system. Registration
-// allows six a minute, and a run takes five.
+// allows six a minute, and a run takes six.
 const run = Date.now();
 const password = 'a long password for this test';
 

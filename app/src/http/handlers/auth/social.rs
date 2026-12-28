@@ -80,7 +80,8 @@ pub async fn callback(
         Found::Refused(why) => return Ok(refused(why)),
     };
 
-    auth.login(&user).await?;
+    // The institute may ask for a second step too, but not every one does, and we cannot tell.
+    auth.login(&user).with_two_factor().await?;
 
     if user.has_verified_email() {
         return Ok(Redirect::intended(datasets::index, ()));

@@ -1,0 +1,31 @@
+{
+    "POST /datasets/{dataset}/versions": {
+        "right": "edit",
+        "send": {
+            "name": "snow.tif",
+            "size": 4
+        },
+        "answer": 200
+    },
+    "GET /versions/{version}/parts": {
+        "right": "edit",
+        "version": "uploading",
+        "answer": 200
+    },
+    "PUT /versions/{version}/parts/{number}": {
+        "right": "edit",
+        "version": "uploading",
+        "send": "part",
+        "answer": 204
+    },
+    "POST /versions/{version}/complete": {
+        "right": "edit",
+        "version": "uploading",
+        "answer": 204
+    },
+    "DELETE /versions/{version}/upload": {
+        "right": "edit",
+        "version": "uploading",
+        "answer": 204
+    }
+}

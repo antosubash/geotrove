@@ -11,6 +11,7 @@ use crate::job::{Failure, Tools};
 use crate::notes::Notes;
 use crate::raster::CoordinateSystem;
 use crate::reader::{self, Table};
+use crate::table;
 
 pub const OUTPUT: &str = "vector.pmtiles";
 
@@ -92,6 +93,23 @@ pub struct Input {
 }
 
 impl Input {
+    /// What the table of this layer is made from.
+    fn table_layer(&self) -> table::Layer<'_> {
+        let shape = &self.layer.geometry_fields[0];
+        let column = |field: &Field| (field.name.clone(), field.kind.clone(), field.sub_type.clone());
+        table::Layer {
+            path: &self.path,
+            config: self.config,
+            name: &self.layer.name,
+            shape: &shape.name,
+            columns: self.layer.shown_fields().map(column).collect(),
+            crs: shape
+                .coordinate_system
+                .as_ref()
+                .and_then(|system| system.projjson.clone()),
+        }
+    }
+
     /// The table that was made from a CSV or GeoParquet file.
     pub fn table(table: Table) -> Self {
         let fields = table
@@ -194,6 +212,9 @@ pub struct Meta {
     /// level does.
     complete_from: Option<u8>,
     bounds: [f64; 4],
+    /// The inputs of the plan that have a layer on the map, in the order of the layers.
+    #[serde(skip)]
+    drawn: Vec<usize>,
 }
 
 #[derive(Serialize)]
@@ -236,6 +257,13 @@ struct FieldMeta {
     kind: &'static str,
 }
 
+impl Meta {
+    /// How many layers the map has.
+    pub fn layers(&self) -> usize {
+        self.layers.len()
+    }
+}
+
 pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     let read;
     let found = if plan.format.is_table() {
@@ -247,6 +275,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     let mut layers = Vec::new();
     let mut inputs = Vec::new();
     let mut copies = Vec::new();
+    let mut drawn = Vec::new();
     let mut shapes = 0;
     let mut bounds = [180.0_f64, 90.0, -180.0, -90.0];
     for (number, input) in found.iter().enumerate() {
@@ -266,6 +295,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
             bounds[3].max(north),
         ];
         shapes += copied.shapes;
+        drawn.push(number);
         inputs.push(json!({"file": file, "layer": input.name}).to_string());
         layers.push(LayerMeta {
             name: input.name.clone(),
@@ -310,7 +340,23 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
         maxzoom,
         complete_from,
         bounds,
+        drawn,
     })
+}
+
+/// Writes the attribute table of each layer of the map. It needs the reader, so only a job does this.
+pub fn write_tables(tools: &Tools, plan: &Plan, meta: &Meta) -> Result<(), Failure> {
+    // Only the map is needed from here on.
+    tools.clear_all_but(OUTPUT)?;
+    fs::create_dir(tools.work().join("tmp"))?;
+    // A CSV or GeoParquet file has one layer.
+    if plan.format.is_table() {
+        return table::from_upload(tools, plan.format, 0);
+    }
+    for (number, &input) in meta.drawn.iter().enumerate() {
+        table::from_layer(tools, plan.format, plan.inputs[input].table_layer(), number)?;
+    }
+    Ok(())
 }
 
 /// The part of the world map, from -180 to 180, on which tippecanoe draws an extent. Gives nothing
@@ -431,6 +477,9 @@ fn make_tiles(tools: &Tools, options: &[&str], inputs: &[String]) -> Result<i32,
     args.push("--no-tiny-polygon-reduction-at-maximum-zoom");
     // Nothing uses the samples of all values, which can be long.
     args.push("--no-tile-stats");
+    // Without this, points are thinned at every zoom level below the last, so that a few hundred of them look like
+    // nothing. A tile that is too large still loses the densest ones.
+    args.push("--drop-rate=1");
     args.extend(options);
     for input in inputs {
         args.extend(["-L", input]);
@@ -494,7 +543,7 @@ fn geometry(shape: &str) -> &'static str {
 }
 
 /// A name as SQL takes it, whatever it holds.
-fn quoted(name: &str) -> String {
+pub fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 

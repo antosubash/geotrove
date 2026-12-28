@@ -12,7 +12,8 @@ use crate::models::Status;
 pub struct StorageUse {
     /// With the attachments that came with them.
     pub originals: i64,
-    /// Map copies and whatever else was made from the originals.
+    /// Map copies and whatever else was made from the originals. The photos of an archive count here, because the
+    /// archive itself is deleted.
     pub derived: i64,
     /// Versions from before the size of map copies was written down. `derived` misses them.
     pub unmeasured: i64,
@@ -59,7 +60,13 @@ pub async fn of_accounts(ids: Vec<u64>) -> laravel::Result<HashMap<u64, StorageU
 /// Everyone who stores something, with the largest first.
 pub async fn largest_first(per_page: u64) -> laravel::Result<Paginator<OwnerUse>> {
     by_owner()
-        .order_by(db::raw!("sum(size_bytes + coalesce(attached.bytes, 0) + coalesce(derived_bytes, 0))").desc())
+        .order_by(
+            db::raw!(
+                "sum(case when original_deleted_at is null then size_bytes else 0 end
+                     + coalesce(attached.bytes, 0) + coalesce(derived_bytes, 0))"
+            )
+            .desc(),
+        )
         .order_by("users.id")
         .paginate(per_page)
         .await
@@ -91,7 +98,11 @@ fn files() -> Builder {
         )
         .filter(col("import.version_id").is_null() & col("dataset_versions.status").ne(Status::Uploading))
         .select((
-            db::raw!("coalesce(sum(size_bytes + coalesce(attached.bytes, 0)), 0)::bigint").alias("originals"),
+            db::raw!(
+                "coalesce(sum(case when original_deleted_at is null then size_bytes else 0 end
+                              + coalesce(attached.bytes, 0)), 0)::bigint"
+            )
+            .alias("originals"),
             db::raw!("coalesce(sum(derived_bytes), 0)::bigint").alias("derived"),
             db::raw!("count(*) filter (where status = {ready} and derived_bytes is null)").alias("unmeasured"),
         ))

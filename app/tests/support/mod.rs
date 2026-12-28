@@ -14,7 +14,7 @@ pub mod world;
 use std::path::Path;
 use std::process::Command;
 
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Status, User};
+use app::models::{Dataset, DatasetVersion, Grant, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User};
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
 use laravel::axum::http::{Request, Response};
@@ -32,6 +32,15 @@ pub async fn user() -> laravel::Result<User> {
 
 pub async fn administrator() -> laravel::Result<User> {
     create!(User::factory() { is_admin: true }).await
+}
+
+/// Someone who is staff until the given dates: by signing in at the institute, and by the command.
+pub async fn staff(by_sign_in: Option<Timestamp>, by_hand: Option<Timestamp>) -> laravel::Result<User> {
+    create!(User::factory() {
+        staff_until: by_sign_in,
+        staff_by_hand_until: by_hand,
+    })
+    .await
 }
 
 pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
@@ -53,15 +62,46 @@ pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>
     .await
 }
 
+pub async fn project_of(owner: &User, access: ProjectAccess) -> laravel::Result<Project> {
+    create!(Project {
+        name: "Alpine water",
+        owner_id: owner.id,
+        access: access,
+    })
+    .await
+}
+
+pub async fn member(
+    project: &Project,
+    user: &User,
+    role: Role,
+    expires_at: Option<Timestamp>,
+) -> laravel::Result<ProjectMember> {
+    create!(ProjectMember {
+        project_id: project.id,
+        user_id: user.id,
+        role: role,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+/// The next version of the dataset, ready and released.
 pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+    let last: Option<i32> = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id))
+        .max(DatasetVersion::number)
+        .await?;
+
     create!(DatasetVersion {
         dataset_id: dataset.id,
-        number: 1,
+        number: last.unwrap_or(0) + 1,
         kind: Kind::Raster,
         status: Status::Ready,
         original_key: "originals/test",
         original_name: "snow.tif",
         size_bytes: 1,
+        released_at: laravel::now(),
     })
     .await
 }
@@ -82,6 +122,7 @@ pub async fn outlined_version(
         original_key: "originals/test",
         original_name: "data.tif",
         size_bytes: 1,
+        released_at: in_days(0).filter(|_| status == Status::Ready),
     })
     .await?;
     let [west, south, east, north] = bounds;
@@ -104,7 +145,10 @@ pub struct People {
     pub dataset: Dataset,
     pub owner: User,
     pub colleague: User,
+    /// Those who get nothing as long as the dataset is held back.
     pub refused: Vec<(&'static str, Option<User>)>,
+    /// The project of some of them. The dataset is not in it yet.
+    pub project: Project,
 }
 
 impl People {
@@ -116,19 +160,28 @@ impl People {
             .chain([("colleague", Some(&self.colleague)), ("owner", Some(&self.owner))])
             .collect()
     }
+
+    pub fn named(&self, name: &str) -> &User {
+        self.everyone()
+            .into_iter()
+            .find_map(|(who, person)| person.filter(|_| who == name))
+            .expect("one of the people")
+    }
 }
 
 pub async fn people() -> laravel::Result<People> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     let (colleague, expired) = (user().await?, user().await?);
-    let unverified = User::factory().unverified().create().await?;
+    // The staff date changes nothing for an account that counts as a guest.
+    let unverified = create!(User::factory().unverified() { staff_until: in_days(1) }).await?;
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
     grant(&dataset, &unverified, None).await?;
     let mut disabled = user().await?;
     update!(disabled {
-        disabled_at: laravel::now()
+        disabled_at: laravel::now(),
+        staff_by_hand_until: in_days(1),
     })
     .await?;
     grant(&dataset, &disabled, None).await?;
@@ -138,17 +191,36 @@ pub async fn people() -> laravel::Result<People> {
     update!(decoy { title: DECOY }).await?;
     grant(&decoy, &user().await?, None).await?;
 
+    let (project_owner, viewer, contributor) = (user().await?, user().await?, user().await?);
+    let (former, elsewhere) = (user().await?, user().await?);
+    let project = project_of(&project_owner, ProjectAccess::Shared).await?;
+    member(&project, &viewer, Role::Viewer, None).await?;
+    member(&project, &contributor, Role::Contributor, in_days(1)).await?;
+    member(&project, &former, Role::Contributor, in_days(-1)).await?;
+    member(&project, &unverified, Role::Contributor, None).await?;
+    member(&project, &disabled, Role::Contributor, None).await?;
+    let other = project_of(&user().await?, ProjectAccess::Public).await?;
+    member(&other, &elsewhere, Role::Contributor, None).await?;
+
     Ok(People {
         dataset,
         owner,
         colleague,
+        project,
         refused: vec![
             ("guest", None),
             ("stranger", Some(user().await?)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
+            ("project owner", Some(project_owner)),
+            ("project member", Some(viewer)),
+            ("project contributor", Some(contributor)),
+            ("former project contributor", Some(former)),
+            ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),
             ("administrator", Some(administrator().await?)),
+            ("staff", Some(staff(in_days(1), None).await?)),
+            ("former staff", Some(staff(in_days(-1), in_days(-2)).await?)),
         ],
     })
 }

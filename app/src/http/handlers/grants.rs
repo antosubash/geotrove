@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, MustVerifyEmail};
+use laravel::auth::Auth;
 use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::models::{Dataset, DatasetKind, Grant, User};
-use crate::services::{deletions, invitations};
+use crate::services::{accounts, deletions, invitations};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -51,9 +51,7 @@ pub async fn give(dataset: &Dataset, request: &Request) -> laravel::Result<User>
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
 
-    let person = User::query().filter(User::email.eq(&form.email)).first().await?;
-    // An unconfirmed address answers like an unknown one, so nobody learns who has started to register.
-    let Some(person) = person.filter(|person| person.has_verified_email()) else {
+    let Some(person) = accounts::confirmed(&form.email).await? else {
         invalid!(
             email => "Nobody has confirmed an account with this address yet.",
             invite => "You can invite them by email.",

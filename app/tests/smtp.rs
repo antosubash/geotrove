@@ -135,6 +135,7 @@ async fn set(server: Value) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn the_account_emails_arrive_through_the_mail_server(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let server = Server::start("250 OK").await?;
     send_to(server.port, "none").await?;
 

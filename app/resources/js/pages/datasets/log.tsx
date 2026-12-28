@@ -34,8 +34,8 @@ export default function Log({ dataset, entries }: Props) {
                 </div>
 
                 <Text>
-                    Who opened the page or downloaded the file, newest first. Your own visits to the page are not
-                    listed.
+                    Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
+                    assistant. Of your own use, only downloads are listed.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -44,17 +44,20 @@ export default function Log({ dataset, entries }: Props) {
                     <Table>
                         <Table.Columns>
                             <Table.Column>Who</Table.Column>
-                            <Table.Column>What</Table.Column>
-                            <Table.Column>When</Table.Column>
+                            <Table.Column className="max-sm:hidden">What</Table.Column>
+                            <Table.Column className="max-sm:hidden">When</Table.Column>
                         </Table.Columns>
                         <Table.Rows>
                             {entries.data.map((line, index) => (
                                 <Table.Row key={index}>
                                     <Table.Cell variant="strong" className="whitespace-normal wrap-anywhere">
                                         {who(line)}
+                                        <Text size="sm" className="sm:hidden">
+                                            {what(line)} · {when(line)}
+                                        </Text>
                                     </Table.Cell>
-                                    <Table.Cell className="whitespace-normal">{what(line)}</Table.Cell>
-                                    <Table.Cell className="whitespace-normal">{when(line)}</Table.Cell>
+                                    <Table.Cell className="whitespace-normal max-sm:hidden">{what(line)}</Table.Cell>
+                                    <Table.Cell className="whitespace-normal max-sm:hidden">{when(line)}</Table.Cell>
                                 </Table.Row>
                             ))}
                         </Table.Rows>

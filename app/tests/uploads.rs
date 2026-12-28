@@ -143,7 +143,7 @@ async fn other_files_and_impossible_sizes_are_refused(app: Application) -> larav
         assert_eq!(refused.status(), 422, "{name}");
         assert_eq!(
             refused.json()["errors"]["name"][0],
-            "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+            "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
         );
     }
     let empty = announce(&app, &owner, &dataset, "map.tif", 0).await;

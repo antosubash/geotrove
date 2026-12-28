@@ -2,15 +2,18 @@ use laravel::auth::Auth;
 use laravel::axum::body::Body;
 use laravel::axum::http::{HeaderMap, header};
 use laravel::http::NoContent;
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Status, User};
+use crate::policies::{Through, Visitor};
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::sizes::readable_size;
-use crate::services::uploads;
+use crate::services::uploads::{self, Announced};
+use crate::services::versions;
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -21,6 +24,9 @@ pub struct NewUpload {
     name: String,
     #[validate(required)]
     size: u64,
+    /// Everyone who can see the dataset reads it once the version is released.
+    #[validate(max_length(1000), Storable)]
+    change_note: Option<String>,
 }
 
 /// Announces a file. Its parts follow through `update`, in any order.
@@ -35,8 +41,13 @@ pub async fn store(
     let form = request.validate::<NewUpload>().await?;
 
     let Some(kind) = uploads::kind_of(dataset.kind, &form.name) else {
+        let photo = [".jpg", ".jpeg"]
+            .iter()
+            .any(|ending| form.name.to_ascii_lowercase().ends_with(ending));
         invalid!(name => match dataset.kind {
-            DatasetKind::Data => format!("Upload a {}", uploads::DATA_FILES),
+            DatasetKind::Data if photo => "This is a photo. To add photos, create a new dataset and choose Photos".to_owned(),
+            DatasetKind::Data => format!("This kind of file does not work here. Upload a {}", uploads::DATA_FILES),
+            DatasetKind::Images if photo => "Put your photos in a zip archive and upload that".to_owned(),
             DatasetKind::Images => "Upload a zip archive of JPEG photos".to_owned(),
         });
     };
@@ -48,9 +59,23 @@ pub async fn store(
         invalid!(size => format!("Files can be at most {}", readable_size(limit)));
     }
 
-    let version = uploads::start(&files, &dataset, &form.name, i64::try_from(form.size)?, kind).await?;
+    if form.change_note.is_none() && versions::needs_note(&dataset).await? {
+        invalid!(change_note => "Say what has changed since the last version.");
+    }
+
+    let file = Announced {
+        name: &form.name,
+        size: i64::try_from(form.size)?,
+        change_note: form.change_note.as_deref(),
+        needs_release: is_assistant(&auth).await?,
+    };
+    let version = uploads::start(&files, &Visitor::of(&auth).await?, &dataset, file, kind).await?;
 
     Ok(Json(json!({ "version_id": version.id, "part_size": PART_SIZE })))
+}
+
+async fn is_assistant(auth: &Auth<User>) -> laravel::Result<bool> {
+    Ok(matches!(Visitor::of(auth).await?.through(), Through::Assistant(_)))
 }
 
 /// The parts that have arrived, so that an upload can continue where it stopped.
@@ -78,11 +103,11 @@ pub async fn update(
     headers: HeaderMap,
     body: Body,
 ) -> laravel::Result<NoContent> {
-    let version = DatasetVersion::fillable_or_404(&auth, id).await?;
+    let mut version = DatasetVersion::fillable_or_404(&auth, id).await?;
     if !u64::try_from(number).is_ok_and(|number| (1..=uploads::part_count(&version)).contains(&number)) {
         return Err(laravel::abort(404));
     }
-    let (Status::Uploading, Some(upload_id)) = (version.status, &version.upload_id) else {
+    let (Status::Uploading, Some(upload_id)) = (version.status, version.upload_id.clone()) else {
         return Err(uploads::too_late(&files, &version).await?);
     };
     // The storage wants to know the size before the first byte. `LimitBody` has checked that it is not too large.
@@ -91,8 +116,13 @@ pub async fn update(
         .and_then(|length| length.to_str().ok()?.parse().ok())
         .ok_or_else(|| laravel::abort(411))?;
 
+    // Someone else may have announced the file.
+    if !version.needs_release && is_assistant(&auth).await? {
+        update!(version { needs_release: true }).await?;
+    }
+
     let stored = files
-        .store_part(&version.original_key, upload_id, number, size, body)
+        .store_part(&version.original_key, &upload_id, number, size, body)
         .await?;
 
     if stored {

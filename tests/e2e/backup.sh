@@ -112,6 +112,7 @@ converted() {
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 docker compose up -d --build --wait
 
+docker compose exec -T app geotrove settings:set open_registration true
 join owner
 join stranger
 sign_in owner
@@ -202,6 +203,8 @@ done
 map_files() {
     storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
     storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
+    # europe.gpkg has two layers, so this is the last table.
+    storage cat "storage:geotrove/derived/$vector/table-1.parquet" | sha256sum
 }
 maps=$(map_files)
 
@@ -286,6 +289,7 @@ check "a changed file fails the check by name" refuses_damage changed
 check "a ready version's file that no list names fails the check too" refuses_damage unlisted
 check "so does an attachment that no list names" refuses_damage unlisted "$attachment"
 
+# `$1` is the name of a file that was made from the vector upload.
 lost_in_storage() {
     local status=0
     rm -rf "${work:?}/incomplete"
@@ -295,6 +299,8 @@ lost_in_storage() {
     [ "$status" -ne 0 ] && grep -q "$1" "$work/check.log" && [ ! -e "$work/incomplete/database.dump" ]
 }
 check "a backup of a system that lost a map fails and names it" lost_in_storage "derived/$vector/vector.pmtiles"
+check "a backup of a system that lost a table fails and names it" \
+    lost_in_storage "derived/$vector/table-1.parquet"
 check "a backup of a system that lost a photo fails and names it" \
     lost_in_storage "images/$photos/$photo_id/$photo_run/small.jpg"
 

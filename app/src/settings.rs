@@ -9,7 +9,7 @@ mod institute;
 mod mail;
 mod secret;
 
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,11 @@ pub use self::mail::{Encryption, MailServer};
 pub use self::secret::Secret;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
-/// What `settings:list` says about each setting.
+/// Also the limits while there is no value, because questions without a limit could keep the server busy for ever.
+pub const QUESTION_SECONDS: NonZeroU32 = NonZeroU32::new(20).unwrap();
+pub const QUESTIONS_PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).unwrap();
+
+/// What `settings:list` and the page of the administrators say about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
         "microsoft_client_secret" => "The secret of the client in microsoft_sign_in",
@@ -39,13 +43,13 @@ pub fn describe(name: &str) -> Option<&'static str> {
              wanted name and staff_claim. Works once openid_client_secret is set too. The README has examples. \
              Not set: no such button"
         }
-        "mail_password" => "The password of the user name in mail_server",
+        "mail_password" => "The password for the user name of the mail server",
         "mail_server" => {
             "Where email goes: host and from (the sender's address), and if needed port, encryption (starttls, tls or \
              none) and username. Not set: emails, with their secret links, are only written to the log"
         }
         "open_registration" => {
-            "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
+            "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
         "disk_warning" => {
@@ -61,6 +65,18 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
              Not set: the whole disk"
         }
+        "guest_tiles" => {
+            "How many map tiles of public datasets one network address may ask for in a minute without a confirmed account"
+        }
+        "guest_downloads" => {
+            "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
+             a confirmed account"
+        }
+        "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",
+        "questions_per_minute" => {
+            "How many questions about the data of datasets each token or account may ask in a minute, also by looking \
+             through a table. Guests count by their network address"
+        }
         _ => return None,
     })
 }
@@ -71,6 +87,32 @@ pub fn is_secret(name: &str) -> bool {
         name,
         "mail_password" | "microsoft_client_secret" | "google_client_secret" | "openid_client_secret"
     )
+}
+
+/// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
+/// where email goes gets the links that reset passwords, and could open private data with them.
+pub fn is_open_to_administrators(name: &str) -> bool {
+    can_be_off(name) || matches!(name, "open_registration" | "upload_limit" | "conversion_space")
+}
+
+/// Whether it is a limit of a warning, which has a number or is off. Off is written as `false`.
+pub fn can_be_off(name: &str) -> bool {
+    matches!(name, "disk_warning" | "backup_warning" | "conversion_warning")
+}
+
+/// Whether its number is one of bytes.
+pub fn is_in_bytes(name: &str) -> bool {
+    matches!(name, "upload_limit" | "conversion_space")
+}
+
+/// The value as people may see it, or nothing if it is not set.
+pub fn shown(setting: &AnyFlag, value: &Value) -> Option<String> {
+    match value {
+        // How Laravel stores the absence of a value.
+        Value::Bool(false) if setting.is_rich() => None,
+        _ if is_secret(setting.name()) => Some("set, not shown".to_owned()),
+        value => Some(value.to_string()),
+    }
 }
 
 /// Checks and stores a value that someone typed. If it does not fit, the old one stays, and the error has the status 422
@@ -92,9 +134,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
         }
     };
 
-    // A warning has a limit or is off, and off is written as `false`.
-    let can_be_off = matches!(setting.name(), "disk_warning" | "backup_warning" | "conversion_warning");
-    if value == Value::Bool(false) && (can_be_off || !setting.is_rich()) {
+    if value == Value::Bool(false) && (can_be_off(setting.name()) || !setting.is_rich()) {
         feature::deactivate(setting).await
     } else {
         feature::activate_with(setting, value).await
@@ -103,7 +143,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
 
 #[flag]
 pub fn open_registration() -> bool {
-    true
+    false
 }
 
 #[flag]
@@ -114,6 +154,26 @@ pub fn upload_limit() -> Option<UploadLimit> {
 #[flag]
 pub fn conversion_space() -> Option<NonZeroU64> {
     None
+}
+
+#[flag]
+pub fn guest_tiles() -> Option<NonZeroU32> {
+    NonZeroU32::new(1200)
+}
+
+#[flag]
+pub fn guest_downloads() -> Option<NonZeroU32> {
+    NonZeroU32::new(60)
+}
+
+#[flag]
+pub fn question_seconds() -> Option<NonZeroU32> {
+    Some(QUESTION_SECONDS)
+}
+
+#[flag]
+pub fn questions_per_minute() -> Option<NonZeroU32> {
+    Some(QUESTIONS_PER_MINUTE)
 }
 
 #[flag]

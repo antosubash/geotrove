@@ -5,7 +5,19 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{DatasetVersion, Grant, Invitation, User};
+use crate::models::{DatasetVersion, Grant, Invitation, Project, User};
+
+/// What the owner of a dataset has agreed to. Each level opens more than the one before, and `None` opens nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum AgreedAccess {
+    /// The owner and members of its project may see it. Without a project, that is nobody.
+    Shared,
+    /// Staff may see it too.
+    Internal,
+    /// Everyone may see it.
+    Public,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -41,6 +53,13 @@ pub struct Dataset {
     /// Whether AI assistants may read it for the people who can.
     #[default]
     pub open_to_assistants: bool,
+    /// Can only narrow who sees the dataset, never open it further than `agreed_access` and `public_from`.
+    pub project_id: Option<Uuid>,
+    /// Empty while it is held back. Empty it whenever the dataset leaves its project.
+    pub agreed_access: Option<AgreedAccess>,
+    /// From this moment on it counts as if its owner had agreed to make it public. Empty it whenever the dataset is closed
+    /// further or leaves its project, or an old date would open it later.
+    pub public_from: Option<Timestamp>,
     /// The token that created it, if a program did.
     pub created_through: Option<i64>,
     pub created_at: Timestamp,
@@ -48,10 +67,22 @@ pub struct Dataset {
 
     #[belongs_to]
     pub owner: BelongsTo<User>,
+    #[belongs_to]
+    pub project: BelongsTo<Option<Project>>,
     #[has_many]
     pub versions: HasMany<DatasetVersion>,
     #[has_many]
     pub grants: HasMany<Grant>,
     #[has_many]
     pub invitations: HasMany<Invitation>,
+}
+
+impl Dataset {
+    /// What the owner has agreed to as of now, and the moment it becomes public, if that still lies ahead.
+    pub fn agreed_now(&self) -> (Option<AgreedAccess>, Option<Timestamp>) {
+        match self.public_from {
+            Some(moment) if moment <= laravel::now().into() => (Some(AgreedAccess::Public), None),
+            moment => (self.agreed_access, moment),
+        }
+    }
 }

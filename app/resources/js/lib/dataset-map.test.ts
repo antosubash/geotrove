@@ -16,6 +16,8 @@ vi.mock('maplibre-gl', () => ({
     removeProtocol: (name: string) => fake.handlers.delete(name),
     setWorkerUrl: () => {},
     NavigationControl: class {},
+    FullscreenControl: class {},
+    ScaleControl: class {},
     Map: class {
         removed = 0;
         loaded = true;
@@ -92,6 +94,7 @@ beforeEach(() => {
     fake.maps.length = 0;
     fake.handlers.clear();
 });
+beforeEach(() => vi.stubGlobal('document', { createElement: () => ({}) }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('createDatasetMap', () => {

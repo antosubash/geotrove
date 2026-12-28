@@ -35,6 +35,11 @@ pub fn is_choice(licence: &str) -> bool {
     choices().contains(&licence)
 }
 
+/// For any other licence. It names them all, because a program does not see the list on the page.
+pub fn refusal() -> String {
+    format!("Choose a licence from the list: {}.", choices().join(", "))
+}
+
 /// The licence of each photo in a collection that has this one.
 pub fn licence_of_photos(licence: &str) -> Option<&str> {
     LICENCES.contains(&licence).then_some(licence)
