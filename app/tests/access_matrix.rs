@@ -21,8 +21,8 @@
 //!   addresses hide what the name stands for, so they need a right. It is also true for a proposal of an assistant,
 //!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is.
 //! - `send` is the body of the request.
-//! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
-//!   created, before the owner lets assistants read it.
+//! - `upload` is true for the routes that an assistant needs only the right to upload for, or to have created the
+//!   dataset, before the owner lets assistants read it.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one. With
 //!   `images` the dataset is a collection, and `{image}` is a photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
@@ -711,7 +711,7 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                 let names: Vec<_> = world.people.everyone().iter().map(|(who, _)| *who).collect();
 
                 for who in names {
-                    if has_changed && rights[who] >= Right::Edit {
+                    if has_changed && rights[who] >= Right::Upload {
                         world = World::create(&app, &files, None, route.3.version()).await?;
                         arrange_for_assistants(situation, &world.people).await?;
                         has_changed = false;
@@ -732,6 +732,7 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                         Route::None(Open {
                             token: Some(answer), ..
                         }) => answer.clone(),
+                        Route::Edit(route) if route.upload && rights[who] >= Right::Upload => route.answer.clone(),
                         other => other.answer_for(Some(person), rights[who], situation),
                     };
                     if expected == json!(404) {
@@ -745,7 +746,7 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                     let body = body_of(&world, &route.3);
                     let response = ask(&app, method, &address, &headers, body.as_ref(), sender).await;
                     assert_eq!(answer(&app, &response), expected, "{name} {case}");
-                    has_changed |= *method != Method::GET && rights[who] >= Right::Edit;
+                    has_changed |= *method != Method::GET && rights[who] >= Right::Upload;
                     if rights[who] < Right::See {
                         let text = response.text();
                         assert!(

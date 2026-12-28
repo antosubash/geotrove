@@ -76,6 +76,36 @@ async fn the_command_for_a_corrected_file_asks_for_a_note(app: Application) -> l
     Ok(())
 }
 
+/// Whoever runs the command may be signed in as the person, whose first file others would see at once.
+#[laravel::test]
+async fn the_command_is_given_only_for_a_file_that_waits(app: Application) -> laravel::Result<()> {
+    let (ada, grace) = (user().await?, user().await?);
+    let secret = assistant(&ada).await?;
+    let dataset = open_dataset(&ada).await?;
+    Grant::give(dataset.id, grace.id, GrantRole::Viewer, None).await?;
+    let one = json!({ "dataset_id": dataset.id });
+
+    let first = call(&app, &secret, "prepare_upload", one.clone()).await;
+    assert!(first["structuredContent"]["page"].is_string(), "{first}");
+    assert_eq!(first["structuredContent"]["command"], Value::Null, "{first}");
+
+    version_of(&dataset).await?;
+    let correction = call(&app, &secret, "prepare_upload", one.clone()).await;
+    let command = format!("geotrove upload FILE --dataset {} --note \"NOTE\"", dataset.id);
+    assert_eq!(correction["structuredContent"]["command"], command, "{correction}");
+
+    // An editor sees a file before its release.
+    Grant::give(dataset.id, grace.id, GrantRole::Editor, None).await?;
+    let beside_an_editor = call(&app, &secret, "prepare_upload", one).await;
+    assert_eq!(
+        beside_an_editor["structuredContent"]["command"],
+        Value::Null,
+        "{beside_an_editor}"
+    );
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_wrong_dataset_is_refused_with_the_reason(app: Application) -> laravel::Result<()> {
     let secret = assistant(&user().await?).await?;
@@ -175,6 +205,8 @@ async fn a_change_that_comes_after_a_share_is_refused(app: Application) -> larav
     assert_eq!(late.expect_err("shared by now").status(), 404);
     assert_eq!(Dataset::find_or_fail(id).await?.description, before);
 
+    // It may still upload, unless someone else would see the file before its release.
+    Grant::give(id, grace.id, GrantRole::Editor, None).await?;
     let files = app.resolve::<LargeFiles>().await;
     let kind = uploads::kind_of(dataset.kind, "snow.tif").expect("a kind");
     let file = uploads::Announced {

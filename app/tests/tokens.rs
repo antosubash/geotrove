@@ -26,6 +26,11 @@ async fn rights_of(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Righ
             Dataset::proposable_or_404(visitor, dataset.id).await.is_ok(),
         ),
         (
+            Right::Upload,
+            Dataset::filled_by(visitor),
+            Dataset::filled_or_404(visitor, dataset.id).await.is_ok(),
+        ),
+        (
             Right::Edit,
             Dataset::edited_by(visitor),
             visitor.can(DatasetPolicy::edit, dataset).await?,

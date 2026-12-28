@@ -102,6 +102,27 @@
         "colleague through a group": "none",
         "colleague": "none",
         "editor": "none",
+        "owner": "upload"
+    },
+    "open to assistants, an editor is invited": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "expired editor": "none",
+        "former group member": "none",
+        "project owner": "none",
+        "project member": "none",
+        "project contributor": "none",
+        "project member through a group": "none",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "staff": "none",
+        "former staff": "none",
+        "colleague through a group": "none",
+        "colleague": "none",
+        "editor": "none",
         "owner": "propose"
     },
     "open to assistants, private project may open it later": {
@@ -123,7 +144,7 @@
         "colleague through a group": "none",
         "colleague": "none",
         "editor": "none",
-        "owner": "propose"
+        "owner": "upload"
     },
     "open to assistants, project members see it": {
         "stranger": "none",
@@ -144,7 +165,7 @@
         "colleague through a group": "none",
         "colleague": "none",
         "editor": "none",
-        "owner": "propose"
+        "owner": "upload"
     },
     "project members see it": {
         "stranger": "none",
@@ -186,7 +207,7 @@
         "colleague through a group": "see",
         "colleague": "see",
         "editor": "see",
-        "owner": "propose"
+        "owner": "upload"
     },
     "public, but only project members see it": {
         "stranger": "none",
@@ -228,7 +249,7 @@
         "colleague through a group": "none",
         "colleague": "none",
         "editor": "none",
-        "owner": "propose"
+        "owner": "upload"
     },
     "staff see it": {
         "stranger": "none",
@@ -291,7 +312,7 @@
         "colleague through a group": "none",
         "colleague": "none",
         "editor": "none",
-        "owner": "propose"
+        "owner": "upload"
     },
     "public since yesterday": {
         "stranger": "see",
@@ -312,7 +333,7 @@
         "colleague through a group": "see",
         "colleague": "see",
         "editor": "see",
-        "owner": "propose"
+        "owner": "upload"
     },
     "public since yesterday, but only project members see it": {
         "stranger": "none",

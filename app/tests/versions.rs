@@ -6,7 +6,7 @@ mod support;
 use std::fs;
 use std::path::Path;
 
-use app::models::{Dataset, DatasetVersion, Status, User};
+use app::models::{AgreedAccess, Dataset, DatasetKind, DatasetVersion, Status, User};
 use app::policies::Visitor;
 use app::services::tokens::Holder;
 use app::services::versions;
@@ -347,6 +347,93 @@ async fn a_first_file_from_an_assistant_waits_if_others_can_find_the_dataset() -
         Ok(())
     })
     .await
+}
+
+/// Everyone can read the dataset, and so can assistants. The new file is not public yet.
+#[laravel::test]
+async fn an_assistant_uploads_a_correction_that_a_person_releases() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let app = converter.app();
+    app.scope(async || {
+        let (owner, colleague) = (user().await?, user().await?);
+        let mut dataset = dataset_of(&owner).await?;
+        let first = converted(&app, &dataset, TIFF).await?;
+        update!(dataset {
+            agreed_access: Some(AgreedAccess::Public)
+        })
+        .await?;
+        let token = token(&owner, Holder::Assistant).await?;
+        let status = async |version: &DatasetVersion| -> Value {
+            app.get(format!("/api/versions/{}", version.id))
+                .token(token.plain_text())
+                .await
+                .assert_ok()
+                .json()
+        };
+
+        app.post(format!("/api/datasets/{}/versions", dataset.id))
+            .token(token.plain_text())
+            .json(json!({ "name": "snow.tif", "size": fs::metadata(TIFF)?.len(), "change_note": "New heights" }))
+            .await
+            .assert_ok();
+        let mut second = DatasetVersion::query()
+            .filter(DatasetVersion::number.eq(2))
+            .first_or_fail()
+            .await?;
+        app.resolve::<app::services::large_files::LargeFiles>()
+            .await
+            .store_file(&second.original_key, Path::new(TIFF))
+            .await?;
+        update!(second {
+            status: Status::Converting
+        })
+        .await?;
+        let second = convert(&app, &second).await?;
+
+        assert!(second.released_at.is_none());
+        assert_eq!(offered(&app, &colleague, &dataset).await, json!(first.id));
+        app.post(format!("/api/versions/{}/release", second.id))
+            .token(token.plain_text())
+            .await
+            .assert_not_found();
+        assert_eq!(
+            status(&second).await,
+            json!({ "id": second.id, "status": "ready" }),
+            "it learns nothing about a file that the owner has not opened to it"
+        );
+
+        release(&app, &owner, &second).await.assert_redirect_to("/");
+        assert_eq!(offered(&app, &colleague, &dataset).await, json!(second.id));
+        assert_eq!(status(&second).await["name"], "snow.tif");
+        for version in [&first, &second] {
+            delete_original(version).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn an_assistant_sends_no_photos_to_a_collection_that_others_can_find(app: Application) -> laravel::Result<()> {
+    let _app = app;
+    let (owner, colleague) = (user().await?, user().await?);
+    let mut dataset = dataset_of(&owner).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    grant(&dataset, &colleague, None).await?;
+    let assistant = Visitor::with_token(owner.clone(), token(&owner, Holder::Assistant).await?.token());
+    Dataset::filled_or_404(&assistant, dataset.id).await?;
+
+    update!(dataset {
+        kind: DatasetKind::Images
+    })
+    .await?;
+    let refused = Dataset::filled_or_404(&assistant, dataset.id).await;
+    assert_eq!(refused.expect_err("photos").status(), 404);
+
+    Ok(())
 }
 
 #[laravel::test]

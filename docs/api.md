@@ -117,6 +117,7 @@ What an assistant reads goes to the company that runs it. So a token for an AI a
 
 - It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
 - It changes a dataset on its own only while nobody but you can open it, its project could not open it to others either, and no day is set on which it becomes public.
+- It can also upload a file to your other datasets, as long as nobody but you may edit them. The file waits until you release it. Until then, the assistant only learns the status of the upload.
 - It never shares or deletes anything on its own, and never learns who has access.
 - It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
 
@@ -142,7 +143,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `read_values` | Gives the values of a raster at a place. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
-| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. For a dataset that others can open, it gives only the page. No file goes through the MCP server. |
+| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. If others could see the file before you release it, it gives only the page: for the first file of a dataset that others can open, and where someone else may edit. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. For any other of yours, it proposes the change. |
 | `share_dataset`, `stop_sharing_dataset` | Proposes to let one person see a dataset, or to end that. You share with groups and editors on the page. |
 | `delete_dataset` | Proposes to delete a dataset. |

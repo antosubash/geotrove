@@ -25,6 +25,8 @@ pub enum Right {
     See,
     /// Only for assistants: their person decides about each change.
     Propose,
+    /// Only for assistants: they may upload a file, which waits until their person releases it.
+    Upload,
     Edit,
     Manage,
 }
