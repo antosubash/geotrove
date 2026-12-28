@@ -65,7 +65,7 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
     // Which also spares the models the rest of the photos.
     await test.step('the owner deletes the photos', async () => {
         await page.getByRole('button', { name: 'Delete the dataset' }).click();
-        await page.getByLabel('Type the title to confirm').fill('Ring road');
+        await page.getByLabel('Type delete to confirm').fill('delete');
         await page.getByRole('button', { name: 'Delete for good' }).click();
         await expect(page).not.toHaveURL(/\/datasets\/[0-9a-f-]{36}/);
     });

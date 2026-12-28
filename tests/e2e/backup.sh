@@ -333,7 +333,7 @@ cp -p "$backup"/{database.dump,database.sha256,deleted.txt} "$work/older"
 files_of() { storage lsf --recursive --files-only storage:geotrove | grep -F "/$1/" || true; }
 check "the dataset has files before it is deleted" test -n "$(files_of "$removed")"
 check "the owner deletes a dataset" expect 302 owner DELETE "/datasets/$removed_dataset" "${json[@]}" \
-    -d '{"title":"Removed"}'
+    -d '{"confirmation":"delete"}'
 files_are_gone() {
     for _ in $(seq 30); do
         [ -n "$(files_of "$removed")" ] || return 0
