@@ -451,11 +451,19 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
         let (method, uri) = route_name.split_once(' ').expect("a method and an address");
         let name = format!("{route_name} ({situation})");
         let method: Method = method.parse().expect("a method");
-        let world = World::create(&app, &files, Some(situation), route.version()).await?;
-        let addresses = world.addresses(uri);
-        let address = &addresses[0];
+        let mut world = World::create(&app, &files, Some(situation), route.version()).await?;
+        let mut has_changed = false;
+        let names: Vec<_> = world.people.everyone().iter().map(|(who, _)| *who).collect();
 
-        for (who, person) in world.people.everyone() {
+        for who in names {
+            // Two people may change the same thing, and the second would find it changed already.
+            if has_changed && rights[who] >= Right::Edit {
+                world = World::create(&app, &files, Some(situation), route.version()).await?;
+                has_changed = false;
+            }
+            let person = world.people.find(who);
+            let addresses = world.addresses(uri);
+            let address = &addresses[0];
             let right = rights[who];
             let to_project = project_levels[project_in(situation)][who];
             let body = body_of(&world, route);
@@ -496,6 +504,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
                 continue;
             }
+            has_changed |= method != Method::GET && right >= Right::Edit && got != json!(404);
 
             if got == json!(404) {
                 // Someone who guesses must not learn from any answer whether they are right. A wrong
@@ -695,11 +704,18 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
             };
 
             for (situation, rights) in situations {
-                let world = World::create(&app, &files, None, route.3.version()).await?;
+                let mut world = World::create(&app, &files, None, route.3.version()).await?;
                 arrange_for_assistants(situation, &world.people).await?;
+                let mut has_changed = false;
+                let names: Vec<_> = world.people.everyone().iter().map(|(who, _)| *who).collect();
 
-                for (who, person) in world.people.everyone() {
-                    let Some(person) = person else { continue };
+                for who in names {
+                    if has_changed && rights[who] >= Right::Edit {
+                        world = World::create(&app, &files, None, route.3.version()).await?;
+                        arrange_for_assistants(situation, &world.people).await?;
+                        has_changed = false;
+                    }
+                    let Some(person) = world.people.find(who) else { continue };
                     let case = format!("as {who}, {holder:?}, may write: {may_write} ({situation})");
                     let token = tokens::issue(person, "Test", holder, may_write, 30).await?;
                     if person.disabled_at.is_some() {
@@ -728,6 +744,7 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                     let body = body_of(&world, &route.3);
                     let response = ask(&app, method, &address, &headers, body.as_ref(), sender).await;
                     assert_eq!(answer(&app, &response), expected, "{name} {case}");
+                    has_changed |= *method != Method::GET && rights[who] >= Right::Edit;
                     if rights[who] < Right::See {
                         let text = response.text();
                         assert!(

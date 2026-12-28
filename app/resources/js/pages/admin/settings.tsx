@@ -15,6 +15,8 @@ interface Setting {
     size: string | null;
     is_switch: boolean;
     is_changeable: boolean;
+    /** A warning, which has a limit or is off. */
+    can_be_off: boolean;
 }
 
 export default function Settings({ settings }: { settings: Setting[] }) {
@@ -108,7 +110,7 @@ function Change({ setting }: { setting: Setting }) {
                         aria-label={title(setting)}
                         inputMode="numeric"
                         value={typed}
-                        placeholder="Not set"
+                        placeholder={setting.can_be_off ? 'Off' : 'Not set'}
                         onChange={(event) => setTyped(event.target.value)}
                     />
                     <Field.Error />
@@ -125,6 +127,11 @@ function Change({ setting }: { setting: Setting }) {
             <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
                 Use the default
             </Button>
+            {setting.can_be_off && setting.value !== null && (
+                <Button variant="ghost" onClick={() => save('false')}>
+                    Turn off
+                </Button>
+            )}
         </form>
     );
 }

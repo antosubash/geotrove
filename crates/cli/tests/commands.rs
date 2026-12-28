@@ -1,7 +1,7 @@
 //! What the program does against the app. `transfers.rs` breaks its uploads and downloads.
 mod support;
 
-use app::models::{Dataset, DatasetVersion, Grant, Status};
+use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status};
 use app::services::tokens::{self, Holder};
 use laravel::model::update;
 use serde_json::Value;
@@ -58,6 +58,13 @@ async fn a_person_logs_in_creates_lists_shows_edits_and_logs_out() -> laravel::R
             (&"Snow height".into(), &"CC BY 4.0".into())
         );
 
+        // As in `geotrove list | head`: nobody reads the output any more.
+        let mut unread = machine.command(&["list"]).spawn()?;
+        drop(unread.stdout.take());
+        let unread = unread.wait_with_output().await?;
+        let said = String::from_utf8_lossy(&unread.stderr).into_owned();
+        assert!(unread.status.success() && said.is_empty(), "{said}");
+
         machine.run(&["logout"]).await?.ok();
         assert!(!machine.path("config/geotrove/login.json").exists());
         machine.run(&["list"]).await?.failed("login");
@@ -100,10 +107,17 @@ async fn a_dataset_is_shared_only_after_the_address_is_typed_again() -> laravel:
             .await?
             .ok();
         let grant: Grant = Grant::query().first().await?.expect("a grant");
-        assert_eq!(grant.user_id, ben.id);
+        assert_eq!((grant.user_id, grant.role), (Some(ben.id), GrantRole::Viewer));
         assert!(grant.expires_at.is_some());
         let grants = machine.run(&["grants", &id]).await?.ok();
-        assert!(grants.out.contains("ben@example.org"));
+        assert!(grants.out.contains("ben@example.org") && grants.out.contains("viewer"));
+
+        machine
+            .run_with(&["share", &id, "ben@example.org", "--editor"], "ben@example.org\n")
+            .await?
+            .ok();
+        let grant: Grant = Grant::query().first().await?.expect("a grant");
+        assert_eq!((grant.role, grant.expires_at), (GrantRole::Editor, None));
 
         machine
             .run_with(&["unshare", &id, "ben@example.org"], "no\n")

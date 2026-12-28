@@ -20,7 +20,7 @@ use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
-use crate::services::{map, openness, projects, versions};
+use crate::services::{groups, map, openness, projects, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -72,13 +72,14 @@ impl NewDataset {
 
 #[laravel::auth::page(home)]
 pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
     let datasets = Dataset::query()
         .with(Dataset::owner)
-        .filter(Dataset::own_or_shared_with(&Visitor::of(&auth).await?))
+        .filter(Dataset::own_or_shared_with(&visitor))
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
-    let mut states = states(&datasets, user.id).await?;
+    let mut states = states(&datasets, &visitor).await?;
 
     let datasets: Vec<_> = datasets
         .iter()
@@ -97,19 +98,22 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
 }
 
 /// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
-/// page, only the owner learns of an upload or a conversion, and everyone with access that a file is withdrawn.
-async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid, &'static str>> {
+/// page, only who may edit it learns of an upload or a conversion, and everyone with access that a file is withdrawn.
+async fn states(datasets: &[Dataset], visitor: &Visitor) -> laravel::Result<HashMap<Uuid, &'static str>> {
     let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let editable: HashSet<_> = Dataset::query()
+        .filter(Dataset::id.is_in(ids.clone()))
+        .filter(Dataset::edited_by(visitor))
+        .get()
+        .await?
+        .into_iter()
+        .map(|dataset| dataset.id)
+        .collect();
     let versions = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.is_in(ids))
         .order_by(DatasetVersion::number.asc())
         .get()
         .await?;
-    let owned: HashSet<_> = datasets
-        .iter()
-        .filter(|dataset| dataset.owner_id == user)
-        .map(|dataset| dataset.id)
-        .collect();
     // The newest of each dataset comes last, and so stays.
     let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
     let ready: HashMap<_, _> = versions
@@ -122,7 +126,7 @@ async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid
     Ok(datasets
         .iter()
         .filter_map(|dataset| {
-            let unfinished = newest.get(&dataset.id).filter(|_| owned.contains(&dataset.id));
+            let unfinished = newest.get(&dataset.id).filter(|_| editable.contains(&dataset.id));
             let state = match unfinished.map(|version| &version.status) {
                 Some(Status::Importing) => "importing",
                 Some(Status::Uploading) => "uploading",
@@ -186,17 +190,18 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 #[validate(anyone)]
 pub struct Confirmation {
     #[validate(required)]
-    title: String,
+    confirmation: String,
 }
 
-/// Deletes a dataset for good, once the owner has typed its title.
+/// Deletes a dataset for good, once the owner has typed `delete`. A short word, because people also do this on a
+/// phone, where a long title is hard to type.
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Confirmation>().await?;
-    // A page shows several spaces as one, so nobody can know how many to type.
-    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
-        invalid!(title => "This is not the title of the dataset.");
+    // A phone starts a word with a capital and may add a space.
+    if !form.confirmation.trim().eq_ignore_ascii_case("delete") {
+        invalid!(confirmation => "Type the word delete to confirm.");
     }
 
     deletions::delete(&dataset).await?;
@@ -260,6 +265,12 @@ async fn page_of(
         Vec::new()
     };
 
+    let groups = if is_owner {
+        groups::offered(&visitor).await?
+    } else {
+        Vec::new()
+    };
+
     let invitations = if is_owner {
         Invitation::query()
             .filter(Invitation::dataset_id.eq(dataset.id) & Invitation::unanswered())
@@ -275,6 +286,7 @@ async fn page_of(
             json!({
                 "id": invitation.id,
                 "email": invitation.email,
+                "role": invitation.role,
                 "access_until": invitation.access_until,
                 "expires_at": invitation.expires_at,
             })
@@ -307,7 +319,7 @@ async fn page_of(
         _ => None,
     };
     let map = match &ready {
-        Some(version) => map::of(tiles, files, version, is_owner).await.map(|drawn| drawn.map),
+        Some(version) => map::of(tiles, files, version, can_edit).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
@@ -334,14 +346,15 @@ async fn page_of(
         })
     });
 
-    // Only the owner follows an upload and its conversion, and learns why one failed.
-    let latest = if is_owner { latest(&dataset).await? } else { None };
+    // Only those who may upload follow an upload and its conversion, and learn why one failed.
+    let latest = if can_edit { latest(&dataset).await? } else { None };
 
     // Its name only for those who may open its page.
     let project = match dataset.project_id {
         Some(project_id) => projects::named(&visitor, project_id).await?,
         None => None,
     };
+    let (agreed_access, public_from) = dataset.agreed_now();
     let seen_by = if is_owner { Some(dataset.seen_by().await?) } else { None };
 
     let mut shown = details::shown(&dataset, &owner);
@@ -352,9 +365,11 @@ async fn page_of(
         props! {
             "dataset" => shown,
             is_owner,
+            can_edit,
             project,
             seen_by,
-            "agreed_access" => dataset.agreed_access.filter(|_| is_owner),
+            "agreed_access" => agreed_access.filter(|_| is_owner),
+            "public_from" => public_from.filter(|_| is_owner),
             file,
             withdrawn,
             attachments,
@@ -365,6 +380,7 @@ async fn page_of(
             to_release,
             "upload_limit" => upload_limit().await?,
             grants,
+            groups,
             invitations,
         },
     ))
@@ -422,6 +438,7 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     let is_import = ZenodoImport::find(version.id).await?.is_some();
 
     Ok(Some(json!({
+            "id": (version.status == Status::Uploading).then_some(version.id),
             "is_import": is_import,
             "status": version.status,
             "name": version.original_name,

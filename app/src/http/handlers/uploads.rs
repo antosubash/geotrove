@@ -138,7 +138,7 @@ pub async fn complete(
     files: Inject<LargeFiles>,
 ) -> laravel::Result<NoContent> {
     let version = DatasetVersion::fillable_or_404(&auth, id).await?;
-    uploads::complete(&files, &version).await?;
+    uploads::complete(&files, Some(&Visitor::of(&auth).await?), &version).await?;
 
     Ok(NoContent)
 }
@@ -150,7 +150,7 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     let version = DatasetVersion::fillable_or_404(&auth, id).await?;
     uploads::refuse_import(&version)?;
-    if !uploads::give_up(&files, &version).await? {
+    if !uploads::give_up(&files, Some(&Visitor::of(&auth).await?), &version).await? {
         return Err(uploads::finished());
     }
 

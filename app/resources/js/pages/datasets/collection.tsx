@@ -9,6 +9,7 @@ import PhotoMap from '@/components/PhotoMap';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
+import { unfinished } from '@/lib/offers-upload';
 import { type Photos, photos as countOf } from '@/lib/photos';
 import type { UploadLimit } from '@/lib/uploader';
 
@@ -76,7 +77,7 @@ export default function Collection({ dataset, photos, latest, upload_limit }: Pr
                     <UploadForm
                         datasetId={dataset.id}
                         limit={upload_limit}
-                        unfinished={latest?.status === 'uploading' ? latest.name : undefined}
+                        unfinished={unfinished(latest)}
                         label={
                             hasPhotos ? 'Add another zip archive of JPEG photos' : 'Upload a zip archive of JPEG photos'
                         }
