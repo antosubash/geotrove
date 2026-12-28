@@ -84,7 +84,7 @@ Measured on 27 December 2026 with 1.5 million points and six columns. The tables
 
 ## Many people at once, 28 December 2026
 
-People browse the catalog, look at maps and download, all at once, on a system with 2,002 public datasets, with the app's default of 20 database connections. No request failed with up to 400 people. With 100 people, 95% of the pages and tiles of each kind came within 0.4 s. With 200, 95% came within 0.5 s for pages and vector tiles, but raster tiles took up to 5.1 s. With 400, those were 2.7 s for pages, 6.2 s for vector tiles and 17 s for raster tiles.
+People browse the catalog, look at maps and download, all at once, on a system with 2,002 public datasets, with the app's default of 20 database connections. No request failed with up to 400 people. With 100 people, 95% of the pages and tiles of each kind came within 0.4 s. With 200, 95% came within about 1 s for pages and vector tiles, over three runs, and raster tiles within 5 s or so. With 400, those were 2.7 s for pages, 6.2 s for vector tiles and 17 s for raster tiles.
 
 To repeat it, on a system of its own, never on one that others use (it adds accounts and public datasets that stay):
 
@@ -121,13 +121,13 @@ Response times in milliseconds, median and 95th percentile. A download is the wh
 | Memory of PostgreSQL, MiB | 122 | 164 | 238 | 252 | 255 | 254 |
 | Memory of the storage, MiB | 457 | 501 | 523 | 584 | 622 | 693 |
 
-Only one visit in the step with 10 people ended with a download, so its download time is that one, and it received less. Requests a second count what ended within the 60 seconds. Memory is what the programs held by themselves, without the file cache and without the memory that PostgreSQL's processes share. With those, the kernel's records over the whole run were at most 1,136 MiB for the app, 416 MiB for PostgreSQL and 1,009 MiB for the storage. Runs differ a lot: two runs with 400 people and 20 connections did 334 and 437 requests a second.
+Only one visit in the step with 10 people ended with a download, so its download time is that one, and it received less. Requests a second count what ended within the 60 seconds. Memory is what the programs held by themselves, without the file cache and without the memory that PostgreSQL's processes share. With those, the kernel's records over the whole run were at most 1,136 MiB for the app, 416 MiB for PostgreSQL and 1,009 MiB for the storage, with the 800 people below. Runs differ a lot: two runs with 400 people and 20 connections did 334 and 437 requests a second.
 
 With 800 people, Docker's forwarding of the port on this machine stopped, so requests were refused, while the app still answered inside its container. That happened with 10 connections and with 20. It was not looked into further, and these 800 are not in the table.
 
 ### What limits first
 
-- **The processor.** Requests a second stop growing at about 100 to 200 people, with the 4 cores 92% to 95% busy. The load itself used 0.7 of them.
+- **The processor.** Requests a second stop growing at about 100 to 200 people, with the 4 cores 92% to 95% busy. The load itself used 0.7 to 0.8 of them.
 - **Database connections.** The app keeps at most 20 (`DB_MAX_CONNECTIONS`), where it had 10 before. Two runs each with 200 people, median times:
 
   | Connections | 10 | 20 | 30 | 40 |
@@ -138,7 +138,7 @@ With 800 people, Docker's forwarding of the port on this machine stopped, so req
   | Requests a second | 308 and 386 | 333 and 333 | 325 and 360 | 339 and 375 |
   | Memory of PostgreSQL, MiB | 140 | 250 | 357 | 462 |
 
-  With 400 people, one run each, 20 connections brought the median dataset page from 1.4 s to 0.1 s and the median vector tile from 0.9 s to 0.2 s. The median raster tile took longer, 7.1 s for 4.8 s, and 95% came within 9.9 s for 9.7 s. 30 and 40 add little for more memory. PostgreSQL allows 100 connections for all services together.
+  With 400 people, in one more run each, apart from the table above, 20 connections brought the median dataset page from 1.4 s to 0.1 s and the median vector tile from 0.9 s to 0.2 s. The median raster tile took longer, 7.1 s for 4.8 s, and 95% came within 9.9 s for 9.7 s. 30 and 40 add little for more memory. PostgreSQL allows 100 connections for all services together.
 - **Guests who share an address.** An address may ask for 6,000 tiles a minute without a confirmed account, about 40 people moving maps. The setting `guest_tiles` raises it. Requests from one address are counted one after the other, at about 900 a second on this machine.
 
 ### What these numbers do not tell

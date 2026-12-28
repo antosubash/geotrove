@@ -38,8 +38,8 @@ services:
 
   app:
     <<: *app
-    # Every page and tile needs a connection. PostgreSQL allows 100 for all services together, and
-    # the others may each take 10, so more than 30 here could leave one of them without.
+    # Every page and tile needs a connection. PostgreSQL allows 100 for all services together, the
+    # others may each take 10, and backups and commands need some too, so stay at 30 or below.
     environment:
       <<: *app-environment
       DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-20}
