@@ -92,7 +92,7 @@ pub async fn limit_storage(
     Params(id): Params<i64>,
     Valid(StorageLimit { gigabytes }): Valid<StorageLimit>,
 ) -> laravel::Result<Redirect> {
-    let mut user = account_or_404(id).await?;
+    let mut user = accounts::found_or_404(id).await?;
     let bytes = gigabytes.map(|gigabytes| (gigabytes * GIGABYTE).round() as i64);
     update!(user { storage_limit: bytes }).await?;
     let own_id = auth.id().await?;
