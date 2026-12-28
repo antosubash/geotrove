@@ -37,7 +37,7 @@ geotrove unshare DATASET ben@example.org
 
 The first file of a dataset is shown to others as soon as it is ready, unless an assistant sent it and others can already find the dataset. A later one needs `--note`, and only you see it until you `release` it.
 
-`share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`.
+`share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`. To share with a group, use the page of the dataset or the API.
 
 A command ends with 0 when it worked, 1 when it did not, and 2 when it was typed wrongly. Results go to standard output, and progress, questions and errors to standard error.
 

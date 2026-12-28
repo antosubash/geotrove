@@ -197,7 +197,7 @@ pub async fn unshare(dataset: &str, email: &str) -> anyhow::Result<()> {
         }
         sent_before = true;
     }
-    say!("Access removed.");
+    say!("Removed. Someone who also has access through a group or a project keeps that.");
 
     Ok(())
 }

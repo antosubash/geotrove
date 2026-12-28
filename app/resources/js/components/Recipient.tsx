@@ -1,4 +1,5 @@
 import { Input, Radio, Select } from '@fluxui-dev/react';
+import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 
 /** Asks for the address of a person or, if there are groups to choose from, for one of those. */
 export default function Recipient({ groups, label, description, onAddress }: Props) {
+    const { errors } = usePage().props;
     const [wantsGroup, setWantsGroup] = useState(false);
     const isGroup = wantsGroup && groups.length > 0;
 
@@ -50,6 +52,8 @@ export default function Recipient({ groups, label, description, onAddress }: Pro
                     label="Email address"
                     description={description}
                     required
+                    // The last group may be gone by the time that a form with it is refused.
+                    error={errors.email ?? (groups.length === 0 ? errors.group : undefined)}
                     onChange={(event) => onAddress?.(event.target.value)}
                 />
             )}

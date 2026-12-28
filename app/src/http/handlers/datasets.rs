@@ -261,7 +261,7 @@ async fn page_of(
     };
 
     let groups = if is_owner {
-        groups::offered(&owner).await?
+        groups::offered(&visitor).await?
     } else {
         Vec::new()
     };

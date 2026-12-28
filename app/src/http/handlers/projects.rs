@@ -40,7 +40,7 @@ pub struct NewMember {
     #[validate(required_without(group), prohibits(group), email, max_length(255))]
     email: Option<String>,
     /// The name of a group, instead of the address of a person.
-    #[validate(max_length(255))]
+    #[validate(max_length(255), Storable)]
     group: Option<String>,
     #[validate(required)]
     role: Role,
@@ -108,7 +108,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
         });
     // Only the owner learns who else is in it.
     let (members, groups) = if is_owner {
-        (members_of(id).await?, groups::offered(&owner).await?)
+        (members_of(id).await?, groups::offered(&visitor).await?)
     } else {
         (Vec::new(), Vec::new())
     };
@@ -182,12 +182,9 @@ pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Req
     if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
         invalid!(expires_at => "Choose a date in the future.");
     }
-    let owner = User::find_or_fail(project.owner_id).await?;
     let Some(email) = &form.email else {
         // The rules of the form ask for one of the two.
-        let Some(group) = groups::named(form.group.as_deref().unwrap_or_default(), &owner).await? else {
-            invalid!(group => groups::NOT_OFFERED);
-        };
+        let group = groups::chosen(&Visitor::of(&auth).await?, form.group.as_deref()).await?;
         let added = ProjectMember::upsert(
             [row!(ProjectMember {
                 project_id: id,
@@ -199,7 +196,7 @@ pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Req
             (ProjectMember::role, ProjectMember::expires_at),
         )
         .await;
-        deletions::gone_is_404(added)?;
+        groups::gone_is_refused(added)?;
 
         return Ok(Redirect::back().with("status", format!("{} is now in this project.", group.name)));
     };

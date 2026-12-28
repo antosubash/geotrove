@@ -242,6 +242,7 @@ pub async fn people() -> laravel::Result<People> {
     // Whoever counts as a guest gets nothing through a group either. The former member is in another group now.
     let (grouped, former_grouped) = (user().await?, user().await?);
     let group = group_of(&[&grouped, &unverified, &disabled]).await?;
+    join(&group, &former_grouped).await?.delete().await?;
     grant_group(&dataset, &group, None).await?;
     group_of(&[&former_grouped]).await?;
 

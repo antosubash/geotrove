@@ -2,8 +2,10 @@
 mod support;
 
 use app::models::{Dataset, Grant, Group, GroupMember, Project, ProjectAccess, ProjectMember, Role, User};
+use app::services::tokens::Holder;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use support::assistants::token;
 use support::{dataset_of, grant, grant_group, group_of, in_days, join, member, member_group, project_of, staff, user};
 
 async fn sees(app: &Application, person: &User, dataset: &Dataset) -> bool {
@@ -112,6 +114,46 @@ async fn a_group_of_others_answers_like_one_that_does_not_exist(app: Application
         let page = app.get(page).acting_as(&owner).await;
         page.assert_inertia().equals("groups", json!([own.name]));
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_group_that_cannot_be_stored_is_refused(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let project = project_of(&owner, ProjectAccess::Shared).await?;
+    for name in ["a\0b", &"x".repeat(256)] {
+        share(&app, &owner, &dataset, name).await.assert_invalid(&["group"]);
+        add(&app, &owner, &project, name).await.assert_invalid(&["group"]);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_script_shares_with_a_group_and_ends_that(app: Application) -> laravel::Result<()> {
+    let (owner, person) = (user().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    let group = group_of(&[&owner, &person]).await?;
+    let token = token(&owner, Holder::Script).await?;
+    let url = format!("/api/datasets/{}/grants", dataset.id);
+
+    let listed = app
+        .post(&url)
+        .json(json!({ "group": group.name }))
+        .token(token.plain_text())
+        .await;
+    listed.assert_ok();
+    let listed = listed.json()[0].clone();
+    assert_eq!((&listed["name"], &listed["email"]), (&json!(group.name), &json!(null)));
+    assert!(sees(&app, &person, &dataset).await);
+
+    app.delete(format!("{url}/{}", listed["id"]))
+        .token(token.plain_text())
+        .await
+        .assert_no_content();
+    assert!(!sees(&app, &person, &dataset).await);
 
     Ok(())
 }

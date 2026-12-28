@@ -6,7 +6,9 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::models::{Dataset, DatasetKind, Grant, User};
+use crate::policies::Visitor;
 use crate::services::{accounts, deletions, groups, invitations};
+use crate::validation::Storable;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -15,7 +17,7 @@ pub struct NewGrant {
     #[validate(required_without(group), prohibits(group), email, max_length(255))]
     pub email: Option<String>,
     /// The name of a group, instead of the address of a person.
-    #[validate(max_length(255))]
+    #[validate(max_length(255), Storable)]
     pub group: Option<String>,
     /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
     pub expires_at: Option<Timestamp>,
@@ -44,23 +46,21 @@ impl NewGrant {
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    let name = give(&dataset, &request).await?;
+    let name = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
 
     Ok(Redirect::back().with("status", format!("{name} can now see this dataset.")))
 }
 
 /// Shares a dataset with the person or the group that the form names, and returns their name. The caller has made sure
 /// that the visitor may.
-pub async fn give(dataset: &Dataset, request: &Request) -> laravel::Result<String> {
+pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<String> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
 
     let Some(email) = &form.email else {
         // The rules of the form ask for one of the two.
-        let Some(group) = groups::named(form.group.as_deref().unwrap_or_default(), &owner).await? else {
-            invalid!(group => groups::NOT_OFFERED);
-        };
-        deletions::gone_is_404(Grant::give_group(dataset.id, group.id, form.expires_at).await)?;
+        let group = groups::chosen(visitor, form.group.as_deref()).await?;
+        groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.expires_at).await)?;
 
         return Ok(group.name);
     };
@@ -86,7 +86,10 @@ pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>)
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     take_back(&dataset, grant).await?;
 
-    Ok(Redirect::back().with("status", "Access removed."))
+    Ok(Redirect::back().with(
+        "status",
+        "Removed. Someone who also has access through a group or a project keeps that.",
+    ))
 }
 
 /// Ends the access of a person or a group. The caller has made sure that the visitor may.
