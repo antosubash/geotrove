@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::model::{create, row, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -166,14 +167,14 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     })
     .await?;
 
-    Ok(redirect!(show, id).with("status", "Saved."))
+    Ok(redirect!(show, id).with("status", lang::get!("Saved.")))
 }
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
     let project = Project::managed_or_404(&auth, id).await?;
     projects::delete(&project).await?;
 
-    Ok(redirect!(index).with("status", format!("“{}” has been deleted.", project.name)))
+    Ok(redirect!(index).with("status", lang::get!("“:name” has been deleted.", name = project.name)))
 }
 
 /// Adds someone or a group, or changes their role and end date.
@@ -181,7 +182,7 @@ pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Req
     let project = Project::managed_or_404(&auth, id).await?;
     let form = request.validate::<NewMember>().await?;
     if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
-        invalid!(expires_at => "Choose a date in the future.");
+        invalid!(expires_at => lang::get!("Choose a date in the future."));
     }
     let Some(email) = &form.email else {
         // The rules of the form ask for one of the two.
@@ -199,13 +200,13 @@ pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Req
         .await;
         groups::gone_is_refused(added)?;
 
-        return Ok(Redirect::back().with("status", format!("{} is now in this project.", group.name)));
+        return Ok(Redirect::back().with("status", lang::get!(":name is now in this project.", name = group.name)));
     };
     let Some(person) = accounts::confirmed(email).await? else {
-        invalid!(email => "Nobody has confirmed an account with this address yet.");
+        invalid!(email => lang::get!("Nobody has confirmed an account with this address yet."));
     };
     if person.id == project.owner_id {
-        invalid!(email => "You own this project, so you already have access.");
+        invalid!(email => lang::get!("You own this project, so you already have access."));
     }
 
     // One statement, so that doing it twice at once does not fail.
@@ -222,7 +223,10 @@ pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Req
     .await;
     deletions::gone_is_404(added)?;
 
-    Ok(Redirect::back().with("status", format!("{} is now a member of this project.", person.name)))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!(":name is now a member of this project.", name = person.name),
+    ))
 }
 
 /// Their own datasets stay in the project, as they agreed to.
@@ -238,5 +242,5 @@ pub async fn remove_member(auth: Auth<User>, Params((id, member)): Params<(Uuid,
         return Err(laravel::abort(404));
     }
 
-    Ok(Redirect::back().with("status", "The member has been removed."))
+    Ok(Redirect::back().with("status", lang::get!("The member has been removed.")))
 }

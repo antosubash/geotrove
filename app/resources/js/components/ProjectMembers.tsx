@@ -4,6 +4,7 @@ import { Form } from '@inertiajs/react';
 import Recipient from '@/components/Recipient';
 import { until } from '@/lib/access-end';
 import { endOfDay, today } from '@/lib/end-of-day';
+import { t } from '@/lib/i18n';
 
 export interface Member {
     id: number;
@@ -28,11 +29,11 @@ export default function ProjectMembers({ projectId, members, groups }: Props) {
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
-                Members
+                {t('Members')}
             </Heading>
 
             {members.length === 0 ? (
-                <Text>Nobody else is in this project.</Text>
+                <Text>{t('Nobody else is in this project.')}</Text>
             ) : (
                 <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
                     {members.map((member) => (
@@ -41,15 +42,19 @@ export default function ProjectMembers({ projectId, members, groups }: Props) {
                                 <Text variant="strong" className="wrap-anywhere">
                                     {member.name}
                                 </Text>
-                                <Text className="wrap-anywhere">{member.email ?? 'Group'}</Text>
+                                <Text className="wrap-anywhere">{member.email ?? t('Group')}</Text>
                                 <Text size="sm">
-                                    {member.role === 'contributor' ? 'Contributor' : 'Viewer'}
+                                    {member.role === 'contributor' ? t('Contributor') : t('Viewer')}
                                     {member.expires_at && ` · ${until(member.expires_at)}`}
                                 </Text>
                             </div>
                             <Form action={`${url}/${member.id}`} method="delete" options={{ preserveScroll: true }}>
-                                <Button type="submit" size="sm" aria-label={`Remove ${member.name} from the project`}>
-                                    Remove
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    aria-label={t('Remove :name from the project', { name: member.name })}
+                                >
+                                    {t('Remove')}
                                 </Button>
                             </Form>
                         </li>
@@ -67,27 +72,31 @@ export default function ProjectMembers({ projectId, members, groups }: Props) {
             >
                 <Recipient
                     groups={groups}
-                    label="Who to add"
-                    description="To change a role or a date, add the same person again."
+                    label={t('Who to add')}
+                    description={t('To change a role or a date, add the same person again.')}
                 />
-                <Radio.Group name="role" label="Role" defaultValue="viewer">
-                    <Radio value="viewer" label="Viewer" description="Sees the datasets that their owners opened." />
+                <Radio.Group name="role" label={t('Role')} defaultValue="viewer">
+                    <Radio
+                        value="viewer"
+                        label={t('Viewer')}
+                        description={t('Sees the datasets that their owners opened.')}
+                    />
                     <Radio
                         value="contributor"
-                        label="Contributor"
-                        description="Can also put their own datasets into the project."
+                        label={t('Contributor')}
+                        description={t('Can also put their own datasets into the project.')}
                     />
                 </Radio.Group>
                 <Input
                     name="expires_at"
                     type="date"
-                    label="Last day in the project"
-                    badge="Optional"
-                    description="Leave empty for no end date."
+                    label={t('Last day in the project')}
+                    badge={t('Optional')}
+                    description={t('Leave empty for no end date.')}
                     min={today()}
                 />
                 <Button type="submit" className="self-start">
-                    Add member
+                    {t('Add member')}
                 </Button>
             </Form>
         </section>

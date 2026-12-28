@@ -268,8 +268,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
-            blocked =
-                reason(to_see(&email, expires_at).check(user))?.or_else(|| opens.opening.unlisted.map(str::to_owned));
+            blocked = reason(to_see(&email, expires_at).check(user))?.or_else(|| opens.opening.unlisted.clone());
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
@@ -284,7 +283,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             blocked = if version.released_at.is_some() {
                 Some("This version is released already.".to_owned())
             } else {
-                versions::unreleasable(&version).or_else(|| contents.unread.then(|| openness::UNREAD.to_owned()))
+                versions::unreleasable(&version).or_else(|| contents.unread.then(openness::unread_reason))
             };
             let newest = DatasetVersion::newest_shown(dataset.id).await?;
             let change = ShownChange::Release {
@@ -302,9 +301,8 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             let owner = Visitor::in_browser(Some(user.clone()));
             blocked = openness::unopenable(&owner, dataset)
                 .await?
-                .or(opens.opening.blocked)
-                .or(opens.opening.blocked_for_everyone)
-                .map(str::to_owned);
+                .or(opens.opening.blocked.clone())
+                .or(opens.opening.blocked_for_everyone.clone());
             let change = ShownChange::Publish {
                 now: level_of(dataset).await?,
                 project: project_access(dataset).await?,
