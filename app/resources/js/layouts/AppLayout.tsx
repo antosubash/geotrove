@@ -8,6 +8,7 @@ import {
     MagnifyingGlassIcon,
     MapIcon,
     QuestionMarkCircleIcon,
+    ShieldCheckIcon,
     UserIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
@@ -69,6 +70,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <Sidebar.Nav aria-label="Help and support">
                     <Sidebar.Item icon={QuestionMarkCircleIcon} href="/help">
                         Help
+                    </Sidebar.Item>
+                    <Sidebar.Item icon={ShieldCheckIcon} href="/privacy">
+                        Privacy
                     </Sidebar.Item>
                 </Sidebar.Nav>
 

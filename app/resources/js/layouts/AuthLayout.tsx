@@ -1,4 +1,4 @@
-import { Card, Heading, Text } from '@fluxui-dev/react';
+import { Card, Heading, Link, Text } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
 
 import StartLink from '@/components/StartLink';
@@ -28,6 +28,11 @@ export default function AuthLayout({ title, description, footer, children }: Pro
                 </Card>
 
                 {footer && <Text className="mt-6 text-center">{footer}</Text>}
+                <Text className="mt-6 text-center">
+                    <Link href="/privacy" variant="subtle" className="inline-block py-1">
+                        Privacy
+                    </Link>
+                </Text>
             </div>
         </main>
     );

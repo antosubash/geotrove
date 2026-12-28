@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Field, Heading, Input, Select, Switch, Text } from '@fluxui-dev/react';
+import { Badge, Button, Card, Field, Heading, Input, Select, Switch, Text, Textarea } from '@fluxui-dev/react';
 import type { VisitOptions } from '@inertiajs/core';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
@@ -14,8 +14,9 @@ interface Setting {
     /** Nothing when it is not set. Never a secret. */
     value: string | null;
     is_switch: boolean;
-    /** Any line of text instead of a number. */
+    /** Any text instead of a number. */
     is_text: boolean;
+    has_many_lines: boolean;
     /** Sent as a file. */
     is_picture: boolean;
     is_changeable: boolean;
@@ -119,16 +120,28 @@ function Change({ setting }: { setting: Setting }) {
             }}
         >
             {/* Narrower beside a unit, so that both fit on one line of a phone. */}
-            <div className={setting.is_size ? 'min-w-28 flex-1' : 'min-w-48 flex-1'}>
+            <div
+                className={setting.has_many_lines ? 'w-full' : setting.is_size ? 'min-w-28 flex-1' : 'min-w-48 flex-1'}
+            >
                 {/* Written out, because `error` on the input would build it anew and take the keyboard focus away. */}
                 <Field error={error}>
-                    <Input
-                        aria-label={title(setting)}
-                        inputMode={setting.is_text ? 'text' : setting.is_size ? 'decimal' : 'numeric'}
-                        value={typed}
-                        placeholder={setting.can_be_off ? 'Off' : 'Not set'}
-                        onChange={(event) => setTyped(event.target.value)}
-                    />
+                    {setting.has_many_lines ? (
+                        <Textarea
+                            aria-label={title(setting)}
+                            rows={8}
+                            value={typed}
+                            placeholder="Not set"
+                            onChange={(event) => setTyped(event.target.value)}
+                        />
+                    ) : (
+                        <Input
+                            aria-label={title(setting)}
+                            inputMode={setting.is_text ? 'text' : setting.is_size ? 'decimal' : 'numeric'}
+                            value={typed}
+                            placeholder={setting.can_be_off ? 'Off' : 'Not set'}
+                            onChange={(event) => setTyped(event.target.value)}
+                        />
+                    )}
                     <Field.Error />
                 </Field>
             </div>

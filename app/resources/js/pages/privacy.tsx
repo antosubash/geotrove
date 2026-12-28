@@ -1,0 +1,213 @@
+import { Heading, Link, Text } from '@fluxui-dev/react';
+import { Head, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import AppLayout from '@/layouts/AppLayout';
+
+/**
+ * First what the institute says, then what the software stores. The second part holds only what the code does. Change it
+ * together with the code, and promise nothing there on behalf of the institute.
+ */
+export default function Privacy({ notice }: { notice: string | null }) {
+    const { name, institute } = usePage().props;
+
+    return (
+        <AppLayout>
+            <Head title="Privacy" />
+
+            <div className="flex max-w-2xl flex-col gap-10">
+                <Heading size="xl" level={1}>
+                    Privacy
+                </Heading>
+
+                <section className="flex flex-col gap-3">
+                    <Heading size="lg" level={2} className="wrap-anywhere">
+                        {institute?.name ?? 'The institute that runs this system'}
+                    </Heading>
+                    {notice ? (
+                        <Text className="whitespace-pre-line wrap-anywhere">{notice}</Text>
+                    ) : (
+                        <Text>
+                            It has not written a notice of its own here yet. Ask it what it does with your data.
+                        </Text>
+                    )}
+                </section>
+
+                <section className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-3">
+                        <Heading size="lg" level={2}>
+                            What {name} stores
+                        </Heading>
+                        <Text>
+                            This part describes the software. It does not say what else the institute does with the
+                            data, which logs its servers keep, or which rights you have.
+                        </Text>
+                    </div>
+
+                    <Part title="Your account">
+                        <Fact>
+                            Your name, your email address and when you confirmed it, when you last logged in, and your
+                            choices on the account page.
+                        </Fact>
+                        <Fact>
+                            Your password only as a hash, from which it cannot be read. What two-step sign-in needs is
+                            encrypted.
+                        </Fact>
+                        <Fact>
+                            Until when you count as staff. If you log in with an institute account, also the identifier
+                            that the institute&apos;s sign-in has for you.
+                        </Fact>
+                        <Fact>
+                            Which datasets, projects and groups you have access to, until when, and which administrator
+                            added you to a group.
+                        </Fact>
+                        <Fact>
+                            Whether you are an administrator, whether your account is disabled, and a storage limit of
+                            your own.
+                        </Fact>
+                        <Fact>Which datasets you marked as favourites. Other people do not see that.</Fact>
+                        <Fact>
+                            Your access tokens, with their names and when each was last used. The token itself only as a
+                            hash.
+                        </Fact>
+                        <Fact>
+                            If someone invites you, your email address and who invited you, also after the invitation
+                            has ended.
+                        </Fact>
+                    </Part>
+                    <Part title="What you write and upload">
+                        <Fact>
+                            What you write about datasets and projects, such as titles, authors and keywords. Everyone
+                            who can open them reads it.
+                        </Fact>
+                        <Fact>
+                            Your files, with everything in them. Whoever can download a file gets all of that, such as
+                            names in a table.
+                        </Fact>
+                        <Fact>
+                            Each photo as the camera made it, also with faces and number plates, and a copy in which
+                            those that were found are covered. The place, the time and the direction come from the
+                            photo. Its owner can change the place.
+                        </Fact>
+                        <Fact>
+                            A corrected file does not replace the one before. Deleting the dataset deletes all its
+                            files.
+                        </Fact>
+                        <Fact>What an AI assistant wants to change or share in your name, for about 30 days.</Fact>
+                    </Part>
+                    <Part title="Who sees your name">
+                        <Fact>
+                            Everyone who can open a dataset or project of yours sees your name. If it is public, that is
+                            everyone.
+                        </Fact>
+                        <Fact>
+                            When someone shares a dataset or project with you, its owner sees your name and email
+                            address. When you share a dataset with someone, the email about it names you and your
+                            address.
+                        </Fact>
+                        <Fact>
+                            When you write to the owner of a dataset, they get your name and email address with the
+                            message. You do not see their address unless they answer.
+                        </Fact>
+                        <Fact>
+                            Administrators see your name, your email address, your groups, when you last logged in, how
+                            much you store and which of your files could not be converted, without the names of files or
+                            datasets. An administrator can open a private dataset for one hour if they give a reason,
+                            but not a collection of photos. The owner gets their name, email address and reason by
+                            email.
+                        </Fact>
+                        <Fact>Whoever runs the server can reach everything that is stored on it.</Fact>
+                    </Part>
+                    <Part title="Access log">
+                        <Fact>
+                            When you open or download a dataset of someone else, its owner sees your name, what you did,
+                            when, and whether it was in a browser, with a script or through an AI assistant.
+                        </Fact>
+                        <Fact>Visits without an account are listed as a guest, without a network address.</Fact>
+                        <Fact>
+                            When an administrator changes a group that can open a dataset, the log of that dataset keeps
+                            the names and email addresses of the administrator and of whoever was added or removed, as
+                            they were then. If you get in through such a group, your lines name the administrator who
+                            added you.
+                        </Fact>
+                        <Fact>
+                            When an administrator opens a private dataset, its log keeps their name, email address and
+                            reason, and what they open and download.
+                        </Fact>
+                        <Fact>
+                            When an administrator gives a dataset to a new owner, its log keeps the names and email
+                            addresses of all three. Both owners get an email that names the administrator.
+                        </Fact>
+                        <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
+                    </Part>
+                    <Part title="Your visits">
+                        <Fact>
+                            While you use the pages, also without an account: your network address, the kind of browser
+                            and the last page you opened. This is removed some time after your last visit.
+                        </Fact>
+                        <Fact>
+                            Your network address, and the email address that you type to log in, are also remembered for
+                            up to a few hours. This limits how much one visitor can ask for, and counts a visit to a
+                            public dataset once.
+                        </Fact>
+                        <Fact>
+                            Cookies keep you logged in and protect the forms. With “Remember me”, one of them stays for
+                            up to 400 days. Your browser also remembers your unfinished uploads.
+                        </Fact>
+                        <Fact>
+                            The pages have no advertising and no tracking, and load nothing from other websites.
+                        </Fact>
+                    </Part>
+                    <Part title="What leaves the system">
+                        <Fact>
+                            Emails to you go through the mail server that the institute has chosen. While there is none,
+                            they are written to the log of the server instead.
+                        </Fact>
+                        <Fact>
+                            What you read with an AI assistant goes to the company that runs the assistant. Owners
+                            decide for each dataset whether assistants may read it. Public ones are open to them. The
+                            system knows an assistant only by the access token that it uses.
+                        </Fact>
+                    </Part>
+                    <Part title="Changing and removing it">
+                        <Fact>
+                            On your <Link href="/account">account page</Link> you change your name and email address,
+                            unless they come from your institute.
+                        </Fact>
+                        <Fact>
+                            You can close your account there once you own no dataset or project any more. That deletes
+                            the account, your tokens and all access that you were given.
+                        </Fact>
+                        <Fact>
+                            These stay: the lines of the access log, without your name, except those about groups, new
+                            owners and administrators who gave a reason, which keep names and email addresses as they
+                            were. If you were an administrator, your name and email address also stay with the people
+                            you added to groups, and with their lines in the log. An email to you that could not be
+                            sent, and an invitation to an earlier address of yours, can stay too.
+                        </Fact>
+                        <Fact>
+                            Backups can still hold what was removed. The institute decides how long it keeps them.
+                        </Fact>
+                    </Part>
+                </section>
+            </div>
+        </AppLayout>
+    );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <div>
+            <Heading level={3}>{title}</Heading>
+            <ul className="mt-2 flex list-disc flex-col gap-1 ps-5 text-zinc-500 dark:text-zinc-400">{children}</ul>
+        </div>
+    );
+}
+
+function Fact({ children }: { children: ReactNode }) {
+    return (
+        <li>
+            <Text>{children}</Text>
+        </li>
+    );
+}

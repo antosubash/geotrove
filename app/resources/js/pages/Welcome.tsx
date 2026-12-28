@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from '@fluxui-dev/react';
+import { Button, Heading, Link, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
@@ -53,6 +53,10 @@ export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
                     </>
                 )}
             </section>
+
+            <Link href="/privacy" variant="subtle" className="inline-block py-1 text-sm">
+                Privacy
+            </Link>
         </main>
     );
 }

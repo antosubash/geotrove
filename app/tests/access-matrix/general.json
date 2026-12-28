@@ -35,5 +35,11 @@
         "unverified": 404,
         "verified": 404,
         "public": true
+    },
+    "GET /privacy": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
     }
 }
