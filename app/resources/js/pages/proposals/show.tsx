@@ -7,7 +7,7 @@ import Plain from '@/components/Plain';
 import { msg, rich, t, tc } from '@/lib/i18n';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
-import { day } from '@/lib/day';
+import { calendarDay, day } from '@/lib/day';
 import { licenceName } from '@/lib/licence';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
@@ -43,7 +43,7 @@ interface Proposal {
     id: string;
     token: string;
     created_at: string;
-    dataset: { id: string; title: string };
+    dataset: { id: string; title: string; is_collection: boolean };
     change: Change;
     /** Only if more people will see the dataset. */
     opens: { details: Details; opening: Opening } | null;
@@ -65,6 +65,13 @@ const questions: Record<Change['kind'], string> = {
     delete: msg('Delete this dataset?'),
 };
 
+/** A collection of photos is not called a dataset. It cannot be released or made public this way. */
+const ofCollections: Partial<Record<Change['kind'], string>> = {
+    share: msg('Share this collection?'),
+    stop_sharing: msg('Stop sharing this collection?'),
+    delete: msg('Delete this collection?'),
+};
+
 const answers: Record<Change['kind'], string> = {
     edit: msg('Change them'),
     share: msg('Share it'),
@@ -81,6 +88,7 @@ export default function Show({ proposal, seen }: Props) {
     const refusal = Object.entries(errors).find(([field]) => field !== 'confirmation' && field !== 'confirmed')?.[1];
     const form = useForm({ confirmation: '', confirmed: false });
     const isPublic = change.kind === 'publish';
+    const question = (dataset.is_collection && ofCollections[change.kind]) || questions[change.kind];
 
     function confirm(event: FormEvent) {
         event.preventDefault();
@@ -93,12 +101,12 @@ export default function Show({ proposal, seen }: Props) {
 
     return (
         <AppLayout>
-            <Head title={t(questions[change.kind])} />
+            <Head title={t(question)} />
 
             <form onSubmit={confirm} className="flex max-w-xl flex-col gap-6">
                 <div>
                     <Heading size="xl" level={1}>
-                        {t(questions[change.kind])}
+                        {t(question)}
                     </Heading>
                     <Text className="mt-2">
                         <Plain>{dataset.title}</Plain>
@@ -114,7 +122,7 @@ export default function Show({ proposal, seen }: Props) {
                     </Callout.Text>
                 </Callout>
 
-                <WhatChanges change={change} />
+                <WhatChanges change={change} isCollection={dataset.is_collection} />
                 {opens && (
                     <>
                         <Everything details={opens.details} />
@@ -159,7 +167,7 @@ export default function Show({ proposal, seen }: Props) {
                         {t('Decline')}
                     </Button>
                     <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                        {t('Open the dataset')}
+                        {dataset.is_collection ? t('Open the collection') : t('Open the dataset')}
                     </Button>
                 </div>
             </form>
@@ -183,7 +191,7 @@ const opened: Record<ProjectAccess, string> = {
     public: msg('Everyone can see and download it, also people without an account, and AI assistants.'),
 };
 
-function WhatChanges({ change }: { change: Change }) {
+function WhatChanges({ change, isCollection }: { change: Change; isCollection: boolean }) {
     switch (change.kind) {
         case 'edit':
             return (
@@ -255,7 +263,13 @@ function WhatChanges({ change }: { change: Change }) {
         case 'delete':
             return (
                 <Text>
-                    {t('This removes the page, the map and every file of the dataset, for you and everyone else.')}{' '}
+                    {isCollection
+                        ? t(
+                              'This removes the page, the map and every file of the collection, for you and everyone else.',
+                          )
+                        : t(
+                              'This removes the page, the map and every file of the dataset, for you and everyone else.',
+                          )}{' '}
                     <strong>{t('It cannot be undone.')}</strong>{' '}
                     {t('It has :versions, and you share it with :people and :groups.', {
                         versions: tc(change.versions, ':count version', ':count versions'),
@@ -268,7 +282,10 @@ function WhatChanges({ change }: { change: Change }) {
 }
 
 function readable(name: DetailName, value: string | null): string | null {
-    return name === 'licence' && value !== null ? licenceName(value) : value;
+    if (value === null) return null;
+    if (name === 'licence') return licenceName(value);
+
+    return name === 'covers_from' || name === 'covers_to' ? calendarDay(value) : value;
 }
 
 function levelNow({ seen_by, agreed_access, public_from }: Level): string {

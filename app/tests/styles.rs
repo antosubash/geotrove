@@ -172,6 +172,21 @@ async fn a_style_that_cannot_be_drawn_is_refused(app: Application) -> laravel::R
 }
 
 #[laravel::test]
+async fn a_refusal_names_the_field_and_not_its_place_in_the_request(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = places(&people.dataset, 1, &COLUMNS).await?;
+    let mut style = named();
+    style["layers"][0]["stops"][0]["colour"] = json!("red");
+
+    let response = save(&app, &people.owner, &version, style).await;
+
+    let said = response.json()["errors"]["layers.0.stops.0.colour"][0].clone();
+    assert_eq!(said, "The colour field format is invalid.");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_later_file_keeps_the_look_as_far_as_it_has_the_columns(app: Application) -> laravel::Result<()> {
     let people = people().await?;
     let first = places(&people.dataset, 1, &COLUMNS).await?;

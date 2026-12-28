@@ -40,45 +40,46 @@ pub struct StyleForm {
     min: Option<f64>,
     max: Option<f64>,
     ramp: Option<RampName>,
-    #[validate(max_items(64))]
+    #[validate(max_items(64), label = "classes")]
     classes: Option<Vec<ClassForm>>,
-    #[validate(max_items(1000), distinct(layer))]
+    #[validate(max_items(1000), distinct(layer), label = "layers")]
     layers: Option<Vec<LayerForm>>,
 }
 
 #[laravel::input]
 pub struct ClassForm {
-    #[validate(required)]
+    #[validate(required, label = "value")]
     value: f64,
-    #[validate(required, regex(r"\A#[0-9a-fA-F]{6}\z"))]
+    #[validate(required, regex(r"\A#[0-9a-fA-F]{6}\z"), label = "colour")]
     colour: String,
-    #[validate(max_length(100), Storable)]
+    #[validate(max_length(100), Storable, label = "label")]
     label: Option<String>,
 }
 
 #[laravel::input]
 pub struct LayerForm {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), label = "layer")]
     layer: String,
-    #[validate(regex(r"\A#[0-9a-fA-F]{6}\z"))]
+    #[validate(regex(r"\A#[0-9a-fA-F]{6}\z"), label = "colour")]
     colour: Option<String>,
     mode: Option<Mode>,
     by: Option<String>,
-    #[validate(max_items(64))]
+    #[validate(max_items(64), label = "steps")]
     stops: Option<Vec<StopForm>>,
+    #[validate(label = "label column")]
     label: Option<String>,
-    #[validate(max_items(64), distinct)]
+    #[validate(max_items(64), distinct, label = "popup columns")]
     popup: Option<Vec<String>>,
 }
 
 #[laravel::input]
 pub struct StopForm {
     /// Always text: the column's type says what it stands for.
-    #[validate(required, max_length(255), Storable)]
+    #[validate(required, max_length(255), Storable, label = "value")]
     value: String,
-    #[validate(required, regex(r"\A#[0-9a-fA-F]{6}\z"))]
+    #[validate(required, regex(r"\A#[0-9a-fA-F]{6}\z"), label = "colour")]
     colour: String,
-    #[validate(max_length(100), Storable)]
+    #[validate(max_length(100), Storable, label = "label")]
     label: Option<String>,
 }
 

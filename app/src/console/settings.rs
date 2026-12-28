@@ -8,6 +8,7 @@ use laravel::mail::{self, Message};
 use laravel::task;
 use serde_json::Value;
 
+use crate::services::language;
 use crate::settings;
 
 /// How much of a page of text the commands show.
@@ -140,7 +141,8 @@ async fn ask_secret(console: &mut Console) -> laravel::Result<String> {
 }
 
 fn shown(setting: &AnyFlag, value: &Value) -> String {
-    let Some(text) = settings::shown(setting, value) else {
+    // The command line is English, whatever language the pages have.
+    let Some(text) = language::in_language_of("en", || settings::shown(setting, value)) else {
         return "not set".to_owned();
     };
 

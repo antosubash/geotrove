@@ -144,7 +144,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
             {data.project === '' && now.project !== '' && (
                 <Callout
-                    heading={t('The dataset will be held back')}
+                    heading={photos ? t('The collection will be held back') : t('The dataset will be held back')}
                     text={t(
                         'Members of the project will no longer see it, and neither will staff or the public. You can open it again afterwards.',
                     )}
@@ -287,7 +287,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     {t('Save')}
                 </Button>
                 <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                    {t('Back to the dataset')}
+                    {photos ? t('Back to the collection') : t('Back to the dataset')}
                 </Button>
             </div>
         </form>

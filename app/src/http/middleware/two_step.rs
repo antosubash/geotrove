@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::http::{Method, Next, Response, middleware};
+use laravel::lang;
 use laravel::prelude::*;
 
 use crate::http::handlers::two_step;
@@ -23,7 +24,9 @@ pub async fn require_two_step(auth: Auth<User>, request: Request, next: Next) ->
     if auth.token().await?.is_some() || request.expects_json() {
         return Err(laravel::abort_with(
             403,
-            "This system requires two-step sign-in. Log in with a browser and set it up, then this works again.",
+            lang::get!(
+                "This system requires two-step sign-in. Log in with a browser and set it up, then this works again."
+            ),
         ));
     }
 

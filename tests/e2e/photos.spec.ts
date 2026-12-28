@@ -180,7 +180,7 @@ async function colourAt(page: Page, x: number, y: number): Promise<number[]> {
 }
 
 async function remove(page: Page) {
-    await page.getByRole('button', { name: 'Delete the dataset' }).click();
+    await page.getByRole('button', { name: 'Delete the collection' }).click();
     await page.getByLabel('Type delete to confirm').fill('delete');
     await page.getByRole('button', { name: 'Delete for good' }).click();
     await expect(page).not.toHaveURL(/\/datasets\/[0-9a-f-]{36}/);

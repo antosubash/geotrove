@@ -1,5 +1,7 @@
 import { Link } from '@fluxui-dev/react';
 
+import { authorName } from '@/lib/stored';
+import { calendarDay } from '@/lib/day';
 import { doiAddress } from '@/lib/cite';
 import { t } from '@/lib/i18n';
 
@@ -14,10 +16,10 @@ export interface Details {
 
 function period(from: string | null, to: string | null) {
     if (from && to) {
-        return t(':from to :to', { from, to });
+        return t(':from to :to', { from: calendarDay(from), to: calendarDay(to) });
     }
 
-    return from ? t('From :date', { date: from }) : to && t('Until :date', { date: to });
+    return from ? t('From :date', { date: calendarDay(from) }) : to && t('Until :date', { date: calendarDay(to) });
 }
 
 export default function DatasetDetails({ details }: { details: Details }) {
@@ -26,7 +28,7 @@ export default function DatasetDetails({ details }: { details: Details }) {
 
     const rows = [
         // Names may be written as "Lovelace, Ada".
-        [t('Authors'), authors.join('; ')],
+        [t('Authors'), authors.map(authorName).join('; ')],
         [t('Time covered'), covers],
         [t('Keywords'), keywords.join(', ')],
         [t('Source'), url && <Link href={url}>{url}</Link>],

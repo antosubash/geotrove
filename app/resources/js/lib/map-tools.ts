@@ -1,6 +1,6 @@
 /** The tools on the map of a dataset: full screen, the whole dataset again, a scale and coordinates. */
 
-import { msg, t } from '@/lib/i18n';
+import { formats, msg, t } from '@/lib/i18n';
 import {
     FullscreenControl,
     ScaleControl,
@@ -25,8 +25,12 @@ export function addMapTools(map: Map, bounds: LngLatBoundsLike, fit: FitBoundsOp
 
 /** Latitude first, as it is usually said. Four decimals are about ten metres. */
 export function coordinatesText({ lng, lat }: { lng: number; lat: number }): string {
+    const number = (value: number) =>
+        formats()
+            ? value.toLocaleString(formats(), { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+            : value.toFixed(4);
     const part = (value: number, positive: string, negative: string) =>
-        `${Math.abs(value).toFixed(4)}° ${t(value < 0 ? negative : positive)}`;
+        `${number(Math.abs(value))}° ${t(value < 0 ? negative : positive)}`;
 
     return `${part(lat, msg('N'), msg('S'))}, ${part(lng, msg('E'), msg('W'))}`;
 }

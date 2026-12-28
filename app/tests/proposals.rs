@@ -4,7 +4,7 @@ mod support;
 use std::time::Duration;
 
 use app::mail::InvitationEmail;
-use app::models::{AgreedAccess, Dataset, Grant, GrantRole, Invitation, Proposal, Status, User};
+use app::models::{AgreedAccess, Dataset, DatasetKind, Grant, GrantRole, Invitation, Proposal, Status, User};
 use app::services::deletions;
 use app::services::invitations::{self, Offer};
 use app::services::tokens::{self, Holder};
@@ -36,6 +36,7 @@ async fn a_share_takes_effect_only_after_the_click(app: Application) -> laravel:
     let page = scene.page(&url).await;
     let shown = &page["proposal"];
     assert_eq!(shown["token"], "Research helper");
+    assert_eq!(shown["dataset"]["is_collection"], false);
     assert_eq!(shown["change"]["email"], scene.grace.email);
     assert_eq!(shown["change"]["now"]["has_account"], true);
     assert_eq!(shown["change"]["now"]["role"], json!(null));
@@ -46,6 +47,21 @@ async fn a_share_takes_effect_only_after_the_click(app: Application) -> laravel:
     assert!(scene.grace_sees_it().await);
     assert_eq!(scene.state(&url).await, "confirmed");
     assert_eq!(scene.page("/proposals").await["proposals"], json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_says_when_a_change_is_about_a_collection_of_photos(app: Application) -> laravel::Result<()> {
+    let scene = Scene::new(app).await?;
+    let url = scene.share(&scene.grace.email).await;
+    let mut dataset = scene.dataset.clone();
+    update!(dataset {
+        kind: DatasetKind::Images
+    })
+    .await?;
+
+    assert_eq!(scene.page(&url).await["proposal"]["dataset"]["is_collection"], true);
 
     Ok(())
 }

@@ -1,6 +1,7 @@
 import { Button, Heading, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 
+import { columnType } from '@/lib/stored';
 import type { ReadyFile } from '@/components/DatasetFile';
 import { day } from '@/lib/day';
 import { formats, msg, t } from '@/lib/i18n';
@@ -93,7 +94,7 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                             <ul className="mt-2 flex flex-col gap-1">
                                 {layer.columns.map((column, index) => (
                                     <li key={index} className="wrap-anywhere">
-                                        {column.name} · {column.type}
+                                        {column.name} · {columnType(column.type)}
                                     </li>
                                 ))}
                             </ul>

@@ -13,6 +13,7 @@ use std::task::{Context, Poll, ready};
 use http_body::Frame;
 use laravel::axum::body::{Body, Bytes, HttpBody};
 use laravel::container::singleton;
+use laravel::lang;
 use laravel::storage::aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use laravel::storage::aws_sdk_s3::operation::upload_part::UploadPartError;
 use laravel::storage::aws_sdk_s3::primitives::{ByteStream, Length};
@@ -138,7 +139,7 @@ impl LargeFiles {
             Ok(_) => Ok(true),
             Err(_) if broken.load(Ordering::Relaxed) => Err(laravel::abort_with(
                 400,
-                "The part broke off or does not have the announced size.",
+                lang::get!("The part broke off or does not have the announced size."),
             )),
             Err(error) if is_gone(&error) => Ok(false),
             Err(error) => Err(error.into()),
