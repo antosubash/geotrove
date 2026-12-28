@@ -7,6 +7,7 @@ import ProjectMembers, { type Member } from '@/components/ProjectMembers';
 import ProjectSettings from '@/components/ProjectSettings';
 import AppLayout from '@/layouts/AppLayout';
 import type { ProjectAccess } from '@/lib/project';
+import { t, tc } from '@/lib/i18n';
 
 interface Props {
     project: { id: string; name: string; access: ProjectAccess; owner: string };
@@ -39,15 +40,16 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
                         {project.name}
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">
-                        {is_owner ? 'Your project' : `Project of ${project.owner}`} · {count(datasets.total)}
+                        {is_owner ? t('Your project') : t('Project of :owner', { owner: project.owner })} ·{' '}
+                        {tc(datasets.total, ':count dataset', ':count datasets')}
                     </Text>
                 </div>
 
                 {datasets.data.length === 0 ? (
                     <Text>
-                        There are no datasets here that you can see.
+                        {t('There are no datasets here that you can see.')}
                         {is_owner &&
-                            ' To add one, open one of your datasets and choose Change under Project and access.'}
+                            ` ${t('To add one, open one of your datasets and choose Change under Project and access.')}`}
                     </Text>
                 ) : (
                     <ul className="flex flex-col gap-3">
@@ -65,8 +67,8 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
                 )}
                 {(datasets.prev_page_url || datasets.next_page_url) && (
                     <div className="flex flex-wrap gap-3">
-                        {datasets.prev_page_url && <Button href={datasets.prev_page_url}>Newer</Button>}
-                        {datasets.next_page_url && <Button href={datasets.next_page_url}>Older</Button>}
+                        {datasets.prev_page_url && <Button href={datasets.prev_page_url}>{t('Newer')}</Button>}
+                        {datasets.next_page_url && <Button href={datasets.next_page_url}>{t('Older')}</Button>}
                     </div>
                 )}
 
@@ -75,13 +77,14 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
                         <Separator />
                         <div className="flex flex-col gap-3">
                             <Heading size="lg" level={2}>
-                                Photos on other maps
+                                {t('Photos on other maps')}
                             </Heading>
                             <Text>
-                                A map program such as QGIS, or a map on another website, can show the public photos of
-                                this project. Give it this address. The list holds the credit and licence of each photo.
+                                {t(
+                                    'A map program such as QGIS, or a map on another website, can show the public photos of this project. Give it this address. The list holds the credit and licence of each photo.',
+                                )}
                             </Text>
-                            <CopyField label="Address of the list (GeoJSON)" value={photos_address} />
+                            <CopyField label={t('Address of the list (GeoJSON)')} value={photos_address} />
                         </div>
                     </>
                 )}
@@ -97,8 +100,4 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
             </div>
         </AppLayout>
     );
-}
-
-function count(datasets: number): string {
-    return datasets === 1 ? '1 dataset' : `${datasets} datasets`;
 }
