@@ -32,6 +32,8 @@ pub struct Asked {
     pub kind: String,
 }
 
+/// Nothing set narrows nothing.
+#[derive(Default)]
 pub struct Filters {
     words: Option<String>,
     /// West, south, east and north in degrees. West is above east for a box across longitude 180.

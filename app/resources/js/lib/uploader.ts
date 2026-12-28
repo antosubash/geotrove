@@ -37,6 +37,8 @@ export async function startUpload(
     datasetId: string,
     file: File,
     limit: UploadLimit,
+    /** What has changed since the last version, which the server asks for once there is one. */
+    changeNote?: string,
 ): Promise<{ versionId: string; partSize: number }> {
     if (file.size > limit.max_bytes) {
         throw new UploadStopped('refused', `Files can be at most ${limit.max_size}`);
@@ -46,7 +48,7 @@ export async function startUpload(
     const response = await send(`/datasets/${datasetId}/versions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: file.name, size: file.size }),
+        body: JSON.stringify({ name: file.name, size: file.size, change_note: changeNote }),
     });
     const { version_id, part_size } = await jsonOf<{ version_id: string; part_size: number }>(response);
 
@@ -97,6 +99,11 @@ export async function uploadFile(
     }
 
     await withRetries(() => send(`${url}/complete`, { method: 'POST', signal }), signal);
+}
+
+/** Removes an unfinished upload with everything that has arrived. Rejects with `UploadStopped`. */
+export async function giveUpUpload(versionId: string): Promise<void> {
+    await send(`/versions/${versionId}/upload`, { method: 'DELETE' });
 }
 
 async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {

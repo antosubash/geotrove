@@ -1,0 +1,14 @@
+{
+    "GET /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /imports/zenodo": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 / with errors"
+    }
+}

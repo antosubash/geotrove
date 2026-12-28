@@ -109,7 +109,7 @@ async fn pages_of_other_sites_cannot_ask(app: Application) -> laravel::Result<()
 #[laravel::test]
 async fn every_tool_says_whether_it_changes_something(app: Application) -> laravel::Result<()> {
     for tool in tools(&app, &assistant(&user().await?).await?).await {
-        let reads = ["find_", "get_", "preview_", "prepare_", "check_"];
+        let reads = ["find_", "get_", "preview_", "prepare_", "check_", "read_", "summarise_"];
         let name = tool["name"].as_str().expect("a name");
         let reads = reads.iter().any(|start| name.starts_with(start));
         assert_eq!(tool["annotations"]["readOnlyHint"], reads, "{tool}");
@@ -270,7 +270,7 @@ async fn a_raster_is_described_and_drawn(app: Application) -> laravel::Result<()
 
     // In the colours that the owner chose.
     let style: Style = serde_json::from_value(json!({ "type": "ramp", "min": 200.0, "max": 400.0, "ramp": "magma" }))?;
-    styles::save(version.id, &style, ada.id).await?;
+    styles::save(&Visitor::in_browser(Some(ada.clone())), &version, &style, ada.id).await?;
     let styled = call(&app, &secret, "preview_dataset", one).await;
     assert_eq!(styled["structuredContent"]["colours"], colours(200.0, 400.0));
     assert_eq!(styled["structuredContent"]["style"]["ramp"], "magma");
@@ -349,6 +349,31 @@ async fn photos_are_described_but_neither_drawn_nor_offered(app: Application) ->
     assert!(message(&hidden).starts_with("There is no dataset"));
     let found = call(&app, &secret, "find_datasets", json!({})).await;
     assert_eq!(found["structuredContent"]["total"], 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_that_waits_for_its_release_is_not_mentioned(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let dataset = open_dataset(&ada).await?;
+    let first = version_of(&dataset).await?;
+    let mut second = version_of(&dataset).await?;
+    update!(second {
+        released_at: None,
+        change_note: Some("Not for others yet".to_owned())
+    })
+    .await?;
+    let secret = assistant(&ada).await?;
+    let one = json!({ "dataset_id": dataset.id });
+
+    let result = call(&app, &secret, "get_dataset", one).await;
+    assert_eq!(result["structuredContent"]["version"]["number"], first.number);
+    let found = call(&app, &secret, "find_datasets", json!({})).await;
+    for answer in [result, found] {
+        assert!(!answer.to_string().contains("Not for others yet"));
+        assert!(!answer.to_string().contains(&second.id.to_string()));
+    }
 
     Ok(())
 }

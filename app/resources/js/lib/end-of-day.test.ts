@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { endOfDay, today } from './end-of-day';
+import { dateField, endOfDay, startOfDay, today, tomorrow } from './end-of-day';
 
 describe('endOfDay', () => {
     it('gives the last moment of the chosen day where the owner is', () => {
@@ -16,6 +16,26 @@ describe('endOfDay', () => {
 
     it('passes on what is not a date, for the server to refuse', () => {
         expect(endOfDay('200000-01-01')).toBe('200000-01-01');
+    });
+});
+
+describe('startOfDay', () => {
+    it('gives the first moment of the chosen day where the owner is, and back', () => {
+        const start = startOfDay('2027-03-05');
+
+        expect(new Date(start)).toEqual(new Date(2027, 2, 5, 0, 0, 0));
+        expect(dateField(start)).toBe('2027-03-05');
+    });
+
+    it('leaves no date empty', () => {
+        expect(startOfDay('')).toBe('');
+        expect(dateField(null)).toBe('');
+    });
+});
+
+describe('tomorrow', () => {
+    it('is the next day, also in the next month', () => {
+        expect(tomorrow(new Date(2027, 0, 31, 23, 30))).toBe('2027-02-01');
     });
 });
 

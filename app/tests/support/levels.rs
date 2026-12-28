@@ -6,12 +6,13 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Project, ProjectAccess, Status};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
 use app::services::deletions;
 use laravel::model::update;
+use laravel::time::Timestamp;
 use serde::Deserialize;
 
-use super::People;
+use super::{People, in_days};
 
 const LEVELS: &str = include_str!("../access-levels.json");
 const PROJECT_LEVELS: &str = include_str!("../access-projects.json");
@@ -44,12 +45,16 @@ pub fn project_in(situation: &str) -> &'static str {
         Some(ProjectAccess::Private) => "private project",
         // As `people` makes it.
         Some(ProjectAccess::Shared) | None => "shared project",
+        Some(ProjectAccess::Internal) => "internal project",
         Some(ProjectAccess::Public) => "public project",
     }
 }
 
 /// The situation in which some who see a version are refused its files.
 pub const WITHDRAWN: &str = "version withdrawn";
+
+/// The situation in which only those who may edit learn that the version exists.
+pub const UNRELEASED: &str = "newest version not released";
 
 /// The situation in which nobody has a right any more.
 pub const DELETED: &str = "dataset deleted";
@@ -61,6 +66,11 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
         return open(people, agreed, access).await;
     }
     match situation {
+        "public from tomorrow, no project" => open_from(people, in_days(1), None).await?,
+        "public since yesterday, no project" => open_from(people, in_days(-1), None).await?,
+        "public since yesterday, shared project" => {
+            open_from(people, in_days(-1), Some(ProjectAccess::Shared)).await?;
+        }
         // As it starts: private to its owner and the people it is shared with.
         "held back" => {}
         // An upload that is not finished cannot be withdrawn.
@@ -73,6 +83,12 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
                 .await?;
             }
         }
+        // An archive of photos never waits.
+        UNRELEASED => {
+            let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
+            let versions = DatasetVersion::query().filter(waits);
+            update!(versions { released_at: None }).await?;
+        }
         DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
     }
@@ -83,8 +99,9 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
 /// Closes every dataset there is, so that a public one of an earlier situation does not turn up in the next.
 pub async fn hold_all_back() -> laravel::Result<()> {
     // Only those that need it: storing every row again for each situation makes the tests ever slower.
-    update!(Dataset::query().filter(Dataset::agreed_access.is_not_null()) {
-        agreed_access: None::<AgreedAccess>
+    update!(Dataset::query().filter(Dataset::agreed_access.is_not_null() | Dataset::public_from.is_not_null()) {
+        agreed_access: None::<AgreedAccess>,
+        public_from: None::<Timestamp>,
     })
     .await?;
 
@@ -97,6 +114,7 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
     let agreed = match agreed {
         "nothing" => None,
         "members" => Some(AgreedAccess::Shared),
+        "internal" => Some(AgreedAccess::Internal),
         "public" => Some(AgreedAccess::Public),
         _ => return None,
     };
@@ -104,6 +122,7 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
         "no project" => None,
         "private project" => Some(ProjectAccess::Private),
         "shared project" => Some(ProjectAccess::Shared),
+        "internal project" => Some(ProjectAccess::Internal),
         "public project" => Some(ProjectAccess::Public),
         _ => return None,
     };
@@ -122,8 +141,24 @@ pub async fn open(people: &People, agreed: Option<AgreedAccess>, access: Option<
     update!(dataset {
         project_id: access.map(|_| project.id),
         agreed_access: agreed,
+        public_from: None::<Timestamp>,
     })
     .await?;
 
     Ok(())
+}
+
+/// The same, with nothing agreed but that the dataset is public from a moment on.
+pub async fn open_from(
+    people: &People,
+    public_from: Option<Timestamp>,
+    access: Option<ProjectAccess>,
+) -> laravel::Result<()> {
+    open(people, None, access).await?;
+    let mut dataset = Dataset::find_or_fail(people.dataset.id).await?;
+
+    update!(dataset {
+        public_from: public_from
+    })
+    .await
 }

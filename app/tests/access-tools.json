@@ -70,5 +70,19 @@
             "dataset_id": "{dataset}",
             "email": "{email}"
         }
+    },
+    "read_rows": {
+        "right": "see",
+        "version": "vector",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
+    "summarise_rows": {
+        "right": "see",
+        "version": "vector",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
     }
 }

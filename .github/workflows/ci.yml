@@ -172,6 +172,18 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
+      # They take a while to make and change seldom.
+      - uses: actions/cache@v6
+        id: models
+        with:
+          path: ~/models
+          key: models-${{ hashFiles('services/convert/models/**', 'services/convert/Dockerfile') }}
+      - if: steps.models.outputs.cache-hit != 'true'
+        run: docker build -f services/convert/Dockerfile --target models -o ~/models .
+      - name: Use the kept models in the converter's image
+        run: |
+          printf 'services: { convert: { build: { additional_contexts: { models: "%s" } } } }\n' ~/models \
+            > docker-compose.override.yml
       # The browser for the tests is installed while the images build, which takes much longer.
       - name: Build the images and install the test browser
         run: |
@@ -189,6 +201,7 @@ jobs:
       - run: docker compose up -d --wait
       - run: bash tests/e2e/network.sh
       - run: bash tests/e2e/convert.sh
+      - run: bash tests/e2e/cover.sh
       - name: Upload, draw and share in a browser
         run: npm test
         working-directory: tests/e2e

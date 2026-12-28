@@ -38,7 +38,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// A dataset's details and its newest ready version.
+    /// A dataset's details and its newest released version.
     Show {
         dataset: String,
         #[arg(long)]
@@ -58,6 +58,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Give a corrected file to everyone who can open the dataset.
+    Release { version: String },
     /// Fetch the original of the newest version. The same command continues after a break.
     Download {
         dataset: String,
@@ -81,6 +83,9 @@ enum Command {
         /// The last day of the access, such as 2027-01-31.
         #[arg(long)]
         until: Option<jiff::civil::Date>,
+        /// Let them also change the dataset, and upload and release files.
+        #[arg(long)]
+        editor: bool,
     },
     /// End someone's access, after you type the address again.
     Unshare { dataset: String, email: String },
@@ -120,9 +125,15 @@ async fn run(command: Command) -> anyhow::Result<()> {
         }
         Command::Upload(upload) => upload::run(upload).await,
         Command::Status { version, json } => commands::status(&version, json).await,
+        Command::Release { version } => commands::release(&version).await,
         Command::Download { dataset, to, force } => download::run(&dataset, to, force).await,
         Command::Grants { dataset, json } => commands::grants(&dataset, json).await,
-        Command::Share { dataset, email, until } => commands::share(&dataset, &email, until).await,
+        Command::Share {
+            dataset,
+            email,
+            until,
+            editor,
+        } => commands::share(&dataset, &email, until, editor).await,
         Command::Unshare { dataset, email } => commands::unshare(&dataset, &email).await,
     }
 }

@@ -1,9 +1,12 @@
-import { Badge, Button, Callout, Card, Heading, Input, Pagination, Select, Text } from '@fluxui-dev/react';
-import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
-import { Form, Head, Link, router, usePage } from '@inertiajs/react';
+import { Badge, Button, Callout, Heading, Input, Pagination, Select, Text } from '@fluxui-dev/react';
+import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon, MapIcon } from '@fluxui-dev/react/icons';
+import { Form, Head, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import CatalogMap from '@/components/CatalogMap';
+import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import AppLayout from '@/layouts/AppLayout';
+import { useWide } from '@/lib/use-wide';
 
 interface Filters {
     q: string;
@@ -13,20 +16,10 @@ interface Filters {
     kind: string;
 }
 
-interface Result {
-    id: string;
-    title: string;
-    excerpt: string;
-    owner: string;
-    kind: 'raster' | 'vector' | 'images' | null;
-    covers_from: string | null;
-    covers_to: string | null;
-}
-
 interface Props {
     filters: Filters;
     results: {
-        data: Result[];
+        data: ListedDataset[];
         current_page: number;
         last_page: number;
         per_page: number;
@@ -38,12 +31,18 @@ interface Props {
     };
 }
 
-const KINDS = { raster: 'Raster', vector: 'Vector', images: 'Photos' };
-
 export default function Catalog({ filters, results }: Props) {
     const { auth, errors } = usePage().props;
     const filtered = Object.values(filters).some((value) => value !== '');
     const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '')).toString();
+    // On a phone the filters and the map would push every result off the first screen, so they open on request.
+    const wide = useWide();
+    const narrowing = [filters.kind, filters.from, filters.to].filter((value) => value !== '').length;
+    const [asked, setAsked] = useState(false);
+    const [mapAsked, setMapAsked] = useState(false);
+    const withMap = wide || mapAsked || filters.bbox !== '';
+    // A refused filter has to be in sight.
+    const withFilters = asked || Object.keys(errors).length > 0;
 
     return (
         <AppLayout>
@@ -68,7 +67,10 @@ export default function Catalog({ filters, results }: Props) {
                         defaultValue={filters.q}
                         maxLength={200}
                     />
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                    <div
+                        id="catalog-filters"
+                        className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${withFilters ? '' : 'max-sm:hidden'}`}
+                    >
                         <div className="col-span-2 sm:col-span-1">
                             <Select name="kind" label="Type" defaultValue={filters.kind}>
                                 <Select.Option value="">Any</Select.Option>
@@ -84,6 +86,15 @@ export default function Catalog({ filters, results }: Props) {
                         <Button type="submit" variant="primary" icon={MagnifyingGlassIcon}>
                             Search
                         </Button>
+                        <Button
+                            className="sm:hidden"
+                            icon={AdjustmentsHorizontalIcon}
+                            aria-expanded={withFilters}
+                            aria-controls="catalog-filters"
+                            onClick={() => setAsked(!asked)}
+                        >
+                            {narrowing > 0 ? `Filters (${narrowing})` : 'Filters'}
+                        </Button>
                         {filtered && (
                             <Button href="/catalog" variant="ghost">
                                 Clear filters
@@ -93,7 +104,18 @@ export default function Catalog({ filters, results }: Props) {
                     </div>
                 </Form>
 
-                <CatalogMap key={query} query={query} onArea={(bbox) => router.get('/catalog', { ...filters, bbox })} />
+                {/* A map that is not shown is not made: it could not measure itself, and would load for nothing. */}
+                {withMap ? (
+                    <CatalogMap
+                        key={query}
+                        query={query}
+                        onArea={(bbox) => router.get('/catalog', { ...filters, bbox })}
+                    />
+                ) : (
+                    <Button className="mt-4" icon={MapIcon} onClick={() => setMapAsked(true)}>
+                        Show map
+                    </Button>
+                )}
 
                 <Text className="mt-8" role="status">
                     {results.total === 1 ? '1 dataset' : `${results.total} datasets`}
@@ -110,29 +132,7 @@ export default function Catalog({ filters, results }: Props) {
                                 : 'Log in to see the datasets that are yours or shared with you.'}
                     </Text>
                 ) : (
-                    <ul className="mt-3 flex flex-col gap-3">
-                        {results.data.map((dataset) => (
-                            <li key={dataset.id}>
-                                <Link href={`/datasets/${dataset.id}`} className="block">
-                                    <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                        <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                                        {dataset.excerpt && (
-                                            <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>
-                                        )}
-                                        <Text variant="subtle" className="mt-2 wrap-anywhere">
-                                            {[
-                                                dataset.kind && KINDS[dataset.kind],
-                                                years(dataset.covers_from, dataset.covers_to),
-                                                dataset.owner,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(' · ')}
-                                        </Text>
-                                    </Card>
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
+                    <DatasetList datasets={results.data} className="mt-3" />
                 )}
 
                 {results.last_page > 1 && (
@@ -145,14 +145,4 @@ export default function Catalog({ filters, results }: Props) {
             </div>
         </AppLayout>
     );
-}
-
-/** "1990–1999", "from 2010", "until 1980" or nothing. */
-function years(from: string | null, to: string | null): string | null {
-    const [first, last] = [from?.slice(0, 4), to?.slice(0, 4)];
-    if (first && last) {
-        return first === last ? first : `${first}–${last}`;
-    }
-
-    return first ? `from ${first}` : last ? `until ${last}` : null;
 }

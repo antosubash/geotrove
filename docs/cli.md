@@ -23,20 +23,22 @@ The address must use `https`, except for a server on your own machine. The token
 geotrove list
 geotrove show DATASET
 geotrove upload snow.tif --title "Snow depth" --licence "CC BY 4.0" --wait
-geotrove upload snow-2027.tif --dataset DATASET
+geotrove upload snow-2027.tif --dataset DATASET --note "Added the winter of 2027"
 geotrove status VERSION
+geotrove release VERSION
 geotrove download DATASET --to snow.tif
 geotrove edit DATASET --description "Measured every winter."
 geotrove share DATASET ben@example.org --until 2027-01-31
+geotrove share DATASET ben@example.org --editor
 geotrove grants DATASET
 geotrove unshare DATASET ben@example.org
 ```
 
 `DATASET` and `VERSION` are the ids that `list` and `upload` print. `list`, `show`, `status` and `grants` print JSON with `--json`. `geotrove help upload` explains a command.
 
-A file that you add to a dataset opens to everyone who can see the dataset as soon as it is ready. For a public dataset, that is everyone.
+The first file of a dataset is shown to others as soon as it is ready, unless an assistant sent it and others can already find the dataset. A later one needs `--note`, and only people who may edit the dataset see it until one of them releases it with `release`.
 
-`share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`.
+`share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`. To share with a group, use the page of the dataset or the API.
 
 A command ends with 0 when it worked, 1 when it did not, and 2 when it was typed wrongly. Results go to standard output, and progress, questions and errors to standard error.
 
@@ -44,7 +46,7 @@ A command ends with 0 when it worked, 1 when it did not, and 2 when it was typed
 
 Run the same command again.
 
-- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset. With `--wait`, a file that has arrived is not sent again: the tool only waits.
+- `upload` sends only the parts that have not arrived. If you changed the file, or the server ended the upload, it starts again in the same dataset. An upload that continues keeps its first `--note`. With `--wait`, a file that has arrived is not sent again: the tool only waits.
 - `download` writes to a file that ends in `.part` and asks only for the rest.
 
 Short breaks do not need you: the tool tries again by itself. While a command runs, a second one for the same file is refused.

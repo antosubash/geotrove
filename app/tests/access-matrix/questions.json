@@ -1,0 +1,24 @@
+{
+    "GET /versions/{version}/rows": {
+        "right": "see",
+        "version": "vector",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /api/versions/{version}/rows": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "send": {},
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /api/versions/{version}/summary": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "send": {},
+        "answer": 200,
+        "withdrawn": 410
+    }
+}

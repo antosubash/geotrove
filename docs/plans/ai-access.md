@@ -15,7 +15,7 @@
 | 3. MCP, reading | Find, inspect and preview, with a token | A coding agent describes a dataset, and gets “not found” for one its owner has not opened to AI |
 | 4. MCP, changes | Tools that change things, and confirming in the browser | An agent edits a private dataset's description, and a share it prepares takes effect only after a click |
 | 5. Sign-in from chat apps | OAuth | A person adds the platform to a chat app and sees only what the rules allow |
-| 6. Questions about the data | Filters and summaries on attribute tables, raster values at a point | Answers match those of GDAL and SQL on the test files |
+| [6.](#step-6-questions-about-the-data) Questions about the data | Filters and summaries on attribute tables, raster values at a point | Answers match those of GDAL and SQL on the test files |
 | 7. AI inside the app | Drafts of titles, descriptions and keywords, then search with plain questions | An owner accepts or rejects each draft, and nothing is sent anywhere while the feature is off |
 
 Steps 1 to 4 belong to release 1. Step 5 joins it if the OAuth package below is ready in time, and holds nothing else up. Step 6 needs the GeoParquet attribute tables of release 1. Step 7 stays in release 3, but may move forward.
@@ -77,7 +77,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 - `access_logs` stores the way in and the id of the token.
 - A token may send 600 requests a minute.
 
-**Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
+**Tests.** `access-matrix/` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
 ## Step 2: command line
 
@@ -88,13 +88,14 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 | `login <address>` | asks for a token without showing it, or reads it from a pipe, tries it and keeps it |
 | `logout` | forgets the address and the token |
 | `list` | every dataset the token can open |
-| `show <dataset>` | its details and newest ready version |
+| `show <dataset>` | its details and newest released version |
 | `edit <dataset>` with `--title`, `--description` or `--licence` | changes those |
-| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion |
+| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion, and `--note` says what has changed since the last version |
 | `status <version>` | how an upload and its conversion are going |
-| `download <dataset>` | fetches the original of the newest ready version; `--to` names the file |
+| `release <version>` | gives a later version to everyone who can open the dataset |
+| `download <dataset>` | fetches the original of the newest released version; `--to` names the file |
 | `grants <dataset>` | who it is shared with |
-| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
+| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this. `--editor` lets the person also change the dataset |
 
 `list`, `show`, `status` and `grants` also print JSON with `--json`.
 
@@ -124,7 +125,7 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 - **The access log** gets a line when an assistant reads the details of a dataset or looks at its picture, once an hour for each token. Lists are not written, nor what the owner's own assistant reads.
 - **Searching** uses the query and the checks of the catalog page. A wrong filter is an error, never a list of everything.
 
-**Tests.** `access-matrix.json` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+**Tests.** `access-matrix/` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
 
 ## Step 4: MCP, changes
 
@@ -204,7 +205,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 
 **Tests**
 
-- `access-tools.json` names the right of each tool, `mcp_access.rs` tries each one with a token that may only read, and `access-matrix.json` gains the four routes.
+- `access-tools.json` names the right of each tool, `mcp_access.rs` tries each one with a token that may only read, and `access-matrix/` gains the four routes.
 - An assistant edits a private dataset at once. After the owner shares it, invites someone or agrees to a level, the same call changes nothing and gives a proposal.
 - A share takes effect only after the click: until then the other person gets 404.
 - Asking for a dataset that is hidden, that belongs to someone else or that does not exist gives the same answer.
@@ -220,9 +221,32 @@ The checks of a change are those of its form on the page, so a proposal that cou
 
 **Three pull requests:** first `create_dataset`, `prepare_upload` and `edit_dataset` for datasets that only the owner can open. Then the proposals, with their pages. `release_version` and `publish_dataset` come last.
 
+## Step 6: questions about the data
+
+Two pull requests: first the rows of vector files, then the values of rasters at a point.
+
+**Rows.** `crates/tables` reads the attribute table of a layer. It knows nothing about users, like `crates/tiles`.
+
+| API, with the right to read | MCP | Gives |
+| --- | --- | --- |
+| `POST /api/versions/{version}/rows` | `read_rows` | rows that fit filters, sorted if asked |
+| `POST /api/versions/{version}/summary` | `summarise_rows` | number, sum, mean, lowest and highest, for all rows or for groups |
+
+[docs/api.md](../api.md#questions-about-the-data) lists what a question may hold. A tool takes the same question beside its `dataset_id`.
+
+- **No query language.** A question names columns and picks from fixed lists of tests and calculations. SQL would need an engine that can also read files and addresses, and rules to keep it from doing so. Here there is nothing to keep from anything.
+- **Access** is that of a download: the policy decides before the question is even read. The access log counts a question as opening the dataset.
+- **The page** `/versions/{version}/rows` shows the same table to people, 50 rows and 20 columns at a time, and asks in the same way.
+- **Time:** the settings `question_seconds` and `questions_per_minute`. Two questions are answered at once, and others wait within their own time.
+- **Memory:** a program that broke out of its limits in the converter could have written the file, and there are more ways to make a reader ask for gigabytes, or never end, than checks could cover. So each question gets a process of its own: the server's program, started with `answer-question`. The operating system limits its memory to 768 MiB. It gets no settings and no secrets, and the server hands it only the parts of that one table. The server ends it when the time is over. This limits what a question uses. It is no sandbox like that of the converter, which is the only place where uploaded files are opened.
+- **Text from the data** stands only in fields of the answer. A refusal names the place in the question, never a column or value of the file.
+
+**Tests.** `crates/tables/tests` compares filters, orders and summaries with SQL that GDAL runs on the test files, and tries damaged files. `app/tests/questions.rs` covers both ways in, and `app/tests/question_process.rs` tries tables that were made to use up memory and time.
+
 ## Where the code goes
 
 - `app/src/routes/api.rs` and the handlers it needs, for the API. Rules shared with the pages move out of the page handlers instead of being copied.
+- `crates/tables/`, for reading attribute tables. Pages that show a table use it too.
 - `app/src/mcp/`, for the MCP server at `/mcp`. A separate service would need a second public port and a second access check. A server only inside the command line would not work from web and phone apps.
 - `crates/cli/`, for the `geotrove` program, which only talks to the API.
 

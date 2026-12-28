@@ -6,36 +6,38 @@ interface Props {
     dataset: { id: string; title: string };
     /** The version that can be withdrawn, if there is one. */
     versionId?: string;
+    /** The number of that version. */
+    number?: number;
 }
 
 /** Takes data back, for a while or for good. Only the owner is given this. */
-export default function WithdrawOrDelete({ dataset, versionId }: Props) {
+export default function WithdrawOrDelete({ dataset, versionId, number }: Props) {
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
                 {versionId ? 'Withdraw or delete' : 'Delete'}
             </Heading>
             <Text>
-                {versionId && 'Withdraw the file if something is wrong with it. You can undo that. '}
+                {versionId && 'Withdraw this version if something is wrong with it. You can undo that. '}
                 Deleting removes the dataset for everyone and cannot be undone.
             </Text>
             <div className="flex flex-wrap gap-3">
-                {versionId && <Withdraw versionId={versionId} />}
+                {versionId && <Withdraw versionId={versionId} number={number} />}
                 <Delete dataset={dataset} />
             </div>
         </section>
     );
 }
 
-function Withdraw({ versionId }: { versionId: string }) {
+function Withdraw({ versionId, number }: { versionId: string; number?: number }) {
     const [isOpen, setIsOpen] = useState(false);
 
     return (
         <Modal
             open={isOpen}
             onOpenChange={setIsOpen}
-            trigger={<Button>Withdraw the file</Button>}
-            aria-label="Withdraw the file"
+            trigger={<Button>Withdraw version {number}</Button>}
+            aria-label={`Withdraw version ${number}`}
             className="w-full max-w-lg"
         >
             <Form
@@ -47,11 +49,12 @@ function Withdraw({ versionId }: { versionId: string }) {
             >
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2}>
-                        Withdraw the file?
+                        Withdraw version {number}?
                     </Heading>
                     <Text>
-                        People you share the dataset with lose the map and the download at once. They see that it was
-                        withdrawn, when, and your reason. You keep both, and can make them available again.
+                        People you share the dataset with lose the map and the download of this version at once. They
+                        see that it was withdrawn, when, and your reason. You keep both, and can make them available
+                        again.
                     </Text>
                 </div>
                 <Textarea

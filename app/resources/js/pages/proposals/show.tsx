@@ -10,19 +10,21 @@ import { type DetailName, detailNames } from '@/lib/proposal';
 
 type Details = Record<DetailName, string | null>;
 
-/** How someone can open the dataset now, through its owner alone. */
+type Role = 'viewer' | 'editor';
+
+/** What the owner lets someone do now, not counting groups and projects. */
 interface Access {
     has_account: boolean;
-    has_access: boolean;
+    role: Role | null;
     until: string | null;
-    is_invited: boolean;
+    invited_as: Role | null;
 }
 
 type Change =
     | { kind: 'edit'; fields: { name: DetailName; before: string | null; after: string | null }[] }
     | { kind: 'share'; email: string; expires_at: string | null; now: Access }
     | { kind: 'stop_sharing'; email: string; now: Access }
-    | { kind: 'delete'; versions: number; people: number };
+    | { kind: 'delete'; versions: number; people: number; groups: number };
 
 interface Proposal {
     id: string;
@@ -155,8 +157,8 @@ function WhatChanges({ change }: { change: Change }) {
                     <Value label="With">{change.email}</Value>
                     <Value label="Now">{accessNow(change.now)}</Value>
                     <Value label="Afterwards">
-                        {`${change.now.has_account ? 'Can open it' : 'Gets an invitation by email. After accepting it, they can open it'}${
-                            change.expires_at ? ` until ${day(change.expires_at)}` : ', without an end date'
+                        {`${change.now.has_account ? 'Can see it, but not change it' : 'Gets an invitation by email. After accepting it, they can see it, but not change it'}${
+                            change.expires_at ? `, until ${day(change.expires_at)}` : ', without an end date'
                         }`}
                     </Value>
                 </dl>
@@ -167,7 +169,8 @@ function WhatChanges({ change }: { change: Change }) {
                     <Value label="With">{change.email}</Value>
                     <Value label="Now">{accessNow(change.now)}</Value>
                     <Value label="Afterwards">
-                        Cannot open it through you. A project or public access that you agreed to stays.
+                        You do not share it with them. If they also have access through a group, a project or a level
+                        that you agreed to, they keep that.
                     </Value>
                 </dl>
             );
@@ -176,18 +179,20 @@ function WhatChanges({ change }: { change: Change }) {
                 <Text>
                     This removes the page, the map and every file of the dataset, for you and everyone else.{' '}
                     <strong>It cannot be undone.</strong> It has {count(change.versions, 'version')}, and you share it
-                    with {count(change.people, 'person', 'people')}.
+                    with {count(change.people, 'person', 'people')} and {count(change.groups, 'group')}.
                 </Text>
             );
     }
 }
 
-function accessNow({ has_account, has_access, until, is_invited }: Access): string {
-    if (has_access) {
-        return until ? `Can open it until ${day(until)}` : 'Can open it, without an end date';
+function accessNow({ has_account, role, until, invited_as }: Access): string {
+    if (role) {
+        const can = role === 'editor' ? 'Can see and change it' : 'Can see it, but not change it';
+
+        return until ? `${can}, until ${day(until)}` : `${can}, without an end date`;
     }
-    if (is_invited) {
-        return 'Invited, and has not answered yet';
+    if (invited_as) {
+        return `Invited to ${invited_as === 'editor' ? 'see and change it' : 'see it'}, and has not answered yet`;
     }
 
     return has_account ? 'You do not share it with them' : 'Has no account, and is not invited';

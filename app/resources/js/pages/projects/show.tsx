@@ -17,9 +17,10 @@ interface Props {
         next_page_url: string | null;
     };
     members: Member[];
+    groups: string[];
 }
 
-export default function Show({ project, is_owner, datasets, members }: Props) {
+export default function Show({ project, is_owner, datasets, members, groups }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -39,7 +40,11 @@ export default function Show({ project, is_owner, datasets, members }: Props) {
                 </div>
 
                 {datasets.data.length === 0 ? (
-                    <Text>There are no datasets here that you can see.</Text>
+                    <Text>
+                        There are no datasets here that you can see.
+                        {is_owner &&
+                            ' To add one, open one of your datasets and choose Change under Project and access.'}
+                    </Text>
                 ) : (
                     <ul className="flex flex-col gap-3">
                         {datasets.data.map((dataset) => (
@@ -64,7 +69,7 @@ export default function Show({ project, is_owner, datasets, members }: Props) {
                 {is_owner && (
                     <>
                         <Separator />
-                        <ProjectMembers projectId={project.id} members={members} />
+                        <ProjectMembers projectId={project.id} members={members} groups={groups} />
                         <Separator />
                         <ProjectSettings project={project} />
                     </>

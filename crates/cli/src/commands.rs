@@ -9,6 +9,8 @@ use serde_json::{Map, Value, json};
 use crate::api::{self, Api, Failed, Tries};
 use crate::config::{self, Login};
 use crate::text;
+use crate::text::say;
+use crate::upload;
 
 pub async fn login(address: &str) -> anyhow::Result<()> {
     let server = config::address(address)?;
@@ -32,7 +34,7 @@ pub async fn login(address: &str) -> anyhow::Result<()> {
     .datasets(1)
     .await?;
     config::keep(&login)?;
-    println!("Logged in to {}.", login.server);
+    say!("Logged in to {}.", login.server);
 
     Ok(())
 }
@@ -54,11 +56,11 @@ pub async fn list(as_json: bool) -> anyhow::Result<()> {
     }
 
     if as_json {
-        println!("{}", text::json(&Value::Array(all)));
+        say!("{}", text::json(&Value::Array(all)));
         return Ok(());
     }
     for dataset in &all {
-        println!(
+        say!(
             "{}  {}  ({}, {})",
             field(dataset, "id"),
             field(dataset, "title"),
@@ -76,7 +78,7 @@ pub async fn list(as_json: bool) -> anyhow::Result<()> {
 pub async fn show(dataset: &str, as_json: bool) -> anyhow::Result<()> {
     let shown = Api::current()?.get(&format!("datasets/{}", api::id(dataset)?)).await?;
     if as_json {
-        println!("{}", text::json(&shown));
+        say!("{}", text::json(&shown));
     } else {
         print_dataset(&shown);
     }
@@ -106,13 +108,29 @@ pub async fn edit(
 pub async fn status(version: &str, as_json: bool) -> anyhow::Result<()> {
     let status = Api::current()?.get(&format!("versions/{}", api::id(version)?)).await?;
     if as_json {
-        println!("{}", text::json(&status));
+        say!("{}", text::json(&status));
     } else {
-        println!("{}", field(&status, "status"));
+        say!("{}", field(&status, "status"));
+        upload::mention_release(&status);
         if status["failure_reason"].is_string() {
-            println!("{}", field(&status, "failure_reason"));
+            say!("{}", field(&status, "failure_reason"));
         }
     }
+
+    Ok(())
+}
+
+pub async fn release(version: &str) -> anyhow::Result<()> {
+    let api = Api::current()?;
+    let path = format!("versions/{}/release", api::id(version)?);
+    // Releasing it again changes nothing.
+    let response = api::retried(async || api::send(api.request(Method::POST, &path)).await).await?;
+    let released = api::body(response).await?;
+    say!(
+        "Released version {}, {}.",
+        field(&released, "number"),
+        field(&released, "name")
+    );
 
     Ok(())
 }
@@ -122,7 +140,7 @@ pub async fn grants(dataset: &str, as_json: bool) -> anyhow::Result<()> {
         .get(&format!("datasets/{}/grants", api::id(dataset)?))
         .await?;
     if as_json {
-        println!("{}", text::json(&grants));
+        say!("{}", text::json(&grants));
     } else {
         print_grants(&grants);
     }
@@ -130,17 +148,21 @@ pub async fn grants(dataset: &str, as_json: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub async fn share(dataset: &str, email: &str, until: Option<jiff::civil::Date>) -> anyhow::Result<()> {
+pub async fn share(dataset: &str, email: &str, until: Option<jiff::civil::Date>, editor: bool) -> anyhow::Result<()> {
     let api = Api::current()?;
     let path = format!("datasets/{}", api::id(dataset)?);
     let title = field(&api.get(&path).await?, "title");
-    let mut grant = json!({ "email": email });
+    let role = if editor { "editor" } else { "viewer" };
+    let mut grant = json!({ "email": email, "role": role });
     if let Some(day) = until {
         // The end of that day where the person is.
         let end = day.at(23, 59, 59, 0).to_zoned_datetime(jiff::tz::TimeZone::system())?;
         grant["expires_at"] = end.timestamp().to_string().into();
     }
-    confirm(&format!("Share \"{title}\" with {}?", text::clean(email)), email)?;
+    confirm(
+        &format!("Share \"{title}\" with {} as {role}?", text::clean(email)),
+        email,
+    )?;
     let grants = api.once(Method::POST, &format!("{path}/grants"), &grant).await?;
     print_grants(&grants);
 
@@ -179,7 +201,7 @@ pub async fn unshare(dataset: &str, email: &str) -> anyhow::Result<()> {
         }
         sent_before = true;
     }
-    println!("Access removed.");
+    say!("Removed. Someone who also has access through a group or a project keeps that.");
 
     Ok(())
 }
@@ -229,16 +251,16 @@ fn print_dataset(dataset: &Value) {
     ] {
         let value = field(dataset, name);
         if !value.is_empty() {
-            println!("{label}: {value}");
+            say!("{label}: {value}");
         }
     }
     let withdrawn = &dataset["withdrawn"];
     if !withdrawn.is_null() {
-        println!("Withdrawn: {}", field(withdrawn, "reason"));
+        say!("Withdrawn: {}", field(withdrawn, "reason"));
     }
     let version = &dataset["version"];
     if !version.is_null() {
-        println!(
+        say!(
             "Version {}: {}, {} bytes, {}",
             field(version, "number"),
             field(version, "name"),
@@ -247,7 +269,7 @@ fn print_dataset(dataset: &Value) {
         );
     }
     if let Some(description) = dataset["description"].as_str().filter(|text| !text.is_empty()) {
-        println!("\n{}", text::clean_lines(description));
+        say!("\n{}", text::clean_lines(description));
     }
 }
 
@@ -260,7 +282,13 @@ fn print_grants(grants: &Value) {
         } else {
             format!("  until {until}")
         };
-        println!("{}  {}{until}", field(grant, "email"), field(grant, "name"));
+        // Only a person has an address.
+        let who = if grant["email"].is_null() {
+            "group".to_owned()
+        } else {
+            field(grant, "email")
+        };
+        say!("{who}  {}  {}{until}", field(grant, "name"), field(grant, "role"));
     }
     if grants.is_empty() {
         eprintln!("Shared with nobody.");

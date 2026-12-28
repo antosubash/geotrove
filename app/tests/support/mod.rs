@@ -14,7 +14,10 @@ pub mod world;
 use std::path::Path;
 use std::process::Command;
 
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User};
+use app::models::{
+    Dataset, DatasetVersion, Grant, GrantRole, Group, GroupMember, Kind, Project, ProjectAccess, ProjectMember, Role,
+    Status, User,
+};
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
 use laravel::axum::http::{Request, Response};
@@ -34,6 +37,15 @@ pub async fn administrator() -> laravel::Result<User> {
     create!(User::factory() { is_admin: true }).await
 }
 
+/// Someone who is staff until the given dates: by signing in at the institute, and by the command.
+pub async fn staff(by_sign_in: Option<Timestamp>, by_hand: Option<Timestamp>) -> laravel::Result<User> {
+    create!(User::factory() {
+        staff_until: by_sign_in,
+        staff_by_hand_until: by_hand,
+    })
+    .await
+}
+
 pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
     create!(Dataset {
         owner_id: owner.id,
@@ -48,6 +60,62 @@ pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>
     create!(Grant {
         dataset_id: dataset.id,
         user_id: user.id,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+/// A group with these people in it. Every name is another one.
+pub async fn group_of(people: &[&User]) -> laravel::Result<Group> {
+    let group = create!(Group {
+        name: format!("Group {}", laravel::str::uuid7()),
+    })
+    .await?;
+    for person in people {
+        join(&group, person).await?;
+    }
+
+    Ok(group)
+}
+
+pub async fn join(group: &Group, person: &User) -> laravel::Result<GroupMember> {
+    create!(GroupMember {
+        group_id: group.id,
+        user_id: person.id,
+    })
+    .await
+}
+
+/// A grant that also lets the person change the dataset.
+pub async fn editor(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>) -> laravel::Result<Grant> {
+    create!(Grant {
+        dataset_id: dataset.id,
+        user_id: user.id,
+        role: GrantRole::Editor,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+pub async fn grant_group(dataset: &Dataset, group: &Group, expires_at: Option<Timestamp>) -> laravel::Result<Grant> {
+    create!(Grant {
+        dataset_id: dataset.id,
+        group_id: group.id,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+pub async fn member_group(
+    project: &Project,
+    group: &Group,
+    role: Role,
+    expires_at: Option<Timestamp>,
+) -> laravel::Result<ProjectMember> {
+    create!(ProjectMember {
+        project_id: project.id,
+        group_id: group.id,
+        role: role,
         expires_at: expires_at,
     })
     .await
@@ -77,15 +145,22 @@ pub async fn member(
     .await
 }
 
+/// The next version of the dataset, ready and released.
 pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+    let last: Option<i32> = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id))
+        .max(DatasetVersion::number)
+        .await?;
+
     create!(DatasetVersion {
         dataset_id: dataset.id,
-        number: 1,
+        number: last.unwrap_or(0) + 1,
         kind: Kind::Raster,
         status: Status::Ready,
         original_key: "originals/test",
         original_name: "snow.tif",
         size_bytes: 1,
+        released_at: laravel::now(),
     })
     .await
 }
@@ -106,6 +181,7 @@ pub async fn outlined_version(
         original_key: "originals/test",
         original_name: "data.tif",
         size_bytes: 1,
+        released_at: in_days(0).filter(|_| status == Status::Ready),
     })
     .await?;
     let [west, south, east, north] = bounds;
@@ -128,6 +204,9 @@ pub struct People {
     pub dataset: Dataset,
     pub owner: User,
     pub colleague: User,
+    /// Someone in a group that the dataset is shared with.
+    pub grouped: User,
+    pub editor: User,
     /// Those who get nothing as long as the dataset is held back.
     pub refused: Vec<(&'static str, Option<User>)>,
     /// The project of some of them. The dataset is not in it yet.
@@ -140,15 +219,24 @@ impl People {
         self.refused
             .iter()
             .map(|(who, person)| (*who, person.as_ref()))
-            .chain([("colleague", Some(&self.colleague)), ("owner", Some(&self.owner))])
+            .chain([
+                ("colleague through a group", Some(&self.grouped)),
+                ("colleague", Some(&self.colleague)),
+                ("editor", Some(&self.editor)),
+                ("owner", Some(&self.owner)),
+            ])
             .collect()
     }
 
-    pub fn named(&self, name: &str) -> &User {
+    /// Nobody for a guest, who has no account.
+    pub fn find(&self, name: &str) -> Option<&User> {
         self.everyone()
             .into_iter()
             .find_map(|(who, person)| person.filter(|_| who == name))
-            .expect("one of the people")
+    }
+
+    pub fn named(&self, name: &str) -> &User {
+        self.find(name).expect("one of the people")
     }
 }
 
@@ -156,16 +244,29 @@ pub async fn people() -> laravel::Result<People> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     let (colleague, expired) = (user().await?, user().await?);
-    let unverified = User::factory().unverified().create().await?;
+    // The staff date changes nothing for an account that counts as a guest.
+    let unverified = create!(User::factory().unverified() { staff_until: in_days(1) }).await?;
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
-    grant(&dataset, &unverified, None).await?;
+    editor(&dataset, &unverified, None).await?;
     let mut disabled = user().await?;
     update!(disabled {
-        disabled_at: laravel::now()
+        disabled_at: laravel::now(),
+        staff_by_hand_until: in_days(1),
     })
     .await?;
-    grant(&dataset, &disabled, None).await?;
+    editor(&dataset, &disabled, None).await?;
+
+    let (editing, former_editor) = (user().await?, user().await?);
+    editor(&dataset, &editing, None).await?;
+    editor(&dataset, &former_editor, in_days(-1)).await?;
+
+    // Whoever counts as a guest gets nothing through a group either. The former member is in another group now.
+    let (grouped, former_grouped) = (user().await?, user().await?);
+    let group = group_of(&[&grouped, &unverified, &disabled]).await?;
+    join(&group, &former_grouped).await?.delete().await?;
+    grant_group(&dataset, &group, None).await?;
+    group_of(&[&former_grouped]).await?;
 
     // Someone else's dataset, shared with someone else, which must not turn up anywhere.
     let mut decoy = dataset_of(&user().await?).await?;
@@ -178,6 +279,8 @@ pub async fn people() -> laravel::Result<People> {
     member(&project, &viewer, Role::Viewer, None).await?;
     member(&project, &contributor, Role::Contributor, in_days(1)).await?;
     member(&project, &former, Role::Contributor, in_days(-1)).await?;
+    let through_group = user().await?;
+    member_group(&project, &group_of(&[&through_group]).await?, Role::Viewer, None).await?;
     member(&project, &unverified, Role::Contributor, None).await?;
     member(&project, &disabled, Role::Contributor, None).await?;
     let other = project_of(&user().await?, ProjectAccess::Public).await?;
@@ -187,19 +290,26 @@ pub async fn people() -> laravel::Result<People> {
         dataset,
         owner,
         colleague,
+        grouped,
+        editor: editing,
         project,
         refused: vec![
             ("guest", None),
             ("stranger", Some(user().await?)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
+            ("expired editor", Some(former_editor)),
+            ("former group member", Some(former_grouped)),
             ("project owner", Some(project_owner)),
             ("project member", Some(viewer)),
             ("project contributor", Some(contributor)),
+            ("project member through a group", Some(through_group)),
             ("former project contributor", Some(former)),
             ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),
             ("administrator", Some(administrator().await?)),
+            ("staff", Some(staff(in_days(1), None).await?)),
+            ("former staff", Some(staff(in_days(-1), in_days(-2)).await?)),
         ],
     })
 }

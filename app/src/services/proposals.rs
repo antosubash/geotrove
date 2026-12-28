@@ -16,7 +16,7 @@ use super::invitations::{self, Offer};
 use super::openness::{self, Opening};
 use super::{accounts, deletions, hex_sha256, tokens};
 use crate::http::handlers::grants::{self, NewGrant};
-use crate::models::{Dataset, DatasetVersion, Grant, Invitation, Project, Proposal, User};
+use crate::models::{Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, Proposal, User};
 use crate::policies::Visitor;
 use crate::validation::reasons;
 
@@ -35,6 +35,7 @@ pub enum Change {
     Edit {
         details: Value,
     },
+    /// Only to see it. The owner makes someone an editor, or shares it with a group, on the page of the dataset.
     Share {
         email: String,
         expires_at: Option<Timestamp>,
@@ -179,6 +180,7 @@ enum ShownChange {
     Delete {
         versions: u64,
         people: u64,
+        groups: u64,
     },
 }
 
@@ -189,14 +191,16 @@ struct Field {
     after: Value,
 }
 
-/// How someone can open the dataset at the moment, through the owner alone.
+/// What the owner lets someone do at the moment, not counting groups and projects.
 #[derive(Serialize)]
 struct Access {
     has_account: bool,
-    has_access: bool,
+    /// Empty if the dataset is not shared with them.
+    role: Option<GrantRole>,
     /// When that ends, if it does.
     until: Option<Timestamp>,
-    is_invited: bool,
+    /// What they may do once they accept an open invitation.
+    invited_as: Option<GrantRole>,
 }
 
 #[derive(Serialize)]
@@ -233,9 +237,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
-            let form = NewGrant { email, expires_at };
-            checked = form.check(dataset, user);
-            let NewGrant { email, expires_at } = form;
+            checked = to_see(&email, expires_at).check(dataset, user);
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
@@ -244,10 +246,13 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
         }
         Change::Delete => {
             let versions = DatasetVersion::query().filter(DatasetVersion::dataset_id.eq(dataset.id));
-            let people = Grant::query().filter(Grant::dataset_id.eq(dataset.id) & Grant::active());
+            let grants = Grant::query().filter(Grant::dataset_id.eq(dataset.id) & Grant::active());
+            let groups = grants.clone().filter(Grant::group_id.is_not_null());
+            let people = grants.filter(Grant::user_id.is_not_null());
             let change = ShownChange::Delete {
                 versions: versions.count().await?,
                 people: people.count().await?,
+                groups: groups.count().await?,
             };
             (change, None)
         }
@@ -286,13 +291,15 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
         .await?;
     let versions = versions
         .iter()
-        .map(|version| json!([version.id, version.status, version.withdrawn_at]));
+        .map(|version| json!([version.id, version.status, version.withdrawn_at, version.released_at]));
     let grants = Grant::query()
         .filter(Grant::dataset_id.eq(dataset.id))
         .order_by(Grant::id.asc())
         .get()
         .await?;
-    let grants = grants.iter().map(|grant| json!([grant.user_id, grant.expires_at]));
+    let grants = grants
+        .iter()
+        .map(|grant| json!([grant.user_id, grant.group_id, grant.role, grant.expires_at]));
     let invitations = Invitation::query()
         .filter(Invitation::dataset_id.eq(dataset.id))
         .order_by(Invitation::id.asc())
@@ -301,6 +308,7 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
     let invitations = invitations.iter().map(|invitation| {
         json!([
             invitation.email,
+            invitation.role,
             invitation.access_until,
             invitation.expires_at,
             invitation.accepted_at
@@ -313,7 +321,7 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
 
     Ok(json!({
         "details": Settled::of(dataset),
-        "level": [json!(dataset.agreed_access), json!(dataset.project_id), json!(project)],
+        "level": [json!(dataset.agreed_now()), json!(dataset.project_id), json!(project)],
         "open_to_assistants": dataset.open_to_assistants,
         "versions": versions.collect::<Vec<_>>(),
         "grants": grants.collect::<Vec<_>>(),
@@ -340,13 +348,24 @@ fn differences(before: &Settled, after: &Settled) -> laravel::Result<Vec<Field>>
 async fn access_of(dataset: &Dataset, email: &str) -> laravel::Result<Access> {
     let grant = grant_of(dataset.id, email).await?;
     let to_them = Invitation::dataset_id.eq(dataset.id) & Invitation::email.eq(email) & Invitation::open();
+    let invitation = Invitation::query().filter(to_them).first().await?;
 
     Ok(Access {
         has_account: accounts::confirmed(email).await?.is_some(),
-        has_access: grant.is_some(),
+        role: grant.as_ref().map(|grant| grant.role),
         until: grant.and_then(|grant| grant.expires_at),
-        is_invited: Invitation::query().filter(to_them).exists().await?,
+        invited_as: invitation.map(|invitation| invitation.role),
     })
+}
+
+/// The form that the page of the dataset would send for this share.
+fn to_see(email: &str, expires_at: Option<Timestamp>) -> NewGrant {
+    NewGrant {
+        email: Some(email.to_owned()),
+        group: None,
+        role: GrantRole::Viewer,
+        expires_at,
+    }
 }
 
 async fn grant_of(dataset_id: Uuid, email: &str) -> laravel::Result<Option<Grant>> {
@@ -421,7 +440,7 @@ async fn make(
             format!("“{}” has been changed.", dataset.title)
         }
         Change::Share { email, expires_at } => {
-            let form = NewGrant { email, expires_at };
+            let form = to_see(&email, expires_at);
             form.check(dataset, owner)?;
             match grants::give_to(dataset, &form).await? {
                 Some(person) => format!("{} can now see “{}”.", person.name, dataset.title),
@@ -429,10 +448,11 @@ async fn make(
                     let offer = Offer {
                         dataset,
                         owner,
-                        access_until: form.expires_at,
+                        role: form.role,
+                        access_until: expires_at,
                     };
-                    invitations::invite(&form.email, Some(offer)).await?;
-                    format!("We've sent an invitation to {}.", form.email)
+                    invitations::invite(&email, Some(offer)).await?;
+                    format!("We've sent an invitation to {email}.")
                 }
             }
         }

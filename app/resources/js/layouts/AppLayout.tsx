@@ -7,6 +7,7 @@ import {
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
+    UserIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
@@ -111,6 +112,9 @@ function UserMenu({ name }: { name?: string }) {
     return (
         <Dropdown.Menu>
             {name && <Dropdown.Heading className="max-w-60 wrap-anywhere">{name}</Dropdown.Heading>}
+            <Dropdown.Item href="/account" icon={UserIcon}>
+                Account
+            </Dropdown.Item>
             <Dropdown.Item href="/tokens" icon={KeyIcon}>
                 Access tokens
             </Dropdown.Item>

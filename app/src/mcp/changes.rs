@@ -24,10 +24,11 @@ use crate::models::Dataset;
 use crate::policies::DatasetPolicy;
 use crate::services::details::{self, Details, Settled};
 use crate::services::proposals::{self, Change, State};
+use crate::services::versions;
 
 /// The same for a dataset that is hidden, for one that someone else decides about, and for one that does not exist.
 const NOT_CHANGEABLE: &str = "There is no dataset with this id that you may change. You can change a dataset if the \
-person you work for owns it and you may read it. They can change their other datasets in Geotrove.";
+person you work for owns it and has let AI assistants read it. They can change their other datasets in Geotrove.";
 
 const NO_PROPOSAL: &str = "There is no proposal with this id that you made. If it was to delete a dataset, this may mean \
 that the dataset is gone.";
@@ -141,7 +142,8 @@ impl Geotrove {
         title = "Prepare an upload",
         description = "Says how to add a file to a dataset. This changes nothing, and no file goes through this server. \
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
-            uploads it with the `geotrove` program. Put the path of the file in place of FILE.",
+            uploads it with the `geotrove` program. Put the path of the file in place of FILE, and what has changed since the last version in place \
+            of NOTE. A file that needs a note is shown to others only once someone releases it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn prepare_upload(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -151,8 +153,8 @@ impl Geotrove {
     #[tool(
         title = "Edit a dataset",
         description = "Changes the details that you give. Those that you leave out, or give as null, stay as they are. Works \
-            at once if nobody but the person you work for can find or open the dataset, and then gives the new details. \
-            Otherwise it only proposes the change, and gives a `proposal_id`.",
+            at once if nobody but the person you work for can find or open the dataset, now or from a day that is already \
+            set, and then gives the new details. Otherwise it only proposes the change, and gives a `proposal_id`.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -166,7 +168,8 @@ impl Geotrove {
 
     #[tool(
         title = "Propose to share a dataset",
-        description = "Proposes to let one person open a dataset, or to change when their access ends. Someone without \
+        description = "Proposes to let one person see a dataset, or to change when their access ends. Someone who may edit it can \
+            then only see it. Someone without \
             an account is invited by email. Nothing happens until the person you work for confirms it.",
         annotations(
             read_only_hint = false,
@@ -249,19 +252,25 @@ impl Geotrove {
     async fn prepared(&self, asked: &One) -> laravel::Result<CallToolResult> {
         self.may_write()?;
         let id = asked.id()?;
-        if let Err(error) = Dataset::filled_or_404(&self.visitor, id).await {
-            if error.status() != 404 {
-                return Err(error);
+        let dataset = match Dataset::filled_or_404(&self.visitor, id).await {
+            Ok(dataset) => dataset,
+            Err(error) if error.status() == 404 => {
+                // Others can open this one. An agent that runs commands could use the person's own login, so that the
+                // file would reach them without a click. So only the page.
+                Dataset::proposable_or_404(&self.visitor, id).await?;
+                return Ok(CallToolResult::structured(json!({ "page": page(id) })));
             }
-            // Others can open this one. An agent that runs commands could use the person's own login, so that the file
-            // would reach them without a click. So only the page.
-            Dataset::proposable_or_404(&self.visitor, id).await?;
-            return Ok(CallToolResult::structured(json!({ "page": page(id) })));
-        }
+            Err(error) => return Err(error),
+        };
+        let note = if versions::needs_note(&dataset).await? {
+            " --note \"NOTE\""
+        } else {
+            ""
+        };
 
         Ok(CallToolResult::structured(json!({
             "page": page(id),
-            "command": format!("geotrove upload FILE --dataset {id}"),
+            "command": format!("geotrove upload FILE --dataset {id}{note}"),
         })))
     }
 
@@ -296,18 +305,24 @@ impl Geotrove {
         let form = checked::<NewGrant>(cleaned(&share)?).await?;
         let owner = self.visitor.account().ok_or_else(|| laravel::abort(404))?;
         form.check(&dataset, owner)?;
-        let NewGrant { email, expires_at } = form;
+        let change = Change::Share {
+            email: named(form.email)?,
+            expires_at: form.expires_at,
+        };
 
-        self.propose(&dataset, &Change::Share { email, expires_at }).await
+        self.propose(&dataset, &change).await
     }
 
     async fn not_shared(&self, stop: StopSharing) -> laravel::Result<CallToolResult> {
         self.may_write()?;
         let dataset = self.proposable(&stop.dataset_id).await?;
         // Whether that person has access is not said here. The page tells the owner.
-        let NewGrant { email, .. } = checked(cleaned(&stop)?).await?;
+        let form = checked::<NewGrant>(cleaned(&stop)?).await?;
+        let change = Change::StopSharing {
+            email: named(form.email)?,
+        };
 
-        self.propose(&dataset, &Change::StopSharing { email }).await
+        self.propose(&dataset, &change).await
     }
 
     async fn deleted(&self, asked: &One) -> laravel::Result<CallToolResult> {
@@ -348,6 +363,11 @@ impl Geotrove {
 
         Ok(())
     }
+}
+
+/// The rules of the form ask for an address or a group, and an assistant can only give an address.
+fn named(email: Option<String>) -> laravel::Result<String> {
+    email.ok_or_else(|| laravel::abort(422))
 }
 
 fn page(dataset: Uuid) -> String {

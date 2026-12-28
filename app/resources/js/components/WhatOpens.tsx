@@ -3,59 +3,86 @@ import { Heading, Text } from '@fluxui-dev/react';
 import Plain from './Plain';
 
 export interface Opening {
-    /** Why the dataset cannot be made public now. */
+    /** Why the dataset cannot be opened that far now. */
     blocked: string | null;
-    versions: {
-        id: string;
-        number: number;
-        name: string;
-        size: string;
-        /** Not open now, but as soon as the owner makes it available again. */
-        withdrawn: boolean;
-        layers: { name: string; columns: string[] }[];
-        attachments: { name: string; size: string }[];
-    }[];
+    versions: OpenVersion[];
+}
+
+export interface OpenVersion {
+    id: string;
+    number: number;
+    name: string;
+    size: string;
+    change_note: string | null;
+    /** Not open now, but as soon as the owner makes it available again. */
+    withdrawn: boolean;
+    /** It is not known what is in the file. */
+    unread: boolean;
+    layers: { name: string; columns: string[] }[];
+    attachments: { name: string; size: string }[];
 }
 
 interface Props extends Pick<Opening, 'versions'> {
     /** Who gets it. */
-    to?: 'everyone' | 'them';
+    to: 'everyone' | 'staff' | 'them';
 }
 
+const headings: Record<Props['to'], string> = {
+    everyone: 'What everyone will see',
+    staff: 'What all staff will see',
+    them: 'The files that they will see',
+};
+
 /** Everything that others get once the dataset is open to them. */
-export default function WhatOpens({ versions, to = 'everyone' }: Props) {
+export default function WhatOpens({ versions, to }: Props) {
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>{to === 'everyone' ? 'What everyone will see' : 'The files that they will see'}</Heading>
+            <Heading level={2}>{headings[to]}</Heading>
             <Text>
-                {to === 'everyone'
-                    ? 'The title, the description and all other details, your name, and the map.'
-                    : 'And your name and the map.'}
+                {to === 'them'
+                    ? 'And your name and the map.'
+                    : 'The title, the description and all other details, your name, and the map.'}
             </Text>
-            {versions.length === 0 && <Text>There is no file yet.</Text>}
+            {versions.length === 0 && <Text>There is no file yet that others could see.</Text>}
             {versions.map((version) => (
                 <div key={version.id} className="flex flex-col gap-2">
                     <Text variant="strong" className="wrap-anywhere">
                         Version {version.number}: <Plain>{version.name}</Plain> ({version.size})
                     </Text>
                     {version.withdrawn && <Text>Withdrawn. It opens if you make it available again.</Text>}
-                    {version.layers.map((layer) => (
-                        <Text key={layer.name} className="wrap-anywhere">
-                            Columns of “<Plain>{layer.name}</Plain>”:{' '}
-                            <Plain>{layer.columns.join(', ') || 'none'}</Plain>
+                    {version.change_note && (
+                        <Text className="wrap-anywhere">
+                            What has changed: <Plain>{version.change_note}</Plain>
                         </Text>
-                    ))}
-                    {version.attachments.map((attachment) => (
-                        <Text key={attachment.name} className="wrap-anywhere">
-                            Attached: <Plain>{attachment.name}</Plain> ({attachment.size})
-                        </Text>
-                    ))}
+                    )}
+                    <Contents version={version} />
                 </div>
             ))}
             <Text>
-                The download is the file as you uploaded it. It holds everything that was in it, also layers, tables and
-                notes that the map and this list leave out. A file that you add later opens as soon as it is ready.
+                The download is the file as it was uploaded. {WHOLE_FILE} A file that is added later opens once you or
+                an editor releases it.
             </Text>
         </div>
+    );
+}
+
+export const WHOLE_FILE =
+    'It holds everything that was in it, also layers, tables and notes that the map and this list leave out.';
+
+/** The columns and attachments that others get with a version. */
+export function Contents({ version }: { version: OpenVersion }) {
+    return (
+        <>
+            {version.layers.map((layer) => (
+                <Text key={layer.name} className="wrap-anywhere">
+                    Columns of “<Plain>{layer.name}</Plain>”: <Plain>{layer.columns.join(', ') || 'none'}</Plain>
+                </Text>
+            ))}
+            {version.attachments.map((attachment) => (
+                <Text key={attachment.name} className="wrap-anywhere">
+                    Attached: <Plain>{attachment.name}</Plain> ({attachment.size})
+                </Text>
+            ))}
+        </>
     );
 }

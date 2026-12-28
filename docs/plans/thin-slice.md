@@ -109,7 +109,7 @@ geotrove/
 | `GET /versions/{version}/vector/{z}/{x}/{y}` | see | 6 |
 | `GET /versions/{version}/download` | see | 7 |
 
-Tiles and downloads of a version that is not `ready` answer 409 to people who can see it.
+Tiles and downloads of a version that is not `ready` answer 409 to people who may edit the dataset, and 404 to all others.
 
 ---
 
@@ -491,7 +491,7 @@ This task is two pull requests: the pages without a map, then the map (`dataset-
 - Create: `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`
 
 **Interfaces:**
-- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. Since #67 it lists the right that each route needs, and `access-levels.json` lists [who has it](release-1.md#tests-of-access).
+- Produces: `access-matrix.json`, listing the expected status of every route for guest, stranger, unverified account, colleague, colleague with an expired grant, and owner. It has since become a file for each feature in `access-matrix/`. Since #67 it lists the right that each route needs, and `access-levels.json` lists [who has it](release-1.md#tests-of-access).
 
 - [x] **Step 1: Write the matrix.** On every route that names a dataset or version, guest, stranger, unverified account and expired colleague get 404. The colleague can view, get tiles and download, and gets 404 on everything else. `GET /datasets`, `GET /datasets/create` and `POST /datasets` name none: they send a guest to sign-in and an unverified account to verification, and each person's list holds only what they can see.
 - [x] **Step 2: Write `every_route_is_listed`.** It compares the matrix with Laravel's route list, and fails naming any route that is missing.

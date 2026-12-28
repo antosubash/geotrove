@@ -1,7 +1,8 @@
 //! What the program does against the app. `transfers.rs` breaks its uploads and downloads.
 mod support;
 
-use app::models::{Dataset, Grant};
+use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status};
+use app::services::tokens::{self, Holder};
 use laravel::model::update;
 use serde_json::Value;
 use support::{Machine, application, person, script_token, serve};
@@ -57,6 +58,13 @@ async fn a_person_logs_in_creates_lists_shows_edits_and_logs_out() -> laravel::R
             (&"Snow height".into(), &"CC BY 4.0".into())
         );
 
+        // As in `geotrove list | head`: nobody reads the output any more.
+        let mut unread = machine.command(&["list"]).spawn()?;
+        drop(unread.stdout.take());
+        let unread = unread.wait_with_output().await?;
+        let said = String::from_utf8_lossy(&unread.stderr).into_owned();
+        assert!(unread.status.success() && said.is_empty(), "{said}");
+
         machine.run(&["logout"]).await?.ok();
         assert!(!machine.path("config/geotrove/login.json").exists());
         machine.run(&["list"]).await?.failed("login");
@@ -99,10 +107,17 @@ async fn a_dataset_is_shared_only_after_the_address_is_typed_again() -> laravel:
             .await?
             .ok();
         let grant: Grant = Grant::query().first().await?.expect("a grant");
-        assert_eq!(grant.user_id, ben.id);
+        assert_eq!((grant.user_id, grant.role), (Some(ben.id), GrantRole::Viewer));
         assert!(grant.expires_at.is_some());
         let grants = machine.run(&["grants", &id]).await?.ok();
-        assert!(grants.out.contains("ben@example.org"));
+        assert!(grants.out.contains("ben@example.org") && grants.out.contains("viewer"));
+
+        machine
+            .run_with(&["share", &id, "ben@example.org", "--editor"], "ben@example.org\n")
+            .await?
+            .ok();
+        let grant: Grant = Grant::query().first().await?.expect("a grant");
+        assert_eq!((grant.role, grant.expires_at), (GrantRole::Editor, None));
 
         machine
             .run_with(&["unshare", &id, "ben@example.org"], "no\n")
@@ -192,6 +207,86 @@ async fn a_token_is_only_sent_where_it_belongs() -> laravel::Result<()> {
             .output()
             .await?;
         assert_eq!(output.status.code(), Some(0));
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_corrected_file_says_what_changed_and_is_released() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let token = script_token(&ada).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], &token).await?.ok();
+        std::fs::write(machine.path("snow.tif"), b"not really a raster")?;
+        std::fs::write(machine.path("better.tif"), b"not a raster either")?;
+        machine
+            .run(&["upload", "snow.tif", "--title", "Snow depth", "--licence", "CC BY 4.0"])
+            .await?
+            .ok();
+        let mut first: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
+        // What the worker would do.
+        update!(first {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
+        let id = first.dataset_id.to_string();
+
+        let upload = ["upload", "better.tif", "--dataset", &id];
+        machine.run(&upload).await?.failed("Say what has changed");
+        machine
+            .run(&[&upload[..], &["--note", "The height was in feet"]].concat())
+            .await?
+            .ok();
+        let mut second = DatasetVersion::query()
+            .filter(DatasetVersion::number.eq(2))
+            .first_or_fail()
+            .await?;
+        assert_eq!(second.change_note.as_deref(), Some("The height was in feet"));
+
+        let release = ["release", &second.id.to_string()];
+        machine.run(&release).await?.failed("ready");
+        update!(second { status: Status::Ready }).await?;
+        let waits = machine.run(&["status", &second.id.to_string()]).await?.ok();
+        assert!(waits.out.contains("Not released"), "{}", waits.out);
+        let released = machine.run(&release).await?.ok();
+        assert!(released.out.contains("version 2"), "{}", released.out);
+        let shown = json(&machine.run(&["show", &id, "--json"]).await?.ok().out);
+        assert_eq!(shown["version"]["number"], 2);
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn an_assistant_that_may_not_read_the_dataset_is_told_nothing_of_a_release() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let token = tokens::issue(&ada, "Test", Holder::Assistant, true, 30).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], token.plain_text()).await?.ok();
+        std::fs::write(machine.path("snow.tif"), b"not really a raster")?;
+        machine
+            .run(&["upload", "snow.tif", "--title", "Snow depth", "--licence", "CC BY 4.0"])
+            .await?
+            .ok();
+        let mut version: DatasetVersion = DatasetVersion::query().first().await?.expect("a version");
+        update!(version {
+            status: Status::Ready,
+            released_at: laravel::now(),
+        })
+        .await?;
+
+        let status = machine.run(&["status", &version.id.to_string()]).await?.ok();
+        assert_eq!(status.out, "ready\n");
 
         Ok(())
     })

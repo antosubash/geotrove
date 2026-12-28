@@ -1,0 +1,38 @@
+import { Button, Input, Link } from '@fluxui-dev/react';
+import { Form, Head } from '@inertiajs/react';
+
+import AuthLayout from '@/layouts/AuthLayout';
+
+export default function TwoStepChallenge() {
+    return (
+        <AuthLayout
+            title="Enter your code"
+            description="Open your authenticator app and enter the 6 digits it shows"
+            footer={
+                <>
+                    Or, return to <Link href="/login">log in</Link>
+                </>
+            }
+        >
+            <Head title="Enter your code" />
+
+            <Form action="/login/code" method="post" resetOnError className="flex flex-col gap-6">
+                {/* Not a number field: recovery codes have letters, and a code may start with 0. */}
+                <Input
+                    name="code"
+                    label="Code"
+                    description="Without your phone, enter one of your recovery codes instead. If you have neither, ask an administrator for help."
+                    autoComplete="one-time-code"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    autoFocus
+                    required
+                />
+
+                <Button type="submit" variant="primary" className="w-full">
+                    Log in
+                </Button>
+            </Form>
+        </AuthLayout>
+    );
+}

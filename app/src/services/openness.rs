@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
@@ -21,17 +22,20 @@ pub struct Wish {
     project: Sometimes<Option<Uuid>>,
     /// Empty or left out, the dataset is held back.
     agreed_access: Option<AgreedAccess>,
-    /// Going public needs these two: the versions that the owner was shown, and that they agree to open them.
+    /// The moment from which everyone may see it. Empty or left out, there is none, also if there was one before.
+    public_from: Option<Timestamp>,
+    /// Opening it to all staff or to everyone, now or on a date, needs these two: the versions that the owner was shown,
+    /// and that they agree to open them.
     #[serde(default)]
     versions: BTreeSet<Uuid>,
     #[serde(default)]
     confirmed: bool,
 }
 
-/// What everyone would get if the dataset were public.
+/// What everyone would get if the dataset were public, and all staff if it were open to them.
 #[derive(Serialize)]
 pub struct Opening {
-    /// Why it cannot be made public now.
+    /// Why it cannot be opened that far now.
     pub blocked: Option<&'static str>,
     /// Why the list cannot say what is in every file. Nobody else may be let in then either.
     #[serde(skip)]
@@ -45,8 +49,11 @@ pub struct OpenVersion {
     number: i32,
     name: String,
     size: String,
+    change_note: Option<String>,
     /// Others get it only once its owner makes it available again, which then asks nothing.
     withdrawn: bool,
+    /// It is not known what is in the file.
+    unread: bool,
     /// Of a vector file, with every column. Empty for a raster.
     layers: Vec<OpenLayer>,
     attachments: Vec<OpenAttachment>,
@@ -64,54 +71,24 @@ struct OpenAttachment {
     size: String,
 }
 
-/// Lists every file that would open, also of older versions: whoever sees a dataset can download them all.
+/// Lists every file that would open, also of older versions: whoever sees a dataset can download them all. A version
+/// that waits for its release does not open: releasing it is a step of its own.
 pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     let all = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.ne(Status::Failed))
         .order_by(DatasetVersion::number.desc())
         .get()
         .await?;
-    // It would open by itself once it is ready, and nobody would have seen what is in it.
-    let is_expecting = all.iter().any(|version| version.status != Status::Ready);
-    let is_withdrawn = all.first().is_some_and(|newest| newest.withdrawn_at.is_some());
+    let (released, others): (Vec<_>, Vec<_>) = all.iter().partition(|version| version.released_at.is_some());
+    // The first file opens by itself once it is ready, and nobody would have seen what is in it.
+    let is_expecting = released.is_empty() && others.iter().any(|version| version.status != Status::Ready);
+    let is_withdrawn = released.first().is_some_and(|newest| newest.withdrawn_at.is_some());
 
     let mut versions = Vec::new();
-    let mut unread = false;
-    for version in all.iter().filter(|version| version.status == Status::Ready) {
-        let layers = match Meta::of(version) {
-            Ok(Meta::Vector(vector)) => vector
-                .layers
-                .into_iter()
-                .map(|layer| OpenLayer {
-                    name: layer.name,
-                    columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
-                })
-                .collect(),
-            Ok(Meta::Raster(_)) => Vec::new(),
-            Err(error) => {
-                laravel::report(error);
-                unread = true;
-                Vec::new()
-            }
-        };
-        let attachments = imports::attachments_of(version.id)
-            .await?
-            .into_iter()
-            .map(|attachment| OpenAttachment {
-                size: readable_size(attachment.size_bytes.unsigned_abs()),
-                name: attachment.name,
-            })
-            .collect();
-        versions.push(OpenVersion {
-            id: version.id,
-            number: version.number,
-            name: version.original_name.clone(),
-            size: readable_size(version.size_bytes.unsigned_abs()),
-            withdrawn: version.withdrawn_at.is_some(),
-            layers,
-            attachments,
-        });
+    for version in released {
+        versions.push(contents(version).await?);
     }
+    let unread = versions.iter().any(|version| version.unread);
 
     let unlisted = if is_expecting {
         Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
@@ -126,6 +103,8 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
         unlisted
     } else if is_withdrawn {
         Some("You have withdrawn the file. Make it available again first.")
+    } else if versions.is_empty() && !others.is_empty() {
+        Some("The file waits for its release. Release it first.")
     } else if versions.is_empty() {
         Some("There is no file yet that others could see.")
     } else {
@@ -136,6 +115,47 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
         blocked,
         unlisted,
         versions,
+    })
+}
+
+/// What others get with a version, for the person who decides whether they do.
+pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> {
+    let mut unread = false;
+    let layers = match Meta::of(version) {
+        Ok(Meta::Vector(vector)) => vector
+            .layers
+            .into_iter()
+            .map(|layer| OpenLayer {
+                name: layer.name,
+                columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
+            })
+            .collect(),
+        Ok(Meta::Raster(_)) => Vec::new(),
+        Err(error) => {
+            laravel::report(error);
+            unread = true;
+            Vec::new()
+        }
+    };
+    let attachments = imports::attachments_of(version.id)
+        .await?
+        .into_iter()
+        .map(|attachment| OpenAttachment {
+            size: readable_size(attachment.size_bytes.unsigned_abs()),
+            name: attachment.name,
+        })
+        .collect();
+
+    Ok(OpenVersion {
+        id: version.id,
+        number: version.number,
+        name: version.original_name.clone(),
+        size: readable_size(version.size_bytes.unsigned_abs()),
+        change_note: version.change_note.clone(),
+        withdrawn: version.withdrawn_at.is_some(),
+        unread,
+        layers,
+        attachments,
     })
 }
 
@@ -168,8 +188,13 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
 
         let project_id = wish.project.present().copied().unwrap_or(dataset.project_id);
         let agreed = wish.agreed_access;
+        // A dataset that is public already needs no date.
+        let public_from = wish.public_from.filter(|_| agreed != Some(AgreedAccess::Public));
+        let (agreed_before, public_before) = dataset.agreed_now();
         let moves = project_id != dataset.project_id;
-        let opens = moves && agreed.is_some() || agreed > dataset.agreed_access;
+        // Whoever closes a dataset further may have forgotten the date, so it counts as a new one then.
+        let sets_date = public_from.is_some() && (public_from != public_before || moves || agreed < agreed_before);
+        let opens = moves && agreed.is_some() || agreed > agreed_before || sets_date;
 
         if (moves || opens) && !wish.project.is_missing() && project_id.is_some() && project.is_none() {
             return Err(laravel::abort(404));
@@ -177,23 +202,33 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         if opens && wish.project.is_missing() {
             invalid!(project => "Choose a project, or none, to open the dataset further.");
         }
-        if dataset.kind == DatasetKind::Images && (agreed.is_some() || project_id.is_some()) {
+        if dataset.kind == DatasetKind::Images && (agreed.is_some() || public_from.is_some() || project_id.is_some()) {
             invalid!(agreed_access => PHOTOS);
         }
-        if project_id.is_none() && agreed.is_some() && moves {
+        if project_id.is_none() && moves && (agreed.is_some() || public_from.is_some()) {
             // What was agreed for the project must not carry over: without one it could open to everyone.
             invalid!(agreed_access => "A dataset that leaves its project is held back first. Open it again afterwards.");
         }
         if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
             invalid!(agreed_access => "Choose the project whose members should see it.");
         }
-        if opens && agreed == Some(AgreedAccess::Public) {
+        if sets_date && public_from <= Some(laravel::now().into()) {
+            invalid!(public_from => "Choose a date in the future.");
+        }
+        if sets_date || opens && agreed >= Some(AgreedAccess::Internal) {
             let opening = opening(&dataset).await?;
             if let Some(reason) = opening.blocked {
+                if sets_date {
+                    invalid!(public_from => reason);
+                }
                 invalid!(agreed_access => reason);
             }
             if !wish.confirmed {
-                invalid!(confirmed => "Confirm that everyone may see what is listed.");
+                invalid!(confirmed => if sets_date || agreed == Some(AgreedAccess::Public) {
+                    "Confirm that everyone may see what is listed."
+                } else {
+                    "Confirm that all staff may see what is listed."
+                });
             }
             if wish.versions != opening.versions.iter().map(|version| version.id).collect() {
                 invalid!(confirmed => "The files have changed in the meantime. Look at the list again.");
@@ -203,6 +238,7 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         update!(dataset {
             project_id: project_id,
             agreed_access: agreed,
+            public_from: public_from,
         })
         .await?;
 

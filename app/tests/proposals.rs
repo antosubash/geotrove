@@ -4,20 +4,21 @@ mod support;
 use std::time::Duration;
 
 use app::mail::InvitationEmail;
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Grant, Invitation, Proposal, Status, User};
+use app::models::{AgreedAccess, Dataset, Grant, GrantRole, Invitation, Proposal, Status, User};
 use app::services::deletions;
 use app::services::invitations::{self, Offer};
 use app::services::tokens::{self, Holder};
 use laravel::auth::{NewAccessToken, PersonalAccessToken};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use laravel::time::civil::date;
 use laravel::{mail, queue};
 use serde_json::Value;
 use support::mcp::call;
 use support::vector::{cities, vector_version};
-use support::{dataset_of, in_days, user, version_of};
+use support::{dataset_of, editor, grant, grant_group, group_of, in_days, user, version_of};
 
 /// Ada with a dataset that assistants may read, her assistant, and Grace, who has an account.
 struct Scene {
@@ -128,7 +129,7 @@ async fn a_share_takes_effect_only_after_the_click(app: Application) -> laravel:
     assert_eq!(shown["token"], "Research helper");
     assert_eq!(shown["change"]["email"], scene.grace.email);
     assert_eq!(shown["change"]["now"]["has_account"], true);
-    assert_eq!(shown["change"]["now"]["has_access"], false);
+    assert_eq!(shown["change"]["now"]["role"], json!(null));
     assert_eq!(shown["opens"]["details"]["description"], scene.dataset.description);
 
     let done = scene.confirm(&url, &page["seen"]).await;
@@ -143,12 +144,12 @@ async fn a_share_takes_effect_only_after_the_click(app: Application) -> laravel:
 #[laravel::test]
 async fn the_page_shows_the_end_of_access_now_and_afterwards(app: Application) -> laravel::Result<()> {
     let scene = Scene::new(app).await?;
-    Grant::give(scene.dataset.id, scene.grace.id, in_days(3)).await?;
+    Grant::give(scene.dataset.id, scene.grace.id, GrantRole::Viewer, in_days(3)).await?;
     let url = scene.share(&scene.grace.email).await;
 
     let page = scene.page(&url).await;
     let change = &page["proposal"]["change"];
-    assert_eq!(change["now"]["has_access"], true);
+    assert_eq!(change["now"]["role"], "viewer");
     assert!(change["now"]["until"].is_string(), "{change}");
     assert_eq!(change["expires_at"], json!(null));
 
@@ -188,11 +189,12 @@ async fn an_assistant_does_not_learn_who_has_access_or_an_account(app: Applicati
     let offer = Offer {
         dataset: &scene.dataset,
         owner: &scene.ada,
+        role: GrantRole::Viewer,
         access_until: None,
     };
     invitations::invite(invited, Some(offer)).await?;
     let member = user().await?;
-    Grant::give(scene.dataset.id, member.id, None).await?;
+    Grant::give(scene.dataset.id, member.id, GrantRole::Viewer, None).await?;
 
     for tool in ["share_dataset", "stop_sharing_dataset"] {
         let mut answers = Vec::new();
@@ -221,10 +223,11 @@ async fn an_assistant_does_not_learn_who_has_access_or_an_account(app: Applicati
 async fn ending_a_share_also_ends_an_invitation(app: Application) -> laravel::Result<()> {
     let _mail = mail::fake();
     let scene = Scene::new(app).await?;
-    Grant::give(scene.dataset.id, scene.grace.id, None).await?;
+    Grant::give(scene.dataset.id, scene.grace.id, GrantRole::Viewer, None).await?;
     let offer = Offer {
         dataset: &scene.dataset,
         owner: &scene.ada,
+        role: GrantRole::Viewer,
         access_until: None,
     };
     invitations::invite("partner@example.org", Some(offer)).await?;
@@ -233,7 +236,7 @@ async fn ending_a_share_also_ends_an_invitation(app: Application) -> laravel::Re
         let url = scene.propose("stop_sharing_dataset", json!({ "email": email })).await;
         let page = scene.page(&url).await;
         let now = &page["proposal"]["change"]["now"];
-        assert!(now["has_access"] == true || now["is_invited"] == true, "{now}");
+        assert!(now["role"] == "viewer" || now["invited_as"] == "viewer", "{now}");
         scene
             .confirm(&url, &page["seen"])
             .await
@@ -258,11 +261,12 @@ async fn an_edit_waits_once_others_can_open_the_dataset(app: Application) -> lar
         Grant::query().delete().await?;
         Invitation::query().delete().await?;
         match opened {
-            "shared" => Grant::give(dataset.id, scene.grace.id, None).await?,
+            "shared" => Grant::give(dataset.id, scene.grace.id, GrantRole::Viewer, None).await?,
             "invited" => {
                 let offer = Offer {
                     dataset: &dataset,
                     owner: &scene.ada,
+                    role: GrantRole::Viewer,
                     access_until: None,
                 };
                 invitations::invite("partner@example.org", Some(offer)).await?;
@@ -341,21 +345,52 @@ async fn a_change_after_the_look_stops_the_click(app: Application) -> laravel::R
     let scene = Scene::new(app).await?;
     let url = scene.share(&scene.grace.email).await;
 
-    for change in ["a description", "a version", "a grant", "an invitation"] {
+    let mut version = version_of(&scene.dataset).await?;
+    let mut partner = grant(&scene.dataset, &user().await?, None).await?;
+    for change in [
+        "a description",
+        "a release",
+        "a version",
+        "an editor",
+        "a group",
+        "an invitation",
+        "a day",
+    ] {
         let page = scene.page(&url).await;
         match change {
             "a description" => {
                 scene.call("edit_dataset", json!({ "description": "Private" })).await;
             }
             "a version" => {
-                let mut version = version_of(&scene.dataset).await?;
                 update!(version { status: Status::Failed }).await?;
             }
-            "a grant" => Grant::give(scene.dataset.id, user().await?.id, None).await?,
+            "a release" => {
+                update!(version {
+                    released_at: None::<Timestamp>
+                })
+                .await?;
+            }
+            "an editor" => {
+                update!(partner {
+                    role: GrantRole::Editor
+                })
+                .await?;
+            }
+            "a group" => {
+                grant_group(&scene.dataset, &group_of(&[]).await?, None).await?;
+            }
+            "a day" => {
+                let mut dataset = Dataset::find_or_fail(scene.dataset.id).await?;
+                update!(dataset {
+                    public_from: in_days(9)
+                })
+                .await?;
+            }
             _ => {
                 let offer = Offer {
                     dataset: &scene.dataset,
                     owner: &scene.ada,
+                    role: GrantRole::Viewer,
                     access_until: None,
                 };
                 invitations::invite("partner@example.org", Some(offer)).await?;
@@ -377,31 +412,36 @@ async fn a_change_after_the_look_stops_the_click(app: Application) -> laravel::R
 async fn nobody_is_let_in_while_a_file_is_on_its_way(app: Application) -> laravel::Result<()> {
     let scene = Scene::new(app).await?;
     let (_dir, file) = cities();
-    vector_version(&scene.app, &scene.dataset, &file).await?;
-    let mut second = create!(DatasetVersion {
-        dataset_id: scene.dataset.id,
-        number: 2,
-        kind: app::models::Kind::Vector,
+    let mut first = vector_version(&scene.app, &scene.dataset, &file).await?;
+    update!(first {
         status: Status::Converting,
-        original_key: "originals/second",
-        original_name: "second.gpkg",
-        size_bytes: 1,
+        released_at: None::<Timestamp>
     })
     .await?;
     let url = scene.share(&scene.grace.email).await;
 
     let page = scene.page(&url).await;
-    let shown = &page["proposal"];
-    assert!(shown["blocked"].as_str().expect("a reason").contains("on its way"));
-    assert_eq!(
-        shown["opens"]["opening"]["versions"][0]["layers"][0]["name"], "places",
-        "{shown}"
-    );
+    let blocked = page["proposal"]["blocked"].as_str().expect("a reason");
+    assert!(blocked.contains("on its way"), "{blocked}");
     scene.confirm(&url, &page["seen"]).await.assert_invalid(&["seen"]);
     assert!(!scene.grace_sees_it().await);
 
-    update!(second { status: Status::Failed }).await?;
+    // A corrected file waits for its own release, so it does not matter here.
+    update!(first {
+        status: Status::Ready,
+        released_at: laravel::now()
+    })
+    .await?;
+    let mut second = version_of(&scene.dataset).await?;
+    update!(second {
+        status: Status::Converting,
+        released_at: None::<Timestamp>
+    })
+    .await?;
     let page = scene.page(&url).await;
+    let versions = &page["proposal"]["opens"]["opening"]["versions"];
+    assert_eq!(versions.as_array().map(Vec::len), Some(1), "{versions}");
+    assert_eq!(versions[0]["layers"][0]["name"], "places", "{versions}");
     scene
         .confirm(&url, &page["seen"])
         .await
@@ -549,6 +589,7 @@ async fn confirming_while_the_dataset_is_deleted_ends(app: Application) -> larav
         let offer = Offer {
             dataset: &scene.dataset,
             owner: &scene.ada,
+            role: GrantRole::Viewer,
             access_until: None,
         };
         invitations::invite(&scene.grace.email, Some(offer)).await?;
@@ -572,6 +613,7 @@ async fn confirming_while_the_invitation_is_accepted_ends(app: Application) -> l
         let offer = Offer {
             dataset: &scene.dataset,
             owner: &scene.ada,
+            role: GrantRole::Viewer,
             access_until: None,
         };
         invitations::invite(&scene.grace.email, Some(offer)).await?;
@@ -629,7 +671,7 @@ async fn a_change_that_became_impossible_can_only_be_declined(app: Application) 
         ),
     ] {
         let mut scene = Scene::new(app.clone()).await?;
-        Grant::give(scene.dataset.id, scene.grace.id, None).await?;
+        Grant::give(scene.dataset.id, scene.grace.id, GrantRole::Viewer, None).await?;
         let url = scene.propose(tool, arguments).await;
         update!(scene.dataset {
             covers_to: Some(date(2023, 1, 1))
@@ -655,6 +697,25 @@ async fn a_change_that_became_impossible_can_only_be_declined(app: Application) 
             .await
             .assert_redirect_to("/proposals");
     }
+
+    Ok(())
+}
+
+/// The assistant is not told about it, so the page has to say what such a share takes away.
+#[laravel::test]
+async fn an_editor_becomes_a_viewer_only_after_the_owner_read_it(app: Application) -> laravel::Result<()> {
+    let scene = Scene::new(app).await?;
+    editor(&scene.dataset, &scene.grace, None).await?;
+    let url = scene.share(&scene.grace.email).await;
+
+    let page = scene.page(&url).await;
+    assert_eq!(page["proposal"]["change"]["now"]["role"], "editor");
+    assert_eq!(Grant::query().first_or_fail().await?.role, GrantRole::Editor);
+    scene
+        .confirm(&url, &page["seen"])
+        .await
+        .assert_redirect_to("/proposals");
+    assert_eq!(Grant::query().first_or_fail().await?.role, GrantRole::Viewer);
 
     Ok(())
 }

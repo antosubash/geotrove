@@ -1,10 +1,12 @@
-//! One dataset with everyone around it, to try the routes of `access-matrix.json` on.
+//! One dataset with everyone around it, to try the routes of `access-matrix/` on.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
+use app::settings;
 use laravel::axum::http::{Method, header};
+use laravel::feature;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -29,12 +31,17 @@ pub enum Version {
 /// Someone with an open invitation to the dataset. Only its owner learns about them.
 pub const INVITED: &str = "invited@example.org";
 
+/// An id that nothing has. The same each time, so that a test need not ask for it again.
+const MISSING: &str = "01890000-0000-7000-8000-000000000000";
+
 /// One dataset with everyone around it, and what the names in an address stand for.
 pub struct World {
     pub people: People,
     values: BTreeMap<&'static str, String>,
     /// What only shows up in the answers of people with access.
     pub private: Vec<String>,
+    /// Those of them that belong to the version, which has not been released in every situation.
+    pub of_version: Vec<String>,
     /// The browser in which the disabled account was signed in and remembered.
     disabled: TestResponse,
 }
@@ -47,6 +54,8 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         hold_all_back().await?;
+        // Otherwise the registration routes answer nobody.
+        feature::activate(settings::open_registration).await?;
         let people = people().await?;
         let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
@@ -84,10 +93,12 @@ impl World {
             ("proposal", laravel::str::uuid7().to_string()),
             ("fallback", "no-such-page".to_owned()),
             ("user", people.colleague.id.to_string()),
+            ("name", "upload_limit".to_owned()),
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);
         let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
+        let mut of_version = Vec::new();
 
         if let Some(version) = version {
             let (version, tile) = match version {
@@ -121,13 +132,14 @@ impl World {
                 })
                 .await?;
                 values.insert("attachment", attachment.id.to_string());
-                private.push(attachment.id.to_string());
+                of_version.push(attachment.id.to_string());
             }
-            private.push(version.id.to_string());
+            of_version.extend([version.id.to_string(), version.original_name.clone()]);
             if let Some((z, (x, y))) = tile {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
             }
         }
+        private.extend(of_version.clone());
         if let Some(situation) = situation {
             arrange(situation, &people).await?;
         }
@@ -136,6 +148,7 @@ impl World {
             people,
             values,
             private,
+            of_version,
             disabled,
         })
     }
@@ -160,10 +173,9 @@ impl World {
     /// The address on this dataset, and the same one with each name in turn standing for something
     /// that does not exist.
     pub fn addresses(&self, uri: &str) -> Vec<String> {
-        let missing = laravel::str::uuid7().to_string();
         let mut addresses = vec![self.fill(uri)];
         for name in uri.split('/').filter(|part| part.starts_with('{')) {
-            for other in [&missing, "999999999", "not-an-id"] {
+            for other in [MISSING, "999999999", "not-an-id"] {
                 addresses.push(self.fill(&uri.replace(name, other)));
             }
         }
@@ -171,7 +183,7 @@ impl World {
             assert!(
                 !address.contains('{'),
                 "{address}: say in `World::create` in app/tests/support/world.rs what the name in braces stands for, \
-                 or give the route a `version` in access-matrix.json"
+                 or give the route a `version` in access-matrix/"
             );
         }
 
