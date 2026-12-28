@@ -395,6 +395,8 @@ check "restoring into an empty system succeeds" bash scripts/restore.sh "$backup
 cat "$work/backup.log"
 check "the restore prints no password" no_secret_printed
 docker compose up -d --wait
+# As at the start: a job that waits from before the backup would replace the copies of the photo.
+docker compose stop photo-worker >/dev/null
 
 sign_in owner
 sign_in stranger

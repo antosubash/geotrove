@@ -123,7 +123,11 @@ check_features() {
     check "a member of the group sees no other dataset" expect 404 colleague GET "/datasets/$vector_dataset"
 
     sign_in careful
-    password_alone_is_not_enough() { [ "$(request careful GET /datasets)" != 200 ]; }
+    password_alone_is_not_enough() {
+        expect 401 careful GET /datasets && request careful POST /login "${json[@]}" \
+            -d '{"email":"careful@example.com","password":"long-enough-password"}' >/dev/null &&
+            grep -q two_factor "$work/body"
+    }
     check "two-step sign-in still asks for a code" password_alone_is_not_enough
     request careful POST /login/code "${json[@]}" -d "{\"code\":\"$(code_for "$two_step_key")\"}" >/dev/null
     check "the code from the same authenticator key signs in" expect 200 careful GET /datasets
@@ -147,7 +151,11 @@ check_features() {
 
 # The step in docs/backups.md for a restored system with another `APP_KEY`. It changes the system, so it comes last.
 check_another_app_key() {
-    APP_KEY=base64:$(openssl rand -base64 32) docker compose up -d --wait app >/dev/null
+    local key
+    key=base64:$(openssl rand -base64 32)
+    APP_KEY=$key docker compose up -d --wait app >/dev/null
+    has_the_key() { [ "$(docker compose exec -T app printenv APP_KEY)" = "$key" ]; }
+    check "the app runs with another key" has_the_key
     docker compose exec -T app geotrove accounts:two-step-off --all >/dev/null
     sign_in careful
     check "with another key, people sign in by password once two-step sign-in is off" expect 200 careful GET /datasets
