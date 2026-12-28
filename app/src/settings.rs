@@ -57,13 +57,13 @@ pub fn describe(name: &str) -> Option<&'static str> {
              another limit. Not set: no limit"
         }
         "disk_warning" => {
-            "Warn administrators when less than this many percent of the disk are free (1 to 99). false: never"
+            "Warn administrators when less than this many percent of the disk are free (1 to 99). Off (false): never"
         }
         "backup_warning" => {
-            "Warn administrators when no backup has finished for this many hours. false: only when a backup fails"
+            "Warn administrators when no backup has finished for this many hours. Off (false): only when a backup fails"
         }
         "conversion_warning" => {
-            "Warn administrators when a conversion has not ended after this many hours. false: never"
+            "Warn administrators when a conversion has not ended after this many hours. Off (false): never"
         }
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \

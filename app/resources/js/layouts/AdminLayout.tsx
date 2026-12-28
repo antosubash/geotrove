@@ -24,7 +24,7 @@ export default function AdminLayout({ title, children }: { title: string; childr
                     Administration
                 </Heading>
                 {/* Wraps, so that no screen, the current one included, is out of sight on a phone. */}
-                <Navbar aria-label="Administration" className="mt-2 mb-6 flex-wrap">
+                <Navbar aria-label="Administration" className="mt-2 mb-6 flex-wrap gap-y-4">
                     {SCREENS.map(([name, href]) => (
                         <Navbar.Item key={href} href={href} current={url.split('?')[0] === href}>
                             {name}
