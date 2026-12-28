@@ -1,5 +1,7 @@
 //! What people say about photos that they can see, and what those who check the collection decide about it.
 
+use std::collections::BTreeSet;
+
 use laravel::db::{self, Condition};
 use laravel::feature;
 use laravel::lang;
@@ -8,11 +10,16 @@ use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Action, Dataset, Deed, Image, ImageReport, ImageState, Reason, User, Verdict};
+use crate::jobs::{TellAboutReport, TellAboutWaitingReports};
+use crate::models::{
+    AccessLog, Action, Dataset, Deed, Grant, GrantRole, GroupMember, Image, ImageReport, ImageState, Reason,
+    ReportNotice, User, Verdict,
+};
 use crate::policies::Visitor;
 use crate::services::checking;
 use crate::services::images::lock_status;
@@ -56,7 +63,11 @@ pub async fn report(visitor: &Visitor, image: &Image, reason: Reason, note: Opti
                 invalid!(reason => lang::get!("You have reported many photos lately. Try again in a few hours."));
             }
         }
-        create!(ImageReport {
+        let is_hidden = Image::query()
+            .filter(Image::id.eq(image_id) & Image::is_hidden_by_report())
+            .exists()
+            .await?;
+        let report = create!(ImageReport {
             dataset_id: image.dataset_id,
             image_id: image.id,
             user_id: user_id,
@@ -65,9 +76,91 @@ pub async fn report(visitor: &Visitor, image: &Image, reason: Reason, note: Opti
             note: note.map(str::to_owned),
         })
         .await?;
+        // Once for each photo. `tell` takes care of the other reports, and of these if no email got through.
+        if hides && !is_hidden {
+            for checker in checkers_of(image.dataset_id).await? {
+                // Whoever reports a photo of their own collection knows.
+                if checker != user_id {
+                    TellAboutReport {
+                        report_id: report.id,
+                        user_id: checker,
+                    }
+                    .dispatch()
+                    .await?;
+                }
+            }
+        }
         Ok(hides)
     })
     .await
+}
+
+/// Who may check a collection: its owner, and the people and groups that it is shared with to edit. Whether that still
+/// holds is for the access rules, when the email is sent.
+async fn checkers_of(dataset_id: Uuid) -> laravel::Result<BTreeSet<u64>> {
+    let edits = Grant::dataset_id.eq(dataset_id) & Grant::role.eq(GrantRole::Editor) & Grant::active();
+    let grants = Grant::query().filter(edits).get().await?;
+    let groups: Vec<u64> = grants.iter().filter_map(|grant| grant.group_id).collect();
+    let members = GroupMember::query().filter(GroupMember::group_id.is_in(groups));
+
+    let mut checkers: BTreeSet<u64> = grants.iter().filter_map(|grant| grant.user_id).collect();
+    checkers.extend(members.pluck(GroupMember::user_id).await?);
+    checkers.extend(Dataset::find(dataset_id).await?.map(|dataset| dataset.owner_id));
+
+    Ok(checkers)
+}
+
+/// Sends one email to each person for whom reports wait that they were not told about. The answer says how many people were
+/// asked for: each job looks itself whether there is news. Whatever could not be sent comes up again a day later.
+pub async fn tell() -> laravel::Result<usize> {
+    let datasets: Vec<Uuid> = ImageReport::query()
+        .filter(is_open() & ImageReport::image_id.is_not_null())
+        .pluck(ImageReport::dataset_id)
+        .await?;
+
+    let mut people = BTreeSet::new();
+    for dataset_id in datasets.into_iter().collect::<BTreeSet<_>>() {
+        people.extend(checkers_of(dataset_id).await?);
+    }
+    for user_id in &people {
+        TellAboutWaitingReports { user_id: *user_id }.dispatch().await?;
+    }
+
+    Ok(people.len())
+}
+
+/// The reports that wait for this person and are news to them. What they reported themselves is none.
+pub async fn news_for(visitor: &Visitor, person: &User) -> laravel::Result<Vec<Uuid>> {
+    // The email about a hidden photo may still be on its way.
+    let is_late = ImageReport::hides.eq(false) | ImageReport::created_at.lt(laravel::now().minus(10.minutes()));
+    let is_own = ImageReport::user_id.is_not_null() & ImageReport::user_id.eq(person.id);
+    let is_known = ImageReport::notices.exists_where(ReportNotice::user_id.eq(person.id));
+
+    ImageReport::query()
+        .filter(waiting_for(visitor) & is_late & !is_own & !is_known)
+        .pluck(ImageReport::id)
+        .await
+}
+
+/// Notes that this person got an email about these reports. Without a mail server it only went to a log.
+pub async fn mark_told(person: &User, reports: &[Uuid]) -> laravel::Result<()> {
+    if feature::value(settings::mail_server).await?.is_none() {
+        return Ok(());
+    }
+    let user_id = i64::try_from(person.id)?;
+    let now: Timestamp = laravel::now().into();
+    for report_id in reports {
+        // It may have been deleted since, with its collection, or another job was faster.
+        db::query!(
+            "INSERT INTO report_notices (report_id, user_id, created_at)
+             SELECT id, {user_id}, {now} FROM image_reports WHERE id = {report_id}
+             ON CONFLICT DO NOTHING"
+        )
+        .insert()
+        .await?;
+    }
+
+    Ok(())
 }
 
 /// Whether someone has kept the copy that is shown now after such a report. A newer copy shows something else.
@@ -92,7 +185,7 @@ pub fn is_open() -> Condition {
 }
 
 /// The reports that wait for this person.
-fn waiting_for(visitor: &Visitor) -> Condition {
+pub fn waiting_for(visitor: &Visitor) -> Condition {
     ImageReport::checked_by(visitor) & is_open() & ImageReport::image_id.is_not_null()
 }
 

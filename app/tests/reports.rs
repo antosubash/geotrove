@@ -4,12 +4,15 @@ mod support;
 
 use std::num::NonZeroU32;
 
+use app::jobs::{TellAboutReport, TellAboutWaitingReports};
+use app::mail::{PhotoReportedEmail, ReportsWaitEmail};
 use app::models::{
     AccessLog, Action, AgreedAccess, Deed, Grant, Image, ImageReport, ImageSize, ImageState, User, Verdict,
 };
-use app::settings;
+use app::settings::{self, MailServer};
 use laravel::db;
 use laravel::feature;
+use laravel::mail;
 use laravel::model::update;
 use laravel::queue;
 use laravel::storage;
@@ -535,5 +538,138 @@ async fn an_administrator_keeps_or_withholds(app: Application) -> laravel::Resul
     assert_eq!(line.details.map(|details| details.by), Some(admin.name_and_address()));
     // Nothing is left that would let them in.
     decide(&reported, "keep", image.current_run_id).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn those_who_check_get_an_email_at_once_if_a_photo_is_hidden(app: Application) -> laravel::Result<()> {
+    set_up_email().await?;
+    let mail = mail::fake();
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+
+    report(&app, &image, &people.colleague, "private").await;
+    mail.assert_sent_times::<PhotoReportedEmail>(2);
+    for person in [&people.owner, &people.editor] {
+        mail.assert_sent_to::<PhotoReportedEmail>(person);
+    }
+    let sent = mail.sent::<PhotoReportedEmail>();
+    let text = sent[0].html().expect("a page");
+    assert!(text.contains(&people.dataset.title), "{text}");
+    // It says neither who reported it nor which photo it is.
+    let secrets = [
+        &people.colleague.name,
+        &people.colleague.email,
+        "secret.jpg",
+        "Behind the tree",
+    ];
+    assert!(secrets.iter().all(|secret| !text.contains(*secret)), "{text}");
+
+    // Another report about a photo that is hidden already can wait for the daily email.
+    app.travel(1.hours());
+    app.command("reports:tell").await.assert_successful();
+    mail.assert_sent_times::<ReportsWaitEmail>(0);
+    report(&app, &image, &people.editor, "offensive").await;
+    mail.assert_sent_times::<PhotoReportedEmail>(2);
+    app.travel(1.hours());
+    app.command("reports:tell").await.assert_successful();
+    // Whoever sent it knows.
+    mail.assert_sent_times::<ReportsWaitEmail>(1);
+    mail.assert_sent_to::<ReportsWaitEmail>(&people.owner);
+    Ok(())
+}
+
+async fn set_up_email() -> laravel::Result<()> {
+    let server = json!({"host": "mail.example.com", "from": "geotrove@example.com"});
+    feature::activate_with(settings::mail_server, serde_json::from_value::<MailServer>(server)?).await
+}
+
+#[laravel::test]
+async fn an_email_that_was_lost_is_made_up_for_a_day_later(app: Application) -> laravel::Result<()> {
+    set_up_email().await?;
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    {
+        // Nothing takes the emails out of this queue.
+        let _queue = queue::fake();
+        report(&app, &image, &people.colleague, "private").await;
+    }
+
+    let mail = mail::fake();
+    app.command("reports:tell").await.assert_successful();
+    mail.assert_sent_times::<ReportsWaitEmail>(0);
+    app.travel(1.days());
+    for _ in 0..2 {
+        app.command("reports:tell").await.assert_successful();
+        mail.assert_sent_times::<ReportsWaitEmail>(2);
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn other_reports_wait_for_one_email_a_day(app: Application) -> laravel::Result<()> {
+    set_up_email().await?;
+    let mail = mail::fake();
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    let mut editor = User::find_or_fail(people.editor.id).await?;
+    update!(editor { wants_emails: false }).await?;
+    let mut owner = User::find_or_fail(people.owner.id).await?;
+    update!(owner { locale: "de" }).await?;
+
+    report(&app, &image, &people.colleague, "mistake").await;
+    report(&app, &image, &people.colleague, "rights").await;
+    mail.assert_sent_times::<PhotoReportedEmail>(0);
+    for _ in 0..2 {
+        app.command("reports:tell").await.assert_successful();
+        mail.assert_sent_times::<ReportsWaitEmail>(1);
+    }
+    mail.assert_sent_to::<ReportsWaitEmail>(&people.owner);
+    let sent = mail.sent::<ReportsWaitEmail>();
+    let text = sent[0].html().expect("a page");
+    assert!(text.contains("2 Meldungen warten"), "{text}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_email_that_waited_too_long_is_not_sent(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "private").await;
+    let reported = &reports().await?[0];
+    let tell = async |user_id: u64| {
+        TellAboutReport {
+            report_id: reported.id,
+            user_id,
+        }
+        .dispatch_sync()
+        .await?;
+        TellAboutWaitingReports { user_id }.dispatch_sync().await
+    };
+
+    // Someone who may not check the collection learns nothing, whatever the job says.
+    tell(people.colleague.id).await?;
+    decide(&app, reported, &people.owner, "keep").await;
+    tell(people.owner.id).await?;
+    mail.assert_sent_times::<PhotoReportedEmail>(2);
+    mail.assert_sent_times::<ReportsWaitEmail>(0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn nobody_gets_the_same_news_every_day(app: Application) -> laravel::Result<()> {
+    set_up_email().await?;
+    let mail = mail::fake();
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "mistake").await;
+    app.command("reports:tell").await.assert_successful();
+    mail.assert_sent_times::<ReportsWaitEmail>(2);
+
+    // As from a job that was sent twice. The report still waits, but it is no news.
+    let user_id = people.owner.id;
+    TellAboutWaitingReports { user_id }.dispatch_sync().await?;
+    mail.assert_sent_times::<ReportsWaitEmail>(2);
     Ok(())
 }

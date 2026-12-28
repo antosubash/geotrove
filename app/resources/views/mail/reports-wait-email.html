@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("New reports about photos") }}</h1>
+    <p>{{ trans_choice(waiting, ":count report waits for a decision. You can look at the photo and decide.", ":count reports wait for a decision. You can look at the photos and decide.") }}</p>
+
+    {{ mail.button(__("See the reports"), url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

@@ -169,3 +169,23 @@ pub struct ContactEmail {
     pub lines: Vec<String>,
     pub url: String,
 }
+
+/// Tells someone who checks a collection that one of its photos is hidden until somebody decides about a report.
+#[derive(Mailable)]
+#[mail(subject = "A photo that you check was reported")]
+pub struct PhotoReportedEmail {
+    pub app: String,
+    pub title: String,
+    pub url: String,
+    pub account_url: String,
+}
+
+/// Tells someone who checks collections that reports have come in, at most once a day.
+#[derive(Mailable)]
+#[mail(subject = "New reports about photos")]
+pub struct ReportsWaitEmail {
+    pub app: String,
+    pub waiting: u64,
+    pub url: String,
+    pub account_url: String,
+}

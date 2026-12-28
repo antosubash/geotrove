@@ -15,8 +15,8 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
 use crate::services::{
-    accounts, conversions, covering, deletions, images, imports, invitations, leftovers, originals, proposals, uploads,
-    warnings,
+    accounts, conversions, covering, deletions, images, imports, invitations, leftovers, originals, proposals, reports,
+    uploads, warnings,
 };
 
 #[schedule::tasks]
@@ -24,6 +24,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
     schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("proposals:clean").daily().without_overlapping();
+    schedule.command("reports:tell").daily_at("06:00").without_overlapping();
     schedule.command("leftovers:clean").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
@@ -47,6 +48,17 @@ pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> 
 pub async fn clean_proposals(console: &mut Console) -> laravel::Result<()> {
     let removed = proposals::remove_old().await?;
     console.success(format!("Old proposals removed: {removed}."));
+
+    Ok(())
+}
+
+/// Tell those who check collections by email about reports that they were not told about yet.
+#[command("reports:tell")]
+pub async fn tell_about_reports(console: &mut Console) -> laravel::Result<()> {
+    let people = reports::tell().await?;
+    console.success(format!(
+        "People with waiting reports: {people}. Each gets an email if there is news."
+    ));
 
     Ok(())
 }
