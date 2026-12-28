@@ -20,15 +20,19 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(&request, &dataset, &owner).await?;
+    let Some(email) = form.email else {
+        invalid!(email => "Only a person can be invited by email.");
+    };
 
     let offer = Offer {
         dataset: &dataset,
         owner: &owner,
+        role: form.role,
         access_until: form.expires_at,
     };
-    invitations::invite(&form.email, Some(offer)).await?;
+    invitations::invite(&email, Some(offer)).await?;
 
-    Ok(Redirect::back().with("status", format!("We've sent an invitation to {}.", form.email)))
+    Ok(Redirect::back().with("status", format!("We've sent an invitation to {email}.")))
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, invitation)): Params<(Uuid, Uuid)>) -> laravel::Result<Redirect> {

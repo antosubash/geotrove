@@ -14,7 +14,7 @@ use serde_json::json;
 
 use crate::models::{DatasetVersion, Status, User};
 use crate::services::sizes::readable_size;
-use crate::services::storage_use;
+use crate::services::{storage_use, warnings};
 
 /// How many rows a list shows at once.
 const PER_PAGE: u64 = 50;
@@ -33,6 +33,8 @@ pub async fn show() -> laravel::Result<Page> {
             "accounts" => json!({ "all": User::query().count().await?, "disabled": disabled }),
             "stored" => readable_size(storage_use::in_total().await?.total()),
             "failed_this_week" => failed,
+            "warnings" => warnings::recent().await?,
+            "checked_lately" => warnings::is_checked().await?,
         },
     ))
 }

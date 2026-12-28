@@ -2,6 +2,7 @@
 
 mod support;
 
+use geotrove_tables::TableError;
 use serde_json::{Value, json};
 use support::{Written, assert_close, by_name, filter, sql, table_of};
 
@@ -154,4 +155,56 @@ fn each_layer_answers_for_itself() {
         )
         .unwrap();
     assert_eq!(by_name(&rows), expected);
+}
+
+#[test]
+fn a_table_can_be_read_page_by_page() {
+    let stations = table_of(STATIONS, None);
+    let number = [filter("CTRY", "equal", json!("AU"))];
+    let (up, down) = (
+        json!({ "column": "ELEV(M)" }),
+        json!({ "column": "STATION NAME", "descending": true }),
+    );
+    for (filters, sort) in [
+        (json!([]), Value::Null),
+        (json!(number), Value::Null),
+        (json!(number), up),
+        (json!([]), down),
+    ] {
+        let page = |skip: u64, limit: usize| {
+            let asked = json!({
+                "columns": ["STATION NAME", "ELEV(M)"], "filters": filters, "sort": sort, "skip": skip, "limit": limit,
+            });
+            stations.rows(asked).unwrap()
+        };
+        let whole = page(0, 100);
+        let pages: Vec<_> = [0, 30, 60, 90]
+            .into_iter()
+            .flat_map(|skip| page(skip, 30).rows)
+            .take(100)
+            .collect();
+        assert_eq!(pages, whole.rows, "{filters} {sort}");
+        let last = page(whole.fitting - 1, 30);
+        assert_eq!((last.rows.len(), last.fitting), (1, whole.fitting));
+        assert!(page(whole.fitting, 30).rows.is_empty());
+    }
+    let without_order = stations.rows(json!({ "skip": u64::MAX, "limit": 100 })).unwrap();
+    assert!(without_order.rows.is_empty());
+    let refused = stations.rows(json!({ "sort": { "column": "CTRY" }, "skip": 1001 }));
+    assert!(matches!(refused, Err(TableError::Refused { field, .. }) if field == "skip"));
+}
+
+#[test]
+fn a_wide_table_can_be_read_in_parts() {
+    let countries = table_of(COUNTRIES, None);
+    let part = |skip: usize| countries.rows(json!({ "skip_columns": skip, "limit": 1 })).unwrap();
+    let whole = countries.open().unwrap();
+    let names: Vec<Value> = whole.columns().iter().map(|column| json!(column.name)).collect();
+    let mut seen = Vec::new();
+    for skip in (0..names.len()).step_by(20) {
+        assert_eq!(part(skip).column_count, names.len());
+        seen.extend(part(skip).columns.iter().map(|column| column["name"].clone()));
+    }
+    assert_eq!(seen, names);
+    assert!(part(names.len()).columns.is_empty());
 }

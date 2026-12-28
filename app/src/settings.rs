@@ -52,6 +52,19 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
+        "storage_limit" => {
+            "How many bytes each person may store, map copies included. Administrators can give single accounts \
+             another limit. Not set: no limit"
+        }
+        "disk_warning" => {
+            "Warn administrators when less than this many percent of the disk are free (1 to 99). false: never"
+        }
+        "backup_warning" => {
+            "Warn administrators when no backup has finished for this many hours. false: only when a backup fails"
+        }
+        "conversion_warning" => {
+            "Warn administrators when a conversion has not ended after this many hours. false: never"
+        }
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
              Not set: the whole disk"
@@ -65,8 +78,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",
         "questions_per_minute" => {
-            "How many questions about the data of datasets each token may ask in a minute. People without a token \
-             count by their network address"
+            "How many questions about the data of datasets each token or account may ask in a minute, also by looking \
+             through a table. Guests count by their network address"
         }
         _ => return None,
     })
@@ -83,7 +96,21 @@ pub fn is_secret(name: &str) -> bool {
 /// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
 /// where email goes gets the links that reset passwords, and could open private data with them.
 pub fn is_open_to_administrators(name: &str) -> bool {
-    matches!(name, "open_registration" | "upload_limit" | "conversion_space")
+    can_be_off(name)
+        || matches!(
+            name,
+            "open_registration" | "upload_limit" | "storage_limit" | "conversion_space"
+        )
+}
+
+/// Whether it is a limit of a warning, which has a number or is off. Off is written as `false`.
+pub fn can_be_off(name: &str) -> bool {
+    matches!(name, "disk_warning" | "backup_warning" | "conversion_warning")
+}
+
+/// Whether its number is one of bytes.
+pub fn is_in_bytes(name: &str) -> bool {
+    matches!(name, "upload_limit" | "storage_limit" | "conversion_space")
 }
 
 /// The value as people may see it, or nothing if it is not set.
@@ -115,7 +142,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
         }
     };
 
-    if value == Value::Bool(false) && !setting.is_rich() {
+    if value == Value::Bool(false) && (can_be_off(setting.name()) || !setting.is_rich()) {
         feature::deactivate(setting).await
     } else {
         feature::activate_with(setting, value).await
@@ -130,6 +157,11 @@ pub fn open_registration() -> bool {
 #[flag]
 pub fn upload_limit() -> Option<UploadLimit> {
     Some(UploadLimit::default())
+}
+
+#[flag]
+pub fn storage_limit() -> Option<NonZeroU64> {
+    None
 }
 
 #[flag]
@@ -195,6 +227,67 @@ pub fn mail_server() -> Option<MailServer> {
 #[flag]
 pub fn mail_password() -> Option<Secret> {
     None
+}
+
+#[flag]
+pub fn disk_warning() -> Option<FreePercent> {
+    Some(FreePercent(10))
+}
+
+#[flag]
+pub fn backup_warning() -> Option<Hours> {
+    Some(Hours(48))
+}
+
+#[flag]
+pub fn conversion_warning() -> Option<Hours> {
+    Some(Hours(24))
+}
+
+/// A share of the disk that is free, in percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct FreePercent(u8);
+
+impl FreePercent {
+    pub fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl TryFrom<u64> for FreePercent {
+    type Error = String;
+
+    fn try_from(percent: u64) -> Result<Self, String> {
+        match u8::try_from(percent) {
+            Ok(percent @ 1..=99) => Ok(Self(percent)),
+            _ => Err("give a number of percent from 1 to 99".to_owned()),
+        }
+    }
+}
+
+/// A time to wait, in hours. Ten years at most, so that it can be taken from the current time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct Hours(u32);
+
+impl Hours {
+    const MOST: u32 = 87_600;
+
+    pub fn get(self) -> i64 {
+        self.0.into()
+    }
+}
+
+impl TryFrom<u64> for Hours {
+    type Error = String;
+
+    fn try_from(hours: u64) -> Result<Self, String> {
+        match u32::try_from(hours) {
+            Ok(hours @ 1..=Self::MOST) => Ok(Self(hours)),
+            _ => Err(format!("give a number of hours from 1 to {}", Self::MOST)),
+        }
+    }
 }
 
 /// The largest file, in bytes, that people may upload. No other place holds this number.

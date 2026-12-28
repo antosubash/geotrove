@@ -40,7 +40,11 @@ For example, every night at 2, with `crontab -e`:
 0 2 * * * cd /srv/geotrove && bash scripts/backup.sh /srv/geotrove-backup >>/var/log/geotrove-backup.log 2>&1
 ```
 
-Make sure that someone reads the log, or hears about a failed run.
+Geotrove warns its administrators, by email and on the administration screens, when a backup fails, and when none has finished for 48 hours. The setting `backup_warning` changes the hours, and `false` leaves only the warning about failures, for example if you back up the machine in another way:
+
+```sh
+docker compose exec app geotrove settings:set backup_warning false
+```
 
 A backup that was never restored may not work. This checks that nothing in one is missing or changed, without restoring it. It reads every file, and starts the database if it is not running:
 

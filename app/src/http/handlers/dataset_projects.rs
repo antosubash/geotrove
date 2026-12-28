@@ -32,6 +32,7 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
         Some(project_id) => projects::named(&visitor, project_id).await?,
         None => None,
     };
+    let (agreed_access, public_from) = dataset.agreed_now();
     let opening = openness::opening(&dataset).await?;
 
     Ok(inertia::render(
@@ -40,7 +41,8 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             "dataset" => json!({
                 "id": dataset.id,
                 "title": dataset.title,
-                "agreed_access": dataset.agreed_access,
+                "agreed_access": agreed_access,
+                "public_from": public_from,
                 "is_in_project": dataset.project_id.is_some(),
             }),
             // Nothing if the owner of the dataset may not open the project any more.

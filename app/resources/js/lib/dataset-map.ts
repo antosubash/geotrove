@@ -12,6 +12,7 @@ import {
 } from 'maplibre-gl';
 
 import { layerColour } from '@/lib/layer-colour';
+import { addMapTools } from '@/lib/map-tools';
 import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
 import { colourOf, layerStyle, type Style } from '@/lib/style';
 
@@ -58,6 +59,10 @@ let maps = 0;
 const schemes = new WeakMap<Map, string>();
 /** What each map shows now, for its popups. */
 const styles = new WeakMap<Map, Style | null>();
+/** The layers that the visitor has switched off, which a new style leaves off. */
+const hidden = new WeakMap<Map, ReadonlySet<string>>();
+/** The popup that each map has open. */
+const popups = new WeakMap<Map, Popup>();
 
 /**
  * Draws a version in `element`. Tiles are asked for one by one, and each request checks access. When one is
@@ -91,18 +96,15 @@ export async function createDatasetMap(
     });
 
     const [west, south, east, north] = version.bounds;
-    map = new Map({
-        container: element,
-        style: datasetStyle(version, scheme),
-        bounds: [
-            [west, south],
-            [east, north],
-        ],
-        // A single point has no size, and would otherwise be shown as close as the map goes.
-        fitBoundsOptions: { padding: 24, maxZoom: Math.max(version.maxzoom, 4) },
-        ...PLAIN_MAP,
-    });
+    const bounds: [[number, number], [number, number]] = [
+        [west, south],
+        [east, north],
+    ];
+    // A single point has no size, and would otherwise be shown as close as the map goes.
+    const fitBoundsOptions = { padding: 24, maxZoom: Math.max(version.maxzoom, 4) };
+    map = new Map({ container: element, style: datasetStyle(version, scheme), bounds, fitBoundsOptions, ...PLAIN_MAP });
     keepNorthUp(map);
+    addMapTools(map, bounds, fitBoundsOptions);
     schemes.set(map, scheme);
     styles.set(map, version.style);
     if (version.kind === 'vector') {
@@ -118,15 +120,24 @@ export function applyStyle(map: Map, version: MapVersion, style: Style | null): 
     const scheme = schemes.get(map);
     if (scheme) {
         styles.set(map, style);
-        map.setStyle(datasetStyle({ ...version, style }, scheme));
+        map.setStyle(datasetStyle({ ...version, style }, scheme, hidden.get(map)));
     }
+}
+
+/** Takes these layers of a vector file off the map, and shows all others. */
+export function hideLayers(map: Map, version: MapVersion, names: string[]): void {
+    // Nothing to draw again, as when the map has just been made.
+    if (names.length === 0 && !hidden.get(map)?.size) return;
+    hidden.set(map, new Set(names));
+    // It may tell of a shape that is not there any more.
+    popups.get(map)?.remove();
+    applyStyle(map, version, styles.get(map) ?? null);
 }
 
 /** A tap on a shape shows the columns that its layer's style names. */
 function showPopups(map: Map, version: MapVersion): void {
-    let popup: Popup | undefined;
     map.on('click', ({ point, lngLat }) => {
-        popup?.remove();
+        popups.get(map)?.remove();
         const style = styles.get(map) ?? null;
         const shown = version.layers.flatMap((layer, index) => {
             const columns = layerStyle(style, layer.name)?.popup ?? [];
@@ -144,10 +155,11 @@ function showPopups(map: Map, version: MapVersion): void {
             return;
         }
         const { columns } = shown.find(({ index }) => feature.layer.id.startsWith(`data-${index}-`))!;
-        popup = new Popup({ maxWidth: 'min(280px, 80vw)' })
+        const popup = new Popup({ maxWidth: 'min(280px, 80vw)' })
             .setLngLat(lngLat)
             .setDOMContent(popupContent(columns, feature.properties))
             .addTo(map);
+        popups.set(map, popup);
     });
 }
 
@@ -194,7 +206,7 @@ function tileUrl(scheme: string, version: MapVersion, look?: Look): string {
     return drawn ? `${url}?min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}` : url;
 }
 
-export function datasetStyle(version: MapVersion, scheme: string): StyleSpecification {
+export function datasetStyle(version: MapVersion, scheme: string, off?: ReadonlySet<string>): StyleSpecification {
     const tiles = { tiles: [tileUrl(scheme, version)], bounds: version.bounds, maxzoom: version.maxzoom };
     const data: SourceSpecification =
         version.kind === 'raster'
@@ -207,7 +219,11 @@ export function datasetStyle(version: MapVersion, scheme: string): StyleSpecific
         version.kind === 'raster'
             ? // Pixels stay sharp, as they are in the file.
               [{ id: 'data', type: 'raster', source: 'data', paint: { 'raster-resampling': 'nearest' } }]
-            : vectorLayers(version),
+            : vectorLayers(version).map((layer) =>
+                  'source-layer' in layer && off?.has(layer['source-layer']!)
+                      ? ({ ...layer, layout: { ...layer.layout, visibility: 'none' } } as LayerSpecification)
+                      : layer,
+              ),
     );
 }
 

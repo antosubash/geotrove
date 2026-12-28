@@ -185,7 +185,7 @@ For every situation and person, one more test compares the page with the catalog
 
 | Route | Who | Task |
 | --- | --- | --- |
-| `GET /datasets/{dataset}/edit`, `PATCH /datasets/{dataset}` | edit (manage until #40) | #64 |
+| `GET /datasets/{dataset}/edit`, `PATCH /datasets/{dataset}` | edit | #64 |
 | `POST /datasets/{dataset}/invitations`, `DELETE /datasets/{dataset}/invitations/{invitation}` | manage | #65 |
 | `GET /invitations?token=…`, `POST /invitations` with the token in the form | whoever has the link | #65 |
 | `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback` | guests | #41 |
@@ -194,11 +194,12 @@ For every situation and person, one more test compares the page with the catalog
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
-| `GET /versions/{version}/style`, `PUT` and `DELETE` on it | edit (manage until #40) | #45 |
+| `GET /versions/{version}/style`, `PUT` and `DELETE` on it | edit | #45 |
 | `GET /datasets/{dataset}/log` | manage | #48 |
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `PUT /admin/accounts/{user}/storage-limit` | administrators | #143 |
 | `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
 | `GET`, `PATCH` and `DELETE /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137, #138 |
 | `GET`, `POST` and `DELETE /account/two-step`, `POST /account/two-step/confirm`, `POST /account/two-step/recovery-codes` | the same, once they have just confirmed their password | #140 |
@@ -477,7 +478,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 - being an administrator opens no dataset and adds nothing to lists or the catalog
 - a disabled account cannot sign in, its sessions and remembered sign-ins end at once, and it counts as a guest; people it shared with keep their access
 - an administrator cannot disable themselves
-- storage adds up originals, map copies, tables and attachments, for each account and in total
+- storage adds up originals, map copies, tables, photos and attachments, for each account and in total
 - the settings page changes only the settings that cannot open private data, and never shows a secret
 
 **Done when** only administrators reach the screens.
@@ -510,7 +511,7 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 
 **Withdrawing** hides a ready version and can be undone. Its files do not change. If it is the newest shown version, people who see the dataset find the notice, the date and the reason on its page. The version before it does not take its place, because it may have the same fault. Tiles and downloads answer 410 to them, and still work for those who may edit.
 
-**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version was deleted. The owner types the title to confirm.
+**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version was deleted. The owner types `delete` to confirm.
 
 Whatever adds a row for a dataset turns the error for a dataset deleted a moment before into a 404, with `deletions::gone_is_404`. New files of a version go into one of the three folders above, or `deletions::FOLDERS` has to name theirs.
 
@@ -568,7 +569,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 **Files:** migrations, `app/src/policies/dataset.rs`, models `Group` and `Grant`, handlers `grants` and `projects`, `Sharing.tsx`, `app/tests/levels.rs`
 
 - **Internal** opens a dataset, or the page of a project, to staff. Choosing it asks for the same confirmation as going public, because nobody knows all staff by name. `accounts:staff {email} --days {n}` sets `staff_by_hand_until`, so this task does not wait for #41.
-- **From a date:** once `public_from` has passed, the owner's level counts as public. A project still narrows it. Only the owner sees the date. Choosing it asks for the same confirmation as going public.
+- **From a date:** once `public_from` has passed, the owner's level counts as public. A project still narrows it. Code reads the level with `Dataset::agreed_now()`, or with `agreed_to` in a condition, and never `agreed_access` alone. Only the owner sees the date. Choosing it asks for the same confirmation as going public.
 - **Groups:** a grant or a project membership names a person or a group. Staff can share with every group, others only with groups they belong to. #68 adds the page to manage them; until then, tests make them.
 - **Editors** get the edit right. Until now, every grant was a viewer's. If #45, #48 or #23 is merged later than this task, it adds its own test as an editor.
 
@@ -576,7 +577,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 - every row and column of [Who can see a dataset](#who-can-see-a-dataset), for lists and pages
 - one second before `public_from` a guest gets 404, at that moment 200, without any job running
-- lowering the level, moving to another project, leaving one, or its deletion also clears `public_from`, so an old date never opens a dataset later
+- lowering the level, moving to another project, leaving one, or its deletion also clears `public_from`, unless the owner confirms the date again, so an old date never opens a dataset later
 - the date never shows on the page or in the API to anyone but the owner
 - someone with a grant of their own that has ended, and one through a group that has not, still sees the dataset, and the other way round
 - leaving a group ends access from the next request on; deleting a group ends its grants

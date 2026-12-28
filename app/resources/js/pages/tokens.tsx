@@ -135,7 +135,7 @@ function NewToken() {
                 <Radio
                     value="assistant"
                     label="An AI assistant"
-                    description="It sees public datasets and those whose owner lets AI assistants read them, and changes only those that nobody else can open. It cannot share anything."
+                    description="It sees public datasets and those whose owner lets AI assistants read them, and changes only those that nobody else can open, now or from a day already set. It cannot share anything."
                 />
             </Radio.Group>
             <Switch

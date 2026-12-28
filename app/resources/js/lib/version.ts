@@ -25,4 +25,6 @@ export const CHANGES_WITH_A_VERSION = [
     'version',
     'versions',
     'to_release',
+    'storage',
+    'unfinished',
 ];

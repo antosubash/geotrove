@@ -18,6 +18,7 @@ use tokio_util::io::ReaderStream;
 use crate::api::{self, Api, status_of};
 use crate::commands::field;
 use crate::config;
+use crate::text::say;
 
 /// A part may take as long as the server allows.
 const PART: Duration = Duration::from_secs(60 * 60);
@@ -188,7 +189,7 @@ async fn finish(
     dataset: &str,
     version: &str,
 ) -> anyhow::Result<()> {
-    println!("Uploaded {} to dataset {dataset} as version {version}.", file.name);
+    say!("Uploaded {} to dataset {dataset} as version {version}.", file.name);
     if upload.wait
         && let Some(failure) = converted(api, version).await?
     {
@@ -346,7 +347,7 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
         let status: Value = api.get(&format!("versions/{version}")).await?;
         match status["status"].as_str() {
             Some("ready") => {
-                println!("Ready.");
+                say!("Ready.");
                 mention_release(&status);
                 return Ok(None);
             }
@@ -362,7 +363,7 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
 /// whether it is released.
 pub fn mention_release(version: &Value) {
     if version["status"] == "ready" && version.get("released_at").is_some_and(Value::is_null) {
-        println!(
+        say!(
             "Not released yet. Others get it after: geotrove release {}",
             field(version, "id")
         );

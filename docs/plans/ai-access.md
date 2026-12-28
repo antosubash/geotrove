@@ -95,7 +95,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 | `release <version>` | gives a later version to everyone who can open the dataset |
 | `download <dataset>` | fetches the original of the newest released version; `--to` names the file |
 | `grants <dataset>` | who it is shared with |
-| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
+| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this. `--editor` lets the person also change the dataset |
 
 `list`, `show`, `status` and `grants` also print JSON with `--json`.
 
@@ -185,7 +185,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 | --- | --- |
 | `GET /proposals` | lists what waits for the person. The menu shows how many |
 | `GET /proposals/{proposal}` | shows one |
-| `POST /proposals/{proposal}/confirm` with `seen`, and `title` for a deletion | makes the change |
+| `POST /proposals/{proposal}/confirm` with `seen`, and `confirmation` for a deletion | makes the change |
 | `DELETE /proposals/{proposal}` | declines it |
 
 - **The page of a proposal** names the token, the dataset and the change: the old and the new value of each detail, or what a deletion removes. For a share it shows the address, whether it has an account, and the end date of access now and afterwards. It says that an assistant proposed the change, and that the owner should confirm only what they asked for.
@@ -194,7 +194,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 - **`seen`** stands for the state of the dataset that the page showed: its details, its newest version whatever its status, its level, and who has access or is invited. If any of it has changed, nothing happens and the page opens again with a message.
 - **Confirming** is one transaction. It locks the invitations of the dataset, then the dataset, then the proposal, which is the order of accepting an invitation and of deleting. Then it checks access as the page for the same change does, compares `seen`, and runs the same code as that page. So nothing gets in between the look and the click, and two clicks make the change once. If the change fails, the proposal keeps waiting.
 - **Sharing** with an address without a confirmed account sends an invitation, as the owner's own page does.
-- **Deleting** asks the owner to type the title, as the dataset page does.
+- **Deleting** asks the owner to type `delete`, as the dataset page does.
 - **Someone else's proposal,** and one that no longer waits, is 404.
 
 **What the assistant gets.** A tool that proposes says so in fixed words and gives the `proposal_id` and the link for the person. `check_proposal` gives the state alone, never a reason. The proposal of a deleted dataset is gone, so confirming a deletion looks like one that does not exist. The error says that both are possible.
@@ -236,6 +236,7 @@ Two pull requests: first the rows of vector files, then the values of rasters at
 
 - **No query language.** A question names columns and picks from fixed lists of tests and calculations. SQL would need an engine that can also read files and addresses, and rules to keep it from doing so. Here there is nothing to keep from anything.
 - **Access** is that of a download: the policy decides before the question is even read. The access log counts a question as opening the dataset.
+- **The page** `/versions/{version}/rows` shows the same table to people, 50 rows and 20 columns at a time, and asks in the same way.
 - **Time:** the settings `question_seconds` and `questions_per_minute`. Two questions are answered at once, and others wait within their own time.
 - **Memory:** a program that broke out of its limits in the converter could have written the file, and there are more ways to make a reader ask for gigabytes, or never end, than checks could cover. So each question gets a process of its own: the server's program, started with `answer-question`. The operating system limits its memory to 768 MiB. It gets no settings and no secrets, and the server hands it only the parts of that one table. The server ends it when the time is over. This limits what a question uses. It is no sandbox like that of the converter, which is the only place where uploaded files are opened.
 - **Text from the data** stands only in fields of the answer. A refusal names the place in the question, never a column or value of the file.

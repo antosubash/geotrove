@@ -116,6 +116,13 @@ impl Scratch {
         .await
     }
 
+    /// How much of the disk that holds the folder is free, in percent. With Docker's volumes in their usual place, that
+    /// disk also holds the database and the stored files.
+    pub fn free_percent(&self) -> io::Result<i64> {
+        let disk = self.disk(u64::MAX)?;
+        Ok(disk.free.saturating_mul(100) / disk.size.max(1))
+    }
+
     fn disk(&self, most: u64) -> io::Result<Disk> {
         let disk = rustix::fs::statvfs(&self.config.folder)?;
         let size = disk.f_blocks.saturating_mul(disk.f_frsize);
