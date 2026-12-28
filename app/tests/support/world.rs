@@ -89,6 +89,8 @@ impl World {
             ("id", people.owner.id.to_string()),
             ("hash", "wrong".to_owned()),
             ("token", "wrong".to_owned()),
+            // Its own tests cover those that exist.
+            ("proposal", laravel::str::uuid7().to_string()),
             ("fallback", "no-such-page".to_owned()),
             ("user", people.colleague.id.to_string()),
             ("name", "upload_limit".to_owned()),

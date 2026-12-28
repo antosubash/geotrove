@@ -14,12 +14,13 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{accounts, conversions, deletions, images, imports, invitations, uploads, warnings};
+use crate::services::{accounts, conversions, deletions, images, imports, invitations, proposals, uploads, warnings};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
     schedule.command("auth:prune-tokens").daily().without_overlapping();
+    schedule.command("proposals:clean").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
     schedule
@@ -33,6 +34,15 @@ fn schedule(schedule: &mut Schedule) {
 pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let removed = uploads::give_up_abandoned(&files, laravel::now().minus(7.days()).into()).await?;
     console.success(format!("Unfinished uploads removed: {removed}."));
+
+    Ok(())
+}
+
+/// Remove what AI assistants proposed more than 30 days ago.
+#[command("proposals:clean")]
+pub async fn clean_proposals(console: &mut Console) -> laravel::Result<()> {
+    let removed = proposals::remove_old().await?;
+    console.success(format!("Old proposals removed: {removed}."));
 
     Ok(())
 }
