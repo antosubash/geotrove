@@ -232,6 +232,19 @@ async fn access_that_ends_during_a_request_no_longer_counts(app: Application) ->
     let style: Style = serde_json::from_value(json!({ "type": "ramp", "min": 0.0, "max": 1.0, "ramp": "magma" }))?;
     styles::save(&visitor, &styled, &style, person.id).await?;
 
+    // Someone whose account is disabled meanwhile is a guest too.
+    let mut disabled = person.clone();
+    laravel::model::update!(disabled {
+        disabled_at: laravel::now()
+    })
+    .await?;
+    let late = uploads::complete(&files, Some(&visitor), &upload).await;
+    assert_eq!(late.expect_err("disabled by now").status(), 404);
+    laravel::model::update!(disabled {
+        disabled_at: None::<Timestamp>
+    })
+    .await?;
+
     given.delete().await?;
     let refused = [
         styles::save(&visitor, &styled, &style, person.id).await,

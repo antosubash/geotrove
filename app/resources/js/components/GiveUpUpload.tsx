@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { forgetVersion } from '@/lib/remembered-upload';
 import { giveUpUpload, UploadStopped } from '@/lib/uploader';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 
@@ -24,6 +25,8 @@ export default function GiveUpUpload({ versionId, name }: { versionId: string; n
                 return;
             }
         }
+        // Or choosing the same file again would try to continue it.
+        forgetVersion(versionId);
         setIsOpen(false);
         setIsRemoving(false);
         router.reload({ only: CHANGES_WITH_A_VERSION });

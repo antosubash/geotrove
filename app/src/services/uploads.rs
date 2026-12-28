@@ -132,8 +132,13 @@ pub async fn complete(files: &LargeFiles, by: Option<&Visitor>, version: &Datase
         }
     }
 
+    // Their account or token may have ended too.
+    let by = match by {
+        Some(visitor) => Some(visitor.reload().await?),
+        None => None,
+    };
     let status = db::transaction(async |_| {
-        let Some(mut version) = locked_for(by, version).await? else {
+        let Some(mut version) = locked_for(by.as_ref(), version).await? else {
             return Ok(None);
         };
         if version.status == Status::Uploading {
@@ -211,7 +216,8 @@ async fn give_up_if_abandoned(
         return Ok(false);
     }
     if parts.is_none() && is_stored(files, version).await? {
-        // The whole file arrived and only the last step was lost.
+        // The whole file arrived and only the last step was lost. Or whoever sent it lost their right meanwhile: every
+        // part came while they had it, and the owner could have given the upload up since.
         complete(files, None, version).await?;
         return Ok(false);
     }
