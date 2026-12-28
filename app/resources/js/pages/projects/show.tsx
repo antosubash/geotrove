@@ -42,7 +42,7 @@ export default function Show({ project, is_owner, datasets, members }: Props) {
                     <Text>
                         There are no datasets here that you can see.
                         {is_owner &&
-                            ' To add one, open one of your datasets and choose Change under Project and public access.'}
+                            ' To add one, open one of your datasets and choose Change under Project and access.'}
                     </Text>
                 ) : (
                     <ul className="flex flex-col gap-3">

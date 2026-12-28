@@ -15,6 +15,8 @@ pub enum ProjectAccess {
     Private,
     /// For its owner and members.
     Shared,
+    /// For staff too.
+    Internal,
     Public,
 }
 

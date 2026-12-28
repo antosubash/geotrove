@@ -32,6 +32,11 @@ export default function ProjectSettings({ project }: Props) {
                     <Radio value="private" label="Only you" description="Members lose what they saw through it." />
                     <Radio value="shared" label="Members" />
                     <Radio
+                        value="internal"
+                        label="Members and all staff"
+                        description="Staff of the institute see its name, your name and the datasets in it that are open to them."
+                    />
+                    <Radio
                         value="public"
                         label="Everyone"
                         description="Also people without an account. They see its name, your name and the public datasets in it."

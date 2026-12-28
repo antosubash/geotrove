@@ -511,6 +511,18 @@ async fn the_dataset_page_says_who_sees_it_and_names_the_project_only_to_those_w
         (Some(AgreedAccess::Shared), Some(ProjectAccess::Private), "nobody"),
         (Some(AgreedAccess::Public), Some(ProjectAccess::Shared), "members"),
         (Some(AgreedAccess::Shared), Some(ProjectAccess::Public), "members"),
+        (Some(AgreedAccess::Internal), Some(ProjectAccess::Shared), "members"),
+        (
+            Some(AgreedAccess::Internal),
+            Some(ProjectAccess::Public),
+            "staff_and_members",
+        ),
+        (
+            Some(AgreedAccess::Public),
+            Some(ProjectAccess::Internal),
+            "staff_and_members",
+        ),
+        (Some(AgreedAccess::Internal), None, "staff"),
         (Some(AgreedAccess::Public), Some(ProjectAccess::Public), "everyone"),
         (Some(AgreedAccess::Public), None, "everyone"),
     ] {
@@ -527,6 +539,40 @@ async fn the_dataset_page_says_who_sees_it_and_names_the_project_only_to_those_w
             assert_eq!(page["project"]["name"] == json!(people.project.name), named, "{case}");
         }
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_opens_a_dataset_to_staff_after_seeing_what_opens(app: Application) -> laravel::Result<()> {
+    let (people, version) = ready(&app).await?;
+    let wish = |agreed: &str, confirmed: bool| json!({ "project": null, "agreed_access": agreed, "confirmed": confirmed, "versions": [version.id] });
+    let url = format!("/datasets/{}", people.dataset.id);
+    let status = async |who: &str| app.get(&url).acting_as(people.named(who)).await.status().as_u16();
+
+    set(&app, &people, wish("internal", false))
+        .await
+        .assert_invalid(&["confirmed"]);
+    assert_eq!(status("staff").await, 404);
+
+    set(&app, &people, wish("internal", true)).await.assert_valid(&[]);
+    assert_eq!(status("staff").await, 200);
+    assert_eq!(status("former staff").await, 404);
+    app.get(&url).await.assert_not_found();
+
+    // Everyone is more than staff, so that is asked again.
+    set(&app, &people, wish("public", false))
+        .await
+        .assert_invalid(&["confirmed"]);
+    set(&app, &people, wish("public", true)).await.assert_valid(&[]);
+    app.get(&url).await.assert_ok();
+
+    // Closing it further asks nothing, and counts at once.
+    set(&app, &people, wish("internal", false)).await.assert_valid(&[]);
+    app.get(&url).await.assert_not_found();
+    assert_eq!(status("staff").await, 200);
+    set(&app, &people, wish("", false)).await.assert_valid(&[]);
+    assert_eq!(status("staff").await, 404);
 
     Ok(())
 }

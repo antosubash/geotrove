@@ -39,7 +39,7 @@ const LONGEST_NAME: usize = 200;
 const COVER: Rgb<u8> = Rgb([0, 0, 0]);
 
 /// Left, top, right and bottom, from 0 to 1 from the top left corner.
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Area(pub f64, pub f64, pub f64, pub f64);
 
 impl Area {
@@ -273,7 +273,7 @@ pub(super) fn cover(photo: &str, areas: &str, folder: &str) -> Result<(), Refusa
 }
 
 /// The pixels in the colours that screens expect, and what the camera wrote about the photo.
-fn decode(file: &[u8]) -> Result<(RgbImage, Option<Exif>), Refusal> {
+pub(super) fn decode(file: &[u8]) -> Result<(RgbImage, Option<Exif>), Refusal> {
     let unreadable = |_| refuse("This photo is damaged or is not a JPEG file");
     let side = usize::from(u16::MAX);
     let options = DecoderOptions::default()

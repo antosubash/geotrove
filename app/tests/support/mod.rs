@@ -34,6 +34,15 @@ pub async fn administrator() -> laravel::Result<User> {
     create!(User::factory() { is_admin: true }).await
 }
 
+/// Someone who is staff until the given dates: by signing in at the institute, and by the command.
+pub async fn staff(by_sign_in: Option<Timestamp>, by_hand: Option<Timestamp>) -> laravel::Result<User> {
+    create!(User::factory() {
+        staff_until: by_sign_in,
+        staff_by_hand_until: by_hand,
+    })
+    .await
+}
+
 pub async fn dataset_of(owner: &User) -> laravel::Result<Dataset> {
     create!(Dataset {
         owner_id: owner.id,
@@ -164,13 +173,15 @@ pub async fn people() -> laravel::Result<People> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     let (colleague, expired) = (user().await?, user().await?);
-    let unverified = User::factory().unverified().create().await?;
+    // The staff date changes nothing for an account that counts as a guest.
+    let unverified = create!(User::factory().unverified() { staff_until: in_days(1) }).await?;
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
     grant(&dataset, &unverified, None).await?;
     let mut disabled = user().await?;
     update!(disabled {
-        disabled_at: laravel::now()
+        disabled_at: laravel::now(),
+        staff_by_hand_until: in_days(1),
     })
     .await?;
     grant(&dataset, &disabled, None).await?;
@@ -208,6 +219,8 @@ pub async fn people() -> laravel::Result<People> {
             ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),
             ("administrator", Some(administrator().await?)),
+            ("staff", Some(staff(in_days(1), None).await?)),
+            ("former staff", Some(staff(in_days(-1), in_days(-2)).await?)),
         ],
     })
 }

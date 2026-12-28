@@ -18,6 +18,8 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 kamadak-exif = "0.6.2"
 libc = "0.2"
 moxcms = "0.8"
+# Loads ONNX Runtime from the folder of the models, whose version `models/requirements.txt` pins.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"] }
 parquet = { version = "60.3.0", default-features = false, features = ["arrow", "snap", "zstd", "flate2-rust_backened", "lz4", "brotli"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 rustix = { version = "1.1", features = ["process"] }

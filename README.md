@@ -7,7 +7,7 @@
 
 An open-source platform to keep, control and show public and private GIS data in one place. It is written in Rust: a [Laravel for Rust](https://github.com/laravel/rust) app manages people and access, and moves and draws the data.
 
-**Status:** early experiment. You can create an account, sign in, and change your name, email address and password. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Projects open datasets to their members, and an owner can make a dataset public. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe, look at, create and edit datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
+**Status:** early experiment. Invited people can create an account, sign in, change their name, email address and password, and turn on two-step sign-in. An owner can create a dataset, upload a file to it or import a record from Zenodo, and share it, also with people who have no account yet: they are invited by email. Projects open datasets to their members, and an owner can make a dataset public. The owner sees who opened and downloaded it. Uploaded files are converted and shown on a map. The catalog searches the datasets a person may see by words, time, type and area. Scripts can create, upload, share and download datasets through an [API](docs/api.md) or the [command line tool](docs/cli.md), and AI assistants can do part of that. They can also find, describe, look at, create and edit datasets through [MCP](docs/api.md#the-mcp-server). Do not use it for licensed or personal data.
 
 - [Install on a server](docs/install.md)
 - [Design](docs/design.md)
@@ -23,9 +23,10 @@ This runs Geotrove on your own machine. For a server that others use, follow [In
 You need Docker with Compose, on Linux or in Docker Desktop.
 
 1. Copy `.env.example` to `.env` and fill in the empty settings. The comments there say how.
-2. Run `docker compose up -d --build --wait`.
-3. Open <http://localhost:8000> and register.
-4. Emails are not sent by default. Find the link that confirms your address with `docker compose logs worker`.
+2. Run `docker compose up -d --build --wait`. The system then runs at <http://localhost:8000>.
+3. Only invited people get an account. Invite yourself: `docker compose exec app geotrove accounts:invite you@example.org`.
+4. Emails are not sent by default. Find the link of the invitation with `docker compose logs worker`, open it, and choose a name and a password.
+5. Make yourself an administrator: `docker compose exec app geotrove accounts:admin you@example.org`.
 
 `.env` holds only what the system needs to start. Everything that can change later is a setting, and a change needs no restart:
 
@@ -39,11 +40,15 @@ Two settings limit what one network address may ask for in a minute without a co
 
 `geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
 
-`REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server` and the settings of the institute sign-in before you open it to others, or anyone can register.
+`REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server` and the settings of the institute sign-in before you open it to others.
 
-To let only invited people create an account, set `open_registration` to `false`. Invite the first one with `docker compose exec app geotrove accounts:invite them@example.org`. Everyone else is invited when a dataset is shared with them. People with an institute account still get one by signing in, see below.
+Only invited people can create an account, unless an administrator turns on `open_registration`. People are invited when a dataset is shared with them, or on the server with `accounts:invite`. People with an institute account get one by signing in, see below.
 
-Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
+Before this was the default, anyone could register. A system that already ran then may have stored the old default, and stays as it is. Look at `open_registration` with `settings:list` before and after the update, and set it to `true` or `false` as you want it.
+
+Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They can also change the settings `open_registration`, `upload_limit` and `conversion_space` on a page; all others can only be changed with the command. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
+
+Someone who uses two-step sign-in and has lost both their phone and their recovery codes needs your help. Once you are sure who is asking, run `docker compose exec app geotrove accounts:two-step-off them@example.org`. It also signs them out in every browser. Their access tokens go on until they end them, so if the phone was stolen, ask them to do that on the tokens page.
 
 To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
 
@@ -63,7 +68,7 @@ If `convert` does not become healthy, the system does not let ordinary programs 
 
 ## Institute sign-in
 
-Staff can sign in with the account they have at the institute. Until it is set up, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is `false`.
+Staff can sign in with the account they have at the institute. Until it is set up, people use an email address and a password only. The first sign-in makes an account, also for guests of the institute's system, and also when `open_registration` is off.
 
 Microsoft, Google and one other OpenID Connect system can be on at the same time, each with its own button on the sign-in page:
 
@@ -77,7 +82,9 @@ A button is there once both settings of its system are set, without a restart. I
 
 **An account belongs to one system,** the first one that its owner signs in through. If they try another that confirms the same email address, the sign-in page names the right button. With another address, they get a second account. All systems must be ones that you trust to confirm email addresses.
 
-**Who is staff** depends only on `staff_claim`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
+**Who is staff** never depends on the email address. `staff_claim` says who becomes staff by signing in. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. This lasts 30 days, and each sign-in through the institute renews or ends it.
+
+Staff can find and open every dataset that its owner opened to all staff, unless its project keeps it to fewer people. For a person who cannot sign in through the institute, an administrator can say on the server how many days they count as staff, at most 366: `docker compose exec app geotrove accounts:staff them@example.org --days 90`. With `--days 0`, that ends at once. Signing in through the institute does not change it, so someone who loses the claim stays staff until these days are over.
 
 **Do not replace a system later** without planning for it. Accounts are linked by the ids of the system they came from. Once it is off, its people can no longer sign in through the institute, also not through another system. If the `openid_sign_in` addresses point to another system that gives out the same ids, a person there opens the account of someone else. Reset `openid_sign_in` before such a change, so that the secret of one system never goes to the other.
 
