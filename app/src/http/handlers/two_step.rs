@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::models::User;
 
-/// Set for the one page after new recovery codes were made. No later page shows them.
+/// Set until a page has shown the new recovery codes. No later page shows them.
 const NEW_CODES: &str = "new_recovery_codes";
 
 pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session: Session) -> laravel::Result<Page> {
@@ -18,7 +18,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
         .pending()?
         .map(|setup| json!({ "qr_code": setup.qr_code_svg().ok(), "key": setup.secret() }));
     let codes = user.two_factor.as_ref().map(|credentials| credentials.recovery_codes());
-    let new_codes = codes.filter(|_| session.has(NEW_CODES));
+    let new_codes = codes.filter(|_| session.pull::<bool>(NEW_CODES).is_some());
 
     Ok(inertia::render(
         "two-step",
@@ -46,20 +46,22 @@ pub struct FirstCode {
     code: Password,
 }
 
-pub async fn confirm(two_step: TwoFactor<User>, Valid(form): Valid<FirstCode>) -> laravel::Result<Redirect> {
+pub async fn confirm(
+    two_step: TwoFactor<User>,
+    session: Session,
+    Valid(form): Valid<FirstCode>,
+) -> laravel::Result<Redirect> {
     two_step.confirm(&form.code).await?;
+    session.put(NEW_CODES, true);
 
-    Ok(redirect!(show)
-        .with("status", "Two-step sign-in is on. All other browsers are signed out.")
-        .with(NEW_CODES, true))
+    Ok(redirect!(show).with("status", "Two-step sign-in is on. All other browsers are signed out."))
 }
 
-pub async fn renew_codes(two_step: TwoFactor<User>) -> laravel::Result<Redirect> {
+pub async fn renew_codes(two_step: TwoFactor<User>, session: Session) -> laravel::Result<Redirect> {
     two_step.regenerate_recovery_codes().await?;
+    session.put(NEW_CODES, true);
 
-    Ok(redirect!(show)
-        .with("status", "The old recovery codes no longer work.")
-        .with(NEW_CODES, true))
+    Ok(redirect!(show).with("status", "The old recovery codes no longer work."))
 }
 
 /// Also cancels a setup that is not confirmed yet.

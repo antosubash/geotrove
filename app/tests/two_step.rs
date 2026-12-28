@@ -5,14 +5,15 @@ mod support;
 use app::http::handlers::auth::{sessions, two_step_challenges};
 use app::http::handlers::{account, datasets, invitations, two_step};
 use app::mail::InvitationEmail;
-use app::models::{Grant, User};
+use app::models::{Grant, Invitation, User};
 use app::services::accounts::{self, Accounts};
 use laravel::auth::social::{self, Provider};
 use laravel::auth::{
     ResetPasswordEmail, TwoFactorAuthenticatable, TwoFactorCredentials, TwoFactorUpdate, UserProvider,
 };
+use laravel::db::values;
 use laravel::hash::PasswordHash;
-use laravel::mail;
+use laravel::mail::{self, MailFake};
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -225,10 +226,8 @@ async fn the_institute_is_no_way_around_the_code(app: Application) -> laravel::R
     Ok(())
 }
 
-#[laravel::test]
-async fn an_invitation_is_no_way_around_the_code(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
-    let (person, credentials) = careful().await?;
+/// The link that the person gets, and the token in it.
+async fn invite(app: &Application, mail: &MailFake, person: &User) -> laravel::Result<(String, String)> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     app.post(format!("/datasets/{}/invitations", dataset.id))
@@ -238,6 +237,15 @@ async fn an_invitation_is_no_way_around_the_code(app: Application) -> laravel::R
         .assert_redirect();
     let url = mail.queued::<InvitationEmail>()[0].mailable().url.clone();
     let token = url.split_once("token=").expect("the link holds the token").1.to_owned();
+
+    Ok((url, token))
+}
+
+#[laravel::test]
+async fn an_invitation_is_no_way_around_the_code(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (person, credentials) = careful().await?;
+    let (url, token) = invite(&app, &mail, &person).await?;
 
     let asked = app
         .post("/invitations")
@@ -435,11 +443,56 @@ async fn the_server_helps_someone_who_lost_phone_and_codes(app: Application) -> 
     log_in(&app, &person, "password", false)
         .await
         .assert_authenticated_as(&person);
+    app.command("accounts:two-step-off").await.assert_failed();
     for wrong in [person.email.as_str(), "nobody@example.org"] {
         app.command(&format!("accounts:two-step-off {wrong}"))
             .await
             .assert_failed();
     }
+
+    Ok(())
+}
+
+/// As after a restore with another APP_KEY.
+#[laravel::test]
+async fn the_server_helps_when_the_codes_cannot_be_read(app: Application) -> laravel::Result<()> {
+    let people = [careful().await?.0, careful().await?.0];
+    User::query()
+        .update_values(values! { "two_factor": "written with another key" })
+        .await?;
+    assert!(now(&people[0]).await.is_err());
+
+    app.command(&format!("accounts:two-step-off {}", people[0].email))
+        .await
+        .assert_successful();
+    assert!(!now(&people[0]).await?.has_two_factor());
+    assert!(now(&people[1]).await.is_err());
+
+    app.command("accounts:two-step-off --all").await.assert_successful();
+    log_in(&app, &people[1], "password", false)
+        .await
+        .assert_authenticated_as(&people[1]);
+
+    Ok(())
+}
+
+/// Someone began to accept an invitation, left, and later signs in at the same browser.
+#[laravel::test]
+async fn an_ended_invitation_does_not_get_in_the_way(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (person, credentials) = careful().await?;
+    let (_, token) = invite(&app, &mail, &person).await?;
+    let asked = app
+        .post("/invitations")
+        .form([("token", token.as_str()), ("password", "password")])
+        .await;
+    assert_asked(&asked);
+
+    Invitation::query().delete().await?;
+
+    enter(&app, &asked, &credentials.current_code())
+        .await
+        .assert_redirect_to_route(datasets::index, ());
 
     Ok(())
 }

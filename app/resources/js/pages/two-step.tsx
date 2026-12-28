@@ -113,7 +113,7 @@ function NewCodes({ codes }: { codes: string[] }) {
                     are shown only now.
                 </Text>
             </div>
-            <ul className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-100 p-4 font-mono text-sm dark:bg-zinc-800">
+            <ul className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-100 p-4 font-mono text-sm dark:bg-white/5">
                 {codes.map((code) => (
                     <li key={code}>{code}</li>
                 ))}

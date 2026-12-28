@@ -71,7 +71,7 @@ impl UserProvider for Accounts {
     }
 
     /// Changes nothing if the password or the codes are no longer those of `user`, so that two requests cannot use the
-    /// same code. The database cannot compare encrypted columns, so the row is locked and compared here.
+    /// same code. A query cannot compare the encrypted column, so the row is locked and compared here.
     async fn update_two_factor(&self, user: &User, update: TwoFactorUpdate<'_>) -> laravel::Result<Option<User>> {
         db::transaction(async |_| {
             let current = User::query()
@@ -132,7 +132,7 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
     db::transaction(async |_| {
         // Here and not in `disable`: a request that was still running then could have saved its
         // session again.
-        end_sessions(user).await?;
+        end_sessions(user.id).await?;
         PersonalAccessToken::revoke_all(user).await?;
         User::query()
             .filter(User::id.eq(user.id))
@@ -148,31 +148,38 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
     .await
 }
 
-/// Turns two-step sign-in off for someone who has lost both their phone and their recovery codes, and signs them out
-/// everywhere. Returns whether it was on.
-pub async fn end_two_step(user: &User) -> laravel::Result<bool> {
+/// Turns two-step sign-in off for the account with this address, or for all, and signs those people out everywhere.
+/// Returns how many had it on.
+///
+/// It reads only ids, because an account cannot be loaded while its codes are encrypted with a key that is lost.
+pub async fn end_two_step(email: Option<&str>) -> laravel::Result<usize> {
     db::transaction(async |_| {
-        let ended = User::query()
-            .filter(User::id.eq(user.id) & User::two_factor.is_not_null())
+        let mut uses_it = User::two_factor.is_not_null();
+        if let Some(email) = email {
+            uses_it &= User::email.eq(email);
+        }
+        let ids: Vec<u64> = User::query().filter(uses_it).lock_for_update().pluck(User::id).await?;
+        User::query()
+            .filter(User::id.is_in(ids.clone()))
             .update_values(values! {
                 "two_factor": None::<String>,
                 "remember_token": None::<RememberToken>,
             })
             .await?;
-        if ended > 0 {
-            // Also those from before it was turned on, which would count again.
-            end_sessions(user).await?;
+        // Also those from before it was turned on, which would count again.
+        for id in &ids {
+            end_sessions(*id).await?;
         }
 
-        Ok(ended > 0)
+        Ok(ids.len())
     })
     .await
 }
 
 /// This needs the sessions in the database, where the system keeps them.
-async fn end_sessions(user: &User) -> laravel::Result<()> {
+async fn end_sessions(user_id: u64) -> laravel::Result<()> {
     db::table(laravel::config().session.table.as_str())
-        .filter(col("user_id").eq(user.id))
+        .filter(col("user_id").eq(user_id))
         .delete()
         .await?;
 

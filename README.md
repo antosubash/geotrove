@@ -45,7 +45,7 @@ To let only invited people create an account, set `open_registration` to `false`
 
 Administrators see all accounts, how much storage each one uses, and failed conversions. They can disable an account, which signs the person out at once. They do not see private datasets, not even their titles. Make the first administrator on the server, once the person has confirmed their email address: `docker compose exec app geotrove accounts:admin them@example.org`. Add `--remove` to take the role away. No page can do either.
 
-Someone who uses two-step sign-in and has lost both their phone and their recovery codes needs your help. Once you are sure who is asking, run `docker compose exec app geotrove accounts:two-step-off them@example.org`. It also signs them out everywhere.
+Someone who uses two-step sign-in and has lost both their phone and their recovery codes needs your help. Once you are sure who is asking, run `docker compose exec app geotrove accounts:two-step-off them@example.org`. It also signs them out in every browser. Their access tokens go on until they end them, so if the phone was stolen, ask them to do that on the tokens page.
 
 To send real email, give the password for your mail server first, if it asks for one. The command asks for it, and it is stored encrypted. Then name the server and the sender, and send yourself a test:
 

@@ -10,6 +10,7 @@ use laravel::session::Session;
 use crate::http::handlers::auth::sessions;
 use crate::http::handlers::{datasets, invitations};
 use crate::models::User;
+use crate::services::invitations::open_or_404;
 
 const INVITATION: &str = "invitation";
 
@@ -34,11 +35,15 @@ pub async fn store(
     session: Session,
     Valid(form): Valid<Challenge>,
 ) -> laravel::Result<Redirect> {
-    two_step.challenge(&form.code).await?;
+    let user = two_step.challenge(&form.code).await?;
 
     if let Some(token) = session.pull::<String>(INVITATION) {
         let token = crypt::decrypt_string(&token)?;
-        return Ok(redirect!(invitations::show, token = &token));
+        // It may have ended, or be left over from someone else who began to sign in here.
+        let invited = open_or_404(&token).await.is_ok_and(|open| open.email == user.email);
+        if invited {
+            return Ok(redirect!(invitations::show, token = &token));
+        }
     }
 
     Ok(Redirect::intended(datasets::index, ()))
