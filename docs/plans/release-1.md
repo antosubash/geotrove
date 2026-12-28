@@ -103,7 +103,7 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_staff | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
-    /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
+    /// For uploads: edited_by, and those where an assistant may only upload. It does not mean that they may see it.
     pub fn filled_by(visitor: &Visitor) -> Condition;
     /// For the list at `/datasets`: by_ownership | by_grant | by_project. The rest is in the catalog.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition;
@@ -614,7 +614,7 @@ Two administrators, or one with a second account, can still work together. The r
 - `Visitor::reload` also loads the token again, so an ended token stops a running download.
 - Later tasks of this plan add their own API routes only if #23 is merged. If it is not, #23 adds them.
 - Tools for sharing, publishing and deleting in #53 follow the web app. They need #27 and #29.
-- Uploading a corrected version needs no confirmation if only the person who uses the assistant may edit the dataset, because nobody else sees it before release. If anyone else may edit it, the upload needs confirming too. Releasing always follows the rule in that plan. Until #43 is built, so does the upload.
+- Uploading a corrected version needs no confirmation if only the person who uses the assistant may edit the dataset, because nobody else sees it before release. If anyone else may edit it, or is invited to, the person uploads the file. Releasing always follows the rule in that plan.
 
 ### Last: before real private data
 

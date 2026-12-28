@@ -56,10 +56,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
              set it up, and their access tokens wait until they have. People who have only \
              an institute account and no password here are not asked"
         }
-        "upload_limit" => "The largest file people may upload, in bytes",
+        "upload_limit" => "The largest file people may upload. Stored in bytes",
         "storage_limit" => {
-            "How many bytes each person may store, map copies included. Administrators can give single accounts \
-             another limit. Not set: no limit"
+            "How much each person may store, map copies included. Stored in bytes. Administrators can give single \
+             accounts another limit. Not set: no limit"
         }
         "disk_warning" => {
             "Warn administrators when less than this many percent of the disk are free (1 to 99). Off (false): never"
@@ -71,7 +71,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "Warn administrators when a conversion has not ended after this many hours. Off (false): never"
         }
         "conversion_space" => {
-            "How many bytes conversions may take on the disk together; a file needs several times its own size. \
+            "How much disk conversions may take together; a file needs several times its own size. Stored in bytes. \
              Not set: the whole disk"
         }
         "guest_tiles" => {

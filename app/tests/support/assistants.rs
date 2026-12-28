@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AgreedAccess, Dataset, Grant, Invitation, ProjectAccess, User};
+use app::models::{AgreedAccess, Dataset, Grant, GrantRole, Invitation, ProjectAccess, User};
 use app::services::tokens::{self, Holder};
 use laravel::auth::NewAccessToken;
 use laravel::model::{create, update};
@@ -25,54 +25,55 @@ pub fn assistant_levels() -> BTreeMap<String, BTreeMap<String, Right>> {
 pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel::Result<()> {
     let mut dataset = people.dataset.clone();
     let (to_assistants, shared, invited) = match situation {
-        "held back" => (false, true, false),
-        "held back, shared with nobody" => (false, false, false),
-        "open to assistants" => (true, true, false),
-        "open to assistants, shared with nobody" => (true, false, false),
-        "open to assistants, someone is invited" => (true, false, true),
+        "held back" => (false, true, None),
+        "held back, shared with nobody" => (false, false, None),
+        "open to assistants" => (true, true, None),
+        "open to assistants, shared with nobody" => (true, false, None),
+        "open to assistants, someone is invited" => (true, false, Some(GrantRole::Viewer)),
+        "open to assistants, an editor is invited" => (true, false, Some(GrantRole::Editor)),
         "open to assistants, private project may open it later" => {
             open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Private)).await?;
-            (true, false, false)
+            (true, false, None)
         }
         "open to assistants, project members see it" => {
             open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Shared)).await?;
-            (true, false, false)
+            (true, false, None)
         }
         "project members see it" => {
             open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Shared)).await?;
-            (false, false, false)
+            (false, false, None)
         }
         "open to assistants, staff see it" => {
             open(people, Some(AgreedAccess::Internal), None).await?;
-            (true, false, false)
+            (true, false, None)
         }
         "staff see it" => {
             open(people, Some(AgreedAccess::Internal), None).await?;
-            (false, false, false)
+            (false, false, None)
         }
         "open to assistants, public from tomorrow" => {
             open_from(people, in_days(1), None).await?;
-            (true, false, false)
+            (true, false, None)
         }
         "public from tomorrow" => {
             open_from(people, in_days(1), None).await?;
-            (false, false, false)
+            (false, false, None)
         }
         "public since yesterday" => {
             open_from(people, in_days(-1), None).await?;
-            (false, false, false)
+            (false, false, None)
         }
         "public since yesterday, but only project members see it" => {
             open_from(people, in_days(-1), Some(ProjectAccess::Shared)).await?;
-            (false, false, false)
+            (false, false, None)
         }
         "public, but only project members see it" => {
             open(people, Some(AgreedAccess::Public), Some(ProjectAccess::Shared)).await?;
-            (false, false, false)
+            (false, false, None)
         }
         "public" => {
             open(people, Some(AgreedAccess::Public), None).await?;
-            (false, false, false)
+            (false, false, None)
         }
         other => panic!("say in `arrange_for_assistants` how a dataset gets into: {other}"),
     };
@@ -99,18 +100,19 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
         .filter(Invitation::dataset_id.eq(dataset.id))
         .delete()
         .await?;
-    invite(&dataset, "too-late@example.org", -1).await?;
-    if invited {
-        invite(&dataset, "invited@example.org", 1).await?;
+    invite(&dataset, "too-late@example.org", GrantRole::Editor, -1).await?;
+    if let Some(role) = invited {
+        invite(&dataset, "invited@example.org", role, 1).await?;
     }
 
     Ok(())
 }
 
-async fn invite(dataset: &Dataset, email: &str, days: i64) -> laravel::Result<()> {
+async fn invite(dataset: &Dataset, email: &str, role: GrantRole, days: i64) -> laravel::Result<()> {
     create!(Invitation {
         dataset_id: dataset.id,
         email: email,
+        role: role,
         token_hash: laravel::str::uuid7().to_string(),
         expires_at: laravel::now().plus(days.days()),
     })

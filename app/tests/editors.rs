@@ -1,7 +1,7 @@
 //! What someone may do whom the owner of a dataset made an editor. `access_matrix.rs` tries every route.
 mod support;
 
-use app::models::{Dataset, DatasetKind, DatasetVersion, Grant, Status, Style, User, VersionStyle};
+use app::models::{Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Status, Style, User, VersionStyle};
 use app::policies::Visitor;
 use app::services::large_files::LargeFiles;
 use app::services::styles;
@@ -222,6 +222,46 @@ async fn an_editor_whose_time_is_up_cannot_go_on_with_an_upload(app: Application
             app.delete(&give_up).acting_as(&owner).await.assert_no_content();
         }
     }
+
+    Ok(())
+}
+
+/// An editor would see the file before its release.
+#[laravel::test]
+async fn an_assistant_cannot_finish_an_upload_once_someone_else_may_edit(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let (owner, person) = (user().await?, user().await?);
+    let mut dataset = dataset_of(&owner).await?;
+    laravel::model::update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    Grant::give(dataset.id, person.id, GrantRole::Viewer, None).await?;
+    let assistant = token(&owner, Holder::Assistant).await?;
+    let upload = app
+        .post(format!("/api/datasets/{}/versions", dataset.id))
+        .json(json!({ "name": "snow.tif", "size": 4 }))
+        .token(assistant.plain_text())
+        .await;
+    let id = upload.json()["version_id"].as_str().expect("an id").to_owned();
+    let part = || {
+        app.put(format!("/api/versions/{id}/parts/1"))
+            .header("content-length", "4")
+            .body("part")
+            .token(assistant.plain_text())
+    };
+    part().await.assert_no_content();
+
+    Grant::give(dataset.id, person.id, GrantRole::Editor, None).await?;
+    part().await.assert_not_found();
+    app.post(format!("/api/versions/{id}/complete"))
+        .token(assistant.plain_text())
+        .await
+        .assert_not_found();
+    app.post(format!("/versions/{id}/complete"))
+        .acting_as(&owner)
+        .await
+        .assert_no_content();
 
     Ok(())
 }

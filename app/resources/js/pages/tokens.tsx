@@ -2,6 +2,7 @@ import { Badge, Button, Callout, Heading, Input, Radio, Select, Separator, Switc
 import { Form, Head, router, useHttp, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
+import CopyField from '@/components/CopyField';
 import AppLayout from '@/layouts/AppLayout';
 
 type Holder = 'script' | 'assistant';
@@ -135,7 +136,7 @@ function NewToken() {
                 <Radio
                     value="assistant"
                     label="An AI assistant"
-                    description="It sees public datasets and those whose owner lets AI assistants read them, and changes those of yours that nobody else can open, now or from a day already set. Other changes, sharing and deleting wait until you confirm them here."
+                    description="It sees public datasets and those whose owner lets AI assistants read them, and changes those of yours that nobody else can open, now or from a day already set. A file that it uploads to your other datasets waits until you release it. Other changes, sharing and deleting wait until you confirm them here."
                 />
             </Radio.Group>
             <Switch
@@ -161,13 +162,16 @@ function NewToken() {
 
             {failure && <Callout variant="danger" heading={failure} />}
             {secret && (
-                <div role="status" className="flex flex-col gap-3">
-                    <Callout
-                        variant="success"
-                        heading="Copy the token now"
-                        text="You cannot see it again after you leave this page."
-                    />
-                    <Input label="Token" value={secret} readOnly copyable className="font-mono" />
+                <div className="flex flex-col gap-3">
+                    {/* Without the field, whose "Copied" would have the whole block read out again. */}
+                    <div role="status">
+                        <Callout
+                            variant="success"
+                            heading="Copy the token now"
+                            text="You cannot see it again after you leave this page."
+                        />
+                    </div>
+                    <CopyField label="Token" value={secret} />
                 </div>
             )}
         </form>

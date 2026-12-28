@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
@@ -305,6 +306,9 @@ async fn page_of(
 
     // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
     let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
+    if withdrawn.is_none() {
+        name_in_shared_links(&dataset).await?;
+    }
     let ready = version.filter(|_| withdrawn.is_none() || can_edit);
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
@@ -396,6 +400,23 @@ async fn page_of(
             invitations,
         },
     ))
+}
+
+/// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
+/// link. Only if guests can open the dataset, whoever asks: a page that its owner saves or forwards tells nothing.
+async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
+    if !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await? {
+        return Ok(());
+    }
+
+    let mut page = Head::new().title(&dataset.title);
+    let description = dataset.description.squish();
+    if !description.is_empty() {
+        page = page.description(description.limit(200));
+    }
+    head::merge(page);
+
+    Ok(())
 }
 
 /// What the page says about a version. Of a withdrawn one, others learn only that it is.

@@ -40,7 +40,7 @@ Files never travel through MCP. Actions the web app does not have yet reach the 
 - **The AI setting is part of the access condition,** so lists, details, previews, links and downloads all follow it. For an assistant, a dataset that is not public and whose owner has not turned the setting on answers exactly like one that does not exist, also when the user owns it. The one exception is the upload in the next rule.
 - **Only the owner changes the setting,** and only in a browser session. It starts off on every dataset, also on one that an assistant creates, because the person may upload the file without the assistant ever reading it. The connection that created a dataset can finish that upload and see its status, but no reason for a failure and nothing read from the file, until the owner turns the setting on.
 - **Read or write.** A token without the right for an action is refused with 403, and an expired or unknown token with 401, before any dataset is looked up. The answer is the same for every id, so it says nothing about a dataset. A request to the API without a token is a guest's, and gets the usual 404. `/mcp` answers 401 to every request without a token, which is how chat apps start their sign-in.
-- **Confirming.** Sharing, publishing and deleting by an assistant only store a request. So does any other change to a dataset that someone besides the owner can find or open, now or from a set date, including releasing a new version. Otherwise an assistant tricked by one dataset could copy private data into another that is public. Uploading a version needs no confirming once versions wait for release ([#43](https://github.com/antosubash/geotrove/issues/43)), unless someone besides the person may edit the dataset and so sees the version at once. An assistant's upload is never released by itself if others can find the dataset. The person sees it in the app with the exact change, and confirms it in a browser session. Access is checked again at that moment. A request expires after a day. [Step 4](#step-4-mcp-changes) says how. Until it is built, an assistant's token cannot make any change that needs confirming.
+- **Confirming.** Sharing, publishing and deleting by an assistant only store a request. So does any other change to a dataset that someone besides the owner can find or open, now or from a set date, including releasing a new version. Otherwise an assistant tricked by one dataset could copy private data into another that is public. Uploading a version needs no confirming, because it waits for its release. An assistant cannot upload where someone besides the person may edit the dataset, because they would see the version at once. The person does that on the page. An assistant's upload is never released by itself if others can find the dataset. The person sees it in the app with the exact change, and confirms it in a browser session. Access is checked again at that moment. A request expires after a day. [Step 4](#step-4-mcp-changes) says how. Until it is built, an assistant's token cannot make any change that needs confirming.
 - **Text from datasets is data.** Tools return titles, descriptions and attribute values in fields of their own, never mixed into instructions. No tool fetches an address found in a dataset.
 - **Tokens** are shown once, have an end date, never appear in an address or a log, and can be ended on the account page.
 - **The access log** records the token or connection used.
@@ -73,11 +73,11 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 
 **API.** [docs/api.md](../api.md) lists the routes. `app/src/routes/api.rs` puts each into a group with the scope it needs, which `Needs` checks before anything is looked up. Uploads and downloads use the same handlers as the pages.
 
-- `filled_by` holds the datasets a visitor may upload to: those they may edit, and for an assistant also those that its own token created, as long as nobody else has access or an open invitation. `datasets.created_through` keeps the id of that token. Whoever gets a version through `fillable_or_404` may not be allowed to see it.
+- `filled_by` holds the datasets a visitor may upload to: those they may edit, and for an assistant also those that its own token created, as long as nobody else has access or an open invitation. They also hold those in `proposed_by`, except collections of photos and datasets that someone else may edit or is invited to edit, because an editor sees a file before its release. `datasets.created_through` keeps the id of that token. Whoever gets a version through `fillable_or_404` may not be allowed to see it.
 - `access_logs` stores the way in and the id of the token.
 - A token may send 600 requests a minute.
 
-**Tests.** `access-matrix/` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
+**Tests.** `access-matrix/` names the `scope` of each API route, and `upload` marks those for an assistant that may only upload, such as the one that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
 ## Step 2: command line
 
@@ -129,12 +129,12 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 
 ## Step 4: MCP, changes
 
-An assistant changes at once what only the owner can find or open. Everything else it can only propose, and the owner decides in the browser.
+An assistant changes at once what only the owner can find or open. Everything else it can only propose, and the owner decides in the browser. A file is the exception: it may upload one, which waits for its release.
 
 | Tool | Takes | Does |
 | --- | --- | --- |
 | `create_dataset` | `title`, `licence`, `description` | Creates a dataset, private to the person. Not a photo collection, for which a person has to confirm the rights |
-| `prepare_upload` | `dataset_id` | Changes nothing. Gives the link to the page where the person uploads, and the `geotrove upload` command if the assistant may upload itself |
+| `prepare_upload` | `dataset_id` | Changes nothing. Gives the link to the page where the person uploads, and the `geotrove upload` command if others cannot see the file before its release |
 | `edit_dataset` | `dataset_id` and the details of `PATCH /api/datasets/{dataset}` | Changes them at once if only the owner can find or open the dataset, now or from a set date. Otherwise proposes it |
 | `share_dataset` | `dataset_id`, `email`, `expires_at` | Proposes it |
 | `stop_sharing_dataset` | `dataset_id`, `email` | Proposes it, also for an open invitation |
@@ -156,10 +156,10 @@ impl Dataset {
 
 - For an assistant it holds the datasets that the person owns and assistants may read. For a browser or a script it holds nothing, because they change things themselves.
 - `edit_dataset` tries `edited_by` first and then `proposed_by`. `edited_by` counts at the moment of the change, with the dataset locked.
-- `prepare_upload` takes `proposed_by` or `filled_by`. It gives the command only for `filled_by`. An agent that runs commands could otherwise use the person's own login to upload to a dataset that others can open.
+- `prepare_upload` takes `proposed_by` or `filled_by`. It gives the command only for `filled_by`, and not for the first file of a dataset that others can open. An agent that runs commands could use the person's own login, and a first file from a person does not wait for a release. Every later file waits, whoever sends it.
 - All others get the error for a dataset that does not exist, also for one that the assistant may read but the person does not own.
 
-`access-assistants.json` gains the right `propose`, between `see` and `edit`. The owner's assistant has it wherever it has `see` today. An assistant with `edit` may also propose.
+`access-assistants.json` gains the right `propose`, between `see` and `edit`. The owner's assistant has it wherever it has `see` today. `upload` follows after `propose`: the owner's assistant has it unless someone else may edit the dataset or is invited to. An assistant with `edit` may also upload and propose.
 
 **The table `proposals`**
 

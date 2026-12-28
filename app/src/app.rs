@@ -39,8 +39,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_head(|head, config| {
             head.defaults(
                 Head::new()
-                    // What a chat or a social network shows for a link. The same on every page, so that it
-                    // does not tell whether a hidden dataset exists. No canonical address: the paths are private.
+                    // What a chat or a social network shows for a link. Only a page that guests can open says more,
+                    // so that it does not tell whether a hidden dataset exists. No canonical address: the paths
+                    // are private.
                     .description("Keep, control and show public and private map data in one place.")
                     .og_type(OgType::Website)
                     .og_site_name(&config.app.name)
