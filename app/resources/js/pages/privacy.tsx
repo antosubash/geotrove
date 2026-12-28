@@ -86,7 +86,7 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             Each photo as the camera made it, also with faces and number plates, and a copy in which
                             those that were found are covered. The place, the time and the direction come from the
-                            photo, or from its owner.
+                            photo. Its owner can change the place.
                         </Fact>
                         <Fact>
                             A corrected file does not replace the one before. Deleting the dataset deletes all its
@@ -150,9 +150,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             What you read with an AI assistant goes to the company that runs the assistant. Owners
-                            decide for each dataset whether assistants may read it. Public ones are open to them, and
-                            those that the assistant made itself. The system knows an assistant only by the access token
-                            that it uses.
+                            decide for each dataset whether assistants may read it. Public ones are open to them, and so
+                            are those that your assistants made, as long as nobody else can open them. The system knows
+                            an assistant only by the access token that it uses.
                         </Fact>
                     </Part>
                     <Part title="Changing and removing it">
@@ -166,9 +166,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             These stay: the lines of the access log, without your name, except those about groups, which
-                            keep names and email addresses as they were. If you were an administrator, your name also
-                            stays with the people you added to groups. An email to you that could not be sent, and an
-                            invitation to an earlier address of yours, can stay too.
+                            keep names and email addresses as they were. If you were an administrator, your name and
+                            email address also stay with the people you added to groups, and with their lines in the
+                            log. An email to you that could not be sent, and an invitation to an earlier address of
+                            yours, can stay too.
                         </Fact>
                         <Fact>
                             Backups can still hold what was removed. The institute decides how long it keeps them.
