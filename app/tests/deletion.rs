@@ -318,15 +318,13 @@ async fn nothing_can_be_added_to_a_deleted_dataset(app: Application) -> laravel:
 
     let files = app.resolve::<LargeFiles>().await;
     let kind = uploads::kind_of(DatasetKind::Data, "snow.tif").unwrap();
-    let upload = uploads::start(
-        &files,
-        &Visitor::in_browser(Some(owner.clone())),
-        &dataset,
-        "snow.tif",
-        4,
-        kind,
-    )
-    .await;
+    let file = uploads::Announced {
+        name: "snow.tif",
+        size: 4,
+        change_note: None,
+        needs_release: false,
+    };
+    let upload = uploads::start(&files, &Visitor::in_browser(Some(owner.clone())), &dataset, file, kind).await;
     assert_eq!(upload.unwrap_err().status(), 404);
     let grant = deletions::gone_is_404(Grant::give(dataset.id, user().await?.id, None).await);
     assert_eq!(grant.unwrap_err().status(), 404);

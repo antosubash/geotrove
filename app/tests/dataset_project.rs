@@ -360,7 +360,8 @@ async fn nothing_goes_public_that_cannot_be_shown_first(app: Application) -> lar
     refused("withdrawn").await?;
     update!(changed { withdrawn_at: None }).await?;
 
-    // Once it is ready, it would open without anyone having seen what is in it.
+    // The first file opens once it is ready, without anyone having seen what is in it.
+    update!(changed { released_at: None }).await?;
     for status in [Status::Uploading, Status::Importing, Status::Converting] {
         let next = create!(DatasetVersion {
             dataset_id: people.dataset.id,
@@ -382,6 +383,41 @@ async fn nothing_goes_public_that_cannot_be_shown_first(app: Application) -> lar
     Ok(())
 }
 
+/// Its release is a step of its own.
+#[laravel::test]
+async fn a_corrected_file_that_waits_is_neither_opened_nor_in_the_way(app: Application) -> laravel::Result<()> {
+    let (people, first) = ready(&app).await?;
+    let mut second = create!(DatasetVersion {
+        dataset_id: people.dataset.id,
+        number: 2,
+        kind: first.kind,
+        status: Status::Converting,
+        original_key: "none",
+        original_name: "next.tif",
+        size_bytes: 1,
+        meta: first.meta.clone(),
+    })
+    .await?;
+    for status in [Status::Converting, Status::Ready] {
+        update!(second { status: status }).await?;
+        page(&app, &people)
+            .await
+            .assert_inertia()
+            .equals("opening.blocked", Value::Null)
+            .equals("opening.versions.0.id", first.id.to_string())
+            .missing("opening.versions.1");
+    }
+
+    let wish = json!({ "project": null, "agreed_access": "public", "confirmed": true, "versions": [first.id] });
+    set(&app, &people, wish).await.assert_valid(&[]);
+    app.get(format!("/versions/{}/download", first.id)).await.assert_ok();
+    app.get(format!("/versions/{}/download", second.id))
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
 /// Making an older file available again asks for no confirmation, so it is confirmed now.
 #[laravel::test]
 async fn an_older_withdrawn_version_is_on_the_list(app: Application) -> laravel::Result<()> {
@@ -398,6 +434,7 @@ async fn an_older_withdrawn_version_is_on_the_list(app: Application) -> laravel:
         original_key: "none",
         original_name: "next.tif",
         size_bytes: 1,
+        released_at: laravel::now(),
         meta: first.meta.clone(),
     })
     .await?;
@@ -474,6 +511,18 @@ async fn the_dataset_page_says_who_sees_it_and_names_the_project_only_to_those_w
         (Some(AgreedAccess::Shared), Some(ProjectAccess::Private), "nobody"),
         (Some(AgreedAccess::Public), Some(ProjectAccess::Shared), "members"),
         (Some(AgreedAccess::Shared), Some(ProjectAccess::Public), "members"),
+        (Some(AgreedAccess::Internal), Some(ProjectAccess::Shared), "members"),
+        (
+            Some(AgreedAccess::Internal),
+            Some(ProjectAccess::Public),
+            "staff_and_members",
+        ),
+        (
+            Some(AgreedAccess::Public),
+            Some(ProjectAccess::Internal),
+            "staff_and_members",
+        ),
+        (Some(AgreedAccess::Internal), None, "staff"),
         (Some(AgreedAccess::Public), Some(ProjectAccess::Public), "everyone"),
         (Some(AgreedAccess::Public), None, "everyone"),
     ] {
@@ -490,6 +539,40 @@ async fn the_dataset_page_says_who_sees_it_and_names_the_project_only_to_those_w
             assert_eq!(page["project"]["name"] == json!(people.project.name), named, "{case}");
         }
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_opens_a_dataset_to_staff_after_seeing_what_opens(app: Application) -> laravel::Result<()> {
+    let (people, version) = ready(&app).await?;
+    let wish = |agreed: &str, confirmed: bool| json!({ "project": null, "agreed_access": agreed, "confirmed": confirmed, "versions": [version.id] });
+    let url = format!("/datasets/{}", people.dataset.id);
+    let status = async |who: &str| app.get(&url).acting_as(people.named(who)).await.status().as_u16();
+
+    set(&app, &people, wish("internal", false))
+        .await
+        .assert_invalid(&["confirmed"]);
+    assert_eq!(status("staff").await, 404);
+
+    set(&app, &people, wish("internal", true)).await.assert_valid(&[]);
+    assert_eq!(status("staff").await, 200);
+    assert_eq!(status("former staff").await, 404);
+    app.get(&url).await.assert_not_found();
+
+    // Everyone is more than staff, so that is asked again.
+    set(&app, &people, wish("public", false))
+        .await
+        .assert_invalid(&["confirmed"]);
+    set(&app, &people, wish("public", true)).await.assert_valid(&[]);
+    app.get(&url).await.assert_ok();
+
+    // Closing it further asks nothing, and counts at once.
+    set(&app, &people, wish("internal", false)).await.assert_valid(&[]);
+    app.get(&url).await.assert_not_found();
+    assert_eq!(status("staff").await, 200);
+    set(&app, &people, wish("", false)).await.assert_valid(&[]);
+    assert_eq!(status("staff").await, 404);
 
     Ok(())
 }

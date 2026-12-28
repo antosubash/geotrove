@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
@@ -8,7 +10,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Status, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::deletions;
@@ -17,7 +19,7 @@ use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
-use crate::services::{map, projects};
+use crate::services::{map, openness, projects, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -75,6 +77,7 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
+    let mut states = states(&datasets, user.id).await?;
 
     let datasets: Vec<_> = datasets
         .iter()
@@ -84,11 +87,51 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
                 "title": dataset.title,
                 "owner": dataset.owner.name,
                 "is_owner": dataset.owner_id == user.id,
+                "state": states.remove(&dataset.id),
             })
         })
         .collect();
 
     Ok(inertia::render("datasets/index", props! { datasets }))
+}
+
+/// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
+/// page, only the owner learns of an upload or a conversion, and everyone with access that a file is withdrawn.
+async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid, &'static str>> {
+    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let versions = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.is_in(ids))
+        .order_by(DatasetVersion::number.asc())
+        .get()
+        .await?;
+    let owned: HashSet<_> = datasets
+        .iter()
+        .filter(|dataset| dataset.owner_id == user)
+        .map(|dataset| dataset.id)
+        .collect();
+    // The newest of each dataset comes last, and so stays.
+    let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
+    let ready: HashMap<_, _> = versions
+        .iter()
+        // As `DatasetVersion::shown`: what is not released is nothing to tell about.
+        .filter(|version| version.status == Status::Ready && version.released_at.is_some())
+        .map(|version| (version.dataset_id, version))
+        .collect();
+
+    Ok(datasets
+        .iter()
+        .filter_map(|dataset| {
+            let unfinished = newest.get(&dataset.id).filter(|_| owned.contains(&dataset.id));
+            let state = match unfinished.map(|version| &version.status) {
+                Some(Status::Importing) => "importing",
+                Some(Status::Uploading) => "uploading",
+                Some(Status::Converting) => "converting",
+                Some(Status::Failed) => "failed",
+                Some(Status::Ready) | None => ready.get(&dataset.id)?.withdrawn_at.map(|_| "withdrawn")?,
+            };
+            Some((dataset.id, state))
+        })
+        .collect())
 }
 
 pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
@@ -172,7 +215,39 @@ pub async fn show(
         // Log who opens a collection as well, once anyone but its owner can.
         return collection(&auth, &dataset).await;
     }
-    let visitor = Visitor::of(&auth).await?;
+    let newest = DatasetVersion::newest_shown(dataset.id).await?;
+
+    page_of(&auth, dataset, newest, &tiles, files, &request).await
+}
+
+/// The same page with the version of this number, whose address never changes.
+pub async fn version(
+    auth: Auth<User>,
+    Params((id, number)): Params<(Uuid, i32)>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Page> {
+    let dataset = Dataset::visible_or_404(&auth, id).await?;
+    let version = versions::listed(dataset.id, &Visitor::of(&auth).await?)
+        .filter(DatasetVersion::number.eq(number))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    page_of(&auth, dataset, Some(version), &tiles, files, &request).await
+}
+
+/// The page of a dataset with one of the versions that this person may see.
+async fn page_of(
+    auth: &Auth<User>,
+    dataset: Dataset,
+    version: Option<DatasetVersion>,
+    tiles: &Tiles,
+    files: Inject<LargeFiles>,
+    request: &Request,
+) -> laravel::Result<Page> {
+    let visitor = Visitor::of(auth).await?;
     let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
     let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
@@ -205,17 +280,33 @@ pub async fn show(
         })
         .collect();
 
+    let versions = versions::listed(dataset.id, &visitor).get().await?;
+    let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
+    let shown_version = match &version {
+        Some(version) => {
+            let mut shown = listed(version, can_edit);
+            shown["address"] = route!(self::version, dataset.id, version.number)?.into();
+            Some(shown)
+        }
+        None => None,
+    };
+
     // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
-    let ready = DatasetVersion::newest_shown(dataset.id).await?;
-    let withdrawn = ready.as_ref().and_then(DatasetVersion::withdrawal);
-    let ready = ready.filter(|_| withdrawn.is_none() || can_edit);
+    let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
+    let ready = version.filter(|_| withdrawn.is_none() || can_edit);
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         let version_id = ready.as_ref().map(|version| version.id);
         AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, version_id).await?;
     }
+    let to_release = match &ready {
+        Some(version) if can_edit && version.released_at.is_none() && version.withdrawn_at.is_none() => {
+            Some(openness::contents(version).await?)
+        }
+        _ => None,
+    };
     let map = match &ready {
-        Some(version) => map::of(&tiles, files, version, is_owner).await.map(|drawn| drawn.map),
+        Some(version) => map::of(tiles, files, version, is_owner).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
@@ -266,11 +357,29 @@ pub async fn show(
             attachments,
             map,
             latest,
+            "version" => shown_version,
+            versions,
+            to_release,
             "upload_limit" => upload_limit().await?,
             grants,
             invitations,
         },
     ))
+}
+
+/// What the page says about a version. Of a withdrawn one, others learn only that it is.
+fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
+    let is_open = version.withdrawn_at.is_none() || can_edit;
+
+    json!({
+        "number": version.number,
+        "name": is_open.then_some(&version.original_name),
+        "size": is_open.then(|| readable_size(version.size_bytes.unsigned_abs())),
+        "released_at": version.released_at,
+        "withdrawn_at": version.withdrawn_at,
+        "change_note": version.change_note.as_ref().filter(|_| is_open),
+        "checksum": version.checksum.as_ref().filter(|_| is_open),
+    })
 }
 
 /// The page of a collection of photos. Until its photos are checked, nobody but the owner gets here.

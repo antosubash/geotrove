@@ -1,0 +1,50 @@
+{
+    "GET /invitations": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
+    },
+    "POST /invitations": {
+        "right": "none",
+        "send": {
+            "token": "{token}"
+        },
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
+    },
+    "GET /datasets/{dataset}/log": {
+        "right": "manage",
+        "answer": 200
+    },
+    "PUT /datasets/{dataset}/assistants": {
+        "right": "manage",
+        "send": {
+            "open": true
+        },
+        "answer": "302 /"
+    },
+    "POST /datasets/{dataset}/grants": {
+        "right": "manage",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /datasets/{dataset}/grants/{grant}": {
+        "right": "manage",
+        "answer": "302 /"
+    },
+    "POST /datasets/{dataset}/invitations": {
+        "right": "manage",
+        "send": {
+            "email": "partner@example.org"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /datasets/{dataset}/invitations/{invitation}": {
+        "right": "manage",
+        "answer": "302 /"
+    }
+}

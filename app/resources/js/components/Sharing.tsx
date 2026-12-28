@@ -34,6 +34,8 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
     const invitationsUrl = `/datasets/${datasetId}/invitations`;
     // Turns true when the address has no account, and the form then sends an invitation instead.
     const [isInviting, setIsInviting] = useState(false);
+    // Shown with the offer to invite, so that a mistyped address is noticed before anything is sent.
+    const [address, setAddress] = useState('');
 
     return (
         <section className="flex flex-col gap-4">
@@ -122,7 +124,10 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
                     label="Email address"
                     description="Someone without an account can be invited by email."
                     required
-                    onChange={() => setIsInviting(false)}
+                    onChange={(event) => {
+                        setAddress(event.target.value);
+                        setIsInviting(false);
+                    }}
                 />
                 <Input
                     name="expires_at"
@@ -133,8 +138,8 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
                     min={today()}
                 />
                 {isInviting && (
-                    <Text role="status">
-                        We can email them an invitation. They see the dataset once they have created an account.
+                    <Text role="status" className="wrap-anywhere">
+                        We can email an invitation to {address}. They see the dataset once they have created an account.
                     </Text>
                 )}
                 <Button type="submit" variant={isInviting ? 'primary' : undefined} className="self-start">

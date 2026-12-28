@@ -464,7 +464,7 @@ fn an_archive_that_cannot_be_used_is_refused_with_a_reason() {
         ),
         (
             folder.archive("none.zip", &[("a.txt", b"hello")]),
-            "This archive holds no JPEG photos",
+            "This archive holds no JPEG photos. Zip the photos themselves, as .jpg files, and upload that zip",
         ),
         (broken, "This file is damaged or is not a zip archive"),
     ];

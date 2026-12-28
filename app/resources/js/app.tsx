@@ -1,4 +1,6 @@
 import '../css/app.css';
+// First, so that it hears of Back before Inertia does.
+import '@/lib/back-button';
 import { FluxProvider } from '@fluxui-dev/react/inertia';
 import { createInertiaApp, router } from '@inertiajs/react';
 

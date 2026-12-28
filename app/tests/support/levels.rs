@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Project, ProjectAccess, Status};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
 use app::services::deletions;
 use laravel::model::update;
 use serde::Deserialize;
@@ -42,12 +42,16 @@ pub fn project_in(situation: &str) -> &'static str {
         Some(ProjectAccess::Private) => "private project",
         // As `people` makes it.
         Some(ProjectAccess::Shared) | None => "shared project",
+        Some(ProjectAccess::Internal) => "internal project",
         Some(ProjectAccess::Public) => "public project",
     }
 }
 
 /// The situation in which some who see a version are refused its files.
 pub const WITHDRAWN: &str = "version withdrawn";
+
+/// The situation in which only those who may edit learn that the version exists.
+pub const UNRELEASED: &str = "newest version not released";
 
 /// The situation in which nobody has a right any more.
 pub const DELETED: &str = "dataset deleted";
@@ -70,6 +74,12 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
                 })
                 .await?;
             }
+        }
+        // An archive of photos never waits.
+        UNRELEASED => {
+            let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
+            let versions = DatasetVersion::query().filter(waits);
+            update!(versions { released_at: None }).await?;
         }
         DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
@@ -95,6 +105,7 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
     let agreed = match agreed {
         "nothing" => None,
         "members" => Some(AgreedAccess::Shared),
+        "internal" => Some(AgreedAccess::Internal),
         "public" => Some(AgreedAccess::Public),
         _ => return None,
     };
@@ -102,6 +113,7 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
         "no project" => None,
         "private project" => Some(ProjectAccess::Private),
         "shared project" => Some(ProjectAccess::Shared),
+        "internal project" => Some(ProjectAccess::Internal),
         "public project" => Some(ProjectAccess::Public),
         _ => return None,
     };

@@ -352,6 +352,31 @@ async fn photos_are_described_but_neither_drawn_nor_offered(app: Application) ->
 }
 
 #[laravel::test]
+async fn a_file_that_waits_for_its_release_is_not_mentioned(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let dataset = open_dataset(&ada).await?;
+    let first = version_of(&dataset).await?;
+    let mut second = version_of(&dataset).await?;
+    update!(second {
+        released_at: None,
+        change_note: Some("Not for others yet".to_owned())
+    })
+    .await?;
+    let secret = assistant(&ada).await?;
+    let one = json!({ "dataset_id": dataset.id });
+
+    let result = call(&app, &secret, "get_dataset", one).await;
+    assert_eq!(result["structuredContent"]["version"]["number"], first.number);
+    let found = call(&app, &secret, "find_datasets", json!({})).await;
+    for answer in [result, found] {
+        assert!(!answer.to_string().contains("Not for others yet"));
+        assert!(!answer.to_string().contains(&second.id.to_string()));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_dataset_without_a_ready_file_has_details_only(app: Application) -> laravel::Result<()> {
     let ada = user().await?;
     let dataset = open_dataset(&ada).await?;

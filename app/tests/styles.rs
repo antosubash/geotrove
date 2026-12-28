@@ -35,6 +35,7 @@ async fn places(dataset: &Dataset, number: i32, columns: &[(&str, &str)]) -> lar
         original_key: "originals/test",
         original_name: "places.gpkg",
         size_bytes: 1,
+        released_at: laravel::now(),
     })
     .await
 }
