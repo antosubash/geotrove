@@ -33,7 +33,7 @@ export default function AdminLayout({ title, children }: { title: string; childr
                     ))}
                 </Navbar>
 
-                {props.status && <Callout variant="success" heading={props.status} className="mb-6" />}
+                {props.status && <Callout variant="success" heading={props.status} className="mb-6 wrap-anywhere" />}
 
                 {children}
             </div>
