@@ -1,5 +1,6 @@
 //! What an institute shows of itself beside the logo of Geotrove.
 
+use laravel::lang;
 use serde::{Deserialize, Serialize};
 
 /// The institute's own name. It stands on every page and in every email, so it is one short line.
@@ -21,7 +22,10 @@ impl TryFrom<String> for InstituteName {
     fn try_from(name: String) -> Result<Self, String> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > Self::LONGEST || name.chars().any(char::is_control) {
-            return Err(format!("give a name of 1 to {} characters on one line", Self::LONGEST));
+            return Err(lang::get!(
+                "give a name of 1 to :max characters on one line",
+                max = Self::LONGEST
+            ));
         }
 
         Ok(Self(name.to_owned()))

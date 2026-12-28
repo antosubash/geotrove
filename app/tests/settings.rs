@@ -302,3 +302,16 @@ fn every_setting_is_described() {
         assert!(settings::describe(setting.name()).is_some(), "{}", setting.name());
     }
 }
+
+/// The page translates these as they are, so the test of the translations does not see them.
+#[test]
+fn every_setting_has_a_german_title_and_description() {
+    let german: serde_json::Value = serde_json::from_str(include_str!("../lang/de.json")).unwrap();
+    for setting in laravel::feature::defined() {
+        let name = setting.name();
+        let description = settings::describe(name).unwrap();
+        for text in [settings::title(name), description.to_owned()] {
+            assert!(german.get(&text).is_some(), "{text}");
+        }
+    }
+}

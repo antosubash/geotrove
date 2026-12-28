@@ -17,7 +17,6 @@ const WAITING: string[] = [
     'components/PhotoLists.tsx',
     'components/PhotoMap.tsx',
     'components/PhotosInView.tsx',
-    'pages/admin/settings.tsx',
     'pages/datasets/check.tsx',
     'pages/datasets/collection.tsx',
     'pages/help.tsx',
