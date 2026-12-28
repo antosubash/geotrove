@@ -41,9 +41,9 @@ async fn the_owner_gets_the_message_and_can_answer_it(app: Application) -> larav
     let mail = mail::fake();
 
     let page = props(&app, colleague, dataset).await;
-    assert_eq!(page["can_contact"], true);
+    assert_eq!(page["viewer"]["can_contact"], true);
     assert!(!page.to_string().contains(&owner.email));
-    assert_eq!(props(&app, owner, dataset).await["can_contact"], false);
+    assert_eq!(props(&app, owner, dataset).await["viewer"]["can_contact"], false);
 
     write(&app, colleague, dataset, "Which year is this?\nThank you")
         .await
@@ -117,7 +117,7 @@ async fn an_owner_whose_account_is_closed_to_them_gets_nothing(app: Application)
     .await?;
     let mail = mail::fake();
 
-    assert_eq!(props(&app, colleague, dataset).await["can_contact"], false);
+    assert_eq!(props(&app, colleague, dataset).await["viewer"]["can_contact"], false);
     write(&app, colleague, dataset, "Hello")
         .await
         .assert_invalid(&["message"]);

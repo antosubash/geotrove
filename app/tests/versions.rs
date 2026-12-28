@@ -81,7 +81,7 @@ async fn offered(app: &Application, person: &User, dataset: &Dataset) -> Value {
         .await
         .assert_inertia()
         .page()
-        .props["file"]["id"]
+        .props["file"]["ready"]["id"]
         .clone()
 }
 

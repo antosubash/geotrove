@@ -101,11 +101,14 @@ async fn it_lasts_one_hour(app: Application) -> laravel::Result<()> {
     assert!((3595..=3600).contains(&lasts.as_secs()), "{lasts:?}");
     let shown = app.get(page(&dataset)).acting_as(&admin).await;
     assert_eq!(
-        shown.assert_inertia().page().props["opened_until"],
+        shown.assert_inertia().page().props["viewer"]["opened_until"],
         json!(opening.expires_at)
     );
     let shown = app.get(page(&dataset)).acting_as(&owner).await;
-    assert_eq!(shown.assert_inertia().page().props["opened_until"], Value::Null);
+    assert_eq!(
+        shown.assert_inertia().page().props["viewer"]["opened_until"],
+        Value::Null
+    );
 
     // A long download checks this before each part.
     let visitor = Visitor::in_browser(Some(admin.clone()));

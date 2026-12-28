@@ -550,11 +550,11 @@ async fn only_the_owner_sees_open_invitations(app: Application) -> laravel::Resu
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .has_count("invitations", 1)
-        .equals("invitations.0.email", PARTNER)
-        .missing("invitations.0.token_hash");
+        .has_count("owner.invitations", 1)
+        .equals("owner.invitations.0.email", PARTNER)
+        .missing("owner.invitations.0.token_hash");
     let page = app.get(&url).acting_as(&colleague).await;
-    page.assert_inertia().has_count("invitations", 0);
+    page.assert_inertia().equals("owner", None::<()>);
     assert!(!page.text().contains(PARTNER));
 
     join(&app, &link).await.assert_redirect();
@@ -562,8 +562,8 @@ async fn only_the_owner_sees_open_invitations(app: Application) -> laravel::Resu
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .has_count("invitations", 0)
-        .has_count("grants", 2);
+        .has_count("owner.invitations", 0)
+        .has_count("owner.grants", 2);
 
     Ok(())
 }
