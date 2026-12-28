@@ -40,21 +40,30 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Heading>
                         <Text>
                             This part describes the software. It does not say what else the institute does with the
-                            data, or which rights you have.
+                            data, which logs its servers keep, or which rights you have.
                         </Text>
                     </div>
 
                     <Part title="Your account">
                         <Fact>
-                            Your name, your email address, when you last logged in and your choices on the account page.
+                            Your name, your email address and when you confirmed it, when you last logged in, and your
+                            choices on the account page.
                         </Fact>
                         <Fact>
                             Your password only as a hash, from which it cannot be read. What two-step sign-in needs is
                             encrypted.
                         </Fact>
                         <Fact>
-                            If you log in with an institute account: the identifier that the institute&apos;s sign-in
-                            has for you, and until when you count as staff.
+                            Until when you count as staff. If you log in with an institute account, also the identifier
+                            that the institute&apos;s sign-in has for you.
+                        </Fact>
+                        <Fact>
+                            Which datasets, projects and groups you have access to, until when, and which administrator
+                            added you to a group.
+                        </Fact>
+                        <Fact>
+                            Whether you are an administrator, whether your account is disabled, and a storage limit of
+                            your own.
                         </Fact>
                         <Fact>
                             Your access tokens, with their names and when each was last used. The token itself only as a
@@ -65,7 +74,26 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             has ended.
                         </Fact>
                     </Part>
-
+                    <Part title="What you write and upload">
+                        <Fact>
+                            What you write about datasets and projects, such as titles, authors and keywords. Everyone
+                            who can open them reads it.
+                        </Fact>
+                        <Fact>
+                            Your files, with everything in them. Whoever can download a file gets all of that, such as
+                            names in a table.
+                        </Fact>
+                        <Fact>
+                            Each photo as the camera made it, also with faces and number plates, and a copy in which
+                            those that were found are covered. The place, the time and the direction come from the
+                            photo, or from its owner.
+                        </Fact>
+                        <Fact>
+                            A corrected file does not replace the one before. Deleting the dataset deletes all its
+                            files.
+                        </Fact>
+                        <Fact>What an AI assistant wants to change or share in your name, for about 30 days.</Fact>
+                    </Part>
                     <Part title="Who sees your name">
                         <Fact>
                             Everyone who can open a dataset or project of yours sees your name. If it is public, that is
@@ -77,11 +105,12 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             address.
                         </Fact>
                         <Fact>
-                            Administrators see your name, your email address, your groups, when you last logged in and
-                            how much you store.
+                            Administrators see your name, your email address, your groups, when you last logged in, how
+                            much you store and which of your files could not be converted, without the names of files or
+                            datasets.
                         </Fact>
+                        <Fact>Whoever runs the server can reach everything that is stored on it.</Fact>
                     </Part>
-
                     <Part title="Access log">
                         <Fact>
                             When you open or download a dataset of someone else, its owner sees your name, what you did,
@@ -89,20 +118,22 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>Visits without an account are listed as a guest, without a network address.</Fact>
                         <Fact>
-                            When an administrator adds you to a group that can open a dataset, or removes you from it,
-                            the log of that dataset keeps your name and email address as they were then.
+                            When an administrator changes a group that can open a dataset, the log of that dataset keeps
+                            the names and email addresses of the administrator and of whoever was added or removed, as
+                            they were then. If you get in through such a group, your lines name the administrator who
+                            added you.
                         </Fact>
                         <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
                     </Part>
-
                     <Part title="Your visits">
                         <Fact>
                             While you use the pages, also without an account: your network address, the kind of browser
                             and the last page you opened. This is removed some time after your last visit.
                         </Fact>
                         <Fact>
-                            Your network address is also remembered for up to a few hours, to limit how much one visitor
-                            can ask for and to count a visit to a public dataset once.
+                            Your network address, and the email address that you type to log in, are also remembered for
+                            up to a few hours. This limits how much one visitor can ask for, and counts a visit to a
+                            public dataset once.
                         </Fact>
                         <Fact>
                             Cookies keep you logged in and protect the forms. With “Remember me”, one of them stays for
@@ -112,34 +143,32 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             The pages have no advertising and no tracking, and load nothing from other websites.
                         </Fact>
                     </Part>
-
-                    <Part title="Files you upload">
-                        <Fact>
-                            A file is kept as it is, with everything in it. Whoever can download it gets all of that,
-                            such as names in a table.
-                        </Fact>
-                        <Fact>
-                            Of photos, the place, the time and the direction are read from the file and shown with them.
-                        </Fact>
-                    </Part>
-
                     <Part title="What leaves the system">
-                        <Fact>Emails to you go through the mail server that the institute has chosen.</Fact>
                         <Fact>
-                            What you read with an AI assistant of your own goes to the company that runs the assistant.
-                            Owners decide for each dataset whether assistants may read it. Public ones are open to them.
+                            Emails to you go through the mail server that the institute has chosen. While there is none,
+                            they are written to the log of the server instead.
+                        </Fact>
+                        <Fact>
+                            What you read with an AI assistant goes to the company that runs the assistant. Owners
+                            decide for each dataset whether assistants may read it. Public ones are open to them, and
+                            those that the assistant made itself. The system knows an assistant only by the access token
+                            that it uses.
                         </Fact>
                     </Part>
-
                     <Part title="Changing and removing it">
                         <Fact>
                             On your <Link href="/account">account page</Link> you change your name and email address,
-                            and close your account. That removes your name, your email address, your tokens, the
-                            invitations to you and all access that you were given.
+                            unless they come from your institute.
                         </Fact>
                         <Fact>
-                            The lines of the access log stay, without your name. Only the ones about groups keep it, as
-                            they were written.
+                            You can close your account there once you own no dataset or project any more. That deletes
+                            the account, your tokens and all access that you were given.
+                        </Fact>
+                        <Fact>
+                            These stay: the lines of the access log, without your name, except those about groups, which
+                            keep names and email addresses as they were. If you were an administrator, your name also
+                            stays with the people you added to groups. An email to you that could not be sent, and an
+                            invitation to an earlier address of yours, can stay too.
                         </Fact>
                         <Fact>
                             Backups can still hold what was removed. The institute decides how long it keeps them.

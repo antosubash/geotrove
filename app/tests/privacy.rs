@@ -64,13 +64,13 @@ async fn a_text_that_is_too_long_is_refused(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn the_list_on_the_server_shows_only_its_first_line(app: Application) -> laravel::Result<()> {
-    let text = PrivacyNotice::try_from("Ask Ada.\nShe knows.".to_owned()).expect("a text");
+    let text = PrivacyNotice::try_from(format!("{}\nShe knows.", "Ask Ada. ".repeat(20))).expect("a text");
     feature::activate_with(settings::privacy_notice, text).await?;
 
     app.command("settings:list")
         .await
         .assert_successful()
-        .assert_output_contains("Ask Ada. …")
+        .assert_output_contains("Ask Ada. Ask Ad …")
         .assert_output_missing("She knows.");
 
     Ok(())

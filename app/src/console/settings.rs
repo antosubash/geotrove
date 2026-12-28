@@ -10,6 +10,9 @@ use serde_json::Value;
 
 use crate::settings;
 
+/// How much of a page of text the commands show.
+const LONGEST: usize = 60;
+
 /// Show every setting, its value and what it is for.
 #[command("settings:list")]
 pub async fn list(console: &mut Console) -> laravel::Result<()> {
@@ -142,8 +145,10 @@ fn shown(setting: &AnyFlag, value: &Value) -> String {
     };
 
     // A page of text would tear the table apart.
-    match text.split_once('\n') {
-        Some((first, _)) => format!("{first} …"),
-        None => text,
+    let start: String = text.lines().next().unwrap_or_default().chars().take(LONGEST).collect();
+    if settings::has_many_lines(setting.name()) && start != text {
+        format!("{start} …")
+    } else {
+        text
     }
 }

@@ -18,10 +18,11 @@ use serde_json::json;
 use support::{administrator, dataset_of, user};
 
 /// All that is left to someone who has not set it up.
-const SETUP: [&str; 11] = [
+const SETUP: [&str; 12] = [
     "DELETE /account/two-step",
     "GET /account/two-step",
     "GET /confirm-password",
+    "GET /privacy",
     "GET /verify-email",
     "GET /verify-email/{id}/{hash}",
     "POST /account/two-step",
