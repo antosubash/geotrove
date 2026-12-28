@@ -102,7 +102,13 @@ impl Scratch {
         let most = feature::value(settings::conversion_space)
             .await?
             .map_or(u64::MAX, NonZeroU64::get);
+        let version_id = attempt.version_id;
         db::transaction(async |_| {
+            // The new row needs this lock as well. Whoever deletes the version holds it before they remove its rows here,
+            // so taking it last could leave both waiting for each other.
+            db::query!("SELECT 1::bigint FROM dataset_versions WHERE id = {version_id} FOR KEY SHARE")
+                .scalar::<i64>()
+                .await?;
             // One at a time, so that two attempts cannot count on the same space.
             db::query!("LOCK TABLE scratch_reservations IN EXCLUSIVE MODE")
                 .statement()

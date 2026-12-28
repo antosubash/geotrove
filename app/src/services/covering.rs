@@ -30,6 +30,9 @@ const TIME_LIMIT: u32 = 60 * 60;
 
 const MOST_AREAS: usize = 1000;
 
+/// How often a photo is tried, over about three days.
+const MOST_TRIES: i32 = 8;
+
 pub enum Covered {
     /// No photo waits any more.
     All,
@@ -118,7 +121,6 @@ impl Photo {
         match self {
             Self::Covered { folder, areas, unsure } => {
                 areas.len() <= MOST_AREAS
-                    && unsure.len() <= MOST_AREAS
                     && areas.iter().all(|area| is_inside(&area.edges))
                     && unsure.iter().all(|place| is_inside(&place.edges))
                     && has_plain_files(work, folder, ImageSize::ALL.map(ImageSize::file_name))
@@ -129,39 +131,71 @@ impl Photo {
 }
 
 /// Covers the next photos of a version that wait for it.
+///
+/// Trouble with one photo must not keep the others. So a batch that ends badly is tried again photo by photo, after all
+/// others, and a photo that ends badly on its own waits longer each time.
 pub async fn cover_next(version_id: Uuid, files: &LargeFiles, scratch: &Scratch) -> laravel::Result<Covered> {
-    let photos = Image::query()
-        .filter(Image::version_id.eq(version_id) & waits())
+    let now: Timestamp = laravel::now().into();
+    let is_due = Image::cover_after.is_null() | Image::cover_after.le(now);
+    let mut photos = Image::query()
+        .filter(Image::version_id.eq(version_id) & waits() & is_due)
+        .order_by(Image::cover_tries.asc())
         .order_by(Image::id.asc())
         .limit(BATCH)
         .get()
         .await?;
-    if photos.is_empty() {
+    let Some(first) = photos.first() else {
         return Ok(Covered::All);
+    };
+    if first.cover_tries > 0 {
+        photos.truncate(1);
+    } else {
+        photos.retain(|photo| photo.cover_tries == 0);
     }
 
-    match cover(version_id, &photos, files, scratch).await? {
-        Batch::Ended(covered) => Ok(covered),
-        Batch::Refused(reason) if photos.len() == 1 => {
-            fail(version_id, &photos[0], &reason).await?;
-            Ok(Covered::Some)
+    match (cover(version_id, &photos, files, scratch).await, &photos[..]) {
+        (Ok(Batch::Ended(covered)), _) => return Ok(covered),
+        (Ok(Batch::Refused(reason)), [photo]) => fail(version_id, photo, &reason).await?,
+        (Err(error), [photo]) => {
+            laravel::report(error);
+            try_later(version_id, photo).await?;
         }
-        Batch::Refused(_) => {
-            // One photo must not keep the others.
-            for photo in &photos {
-                match cover(version_id, std::slice::from_ref(photo), files, scratch).await? {
-                    Batch::Ended(Covered::Some) => {}
-                    Batch::Ended(covered) => return Ok(covered),
-                    Batch::Refused(reason) => fail(version_id, photo, &reason).await?,
-                }
-            }
-            Ok(Covered::Some)
+        (Ok(Batch::Refused(_)), photos) => try_alone(photos).await?,
+        (Err(error), photos) => {
+            laravel::report(error);
+            try_alone(photos).await?;
         }
     }
+
+    Ok(Covered::Some)
 }
 
 fn waits() -> db::Condition {
     Image::state.eq(ImageState::Waiting) & Image::current_run_id.is_not_null()
+}
+
+async fn try_alone(photos: &[Image]) -> laravel::Result<()> {
+    let ids: Vec<Uuid> = photos.iter().map(|photo| photo.id).collect();
+    db::query!("UPDATE images SET cover_tries = greatest(cover_tries, 1) WHERE id IN ({...ids})")
+        .update()
+        .await?;
+
+    Ok(())
+}
+
+/// The error may be about the server and not about the photo, so this gives up only after days: the waits are 1, 2, 4, 8,
+/// 16 and then 24 hours.
+async fn try_later(version_id: Uuid, photo: &Image) -> laravel::Result<()> {
+    if photo.cover_tries >= MOST_TRIES {
+        return fail(version_id, photo, "It ended in an error each time").await;
+    }
+    let hours = (1_i64 << (photo.cover_tries - 1).clamp(0, 5)).min(24);
+    let (id, after): (Uuid, Timestamp) = (photo.id, laravel::now().plus(hours.hours()).into());
+    db::query!("UPDATE images SET cover_tries = cover_tries + 1, cover_after = {after} WHERE id = {id}")
+        .update()
+        .await?;
+
+    Ok(())
 }
 
 enum Batch {
@@ -256,7 +290,8 @@ async fn cover_within(
                     id: laravel::str::uuid7(),
                     models: &models,
                     areas: serde_json::to_value(areas)?,
-                    unsure: serde_json::to_value(unsure)?,
+                    // Nobody looks at more in one photo, and a crowd can have several for each face.
+                    unsure: serde_json::to_value(&unsure[..unsure.len().min(MOST_AREAS)])?,
                 };
                 if !store(image, &run, &work.join(folder), attempt, files, scratch).await? {
                     // Someone else has changed or deleted it. The others may still wait.
@@ -420,11 +455,13 @@ pub async fn remove_replaced(files: &LargeFiles) -> laravel::Result<()> {
 pub async fn send_again() -> laravel::Result<usize> {
     // Whoever has just stored an archive may be about to send its job.
     let before: Timestamp = laravel::now().minus(10.minutes()).into();
+    let now: Timestamp = laravel::now().into();
     let versions = db::query!(
         "SELECT id FROM dataset_versions
          WHERE kind = 'images' AND status = 'ready' AND updated_at < {before}
            AND EXISTS (SELECT 1 FROM images WHERE version_id = dataset_versions.id AND state = 'waiting'
-                                              AND current_run_id IS NOT NULL)"
+                                              AND current_run_id IS NOT NULL
+                                              AND (cover_after IS NULL OR cover_after <= {now}))"
     )
     .select()
     .await?;

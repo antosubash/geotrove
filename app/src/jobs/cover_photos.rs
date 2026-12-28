@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use laravel::container::Inject;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
@@ -7,6 +9,7 @@ use crate::models::{DatasetVersion, Kind, Status};
 use crate::services::covering::{self, Covered};
 use crate::services::deletions;
 use crate::services::large_files::LargeFiles;
+use crate::services::lost_jobs;
 use crate::services::scratch::Scratch;
 
 /// The name of the job in the queue.
@@ -53,6 +56,7 @@ impl CoverPhotos {
             return Ok(());
         }
 
+        let start = Instant::now();
         let covered = covering::cover_next(version.id, &files, &scratch).await;
         if deletions::is_deleted(version.id).await? {
             // This worker may have stored copies after all files of the version were removed.
@@ -60,8 +64,13 @@ impl CoverPhotos {
         }
         match covered? {
             Covered::All | Covered::NotWanted => {}
-            // At the end of the queue, so that others get their turn.
-            Covered::Some => job.release(0.seconds()),
+            Covered::Some => {
+                // The queue takes the oldest job that is due, so without this the other collections would wait for all
+                // of this one. Each of them gets about as long as this turn took.
+                let others = lost_jobs::queued(NAME).await?.len().saturating_sub(1);
+                let turn = start.elapsed().as_secs().max(1);
+                job.release(i64::try_from(turn * others as u64)?.seconds());
+            }
             Covered::Later(delay) => job.release(delay.minutes()),
         }
 

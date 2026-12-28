@@ -15,6 +15,7 @@ use app::models::{
     AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, ProjectAccess, Status, User,
 };
 use app::services::deletions;
+use app::services::lost_jobs;
 use futures_util::TryStreamExt;
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -166,6 +167,8 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
             .scalar::<i64>()
             .await?;
         assert_eq!(runs, Some(1));
+        // Their faces and number plates are covered next.
+        assert!(lost_jobs::queued("photos.cover").await?.contains(&version.id));
         converter.assert_clean().await
     })
     .await

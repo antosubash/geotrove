@@ -32,6 +32,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Datasets and projects can also be opened to all staff.
 - Administrators disable accounts and see storage use and failed conversions, but no private data.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
+- A program covers the faces and number plates that it finds in those photos.
 
 ## Layout
 

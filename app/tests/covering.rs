@@ -404,3 +404,116 @@ async fn uncovered_copies_are_deleted_a_day_after_they_were_replaced() -> larave
     })
     .await
 }
+
+/// How many times the clean-up has something to do, an hour apart.
+async fn hours(app: &Application, count: usize) {
+    for _ in 0..count {
+        app.travel(61.minutes());
+        app.command("conversions:clean").await.assert_successful();
+        work(app).await;
+    }
+}
+
+#[laravel::test]
+async fn a_photo_that_always_ends_in_an_error_does_not_keep_the_others_and_is_given_up() -> laravel::Result<()> {
+    let bad = Arc::new(AtomicUsize::new(0));
+    let counter = bad.clone();
+    let converter = Converter::start(move |folder| {
+        let count = order(folder)["photos"].as_array().unwrap().len();
+        let is_bad = |number: usize| {
+            fs::read_to_string(folder.join(format!("source/{number}.jpg"))).is_ok_and(|text| text == "bad")
+        };
+        if (0..count).any(is_bad) {
+            counter.fetch_add(1, Ordering::Relaxed);
+            // It stops without a result.
+            return answer(folder, &[]);
+        }
+        cover_all(folder)
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let (_, version) = collection().await?;
+        let mut photos = Vec::new();
+        for number in 0..12 {
+            photos.push(photo(&version, &format!("{number}.jpg"), None).await?);
+        }
+        let key = Image::copy_key(
+            version.id,
+            photos[0].id,
+            photos[0].current_run_id.unwrap(),
+            ImageSize::Full,
+        );
+        storage::disk("s3")?.put(&key, "bad").await?;
+        send(&version).await?;
+        work(&app).await;
+        for photo in &photos[1..] {
+            assert_eq!(Image::find_or_fail(photo.id).await?.state, ImageState::Cleaned);
+        }
+        // Once with others, once alone, and then not before an hour has passed.
+        assert_eq!(bad.load(Ordering::Relaxed), 2);
+        app.command("conversions:clean").await.assert_successful();
+        work(&app).await;
+        assert_eq!(bad.load(Ordering::Relaxed), 2);
+        assert_eq!(Image::find_or_fail(photos[0].id).await?.state, ImageState::Waiting);
+
+        hours(&app, 90).await;
+        let given_up = Image::find_or_fail(photos[0].id).await?;
+        assert_eq!(
+            (given_up.state, given_up.current_run_id),
+            (ImageState::Failed, photos[0].current_run_id)
+        );
+        assert_eq!(bad.load(Ordering::Relaxed), 9);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_crowd_with_very_many_doubts_is_covered() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| {
+        let mut photo = covered(folder, 0);
+        photo["unsure"] = vec![photo["unsure"][0].clone(); 1500].into();
+        answer(folder, &[photo])
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let (_, version) = collection().await?;
+        let photo = photo(&version, "a.jpg", None).await?;
+        send(&version).await?;
+        work(&app).await;
+        assert_eq!(Image::find_or_fail(photo.id).await?.state, ImageState::Cleaned);
+        let doubts = db::query!("SELECT max(jsonb_array_length(unsure))::bigint FROM image_runs")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(doubts, Some(1000));
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_large_collection_lets_others_have_their_turn() -> laravel::Result<()> {
+    let converter = Converter::start(cover_all);
+    let app = converter.app();
+    app.scope(async || {
+        let (_, large) = collection().await?;
+        for number in 0..11 {
+            photo(&large, &format!("{number}.jpg"), None).await?;
+        }
+        let (_, small) = collection().await?;
+        photo(&small, "a.jpg", None).await?;
+        send(&large).await?;
+        send(&small).await?;
+        app.command("queue:work --queue=photos --max-jobs=2")
+            .await
+            .assert_successful();
+        let left = Image::query()
+            .filter(Image::state.eq(ImageState::Waiting))
+            .get()
+            .await?;
+        let left: Vec<_> = left.iter().map(|image| image.version_id).collect();
+        assert_eq!(left, [large.id]);
+        Ok(())
+    })
+    .await
+}
