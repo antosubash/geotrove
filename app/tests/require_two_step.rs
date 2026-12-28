@@ -18,13 +18,16 @@ use serde_json::json;
 use support::{administrator, dataset_of, user};
 
 /// All that is left to someone who has not set it up.
-const SETUP: [&str; 14] = [
+const SETUP: [&str; 16] = [
     "DELETE /account/two-step",
     "GET /account/two-step",
     "GET /confirm-password",
     // Where someone who is stuck reads whom to ask. It shows nothing about them.
     "GET /help",
     "GET /privacy",
+    // They never look at who asks, so everyone gets what a guest gets.
+    "GET /public/images.geojson",
+    "GET /public/images/{image}/{size}",
     "GET /verify-email",
     "GET /verify-email/{id}/{hash}",
     "POST /account/two-step",
