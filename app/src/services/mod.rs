@@ -39,6 +39,7 @@ pub mod storage_use;
 pub mod styles;
 pub mod tiles;
 pub mod tokens;
+pub mod turns;
 pub mod uploads;
 pub mod versions;
 pub mod warnings;

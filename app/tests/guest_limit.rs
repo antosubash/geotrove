@@ -18,15 +18,15 @@ fn counting_in_the_database() -> Application {
 
 #[laravel::test(app = counting_in_the_database)]
 async fn many_tiles_from_one_address_at_once_are_all_counted(app: Application) -> laravel::Result<()> {
-    feature::activate_with(settings::guest_tiles, NonZeroU32::new(1_000).expect("some")).await?;
+    feature::activate_with(settings::guest_tiles, NonZeroU32::new(600).expect("some")).await?;
     let tile = format!("/versions/{}/vector/0/0/0", laravel::str::uuid7());
 
     let answers = join_all((0..1_200).map(|_| async { app.get(&tile).await.status().as_u16() })).await;
 
     let count = |status| answers.iter().filter(|answer| **answer == status).count();
     assert_eq!(count(404) + count(429), answers.len(), "{answers:?}");
-    // The limit still holds: it gets back what a minute allows while the requests run.
-    assert!(count(404) >= 1_000 && count(429) > 0, "{} allowed", count(404));
+    // The limit still holds, although it gets back ten a second while the requests run.
+    assert!(count(404) >= 600 && count(429) > 0, "{} allowed", count(404));
     Ok(())
 }
 
