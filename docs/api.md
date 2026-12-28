@@ -24,9 +24,9 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. For a collection of photos also send `kind: "images"` and `rights_confirmed: true`, which says that you may upload them. Its `licence` has to be one of those [below](#collections-of-photos). |
 | `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest released `version`, with the SHA-256 `checksum` of its file. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
 | `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
-| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
-| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
-| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
+| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. A group has a `name` and no `email`. Only for its owner. |
+| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, or with the group that has the name `group`, until `expires_at` if you send it. Staff can name every group, others only those that they are in. |
+| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends the access of a person or a group. |
 | `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |

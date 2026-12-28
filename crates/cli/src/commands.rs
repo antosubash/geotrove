@@ -278,7 +278,13 @@ fn print_grants(grants: &Value) {
         } else {
             format!("  until {until}")
         };
-        say!("{}  {}{until}", field(grant, "email"), field(grant, "name"));
+        // Only a person has an address.
+        let who = if grant["email"].is_null() {
+            "group".to_owned()
+        } else {
+            field(grant, "email")
+        };
+        say!("{who}  {}{until}", field(grant, "name"));
     }
     if grants.is_empty() {
         eprintln!("Shared with nobody.");

@@ -52,6 +52,7 @@ interface Props {
     latest: Latest | null;
     upload_limit: UploadLimit;
     grants: Grant[];
+    groups: string[];
     invitations: Invitation[];
 }
 
@@ -72,6 +73,7 @@ export default function Show({
     latest,
     upload_limit,
     grants,
+    groups,
     invitations,
 }: Props) {
     const { name: platform } = usePage().props;
@@ -171,7 +173,7 @@ export default function Show({
                             publicFrom={public_from}
                         />
                         <Separator />
-                        <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
+                        <Sharing datasetId={dataset.id} grants={grants} groups={groups} invitations={invitations} />
                         <Separator />
                         <AssistantAccess datasetId={dataset.id} open={dataset.open_to_assistants ?? false} />
                         <Separator />

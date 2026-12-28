@@ -20,7 +20,7 @@ use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
-use crate::services::{map, openness, projects, versions};
+use crate::services::{groups, map, openness, projects, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -260,6 +260,12 @@ async fn page_of(
         Vec::new()
     };
 
+    let groups = if is_owner {
+        groups::offered(&owner).await?
+    } else {
+        Vec::new()
+    };
+
     let invitations = if is_owner {
         Invitation::query()
             .filter(Invitation::dataset_id.eq(dataset.id) & Invitation::unanswered())
@@ -367,6 +373,7 @@ async fn page_of(
             to_release,
             "upload_limit" => upload_limit().await?,
             grants,
+            groups,
             invitations,
         },
     ))

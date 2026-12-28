@@ -86,7 +86,8 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
         Grant::query()
             .filter(
                 Grant::dataset_id.eq(dataset.id)
-                    & Grant::user_id.ne(people.named("colleague with an expired grant").id),
+                    & (Grant::group_id.is_not_null()
+                        | Grant::user_id.ne(people.named("colleague with an expired grant").id)),
             )
             .delete()
             .await?;

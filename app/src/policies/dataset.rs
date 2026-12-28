@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use super::{Through, Visitor};
 use crate::models::{
-    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Project,
+    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Group, Image, Invitation, Kind, Project,
     ProjectAccess, ProjectMember, Role, Status, User,
 };
 
@@ -70,19 +70,25 @@ fn can_be_shared() -> Condition {
     Dataset::kind.eq(DatasetKind::Data)
 }
 
-/// The dataset is shared with the visitor, and the end date has not passed.
+/// The dataset is shared with the visitor or a group of theirs, and the end date has not passed.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => can_be_shared() & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
+        Some(user) => {
+            let theirs = Grant::user_id.eq(user.id) | Grant::group.exists_where(Group::with_member(user));
+
+            can_be_shared() & Dataset::grants.exists_where(theirs & Grant::active())
+        }
         None => nothing(),
     }
 }
 
 fn active_member(user: &User) -> Condition {
-    ProjectMember::user_id.eq(user.id) & ProjectMember::active()
+    let theirs = ProjectMember::user_id.eq(user.id) | ProjectMember::group.exists_where(Group::with_member(user));
+
+    theirs & ProjectMember::active()
 }
 
-/// The person is a member of the project, and the end date has not passed.
+/// The person or a group of theirs is a member of the project, and the end date has not passed.
 fn by_membership(user: &User) -> Condition {
     Project::members.exists_where(active_member(user))
 }
