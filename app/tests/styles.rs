@@ -262,8 +262,8 @@ async fn a_colour_image_has_no_colours_to_edit(app: Application) -> laravel::Res
     store_derived(&app, &version, &file).await?;
 
     let editor = props(&app, &people.owner, format!("/versions/{}/style", version.id)).await;
-    assert_eq!(editor["file"]["map"]["range"], Value::Null);
-    assert_eq!(editor["file"]["map"]["classes"], false);
+    assert_eq!(editor["map"]["range"], Value::Null);
+    assert_eq!(editor["map"]["classes"], false);
     for style in [
         json!({ "type": "ramp", "min": 0, "max": 1 }),
         json!({ "type": "classes", "classes": [{ "value": 1, "colour": "#000000" }] }),

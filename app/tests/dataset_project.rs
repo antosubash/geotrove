@@ -516,8 +516,7 @@ async fn the_dataset_page_says_who_sees_it_and_names_the_project_only_to_those_w
         assert_eq!(owner["owner"]["seen_by"], json!(reach), "{case}");
         // The colleague sees the dataset, but is not in the project.
         let colleague = seen_by(&people.colleague).await;
-        assert_eq!(colleague["owner"]["seen_by"], json!(null), "{case}");
-        assert_eq!(colleague["owner"]["agreed_access"], json!(null), "{case}");
+        assert_eq!(colleague["owner"], json!(null), "{case}");
         let named = access == Some(ProjectAccess::Public);
         for page in [&owner, &colleague] {
             assert_eq!(page["project"]["name"] == json!(people.project.name), named, "{case}");
