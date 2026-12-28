@@ -14,7 +14,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidationError};
 use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout, timeout_at};
 
@@ -86,6 +86,11 @@ pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: 
 
 /// Counts a question that came through a page or the API, for its token, its account or, for guests, its network.
 pub async fn count_from(auth: &Auth<User>, request: &Request) -> laravel::Result<()> {
+    count(&asker(auth, request).await?).await
+}
+
+/// Who asks: a token, an account or, for guests, a network.
+pub async fn asker(auth: &Auth<User>, request: &Request) -> laravel::Result<String> {
     let visitor = Visitor::of(auth).await?;
     // An account that is not confirmed is a guest, or anyone could raise the limit by making more.
     let asker = match (visitor.token_id(), visitor.account()) {
@@ -94,7 +99,7 @@ pub async fn count_from(auth: &Auth<User>, request: &Request) -> laravel::Result
         (None, None) => format!("network:{}", request.ip_network()),
     };
 
-    count(&asker).await
+    Ok(asker)
 }
 
 /// Counts a question of `asker`, and refuses it if there were too many in the last minute.
@@ -138,7 +143,7 @@ impl Questions {
                 "the table of version {}: {error}",
                 version.id
             ))),
-            Ok(Ok(Some(Line::Read(_)) | None)) => {
+            Ok(Ok(Some(Line::Read(_) | Line::Piece(_)) | None)) => {
                 laravel::report(laravel::Error::msg(format!(
                     "the table of version {} took too much memory, or stopped the program that reads it",
                     version.id
@@ -153,55 +158,93 @@ impl Questions {
     }
 }
 
-/// Starts the process that answers, and gives it the parts of the table that it asks for. Its last line is the answer.
-/// There is none if the process broke off.
+/// Gives the last line of the process. There is none if it broke off.
 async fn ask(files: &LargeFiles, key: &str, seconds: u64, question: Question) -> laravel::Result<Option<Line>> {
-    let size = files.size(key).await?;
-    let size = size.ok_or_else(|| laravel::Error::msg(format!("the file {key} is missing in storage")))?;
-    let program = match PROGRAM.get() {
-        Some(program) => program.clone(),
-        None => std::env::current_exe()?,
-    };
-    let mut process = Command::new(program)
-        .arg(ANSWER_QUESTION)
-        .env_clear()
-        // mimalloc otherwise reserves a gigabyte at the start. That is more than the process may have, and what it
-        // takes from there later is not counted.
-        .env("MIMALLOC_DISALLOW_ARENA_ALLOC", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
-    let (Some(mut input), Some(output)) = (process.stdin.take(), process.stdout.take()) else {
-        return Err(laravel::Error::msg("a process without its input or output"));
-    };
-    let mut output = BufReader::new(output);
-
-    let mut task = serde_json::to_vec(&Task {
-        size,
-        seconds,
-        question,
-    })?;
-    task.push(b'\n');
-    if input.write_all(&task).await.is_err() {
-        return Ok(None);
+    match Asking::start(files, key, seconds, question).await? {
+        Some(mut asking) => asking.next(files).await,
+        None => Ok(None),
     }
-    loop {
-        let mut line = Vec::new();
-        (&mut output).take(LONGEST_LINE).read_until(b'\n', &mut line).await?;
-        if line.pop() != Some(b'\n') {
+}
+
+/// The process that answers one question. It ends when this is dropped.
+pub struct Asking {
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+    size: u64,
+    key: String,
+    _process: Child,
+}
+
+impl Asking {
+    /// Starts the process and gives it the question. There is none if it broke off at once.
+    pub async fn start(
+        files: &LargeFiles,
+        key: &str,
+        seconds: u64,
+        question: Question,
+    ) -> laravel::Result<Option<Self>> {
+        let size = files.size(key).await?;
+        let size = size.ok_or_else(|| laravel::Error::msg(format!("the file {key} is missing in storage")))?;
+        let program = match PROGRAM.get() {
+            Some(program) => program.clone(),
+            None => std::env::current_exe()?,
+        };
+        let mut process = Command::new(program)
+            .arg(ANSWER_QUESTION)
+            .env_clear()
+            // mimalloc otherwise reserves a gigabyte at the start. That is more than the process may have, and what it
+            // takes from there later is not counted.
+            .env("MIMALLOC_DISALLOW_ARENA_ALLOC", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()?;
+        let (Some(mut input), Some(output)) = (process.stdin.take(), process.stdout.take()) else {
+            return Err(laravel::Error::msg("a process without its input or output"));
+        };
+
+        let mut task = serde_json::to_vec(&Task {
+            size,
+            seconds,
+            question,
+        })?;
+        task.push(b'\n');
+        if input.write_all(&task).await.is_err() {
             return Ok(None);
         }
-        let range = match serde_json::from_slice(&line)? {
-            Line::Read(range) if range.start < range.end && range.end <= size => range,
-            Line::Read(_) => return Err(laravel::Error::msg("a part that is not in the file was asked for")),
-            last => return Ok(Some(last)),
-        };
-        let mut part = files.read(key, range).await?;
-        while let Some(bytes) = part.next().await {
-            if input.write_all(&bytes?).await.is_err() {
+
+        Ok(Some(Self {
+            input,
+            output: BufReader::new(output),
+            size,
+            key: key.to_owned(),
+            _process: process,
+        }))
+    }
+
+    /// The next line that is for whoever asked, after giving the process the parts of the table that it asks for.
+    /// There is none if the process broke off.
+    pub async fn next(&mut self, files: &LargeFiles) -> laravel::Result<Option<Line>> {
+        loop {
+            let mut line = Vec::new();
+            (&mut self.output)
+                .take(LONGEST_LINE)
+                .read_until(b'\n', &mut line)
+                .await?;
+            if line.pop() != Some(b'\n') {
                 return Ok(None);
+            }
+            let range = match serde_json::from_slice(&line)? {
+                Line::Read(range) if range.start < range.end && range.end <= self.size => range,
+                Line::Read(_) => return Err(laravel::Error::msg("a part that is not in the file was asked for")),
+                line => return Ok(Some(line)),
+            };
+            let mut part = files.read(&self.key, range).await?;
+            while let Some(bytes) = part.next().await {
+                if self.input.write_all(&bytes?).await.is_err() {
+                    return Ok(None);
+                }
             }
         }
     }
@@ -238,7 +281,7 @@ pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
 }
 
 /// The number of the layer, from 0.
-fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<usize> {
+pub fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<usize> {
     let count = layers(version)?.len();
     match asked {
         None if count == 1 => Ok(0),

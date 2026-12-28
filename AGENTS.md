@@ -25,6 +25,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - People who see a dataset can send its owner a message, without learning their email address.
 - A dataset page copies its own address with one button.
+- The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude on WGS 84.
 - People mark datasets as favourites and find them again in their list of datasets.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.

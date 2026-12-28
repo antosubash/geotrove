@@ -14,7 +14,7 @@ use rustix::process::{Resource, Rlimit, setrlimit};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{RowsAsked, Source, SummaryAsked, Table, TableError};
+use crate::{ExportAsked, RowsAsked, Source, SummaryAsked, Table, TableError};
 
 /// The most memory that a question may use.
 pub const MOST_MEMORY: u64 = 768 << 20;
@@ -34,6 +34,7 @@ pub struct Task {
 pub enum Question {
     Rows(RowsAsked),
     Summary(SummaryAsked),
+    Export(ExportAsked),
 }
 
 impl Question {
@@ -41,6 +42,7 @@ impl Question {
         match self {
             Self::Rows(asked) => asked.layer,
             Self::Summary(asked) => asked.layer,
+            Self::Export(asked) => asked.layer,
         }
     }
 }
@@ -51,7 +53,9 @@ impl Question {
 pub enum Line {
     /// The next bytes of the input have to be this part of the file.
     Read(Range<u64>),
-    /// The last line is one of these.
+    /// The next piece of an exported file.
+    Piece(String),
+    /// The last line is one of these. That of an export is `Answer(null)`.
     Answer(Value),
     Refused {
         field: String,
@@ -107,6 +111,10 @@ fn answered(task: Task) -> Result<Value, TableError> {
     let answer = match task.question {
         Question::Rows(asked) => serde_json::to_value(table.answer_rows(&asked)?),
         Question::Summary(asked) => serde_json::to_value(table.answer_summary(&asked)?),
+        Question::Export(asked) => {
+            table.export(&asked, &mut |piece| say(&Line::Piece(piece.to_owned())))?;
+            Ok(Value::Null)
+        }
     };
     Ok(answer.map_err(io::Error::from)?)
 }

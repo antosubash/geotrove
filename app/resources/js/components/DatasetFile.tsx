@@ -14,6 +14,8 @@ export interface ReadyFile {
     uploaded_at: string;
     /** Missing while the file is not ready. */
     facts: Facts | null;
+    /** One for each layer whose rows can also be downloaded as CSV, in the order of the layers. */
+    exports: { geojson: boolean }[];
 }
 
 /** The newest version, as those who may edit the dataset follow it. */

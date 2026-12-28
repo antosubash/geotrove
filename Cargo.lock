@@ -2185,9 +2185,11 @@ name = "geotrove-tables"
 version = "0.1.0"
 dependencies = [
  "arrow-array",
+ "arrow-buffer",
  "arrow-cast",
  "arrow-schema",
  "bytes",
+ "geozero",
  "parquet",
  "rustix",
  "schemars",

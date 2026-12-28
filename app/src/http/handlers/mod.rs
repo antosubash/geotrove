@@ -9,6 +9,7 @@ pub mod contact;
 pub mod dataset_projects;
 pub mod datasets;
 pub mod downloads;
+pub mod exports;
 pub mod favourites;
 pub mod grants;
 pub mod help;
