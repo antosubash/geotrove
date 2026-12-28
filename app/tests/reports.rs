@@ -4,7 +4,9 @@ mod support;
 
 use std::num::NonZeroU32;
 
-use app::models::{AccessLog, Action, AgreedAccess, Grant, Image, ImageReport, ImageSize, ImageState, User, Verdict};
+use app::models::{
+    AccessLog, Action, AgreedAccess, Deed, Grant, Image, ImageReport, ImageSize, ImageState, User, Verdict,
+};
 use app::settings;
 use laravel::db;
 use laravel::feature;
@@ -391,5 +393,147 @@ async fn whoever_reports_learns_what_became_of_it(app: Application) -> laravel::
         (&mine[0]["dataset"], &mine[0]["decision"]),
         (&Value::Null, &json!("withhold"))
     );
+    Ok(())
+}
+
+async fn overseen(app: &Application, admin: &User) -> Value {
+    page_at(app, "/admin/reports", admin).await["reports"].clone()
+}
+
+/// The names of those who looked at a reported photo without being able to see it otherwise.
+async fn looked_at() -> laravel::Result<Vec<String>> {
+    let lines = AccessLog::query().filter(AccessLog::action.eq(Action::AdminOpenPhoto));
+
+    Ok(lines
+        .get()
+        .await?
+        .into_iter()
+        .filter_map(|line| line.details)
+        .map(|details| {
+            let photo = "secret.jpg".to_owned();
+            assert_eq!(details.deed, Deed::ReportedPhotoOpened { photo });
+            details.by
+        })
+        .collect())
+}
+
+#[laravel::test]
+async fn an_administrator_looks_at_reported_photos_only(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let admin = administrator().await?;
+    let image = checked_photo(&people).await?;
+    assert_eq!(overseen(&app, &admin).await, json!([]));
+    report(&app, &image, &people.colleague, "private").await;
+    let reported = &reports().await?[0];
+    let address = format!("/admin/reports/{}/image", reported.id);
+
+    let listed = overseen(&app, &admin).await;
+    assert_eq!(
+        (&listed[0]["owner"], &listed[0]["note"]),
+        (&json!(people.owner.name), &json!("Behind the tree"))
+    );
+    let text = listed.to_string();
+    let secrets = [
+        &people.dataset.title,
+        &people.dataset.id.to_string(),
+        &image.id.to_string(),
+        &image.name,
+        &people.colleague.email,
+    ];
+    assert!(secrets.iter().all(|secret| !text.contains(*secret)), "{text}");
+    // The list alone shows no photo.
+    assert!(looked_at().await?.is_empty());
+
+    let photo = app.get(&address).acting_as(&admin).await;
+    photo.assert_ok().assert_header("cache-control", "private, no-store");
+    assert_eq!(looked_at().await?, [admin.name_and_address()]);
+    // It opens nothing else.
+    assert!(!sees_photo(&app, &image, &admin).await);
+    for person in [&people.owner, &people.editor, &people.colleague] {
+        app.get(&address).acting_as(person).await.assert_not_found();
+    }
+
+    // Nobody but the owner and the editors sees a copy that is not checked, and others do not see it either.
+    let set_state = async |state: ImageState| -> laravel::Result<()> {
+        let mut image = Image::find_or_fail(image.id).await?;
+        update!(image { state: state }).await?;
+        Ok(())
+    };
+    set_state(ImageState::Cleaned).await?;
+    app.get(&address).acting_as(&admin).await.assert_not_found();
+    app.post(format!("/admin/reports/{}/decision", reported.id))
+        .json(json!({ "decision": "keep", "run": image.current_run_id }))
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    assert_eq!(overseen(&app, &admin).await, json!([]));
+    set_state(ImageState::Checked).await?;
+
+    decide(&app, reported, &people.owner, "keep").await;
+    app.get(&address).acting_as(&admin).await.assert_not_found();
+    assert_eq!(overseen(&app, &admin).await, json!([]));
+    Ok(())
+}
+
+async fn sees_photo(app: &Application, image: &Image, person: &User) -> bool {
+    let answer = app.get(format!("/images/{}/full", image.id)).acting_as(person).await;
+    answer.status() == 200
+}
+
+#[laravel::test]
+async fn looking_at_an_open_photo_is_nothing_special(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let admin = administrator().await?;
+    let image = checked_photo(&people).await?;
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    report(&app, &image, &people.colleague, "rights").await;
+    app.get(format!("/admin/reports/{}/image", reports().await?[0].id))
+        .acting_as(&admin)
+        .await
+        .assert_ok();
+    assert!(looked_at().await?.is_empty());
+    // It counts like any other look at the collection.
+    let opened = AccessLog::query().filter(AccessLog::action.eq(Action::Open) & AccessLog::user_id.eq(admin.id));
+    assert_eq!(opened.count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_administrator_keeps_or_withholds(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let admin = administrator().await?;
+    let image = checked_photo(&people).await?;
+    let decide = async |report: &ImageReport, decision: &str, run: Option<Uuid>| {
+        app.post(format!("/admin/reports/{}/decision", report.id))
+            .json(json!({ "decision": decision, "run": run }))
+            .acting_as(&admin)
+            .await
+    };
+
+    report(&app, &image, &people.colleague, "private").await;
+    let reported = reports().await?.remove(0);
+    for decision in ["delete", "corrected"] {
+        decide(&reported, decision, image.current_run_id)
+            .await
+            .assert_invalid(&["decision"]);
+    }
+    decide(&reported, "keep", None).await.assert_status(409);
+    decide(&reported, "keep", image.current_run_id).await.assert_redirect();
+    assert!(sees(&app, &image, Some(&people.colleague)).await);
+
+    app.travel(1.minutes());
+    report(&app, &image, &people.colleague, "mistake").await;
+    let reported = reports().await?.remove(0);
+    decide(&reported, "withhold", image.current_run_id)
+        .await
+        .assert_redirect();
+    assert!(!sees(&app, &image, Some(&people.colleague)).await);
+    let line = AccessLog::query()
+        .filter(AccessLog::action.eq(Action::Withhold))
+        .first_or_fail()
+        .await?;
+    assert_eq!(line.details.map(|details| details.by), Some(admin.name_and_address()));
+    // Nothing is left that would let them in.
+    decide(&reported, "keep", image.current_run_id).await.assert_not_found();
     Ok(())
 }

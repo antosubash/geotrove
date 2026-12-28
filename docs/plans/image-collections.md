@@ -162,10 +162,12 @@ flowchart TB
 | `DELETE /images/{image}` | owner | 4 |
 | `PATCH /datasets/{dataset}/originals` for `keep_originals` | owner | 4 |
 | `POST /images/{image}/reports` | see; guests from Task 6 on | 5 |
-| `GET /reports` | signed in and verified; lists only what the person checks, or all for an administrator | 5 |
+| `GET /reports` | signed in and verified; lists only what the person checks | 5 |
 | `GET /reports/mine` | signed in and verified; own reports with reason and outcome, without the image | 5 |
-| `GET /reports/{report}/image` | checker or administrator; the cleaned image, never the original | 5 |
-| `POST /reports/{report}/decision` | checker; takes `decision` and `run`, the copy they looked at, and answers 409 if that is not the current one; “delete” only by the owner. An administrator can choose “withhold” or “keep” only | 5 |
+| `GET /admin/reports` | administrator; the undecided reports about checked images of all collections, with the owner's name but without title and file name | 5 |
+| `GET /admin/reports/{report}/image` | administrator, while the report is undecided; the cleaned image, never the original | 5 |
+| `POST /admin/reports/{report}/decision` | administrator; “withhold” or “keep” only, with `run` | 5 |
+| `POST /reports/{report}/decision` | checker; takes `decision` and `run`, the copy they looked at, and answers 409 if that is not the current one; “delete” only by the owner | 5 |
 | `GET /public/images.geojson` | everyone, always as a guest | 6 |
 | `GET /public/images/{image}/{small\|medium\|full}` | everyone, always as a guest | 6 |
 
@@ -200,7 +202,7 @@ The table shows checked images. The columns are what the project allows and the 
 | Editor of the collection | Cleaned images, also unchecked and withheld ones | The same | The same |
 | Person named on the collection | Cleaned images | Cleaned images | Cleaned images |
 | Project member, also the project's owner | Not found | Cleaned images | Cleaned images |
-| Administrator | Only reported images, on the reports screen | The same | The same, and as everyone else |
+| Administrator | Only reported images, on the reports page of the administration | The same | The same, and as everyone else |
 | Everyone else | Not found | Not found | Cleaned images whose licence allows sharing |
 
 Staff who see a collection because it is open to [all staff](release-1.md) count like members, so the licence closes nothing to them.
@@ -264,7 +266,7 @@ Everyone who can see an image can report it, on public images also guests. They 
 | Copyright or wrong credit | Stays visible, top of the list |
 | Wrong place, date or other mistake | Stays visible, joins the list |
 
-- **One screen shows all reported images,** with filters for project, reason, state and age. Checkers see those of their own collections, administrators see all. The log records when an administrator opens an image there that is not public.
+- **One screen shows all reported images** that wait for a person, the urgent ones first, or only those of one collection. Checkers see those of their own collections. Administrators have a page of their own with all of them, and open each image with a click. The log records that as `admin_open_photo`, unless they can see the image anyway. More filters can follow once lists get long.
 - **Decisions** are cover more, withhold, correct, keep, or delete, which only the owner can choose. A signed-in person sees the outcome in the list of their own reports. A guest who left an email address gets it by email.
 - **Against misuse,** each person can send `reports_per_day` reports, and later each network. Once a checker has kept an image after a report that hides, another report no longer hides it by itself, until the image is covered anew.
 - **Each report is decided on its own.** An image stays hidden until the last one that hides it is decided. Deleting the image ends them all.

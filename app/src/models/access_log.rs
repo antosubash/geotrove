@@ -27,6 +27,8 @@ pub enum Action {
     ShowAgain,
     /// The owner deleted one for good.
     DeletePhoto,
+    /// An administrator looked at one that was reported, and that they could not see otherwise.
+    AdminOpenPhoto,
 }
 
 /// What an administrator did, how they let someone in, or what someone decided about a photo. It holds names and no ids,
@@ -77,6 +79,9 @@ pub enum Deed {
         photo: String,
     },
     PhotoDeleted {
+        photo: String,
+    },
+    ReportedPhotoOpened {
         photo: String,
     },
     /// Of an opening or a download: the administrator added this person to a group that can open the dataset.

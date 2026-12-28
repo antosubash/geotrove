@@ -87,7 +87,7 @@ export default function ReportPhoto({ photo, onReported, focusAfter }: Props) {
                                 </Heading>
                                 <Text>
                                     {t(
-                                        'The people who check this collection read what you write. They do not learn who you are.',
+                                        'The people who check this collection and the administrators read what you write. They do not learn who you are.',
                                     )}
                                 </Text>
                             </div>

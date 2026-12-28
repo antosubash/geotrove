@@ -204,10 +204,10 @@ fn has_changed() -> laravel::Error {
 }
 
 /// Hides a photo from everyone but those who check it, or ends that. It works at any time, also while the photo waits
-/// to be covered. Doing it twice changes and records nothing.
-pub async fn withhold(visitor: &Visitor, image: &Image, is_withheld: bool) -> laravel::Result<()> {
+/// to be covered. Doing it twice changes and records nothing. `allowed` says who may do it to which datasets.
+pub async fn withhold(visitor: &Visitor, image: &Image, is_withheld: bool, allowed: Condition) -> laravel::Result<()> {
     db::transaction(async |_| {
-        let (checker, mut image) = held(image, visitor, Dataset::edited_by(visitor)).await?;
+        let (checker, mut image) = held(image, visitor, allowed).await?;
         if image.withheld_at.is_some() == is_withheld {
             return Ok(());
         }
@@ -300,7 +300,13 @@ async fn held<'a>(image: &Image, visitor: &'a Visitor, allowed: Condition) -> la
 }
 
 /// With names, because the record must outlast the photo and the account.
-async fn record(visitor: &Visitor, person: &User, image: &Image, action: Action, deed: Deed) -> laravel::Result<()> {
+pub async fn record(
+    visitor: &Visitor,
+    person: &User,
+    image: &Image,
+    action: Action,
+    deed: Deed,
+) -> laravel::Result<()> {
     let details = Details {
         by: person.name_and_address(),
         deed,

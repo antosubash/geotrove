@@ -29,5 +29,24 @@
             "run": "{run}"
         },
         "answer": "302 /"
+    },
+    "GET /admin/reports": {
+        "right": "administer",
+        "answer": 200
+    },
+    "GET /admin/reports/{report}/image": {
+        "right": "administer",
+        "version": "images",
+        "answer": 200,
+        "deleted": 404
+    },
+    "POST /admin/reports/{report}/decision": {
+        "right": "administer",
+        "version": "images",
+        "send": {
+            "decision": "withhold"
+        },
+        "answer": "302 /",
+        "deleted": 404
     }
 }

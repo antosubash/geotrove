@@ -104,10 +104,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             What you report about a photo, with the time and that it was you. The owner and the editors
-                            of the collection read the report, but do not see who sent it. You see what became of it. It
-                            stays until the collection is deleted, without your name once you close your account. Who
-                            decided about it is stored too. The owner sees that in the access log if the photo was
-                            withheld or deleted, and nobody sees it otherwise.
+                            of the collection and the administrators read the report, but do not see who sent it. You
+                            see what became of it. It stays until the collection is deleted, without your name once you
+                            close your account. Who decided about it is stored too. The owner sees that in the access
+                            log if the photo was withheld or deleted, and nobody sees it otherwise.
                         </Fact>
                         <Fact>What an AI assistant wants to change or share in your name, for about 30 days.</Fact>
                     </Part>
@@ -130,7 +130,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             much you store and which of your files could not be converted, without the names of files or
                             datasets. An administrator can open a private dataset for one hour if they give a reason,
                             but not a collection of photos. The owner gets their name, email address and reason by
-                            email.
+                            email. Of the photos in collections, they see single ones that were reported, until someone
+                            has decided about the report.
                         </Fact>
                         <Fact>Whoever runs the server can reach everything that is stored on it.</Fact>
                     </Part>
@@ -158,6 +159,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             When someone withholds a photo of a collection, shows it again or deletes it, the log keeps
                             their name and email address and the name of the file. Who checked a photo is stored too,
                             but shown to nobody.
+                        </Fact>
+                        <Fact>
+                            When an administrator looks at a reported photo that they could not see otherwise, the log
+                            keeps their name and email address and the name of the file.
                         </Fact>
                         <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
                     </Part>

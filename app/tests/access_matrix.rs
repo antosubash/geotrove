@@ -157,7 +157,10 @@ impl Route {
     }
 
     fn version(&self) -> Option<Version> {
-        self.guarded().and_then(|(_, route)| route.version)
+        match self {
+            Self::Administer(route) => route.version,
+            _ => self.guarded().and_then(|(_, route)| route.version),
+        }
     }
 
     fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {

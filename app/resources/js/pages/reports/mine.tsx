@@ -36,7 +36,7 @@ export default function MyReports({ reports }: Props) {
                     </Heading>
                     <Text className="mt-2">
                         {t(
-                            'The people who check a collection decide about each report. They do not learn who sent it.',
+                            'The people who check a collection or an administrator decide about each report. They do not learn who sent it.',
                         )}
                     </Text>
                 </div>

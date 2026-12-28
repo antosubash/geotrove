@@ -1,12 +1,13 @@
 //! The administration screens. `administrators_only` guards all of them.
 //!
 //! An administrator has no right to see private data, so nothing here gives the title, the file name
-//! or the id of a dataset.
+//! or the id of a dataset. The one exception is a reported photo, in `reports`.
 
 pub mod accounts;
 pub mod conversions;
 pub mod datasets;
 pub mod groups;
+pub mod reports;
 pub mod settings;
 pub mod storage;
 
