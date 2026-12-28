@@ -7,6 +7,7 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
+use laravel::time::Timestamp;
 use laravel::validation::{Validate, ValidationError};
 
 use crate::models::User;
@@ -63,14 +64,9 @@ pub async fn administer(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let email = email.to_lowercase();
-    let Some(mut user) = User::query().filter(User::email.eq(&email)).first().await? else {
-        console.error("There is no account with this address.");
+    let Some(mut user) = account(&email, !remove, console).await? else {
         return Ok(1);
     };
-    if !remove && Visitor::in_browser(Some(user.clone())).account().is_none() {
-        console.error("This account is disabled, or its address is not confirmed yet.");
-        return Ok(1);
-    }
 
     update!(user { is_admin: !remove }).await?;
     console.success(if remove {
@@ -80,6 +76,57 @@ pub async fn administer(
     });
 
     Ok(0)
+}
+
+/// The longest that someone counts as staff by hand.
+const MOST_DAYS: u16 = 366;
+
+/// Say how many days someone counts as staff, who see what is open to all staff. 0 ends it. Signing in with an institute
+/// account can make them staff too, whatever this says.
+#[command("accounts:staff")]
+pub async fn staff(
+    /// The email address of the account.
+    email: String,
+    /// From now on. At most 366, so that people who leave lose access by themselves.
+    #[arg(long)]
+    days: u16,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    if days > MOST_DAYS {
+        console.error(format!("Choose at most {MOST_DAYS} days."));
+        return Ok(1);
+    }
+    let email = email.to_lowercase();
+    let Some(mut user) = account(&email, days > 0, console).await? else {
+        return Ok(1);
+    };
+
+    let until: Option<Timestamp> = (days > 0).then(|| laravel::now().plus(i64::from(days).days()).into());
+    update!(user {
+        staff_by_hand_until: until
+    })
+    .await?;
+    console.success(if until.is_some() {
+        format!("{email} counts as staff for {days} days.")
+    } else {
+        format!("{email} no longer counts as staff by this command.")
+    });
+
+    Ok(0)
+}
+
+/// The account with this address. `gives` says that it is about to get a right, which only a working one may.
+async fn account(email: &str, gives: bool, console: &mut Console) -> laravel::Result<Option<User>> {
+    let Some(user) = User::query().filter(User::email.eq(email)).first().await? else {
+        console.error("There is no account with this address.");
+        return Ok(None);
+    };
+    if gives && Visitor::in_browser(Some(user.clone())).account().is_none() {
+        console.error("This account is disabled, or its address is not confirmed yet.");
+        return Ok(None);
+    }
+
+    Ok(Some(user))
 }
 
 /// Remove files of deleted datasets that are still in the storage.

@@ -59,19 +59,30 @@ async fn the_levels_of_projects_list_everyone(app: Application) -> laravel::Resu
 async fn assistants_see_only_public_projects_and_change_none(app: Application) -> laravel::Result<()> {
     let _app = app;
     let people = people().await?;
-    let owner = people.named("project owner");
-    let token = token(owner, Holder::Assistant).await?;
-    let visitor = Visitor::with_token(owner.clone(), token.token());
+    let mut assistants = Vec::new();
+    for who in ["project owner", "staff"] {
+        let person = people.named(who);
+        let token = token(person, Holder::Assistant).await?;
+        assistants.push(Visitor::with_token(person.clone(), token.token()));
+    }
 
-    for access in [ProjectAccess::Private, ProjectAccess::Shared, ProjectAccess::Public] {
+    for (access, visitor) in [
+        ProjectAccess::Private,
+        ProjectAccess::Shared,
+        ProjectAccess::Internal,
+        ProjectAccess::Public,
+    ]
+    .into_iter()
+    .flat_map(|access| assistants.iter().map(move |visitor| (access, visitor)))
+    {
         set_access(&people.project, access).await?;
         let this = Project::id.eq(people.project.id);
         let sees = Project::query()
-            .filter(this.clone() & Project::visible_to(&visitor))
+            .filter(this.clone() & Project::visible_to(visitor))
             .exists()
             .await?;
         let manages = Project::query()
-            .filter(this & Project::managed_by(&visitor))
+            .filter(this & Project::managed_by(visitor))
             .exists()
             .await?;
         assert_eq!(sees, access == ProjectAccess::Public, "{access:?}");
@@ -109,6 +120,11 @@ async fn the_list_holds_the_projects_someone_belongs_to(app: Application) -> lar
             ProjectAccess::Shared,
             vec!["project owner", "project member", "project contributor"],
         ),
+        // Staff may open it, but they are not in it.
+        (
+            ProjectAccess::Internal,
+            vec!["project owner", "project member", "project contributor"],
+        ),
         // Nobody else finds a public one here, or the list would hold every public project there is.
         (
             ProjectAccess::Public,
@@ -122,6 +138,7 @@ async fn the_list_holds_the_projects_someone_belongs_to(app: Application) -> lar
             "project contributor",
             "former project contributor",
             "stranger",
+            "staff",
             "owner",
         ] {
             let response = app.get("/projects").acting_as(people.named(who)).await;

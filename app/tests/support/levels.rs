@@ -42,6 +42,7 @@ pub fn project_in(situation: &str) -> &'static str {
         Some(ProjectAccess::Private) => "private project",
         // As `people` makes it.
         Some(ProjectAccess::Shared) | None => "shared project",
+        Some(ProjectAccess::Internal) => "internal project",
         Some(ProjectAccess::Public) => "public project",
     }
 }
@@ -104,6 +105,7 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
     let agreed = match agreed {
         "nothing" => None,
         "members" => Some(AgreedAccess::Shared),
+        "internal" => Some(AgreedAccess::Internal),
         "public" => Some(AgreedAccess::Public),
         _ => return None,
     };
@@ -111,6 +113,7 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
         "no project" => None,
         "private project" => Some(ProjectAccess::Private),
         "shared project" => Some(ProjectAccess::Shared),
+        "internal project" => Some(ProjectAccess::Internal),
         "public project" => Some(ProjectAccess::Public),
         _ => return None,
     };
