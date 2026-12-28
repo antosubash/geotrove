@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Link, Modal, Text } from '@fluxui-dev/
 import { Form, Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import CopyField from '@/components/CopyField';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Setup {
@@ -79,7 +80,7 @@ function Confirm({ setup }: { setup: Setup }) {
                     className="size-48 rounded-lg bg-white"
                 />
             )}
-            <Input label="Key" value={setup.key} className="font-mono" readOnly copyable />
+            <CopyField key={setup.key} label="Key" value={setup.key} />
 
             <Form action="/account/two-step/confirm" method="post" resetOnError className="flex flex-col gap-6">
                 <Input
@@ -118,7 +119,7 @@ function NewCodes({ codes }: { codes: string[] }) {
                     <li key={code}>{code}</li>
                 ))}
             </ul>
-            <Input label="All codes" value={codes.join(' ')} className="font-mono" readOnly copyable />
+            <CopyField key={codes[0]} label="All codes" value={codes.join(' ')} />
         </div>
     );
 }

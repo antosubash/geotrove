@@ -2,6 +2,7 @@ import { Badge, Button, Callout, Heading, Input, Radio, Select, Separator, Switc
 import { Form, Head, router, useHttp, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
+import CopyField from '@/components/CopyField';
 import AppLayout from '@/layouts/AppLayout';
 
 type Holder = 'script' | 'assistant';
@@ -167,7 +168,7 @@ function NewToken() {
                         heading="Copy the token now"
                         text="You cannot see it again after you leave this page."
                     />
-                    <Input label="Token" value={secret} readOnly copyable className="font-mono" />
+                    <CopyField key={secret} label="Token" value={secret} />
                 </div>
             )}
         </form>

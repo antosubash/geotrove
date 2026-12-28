@@ -1,6 +1,8 @@
 import { Button, Input, Text } from '@fluxui-dev/react';
 import { useState } from 'react';
 
+import { copyText } from '@/lib/copy';
+
 /** Copies the address of a page of this platform. Having the address gives nobody access to what it shows. */
 export default function CopyLink({ path }: { path: string }) {
     const [copied, setCopied] = useState<boolean | null>(null);
@@ -10,13 +12,7 @@ export default function CopyLink({ path }: { path: string }) {
         const address = new URL(path, window.location.origin).href;
         setAddress(address);
         setCopied(null);
-        try {
-            // Browsers give no clipboard to a page served without TLS, and may refuse one that has it.
-            await navigator.clipboard.writeText(address);
-            setCopied(true);
-        } catch {
-            setCopied(false);
-        }
+        setCopied(await copyText(address));
     };
 
     return (
