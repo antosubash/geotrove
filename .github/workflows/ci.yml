@@ -75,8 +75,6 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
-      # The access tests spend their time in the app and its libraries, about three times as long without this.
-      CARGO_PROFILE_DEV_OPT_LEVEL: 1
       TIPPECANOE: 2.83.1 # as in services/convert/Dockerfile
       DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/geotrove
       AWS_ENDPOINT: http://127.0.0.1:8333
@@ -97,8 +95,14 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
         if: matrix.shard == 1
+      # The access tests run two to three times as fast with optimised libraries, which the cache keeps. Our own crates
+      # stay unoptimised, as every run compiles them again. Not in Cargo.toml: Docker builds that profile with no cache.
+      - name: Optimise the libraries
+        run: printf '[profile.dev.package."*"]\nopt-level = 1\n' >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
       - uses: Swatinem/rust-cache@v2
         with:
+          # Change this with the step above, which the cache does not see by itself.
+          key: optimised-libraries
           cache-on-failure: true
           # One cache for both halves, which build the same, saved by one of them.
           shared-key: rust
