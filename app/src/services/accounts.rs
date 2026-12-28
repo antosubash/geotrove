@@ -23,6 +23,13 @@ pub async fn confirmed(email: &str) -> laravel::Result<Option<User>> {
     Ok(user.filter(MustVerifyEmail::has_verified_email))
 }
 
+/// For the administration screens. The database counts up to what fits an i64, so the rest is not found either.
+pub async fn found_or_404(id: i64) -> laravel::Result<User> {
+    let id = u64::try_from(id).map_err(|_| laravel::abort(404))?;
+
+    User::find(id).await?.ok_or_else(|| laravel::abort(404))
+}
+
 /// Whether this person must set up two-step sign-in before they go on.
 pub async fn must_set_up_two_step(user: &User) -> laravel::Result<bool> {
     Ok(user.signs_in_with_password_alone() && feature::active(settings::require_two_step).await?)

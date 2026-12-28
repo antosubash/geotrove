@@ -38,6 +38,43 @@
         },
         "answer": "302 /"
     },
+    "GET /admin/groups": {
+        "right": "administer",
+        "answer": 200
+    },
+    "POST /admin/groups": {
+        "right": "administer",
+        "send": {
+            "name": "{new_name}"
+        },
+        "answer": "302 /admin/groups/{id}"
+    },
+    "GET /admin/groups/{group}": {
+        "right": "administer",
+        "answer": 200
+    },
+    "PATCH /admin/groups/{group}": {
+        "right": "administer",
+        "send": {
+            "name": "{new_name}"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /admin/groups/{group}": {
+        "right": "administer",
+        "answer": "302 /admin/groups"
+    },
+    "POST /admin/groups/{group}/members": {
+        "right": "administer",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /admin/groups/{group}/members/{user}": {
+        "right": "administer",
+        "answer": "302 /"
+    },
     "PUT /admin/accounts/{user}/storage-limit": {
         "right": "administer",
         "send": {

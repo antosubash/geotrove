@@ -261,6 +261,15 @@ impl Dataset {
             .await
     }
 
+    /// The datasets that the members of a group can open through it at this moment. For the record of who joins it.
+    pub fn reached_by(group: &Group) -> Condition {
+        let shared = Dataset::grants.exists_where(Grant::group_id.eq(group.id) & Grant::active());
+        let member = ProjectMember::group_id.eq(group.id) & ProjectMember::active();
+        let in_project = Dataset::project.exists_where(Project::members.exists_where(member));
+
+        can_be_shared() & shared | open_to_members() & in_project
+    }
+
     /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`
     /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {

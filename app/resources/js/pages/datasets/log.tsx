@@ -3,12 +3,27 @@ import { Head } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
 
+type Change = { by: string } & (
+    | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
+    | { kind: 'group_renamed'; group: string; before: string }
+    | { kind: 'group_deleted'; group: string }
+);
+
+/** The group that lets someone in, and who added them to it. */
+interface ThroughGroup {
+    by: string;
+    kind: 'through_group';
+    group: string;
+}
+
 interface Line {
-    action: 'download' | 'open';
+    action: 'download' | 'open' | 'group_change';
     name: string | null;
     guest: boolean;
     version: number | null;
     through: 'browser' | 'script' | 'assistant';
+    /** What an administrator did, or how they let this person in. */
+    details: Change | ThroughGroup | null;
     attached: boolean;
     attachment: string | null;
     at: string;
@@ -35,7 +50,8 @@ export default function Log({ dataset, entries }: Props) {
 
                 <Text>
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Of your own use, only downloads are listed.
+                    assistant. Of your own use, only downloads are listed. When an administrator changes a group that
+                    the dataset is open to, that is listed too.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -56,7 +72,9 @@ export default function Log({ dataset, entries }: Props) {
                                             {what(line)} · {when(line)}
                                         </Text>
                                     </Table.Cell>
-                                    <Table.Cell className="whitespace-normal max-sm:hidden">{what(line)}</Table.Cell>
+                                    <Table.Cell className="whitespace-normal wrap-anywhere max-sm:hidden">
+                                        {what(line)}
+                                    </Table.Cell>
                                     <Table.Cell className="whitespace-normal max-sm:hidden">{when(line)}</Table.Cell>
                                 </Table.Row>
                             ))}
@@ -78,18 +96,36 @@ export default function Log({ dataset, entries }: Props) {
 
 function who(line: Line): string {
     if (line.guest) return 'Guests';
+    if (line.details && line.details.kind !== 'through_group') return line.details.by;
 
     return line.name ?? 'A deleted account';
 }
 
 function what(line: Line): string {
+    if (line.details && line.details.kind !== 'through_group') return changed(line.details);
+
     const action = line.action === 'download' ? 'Downloaded' : 'Opened';
     const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
     const version = line.version === null ? '' : ` version ${line.version}`;
     const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
     const times = line.times > 1 ? `, ${line.times} times` : '';
 
-    return `${action}${file}${version}${way}${times}`;
+    const group = line.details ? `, in the group “${line.details.group}”, added by ${line.details.by}` : '';
+
+    return `${action}${file}${version}${way}${times}${group}`;
+}
+
+function changed(details: Change): string {
+    switch (details.kind) {
+        case 'member_added':
+            return `Administrator: added ${details.person} (${details.email}) to the group “${details.group}”`;
+        case 'member_removed':
+            return `Administrator: removed ${details.person} (${details.email}) from the group “${details.group}”`;
+        case 'group_renamed':
+            return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
+        case 'group_deleted':
+            return `Administrator: deleted the group “${details.group}”`;
+    }
 }
 
 /** Guests are counted for a whole day in UTC, so their lines have no time. */

@@ -20,6 +20,8 @@ pub struct GroupMember {
     pub id: u64,
     pub group_id: u64,
     pub user_id: u64,
+    /// The name and address of the administrator who added them, as they were then.
+    pub added_by: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
