@@ -1,5 +1,5 @@
 // A collection of photos in a browser: upload an archive, see it on a map, and refuse everyone else.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { account, root } from './accounts.ts';
 import { archiveOf, type Place } from './photos.ts';
@@ -19,17 +19,8 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
     const { page } = owner;
 
     await test.step('the owner uploads an archive', async () => {
-        await page.goto('/datasets/create');
-        await page.getByRole('radio', { name: 'Photos' }).click();
-        await page.getByLabel('Title').fill('Ring road');
-        await page.getByLabel('Licence').selectOption('CC-BY-4.0');
-        await page.getByRole('checkbox', { name: 'I may upload these photos' }).click();
-        await page.getByRole('button', { name: 'Create dataset' }).click();
-        await expect(page.getByRole('heading', { name: 'Ring road' })).toBeVisible();
-
         const archive = archiveOf(`${root}tests/data/images/numbered-doors.jpg`, places);
-        await page.getByLabel('Upload a zip archive of JPEG photos').setInputFiles(archive.path);
-        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+        await upload(page, 'Ring road', archive.path);
         // The page asks again by itself until the photos are stored.
         await expect(page.getByText('198 photos on the map')).toBeVisible();
         await expect(page.getByText('2 photos did not say where they were taken.')).toBeVisible();
@@ -70,4 +61,25 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
             expect((await stranger.page.request.get(address)).status()).toBe(404);
         }
     });
+
+    // Which also spares the models the rest of the photos.
+    await test.step('the owner deletes the photos', async () => {
+        await page.getByRole('button', { name: 'Delete the dataset' }).click();
+        await page.getByLabel('Type the title to confirm').fill('Ring road');
+        await page.getByRole('button', { name: 'Delete for good' }).click();
+        await expect(page).not.toHaveURL(/\/datasets\/[0-9a-f-]{36}/);
+    });
 });
+
+/** Creates a collection and gives it an archive. */
+async function upload(page: Page, title: string, archive: string) {
+    await page.goto('/datasets/create');
+    await page.getByRole('radio', { name: 'Photos' }).click();
+    await page.getByLabel('Title').fill(title);
+    await page.getByLabel('Licence').selectOption('CC-BY-4.0');
+    await page.getByRole('checkbox', { name: 'I may upload these photos' }).click();
+    await page.getByRole('button', { name: 'Create dataset' }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.getByLabel('Upload a zip archive of JPEG photos').setInputFiles(archive);
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
+}
