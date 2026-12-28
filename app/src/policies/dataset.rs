@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use super::{Through, Visitor};
 use crate::models::{
-    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Project,
+    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Group, Image, Invitation, Kind, Project,
     ProjectAccess, ProjectMember, Role, Status, User,
 };
 
@@ -70,19 +70,25 @@ fn can_be_shared() -> Condition {
     Dataset::kind.eq(DatasetKind::Data)
 }
 
-/// The dataset is shared with the visitor, and the end date has not passed.
+/// The dataset is shared with the visitor or a group of theirs, and the end date has not passed.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => can_be_shared() & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
+        Some(user) => {
+            let theirs = Grant::user_id.eq(user.id) | Grant::group.exists_where(Group::with_member(user));
+
+            can_be_shared() & Dataset::grants.exists_where(theirs & Grant::active())
+        }
         None => nothing(),
     }
 }
 
 fn active_member(user: &User) -> Condition {
-    ProjectMember::user_id.eq(user.id) & ProjectMember::active()
+    let theirs = ProjectMember::user_id.eq(user.id) | ProjectMember::group.exists_where(Group::with_member(user));
+
+    theirs & ProjectMember::active()
 }
 
-/// The person is a member of the project, and the end date has not passed.
+/// The person or a group of theirs is a member of the project, and the end date has not passed.
 fn by_membership(user: &User) -> Condition {
     Project::members.exists_where(active_member(user))
 }
@@ -94,17 +100,27 @@ fn by_project(visitor: &Visitor) -> Condition {
             let belongs = Project::owner_id.eq(user.id) | by_membership(user);
 
             can_be_shared()
-                & Dataset::agreed_access.is_not_null()
+                & agreed_to_anything()
                 & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
         }
         None => nothing(),
     }
 }
 
+/// The owner agreed to one of these levels, which must include `Public`, or the day has come on which they wanted the
+/// dataset to be public. No job runs then: each request compares the date with the clock.
+fn agreed_to<const N: usize>(levels: [AgreedAccess; N]) -> Condition {
+    Dataset::agreed_access.is_in(levels) | Dataset::public_from.le(laravel::now())
+}
+
+fn agreed_to_anything() -> Condition {
+    agreed_to([AgreedAccess::Shared, AgreedAccess::Internal, AgreedAccess::Public])
+}
+
 /// The owner agreed to one of these levels, and the project of the dataset, if it has one, allows one of its own.
 fn opened_to<const A: usize, const P: usize>(agreed: [AgreedAccess; A], allowed: [ProjectAccess; P]) -> Condition {
     can_be_shared()
-        & Dataset::agreed_access.is_in(agreed)
+        & agreed_to(agreed)
         & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.is_in(allowed)))
 }
 
@@ -136,10 +152,11 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
 }
 
 /// Nobody but the owner can open the dataset, or could by accepting an invitation, or once someone else changes its
-/// project.
+/// project, or on the day that it becomes public.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()
+        & Dataset::public_from.is_null()
 }
 
 /// The visitor is the assistant that created the dataset. It may finish the upload although the
@@ -153,9 +170,7 @@ fn by_creation(visitor: &Visitor) -> Condition {
 
 /// The dataset is in a project that is open to its members, and its owner agreed to that.
 fn open_to_members() -> Condition {
-    can_be_shared()
-        & Dataset::agreed_access.is_not_null()
-        & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
+    can_be_shared() & agreed_to_anything() & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
 }
 
 /// Who gets to see a dataset apart from its owner and the people that they share it with.

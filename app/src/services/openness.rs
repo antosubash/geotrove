@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
@@ -21,7 +22,10 @@ pub struct Wish {
     project: Sometimes<Option<Uuid>>,
     /// Empty or left out, the dataset is held back.
     agreed_access: Option<AgreedAccess>,
-    /// Opening it to all staff or to everyone needs these two: the versions that the owner was shown, and that they agree to open them.
+    /// The moment from which everyone may see it. Empty or left out, there is none, also if there was one before.
+    public_from: Option<Timestamp>,
+    /// Opening it to all staff or to everyone, now or on a date, needs these two: the versions that the owner was shown,
+    /// and that they agree to open them.
     #[serde(default)]
     versions: BTreeSet<Uuid>,
     #[serde(default)]
@@ -172,8 +176,13 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
 
         let project_id = wish.project.present().copied().unwrap_or(dataset.project_id);
         let agreed = wish.agreed_access;
+        // A dataset that is public already needs no date.
+        let public_from = wish.public_from.filter(|_| agreed != Some(AgreedAccess::Public));
+        let (agreed_before, public_before) = dataset.agreed_now();
         let moves = project_id != dataset.project_id;
-        let opens = moves && agreed.is_some() || agreed > dataset.agreed_access;
+        // Whoever closes a dataset further may have forgotten the date, so it counts as a new one then.
+        let sets_date = public_from.is_some() && (public_from != public_before || moves || agreed < agreed_before);
+        let opens = moves && agreed.is_some() || agreed > agreed_before || sets_date;
 
         if (moves || opens) && !wish.project.is_missing() && project_id.is_some() && project.is_none() {
             return Err(laravel::abort(404));
@@ -181,25 +190,32 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         if opens && wish.project.is_missing() {
             invalid!(project => "Choose a project, or none, to open the dataset further.");
         }
-        if dataset.kind == DatasetKind::Images && (agreed.is_some() || project_id.is_some()) {
+        if dataset.kind == DatasetKind::Images && (agreed.is_some() || public_from.is_some() || project_id.is_some()) {
             invalid!(agreed_access => PHOTOS);
         }
-        if project_id.is_none() && agreed.is_some() && moves {
+        if project_id.is_none() && moves && (agreed.is_some() || public_from.is_some()) {
             // What was agreed for the project must not carry over: without one it could open to everyone.
             invalid!(agreed_access => "A dataset that leaves its project is held back first. Open it again afterwards.");
         }
         if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
             invalid!(agreed_access => "Choose the project whose members should see it.");
         }
-        if let Some(agreed) = agreed.filter(|agreed| opens && *agreed >= AgreedAccess::Internal) {
+        if sets_date && public_from <= Some(laravel::now().into()) {
+            invalid!(public_from => "Choose a date in the future.");
+        }
+        if sets_date || opens && agreed >= Some(AgreedAccess::Internal) {
             let opening = opening(&dataset).await?;
             if let Some(reason) = opening.blocked {
+                if sets_date {
+                    invalid!(public_from => reason);
+                }
                 invalid!(agreed_access => reason);
             }
             if !wish.confirmed {
-                invalid!(confirmed => match agreed {
-                    AgreedAccess::Public => "Confirm that everyone may see what is listed.",
-                    _ => "Confirm that all staff may see what is listed.",
+                invalid!(confirmed => if sets_date || agreed == Some(AgreedAccess::Public) {
+                    "Confirm that everyone may see what is listed."
+                } else {
+                    "Confirm that all staff may see what is listed."
                 });
             }
             if wish.versions != opening.versions.iter().map(|version| version.id).collect() {
@@ -210,6 +226,7 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         update!(dataset {
             project_id: project_id,
             agreed_access: agreed,
+            public_from: public_from,
         })
         .await?;
 

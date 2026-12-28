@@ -39,6 +39,7 @@ interface Props {
     seen_by: SeenBy | null;
     /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
     agreed_access: AgreedAccess | null;
+    public_from: string | null;
     file: ReadyFile | null;
     /** The newest released one, or the one that the address names. */
     version: ShownVersion | null;
@@ -52,6 +53,7 @@ interface Props {
     latest: Latest | null;
     upload_limit: UploadLimit;
     grants: Grant[];
+    groups: string[];
     invitations: Invitation[];
 }
 
@@ -61,6 +63,7 @@ export default function Show({
     project,
     seen_by,
     agreed_access,
+    public_from,
     file,
     version,
     versions,
@@ -71,6 +74,7 @@ export default function Show({
     latest,
     upload_limit,
     grants,
+    groups,
     invitations,
 }: Props) {
     const { name: platform } = usePage().props;
@@ -176,10 +180,15 @@ export default function Show({
                 {is_owner && (
                     <>
                         <Separator />
-                        <Openness datasetId={dataset.id} seenBy={seen_by ?? 'nobody'} agreed={agreed_access} />
+                        <Openness
+                            datasetId={dataset.id}
+                            seenBy={seen_by ?? 'nobody'}
+                            agreed={agreed_access}
+                            publicFrom={public_from}
+                        />
                         <Separator />
                         <Fold label="Share with people">
-                            <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
+                            <Sharing datasetId={dataset.id} grants={grants} groups={groups} invitations={invitations} />
                         </Fold>
                         <Separator />
                         <AssistantAccess datasetId={dataset.id} open={dataset.open_to_assistants ?? false} />

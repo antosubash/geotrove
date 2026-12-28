@@ -4,14 +4,16 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, User};
+use crate::models::{Dataset, Group, User};
 
-/// Lets one person see one dataset, until `expires_at` if that is set.
+/// Lets one person or one group see one dataset, until `expires_at` if that is set.
 #[model]
 pub struct Grant {
     pub id: u64,
     pub dataset_id: Uuid,
-    pub user_id: u64,
+    /// Either this or `group_id` is set, never both.
+    pub user_id: Option<u64>,
+    pub group_id: Option<u64>,
     pub expires_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -19,14 +21,16 @@ pub struct Grant {
     #[belongs_to]
     pub dataset: BelongsTo<Dataset>,
     #[belongs_to]
-    pub user: BelongsTo<User>,
+    pub user: BelongsTo<Option<User>>,
+    #[belongs_to]
+    pub group: BelongsTo<Option<Group>>,
 }
 
 impl Grant {
-    /// Everyone a dataset is shared with. Only for people who may share it.
+    /// The people and groups a dataset is shared with. A group has no address. Only for people who may share it.
     pub async fn listed(dataset_id: Uuid) -> laravel::Result<Vec<Value>> {
         let grants = Grant::query()
-            .with(Grant::user)
+            .with((Grant::user, Grant::group))
             .filter(Grant::dataset_id.eq(dataset_id))
             .order_by(Grant::id.asc())
             .get()
@@ -35,10 +39,11 @@ impl Grant {
         Ok(grants
             .iter()
             .map(|grant| {
+                let (name, email) = named(grant.user.as_ref(), grant.group.as_ref());
                 json!({
                     "id": grant.id,
-                    "name": grant.user.name,
-                    "email": grant.user.email,
+                    "name": name,
+                    "email": email,
                     "expires_at": grant.expires_at,
                 })
             })
@@ -64,5 +69,29 @@ impl Grant {
         .await?;
 
         Ok(())
+    }
+
+    /// `give` for everyone who is in the group, now or later.
+    pub async fn give_group(dataset_id: Uuid, group_id: u64, expires_at: Option<Timestamp>) -> laravel::Result<()> {
+        Grant::upsert(
+            [row!(Grant {
+                dataset_id: dataset_id,
+                group_id: group_id,
+                expires_at: expires_at,
+            })],
+            (Grant::dataset_id, Grant::group_id),
+            [Grant::expires_at],
+        )
+        .await?;
+
+        Ok(())
+    }
+}
+
+/// The name of a person or a group, and the address of a person.
+pub fn named<'a>(user: Option<&'a User>, group: Option<&'a Group>) -> (Option<&'a str>, Option<&'a str>) {
+    match (user, group) {
+        (Some(user), _) => (Some(&user.name), Some(&user.email)),
+        (None, group) => (group.map(|group| group.name.as_str()), None),
     }
 }

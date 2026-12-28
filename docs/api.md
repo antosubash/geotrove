@@ -24,9 +24,9 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. For a collection of photos also send `kind: "images"` and `rights_confirmed: true`, which says that you may upload them. Its `licence` has to be one of those [below](#collections-of-photos). |
 | `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest released `version`, with the SHA-256 `checksum` of its file. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
 | `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
-| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
-| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
-| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
+| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. A group has a `name` and no `email`. Only for its owner. |
+| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, or with the group that has the name `group`, until `expires_at` if you send it. Staff can name every group, others only those that they are in. |
+| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends this share. Access that someone also has through a group or a project stays. |
 | `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
@@ -105,7 +105,7 @@ When you create one or change its `licence`, send exactly one of these: `All rig
 What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
 
 - It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
-- It changes a dataset only while nobody but you can open it, and its project could not open it to others either.
+- It changes a dataset only while nobody but you can open it, its project could not open it to others either, and no day is set on which it becomes public.
 - It never shares anything, and never learns who has access.
 - It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
 
@@ -131,6 +131,6 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
-| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. |
+| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. |
 
 Everyone who comes this way counts as an AI assistant, also with the token of a script. It cannot share, publish or delete anything.
