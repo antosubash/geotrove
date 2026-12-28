@@ -43,6 +43,8 @@ Two settings limit what one network address may ask for in a minute without a co
 
 `REGISTRATION`, `UPLOAD_MAX_BYTES`, `SCRATCH_MAX_BYTES`, `RESEND_API_KEY` and the variables that start with `MAIL_`, `INSTITUTE_`, `MICROSOFT_` or `OPENID_` in an older `.env` no longer have an effect. When you update such a system, set `open_registration`, `upload_limit`, `conversion_space`, `mail_password`, `mail_server` and the settings of the institute sign-in before you open it to others.
 
+Administrators can also show the name and logo of your own institute below those of Geotrove, in the menu, on the start, sign-in and error pages, and in emails: `institute_name` and `institute_logo` on the settings page. The logo is a PNG or JPEG picture of at most 2 MB and 4,000 pixels on each side.
+
 Without a setting, people may store as much as they like. `settings:set storage_limit 50000000000` gives each person 50 GB. Originals, attachments, map copies, attribute tables, photos and withdrawn versions count. So do the originals of failed conversions, except for archives of photos, which are deleted. Uploads and imports that are still running count too. What an editor uploads counts for the owner of the dataset. Whoever has no room left cannot add files, but keeps what is there. Deleting a dataset makes room, and so does giving up an unfinished upload on its page. Map copies, attribute tables and the photos of an archive are only measured once they are made, so they can take a person over the limit.
 
 Only invited people can create an account, unless an administrator turns on `open_registration`. People are invited when a dataset is shared with them, or on the server with `accounts:invite`. People with an institute account get one by signing in, see below.

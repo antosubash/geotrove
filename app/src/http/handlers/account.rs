@@ -12,7 +12,7 @@ use laravel::validation::{InvalidInput, invalid};
 use crate::http::handlers::auth::sessions;
 use crate::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
 use crate::models::{Invitation, User};
-use crate::services::{accounts, hex_sha256};
+use crate::services::{accounts, hex_sha256, institute_brand};
 use crate::validation::Storable;
 
 /// How long the link to a new address works.
@@ -105,6 +105,7 @@ pub async fn update_email(user: Authenticated<User>, Valid(form): Valid<NewEmail
         if stored == 0 {
             invalid!(current_password => "The password is incorrect.");
         }
+        institute_brand::show_in_emails().await?;
         laravel::mail::to(&user)
             .queue(AddressChangeEmail {
                 app: app.clone(),

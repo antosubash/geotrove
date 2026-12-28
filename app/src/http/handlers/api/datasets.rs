@@ -50,9 +50,12 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     // Check access before the form, or a wrong form would answer something other than 404.
     let mut dataset = Dataset::editable_or_404(&auth, id).await?;
     let form = request.validate::<Details>().await?;
-    details::save(&Visitor::of(&auth).await?, &mut dataset, form).await?;
+    let visitor = Visitor::of(&auth).await?;
+    details::save(&visitor, &mut dataset, form).await?;
+    let (shown, version_id) = described(&auth, &dataset).await?;
+    AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, version_id).await?;
 
-    Ok(Json(described(&auth, &dataset).await?.0))
+    Ok(Json(shown))
 }
 
 /// The answer, and the version in it.

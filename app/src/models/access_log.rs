@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::Dataset;
+use crate::models::{Dataset, DatasetVersion};
 use crate::policies::Visitor;
 use crate::services::groups;
 
@@ -86,8 +86,9 @@ pub struct AccessLog {
 }
 
 impl AccessLog {
-    /// Writes that someone opened a dataset: its page, or its details or picture through a token. Once an hour for
-    /// each person and way in. The owner's own visits say nothing.
+    /// Writes that someone opened a dataset or one of its versions: a page, a tile, or details or a picture through a token.
+    /// Once an hour for each person, version and way in, and for each guest and dataset. The owner's own visits say
+    /// nothing.
     ///
     /// `network` tells guests apart who have no token. It stays out of the log.
     pub async fn opened(
@@ -104,16 +105,18 @@ impl AccessLog {
         }
 
         // Most reads end here. Only the first of an hour waits for the lock.
-        if Self::has_opening(visitor, user.id, dataset.id).await? {
+        if Self::has_opening(visitor, user.id, dataset.id, version_id).await? {
             return Ok(());
         }
 
-        // Two tabs that open at once would otherwise both find nothing written.
+        // Two tabs that open at once would otherwise both find nothing written. All tiles of a map can wait here, so
+        // they look again soon.
         let key = format!("open:{}:{}:{:?}", user.id, dataset.id, visitor.through());
         cache::lock(&key, 30.seconds())?
+            .between_attempts(20.milliseconds())
             .block(5.seconds())
             .get(async || {
-                if !Self::has_opening(visitor, user.id, dataset.id).await? {
+                if !Self::has_opening(visitor, user.id, dataset.id, version_id).await? {
                     Self::write_opening(visitor, dataset.id, version_id).await?;
                 }
 
@@ -122,8 +125,32 @@ impl AccessLog {
             .await
     }
 
-    /// Whether this person came the same way in the last hour.
-    async fn has_opening(visitor: &Visitor, user_id: u64, dataset_id: Uuid) -> laravel::Result<bool> {
+    /// `opened` for the tiles of a map, which come in great numbers. Tiles of guests are not written: they only show public
+    /// data, and their visits to the page are counted.
+    pub async fn drawn(visitor: &Visitor, version: &DatasetVersion) -> laravel::Result<()> {
+        let Some(user) = visitor.account() else {
+            return Ok(());
+        };
+        // First, so that the owner of a map costs one query for each tile.
+        let others = Dataset::id.eq(version.dataset_id) & Dataset::owner_id.ne(user.id);
+        match Dataset::query().filter(others).first().await? {
+            Some(dataset) => Self::opened(visitor, None, &dataset, Some(version.id)).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Whether this person came the same way in the last hour, to this version if there is one.
+    async fn has_opening(
+        visitor: &Visitor,
+        user_id: u64,
+        dataset_id: Uuid,
+        version_id: Option<Uuid>,
+    ) -> laravel::Result<bool> {
+        let any_version = AccessLog::dataset_id.eq(dataset_id);
+        let version = match version_id {
+            Some(id) => any_version & AccessLog::version_id.eq(id),
+            None => any_version,
+        };
         let token = match visitor.token_id() {
             Some(id) => AccessLog::token_id.eq(id),
             None => AccessLog::token_id.is_null(),
@@ -131,7 +158,7 @@ impl AccessLog {
 
         Self::query()
             .filter(
-                AccessLog::dataset_id.eq(dataset_id)
+                version
                     & AccessLog::user_id.eq(user_id)
                     & AccessLog::action.eq(Action::Open)
                     & AccessLog::through.eq(visitor.through().way())

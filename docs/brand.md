@@ -22,6 +22,12 @@ The icons in `app/public` are for browser tabs and phones. `favicon.svg` changes
 
 `link-preview.png` is what a chat or a social network shows for a link to Geotrove. It is 1280 by 640 pixels, the size that GitHub asks for. When it changes, also upload it in the settings of the repository, under General, Social preview.
 
+## Beside the logo of an institute
+
+An institute that runs Geotrove can add its own name and logo on the administrators' settings page, as `institute_name` and `institute_logo`. They stand below the logo of Geotrove, never in place of it: in the menu, on the start, sign-in and error pages, and in emails. In dark mode the logo gets a white ground, so choose one that is easy to see on white.
+
+In code, use the component `Institute`. An email shows them if `institute_brand::show_in_emails` runs before it is written.
+
 ## Colours
 
 | Name | Value | Use it for |

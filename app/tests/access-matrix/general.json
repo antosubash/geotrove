@@ -23,6 +23,12 @@
         "unverified": 403,
         "verified": 403
     },
+    "GET /institute-logo.png": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404
+    },
     "GET /{fallback}": {
         "right": "none",
         "guest": 404,

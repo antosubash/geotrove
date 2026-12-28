@@ -7,7 +7,7 @@ import AppLayout from '@/layouts/AppLayout';
 const PROJECT = 'https://github.com/antosubash/geotrove';
 
 export default function Help({ contact, version }: { contact: string | null; version: string }) {
-    const { name } = usePage().props;
+    const { institute } = usePage().props;
 
     return (
         <AppLayout>
@@ -19,8 +19,8 @@ export default function Help({ contact, version }: { contact: string | null; ver
                         Help
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">
-                        {name} is where the institute keeps its map data, decides who sees it, and shows it. It runs on
-                        Geotrove, which is open source.
+                        This is where {institute?.name ?? 'your institute'} keeps its map data, decides who sees it, and
+                        shows it. It runs on Geotrove, which is open source.
                     </Text>
                 </div>
 

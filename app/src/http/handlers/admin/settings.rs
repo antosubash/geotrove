@@ -1,11 +1,13 @@
 use laravel::auth::Auth;
 use laravel::feature::{self, AnyFlag};
+use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::User;
+use crate::services::institute_brand::{self, MOST_PIXELS};
 use crate::settings;
 
 pub async fn index() -> laravel::Result<Page> {
@@ -23,6 +25,8 @@ pub async fn index() -> laravel::Result<Page> {
             "can_be_off": settings::can_be_off(name),
             "is_size": settings::is_in_bytes(name),
             "is_switch": !setting.is_rich(),
+            "is_text": settings::is_line_of_text(name),
+            "is_picture": settings::is_picture(name),
             "is_changeable": settings::is_open_to_administrators(name),
         }));
     }
@@ -54,9 +58,9 @@ pub async fn update(
     {
         invalid!(value => "Set up two-step sign-in for your own account first, so that you can still come here to turn this off.");
     }
-    // All of them are numbers, apart from the switches.
+    // All of them are numbers, apart from the switches, a name and a logo.
     let text = match value.parse::<u64>() {
-        _ if !setting.is_rich() => value,
+        _ if !setting.is_rich() || settings::is_line_of_text(&name) || settings::is_picture(&name) => value,
         _ if value == "false" && settings::can_be_off(&name) => value,
         Ok(number @ 1..) => number.to_string(),
         // The page takes sizes in MB, GB or TB, so it says nothing about whole numbers for them.
@@ -77,9 +81,27 @@ pub async fn update(
     saved(&auth, &name).await
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewLogo {
+    // Not SVG, which can carry scripts.
+    #[validate(required, mimes("png", "jpg"), max_kilobytes(2048), label = "logo")]
+    value: UploadedFile,
+}
+
+pub async fn store_logo(auth: Auth<User>, Valid(form): Valid<NewLogo>) -> laravel::Result<Redirect> {
+    if !institute_brand::store_logo(form.value.bytes().await?).await? {
+        invalid!(value => format!(
+            "This picture cannot be read. Choose a PNG or JPEG of at most {MOST_PIXELS} pixels on each side."
+        ));
+    }
+
+    saved(&auth, "institute_logo").await
+}
+
 /// Gives a setting its default again.
 pub async fn destroy(auth: Auth<User>, Params(name): Params<String>) -> laravel::Result<Redirect> {
-    feature::forget(&changeable(&name)?).await?;
+    settings::reset(&changeable(&name)?).await?;
 
     saved(&auth, &name).await
 }

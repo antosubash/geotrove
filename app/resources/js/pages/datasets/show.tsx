@@ -6,6 +6,7 @@ import CopyLink from '@/components/CopyLink';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
+import FileFacts from '@/components/FileFacts';
 import Fold from '@/components/Fold';
 import Openness, { type SeenBy } from '@/components/Openness';
 import ReleaseVersion from '@/components/ReleaseVersion';
@@ -170,6 +171,7 @@ export default function Show({
                 {version ? (
                     <Fold label="Details, citation and versions">
                         <DatasetDetails details={dataset} />
+                        {file && <FileFacts file={file} />}
                         <AboutVersion version={version} citation={citation(dataset, version, platform)} />
                         {versions.length > 1 && (
                             <Versions datasetId={dataset.id} versions={versions} current={version.number} />
