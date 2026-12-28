@@ -21,6 +21,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - A dataset page copies its own address with one button.
+- A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
