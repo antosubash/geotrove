@@ -106,6 +106,10 @@ The help page links to the user guide. To also say there whom to ask at your ins
 docker compose exec app geotrove settings:set help_contact 'Write to data@example.org.'
 ```
 
+## Write your privacy notice
+
+The page `/privacy` says which personal data Geotrove stores. Who is responsible, why you process the data and for how long you keep it is for your institute to say. The [sample privacy notice](privacy-notice.md), in English and German, is a start. Have it checked before you use it.
+
 ## Back up
 
 Set up [backups](backups.md) before anyone uploads data, and copy them to another machine. First make the folder, and the log for the nightly run, which your user cannot create by itself:

@@ -1,5 +1,9 @@
 import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
 
+import { router } from '@inertiajs/react';
+import { useState } from 'react';
+
+import { decide } from '@/lib/checking';
 import { addressOf, type PhotoList, photos, takenAt } from '@/lib/photos';
 
 interface UnplacedProps {
@@ -63,14 +67,45 @@ export function FailedPhotos({ list }: { list: PhotoList }) {
         <Callout variant="warning" heading={`${photos(list.count)} could not be used`}>
             <ul className="flex flex-col gap-1">
                 {list.photos.map((photo) => (
-                    <li key={photo.id}>
-                        <Text className="wrap-anywhere">
+                    <li key={photo.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <Text className="min-w-0 wrap-anywhere">
                             {photo.name}: {photo.reason}
                         </Text>
+                        {/* Without a copy it could not even be read. */}
+                        {photo.run && <TryAgain id={photo.id} name={photo.name} run={photo.run} />}
                     </li>
                 ))}
             </ul>
             {list.count > list.photos.length && <Text>These are the first {list.photos.length}.</Text>}
         </Callout>
+    );
+}
+
+function TryAgain({ id, name, run }: { id: string; name: string; run: string }) {
+    const [isSending, setIsSending] = useState(false);
+    const [problem, setProblem] = useState('');
+    const send = async () => {
+        setIsSending(true);
+        setProblem('');
+        try {
+            await decide({ id, run }, []);
+            router.reload({ only: ['photos'] });
+        } catch (error) {
+            setProblem(error instanceof Error ? error.message : 'It could not be sent.');
+        }
+        setIsSending(false);
+    };
+
+    return (
+        <>
+            <Button size="sm" aria-label={`Try to cover ${name} again`} loading={isSending} onClick={() => void send()}>
+                Try again
+            </Button>
+            {problem && (
+                <Text role="alert" className="w-full">
+                    {problem}
+                </Text>
+            )}
+        </>
     );
 }

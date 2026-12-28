@@ -5,11 +5,13 @@ use laravel::http::Response;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{Dataset, DatasetKind, Image, User};
 use crate::policies::Visitor;
 use crate::services::checking::{self, Show};
+use crate::services::covering;
 
 /// Something else in the address counts as left out.
 #[laravel::query]
@@ -54,6 +56,34 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let form = request.validate::<Check>().await?;
     let run_id = form.run.ok_or_else(|| laravel::abort(422))?;
     checking::check(&Visitor::of(&auth).await?, &image, run_id).await?;
+
+    Ok(Response::new(()).with_status(204))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Places {
+    /// The run whose copy was on the screen.
+    #[validate(required)]
+    run: Option<Uuid>,
+    /// None for a photo that failed, to try it again.
+    #[validate(present, max_items(100))]
+    areas: Vec<Vec<f64>>,
+}
+
+pub async fn cover(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let image = Image::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Places>().await?;
+    let run_id = form.run.ok_or_else(|| laravel::abort(422))?;
+    let mut areas = Vec::new();
+    for area in form.areas {
+        match <[f64; 4]>::try_from(area) {
+            Ok(edges) if covering::is_inside(&edges) => areas.push(edges),
+            _ => invalid!(areas => "Each place needs its left, top, right and bottom edge, from 0 to 1."),
+        }
+    }
+    checking::cover_more(&Visitor::of(&auth).await?, &image, run_id, &areas).await?;
 
     Ok(Response::new(()).with_status(204))
 }

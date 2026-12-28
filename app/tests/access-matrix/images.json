@@ -36,6 +36,15 @@
         },
         "answer": 204
     },
+    "POST /images/{image}/areas": {
+        "right": "manage",
+        "version": "images",
+        "send": {
+            "run": "{run}",
+            "areas": [[0.1, 0.1, 0.2, 0.2]]
+        },
+        "answer": 204
+    },
     "POST /images/{image}/withhold": {
         "right": "manage",
         "version": "images",
