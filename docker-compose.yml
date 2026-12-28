@@ -38,6 +38,11 @@ services:
 
   app:
     <<: *app
+    # Every page and tile needs a connection. PostgreSQL allows 100 for all services together, the
+    # others may each take 10, and backups and commands need some too, so stay at 30 or below.
+    environment:
+      <<: *app-environment
+      DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-20}
     # Only this machine can reach the port. To open it to others, put a web server with
     # HTTPS in front and set APP_URL and TRUSTED_PROXIES.
     ports: ["127.0.0.1:${APP_PORT:-8000}:8000"]

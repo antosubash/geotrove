@@ -29,7 +29,7 @@ You need Docker with Compose, on Linux or in Docker Desktop.
 4. Emails are not sent by default. Find the link of the invitation with `docker compose logs worker`, open it, and choose a name and a password.
 5. Make yourself an administrator: `docker compose exec app geotrove accounts:admin you@example.org`.
 
-`.env` holds only what the system needs to start. Everything that can change later is a setting, and a change needs no restart:
+`.env` holds only what is fixed while the system runs, such as `DB_MAX_CONNECTIONS`, the most database connections of the app: 20 by default, and no more than 30. A change there needs `docker compose up -d`. Everything that can change later is a setting, and a change needs no restart:
 
 ```sh
 docker compose exec app geotrove settings:list
