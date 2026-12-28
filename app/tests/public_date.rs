@@ -2,12 +2,14 @@
 mod support;
 
 use app::models::{AgreedAccess, Dataset, DatasetVersion, ProjectAccess, Role};
+use app::services::tokens::Holder;
 use app::services::versions;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use laravel::time::Timestamp;
 use serde_json::Value;
+use support::assistants::token;
 use support::levels::{open, open_from};
 use support::raster::{elevation, raster_version};
 use support::{People, in_days, member, people, project_of};
@@ -204,6 +206,15 @@ async fn only_the_owner_learns_the_date(app: Application) -> laravel::Result<()>
         let response = page(&app, &people, Some(who)).await;
         response.assert_ok().assert_inertia().equals("public_from", json!(null));
         assert!(!response.text().contains(date.as_str().expect("a date")), "{who}");
+    }
+    for person in [&people.owner, &people.colleague] {
+        let token = token(person, Holder::Script).await?;
+        let response = app
+            .get(format!("/api/datasets/{}", people.dataset.id))
+            .token(token.plain_text())
+            .await;
+        response.assert_ok();
+        assert!(!response.text().contains("public_from"));
     }
     // Then it is over, and the page only says that the dataset is public.
     app.travel(1.days());

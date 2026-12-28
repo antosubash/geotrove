@@ -58,6 +58,14 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
             open_from(people, in_days(1), None).await?;
             (false, false, false)
         }
+        "public since yesterday" => {
+            open_from(people, in_days(-1), None).await?;
+            (false, false, false)
+        }
+        "public since yesterday, but only project members see it" => {
+            open_from(people, in_days(-1), Some(ProjectAccess::Shared)).await?;
+            (false, false, false)
+        }
         "public, but only project members see it" => {
             open(people, Some(AgreedAccess::Public), Some(ProjectAccess::Shared)).await?;
             (false, false, false)

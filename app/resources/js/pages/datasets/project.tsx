@@ -4,8 +4,9 @@ import type { FormEvent } from 'react';
 
 import WhatOpens, { type Opening } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
+import { day } from '@/lib/day';
 import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
-import { type Agreed, levels, needsConfirmation, offersDate, setsDate, STAYS } from '@/lib/openness';
+import { type Agreed, dateAfter, levels, needsConfirmation, offersDate, setsDate, STAYS } from '@/lib/openness';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 
 interface Project {
@@ -64,7 +65,10 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
     const offered = levels(data.project, now);
     const chosen = projects.find(({ id }) => id === data.project) ?? (data.project === STAYS ? project : null);
     const hasDate = offersDate(data.project, data.agreed_access, now);
-    const date = hasDate ? data.public_from : '';
+    // Someone who may not open the dataset further can still take the date away.
+    const isOnlyKept = !hasDate && data.project === now.project && data.agreed_access !== 'public' && now.date !== '';
+    const date = hasDate || isOnlyKept ? data.public_from : '';
+    const isNarrowed = data.project !== '' && chosen?.access !== 'public';
     const isDated = setsDate(data.project, data.agreed_access, date, now);
     const toStaff = data.agreed_access === 'internal' && !isDated;
     const asks = needsConfirmation(data.project, data.agreed_access, date, now);
@@ -148,7 +152,14 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 label="Who may see it"
                 description="The people you share the dataset with yourself always do."
                 value={data.agreed_access}
-                onValueChange={(next) => form.setData({ ...data, agreed_access: next as Agreed, confirmed: false })}
+                onValueChange={(next) =>
+                    form.setData({
+                        ...data,
+                        agreed_access: next as Agreed,
+                        public_from: dateAfter(next as Agreed, data.public_from, now),
+                        confirmed: false,
+                    })
+                }
                 error={errors.agreed_access}
             >
                 {offered.includes('') && <Radio value="" label="Nobody else" />}
@@ -166,9 +177,9 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         value="internal"
                         label="All staff of the institute"
                         description={
-                            chosen && chosen.access !== 'internal' && chosen.access !== 'public'
+                            isNarrowed && chosen?.access !== 'internal'
                                 ? 'As soon as the project is open to staff. Until then, at most its members.'
-                                : `${chosen ? 'And members of the project. ' : ''}Their AI assistants can read it only if you let assistants read this dataset.`
+                                : `${data.project !== '' ? 'And members of the project. ' : ''}Their AI assistants can read it only if you let assistants read this dataset.`
                         }
                     />
                 )}
@@ -177,7 +188,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         value="public"
                         label="Everyone"
                         description={
-                            chosen && chosen.access !== 'public'
+                            isNarrowed
                                 ? 'As soon as the project is public. Until then, only those the project is open to.'
                                 : 'Also people without an account, and AI assistants. Copies that they download stay with them.'
                         }
@@ -185,18 +196,30 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 )}
             </Radio.Group>
 
+            {isOnlyKept && dataset.public_from && (
+                <Checkbox
+                    label={`Make it public on ${day(dataset.public_from)}`}
+                    description="As far as its project allows. You can take this date away, but not change it."
+                    checked={data.public_from !== ''}
+                    onCheckedChange={(kept) => form.setData('public_from', kept ? now.date : '')}
+                    // Closing it further ends the date too.
+                    disabled={dateAfter(data.agreed_access, now.date, now) === ''}
+                    error={errors.public_from}
+                />
+            )}
             {hasDate && (
                 <Input
                     type="date"
                     label="Make it public on"
                     badge="Optional"
                     description={
-                        chosen && chosen.access !== 'public'
+                        isNarrowed
                             ? 'It opens by itself when that day starts, but only as far as its project allows.'
                             : 'Everyone can see and download it from the start of that day. It opens by itself.'
                     }
                     value={data.public_from}
-                    min={tomorrow()}
+                    // One that is stored may be today where this person is.
+                    min={now.date && now.date < tomorrow() ? now.date : tomorrow()}
                     onChange={(event) => form.setData({ ...data, public_from: event.target.value, confirmed: false })}
                     error={errors.public_from}
                 />

@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { levels, needsConfirmation, offersDate, setsDate, STAYS } from './openness';
+import { dateAfter, levels, needsConfirmation, offersDate, setsDate, STAYS } from './openness';
 
 test('a dataset without a project has no members to open it to', () => {
     expect(levels('', { project: '', agreed: '', date: '', mayOpenFurther: true })).toEqual(['', 'internal', 'public']);
@@ -44,6 +44,11 @@ test('a date is offered where the owner may open the dataset further', () => {
     expect(offersDate('a', 'public', now)).toBe(false);
     expect(offersDate('', '', now)).toBe(false);
     expect(offersDate('a', 'shared', { ...now, mayOpenFurther: false })).toBe(false);
-    // To take it away.
-    expect(offersDate('a', 'shared', { ...now, mayOpenFurther: false, date: '2027-03-05' })).toBe(true);
+});
+
+test('closing a dataset further needs no confirmation, also with a date', () => {
+    const now = { project: STAYS, agreed: 'shared', date: '2027-03-05', mayOpenFurther: false } as const;
+    expect(dateAfter('', now.date, now)).toBe('');
+    expect(needsConfirmation(STAYS, '', dateAfter('', now.date, now), now)).toBe(false);
+    expect(dateAfter('internal', now.date, now)).toBe(now.date);
 });

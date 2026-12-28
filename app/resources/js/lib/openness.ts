@@ -39,12 +39,17 @@ export function setsDate(project: string, agreed: Agreed, date: string, now: Now
     );
 }
 
+/** The date to go on with after another level is chosen. Whoever closes the dataset further means the date too. */
+export function dateAfter(agreed: Agreed, date: string, now: Now): string {
+    return order.indexOf(agreed) < order.indexOf(now.agreed) ? '' : date;
+}
+
 /** Whether a date can be set for this choice. One that leaves its project is held back first. */
 export function offersDate(project: string, agreed: Agreed, now: Now): boolean {
     return (
         agreed !== 'public' &&
         !(project === '' && now.project !== '') &&
-        (now.mayOpenFurther || project !== now.project || now.date !== '')
+        (now.mayOpenFurther || project !== now.project)
     );
 }
 

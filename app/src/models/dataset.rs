@@ -53,7 +53,7 @@ pub struct Dataset {
     /// Whether AI assistants may read it for the people who can.
     #[default]
     pub open_to_assistants: bool,
-    /// Can only narrow who sees the dataset, never open it further than `agreed_access`.
+    /// Can only narrow who sees the dataset, never open it further than `agreed_access` and `public_from`.
     pub project_id: Option<Uuid>,
     /// Empty while it is held back. Empty it whenever the dataset leaves its project.
     pub agreed_access: Option<AgreedAccess>,

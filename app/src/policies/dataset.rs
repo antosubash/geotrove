@@ -94,7 +94,7 @@ fn by_project(visitor: &Visitor) -> Condition {
             let belongs = Project::owner_id.eq(user.id) | by_membership(user);
 
             can_be_shared()
-                & agreed_to([AgreedAccess::Shared, AgreedAccess::Internal, AgreedAccess::Public])
+                & agreed_to_anything()
                 & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
         }
         None => nothing(),
@@ -105,6 +105,10 @@ fn by_project(visitor: &Visitor) -> Condition {
 /// dataset to be public. No job runs then: each request compares the date with the clock.
 fn agreed_to<const N: usize>(levels: [AgreedAccess; N]) -> Condition {
     Dataset::agreed_access.is_in(levels) | Dataset::public_from.le(laravel::now())
+}
+
+fn agreed_to_anything() -> Condition {
+    agreed_to([AgreedAccess::Shared, AgreedAccess::Internal, AgreedAccess::Public])
 }
 
 /// The owner agreed to one of these levels, and the project of the dataset, if it has one, allows one of its own.
@@ -160,9 +164,7 @@ fn by_creation(visitor: &Visitor) -> Condition {
 
 /// The dataset is in a project that is open to its members, and its owner agreed to that.
 fn open_to_members() -> Condition {
-    can_be_shared()
-        & agreed_to([AgreedAccess::Shared, AgreedAccess::Internal, AgreedAccess::Public])
-        & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
+    can_be_shared() & agreed_to_anything() & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
 }
 
 /// Who gets to see a dataset apart from its owner and the people that they share it with.
