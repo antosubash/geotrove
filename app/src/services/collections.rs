@@ -16,6 +16,7 @@ use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::checking::Show;
 use crate::services::details::entries;
 use crate::services::hex_sha256;
+use crate::services::reasons;
 
 /// The licences that let everyone use a photo. A public collection opens only those that have one.
 pub const OPEN_LICENCES: [&str; 6] = [
@@ -152,7 +153,7 @@ async fn list(photos: Condition, names: bool) -> laravel::Result<Value> {
                 "name": names.then_some(&image.name),
                 "run": image.current_run_id,
                 "taken_at": image.taken_at,
-                "reason": image.failure_reason,
+                "reason": image.failure_reason.as_deref().map(reasons::in_readers_language),
             })
         })
         .collect();

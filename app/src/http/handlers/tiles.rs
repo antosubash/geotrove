@@ -3,6 +3,7 @@ use laravel::auth::Auth;
 use laravel::axum::http::{Method, header};
 use laravel::container::Inject;
 use laravel::http::Response;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
@@ -43,7 +44,9 @@ pub async fn raster(
         max,
         ramp: look.ramp.map(Ramp::from).unwrap_or_default(),
         classes: match &look.classes {
-            Some(text) => classes(text).ok_or_else(|| laravel::abort_with(422, "These classes cannot be drawn."))?,
+            Some(text) => {
+                classes(text).ok_or_else(|| laravel::abort_with(422, lang::get!("These classes cannot be drawn.")))?
+            }
             None => Vec::new(),
         },
     };

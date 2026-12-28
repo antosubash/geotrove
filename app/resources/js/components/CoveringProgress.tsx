@@ -1,7 +1,8 @@
 import { Button, Callout, Text } from '@fluxui-dev/react';
 import { usePoll } from '@inertiajs/react';
 
-import { type Photos, photos as countOf } from '@/lib/photos';
+import { formats, t, tc } from '@/lib/i18n';
+import type { Photos } from '@/lib/photos';
 
 interface Props {
     datasetId: string;
@@ -17,27 +18,38 @@ export default function CoveringProgress({ datasetId, photos, isOwner }: Props) 
     }
 
     return (
-        <Callout heading={waiting > 0 ? 'Faces and number plates are being covered' : 'Faces and number plates'}>
+        <Callout heading={waiting > 0 ? t('Faces and number plates are being covered') : t('Faces and number plates')}>
             {waiting > 0 && <Waiting key={intervalOf(waiting)} waiting={waiting} total={waiting + covered} />}
             {covered > 0 && (
                 <>
                     <Text>
-                        A program has looked for faces and number plates in {countOf(covered)}, to cover them. It can
-                        miss some, so look at every photo yourself. Others see a photo only once it is checked.
-                        {isOwner && ' Only you can download the originals.'}
+                        {tc(
+                            covered,
+                            'A program has looked for faces and number plates in :count photo, to cover them.',
+                            'A program has looked for faces and number plates in :count photos, to cover them.',
+                        )}{' '}
+                        {t(
+                            'It can miss some, so look at every photo yourself. Others see a photo only once it is checked.',
+                        )}
+                        {isOwner && ` ${t('Only you can download the originals.')}`}
                     </Text>
                     <Text variant="strong">
                         {toCheck > 0
-                            ? `${countOf(toCheck)} still ${toCheck === 1 ? 'has' : 'have'} to be checked.`
-                            : 'No photo is left to check.'}
-                        {unsure > 0 && ` The program was unsure about ${unsure.toLocaleString()} of them.`}
+                            ? tc(
+                                  toCheck,
+                                  ':count photo still has to be checked.',
+                                  ':count photos still have to be checked.',
+                              )
+                            : t('No photo is left to check.')}
+                        {unsure > 0 &&
+                            ` ${t('The program was unsure about :count of them.', { count: unsure.toLocaleString(formats()) })}`}
                     </Text>
                     <Button
                         href={`/datasets/${datasetId}/check`}
                         variant={toCheck > 0 ? 'primary' : undefined}
                         className="self-start"
                     >
-                        {toCheck > 0 ? 'Check the photos' : 'Look at the checked photos'}
+                        {toCheck > 0 ? t('Check the photos') : t('Look at the checked photos')}
                     </Button>
                 </>
             )}
@@ -55,8 +67,10 @@ function Waiting({ waiting, total }: { waiting: number; total: number }) {
 
     return (
         <Text>
-            {waiting.toLocaleString()} of {countOf(total)} still {waiting === 1 ? 'waits' : 'wait'}. This page updates
-            by itself, and you can close it.
+            {tc(total, ':waiting of :count photo still waits.', ':waiting of :count photos still wait.', {
+                waiting: waiting.toLocaleString(formats()),
+            })}{' '}
+            {t('This page updates by itself, and you can close it.')}
         </Text>
     );
 }

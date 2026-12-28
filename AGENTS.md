@@ -71,7 +71,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
-- People choose English or German, and a setting holds the institute's language. Emails and most pages are translated; the photo pages are not yet.
+- People choose English or German, and a setting holds the institute's language. Most pages and emails are translated.
 
 ## Layout
 

@@ -8,18 +8,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vite-plus/test';
 
 /** Files that are not translated yet. A new file never goes here. */
-const WAITING: string[] = [
-    'components/CoveringProgress.tsx',
-    'components/DeletePhoto.tsx',
-    'components/KeepOriginals.tsx',
-    'components/MarkPlaces.tsx',
-    'components/PhotoCheck.tsx',
-    'components/PhotoLists.tsx',
-    'components/PhotoMap.tsx',
-    'components/PhotosInView.tsx',
-    'pages/datasets/check.tsx',
-    'pages/datasets/collection.tsx',
-];
+const WAITING: string[] = [];
 
 /** Names that read the same in every language. */
 const NAMES = new Set(['Geotrove', 'English', 'Deutsch', 'email@example.com']);

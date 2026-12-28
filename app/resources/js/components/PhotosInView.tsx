@@ -3,7 +3,8 @@ import { ChevronDownIcon, ChevronUpIcon } from '@fluxui-dev/react/icons';
 import type { Map } from 'maplibre-gl';
 import { useEffect, useId, useState, type RefObject } from 'react';
 
-import { addressOf, photos as countOf, photosIn, takenAt, type Photo, type PhotoPoints } from '@/lib/photos';
+import { t, tc } from '@/lib/i18n';
+import { addressOf, photosIn, takenAt, type Photo, type PhotoPoints } from '@/lib/photos';
 
 /** A longer list is of no use to read through. */
 const LISTED = 60;
@@ -51,12 +52,18 @@ export default function PhotosInView({
                 iconTrailing={open ? ChevronUpIcon : ChevronDownIcon}
                 onClick={() => setOpen(!open)}
             >
-                List the photos on this part of the map
+                {t('List the photos on this part of the map')}
             </Button>
             {/* Always there, so that a screen reader hears what is put into it, also when the map moves. */}
             <Text role="status" className="empty:sr-only">
                 {open &&
-                    `${countOf(listed.length)} here${listed.length > LISTED ? `. The first ${LISTED} are listed. Open one and step through, or zoom in` : ''}`}
+                    [
+                        tc(listed.length, ':count photo here', ':count photos here'),
+                        listed.length > LISTED &&
+                            t('The first :count are listed. Open one and step through, or zoom in', { count: LISTED }),
+                    ]
+                        .filter(Boolean)
+                        .join('. ')}
             </Text>
             <div id={list}>
                 {open && (
