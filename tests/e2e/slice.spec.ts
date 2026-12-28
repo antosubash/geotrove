@@ -50,7 +50,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);
-            await expect(page.getByRole('link', { name: 'Download' })).toBeVisible();
+            await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
 
             await page.getByLabel('Email address').fill(colleague.email);
             await page.getByRole('button', { name: 'Share', exact: true }).click();
@@ -124,7 +124,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await expect(colleague.page.getByText('The heights were in feet').first()).toBeVisible();
         await colleague.page.getByRole('link', { name: 'Version 1', exact: true }).click();
         await expect(colleague.page.getByText(/\(Version 1\)\. .*\/versions\/1$/)).toBeVisible();
-        await expect(colleague.page.getByRole('link', { name: 'Download' })).toBeVisible();
+        await expect(colleague.page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
     });
 
     await test.step('a shared dataset, its access log and its style page fit a phone', async () => {
