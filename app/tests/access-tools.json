@@ -40,5 +40,19 @@
         "send": {
             "dataset_id": "{dataset}"
         }
+    },
+    "read_rows": {
+        "right": "see",
+        "version": "vector",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
+    "summarise_rows": {
+        "right": "see",
+        "version": "vector",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
     }
 }

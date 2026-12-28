@@ -91,6 +91,8 @@ impl Visitor {
     pub fn through(&self) -> Through;
     /// The account, if it may own and receive data: verified, and from #49 on not disabled.
     pub fn account(&self) -> Option<&User>;
+    /// Staff of the institute at this moment, and with an account as above.
+    pub fn is_staff(&self) -> bool;
     /// The same visitor as the database knows them now. For checks during a long answer. Fails if their token has ended.
     pub async fn reload(&self) -> laravel::Result<Self>;
 }
@@ -98,7 +100,7 @@ impl Visitor {
 // app/src/policies/dataset.rs
 // For a dataset that is loaded already: visitor.can(DatasetPolicy::manage, &dataset), also view and edit.
 impl Dataset {
-    pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
+    pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_staff | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
     /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
@@ -197,6 +199,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
 | `GET` and `PATCH /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137 |
 | `GET`, `POST` and `DELETE /account/two-step`, `POST /account/two-step/confirm`, `POST /account/two-step/recovery-codes` | the same, once they have just confirmed their password | #140 |
 | `GET` and `POST /confirm-password` | signed in | #140 |
@@ -475,6 +478,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 - a disabled account cannot sign in, its sessions and remembered sign-ins end at once, and it counts as a guest; people it shared with keep their access
 - an administrator cannot disable themselves
 - storage adds up originals, map copies, tables and attachments, for each account and in total
+- the settings page changes only the settings that cannot open private data, and never shows a secret
 
 **Done when** only administrators reach the screens.
 
@@ -563,7 +567,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 **Files:** migrations, `app/src/policies/dataset.rs`, models `Group` and `Grant`, handlers `grants` and `projects`, `Sharing.tsx`, `app/tests/levels.rs`
 
-- **Internal** opens a dataset, or the page of a project, to staff. `accounts:staff {email} --days {n}` sets `staff_by_hand_until`, so this task does not wait for #41.
+- **Internal** opens a dataset, or the page of a project, to staff. Choosing it asks for the same confirmation as going public, because nobody knows all staff by name. `accounts:staff {email} --days {n}` sets `staff_by_hand_until`, so this task does not wait for #41.
 - **From a date:** once `public_from` has passed, the owner's level counts as public. A project still narrows it. Only the owner sees the date. Choosing it asks for the same confirmation as going public.
 - **Groups:** a grant or a project membership names a person or a group. Staff can share with every group, others only with groups they belong to. #68 adds the page to manage them; until then, tests make them.
 - **Editors** get the edit right. Until now, every grant was a viewer's. If #45, #48 or #23 is merged later than this task, it adds its own test as an editor.

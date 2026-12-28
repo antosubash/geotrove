@@ -11,6 +11,8 @@
         "member of another project": "none",
         "disabled account with a grant": "none",
         "administrator": "none",
+        "staff": "none",
+        "former staff": "none",
         "colleague": "none",
         "owner": "none"
     },
@@ -26,6 +28,25 @@
         "member of another project": "none",
         "disabled account with a grant": "none",
         "administrator": "none",
+        "staff": "none",
+        "former staff": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
+    "internal project": {
+        "guest": "none",
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "project owner": "manage",
+        "project member": "see",
+        "project contributor": "see",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "staff": "see",
+        "former staff": "none",
         "colleague": "none",
         "owner": "none"
     },
@@ -41,6 +62,8 @@
         "member of another project": "see",
         "disabled account with a grant": "see",
         "administrator": "see",
+        "staff": "see",
+        "former staff": "see",
         "colleague": "see",
         "owner": "see"
     }

@@ -9,6 +9,7 @@ const SCREENS = [
     ['Accounts', '/admin/accounts'],
     ['Storage', '/admin/storage'],
     ['Failed conversions', '/admin/conversions'],
+    ['Settings', '/admin/settings'],
 ];
 
 export default function AdminLayout({ title, children }: { title: string; children: ReactNode }) {

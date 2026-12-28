@@ -1,7 +1,7 @@
 import { Heading, Text } from '@fluxui-dev/react';
 
 export interface Opening {
-    /** Why the dataset cannot be made public now. */
+    /** Why the dataset cannot be opened that far now. */
     blocked: string | null;
     versions: OpenVersion[];
 }
@@ -20,11 +20,16 @@ export interface OpenVersion {
     attachments: { name: string; size: string }[];
 }
 
-/** Everything that others get once the dataset is public. */
-export default function WhatOpens({ versions }: Pick<Opening, 'versions'>) {
+interface Props extends Pick<Opening, 'versions'> {
+    /** Who gets it. */
+    to: 'everyone' | 'staff';
+}
+
+/** Everything that others get once the dataset is open to them. */
+export default function WhatOpens({ versions, to }: Props) {
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>What everyone will see</Heading>
+            <Heading level={2}>{to === 'everyone' ? 'What everyone will see' : 'What all staff will see'}</Heading>
             <Text>The title, the description and all other details, your name, and the map.</Text>
             {versions.map((version) => (
                 <div key={version.id} className="flex flex-col gap-2">

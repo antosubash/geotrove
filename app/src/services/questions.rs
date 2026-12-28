@@ -1,0 +1,187 @@
+//! Answers questions about the values in a dataset. It does not check access: ask only after the policy has allowed it.
+
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use geotrove_tables::{Line, Question, Task};
+use laravel::container::{Inject, singleton};
+use laravel::feature;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::{InvalidInput, ValidationError};
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::Semaphore;
+use tokio::time::{Instant, timeout_at};
+
+use crate::models::{DatasetVersion, Kind, Meta};
+use crate::services::large_files::LargeFiles;
+use crate::settings;
+
+/// The argument with which the server's own program answers one question and ends. `geotrove_tables` says why that
+/// takes a process.
+pub const ANSWER_QUESTION: &str = "answer-question";
+
+/// The server's program, for tests, which run in a program of their own.
+pub static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+
+/// An answer has at most 100 rows of 20 short values, but the names of columns may be long.
+const LONGEST_LINE: u64 = 4 << 20;
+
+/// Each question may take one processor, and memory up to `geotrove_tables::MOST_MEMORY`.
+const AT_ONCE: usize = 2;
+
+pub struct Questions {
+    places: Semaphore,
+}
+
+#[singleton]
+async fn questions() -> laravel::Result<Questions> {
+    Ok(Questions {
+        places: Semaphore::new(AT_ONCE),
+    })
+}
+
+/// Counts a question of `asker`, and refuses it if there were too many in the last minute.
+pub async fn count(asker: &str) -> laravel::Result<()> {
+    let limit = feature::value(settings::questions_per_minute).await?;
+    let limit = Limit::per_minute(limit.unwrap_or(settings::QUESTIONS_PER_MINUTE).get());
+    rate_limit::attempt(&format!("questions:{asker}"), limit).await??;
+
+    Ok(())
+}
+
+impl Questions {
+    /// The rows or groups that `geotrove_tables` finds, as JSON.
+    pub async fn answer(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        question: Question,
+    ) -> laravel::Result<Value> {
+        let key = version.table_key(layer_of(version, question.layer())?);
+        let seconds = feature::value(settings::question_seconds).await?;
+        let seconds = seconds.unwrap_or(settings::QUESTION_SECONDS).get().into();
+        let deadline = Instant::now() + Duration::from_secs(seconds);
+        let place = timeout_at(deadline, self.places.acquire())
+            .await
+            .map_err(|_| laravel::abort_with(429, "Geotrove is busy with other questions. Try again in a minute."))?;
+
+        // Giving up also ends the process, so the place is free for the next question.
+        let last = timeout_at(deadline, ask(&files, &key, seconds, question)).await;
+        drop(place);
+
+        match last {
+            Err(_) => Err(laravel::abort_with(
+                422,
+                format!(
+                    "The answer takes longer than {seconds} seconds. Ask about fewer columns, or download the file."
+                ),
+            )),
+            Ok(Ok(Some(Line::Answer(answer)))) => Ok(answer),
+            Ok(Ok(Some(Line::Refused { field, message }))) => Err(invalid(&field, message)),
+            Ok(Ok(Some(Line::Failed(error)))) => Err(laravel::Error::msg(format!(
+                "the table of version {}: {error}",
+                version.id
+            ))),
+            Ok(Ok(Some(Line::Read(_)) | None)) => {
+                laravel::report(laravel::Error::msg(format!(
+                    "the table of version {} took too much memory, or stopped the program that reads it",
+                    version.id
+                )));
+                Err(laravel::abort_with(
+                    422,
+                    "Answering this takes too much memory. Ask about other columns, or download the file.",
+                ))
+            }
+            Ok(Err(error)) => Err(error),
+        }
+    }
+}
+
+/// Starts the process that answers, and gives it the parts of the table that it asks for. Its last line is the answer.
+/// There is none if the process broke off.
+async fn ask(files: &LargeFiles, key: &str, seconds: u64, question: Question) -> laravel::Result<Option<Line>> {
+    let size = files.size(key).await?;
+    let size = size.ok_or_else(|| laravel::Error::msg(format!("the file {key} is missing in storage")))?;
+    let program = match PROGRAM.get() {
+        Some(program) => program.clone(),
+        None => std::env::current_exe()?,
+    };
+    let mut process = Command::new(program)
+        .arg(ANSWER_QUESTION)
+        .env_clear()
+        // mimalloc otherwise reserves a gigabyte at the start. That is more than the process may have, and what it
+        // takes from there later is not counted.
+        .env("MIMALLOC_DISALLOW_ARENA_ALLOC", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let (Some(mut input), Some(output)) = (process.stdin.take(), process.stdout.take()) else {
+        return Err(laravel::Error::msg("a process without its input or output"));
+    };
+    let mut output = BufReader::new(output);
+
+    let mut task = serde_json::to_vec(&Task {
+        size,
+        seconds,
+        question,
+    })?;
+    task.push(b'\n');
+    if input.write_all(&task).await.is_err() {
+        return Ok(None);
+    }
+    loop {
+        let mut line = Vec::new();
+        (&mut output).take(LONGEST_LINE).read_until(b'\n', &mut line).await?;
+        if line.pop() != Some(b'\n') {
+            return Ok(None);
+        }
+        let range = match serde_json::from_slice(&line)? {
+            Line::Read(range) if range.start < range.end && range.end <= size => range,
+            Line::Read(_) => return Err(laravel::Error::msg("a part that is not in the file was asked for")),
+            last => return Ok(Some(last)),
+        };
+        let mut part = files.read(key, range).await?;
+        while let Some(bytes) = part.next().await {
+            if input.write_all(&bytes?).await.is_err() {
+                return Ok(None);
+            }
+        }
+    }
+}
+
+fn invalid(field: &str, message: String) -> laravel::Error {
+    let mut errors = InvalidInput::new();
+    errors.add(field, message);
+
+    ValidationError::Invalid(errors).into()
+}
+
+/// The number of the layer, from 0.
+fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<usize> {
+    if version.kind != Kind::Vector {
+        return Err(laravel::abort_with(422, "Only vector data has rows to ask about."));
+    }
+    let Meta::Vector(meta) = Meta::of(version)? else {
+        return Err(laravel::Error::msg("a vector version has the facts of a raster"));
+    };
+    if meta.tables == 0 {
+        return Err(laravel::abort_with(
+            422,
+            "This file was uploaded before Geotrove could answer questions about its rows. It has to be uploaded again.",
+        ));
+    }
+    match asked {
+        None if meta.tables == 1 => Ok(0),
+        Some(layer) if (1..=meta.tables).contains(&layer) => Ok(layer - 1),
+        _ => Err(invalid(
+            "layer",
+            format!("This file has {} layers. Give the number of one, from 1.", meta.tables),
+        )),
+    }
+}
