@@ -185,7 +185,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 | --- | --- |
 | `GET /proposals` | lists what waits for the person. The menu shows how many |
 | `GET /proposals/{proposal}` | shows one |
-| `POST /proposals/{proposal}/confirm` with `seen`, and `title` for a deletion | makes the change |
+| `POST /proposals/{proposal}/confirm` with `seen`, and `confirmation` for a deletion | makes the change |
 | `DELETE /proposals/{proposal}` | declines it |
 
 - **The page of a proposal** names the token, the dataset and the change: the old and the new value of each detail, or what a deletion removes. For a share it shows the address, whether it has an account, and the end date of access now and afterwards. It says that an assistant proposed the change, and that the owner should confirm only what they asked for.

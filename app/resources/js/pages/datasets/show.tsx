@@ -184,7 +184,7 @@ export default function Show({
                         <Separator />
                         <AssistantAccess datasetId={dataset.id} open={dataset.open_to_assistants ?? false} />
                         <Separator />
-                        <Fold label="Withdraw or delete">
+                        <Fold label={withdrawn || !version?.released_at ? 'Delete' : 'Withdraw or delete'}>
                             <WithdrawOrDelete
                                 dataset={dataset}
                                 versionId={withdrawn || !version?.released_at ? undefined : file?.id}
