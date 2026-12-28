@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AdminOpening, DatasetVersion, Grant, Image, Invitation, Project, User};
+use crate::models::{AdminOpening, DatasetVersion, Grant, Image, ImageReport, Invitation, Project, User};
 
 /// What the owner of a dataset has agreed to. Each level opens more than the one before, and `None` opens nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Enum)]
@@ -86,6 +86,8 @@ pub struct Dataset {
     pub openings: HasMany<AdminOpening>,
     #[has_many]
     pub images: HasMany<Image>,
+    #[has_many]
+    pub reports: HasMany<ImageReport>,
 }
 
 impl Dataset {

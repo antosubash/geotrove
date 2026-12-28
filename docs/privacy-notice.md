@@ -125,7 +125,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 
 5. Wer Ihre Daten erhält
 - Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand einen Datensatz oder ein Projekt mit Ihnen teilt, sieht diese Person Ihren Namen und Ihre E-Mail-Adresse. Wenn Sie einen Datensatz mit jemandem teilen, stehen in der E-Mail darüber Ihr Name und Ihre Adresse. Wenn Sie der Person, der ein Datensatz gehört, darüber schreiben, erhält sie beides. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
-- Unsere Administratorinnen und Administratoren. Sie können einen privaten Datensatz, der keine Fotosammlung ist, mit einer Begründung für eine Stunde öffnen. Wem er gehört, erfährt das per E-Mail.
+- Unsere Administratorinnen und Administratoren. Sie können einen privaten Datensatz, der keine Fotosammlung ist, mit einer Begründung für eine Stunde öffnen. Wem er gehört, erfährt das per E-Mail. Aus Fotosammlungen sehen sie einzelne Fotos, die gemeldet wurden, bis über die Meldung entschieden ist, und den Text der Meldung.
 - [Die Firma oder Abteilung, die den Server betreibt].
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
 - [Name des Anmeldedienstes, etwa unser eigenes Anmeldesystem, Microsoft oder Google], wenn Sie sich mit einem Institutskonto anmelden.

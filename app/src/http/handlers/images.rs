@@ -125,7 +125,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 }
 
 /// The size and the bytes of a stored file. A photo has at most 100 MB, so access is not checked again while it is sent.
-async fn read(
+pub async fn read(
     files: Inject<LargeFiles>,
     key: String,
 ) -> laravel::Result<(u64, impl Stream<Item = laravel::Result<Bytes>> + Send + 'static)> {

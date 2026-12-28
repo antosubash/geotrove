@@ -12,7 +12,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, Image, ImageReport, Reason, User, Verdict};
+use crate::models::{AccessLog, Action, Dataset, Deed, Image, ImageReport, ImageState, Reason, User, Verdict};
 use crate::policies::Visitor;
 use crate::services::checking;
 use crate::services::images::lock_status;
@@ -105,13 +105,9 @@ pub async fn count_waiting(visitor: &Visitor, dataset: Option<&Dataset>) -> lara
     ImageReport::query().filter(reports).count().await
 }
 
-/// The first reports that wait for this person: those that hide a photo, then those about rights, the oldest first.
-pub async fn list(visitor: &Visitor, dataset_id: Option<Uuid>) -> laravel::Result<Vec<Value>> {
-    let mut reports = waiting_for(visitor);
-    if let Some(id) = dataset_id {
-        reports &= ImageReport::dataset_id.eq(id);
-    }
-    let reports = ImageReport::query()
+/// Those that hide a photo, then those about rights, the oldest first. Only the first ones.
+async fn in_order(reports: Condition) -> laravel::Result<Vec<ImageReport>> {
+    ImageReport::query()
         .with(ImageReport::dataset)
         .with(ImageReport::image)
         .filter(reports)
@@ -121,7 +117,16 @@ pub async fn list(visitor: &Visitor, dataset_id: Option<Uuid>) -> laravel::Resul
         .order_by(ImageReport::id.asc())
         .limit(LISTED)
         .get()
-        .await?;
+        .await
+}
+
+/// The first reports that wait for this person.
+pub async fn list(visitor: &Visitor, dataset_id: Option<Uuid>) -> laravel::Result<Vec<Value>> {
+    let mut reports = waiting_for(visitor);
+    if let Some(id) = dataset_id {
+        reports &= ImageReport::dataset_id.eq(id);
+    }
+    let reports = in_order(reports).await?;
 
     Ok(reports
         .iter()
@@ -149,6 +154,62 @@ pub async fn list(visitor: &Visitor, dataset_id: Option<Uuid>) -> laravel::Resul
             }))
         })
         .collect())
+}
+
+/// The first reports of all collections, for administrators, and how many there are. They see who owns the collection, but
+/// neither its title nor the name of the file.
+pub async fn overseen(visitor: &Visitor) -> laravel::Result<(u64, Vec<Value>)> {
+    let waiting = ImageReport::query()
+        .filter(ImageReport::overseen_by(visitor))
+        .count()
+        .await?;
+    let reports = in_order(ImageReport::overseen_by(visitor)).await?;
+    let owners: Vec<u64> = reports.iter().map(|report| report.dataset.owner_id).collect();
+    let owners = User::query().filter(User::id.is_in(owners)).get().await?;
+
+    let listed = reports
+        .iter()
+        .filter_map(|report| {
+            let image = report.image.as_ref()?;
+            let owner = owners.iter().find(|owner| owner.id == report.dataset.owner_id)?;
+            Some(json!({
+                "id": report.id,
+                "reason": report.reason,
+                "hides": report.hides,
+                "note": report.note,
+                "created_at": report.created_at,
+                "owner": owner.name,
+                "email": owner.email,
+                "run": image.current_run_id,
+                "withheld": image.withheld_at.is_some(),
+            }))
+        })
+        .collect();
+
+    Ok((waiting, listed))
+}
+
+/// Lets an administrator look at a reported photo. Its owner reads that in the access log, unless this person sees the
+/// photo anyway.
+pub async fn open(visitor: &Visitor, report: &ImageReport) -> laravel::Result<Image> {
+    let gone = || laravel::abort(404);
+    let admin = visitor.account().ok_or_else(gone)?;
+    // The state again, because a new copy that nobody has checked may have come since.
+    let image = Image::query()
+        .filter(Image::id.eq(report.image_id.ok_or_else(gone)?) & Image::state.eq(ImageState::Checked))
+        .first()
+        .await?
+        .ok_or_else(gone)?;
+    let seen_anyway = Image::id.eq(image.id) & Image::visible_to(visitor);
+    if Image::query().filter(seen_anyway).exists().await? {
+        AccessLog::shown_photo(visitor, image.dataset_id).await?;
+    } else {
+        let photo = image.name.clone();
+        let deed = Deed::ReportedPhotoOpened { photo };
+        checking::record(visitor, admin, &image, Action::AdminOpenPhoto, deed).await?;
+    }
+
+    Ok(image)
 }
 
 /// The reports that this person has sent, the newest first. A collection is named only while they may see it.
@@ -221,9 +282,9 @@ pub async fn decide(
     };
 
     db::transaction(async |_| {
-        Dataset::locked_or_404(report.dataset_id, Dataset::edited_by(visitor)).await?;
+        Dataset::locked_or_404(report.dataset_id, Dataset::judged_by(visitor)).await?;
         if verdict == Verdict::Withhold {
-            checking::withhold(visitor, &image, true).await?;
+            checking::withhold(visitor, &image, true, Dataset::judged_by(visitor)).await?;
         } else {
             lock_status(image.version_id).await?;
             let now = Image::find(image.id).await?.ok_or_else(is_decided)?;

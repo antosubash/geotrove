@@ -1,6 +1,7 @@
 import { Button, Heading, Table, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
+import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -10,7 +11,7 @@ type Change = { by: string } & (
     | { kind: 'group_deleted'; group: string }
     | { kind: 'owner_changed'; from: string; from_email: string; to: string; to_email: string }
     | { kind: 'opened'; reason: string }
-    | { kind: 'photo_withheld' | 'photo_shown_again' | 'photo_deleted'; photo: string }
+    | { kind: 'photo_withheld' | 'photo_shown_again' | 'photo_deleted' | 'reported_photo_opened'; photo: string }
 );
 
 /** The group that lets someone in, and who added them to it. */
@@ -29,7 +30,8 @@ interface Line {
         | 'admin_open'
         | 'withhold'
         | 'show_again'
-        | 'delete_photo';
+        | 'delete_photo'
+        | 'admin_open_photo';
     name: string | null;
     guest: boolean;
     version: number | null;
@@ -66,7 +68,8 @@ export default function Log({ dataset, entries }: Props) {
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
                     assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for
                     an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are
-                    photos that someone withholds, shows again or deletes.
+                    photos that someone withholds, shows again or deletes, and reported photos that an administrator
+                    looks at.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -150,6 +153,10 @@ function changed(details: Change): string {
             return `Stopped withholding the photo ${details.photo}`;
         case 'photo_deleted':
             return `Deleted the photo ${details.photo}`;
+        case 'reported_photo_opened':
+            return t('Administrator: looked at the photo :photo, which someone had reported', {
+                photo: details.photo,
+            });
     }
 }
 
