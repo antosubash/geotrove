@@ -8,10 +8,12 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::{InvalidInput, invalid};
+use serde_json::json;
 
+use crate::http::handlers::auth::sessions;
 use crate::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
-use crate::models::User;
-use crate::services::hex_sha256;
+use crate::models::{Dataset, Project, User};
+use crate::services::{accounts, hex_sha256};
 use crate::validation::Storable;
 
 /// How long the link to a new address works.
@@ -19,15 +21,20 @@ const MINUTES: i64 = 60;
 
 const TAKEN: &str = "The email has already been taken.";
 
-pub async fn show(user: Authenticated<User>) -> Page {
-    inertia::render(
+pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {
+    // While there are any, the account cannot be closed.
+    let datasets = Dataset::query().filter(Dataset::owner_id.eq(user.id)).count().await?;
+    let projects = Project::query().filter(Project::owner_id.eq(user.id)).count().await?;
+
+    Ok(inertia::render(
         "account",
         props! {
             "new_email" => &user.new_email,
             "two_step" => user.has_two_factor(),
             "only_through_institute" => user.signs_in_only_through_institute(),
+            "owned" => json!({ "datasets": datasets, "projects": projects }),
         },
-    )
+    ))
 }
 
 #[laravel::input]
@@ -166,4 +173,42 @@ pub async fn update_password(auth: Auth<User>, Valid(form): Valid<NewPassword>) 
     auth.update_password(&form.password).await?;
 
     Ok(Redirect::back().with("status", "Your password is changed. All other browsers are signed out."))
+}
+
+#[laravel::input]
+#[validate(authenticated, form = "close")]
+pub struct WithPassword {
+    #[validate(required, current_password)]
+    current_password: Password,
+}
+
+/// For someone who has no password here. It guards against a slip, not against someone else at the browser.
+#[laravel::input]
+#[validate(authenticated, form = "close")]
+pub struct WithAddress {
+    #[transform(lowercase)]
+    #[validate(required)]
+    email: String,
+}
+
+/// Closes the account for good.
+pub async fn destroy(auth: Auth<User>, user: Authenticated<User>, request: Request) -> laravel::Result<Redirect> {
+    if user.signs_in_only_through_institute() {
+        let form = request.validate::<WithAddress>().await?;
+        if form.email != user.email {
+            invalid!(email => "This is not the address of your account.");
+        }
+    } else {
+        request.validate::<WithPassword>().await?;
+    }
+
+    if !accounts::close(&user).await? {
+        // The page says what they still own.
+        return Ok(redirect!(show));
+    }
+    tracing::info!(user.id = user.id, "account closed");
+    auth.logout().await?;
+    inertia::clear_history()?;
+
+    Ok(redirect!(sessions::create).with("status", "Your account is closed."))
 }

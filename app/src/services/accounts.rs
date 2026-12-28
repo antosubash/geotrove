@@ -10,7 +10,7 @@ use laravel::db::{self, col, values};
 use laravel::hash::PasswordHash;
 use laravel::model::update;
 
-use crate::models::User;
+use crate::models::{Invitation, User};
 
 /// The account to give access to. An address that is not confirmed answers like an unknown one, so nobody learns who has
 /// started to register.
@@ -146,6 +146,28 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+/// Deletes the account, with its grants, memberships and access tokens. The access log keeps its lines, without a name.
+///
+/// Returns false, and changes nothing, while the person owns a dataset or a project: the database refuses it.
+pub async fn close(user: &User) -> laravel::Result<bool> {
+    let closed = db::transaction(async |_| {
+        end_sessions(user.id).await?;
+        // Also open ones, or their links would still hold the address.
+        Invitation::query()
+            .filter(Invitation::email.eq(&user.email))
+            .delete()
+            .await?;
+        User::query().filter(User::id.eq(user.id)).delete().await
+    })
+    .await;
+
+    match closed {
+        Ok(_) => Ok(true),
+        Err(error) if db::is_foreign_key_violation(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Turns two-step sign-in off for the account with this address, or for all, and signs those people out everywhere.

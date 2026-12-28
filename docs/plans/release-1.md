@@ -200,7 +200,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
 | `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
-| `GET` and `PATCH /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137 |
+| `GET`, `PATCH` and `DELETE /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137, #138 |
 | `GET`, `POST` and `DELETE /account/two-step`, `POST /account/two-step/confirm`, `POST /account/two-step/recovery-codes` | the same, once they have just confirmed their password | #140 |
 | `GET` and `POST /confirm-password` | signed in | #140 |
 | `GET` and `POST /login/code` | guests who have given the right password | #140 |
