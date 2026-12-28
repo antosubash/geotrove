@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
-import { discardUpload, startUpload, uploadFile, UploadStopped } from './uploader';
+import { startUpload, uploadFile, UploadStopped } from './uploader';
 
 const PART = 4;
 const LIMIT = { max_bytes: 20, max_size: '20 bytes' };
@@ -249,15 +249,4 @@ test('a token that changed is read again', async () => {
     await vi.runAllTimersAsync();
     await upload;
     expect(calls.at(-1)?.headers.get('x-xsrf-token')).toBe('new');
-});
-
-test('discarding an upload that has ended already is no error', async () => {
-    for (const status of [204, 404, 409]) {
-        answer = (method) => (method === 'DELETE' && status !== 204 ? fails(status) : undefined);
-        await discardUpload('v1');
-    }
-    expect(sent('DELETE')).toEqual(Array(3).fill('/versions/v1/upload'));
-
-    answer = (method) => (method === 'DELETE' ? fails(503) : undefined);
-    expect((await stopped(discardUpload('v1'))).reason).toBe('interrupted');
 });

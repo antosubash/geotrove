@@ -17,9 +17,10 @@ interface Props {
         next_page_url: string | null;
     };
     members: Member[];
+    groups: string[];
 }
 
-export default function Show({ project, is_owner, datasets, members }: Props) {
+export default function Show({ project, is_owner, datasets, members, groups }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -68,7 +69,7 @@ export default function Show({ project, is_owner, datasets, members }: Props) {
                 {is_owner && (
                     <>
                         <Separator />
-                        <ProjectMembers projectId={project.id} members={members} />
+                        <ProjectMembers projectId={project.id} members={members} groups={groups} />
                         <Separator />
                         <ProjectSettings project={project} />
                     </>

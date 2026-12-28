@@ -101,7 +101,7 @@ The platform keeps the original file untouched and makes a map-ready copy. The d
 
 **For now, a file may be at most 1 GB.** The setting `upload_limit` holds the limit, so raising it needs neither a code change nor a restart. Before it is raised, the large-file run in the build plan is repeated at the new size.
 
-**Each person can have a storage limit.** The setting `storage_limit` holds the one for everyone, and administrators can give single accounts another. Without a setting there is no limit. Files are refused before they are sent, whichever way they come. An upload or import that is still running counts in full, so that several at once cannot pass the limit together. The owner can discard an upload that was left. Map copies and the photos of an archive count once they are made, and can take a person over the limit, because their size is not known before.
+**Each person can have a storage limit.** The setting `storage_limit` holds the one for everyone, and administrators can give single accounts another. Without a setting there is no limit. Files are refused before they are sent, whichever way they come. An upload or import that is still running counts in full, so that several at once cannot pass the limit together. The files of a dataset count for its owner, also when an editor uploads them; the editor learns only that there is no room. Whoever may upload can give up an upload that was left. Map copies and the photos of an archive count once they are made, and can take a person over the limit, because their size is not known before.
 
 1. The browser or a command-line tool uploads in pieces and resumes after a dropped connection.
 2. A worker checks the file in an isolated container with no network access.

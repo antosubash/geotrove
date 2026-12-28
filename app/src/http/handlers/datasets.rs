@@ -21,7 +21,7 @@ use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{map, openness, projects, uploads, versions};
+use crate::services::{groups, map, openness, projects, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -73,13 +73,14 @@ impl NewDataset {
 
 #[laravel::auth::page(home)]
 pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
     let datasets = Dataset::query()
         .with(Dataset::owner)
-        .filter(Dataset::own_or_shared_with(&Visitor::of(&auth).await?))
+        .filter(Dataset::own_or_shared_with(&visitor))
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
-    let mut states = states(&datasets, user.id).await?;
+    let mut states = states(&datasets, &visitor).await?;
 
     let datasets: Vec<_> = datasets
         .iter()
@@ -100,19 +101,22 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
 }
 
 /// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
-/// page, only the owner learns of an upload or a conversion, and everyone with access that a file is withdrawn.
-async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid, &'static str>> {
+/// page, only who may edit it learns of an upload or a conversion, and everyone with access that a file is withdrawn.
+async fn states(datasets: &[Dataset], visitor: &Visitor) -> laravel::Result<HashMap<Uuid, &'static str>> {
     let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let editable: HashSet<_> = Dataset::query()
+        .filter(Dataset::id.is_in(ids.clone()))
+        .filter(Dataset::edited_by(visitor))
+        .get()
+        .await?
+        .into_iter()
+        .map(|dataset| dataset.id)
+        .collect();
     let versions = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.is_in(ids))
         .order_by(DatasetVersion::number.asc())
         .get()
         .await?;
-    let owned: HashSet<_> = datasets
-        .iter()
-        .filter(|dataset| dataset.owner_id == user)
-        .map(|dataset| dataset.id)
-        .collect();
     // The newest of each dataset comes last, and so stays.
     let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
     let ready: HashMap<_, _> = versions
@@ -125,7 +129,7 @@ async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid
     Ok(datasets
         .iter()
         .filter_map(|dataset| {
-            let unfinished = newest.get(&dataset.id).filter(|_| owned.contains(&dataset.id));
+            let unfinished = newest.get(&dataset.id).filter(|_| editable.contains(&dataset.id));
             let state = match unfinished.map(|version| &version.status) {
                 Some(Status::Importing) => "importing",
                 Some(Status::Uploading) => "uploading",
@@ -263,6 +267,12 @@ async fn page_of(
         Vec::new()
     };
 
+    let groups = if is_owner {
+        groups::offered(&visitor).await?
+    } else {
+        Vec::new()
+    };
+
     let invitations = if is_owner {
         Invitation::query()
             .filter(Invitation::dataset_id.eq(dataset.id) & Invitation::unanswered())
@@ -278,6 +288,7 @@ async fn page_of(
             json!({
                 "id": invitation.id,
                 "email": invitation.email,
+                "role": invitation.role,
                 "access_until": invitation.access_until,
                 "expires_at": invitation.expires_at,
             })
@@ -310,7 +321,7 @@ async fn page_of(
         _ => None,
     };
     let map = match &ready {
-        Some(version) => map::of(tiles, files, version, is_owner).await.map(|drawn| drawn.map),
+        Some(version) => map::of(tiles, files, version, can_edit).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
@@ -337,13 +348,18 @@ async fn page_of(
         })
     });
 
-    // Only the owner follows an upload and its conversion, and learns why one failed.
-    let latest = if is_owner { latest(&dataset).await? } else { None };
-    // Only for the owner, whose storage the files take.
-    let (storage, unfinished) = if is_owner {
-        (Some(Allowance::of(&owner).await?.shown()), unfinished(&dataset).await?)
+    // Only those who may upload follow an upload and its conversion, and learn why one failed.
+    let latest = if can_edit { latest(&dataset).await? } else { None };
+    let unfinished = if can_edit {
+        unfinished(&dataset).await?
     } else {
-        (None, Vec::new())
+        Vec::new()
+    };
+    // An editor's files take the owner's storage too, but how much is left is only for the owner to know.
+    let storage = if is_owner {
+        Some(Allowance::of(&owner).await?.shown())
+    } else {
+        None
     };
 
     // Its name only for those who may open its page.
@@ -362,6 +378,7 @@ async fn page_of(
         props! {
             "dataset" => shown,
             is_owner,
+            can_edit,
             project,
             seen_by,
             "agreed_access" => agreed_access.filter(|_| is_owner),
@@ -378,6 +395,7 @@ async fn page_of(
             to_release,
             "upload_limit" => upload_limit().await?,
             grants,
+            groups,
             invitations,
         },
     ))
@@ -451,7 +469,7 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     })))
 }
 
-/// The uploads that take up the owner's storage without having arrived, so that the owner can discard them.
+/// The uploads that take up the owner's storage without having arrived, so that they can be given up.
 async fn unfinished(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
     let versions = uploads::unfinished(dataset.id).await?;
 

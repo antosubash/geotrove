@@ -101,15 +101,9 @@ export async function uploadFile(
     await withRetries(() => send(`${url}/complete`, { method: 'POST', signal }), signal);
 }
 
-/** Gives up an unfinished upload. That it has ended already is as good. */
-export async function discardUpload(versionId: string): Promise<void> {
-    try {
-        await send(`/versions/${versionId}/upload`, { method: 'DELETE' });
-    } catch (error) {
-        if (!(error instanceof UploadStopped && error.reason === 'ended')) {
-            throw error;
-        }
-    }
+/** Removes an unfinished upload with everything that has arrived. Rejects with `UploadStopped`. */
+export async function giveUpUpload(versionId: string): Promise<void> {
+    await send(`/versions/${versionId}/upload`, { method: 'DELETE' });
 }
 
 async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {

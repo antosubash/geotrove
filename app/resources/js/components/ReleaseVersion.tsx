@@ -10,10 +10,12 @@ interface Props {
     contents: OpenVersion;
     /** A newer version is released already, and stays the one that people see first. */
     isOlder: boolean;
+    /** Only the owner can. */
+    canWithdraw: boolean;
 }
 
 /** Says that nobody else sees this version yet, and releases it after showing what that opens. */
-export default function ReleaseVersion({ version, contents, isOlder }: Props) {
+export default function ReleaseVersion({ version, contents, isOlder, canWithdraw }: Props) {
     const [isOpen, setIsOpen] = useState(false);
 
     return (
@@ -42,8 +44,9 @@ export default function ReleaseVersion({ version, contents, isOlder }: Props) {
                             Release version {version.number}?
                         </Heading>
                         <Text>
-                            Everyone who can see the dataset can then open and download this. You can withdraw it later,
-                            but copies that people have downloaded stay with them.
+                            Everyone who can see the dataset can then open and download this.{' '}
+                            {canWithdraw ? 'You' : 'Only the owner of the dataset'} can withdraw it later, but copies
+                            that people have downloaded stay with them.
                             {isOlder && ' The newer version stays the one that people see first.'}
                         </Text>
                     </div>
@@ -56,7 +59,7 @@ export default function ReleaseVersion({ version, contents, isOlder }: Props) {
                     <div className="flex flex-col gap-2">
                         {contents.unread && <Text>It is not known which columns the file has.</Text>}
                         <Contents version={contents} />
-                        <Text>The download is the file as you uploaded it. {WHOLE_FILE}</Text>
+                        <Text>The download is the file as it was uploaded. {WHOLE_FILE}</Text>
                     </div>
                     <div className="flex flex-wrap justify-end gap-3">
                         <Modal.Close>

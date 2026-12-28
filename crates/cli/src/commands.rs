@@ -148,17 +148,21 @@ pub async fn grants(dataset: &str, as_json: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub async fn share(dataset: &str, email: &str, until: Option<jiff::civil::Date>) -> anyhow::Result<()> {
+pub async fn share(dataset: &str, email: &str, until: Option<jiff::civil::Date>, editor: bool) -> anyhow::Result<()> {
     let api = Api::current()?;
     let path = format!("datasets/{}", api::id(dataset)?);
     let title = field(&api.get(&path).await?, "title");
-    let mut grant = json!({ "email": email });
+    let role = if editor { "editor" } else { "viewer" };
+    let mut grant = json!({ "email": email, "role": role });
     if let Some(day) = until {
         // The end of that day where the person is.
         let end = day.at(23, 59, 59, 0).to_zoned_datetime(jiff::tz::TimeZone::system())?;
         grant["expires_at"] = end.timestamp().to_string().into();
     }
-    confirm(&format!("Share \"{title}\" with {}?", text::clean(email)), email)?;
+    confirm(
+        &format!("Share \"{title}\" with {} as {role}?", text::clean(email)),
+        email,
+    )?;
     let grants = api.once(Method::POST, &format!("{path}/grants"), &grant).await?;
     print_grants(&grants);
 
@@ -197,7 +201,7 @@ pub async fn unshare(dataset: &str, email: &str) -> anyhow::Result<()> {
         }
         sent_before = true;
     }
-    say!("Access removed.");
+    say!("Removed. Someone who also has access through a group or a project keeps that.");
 
     Ok(())
 }
@@ -278,7 +282,13 @@ fn print_grants(grants: &Value) {
         } else {
             format!("  until {until}")
         };
-        say!("{}  {}{until}", field(grant, "email"), field(grant, "name"));
+        // Only a person has an address.
+        let who = if grant["email"].is_null() {
+            "group".to_owned()
+        } else {
+            field(grant, "email")
+        };
+        say!("{who}  {}  {}{until}", field(grant, "name"), field(grant, "role"));
     }
     if grants.is_empty() {
         eprintln!("Shared with nobody.");

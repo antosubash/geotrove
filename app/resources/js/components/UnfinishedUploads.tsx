@@ -1,9 +1,6 @@
-import { Button, Callout, Text } from '@fluxui-dev/react';
-import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Callout, Text } from '@fluxui-dev/react';
 
-import { forgetVersion } from '@/lib/remembered-upload';
-import { discardUpload } from '@/lib/uploader';
+import GiveUpUpload from '@/components/GiveUpUpload';
 
 /** A file that has not arrived completely. Its storage is taken until then. */
 export interface Unfinished {
@@ -19,26 +16,9 @@ interface Props {
 }
 
 export default function UnfinishedUploads({ uploads, canContinue }: Props) {
-    const [isDiscarding, setIsDiscarding] = useState(false);
-    const [error, setError] = useState<string>();
-
     if (uploads.length === 0) {
         return null;
     }
-
-    const discard = async (id: string) => {
-        setIsDiscarding(true);
-        setError(undefined);
-        try {
-            await discardUpload(id);
-            forgetVersion(id);
-            router.reload({ only: ['unfinished', 'storage', 'latest'] });
-        } catch (error) {
-            setError(error instanceof Error ? error.message : 'Something went wrong in your browser.');
-        } finally {
-            setIsDiscarding(false);
-        }
-    };
 
     return (
         <Callout
@@ -46,8 +26,8 @@ export default function UnfinishedUploads({ uploads, canContinue }: Props) {
             heading={uploads.length === 1 ? 'An upload is not finished' : 'Some uploads are not finished'}
         >
             <Text>
-                {canContinue && 'To continue, choose the same file below, in the browser you started it in. '}
-                Until you discard it, an unfinished upload takes up your storage.
+                {canContinue && 'To continue, choose the same file below, in the browser that it was started in. '}
+                An unfinished upload takes up storage until someone gives it up.
             </Text>
             <ul className="mt-2 flex flex-col gap-2">
                 {uploads.map(({ id, name, size }) => (
@@ -55,22 +35,10 @@ export default function UnfinishedUploads({ uploads, canContinue }: Props) {
                         <Text className="min-w-0 wrap-anywhere">
                             {name} · {size}
                         </Text>
-                        <Button
-                            size="sm"
-                            aria-label={`Discard the upload of ${name}`}
-                            disabled={isDiscarding}
-                            onClick={() => void discard(id)}
-                        >
-                            Discard
-                        </Button>
+                        <GiveUpUpload versionId={id} name={name} />
                     </li>
                 ))}
             </ul>
-            {error && (
-                <Text role="alert" className="mt-2">
-                    {error}
-                </Text>
-            )}
         </Callout>
     );
 }

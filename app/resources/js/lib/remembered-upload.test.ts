@@ -12,6 +12,10 @@ beforeEach(() => {
     id = `d${++dataset}`;
     const items = new Map<string, string>();
     vi.stubGlobal('localStorage', {
+        get length() {
+            return items.size;
+        },
+        key: (index: number) => [...items.keys()][index] ?? null,
         getItem: (key: string) => items.get(key) ?? null,
         setItem: (key: string, value: string) => items.set(key, value),
         removeItem: (key: string) => items.delete(key),
@@ -56,26 +60,12 @@ test('without storage, an upload continues while the page stays open', () => {
     expect(recall(id, file())).toBeNull();
 });
 
-test('a discarded upload is forgotten without its file', () => {
-    // The browser gives the keys of its storage as properties.
-    const storage = Object.create({
-        getItem(this: Record<string, string>, key: string) {
-            return this[key] ?? null;
-        },
-        setItem(this: Record<string, string>, key: string, value: string) {
-            this[key] = value;
-        },
-        removeItem(this: Record<string, string>, key: string) {
-            delete this[key];
-        },
-    }) as Storage;
-    vi.stubGlobal('localStorage', storage);
+test('an upload that was given up is forgotten without its file', () => {
     const other = file('other.tif');
     remember(id, file(), upload);
     remember(id, other, { versionId: 'v2', partSize: 4 });
-
     forgetVersion('v1');
 
     expect(recall(id, file())).toBeNull();
-    expect(recall(id, other)).not.toBeNull();
+    expect(recall(id, other)?.versionId).toBe('v2');
 });

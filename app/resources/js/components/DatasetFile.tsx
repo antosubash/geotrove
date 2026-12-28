@@ -12,7 +12,7 @@ export interface ReadyFile {
     has_table: boolean;
 }
 
-/** The newest version, as its owner follows it. */
+/** The newest version, as those who may edit the dataset follow it. */
 export interface Latest {
     status: 'importing' | 'uploading' | 'converting' | 'ready' | 'failed';
     /** Its files come from Zenodo and have not all arrived. */
@@ -41,7 +41,7 @@ interface Props {
     canUpload?: boolean;
 }
 
-/** The download of the version on the page, and for the owner what is happening to a newer one. */
+/** The download of the version on the page, and for those who may edit the dataset what is happening to a newer one. */
 export default function DatasetFile({ file, attachments, latest, isWithdrawn, canUpload }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">

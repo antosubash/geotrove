@@ -133,8 +133,8 @@ export default function UploadForm({
                 if (file) void upload(file);
             }}
         >
-            {/* From when a file is chosen, the form itself says what is happening. If there is no room for it, a
-                discarded upload may help. */}
+            {/* From when a file is chosen, the form itself says what is happening. If there is no room for it,
+                giving up another upload may help. */}
             {((state.step === 'choosing' && !file) || (state.step === 'stopped' && !canContinue)) && (
                 <UnfinishedUploads uploads={unfinished} canContinue />
             )}
@@ -142,7 +142,7 @@ export default function UploadForm({
             <Input
                 type="file"
                 label={label}
-                description={`${isCorrection ? 'It becomes a new version, which others see once you release it. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}.${room(storage)} Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
+                description={`${isCorrection ? 'It becomes a new version, which others see once it is released. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}.${room(storage)} Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
                 accept={accept}
                 disabled={isSending}
                 onChange={(event) => {

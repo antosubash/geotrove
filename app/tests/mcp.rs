@@ -268,7 +268,7 @@ async fn a_raster_is_described_and_drawn(app: Application) -> laravel::Result<()
 
     // In the colours that the owner chose.
     let style: Style = serde_json::from_value(json!({ "type": "ramp", "min": 200.0, "max": 400.0, "ramp": "magma" }))?;
-    styles::save(version.id, &style, ada.id).await?;
+    styles::save(&Visitor::in_browser(Some(ada.clone())), &version, &style, ada.id).await?;
     let styled = call(&app, &secret, "preview_dataset", one).await;
     assert_eq!(styled["structuredContent"]["colours"], colours(200.0, 400.0));
     assert_eq!(styled["structuredContent"]["style"]["ramp"], "magma");

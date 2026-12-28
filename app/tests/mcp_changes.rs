@@ -1,7 +1,7 @@
 //! What an assistant changes through the MCP server. `mcp_access.rs` tests who may use its tools.
 mod support;
 
-use app::models::{Dataset, Grant, User};
+use app::models::{Dataset, Grant, GrantRole, User};
 use app::policies::{Through, Visitor};
 use app::services::details::{self, Details};
 use app::services::large_files::LargeFiles;
@@ -163,7 +163,7 @@ async fn an_assistant_does_not_edit_what_someone_else_can_open(app: Application)
     let (ada, grace) = (user().await?, user().await?);
     let secret = assistant(&ada).await?;
     let dataset = open_dataset(&ada).await?;
-    Grant::give(dataset.id, grace.id, None).await?;
+    Grant::give(dataset.id, grace.id, GrantRole::Viewer, None).await?;
 
     let send = json!({ "dataset_id": dataset.id, "description": "Copied from elsewhere" });
     let refused = call(&app, &secret, "edit_dataset", send).await;
@@ -186,7 +186,7 @@ async fn a_change_that_comes_after_a_share_is_refused(app: Application) -> larav
     let id = open_dataset(&ada).await?.id;
     let mut dataset = Dataset::edited_or_404(&visitor, id).await?;
     let before = dataset.description.clone();
-    Grant::give(id, grace.id, None).await?;
+    Grant::give(id, grace.id, GrantRole::Viewer, None).await?;
 
     let form: Details = serde_json::from_value(json!({ "description": "Copied from elsewhere" }))?;
     let late = details::save(&visitor, &mut dataset, form).await;

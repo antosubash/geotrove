@@ -118,17 +118,32 @@ async fn the_list_holds_the_projects_someone_belongs_to(app: Application) -> lar
         (ProjectAccess::Private, vec!["project owner"]),
         (
             ProjectAccess::Shared,
-            vec!["project owner", "project member", "project contributor"],
+            vec![
+                "project owner",
+                "project member",
+                "project contributor",
+                "project member through a group",
+            ],
         ),
         // Staff may open it, but they are not in it.
         (
             ProjectAccess::Internal,
-            vec!["project owner", "project member", "project contributor"],
+            vec![
+                "project owner",
+                "project member",
+                "project contributor",
+                "project member through a group",
+            ],
         ),
         // Nobody else finds a public one here, or the list would hold every public project there is.
         (
             ProjectAccess::Public,
-            vec!["project owner", "project member", "project contributor"],
+            vec![
+                "project owner",
+                "project member",
+                "project contributor",
+                "project member through a group",
+            ],
         ),
     ] {
         set_access(&people.project, access).await?;
@@ -136,6 +151,7 @@ async fn the_list_holds_the_projects_someone_belongs_to(app: Application) -> lar
             "project owner",
             "project member",
             "project contributor",
+            "project member through a group",
             "former project contributor",
             "stranger",
             "staff",

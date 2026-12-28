@@ -65,6 +65,8 @@ pub async fn of_accounts(ids: Vec<u64>) -> laravel::Result<HashMap<u64, StorageU
     Ok(owners.iter().map(|owner| (owner.owner_id, owner.used())).collect())
 }
 
+const NO_ROOM_FOR_EDITORS: &str = "The owner of this dataset has no room for this file. Ask them to make some.";
+
 /// What one person may store, and what is taken already.
 #[derive(Clone, Copy, Debug)]
 pub struct Allowance {
@@ -102,7 +104,7 @@ impl Allowance {
 
         Some(format!(
             "This is {} more than you have room for. Of your {} of storage, {} is left. \
-             Unfinished uploads and imports count too. Discard an upload on the page of its dataset.",
+             Unfinished uploads and imports count too. Give up an upload on the page of its dataset.",
             readable_size(missing),
             readable_size(limit),
             readable_size(left),
@@ -128,11 +130,12 @@ pub fn limit_of(user: &User, usual: Option<u64>) -> Option<u64> {
     user.storage_limit.map(i64::unsigned_abs).or(usual)
 }
 
-/// Refuses files that the owner has no room for, with a message for this field of the form.
+/// Refuses files that the owner has no room for, with a message for this field of the form. Only the owner is told how
+/// much there is: `by` is whoever adds the files, who may be an editor.
 ///
 /// Call it in the transaction that adds the version. Until that ends, no other file of the same person is let in.
 /// Lock the dataset before, not after: an invitation takes both in that order, and each could wait for the other.
-pub async fn make_room(owner_id: u64, bytes: u64, field: &str) -> laravel::Result<()> {
+pub async fn make_room(owner_id: u64, by: Option<&User>, bytes: u64, field: &str) -> laravel::Result<()> {
     let owner = User::query()
         .filter(User::id.eq(owner_id))
         .lock_for_update()
@@ -141,8 +144,16 @@ pub async fn make_room(owner_id: u64, bytes: u64, field: &str) -> laravel::Resul
         .ok_or_else(|| laravel::abort(404))?;
 
     if let Some(reason) = Allowance::of(&owner).await?.no_room_for(bytes) {
+        let is_owner = by.is_some_and(|user| user.id == owner_id);
         let mut errors = InvalidInput::new();
-        errors.add(field, reason);
+        errors.add(
+            field,
+            if is_owner {
+                reason
+            } else {
+                NO_ROOM_FOR_EDITORS.to_owned()
+            },
+        );
         return Err(errors.into());
     }
 

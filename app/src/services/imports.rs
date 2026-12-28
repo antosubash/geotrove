@@ -67,7 +67,7 @@ pub async fn start(
 ) -> laravel::Result<Dataset> {
     db::transaction(async |_| {
         let files = others.iter().copied().chain([map]);
-        storage_use::make_room(owner.id, size_of(files), "file").await?;
+        storage_use::make_room(owner.id, Some(owner), size_of(files), "file").await?;
         let dataset = create!(Dataset {
             owner_id: owner.id,
             title: shortened(&record.title, LONGEST_LINE),

@@ -13,7 +13,7 @@ use laravel::testing::prelude::*;
 use laravel::{db, queue};
 use serde_json::Value;
 use support::assistants::token;
-use support::{administrator, dataset_of, user, version_of};
+use support::{administrator, dataset_of, editor, user, version_of};
 
 async fn limit_to(app: &Application, bytes: u64) {
     app.command(&format!("settings:set storage_limit {bytes}"))
@@ -83,7 +83,7 @@ async fn an_upload_that_fits_exactly_is_taken_and_one_byte_more_is_not(app: Appl
     assert_eq!(
         refusal(&refused, "size"),
         "This is 1 byte more than you have room for. Of your 5 KB of storage, 3 KB is left. \
-         Unfinished uploads and imports count too. Discard an upload on the page of its dataset."
+         Unfinished uploads and imports count too. Give up an upload on the page of its dataset."
     );
     assert_eq!(DatasetVersion::query().count().await?, 2);
 
@@ -400,6 +400,36 @@ async fn the_owner_finds_unfinished_uploads_and_makes_room(app: Application) -> 
 
     assert_eq!(listed(&owner).await, json!([]));
     announce(&app, &owner, &dataset, "map.tif", 2_000).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_editor_uses_the_owners_storage_without_seeing_how_much(app: Application) -> laravel::Result<()> {
+    limit_to(&app, 5_000).await;
+    let (owner, person) = (user().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    editor(&dataset, &person, None).await?;
+    announce(&app, &person, &dataset, "left.tif", 4_000).await.assert_ok();
+
+    // Of their own storage nothing is taken.
+    announce(&app, &person, &dataset_of(&person).await?, "map.tif", 5_000)
+        .await
+        .assert_ok();
+    let refused = announce(&app, &person, &dataset, "map.tif", 2_000).await;
+    assert_eq!(
+        refusal(&refused, "size"),
+        "The owner of this dataset has no room for this file. Ask them to make some."
+    );
+    let refused = announce(&app, &owner, &dataset, "map.tif", 2_000).await;
+    assert!(refusal(&refused, "size").contains("1 KB is left"));
+
+    app.get(format!("/datasets/{}", dataset.id))
+        .acting_as(&person)
+        .await
+        .assert_inertia()
+        .equals("storage", Value::Null)
+        .equals("unfinished.0.name", "left.tif");
 
     Ok(())
 }
