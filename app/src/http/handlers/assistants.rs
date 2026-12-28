@@ -1,10 +1,12 @@
 use laravel::auth::Auth;
+use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 
 use crate::models::{Dataset, DatasetKind, User};
+use crate::policies::Visitor;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -16,15 +18,20 @@ pub struct Setting {
 /// dataset to itself.
 pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let mut dataset = Dataset::managed_or_404(&auth, id).await?;
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Setting>().await?;
     if form.open && dataset.kind == DatasetKind::Images {
         // Nobody but the owner gets to photos before their faces are covered.
         invalid!(open => "Assistants cannot read collections of photos yet.");
     }
 
-    update!(dataset {
-        open_to_assistants: form.open
+    let visitor = Visitor::of(&auth).await?;
+    db::transaction(async |_| {
+        let mut dataset = Dataset::locked_or_404(id, Dataset::managed_by(&visitor)).await?;
+        update!(dataset {
+            open_to_assistants: form.open
+        })
+        .await
     })
     .await?;
 

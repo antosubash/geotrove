@@ -14,10 +14,9 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::http::handlers::invitations;
-use crate::mail::{InvitationEmail, Inviter};
+use crate::mail::{Contact, InvitationEmail};
 use crate::models::{Dataset, Grant, GrantRole, Invitation, User};
 use crate::policies::Visitor;
-use crate::services::deletions;
 use crate::services::hex_sha256;
 
 /// How many days a link works.
@@ -48,8 +47,20 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
                 .await?;
         }
 
+        if let Some(offer) = &offer {
+            // An earlier invitation before the dataset, as when it is deleted.
+            Invitation::query()
+                .filter(Invitation::dataset_id.eq(offer.dataset.id) & Invitation::email.eq(email))
+                .lock_for_update()
+                .get()
+                .await?;
+            // Someone else may own it since the form was opened.
+            let inviter = Visitor::in_browser(Some(offer.owner.clone()));
+            Dataset::locked_or_404(offer.dataset.id, Dataset::managed_by(&inviter)).await?;
+        }
+
         // One statement, so that inviting twice at once does not fail.
-        let invited = Invitation::upsert(
+        Invitation::upsert(
             [row!(Invitation {
                 dataset_id: dataset_id,
                 email: email,
@@ -70,13 +81,12 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
                 Invitation::accepted_at,
             ),
         )
-        .await;
-        deletions::gone_is_404(invited)?;
+        .await?;
 
         laravel::mail::to(email)
             .queue(InvitationEmail {
                 app: laravel::config().app.name.clone(),
-                inviter: offer.as_ref().map(|offer| Inviter::from(offer.owner)),
+                inviter: offer.as_ref().map(|offer| Contact::from(offer.owner)),
                 url: route!(invitations::show, token = &token)?,
                 days: DAYS,
             })

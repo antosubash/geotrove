@@ -1,9 +1,11 @@
 use laravel::auth::Auth;
+use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
-use crate::models::{DatasetVersion, Status, User};
+use crate::models::{Dataset, DatasetVersion, Status, User};
+use crate::policies::Visitor;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -28,9 +30,14 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 
     // Asking again, also at the same moment, keeps the date and the reason that people have already read.
     let not_yet = DatasetVersion::id.eq(id) & DatasetVersion::withdrawn_at.is_null();
-    update!(DatasetVersion::query().filter(not_yet) {
-        withdrawn_at: laravel::now(),
-        withdrawn_reason: form.reason,
+    let visitor = Visitor::of(&auth).await?;
+    db::transaction(async |_| {
+        Dataset::locked_or_404(version.dataset_id, Dataset::managed_by(&visitor)).await?;
+        update!(DatasetVersion::query().filter(not_yet.clone()) {
+            withdrawn_at: laravel::now(),
+            withdrawn_reason: &form.reason,
+        })
+        .await
     })
     .await?;
 
@@ -39,9 +46,14 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
     let mut version = DatasetVersion::managed_or_404(&auth, id).await?;
-    update!(version {
-        withdrawn_at: None,
-        withdrawn_reason: None,
+    let visitor = Visitor::of(&auth).await?;
+    db::transaction(async |_| {
+        Dataset::locked_or_404(version.dataset_id, Dataset::managed_by(&visitor)).await?;
+        update!(version {
+            withdrawn_at: None,
+            withdrawn_reason: None,
+        })
+        .await
     })
     .await?;
 

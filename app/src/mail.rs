@@ -3,14 +3,14 @@ use serde::Serialize;
 
 use crate::models::User;
 
-/// Who invites. The email and the page name them with their address, so that people can check it.
+/// Someone whom an email or a page names with their address, so that people can check it.
 #[derive(Clone, Debug, Serialize)]
-pub struct Inviter {
+pub struct Contact {
     pub name: String,
     pub email: String,
 }
 
-impl From<&User> for Inviter {
+impl From<&User> for Contact {
     fn from(user: &User) -> Self {
         Self {
             name: user.name.clone(),
@@ -44,7 +44,7 @@ pub struct HeldBackEmail {
 pub struct InvitationEmail {
     pub app: String,
     /// Nobody, if the invitation was made on the server.
-    pub inviter: Option<Inviter>,
+    pub inviter: Option<Contact>,
     /// Holds the secret, so it goes nowhere but into this email.
     pub url: String,
     pub days: i64,
@@ -67,12 +67,36 @@ pub struct AddressChangeEmail {
     pub new_email: String,
 }
 
+/// Tells the old owner that an administrator gave their dataset to someone else. They cannot open its log any more, so this
+/// is the only record that they get.
+#[derive(Mailable)]
+#[mail(subject = "Your dataset has a new owner")]
+pub struct DatasetMovedEmail {
+    pub app: String,
+    pub title: String,
+    pub admin: Contact,
+    pub owner: Contact,
+}
+
+#[derive(Mailable)]
+#[mail(subject = "You own a dataset now")]
+pub struct DatasetReceivedEmail {
+    pub app: String,
+    pub title: String,
+    pub admin: Contact,
+    /// The old owner had set a day on which it becomes public.
+    pub date_ended: bool,
+    /// The old owner had agreed to more than the project allows.
+    pub narrowed: bool,
+    pub url: String,
+}
+
 /// Tells someone that a dataset is shared with their account. `services::notices` checks that they may know its title.
 #[derive(Mailable)]
 #[mail(subject = "A dataset is shared with you")]
 pub struct DatasetSharedEmail {
     pub app: String,
-    pub owner: Inviter,
+    pub owner: Contact,
     pub title: String,
     /// What they may do with it, as a word: see or edit.
     pub allows: &'static str,

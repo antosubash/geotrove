@@ -48,6 +48,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A dataset can be shared with a group, and a group can be in a project.
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
+- Administrators give a dataset to a new owner on a page, without seeing what is in it; both owners get an email.
 - Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 - A program covers the faces and number plates that it finds in those photos.

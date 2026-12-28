@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::http::handlers::{account, datasets};
-use crate::mail::{DatasetSharedEmail, FileFailedEmail, FileReadyEmail, Inviter};
+use crate::mail::{Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail};
 use crate::models::{Dataset, DatasetVersion, Grant, Status, User, ZenodoImport};
 use crate::policies::Visitor;
 
@@ -40,7 +40,7 @@ pub async fn share(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
     laravel::mail::to(&person)
         .send(DatasetSharedEmail {
             app: laravel::config().app.name.clone(),
-            owner: Inviter::from(&*dataset.owner),
+            owner: Contact::from(&*dataset.owner),
             title: dataset.title.clone(),
             allows: grant.role.allows(),
             url: route!(datasets::show, dataset.id)?,

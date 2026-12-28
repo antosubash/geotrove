@@ -17,6 +17,7 @@ pub mod lost_jobs;
 pub mod map;
 pub mod notices;
 pub mod openness;
+pub mod owners;
 pub mod plain_text;
 pub mod projects;
 pub mod proposals;

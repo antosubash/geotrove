@@ -27,6 +27,7 @@
 //!   `images` the dataset is a collection, and `{image}` is a photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`. While it is not released, they get 404 on every route with a `version`.
+//! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
 //! Every route of the API, and `/mcp`, also names the `scope` that a token needs for it. With a token, 401 and 403
@@ -54,7 +55,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
+use support::levels::{DELETED, Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -96,6 +97,7 @@ struct Guarded {
     #[serde(default)]
     upload: bool,
     withdrawn: Option<Value>,
+    deleted: Option<Value>,
 }
 
 /// What a token must be allowed to do.
@@ -184,7 +186,10 @@ impl Route {
             Self::See(route) | Self::SeeProject(route) if has >= Right::See => route.answer.clone(),
             Self::Edit(route) if has >= Right::Edit => route.answer.clone(),
             Self::Manage(route) | Self::ManageProject(route) if has >= Right::Manage => route.answer.clone(),
-            Self::Administer(route) if person.is_some_and(|person| person.is_admin) => route.answer.clone(),
+            Self::Administer(route) if person.is_some_and(|person| person.is_admin) => {
+                let deleted = route.deleted.as_ref().filter(|_| situation == DELETED);
+                deleted.unwrap_or(&route.answer).clone()
+            }
             _ => json!(404),
         }
     }
