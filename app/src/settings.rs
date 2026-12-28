@@ -76,8 +76,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
              an institute account and no password here are not asked"
         }
         "help_contact" => {
-            "Whom to ask for help, as the help page says it, such as a sentence with an email address. Not set: the page \
-             only links to the guide"
+            "Whom to ask for help, as the help page says it, such as a sentence with an email address, of up to 500 \
+             characters. Not set: the page only links to the guide"
         }
         "upload_limit" => "The largest file people may upload. Stored in bytes",
         "storage_limit" => {
@@ -146,7 +146,7 @@ pub fn is_text(name: &str) -> bool {
 
 /// Whether it is a text of many lines.
 pub fn has_many_lines(name: &str) -> bool {
-    name == "privacy_notice"
+    matches!(name, "privacy_notice" | "help_contact")
 }
 
 /// Whether it is a picture, which only a form can send.
@@ -266,10 +266,11 @@ impl TryFrom<String> for HelpContact {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        match text.trim() {
-            "" => Err("give a text".to_owned()),
+        // Browsers send the lines of a form with `\r\n`.
+        match text.trim().replace("\r\n", "\n") {
+            text if text.is_empty() => Err("give a text".to_owned()),
             text if text.chars().count() > Self::LONGEST => Err(format!("give at most {} characters", Self::LONGEST)),
-            text => Ok(Self(text.to_owned())),
+            text => Ok(Self(text)),
         }
     }
 }
