@@ -4,5 +4,5 @@ mod group;
 mod visitor;
 
 pub use admin::AdminPolicy;
-pub use dataset::DatasetPolicy;
+pub use dataset::{DatasetPolicy, SeenBy};
 pub use visitor::{Through, Visitor};

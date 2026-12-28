@@ -13,7 +13,8 @@ interface Props {
     publicFrom: string | null;
 }
 
-const texts: Record<SeenBy, string> = {
+/** Apart from the people that the owner shares it with. */
+export const seenByTexts: Record<SeenBy, string> = {
     nobody: 'Only you and the people you share it with can see it.',
     members: 'The members of its project can see this dataset.',
     staff: 'All staff can see and download this dataset.',
@@ -28,7 +29,7 @@ export default function Openness({ datasetId, seenBy, agreed, publicFrom }: Prop
             <Heading size="lg" level={2}>
                 Project and access
             </Heading>
-            <Text>{texts[seenBy]}</Text>
+            <Text>{seenByTexts[seenBy]}</Text>
             {agreed === 'public' && seenBy !== 'everyone' && (
                 <Text>You agreed to make it public. That happens as soon as its project is public.</Text>
             )}

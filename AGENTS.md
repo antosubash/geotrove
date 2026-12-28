@@ -30,7 +30,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
-- What else an assistant wants to change, share or delete waits on a page until the owner confirms it.
+- What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.
 - The API and the MCP server answer questions about the rows of vector files, and give the values of a raster at a place.
 - People group datasets in projects with members, and owners of a project open it to its members or to everyone.
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.

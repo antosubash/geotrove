@@ -139,8 +139,8 @@ An assistant changes at once what only the owner can find or open. Everything el
 | `share_dataset` | `dataset_id`, `email`, `expires_at` | Proposes it |
 | `stop_sharing_dataset` | `dataset_id`, `email` | Proposes it, also for an open invitation |
 | `delete_dataset` | `dataset_id` | Proposes it |
-| `release_version` | `version_id` | At once or proposed, like `edit_dataset`. Comes after [#43](https://github.com/antosubash/geotrove/issues/43) |
-| `publish_dataset` | `dataset_id` | Proposes it. Comes when an owner can make a dataset public on its page |
+| `release_version` | `version_id` | At once or proposed, like `edit_dataset`. One that is released already gives the version |
+| `publish_dataset` | `dataset_id` | Proposes the level Public, at once and in the project where the dataset is. The owner chooses another level or a date on the page |
 | `check_proposal` | `proposal_id` | Says whether it is waiting, confirmed, declined or expired. Only for the token that made it |
 
 **Who may.** The token needs the scope `write`, also to propose. `/mcp` asks only for `read`, so each of these tools except `check_proposal` checks `write` itself, before it looks anything up. A token without it gets one fixed error for every id, and so does an account without a confirmed address.
@@ -192,8 +192,10 @@ The checks of a change are those of its form on the page, so a proposal that cou
 - **When more people will see the dataset,** the page also shows everything they will see: all details, versions, attachments and column names. The assistant may have changed those at once. Such a change cannot be confirmed while a file of the dataset is still uploading, importing or converting, because it would open to them unseen.
 - **Invisible characters,** and ones that change the direction of reading, appear as visible marks in every text on this page, also in file and column names. They could otherwise hide private data in a change that looks harmless. They are not refused, because some languages need them.
 - **`seen`** stands for the state of the dataset that the page showed: its details, its newest version whatever its status, its level, and who has access or is invited. If any of it has changed, nothing happens and the page opens again with a message.
-- **Confirming** is one transaction. It locks the invitations of the dataset, then the dataset, then the proposal, which is the order of accepting an invitation and of deleting. Then it checks access as the page for the same change does, compares `seen`, and runs the same code as that page. So nothing gets in between the look and the click, and two clicks make the change once. If the change fails, the proposal keeps waiting.
+- **Confirming** is one transaction. It locks the project, then the invitations of the dataset, then the dataset, then the proposal, which is the order of accepting an invitation and of deleting. Then it checks access as the page for the same change does, compares `seen`, and runs the same code as that page. So nothing gets in between the look and the click, and two clicks make the change once. If the change fails, the proposal keeps waiting.
 - **Sharing** with an address without a confirmed account sends an invitation, as the owner's own page does.
+- **Releasing** shows the note, the columns and the attachments of the version. It cannot be confirmed if it is not known what is in the file.
+- **Making public** also asks the owner to tick that they have checked the list, as the page of the dataset does. A project that keeps the dataset closed, or in which the owner may not put datasets any more, is named only on the page. The assistant is not told.
 - **Deleting** asks the owner to type `delete`, as the dataset page does.
 - **Someone else's proposal,** and one that no longer waits, is 404.
 

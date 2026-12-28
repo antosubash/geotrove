@@ -20,15 +20,23 @@ use super::Geotrove;
 use super::tools::{One, finish};
 use crate::http::handlers::datasets::NewDataset;
 use crate::http::handlers::grants::NewGrant;
-use crate::models::Dataset;
-use crate::policies::DatasetPolicy;
+use crate::models::{Dataset, DatasetKind, DatasetVersion};
+use crate::policies::{DatasetPolicy, SeenBy};
 use crate::services::details::{self, Details, Settled};
 use crate::services::proposals::{self, Change, State};
-use crate::services::versions;
+use crate::services::{openness, versions};
 
 /// The same for a dataset that is hidden, for one that someone else decides about, and for one that does not exist.
 const NOT_CHANGEABLE: &str = "There is no dataset with this id that you may change. You can change a dataset if the \
 person you work for owns it and has let AI assistants read it. They can change their other datasets in Geotrove.";
+
+/// Also for a version of a dataset that the assistant may not change.
+const NO_VERSION: &str = "There is no version with this id that you may release. The person you work for has to own the \
+dataset and to let AI assistants read it.";
+
+/// Says no more, because an assistant is not told about a file that waits for its release.
+const NOTHING_TO_OPEN: &str = "This dataset has no file that could be made public now. A file may still be converting, wait \
+for its release or be withdrawn. The person you work for sees that on its page.";
 
 const NO_PROPOSAL: &str = "There is no proposal with this id that you made. If it was to delete a dataset, this may mean \
 that the dataset is gone.";
@@ -115,6 +123,13 @@ struct StopSharing {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct Uploaded {
+    /// The id of a version, as `geotrove upload` prints it.
+    version_id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Made {
     /// The `proposal_id` that a tool gave you.
     proposal_id: String,
@@ -144,7 +159,8 @@ impl Geotrove {
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
             uploads it with the `geotrove` program. It is missing if others can open the dataset: then only the person \
             can upload. Put the path of the file in place of FILE, and what has changed since the last version in place \
-            of NOTE. A file that needs a note is shown to others only once someone releases it.",
+            of NOTE. A file that needs a note is shown to others only once it is released, for which there is \
+            `release_version`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn prepare_upload(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -199,6 +215,39 @@ impl Geotrove {
         Parameters(stop): Parameters<StopSharing>,
     ) -> Result<CallToolResult, ErrorData> {
         finish(self.not_shared(stop).await, NOT_CHANGEABLE)
+    }
+
+    #[tool(
+        title = "Release a version",
+        description = "Shows a file that was uploaded to everyone who can open its dataset. Only a corrected file needs \
+            this. It works at once if nobody but the person you work for can find or open the dataset, now or from a day \
+            that is already set, and then gives the version. Otherwise it only proposes it, and gives a `proposal_id`.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn release_version(&self, Parameters(asked): Parameters<Uploaded>) -> Result<CallToolResult, ErrorData> {
+        finish(self.released(&asked).await, NO_VERSION)
+    }
+
+    #[tool(
+        title = "Propose to make a dataset public",
+        description = "Proposes to let everyone find, open and download a dataset, also people without an account. \
+            Nothing happens until the person you work for confirms it. Its details and all released files open with \
+            it, so check first that they hold nothing private. To open it to fewer people or on a later day, the person \
+            uses its page.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn publish_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
+        finish(self.published(&asked).await, NOT_CHANGEABLE)
     }
 
     #[tool(
@@ -324,6 +373,46 @@ impl Geotrove {
         };
 
         self.propose(&dataset, &change).await
+    }
+
+    async fn released(&self, asked: &Uploaded) -> laravel::Result<CallToolResult> {
+        self.may_write()?;
+        let id = asked.version_id.parse().map_err(|_| laravel::abort(404))?;
+        let version = DatasetVersion::proposable_or_404(&self.visitor, id).await?;
+        if let Some(reason) = versions::unreleasable(&version) {
+            return Err(laravel::abort_with(409, reason));
+        }
+        if version.released_at.is_some() {
+            return Ok(CallToolResult::structured(version.described()));
+        }
+        let dataset = self.proposable(&version.dataset_id.to_string()).await?;
+        if self.visitor.can(DatasetPolicy::edit, &dataset).await? {
+            let released = versions::release(&self.visitor, &version).await?;
+            return Ok(CallToolResult::structured(released.described()));
+        }
+
+        self.propose(&dataset, &Change::Release { version_id: version.id })
+            .await
+    }
+
+    async fn published(&self, asked: &One) -> laravel::Result<CallToolResult> {
+        self.may_write()?;
+        let dataset = self.proposable(&asked.dataset_id).await?;
+        if dataset.seen_by().await? == SeenBy::Everyone {
+            return Ok(CallToolResult::structured(
+                json!({ "public": true, "page": page(dataset.id) }),
+            ));
+        }
+        // What else could be in the way, such as its project, only the page tells the owner.
+        if let Some(reason) = openness::opening(&dataset).await?.blocked {
+            let is_photos = dataset.kind == DatasetKind::Images;
+            return Err(laravel::abort_with(
+                409,
+                if is_photos { reason } else { NOTHING_TO_OPEN },
+            ));
+        }
+
+        self.propose(&dataset, &Change::Publish).await
     }
 
     async fn deleted(&self, asked: &One) -> laravel::Result<CallToolResult> {

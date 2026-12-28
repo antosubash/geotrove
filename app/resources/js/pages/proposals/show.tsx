@@ -1,9 +1,10 @@
-import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { type SeenBy, seenByTexts } from '@/components/Openness';
 import Plain from '@/components/Plain';
-import WhatOpens, { type Opening } from '@/components/WhatOpens';
+import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { type DetailName, detailNames } from '@/lib/proposal';
@@ -24,6 +25,8 @@ type Change =
     | { kind: 'edit'; fields: { name: DetailName; before: string | null; after: string | null }[] }
     | { kind: 'share'; email: string; expires_at: string | null; now: Access }
     | { kind: 'stop_sharing'; email: string; now: Access }
+    | { kind: 'release'; version: OpenVersion; is_older: boolean }
+    | { kind: 'publish'; now: SeenBy; public_from: string | null; is_held_by_project: boolean }
     | { kind: 'delete'; versions: number; people: number; groups: number };
 
 interface Proposal {
@@ -47,6 +50,8 @@ const questions: Record<Change['kind'], string> = {
     edit: 'Change these details?',
     share: 'Share this dataset?',
     stop_sharing: 'Stop sharing this dataset?',
+    release: 'Release this version?',
+    publish: 'Make this dataset public?',
     delete: 'Delete this dataset?',
 };
 
@@ -54,15 +59,18 @@ const answers: Record<Change['kind'], string> = {
     edit: 'Change them',
     share: 'Share it',
     stop_sharing: 'Stop sharing',
+    release: 'Release it',
+    publish: 'Make it public',
     delete: 'Delete for good',
 };
 
 export default function Show({ proposal, seen }: Props) {
     const { change, dataset, opens, blocked } = proposal;
     const errors = usePage().props.errors as Record<string, string | undefined>;
-    // The field for the word shows its own.
-    const refusal = Object.entries(errors).find(([field]) => field !== 'confirmation')?.[1];
-    const form = useForm({ confirmation: '' });
+    // The fields on this page show their own.
+    const refusal = Object.entries(errors).find(([field]) => field !== 'confirmation' && field !== 'confirmed')?.[1];
+    const form = useForm({ confirmation: '', confirmed: false });
+    const isPublic = change.kind === 'publish';
 
     function confirm(event: FormEvent) {
         event.preventDefault();
@@ -95,8 +103,16 @@ export default function Show({ proposal, seen }: Props) {
                 {opens && (
                     <>
                         <Everything details={opens.details} />
-                        <WhatOpens versions={opens.opening.versions} to="them" />
+                        <WhatOpens versions={opens.opening.versions} to={isPublic ? 'everyone' : 'them'} />
                     </>
+                )}
+                {isPublic && !blocked && (
+                    <Checkbox
+                        label="I have checked this list, and everyone may see and download it"
+                        checked={form.data.confirmed}
+                        onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
+                        error={form.errors.confirmed}
+                    />
                 )}
                 {change.kind === 'delete' && (
                     <Input
@@ -116,7 +132,7 @@ export default function Show({ proposal, seen }: Props) {
                     <Button
                         type="submit"
                         variant={change.kind === 'delete' ? 'danger' : 'primary'}
-                        disabled={form.processing || blocked !== null}
+                        disabled={form.processing || blocked !== null || (isPublic && !form.data.confirmed)}
                     >
                         {answers[change.kind]}
                     </Button>
@@ -172,6 +188,38 @@ function WhatChanges({ change }: { change: Change }) {
                     <Value label="With">{change.email}</Value>
                     <Value label="Now">{accessNow(change.now)}</Value>
                     <Value label="Afterwards">{`You do not share it with them personally. ${KEPT}`}</Value>
+                </dl>
+            );
+        case 'release':
+            return (
+                <section className="flex flex-col gap-4">
+                    <Text>
+                        Everyone who can see the dataset can then open and download this. You can withdraw it later, but
+                        copies that people have downloaded stay with them.
+                        {change.is_older && ' The newer version stays the one that people see first.'}
+                    </Text>
+                    <dl className="flex flex-col gap-2">
+                        <Value label="Version">{String(change.version.number)}</Value>
+                        <Value label="File">{`${change.version.name} · ${change.version.size}`}</Value>
+                        {change.version.change_note && <Value label="Changed">{change.version.change_note}</Value>}
+                    </dl>
+                    <div className="flex flex-col gap-2">
+                        <Contents version={change.version} />
+                        <Text>The download is the file as it was uploaded. {WHOLE_FILE}</Text>
+                    </div>
+                </section>
+            );
+        case 'publish':
+            return (
+                <dl className="flex flex-col gap-2">
+                    <Value label="Now">
+                        {`${seenByTexts[change.now]}${change.public_from ? ` It becomes public on ${day(change.public_from)}${change.is_held_by_project ? ', if its project is public by then' : ''}.` : ''}`}
+                    </Value>
+                    <Value label="Afterwards">
+                        {change.is_held_by_project
+                            ? 'Everyone can see and download it as soon as its project is public. Until then, only those the project is open to.'
+                            : 'Everyone can see and download it, also people without an account, and AI assistants. Copies that they download stay with them.'}
+                    </Value>
                 </dl>
             );
         case 'delete':
