@@ -3,7 +3,9 @@
 mod support;
 
 use app::mail::InvitationEmail;
+use app::settings;
 use laravel::auth::{ResetPasswordEmail, VerificationEmail};
+use laravel::feature;
 use laravel::mail;
 use laravel::testing::prelude::*;
 use support::{dataset_of, user};
@@ -68,6 +70,7 @@ async fn the_head_of_a_page_holds_no_secret_of_its_link(app: Application) -> lar
 
 #[laravel::test]
 async fn emails_show_the_mark_and_the_name(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let mail = mail::fake();
     invitation(&app, &mail).await?;
     app.post("/register")
