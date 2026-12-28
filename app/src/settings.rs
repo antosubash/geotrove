@@ -76,8 +76,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
              an institute account and no password here are not asked"
         }
         "help_contact" => {
-            "Whom to ask for help, as the help page says it, such as a sentence with an email address. Not set: the page \
-             only links to the guide"
+            "Whom to ask for help, as the help page says it, such as a sentence with an email address, of up to 500 \
+             characters. Not set: the page only links to the guide"
         }
         "upload_limit" => "The largest file people may upload. Stored in bytes",
         "storage_limit" => {
@@ -96,6 +96,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "conversion_space" => {
             "How much disk conversions may take together; a file needs several times its own size. Stored in bytes. \
              Not set: the whole disk"
+        }
+        "leftovers_days" => {
+            "Remove emails and other background work that failed, and invitations that were used or have run out, this \
+             many days later. Failed work cannot be sent again after that"
         }
         "messages_per_day" => {
             "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
@@ -135,7 +139,12 @@ pub fn is_open_to_administrators(name: &str) -> bool {
         || is_picture(name)
         || matches!(
             name,
-            "open_registration" | "require_two_step" | "upload_limit" | "storage_limit" | "conversion_space"
+            "open_registration"
+                | "require_two_step"
+                | "upload_limit"
+                | "storage_limit"
+                | "conversion_space"
+                | "leftovers_days"
         )
 }
 
@@ -146,7 +155,7 @@ pub fn is_text(name: &str) -> bool {
 
 /// Whether it is a text of many lines.
 pub fn has_many_lines(name: &str) -> bool {
-    name == "privacy_notice"
+    matches!(name, "privacy_notice" | "help_contact")
 }
 
 /// Whether it is a picture, which only a form can send.
@@ -266,10 +275,11 @@ impl TryFrom<String> for HelpContact {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        match text.trim() {
-            "" => Err("give a text".to_owned()),
+        // Browsers send the lines of a form with `\r\n`.
+        match text.trim().replace("\r\n", "\n") {
+            text if text.is_empty() => Err("give a text".to_owned()),
             text if text.chars().count() > Self::LONGEST => Err(format!("give at most {} characters", Self::LONGEST)),
-            text => Ok(Self(text.to_owned())),
+            text => Ok(Self(text)),
         }
     }
 }
@@ -375,6 +385,41 @@ pub fn backup_warning() -> Option<Hours> {
 #[flag]
 pub fn conversion_warning() -> Option<Hours> {
     Some(Hours(24))
+}
+
+#[flag]
+pub fn leftovers_days() -> Option<Days> {
+    Some(Days::default())
+}
+
+/// How long to keep something, in days. Ten years at most, so that it can be taken from the current time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct Days(u16);
+
+impl Days {
+    const MOST: u16 = 3650;
+
+    pub fn get(self) -> i64 {
+        self.0.into()
+    }
+}
+
+impl Default for Days {
+    fn default() -> Self {
+        Self(30)
+    }
+}
+
+impl TryFrom<u64> for Days {
+    type Error = String;
+
+    fn try_from(days: u64) -> Result<Self, String> {
+        match u16::try_from(days) {
+            Ok(days @ 1..=Self::MOST) => Ok(Self(days)),
+            _ => Err(format!("give a number of days from 1 to {}", Self::MOST)),
+        }
+    }
 }
 
 /// A share of the disk that is free, in percent.

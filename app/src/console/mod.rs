@@ -15,7 +15,7 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
 use crate::services::{
-    accounts, conversions, covering, deletions, images, imports, invitations, proposals, uploads, warnings,
+    accounts, conversions, covering, deletions, images, imports, invitations, leftovers, proposals, uploads, warnings,
 };
 
 #[schedule::tasks]
@@ -23,6 +23,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
     schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("proposals:clean").daily().without_overlapping();
+    schedule.command("leftovers:clean").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
     schedule
@@ -45,6 +46,18 @@ pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> 
 pub async fn clean_proposals(console: &mut Console) -> laravel::Result<()> {
     let removed = proposals::remove_old().await?;
     console.success(format!("Old proposals removed: {removed}."));
+
+    Ok(())
+}
+
+/// Remove failed emails and jobs, and ended invitations, after the days in the setting `leftovers_days`.
+#[command("leftovers:clean")]
+pub async fn clean_leftovers(console: &mut Console) -> laravel::Result<()> {
+    let removed = leftovers::remove_old().await?;
+    console.success(format!(
+        "Failed jobs removed: {}. Ended invitations removed: {}.",
+        removed.failed_jobs, removed.invitations
+    ));
 
     Ok(())
 }
