@@ -145,6 +145,8 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. For a dataset that others can open, it gives only the page. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. For any other of yours, it proposes the change. |
 | `share_dataset`, `stop_sharing_dataset` | Proposes to let one person see a dataset, or to end that. You share with groups and editors on the page. |
+| `release_version` | Shows a file that waits for its release to everyone who can open its dataset. At once if nobody but you can find or open it, otherwise it proposes it. |
+| `publish_dataset` | Proposes to make a dataset public. You choose another level, a project or a date on the page. |
 | `delete_dataset` | Proposes to delete a dataset. |
 | `check_proposal` | Says whether you have confirmed or declined what it proposed. |
 

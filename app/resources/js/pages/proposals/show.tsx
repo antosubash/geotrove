@@ -1,11 +1,13 @@
-import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { type SeenBy, whoSees } from '@/components/Openness';
 import Plain from '@/components/Plain';
-import WhatOpens, { type Opening } from '@/components/WhatOpens';
+import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
+import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
 
 type Details = Record<DetailName, string | null>;
@@ -20,10 +22,19 @@ interface Access {
     invited_as: Role | null;
 }
 
+/** Who sees the dataset, apart from the people that the owner shares it with. */
+interface Level {
+    seen_by: SeenBy;
+    agreed_access: AgreedAccess | null;
+    public_from: string | null;
+}
+
 type Change =
     | { kind: 'edit'; fields: { name: DetailName; before: string | null; after: string | null }[] }
     | { kind: 'share'; email: string; expires_at: string | null; now: Access }
     | { kind: 'stop_sharing'; email: string; now: Access }
+    | { kind: 'release'; now: Level; version: OpenVersion; is_older: boolean }
+    | { kind: 'publish'; now: Level; project: ProjectAccess | null }
     | { kind: 'delete'; versions: number; people: number; groups: number };
 
 interface Proposal {
@@ -47,6 +58,8 @@ const questions: Record<Change['kind'], string> = {
     edit: 'Change these details?',
     share: 'Share this dataset?',
     stop_sharing: 'Stop sharing this dataset?',
+    release: 'Release this version?',
+    publish: 'Make this dataset public?',
     delete: 'Delete this dataset?',
 };
 
@@ -54,20 +67,26 @@ const answers: Record<Change['kind'], string> = {
     edit: 'Change them',
     share: 'Share it',
     stop_sharing: 'Stop sharing',
+    release: 'Release it',
+    publish: 'Make it public',
     delete: 'Delete for good',
 };
 
 export default function Show({ proposal, seen }: Props) {
     const { change, dataset, opens, blocked } = proposal;
     const errors = usePage().props.errors as Record<string, string | undefined>;
-    // The field for the word shows its own.
-    const refusal = Object.entries(errors).find(([field]) => field !== 'confirmation')?.[1];
-    const form = useForm({ confirmation: '' });
+    // The fields on this page show their own.
+    const refusal = Object.entries(errors).find(([field]) => field !== 'confirmation' && field !== 'confirmed')?.[1];
+    const form = useForm({ confirmation: '', confirmed: false });
+    const isPublic = change.kind === 'publish';
 
     function confirm(event: FormEvent) {
         event.preventDefault();
         form.transform((data) => ({ ...data, seen }));
-        form.post(`/proposals/${proposal.id}/confirm`);
+        form.post(`/proposals/${proposal.id}/confirm`, {
+            // The dataset may have changed, and then everything has to be read again.
+            onError: () => form.setData({ confirmation: '', confirmed: false }),
+        });
     }
 
     return (
@@ -95,8 +114,16 @@ export default function Show({ proposal, seen }: Props) {
                 {opens && (
                     <>
                         <Everything details={opens.details} />
-                        <WhatOpens versions={opens.opening.versions} to="them" />
+                        <WhatOpens versions={opens.opening.versions} to={isPublic ? 'everyone' : 'them'} />
                     </>
+                )}
+                {isPublic && !blocked && (
+                    <Checkbox
+                        label="I have checked this list, and everyone may see and download it"
+                        checked={form.data.confirmed}
+                        onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
+                        error={form.errors.confirmed}
+                    />
                 )}
                 {change.kind === 'delete' && (
                     <Input
@@ -116,7 +143,7 @@ export default function Show({ proposal, seen }: Props) {
                     <Button
                         type="submit"
                         variant={change.kind === 'delete' ? 'danger' : 'primary'}
-                        disabled={form.processing || blocked !== null}
+                        disabled={form.processing || blocked !== null || (isPublic && !form.data.confirmed)}
                     >
                         {answers[change.kind]}
                     </Button>
@@ -137,6 +164,16 @@ export default function Show({ proposal, seen }: Props) {
 }
 
 const KEPT = 'What they may do through a group, a project or a level that you agreed to stays as it is.';
+
+/** Who sees a dataset once its owner makes it public, by what its project allows. */
+const opened: Record<ProjectAccess, string> = {
+    private:
+        'Nobody new for now, because its project is private. Everyone can see and download it as soon as the project is public.',
+    shared: 'The members of its project can see and download it at once, and everyone as soon as the project is public.',
+    internal:
+        'All staff and the members of its project can see and download it at once, and everyone as soon as the project is public.',
+    public: 'Everyone can see and download it, also people without an account, and AI assistants.',
+};
 
 function WhatChanges({ change }: { change: Change }) {
     switch (change.kind) {
@@ -174,6 +211,35 @@ function WhatChanges({ change }: { change: Change }) {
                     <Value label="Afterwards">{`You do not share it with them personally. ${KEPT}`}</Value>
                 </dl>
             );
+        case 'release':
+            return (
+                <section className="flex flex-col gap-4">
+                    <Text>
+                        Everyone who can see the dataset can then open and download this. You can withdraw it later, but
+                        copies that people have downloaded stay with them.
+                        {change.is_older && ' The newer version stays the one that people see first.'}
+                    </Text>
+                    <dl className="flex flex-col gap-2">
+                        <Value label="Dataset">{levelNow(change.now)}</Value>
+                        <Value label="Version">{String(change.version.number)}</Value>
+                        <Value label="File">{`${change.version.name} · ${change.version.size}`}</Value>
+                        {change.version.change_note && <Value label="Changed">{change.version.change_note}</Value>}
+                    </dl>
+                    <div className="flex flex-col gap-2">
+                        <Contents version={change.version} />
+                        <Text>The download is the file as it was uploaded. {WHOLE_FILE}</Text>
+                    </div>
+                </section>
+            );
+        case 'publish':
+            return (
+                <dl className="flex flex-col gap-2">
+                    <Value label="Now">{levelNow(change.now)}</Value>
+                    <Value label="Afterwards">
+                        {`${opened[change.project ?? 'public']} The people you share it with keep their access. Copies that are downloaded stay with those who have them.`}
+                    </Value>
+                </dl>
+            );
         case 'delete':
             return (
                 <Text>
@@ -183,6 +249,10 @@ function WhatChanges({ change }: { change: Change }) {
                 </Text>
             );
     }
+}
+
+function levelNow({ seen_by, agreed_access, public_from }: Level): string {
+    return whoSees(seen_by, agreed_access, public_from).join(' ');
 }
 
 function accessNow({ has_account, role, until, invited_as }: Access): string {
