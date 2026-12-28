@@ -7,7 +7,7 @@ use crate::http::handlers::{catalog, welcome};
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
 
-    // For everyone: each sees what they may, and a guest sees nothing until datasets can be public.
+    // For everyone: each sees what they may, and a guest sees the public datasets.
     route.get("/catalog", catalog::index);
     route.get("/catalog/outlines", catalog::outlines);
 
