@@ -56,11 +56,12 @@ export default function UploadForm({
     /** Stops the upload that is running now, when the person asks for it. */
     const cancelling = useRef<AbortController>(null);
 
-    // Leaving stops the upload without a word otherwise.
     const isSending = state.step === 'sending';
     const isBusy = isSending || state.step === 'cancelling';
+
+    // Leaving stops the upload, or the removal of a cancelled one, without a word otherwise.
     useEffect(() => {
-        if (!isSending) return;
+        if (!isBusy) return;
         // The browser words this question itself, for closing and reloading.
         const unload = (event: BeforeUnloadEvent) => event.preventDefault();
         window.addEventListener('beforeunload', unload);
@@ -81,7 +82,7 @@ export default function UploadForm({
             stopGuarding();
             stopAsking();
         };
-    }, [isSending]);
+    }, [isBusy]);
 
     const upload = async (file: File) => {
         setState({ step: 'sending', percent: 0 });
