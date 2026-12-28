@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream, openAsBlob } from 'node:fs';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 // The pages' own uploader, so that the run sends and resumes a file as a browser does.
 import { startUpload, uploadFile } from '../../../app/resources/js/lib/uploader.ts';
-import { browser, compose, follow, MB, MiB, peak, randomTile, seeded, signUp, sql, watchMemory } from './system.mjs';
+import {
+    browser, compose, follow, MB, MiB, peak, percentile, randomTile, seeded, signUp, sql, waitUntilReady, watchMemory,
+} from './system.mjs';
 
 const folder = process.argv[2];
 // The server holds the limit; it refuses a file that is too large.
@@ -75,15 +76,8 @@ async function upload(datasetId, file) {
 
 async function convert(versionId) {
     const start = performance.now();
-    for (;;) {
-        const [status, reason] = sql(
-            `SELECT status, failure_reason FROM dataset_versions WHERE id = '${versionId}'`,
-        ).split('|');
-        if (status === 'ready') return seconds(start);
-        assert.equal(status, 'converting', reason);
-        assert.ok(seconds(start) < 3600, 'no result after an hour');
-        await sleep(1000);
-    }
+    await waitUntilReady(versionId);
+    return seconds(start);
 }
 
 /** Asks for tiles anywhere the file has something, at any of its zoom levels. */
@@ -111,7 +105,7 @@ async function tiles(versionId, kind) {
     );
     assert.ok(Object.keys(statuses).every((status) => status === '200' || status === '204'), JSON.stringify(statuses));
     times.sort((a, b) => a - b);
-    const at = (share) => times[Math.ceil(times.length * share) - 1];
+    const at = (share) => percentile(times, share);
     return { median: at(0.5), p95: at(0.95), slowest: at(1), statuses, largest: bytes };
 }
 

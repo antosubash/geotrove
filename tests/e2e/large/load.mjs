@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 // The pages' own uploader, so that the files arrive as a browser sends them.
 import { startUpload, uploadFile } from '../../../app/resources/js/lib/uploader.ts';
 import {
-    browser, compose, follow, MB, MiB, peak, randomTile, seeded, signUp, sql, watchMemory,
+    browser, compose, follow, MB, MiB, peak, percentile, randomTile, seeded, signUp, sql, waitUntilReady, watchMemory,
 } from './system.mjs';
 
 const folder = process.argv[2];
@@ -30,14 +30,7 @@ async function publish(owner, name, kind) {
     const dataset = (await owner.send('POST', '/datasets', { title, licence: 'CC0-1.0' })).split('/').pop();
     const { versionId, partSize } = await startUpload(dataset, file, { max_bytes: Infinity });
     await uploadFile(file, versionId, partSize);
-    for (const started = Date.now(); ; await sleep(1000)) {
-        const [status, reason] = sql(
-            `SELECT status, failure_reason FROM dataset_versions WHERE id = '${versionId}'`,
-        ).split('|');
-        if (status === 'ready') break;
-        assert.equal(status, 'converting', reason);
-        assert.ok(Date.now() - started < 3600_000, 'no map after an hour');
-    }
+    await waitUntilReady(versionId);
     await owner.send('PATCH', `/datasets/${dataset}/project`, {
         project: null,
         agreed_access: 'public',
@@ -84,7 +77,8 @@ async function accounts(count, like) {
     for (let n = 1; n <= count; n++) {
         const person = browser();
         await person.fetch('/login');
-        await person.send('POST', '/login', { email: `member-${n}-${like.email}`, password: like.password });
+        const home = await person.send('POST', '/login', { email: `member-${n}-${like.email}`, password: like.password });
+        assert.notEqual(home, '/login', 'a member could not sign in');
         signedIn.push(person);
     }
     return signedIn;
@@ -160,10 +154,16 @@ async function step(people, members, real) {
     const times = {};
     const errors = {};
     let requests = 0;
+    let inTime = 0;
     let received = 0;
+    let until = Infinity;
     const record = (kind, ms, error, bytes) => {
         requests++;
-        received += bytes;
+        // The rates are of the step itself: afterwards ever fewer people finish their visits.
+        if (Date.now() <= until) {
+            inTime++;
+            received += bytes;
+        }
         (times[kind] ??= []).push(ms);
         if (error !== null) errors[`${kind} ${error}`] = (errors[`${kind} ${error}`] ?? 0) + 1;
     };
@@ -180,39 +180,52 @@ async function step(people, members, real) {
     const [busy, all] = machine();
     const own = process.cpuUsage();
     const start = Date.now();
+    until = start + STEP_SECONDS * 1000;
+    // Read when the step ends, while everyone is still at it.
+    const atEnd = sleep(STEP_SECONDS * 1000).then(() => ({
+        machine: machine(),
+        used: process.cpuUsage(own),
+        cores: Object.fromEntries(
+            SERVICES.map((service, i) => [
+                service,
+                (processorSeconds(service) - before[i]) / ((Date.now() - start) / 1000),
+            ]),
+        ),
+    }));
     await Promise.all(
         Array.from({ length: people }, (_, n) => {
-            const random = seeded(n + 1);
+            // Far apart, or everyone would draw nearly the same first numbers and arrive together.
+            const random = seeded(((n + 1) * 1_000_003) % 2147483647);
             const signedIn = n < people * SIGNED_IN;
             // Each guest at an address of their own, as most are.
             const person = signedIn ? members[n % members.length] : browser(`10.${PEOPLE.indexOf(people)}.${n >> 8}.${n % 256}`);
-            return visit(record, person, real, random, start + STEP_SECONDS * 1000);
+            return visit(record, person, real, random, until);
         }),
     );
     const seconds = (Date.now() - start) / 1000;
-    const [busyAfter, allAfter] = machine();
-    const used = process.cpuUsage(own);
-    const cores = Object.fromEntries(
-        SERVICES.map((service, i) => [service, (processorSeconds(service) - before[i]) / seconds]),
-    );
+    const {
+        machine: [busyAfter, allAfter],
+        used,
+        cores,
+    } = await atEnd;
     memory.stop();
     counting.stdin.end();
 
     const report = {};
     for (const [kind, list] of Object.entries(times)) {
         list.sort((a, b) => a - b);
-        const at = (share) => Math.round(list[Math.ceil(list.length * share) - 1]);
+        const at = (share) => Math.round(percentile(list, share));
         report[kind] = { requests: list.length, median: at(0.5), p95: at(0.95), p99: at(0.99), slowest: at(1) };
     }
     const failed = Object.values(errors).reduce((sum, count) => sum + count, 0);
 
-    console.log(`\n${people} people, ${seconds.toFixed(0)} s: ${(requests / seconds).toFixed(0)} requests/s,`,
-        `${MB(received / seconds)}/s received, ${failed} of ${requests} failed ${JSON.stringify(errors)}`);
+    console.log(`\n${people} people, ${seconds.toFixed(0)} s: ${(inTime / STEP_SECONDS).toFixed(0)} requests/s,`,
+        `${MB(received / STEP_SECONDS)}/s received, ${failed} of ${requests} failed ${JSON.stringify(errors)}`);
     console.table(report);
     console.log(
         `  processor: ${((100 * (busyAfter - busy)) / (allAfter - all)).toFixed(0)}% of ${availableParallelism()} cores busy;`,
         SERVICES.map((service) => `${service} ${cores[service].toFixed(1)}`).join(', ') + ',',
-        `the load itself ${((used.user + used.system) / 1e6 / seconds).toFixed(1)} cores`,
+        `the load itself ${((used.user + used.system) / 1e6 / STEP_SECONDS).toFixed(1)} cores`,
     );
     console.log(
         `  memory held by programs: ${SERVICES.map((service) => `${service} ${MiB(memory.most[service])}`).join(', ')};`,
@@ -234,7 +247,7 @@ const real = [await publish(owner, 'raster.tif', 'raster'), await publish(owner,
 Object.assign(globalThis, asBrowser);
 fillCatalog(real);
 const members = await accounts(Math.ceil(Math.max(...PEOPLE) * SIGNED_IN), account);
-console.log(`${CATALOG_SIZE + real.length} public datasets, ${members.length} accounts, downloads of`,
+console.log(`${sql("SELECT count(*) FROM datasets WHERE agreed_access = 'public'")} public datasets, ${members.length} accounts, downloads of`,
     real.map(({ size }) => MB(size)).join(' and '));
 
 compose('restart', 'app', 'db', 'storage');

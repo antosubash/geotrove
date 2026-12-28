@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 export const base = process.env.APP_URL ?? 'http://localhost:8000';
 export const compose = (...args) => execFileSync('docker', ['compose', ...args], { encoding: 'utf8' }).trim();
@@ -119,3 +120,18 @@ export function randomTile(versionId, kind, meta, random) {
     const y = between(row(north, size), Math.min(row(south, size), size - 1));
     return `/versions/${versionId}/${kind}/${z}/${x}/${y}`;
 }
+
+/** Waits for the map of an upload. */
+export async function waitUntilReady(versionId) {
+    for (const started = Date.now(); ; await sleep(1000)) {
+        const [status, reason] = sql(
+            `SELECT status, failure_reason FROM dataset_versions WHERE id = '${versionId}'`,
+        ).split('|');
+        if (status === 'ready') return;
+        assert.equal(status, 'converting', reason);
+        assert.ok(Date.now() - started < 3600_000, 'no result after an hour');
+    }
+}
+
+/** The value that `share` of the sorted list is at or below, such as 0.95. */
+export const percentile = (sorted, share) => sorted[Math.ceil(sorted.length * share) - 1];
