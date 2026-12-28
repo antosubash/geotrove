@@ -26,7 +26,7 @@ The project fails if a private dataset leaks, or if uploading is more work than 
 
 ## Access
 
-Every upload starts private to its owner. The owner then picks one of five levels. Release 1 has four of them; “On request” follows in release 2.
+Every upload starts private to its owner. The owner then picks one of five levels. Four of them are built. “On request” follows in release 2, as a switch that goes with each of the first three: everyone finds the dataset and can ask for access, and whoever could open it still can.
 
 | Level | Who can find it | Who can open it |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ Pages and emails are written in English and translated into German. A person's c
 
 ## Releases
 
-The build plans are [thin-slice.md](plans/thin-slice.md) for release 0 and [release-1.md](plans/release-1.md) for release 1.
+The build plans are [thin-slice.md](plans/thin-slice.md) for release 0, [release-1.md](plans/release-1.md) for release 1 and [release-2.md](plans/release-2.md) for release 2.
 
 Work starts with a thin slice that tests the riskiest parts: one large raster and one large vector file, each uploaded, kept private, shared with one colleague and viewed on a map.
 
@@ -186,9 +186,9 @@ Other rules:
 
 - [ ] Name: is Geotrove free on GitHub, as a domain and as a trademark?
 - [ ] Total storage: how much data is there altogether?
-- [ ] Licensed data: should people sign terms before they get access? Left out for now; revisit before release 2.
+- [ ] Licensed data: should people sign terms before they get access? The [release 2 plan](plans/release-2.md) proposes a text that people accept when they ask, and no signed documents.
 - [ ] Hosting: institute servers or a cloud provider?
-- [ ] DOIs: can the library issue them through DataCite?
+- [ ] DOIs: can the library issue them through DataCite? Release 2 builds them for it, switched off until then.
 - [ ] Upkeep: who maintains the platform after the first year?
 - [x] Licence: Apache 2.0, because other institutes can adopt it easily.
 
