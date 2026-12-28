@@ -170,7 +170,7 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
 /// The access matrix looks for the names of others in each answer. Two people with one name would each see "the other".
 #[laravel::test]
 async fn no_two_invented_people_share_a_name(_app: Application) -> laravel::Result<()> {
-    let people = User::factory().count(2000).make().await?;
+    let people = User::factory().count(10_000).create().await?;
     let names: HashSet<_> = people.iter().map(|person| &person.name).collect();
     assert_eq!(names.len(), people.len());
 
