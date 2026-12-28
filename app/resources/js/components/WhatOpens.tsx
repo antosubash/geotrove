@@ -14,6 +14,8 @@ export interface OpenVersion {
     name: string;
     size: string;
     change_note: string | null;
+    /** An AI assistant sent at least a part of the file. */
+    from_assistant: boolean;
     /** Not open now, but as soon as the owner makes it available again. */
     withdrawn: boolean;
     /** It is not known what is in the file. */
@@ -75,10 +77,15 @@ export default function WhatOpens({ versions, to }: Props) {
 export const WHOLE_FILE =
     'It holds everything that was in it, also layers, tables and notes that the map and this list leave out.';
 
-/** The columns and attachments that others get with a version. */
+/** Where the file comes from, and the columns and attachments that others get with a version. */
 export function Contents({ version }: { version: OpenVersion }) {
     return (
         <>
+            {version.from_assistant && (
+                <Text variant="strong">
+                    An AI assistant sent this file or a part of it. Check that it holds only what others may see.
+                </Text>
+            )}
             {version.layers.map((layer) => (
                 <Text key={layer.name} className="wrap-anywhere">
                     Columns of “<Plain>{layer.name}</Plain>”: <Plain>{layer.columns.join(', ') || 'none'}</Plain>
