@@ -118,7 +118,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                     <Part title="Who sees your name">
                         <Fact>
                             Everyone who can open a dataset or project of yours sees your name. If it is public, that is
-                            everyone.
+                            everyone, and public photos are listed for other maps and websites with your name if you
+                            name no authors.
                         </Fact>
                         <Fact>
                             When someone shares a dataset or project with you, its owner sees your name and email

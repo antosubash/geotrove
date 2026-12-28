@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::models::grant::named;
 use crate::models::{Dataset, Project, ProjectAccess, ProjectMember, Role, User};
 use crate::policies::Visitor;
-use crate::services::{accounts, deletions, groups, projects};
+use crate::services::{accounts, collections, deletions, groups, projects};
 use crate::validation::Storable;
 
 /// Datasets on one page of a project.
@@ -123,6 +123,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "owner": owner.name,
             }),
             is_owner,
+            "photos_address" => collections::public_address(project.id).await?,
             datasets,
             members,
             groups,

@@ -1,6 +1,7 @@
 import { Button, Card, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import CopyField from '@/components/CopyField';
 import Status from '@/components/Status';
 import ProjectMembers, { type Member } from '@/components/ProjectMembers';
 import ProjectSettings from '@/components/ProjectSettings';
@@ -10,6 +11,8 @@ import type { ProjectAccess } from '@/lib/project';
 interface Props {
     project: { id: string; name: string; access: ProjectAccess; owner: string };
     is_owner: boolean;
+    /** Where other maps find its photos, if everyone may see some. */
+    photos_address: string | null;
     datasets: {
         data: { id: string; title: string; owner: string }[];
         /** Only of those that this person may see. */
@@ -21,7 +24,7 @@ interface Props {
     groups: string[];
 }
 
-export default function Show({ project, is_owner, datasets, members, groups }: Props) {
+export default function Show({ project, is_owner, photos_address, datasets, members, groups }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -65,6 +68,22 @@ export default function Show({ project, is_owner, datasets, members, groups }: P
                         {datasets.prev_page_url && <Button href={datasets.prev_page_url}>Newer</Button>}
                         {datasets.next_page_url && <Button href={datasets.next_page_url}>Older</Button>}
                     </div>
+                )}
+
+                {photos_address && (
+                    <>
+                        <Separator />
+                        <div className="flex flex-col gap-3">
+                            <Heading size="lg" level={2}>
+                                Photos on other maps
+                            </Heading>
+                            <Text>
+                                A map program such as QGIS, or a map on another website, can show the public photos of
+                                this project. Give it this address. The list holds the credit and licence of each photo.
+                            </Text>
+                            <CopyField label="Address of the list (GeoJSON)" value={photos_address} />
+                        </div>
+                    </>
                 )}
 
                 {is_owner && (

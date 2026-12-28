@@ -3,14 +3,19 @@
 use laravel::auth::Authorizable;
 use laravel::db::{self, Condition};
 use laravel::lang;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
+use tokio::task;
 
 use crate::models::{Dataset, Image, ImageState};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::checking::Show;
+use crate::services::details::entries;
+use crate::services::hex_sha256;
 
 /// The licences that let everyone use a photo. A public collection opens only those that have one.
 pub const OPEN_LICENCES: [&str; 6] = [
@@ -27,6 +32,15 @@ pub const RESERVED: &str = "All rights reserved";
 
 /// For a collection without one licence that holds for every photo. Its photos then have none.
 pub const UNKNOWN_LICENCE: &str = "Unknown or not the same for all photos";
+
+/// The most photos that one answer to a map elsewhere holds. It is built in memory.
+const MOST_PUBLIC: u64 = 5_000;
+
+/// Lists that are built at the same time. Others wait, so that many requests at once do not fill the memory.
+static LISTS: Semaphore = Semaphore::const_new(2);
+
+/// The most authors that are named beside each photo of that list.
+const MOST_NAMED: usize = 3;
 
 /// The most photos that a list on the page holds.
 const LISTED: u64 = 60;
@@ -208,6 +222,138 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
         .collect();
 
     Ok(json!({ "type": "FeatureCollection", "features": features }))
+}
+
+#[derive(db::FromRow)]
+struct Public {
+    id: Uuid,
+    taken_at: Option<DateTime>,
+    direction: Option<f64>,
+    licence: Option<String>,
+    dataset_id: Uuid,
+    collection: String,
+    authors: String,
+    owner: String,
+    longitude: f64,
+    latitude: f64,
+}
+
+/// The photos with a place that a guest may see, as GeoJSON for maps elsewhere: all of them, or those of one project. A
+/// project that is not public has none.
+///
+/// Also gives its checksum.
+pub async fn open_to_everyone(project: Option<Uuid>) -> laravel::Result<(String, String)> {
+    let mut condition = on_public_list();
+    if let Some(id) = project {
+        condition &= of_project(id);
+    }
+    let place = LISTS.acquire().await.context("the places for lists are closed")?;
+    let photos: Vec<Public> = db::table("images")
+        .join("datasets as d", db::col("d.id").eq(db::col("images.dataset_id")))
+        .join("users as u", db::col("u.id").eq(db::col("d.owner_id")))
+        .filter(condition.clone())
+        .select([
+            "images.id",
+            "images.taken_at",
+            "images.direction",
+            "images.licence",
+            "images.dataset_id",
+            "d.title as collection",
+            "u.name as owner",
+        ])
+        .add_select([
+            // Enough for those that are named. The rest would be read again for each photo.
+            db::raw!("left(d.authors, 1100)").alias("authors"),
+            db::raw!("ST_X(images.position)").alias("longitude"),
+            db::raw!("ST_Y(images.position)").alias("latitude"),
+        ])
+        // The newest, if there are too many for one answer. An id holds the time.
+        .order_by(db::col("images.id").desc())
+        .limit(MOST_PUBLIC)
+        .get()
+        .await?;
+    // A second query, so only if it can say something else.
+    let matched = if photos.len() as u64 == MOST_PUBLIC {
+        Image::query().filter(condition).count().await?
+    } else {
+        photos.len() as u64
+    };
+
+    let root = root();
+    task::spawn_blocking(move || {
+        // Also held if the visitor has gone, because this runs to its end all the same.
+        let _place = place;
+        let list = as_geojson(photos, matched, &root).to_string();
+        let checksum = hex_sha256(&list);
+        Ok((list, checksum))
+    })
+    .await?
+}
+
+fn as_geojson(photos: Vec<Public>, matched: u64, root: &str) -> Value {
+    let features: Vec<_> = photos
+        .into_iter()
+        .map(|photo| {
+            let image = |size: &str| format!("{root}/public/images/{}/{size}", photo.id);
+            json!({
+                "type": "Feature",
+                "id": photo.id,
+                "geometry": { "type": "Point", "coordinates": [photo.longitude, photo.latitude] },
+                // Without the name of the file, which can say who or what is on it.
+                "properties": {
+                    "small": image("small"),
+                    "medium": image("medium"),
+                    "full": image("full"),
+                    "taken_at": photo.taken_at,
+                    "direction": photo.direction,
+                    "licence": photo.licence,
+                    "credit": credit(&photo.authors, &photo.owner),
+                    "collection": photo.collection,
+                    "page": format!("{root}/datasets/{}", photo.dataset_id),
+                },
+            })
+        })
+        .collect();
+
+    json!({
+        "type": "FeatureCollection",
+        // As in OGC API Features, so that nobody takes a part for the whole.
+        "numberMatched": matched,
+        "numberReturned": features.len(),
+        "features": features,
+    })
+}
+
+/// Whom to name, as most licences ask. It stands beside each photo, so not every name of a long list.
+fn credit(authors: &str, owner: &str) -> String {
+    let names = entries(authors);
+    match names.len() {
+        0 => owner.to_owned(),
+        1..=MOST_NAMED => names.join("; "),
+        _ => format!("{}; et al.", names[..MOST_NAMED].join("; ")),
+    }
+}
+
+/// Where other maps find the photos of a project, if it has any for everyone.
+pub async fn public_address(project: Uuid) -> laravel::Result<Option<String>> {
+    let has_some = Image::query()
+        .filter(on_public_list() & of_project(project))
+        .exists()
+        .await?;
+
+    Ok(has_some.then(|| format!("{}/public/images.geojson?project={project}", root())))
+}
+
+fn on_public_list() -> Condition {
+    Image::visible_to(&Visitor::in_browser(None)) & is_placed()
+}
+
+fn of_project(id: Uuid) -> Condition {
+    Image::dataset.exists_where(Dataset::project_id.eq(id))
+}
+
+fn root() -> String {
+    laravel::config().app.url.trim_end_matches('/').to_owned()
 }
 
 /// Puts a photo on the map, if the visitor may still edit the collection.

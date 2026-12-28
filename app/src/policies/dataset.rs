@@ -619,7 +619,12 @@ impl Image {
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+        Self::seen_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `visible_or_404` for a visitor who is known already.
+    pub async fn seen_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(visitor)).await
     }
 
     /// For the decisions about a photo that an editor may take too.

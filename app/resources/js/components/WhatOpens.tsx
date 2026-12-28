@@ -133,6 +133,13 @@ export function PhotosThatOpen({ photos, to }: { photos: OpenPhotos; to: 'everyo
                 And the title, the description and all other details, your name, and where the photos were taken. Nobody
                 else gets an original or the name of a file.
             </Text>
+            {to === 'everyone' && (
+                <Text>
+                    Those with a place are also in a public list, so that maps and websites elsewhere can show them,
+                    with the authors that you name or else your name. If you close the collection, they are gone from
+                    the list, but others may have kept copies.
+                </Text>
+            )}
             {kept > 0 && (
                 <Text>
                     {countOf(kept)} {kept === 1 ? 'stays' : 'stay'} closed to them, because the licence does not let
