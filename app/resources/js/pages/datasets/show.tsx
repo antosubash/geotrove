@@ -5,6 +5,7 @@ import AssistantAccess from '@/components/AssistantAccess';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
+import Fold from '@/components/Fold';
 import Openness, { type SeenBy } from '@/components/Openness';
 import ReleaseVersion from '@/components/ReleaseVersion';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
@@ -120,6 +121,13 @@ export default function Show({
                 {version && withdrawn && (
                     <Withdrawn withdrawal={withdrawn} number={version.number} versionId={file?.id} canUndo={is_owner} />
                 )}
+                <DatasetFile
+                    file={file}
+                    attachments={attachments}
+                    latest={latest}
+                    isWithdrawn={withdrawn !== null}
+                    canUpload={canUpload}
+                />
                 {map && <DatasetMap key={map.version_id} version={map} />}
                 {(file?.has_table || (map && is_owner)) && (
                     <div className="flex flex-wrap gap-3">
@@ -132,31 +140,37 @@ export default function Show({
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
                 )}
 
-                <DatasetDetails details={dataset} />
                 {is_owner && (
                     <Button href={`/datasets/${dataset.id}/edit`} className="self-start">
                         Edit details
                     </Button>
                 )}
 
-                <DatasetFile
-                    file={file}
-                    attachments={attachments}
-                    latest={latest}
-                    isWithdrawn={withdrawn !== null}
-                    canUpload={canUpload}
-                />
-                {version && <AboutVersion version={version} citation={citation(dataset, version, platform)} />}
-                {versions.length > 1 && (
-                    <Versions datasetId={dataset.id} versions={versions} current={version?.number} />
+                {/* With no version there is at most a line or two, which needs no folding. */}
+                {version ? (
+                    <Fold label="Details, citation and versions">
+                        <DatasetDetails details={dataset} />
+                        <AboutVersion version={version} citation={citation(dataset, version, platform)} />
+                        {versions.length > 1 && (
+                            <Versions datasetId={dataset.id} versions={versions} current={version.number} />
+                        )}
+                    </Fold>
+                ) : (
+                    <DatasetDetails details={dataset} />
                 )}
                 {canUpload && (
-                    <UploadForm
-                        datasetId={dataset.id}
-                        limit={upload_limit}
-                        unfinished={latest?.status === 'uploading' ? latest.name : undefined}
-                        isCorrection={newestReleased !== undefined}
-                    />
+                    // Open while there is no file yet, or the last one did not arrive or could not be converted.
+                    <Fold
+                        label="Upload a corrected file"
+                        open={!file || latest?.status === 'uploading' || latest?.status === 'failed'}
+                    >
+                        <UploadForm
+                            datasetId={dataset.id}
+                            limit={upload_limit}
+                            unfinished={latest?.status === 'uploading' ? latest.name : undefined}
+                            isCorrection={newestReleased !== undefined}
+                        />
+                    </Fold>
                 )}
 
                 {is_owner && (
@@ -164,15 +178,19 @@ export default function Show({
                         <Separator />
                         <Openness datasetId={dataset.id} seenBy={seen_by ?? 'nobody'} agreed={agreed_access} />
                         <Separator />
-                        <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
+                        <Fold label="Share with people">
+                            <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
+                        </Fold>
                         <Separator />
                         <AssistantAccess datasetId={dataset.id} open={dataset.open_to_assistants ?? false} />
                         <Separator />
-                        <WithdrawOrDelete
-                            dataset={dataset}
-                            versionId={withdrawn || !version?.released_at ? undefined : file?.id}
-                            number={version?.number}
-                        />
+                        <Fold label="Withdraw or delete">
+                            <WithdrawOrDelete
+                                dataset={dataset}
+                                versionId={withdrawn || !version?.released_at ? undefined : file?.id}
+                                number={version?.number}
+                            />
+                        </Fold>
                     </>
                 )}
             </div>
