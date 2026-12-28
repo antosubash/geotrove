@@ -1,12 +1,13 @@
 use geotrove_tiles::{Class, Ramp, Style, tile_exists};
 use laravel::auth::Auth;
-use laravel::axum::http::header;
+use laravel::axum::http::{Method, header};
 use laravel::container::Inject;
 use laravel::http::Response;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
-use crate::models::{DatasetVersion, Kind, Meta, RampName, User};
+use crate::models::{AccessLog, DatasetVersion, Kind, Meta, RampName, User};
+use crate::policies::Visitor;
 use crate::services::hex_sha256;
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{MOST, rgb};
@@ -29,7 +30,7 @@ pub async fn raster(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let version = map_version(&auth, id, Kind::Raster, (z, x, y)).await?;
+    let version = map_version(&auth, &request, id, Kind::Raster, (z, x, y)).await?;
     let Meta::Raster(meta) = Meta::of(&version)? else {
         return Err(laravel::abort(404));
     };
@@ -69,7 +70,7 @@ pub async fn vector(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let version = map_version(&auth, id, Kind::Vector, (z, x, y)).await?;
+    let version = map_version(&auth, &request, id, Kind::Vector, (z, x, y)).await?;
 
     // A version never changes once it is ready, so its id stands for every tile at its address.
     let etag = format!("\"{id}\"");
@@ -113,13 +114,19 @@ fn classes(text: &str) -> Option<Vec<Class>> {
 /// people who may see the dataset.
 async fn map_version(
     auth: &Auth<User>,
+    request: &Request,
     id: Uuid,
     kind: Kind,
     (z, x, y): (u8, u32, u32),
 ) -> laravel::Result<DatasetVersion> {
-    let version = DatasetVersion::served_or_refused(auth, id).await?;
+    let visitor = Visitor::of(auth).await?;
+    let version = DatasetVersion::served_to(&visitor, id).await?;
     if version.kind != kind || !tile_exists(z, x, y) {
         return Err(laravel::abort(404));
+    }
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        AccessLog::drawn(&visitor, &version).await?;
     }
 
     Ok(version)

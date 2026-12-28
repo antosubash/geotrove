@@ -158,8 +158,13 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel:
     Ok(redirect!(show, dataset.id))
 }
 
-pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let dataset = Dataset::editable_or_404(&auth, id).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        let visitor = Visitor::of(&auth).await?;
+        AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, None).await?;
+    }
 
     Ok(inertia::render(
         "datasets/edit",

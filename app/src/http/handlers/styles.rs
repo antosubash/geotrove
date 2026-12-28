@@ -1,13 +1,14 @@
 //! The style editor, and saving what it made.
 
 use laravel::auth::Auth;
+use laravel::axum::http::Method;
 use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::models::{Dataset, DatasetVersion, Kind, Meta, Status, User};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Kind, Meta, Status, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
@@ -19,12 +20,18 @@ pub async fn edit(
     Params(id): Params<Uuid>,
     tiles: Inject<Tiles>,
     files: Inject<LargeFiles>,
+    request: Request,
 ) -> laravel::Result<Page> {
     let version = styled_version(&auth, id).await?;
     let dataset = Dataset::find_or_fail(version.dataset_id).await?;
     let Some(drawn) = map::of(&tiles, files, &version, false).await else {
         return Err(laravel::abort_with(409, "This file cannot be shown on a map."));
     };
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        let visitor = Visitor::of(&auth).await?;
+        AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, Some(version.id)).await?;
+    }
 
     Ok(inertia::render(
         "datasets/style",
