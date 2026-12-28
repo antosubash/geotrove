@@ -128,4 +128,6 @@ With [ready-made images](#ready-made-images), do not run `git pull`. Change `GEO
 
 The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart.
 
+A system from before registration was closed by default may still let anyone register. `docker compose exec app geotrove settings:list` shows it at `open_registration`, and `settings:set open_registration false` closes it.
+
 There is no way back in place. To return to an older version, [restore](backups.md#restore) the backup into a new system that runs it.
