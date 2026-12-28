@@ -1,9 +1,9 @@
 import { Button, Heading, Table, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
-import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AppLayout from '@/layouts/AppLayout';
+import { formats, t } from '@/lib/i18n';
 
 type Change = { by: string } & (
     | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
@@ -54,32 +54,30 @@ interface Props {
 export default function Log({ dataset, entries }: Props) {
     return (
         <AppLayout>
-            <Head title={`Access log of ${dataset.title}`} />
+            <Head title={t('Access log of :title', { title: dataset.title })} />
 
             <div className="flex max-w-3xl flex-col gap-6">
                 <div>
                     <Heading size="xl" level={1}>
-                        Access log
+                        {t('Access log')}
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
                 </div>
 
                 <Text>
-                    Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for
-                    an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are
-                    photos that someone withholds, shows again or deletes, and reported photos that an administrator
-                    looks at.
+                    {t(
+                        'Who opened the dataset or downloaded its file, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at.',
+                    )}
                 </Text>
 
                 {entries.data.length === 0 ? (
-                    <Text>Nothing to show.</Text>
+                    <Text>{t('Nothing to show.')}</Text>
                 ) : (
                     <Table ref={scrollsByKeyboard}>
                         <Table.Columns>
-                            <Table.Column>Who</Table.Column>
-                            <Table.Column className="max-sm:hidden">What</Table.Column>
-                            <Table.Column className="max-sm:hidden">When</Table.Column>
+                            <Table.Column>{t('Who')}</Table.Column>
+                            <Table.Column className="max-sm:hidden">{t('What')}</Table.Column>
+                            <Table.Column className="max-sm:hidden">{t('When')}</Table.Column>
                         </Table.Columns>
                         <Table.Rows>
                             {entries.data.map((line, index) => (
@@ -101,10 +99,10 @@ export default function Log({ dataset, entries }: Props) {
                 )}
 
                 <div className="flex flex-wrap gap-3">
-                    {entries.prev_page_url && <Button href={entries.prev_page_url}>Newer</Button>}
-                    {entries.next_page_url && <Button href={entries.next_page_url}>Older</Button>}
+                    {entries.prev_page_url && <Button href={entries.prev_page_url}>{t('Newer')}</Button>}
+                    {entries.next_page_url && <Button href={entries.next_page_url}>{t('Older')}</Button>}
                     <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                        Back to the dataset
+                        {t('Back to the dataset')}
                     </Button>
                 </div>
             </div>
@@ -113,60 +111,65 @@ export default function Log({ dataset, entries }: Props) {
 }
 
 function who(line: Line): string {
-    if (line.guest) return 'Guests';
+    if (line.guest) return t('Guests');
     if (line.details && line.details.kind !== 'through_group') return line.details.by;
 
-    return line.name ?? 'A deleted account';
+    return line.name ?? t('A deleted account');
 }
 
 function what(line: Line): string {
     if (line.details && line.details.kind !== 'through_group') return changed(line.details);
 
-    const action = line.action === 'download' ? 'Downloaded' : 'Opened';
-    const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : line.pictured ? photoOf(line) : '';
-    const version = line.version === null ? '' : ` version ${line.version}`;
-    const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
-    const times = line.times > 1 ? `, ${line.times} times` : '';
+    const action = line.action === 'download' ? t('Downloaded') : t('Opened');
+    const version = line.version === null ? '' : t('version :number', { number: line.version });
+    const file = line.attached ? (line.attachment ?? t('an attached file')) : line.pictured ? photoOf(line) : null;
+    const object = file === null ? version : `${t(':name of', { name: file })} ${version}`.trim();
+    const what = object ? t(':action :object', { action, object }) : action;
+    const way = {
+        browser: '',
+        script: ` ${t('with a script')}`,
+        assistant: ` ${t('through an AI assistant')}`,
+    }[line.through];
+    const times = line.times > 1 ? `, ${t(':count times', { count: line.times })}` : '';
+    const group = line.details
+        ? `, ${t('in the group “:group”, added by :name', { group: line.details.group, name: line.details.by })}`
+        : '';
 
-    const group = line.details ? `, in the group “${line.details.group}”, added by ${line.details.by}` : '';
-
-    return `${action}${file}${version}${way}${times}${group}`;
+    return `${what}${way}${times}${group}`;
 }
 
 function changed(details: Change): string {
     switch (details.kind) {
         case 'member_added':
-            return `Administrator: added ${details.person} (${details.email}) to the group “${details.group}”`;
+            return t('Administrator: added :person (:email) to the group “:group”', details);
         case 'member_removed':
-            return `Administrator: removed ${details.person} (${details.email}) from the group “${details.group}”`;
+            return t('Administrator: removed :person (:email) from the group “:group”', details);
         case 'group_renamed':
-            return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
+            return t('Administrator: renamed the group “:before” to “:group”', details);
         case 'group_deleted':
-            return `Administrator: deleted the group “${details.group}”`;
+            return t('Administrator: deleted the group “:group”', details);
         case 'owner_changed':
-            return `Administrator: moved the dataset from ${details.from} (${details.from_email}) to ${details.to} (${details.to_email})`;
+            return t('Administrator: moved the dataset from :from (:from_email) to :to (:to_email)', details);
         case 'opened':
-            return `Administrator: opened the dataset for one hour. Reason: ${details.reason}`;
+            return t('Administrator: opened the dataset for one hour. Reason: :reason', details);
         case 'photo_withheld':
-            return `Withheld the photo ${details.photo}`;
+            return t('Withheld the photo :photo', details);
         case 'photo_shown_again':
-            return `Stopped withholding the photo ${details.photo}`;
+            return t('Stopped withholding the photo :photo', details);
         case 'photo_deleted':
-            return `Deleted the photo ${details.photo}`;
+            return t('Deleted the photo :photo', details);
         case 'reported_photo_opened':
-            return t('Administrator: looked at the photo :photo, which someone had reported', {
-                photo: details.photo,
-            });
+            return t('Administrator: looked at the photo :photo, which someone had reported', details);
     }
 }
 
 function photoOf(line: Line): string {
-    return ` ${line.photo ?? 'a photo that is gone'} of`;
+    return line.photo ?? t('a photo that is gone');
 }
 
 /** Guests are counted for a whole day in UTC, so their lines have no time. */
 function when(line: Line): string {
     return line.guest
-        ? new Date(line.at).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
-        : new Date(line.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+        ? new Date(line.at).toLocaleDateString(formats(), { dateStyle: 'medium', timeZone: 'UTC' })
+        : new Date(line.at).toLocaleString(formats(), { dateStyle: 'medium', timeStyle: 'short' });
 }

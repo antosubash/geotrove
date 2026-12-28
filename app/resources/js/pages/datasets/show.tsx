@@ -22,6 +22,7 @@ import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
 import { citation } from '@/lib/cite';
+import { formats, rich, t } from '@/lib/i18n';
 import { offersUpload } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess } from '@/lib/project';
@@ -124,7 +125,9 @@ export default function Show({
                     </Text>
                     {project && (
                         <Text className="wrap-anywhere">
-                            Part of <Link href={`/projects/${project.id}`}>{project.name}</Link>
+                            {rich('Part of :project', {
+                                project: <Link href={`/projects/${project.id}`}>{project.name}</Link>,
+                            })}
                         </Text>
                     )}
                 </div>
@@ -132,24 +135,31 @@ export default function Show({
                 {opened_until && (
                     <Callout
                         variant="warning"
-                        heading={`Open to you as an administrator until ${new Date(opened_until).toLocaleTimeString(undefined, { timeStyle: 'short' })}`}
+                        heading={t('Open to you as an administrator until :time', {
+                            time: new Date(opened_until).toLocaleTimeString(formats(), { timeStyle: 'short' }),
+                        })}
                     >
-                        <Text>Its owner knows your name and reason, and sees what you open and download.</Text>
+                        <Text>{t('Its owner knows your name and reason, and sees what you open and download.')}</Text>
                     </Callout>
                 )}
                 {isOlder && version && newestReleased && (
-                    <Callout heading={`This is version ${version.number}. There is a newer one.`}>
+                    <Callout heading={t('This is version :number. There is a newer one.', { number: version.number })}>
                         <Text>
-                            <Link href={`/datasets/${dataset.id}`}>Open version {newestReleased.number}</Link>
+                            <Link href={`/datasets/${dataset.id}`}>
+                                {t('Open version :number', { number: newestReleased.number })}
+                            </Link>
                         </Text>
                     </Callout>
                 )}
                 {waiting && waiting.number !== version?.number && (
-                    <Callout variant="warning" heading={`Version ${waiting.number} waits for its release`}>
+                    <Callout
+                        variant="warning"
+                        heading={t('Version :number waits for its release', { number: waiting.number })}
+                    >
                         <Text>
-                            Others do not see it yet.{' '}
+                            {t('Others do not see it yet.')}{' '}
                             <Link href={versionPath(dataset.id, waiting)}>
-                                Check and release version {waiting.number}
+                                {t('Check and release version :number', { number: waiting.number })}
                             </Link>
                         </Text>
                     </Callout>
@@ -171,8 +181,12 @@ export default function Show({
                 {map && <DatasetMap key={map.version_id} version={map} />}
                 {(file?.has_table || (map && can_edit)) && (
                     <div className="flex flex-wrap gap-3">
-                        {file?.has_table && <Button href={`/versions/${file.id}/rows`}>Look at the table</Button>}
-                        {map && can_edit && <Button href={`/versions/${map.version_id}/style`}>Edit map style</Button>}
+                        {file?.has_table && (
+                            <Button href={`/versions/${file.id}/rows`}>{t('Look at the table')}</Button>
+                        )}
+                        {map && can_edit && (
+                            <Button href={`/versions/${map.version_id}/style`}>{t('Edit map style')}</Button>
+                        )}
                     </div>
                 )}
 
@@ -181,7 +195,7 @@ export default function Show({
                 )}
 
                 <div className="flex flex-wrap gap-3">
-                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
+                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>{t('Edit details')}</Button>}
                     {is_favourite !== null && <Favourite datasetId={dataset.id} marked={is_favourite} />}
                     {can_contact && <ContactOwner datasetId={dataset.id} owner={dataset.owner} />}
                     {/* Last, so that what it says after copying moves nothing. */}
@@ -190,7 +204,7 @@ export default function Show({
 
                 {/* With no version there is at most a line or two, which needs no folding. */}
                 {version ? (
-                    <Fold label="Details, citation and versions">
+                    <Fold label={t('Details, citation and versions')}>
                         <DatasetDetails details={dataset} />
                         {file && <FileFacts file={file} />}
                         <AboutVersion version={version} citation={citation(dataset, version, platform)} />
@@ -204,7 +218,7 @@ export default function Show({
                 {canUpload ? (
                     // Open while there is no file yet, or one has not arrived, or the last one could not be converted.
                     <Fold
-                        label="Upload a corrected file"
+                        label={t('Upload a corrected file')}
                         open={!file || unfinished.length > 0 || latest?.status === 'failed'}
                     >
                         <UploadForm
@@ -229,13 +243,13 @@ export default function Show({
                             publicFrom={public_from}
                         />
                         <Separator />
-                        <Fold label="Share with people">
+                        <Fold label={t('Share with people')}>
                             <Sharing datasetId={dataset.id} grants={grants} groups={groups} invitations={invitations} />
                         </Fold>
                         <Separator />
                         <AssistantAccess datasetId={dataset.id} open={dataset.open_to_assistants ?? false} />
                         <Separator />
-                        <Fold label={withdrawn || !version?.released_at ? 'Delete' : 'Withdraw or delete'}>
+                        <Fold label={withdrawn || !version?.released_at ? t('Delete') : t('Withdraw or delete')}>
                             <WithdrawOrDelete
                                 dataset={dataset}
                                 versionId={withdrawn || !version?.released_at ? undefined : file?.id}
