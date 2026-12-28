@@ -2,6 +2,7 @@ use laravel::auth::PersonalAccessToken;
 use laravel::axum::http::header;
 use laravel::http::Response;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -57,5 +58,5 @@ pub async fn destroy(user: Authenticated<User>, Params(id): Params<i64>) -> lara
         .revoke()
         .await?;
 
-    Ok(Redirect::back().with("status", "The token has ended."))
+    Ok(Redirect::back().with("status", lang::get!("The token has ended.")))
 }

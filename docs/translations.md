@@ -26,6 +26,7 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | access token | Zugriffstoken |
 | account | Konto |
 | administrator | Administrator |
+| authenticator app | Authentifizierungs-App |
 | catalog | Katalog |
 | check (photos) | prüfen |
 | collection (of photos) | Fotosammlung |

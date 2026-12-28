@@ -1,5 +1,6 @@
 use laravel::auth::{EmailVerification, InvalidVerificationLink, MustVerifyEmail};
 use laravel::inertia::{self, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::url::InvalidSignature;
 
@@ -24,18 +25,21 @@ pub async fn store(user: Authenticated<User>, verification: EmailVerification<Us
     institute_brand::show_in_emails().await?;
     verification.send_link(&user).await?;
 
-    Ok(Redirect::back().with("status", "We've sent you a new link."))
+    Ok(Redirect::back().with("status", lang::get!("We've sent you a new link.")))
 }
 
 #[laravel::auth::page(verify_email)]
 pub async fn show(verification: EmailVerification<User>) -> laravel::Result<Redirect> {
     if let Err(error) = verification.verify().await {
         if error.is::<InvalidSignature>() || error.is::<InvalidVerificationLink>() {
-            return Ok(redirect!(create).with("status", "That link has expired or is not valid. Ask for a new one."));
+            return Ok(redirect!(create).with(
+                "status",
+                lang::get!("That link has expired or is not valid. Ask for a new one."),
+            ));
         }
 
         return Err(error);
     }
 
-    Ok(Redirect::intended(datasets::index, ()).with("status", "Your email address is confirmed."))
+    Ok(Redirect::intended(datasets::index, ()).with("status", lang::get!("Your email address is confirmed.")))
 }

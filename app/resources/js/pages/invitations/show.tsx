@@ -2,6 +2,7 @@ import { Button, Callout, Input, Link, Text } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { msg, rich, t } from '@/lib/i18n';
 
 interface Props {
     token: string;
@@ -13,15 +14,15 @@ interface Props {
 /** Names the one who invites, but nothing of the dataset. */
 export default function Show({ token, email, inviter, step }: Props) {
     const { name } = usePage().props;
-    const title = `Join ${name}`;
+    const title = t('Join :name', { name });
 
     return (
         <AuthLayout
             title={title}
             description={
                 inviter
-                    ? `${inviter.name} (${inviter.email}) wants to share a dataset with you.`
-                    : 'You are invited to create an account.'
+                    ? t(':name (:email) wants to share a dataset with you.', inviter)
+                    : t('You are invited to create an account.')
             }
         >
             <Head title={title} />
@@ -40,7 +41,7 @@ export default function Show({ token, email, inviter, step }: Props) {
                     <Input
                         name="email"
                         type="email"
-                        label="Email address"
+                        label={t('Email address')}
                         defaultValue={email}
                         autoComplete="username"
                         readOnly
@@ -50,7 +51,11 @@ export default function Show({ token, email, inviter, step }: Props) {
                     {step === 'log_in' && <ExistingAccount />}
 
                     <Button type="submit" variant="primary" className="w-full">
-                        {{ join: 'Create account', log_in: 'Log in and accept', accept: 'Accept' }[step]}
+                        {t(
+                            { join: msg('Create account'), log_in: msg('Log in and accept'), accept: msg('Accept') }[
+                                step
+                            ],
+                        )}
                     </Button>
                 </Form>
             )}
@@ -61,12 +66,12 @@ export default function Show({ token, email, inviter, step }: Props) {
 function NewAccount() {
     return (
         <>
-            <Input name="name" label="Name" placeholder="Full name" autoComplete="name" autoFocus required />
+            <Input name="name" label={t('Name')} placeholder={t('Full name')} autoComplete="name" autoFocus required />
             <Input
                 name="password"
                 type="password"
-                label="Password"
-                placeholder="Password"
+                label={t('Password')}
+                placeholder={t('Password')}
                 autoComplete="new-password"
                 viewable
                 required
@@ -74,8 +79,8 @@ function NewAccount() {
             <Input
                 name="password_confirmation"
                 type="password"
-                label="Confirm password"
-                placeholder="Confirm password"
+                label={t('Confirm password')}
+                placeholder={t('Confirm password')}
                 autoComplete="new-password"
                 viewable
                 required
@@ -90,18 +95,20 @@ function ExistingAccount() {
             <Input
                 name="password"
                 type="password"
-                label="Password"
-                description="You already have an account with this address."
+                label={t('Password')}
+                description={t('You already have an account with this address.')}
                 autoComplete="current-password"
                 autoFocus
                 viewable
                 required
             />
             <Link href="/forgot-password" variant="subtle" className="absolute end-0 -top-1.5 py-1.5 text-sm">
-                Forgot password?
+                {t('Forgot password?')}
             </Link>
             <Text>
-                No password? <Link href="/login">Log in another way</Link>, then open the link from your email again.
+                {rich('No password? :login, then open the link from your email again.', {
+                    login: <Link href="/login">{t('Log in another way')}</Link>,
+                })}
             </Text>
         </div>
     );
@@ -112,15 +119,17 @@ function OtherAccount({ email }: { email: string }) {
 
     return (
         <div className="flex flex-col gap-6">
-            <Callout variant="warning" heading="You are logged in with another account">
+            <Callout variant="warning" heading={t('You are logged in with another account')}>
                 <Text className="wrap-anywhere">
-                    This invitation is for {email}, but you are logged in as {auth.user?.email}. Log out, then open the
-                    link from your email again.
+                    {t(
+                        'This invitation is for :email, but you are logged in as :other. Log out, then open the link from your email again.',
+                        { email, other: auth.user?.email ?? '' },
+                    )}
                 </Text>
             </Callout>
             <Form action="/logout" method="post">
                 <Button type="submit" className="w-full">
-                    Log out
+                    {t('Log out')}
                 </Button>
             </Form>
         </div>

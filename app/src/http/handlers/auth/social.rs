@@ -8,6 +8,7 @@ use laravel::auth::social::{self, Provider};
 use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
 use laravel::db;
 use laravel::hash::Password;
+use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -22,16 +23,6 @@ use crate::validation::Storable;
 
 /// How long a sign-in with the staff mark counts, so that people who leave stop being staff.
 const STAFF_DAYS: i64 = 30;
-
-const CANCELLED: &str = "The sign-in was cancelled.";
-const EXPIRED: &str = "The sign-in took too long or was already used. Please try again.";
-const OTHER_DOMAIN: &str = "This Google account does not belong to the institute. Choose your institute account.";
-const NO_ADDRESS: &str = "Your institute account has no email address that we can use.";
-const UNCONFIRMED: &str = "This email address already has an account here, and the institute has not confirmed that the \
-     address is yours. Log in the way you did before, or reset your password.";
-const DISABLED: &str = "This account is disabled. Ask an administrator for help.";
-const TAKEN: &str =
-    "This email address already belongs to another institute account here. Ask your administrator for help.";
 
 pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Redirect> {
     chosen(&provider).await?.redirect()
@@ -49,12 +40,19 @@ pub async fn callback(
     let sign_in = chosen(&provider).await?;
     let profile = match sign_in.user().await? {
         Ok(profile) => profile,
-        Err(social::Error::Denied) => return Ok(refused(CANCELLED)),
-        Err(social::Error::InvalidState) => return Ok(refused(EXPIRED)),
+        Err(social::Error::Denied) => return Ok(refused(lang::get!("The sign-in was cancelled."))),
+        Err(social::Error::InvalidState) => {
+            return Ok(refused(lang::get!(
+                "The sign-in took too long or was already used. Please try again."
+            )));
+        }
         Err(error) => return Err(error.into()),
     };
     if !sign_in.institute.system.admits(&profile.raw) {
-        return Ok(refused(OTHER_DOMAIN));
+        return Ok(refused(lang::get!(
+            "This Google account does not belong to the institute. Choose your institute \
+     account."
+        )));
     }
     let staff_until = sign_in
         .institute
@@ -71,11 +69,14 @@ pub async fn callback(
         Found::New(user) => (user, true),
         Found::Elsewhere(provider) => {
             return Ok(match SignIn::with(&provider).await? {
-                Some(SignIn { institute, .. }) => refused(&format!(
-                    "You already have an account here. Log in with {} instead.",
-                    institute.name
+                Some(SignIn { institute, .. }) => refused(lang::get!(
+                    "You already have an account here. Log in with :name instead.",
+                    name = institute.name
                 )),
-                None => refused(TAKEN),
+                None => refused(lang::get!(
+                    "This email address already belongs to another institute account here. Ask your \
+     administrator for help."
+                )),
             });
         }
         Found::Refused(why) => return Ok(refused(why)),
@@ -95,8 +96,8 @@ pub async fn callback(
     Ok(redirect!(verifications::create))
 }
 
-fn refused(why: &str) -> Redirect {
-    redirect!(sessions::create).with_errors(InvalidInput::new().with("institute", why))
+fn refused(why: impl Into<String>) -> Redirect {
+    redirect!(sessions::create).with_errors(InvalidInput::new().with("institute", why.into()))
 }
 
 enum Found {
@@ -104,7 +105,7 @@ enum Found {
     New(User),
     /// The account is linked to another system. It stays with that one, which alone says whether the person is staff.
     Elsewhere(Provider),
-    Refused(&'static str),
+    Refused(String),
 }
 
 /// The account that this institute account opens, made or linked if need be.
@@ -122,7 +123,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
 
         if let Some(mut user) = linked {
             if user.disabled_at.is_some() {
-                return Ok(Found::Refused(DISABLED));
+                return Ok(Found::Refused(lang::get!(
+                    "This account is disabled. Ask an administrator for help."
+                )));
             }
             let confirms = confirmed && address.as_ref() == Some(&user.email);
             let email_verified_at = user.email_verified_at.or(confirms.then_some(now));
@@ -136,7 +139,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         }
 
         let Some(address) = &address else {
-            return Ok(Found::Refused(NO_ADDRESS));
+            return Ok(Found::Refused(lang::get!(
+                "Your institute account has no email address that we can use."
+            )));
         };
         let existing = User::query()
             .filter(User::email.eq(address))
@@ -159,16 +164,25 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         };
 
         if !confirmed {
-            return Ok(Found::Refused(UNCONFIRMED));
+            return Ok(Found::Refused(lang::get!(
+                "This email address already has an account here, and the institute has not \
+     confirmed that the address is yours. Log in the way you did before, or reset \
+     your password."
+            )));
         }
         if user.disabled_at.is_some() {
-            return Ok(Found::Refused(DISABLED));
+            return Ok(Found::Refused(lang::get!(
+                "This account is disabled. Ask an administrator for help."
+            )));
         }
         if user.has_verified_email()
             && let Some(provider) = &user.provider
         {
             return Ok(if *provider == profile.provider {
-                Found::Refused(TAKEN)
+                Found::Refused(lang::get!(
+                    "This email address already belongs to another institute account here. Ask your \
+     administrator for help."
+                ))
             } else {
                 Found::Elsewhere(provider.clone())
             });
