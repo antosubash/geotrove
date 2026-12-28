@@ -8,6 +8,8 @@ interface Setup {
     /** An SVG, or nothing if the address is too long for one. */
     qr_code: string | null;
     key: string;
+    /** Opens an authenticator app on this device with the key filled in. */
+    url: string;
 }
 
 interface Props {
@@ -69,7 +71,7 @@ function Confirm({ setup }: { setup: Setup }) {
         <div className="flex flex-col gap-6">
             <Text>
                 {setup.qr_code
-                    ? 'Scan this picture with your authenticator app. On the same phone, or if that does not work, enter the key in the app instead.'
+                    ? 'Scan this picture with your authenticator app. If the app is on this phone, use the button below it instead. You can also type the key into the app.'
                     : 'Enter this key in your authenticator app.'}
             </Text>
             {setup.qr_code && (
@@ -79,6 +81,10 @@ function Confirm({ setup }: { setup: Setup }) {
                     className="size-48 rounded-lg bg-white"
                 />
             )}
+            {/* A phone cannot scan its own screen. */}
+            <Button render={<a href={setup.url} />} className="self-start sm:hidden">
+                Open in your authenticator app
+            </Button>
             <Input label="Key" value={setup.key} className="font-mono" readOnly copyable />
 
             <Form action="/account/two-step/confirm" method="post" resetOnError className="flex flex-col gap-6">

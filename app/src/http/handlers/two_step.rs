@@ -16,7 +16,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
     // A very long address does not fit into a QR code. The key works without it.
     let setup = two_step
         .pending()?
-        .map(|setup| json!({ "qr_code": setup.qr_code_svg().ok(), "key": setup.secret() }));
+        .map(|setup| json!({ "qr_code": setup.qr_code_svg().ok(), "key": setup.secret(), "url": setup.otpauth_url() }));
     let codes = user.two_factor.as_ref().map(|credentials| credentials.recovery_codes());
     let new_codes = codes.filter(|_| session.pull::<bool>(NEW_CODES).is_some());
 
