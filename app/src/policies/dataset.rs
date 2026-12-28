@@ -343,6 +343,11 @@ impl Dataset {
         Self::matching_or_404(id, Self::visible_to(visitor)).await
     }
 
+    /// Whoever may decide about a report on one of its photos: those who check them, and administrators.
+    pub fn judged_by(visitor: &Visitor) -> Condition {
+        Self::edited_by(visitor) | Dataset::reports.exists_where(ImageReport::overseen_by(visitor))
+    }
+
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
     }
@@ -614,7 +619,12 @@ impl Image {
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+        Self::seen_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `visible_or_404` for a visitor who is known already.
+    pub async fn seen_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(visitor)).await
     }
 
     /// For the decisions about a photo that an editor may take too.
@@ -643,6 +653,26 @@ impl ImageReport {
             Through::Browser | Through::Script(_) => ImageReport::dataset.exists_where(Dataset::edited_by(visitor)),
             Through::Assistant(_) => ImageReport::id.is_in(Vec::<Uuid>::new()),
         }
+    }
+
+    /// The reports that an administrator decides about: those that nobody has decided yet, about photos that someone has
+    /// checked. Others cannot see the rest anyway. Never through a token, because nobody would see who reads along.
+    pub fn overseen_by(visitor: &Visitor) -> Condition {
+        let is_shown = Image::state.eq(ImageState::Checked) & Image::version.exists_where(DatasetVersion::shown());
+
+        match (visitor.account(), visitor.through()) {
+            (Some(user), Through::Browser) if user.is_admin => {
+                ImageReport::decision.is_null() & ImageReport::image.exists_where(is_shown)
+            }
+            _ => ImageReport::id.is_in(Vec::<Uuid>::new()),
+        }
+    }
+
+    pub async fn overseen_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let overseen = Self::overseen_by(&Visitor::of(auth).await?);
+        let report = Self::query().filter(ImageReport::id.eq(id) & overseen).first();
+
+        report.await?.ok_or_else(|| laravel::abort(404))
     }
 
     pub async fn decidable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

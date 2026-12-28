@@ -1,6 +1,7 @@
 import { Checkbox, Text } from '@fluxui-dev/react';
 
 import type { MapVersion } from '@/lib/dataset-map';
+import { t } from '@/lib/i18n';
 import { layerColour } from '@/lib/layer-colour';
 import { layerStyle, legendOf, type ClassStyle, type Style } from '@/lib/style';
 
@@ -37,7 +38,7 @@ export function LayerLegend({ layers, style, hidden, onToggle }: LayerLegendProp
                     entries.length > 0 ? (
                         // Inline, as a paragraph may not stand in the label of a box.
                         <Text inline className="font-medium wrap-anywhere">
-                            {layer.name} by {saved!.by}
+                            {t(':layer by :column', { layer: layer.name, column: saved!.by! })}
                         </Text>
                     ) : (
                         <Entry colour={saved?.colour ?? layerColour(index)} text={layer.name} />

@@ -104,17 +104,22 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             What you report about a photo, with the time and that it was you. The owner and the editors
-                            of the collection read the report, but do not see who sent it. It stays until the collection
-                            is deleted, without your name once you close your account. Who decided about it is stored
-                            too. The owner sees that in the access log if the photo was withheld or deleted, and nobody
-                            sees it otherwise.
+                            of the collection and the administrators read the report, but do not see who sent it. You
+                            see what became of it. It stays until the collection is deleted, without your name once you
+                            close your account. Who decided about it is stored too. The owner sees that in the access
+                            log if the photo was withheld or deleted, and nobody sees it otherwise.
+                        </Fact>
+                        <Fact>
+                            If you check a collection of photos, which reports you were told about by email, and when,
+                            until the report goes or you close your account.
                         </Fact>
                         <Fact>What an AI assistant wants to change or share in your name, for about 30 days.</Fact>
                     </Part>
                     <Part title="Who sees your name">
                         <Fact>
                             Everyone who can open a dataset or project of yours sees your name. If it is public, that is
-                            everyone.
+                            everyone, and public photos are listed for other maps and websites with your name if you
+                            name no authors.
                         </Fact>
                         <Fact>
                             When someone shares a dataset or project with you, its owner sees your name and email
@@ -130,7 +135,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             much you store and which of your files could not be converted, without the names of files or
                             datasets. An administrator can open a private dataset for one hour if they give a reason,
                             but not a collection of photos. The owner gets their name, email address and reason by
-                            email.
+                            email. Of the photos in collections, they see single ones that were reported, until someone
+                            has decided about the report.
                         </Fact>
                         <Fact>Whoever runs the server can reach everything that is stored on it.</Fact>
                     </Part>
@@ -159,6 +165,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             their name and email address and the name of the file. Who checked a photo is stored too,
                             but shown to nobody.
                         </Fact>
+                        <Fact>
+                            When an administrator looks at a reported photo that they could not see otherwise, the log
+                            keeps their name and email address and the name of the file.
+                        </Fact>
                         <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
                     </Part>
                     <Part title="Your visits">
@@ -168,8 +178,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             Your network address, and the email address that you type to log in, are also remembered for
-                            up to a few hours. This limits how much one visitor can ask for, and counts a visit to a
-                            public dataset once.
+                            up to a day. This limits how much one visitor can ask for, and counts a visit to a public
+                            dataset once.
                         </Fact>
                         <Fact>
                             Cookies keep you logged in and protect the forms. With “Remember me”, one of them stays for
@@ -177,6 +187,18 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             The pages have no advertising and no tracking, and load nothing from other websites.
+                        </Fact>
+                    </Part>
+                    <Part title="Reports without an account">
+                        <Fact>
+                            When you report a photo without an account: what you write, the time, and your email address
+                            with your language if you leave one. Those who decide about the report read what you write,
+                            but do not see your address.
+                        </Fact>
+                        <Fact>
+                            Your address is removed from the report as soon as someone has decided, and we send you one
+                            email about that. Until then it stays, or until the collection is deleted. If that email
+                            cannot be sent, it is kept with the address for some time, like other failed emails.
                         </Fact>
                     </Part>
                     <Part title="What leaves the system">

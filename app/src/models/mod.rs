@@ -29,7 +29,7 @@ pub use grant::{Grant, GrantRole};
 pub use group::{Group, GroupMember};
 pub use image::{Image, ImageSize, ImageState};
 pub use image_deletion::ImageDeletion;
-pub use image_report::{ImageReport, Reason, Verdict};
+pub use image_report::{ImageReport, Reason, ReportNotice, Verdict};
 pub use invitation::Invitation;
 pub use meta::Meta;
 pub use project::{Project, ProjectAccess, ProjectMember, Role};

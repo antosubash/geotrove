@@ -10,8 +10,9 @@ use serde_json::json;
 
 use crate::models::{Dataset, Image, ImageReport, Reason, User};
 use crate::policies::Visitor;
+use crate::services::language;
 use crate::services::large_files::LargeFiles;
-use crate::services::reports::{self, Choice};
+use crate::services::reports::{self, Choice, New};
 use crate::validation::Storable;
 
 /// Something else in the address counts as left out.
@@ -43,6 +44,13 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Page> 
     ))
 }
 
+/// What this person has reported and what became of it, without the photos: they may be hidden since.
+pub async fn mine(auth: Auth<User>) -> laravel::Result<Page> {
+    let reports = reports::sent_by(&Visitor::of(&auth).await?).await?;
+
+    Ok(inertia::render("reports/mine", props! { reports }))
+}
+
 #[laravel::input]
 #[validate(anyone)]
 pub struct Report {
@@ -50,21 +58,30 @@ pub struct Report {
     reason: Option<Reason>,
     #[validate(max_length(1000), Storable)]
     note: Option<String>,
+    /// Someone without an account can leave it to learn what becomes of the report.
+    #[validate(email, max_length(255))]
+    email: Option<String>,
 }
 
-/// A guest who sees a public photo gets the same answer as everyone, and nothing is stored. The page offers them no
-/// form.
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let image = Image::visible_or_404(&auth, id).await?;
     let visitor = Visitor::of(&auth).await?;
-    if visitor.account().is_none() {
-        return Ok(Redirect::back());
-    }
-
     let form = request.validate::<Report>().await?;
     let reason = form.reason.ok_or_else(|| laravel::abort(422))?;
-    let status = if reports::report(&visitor, &image, reason, form.note.as_deref()).await? {
+    let status = if reports::report(
+        &visitor,
+        &image,
+        New {
+            reason,
+            note: form.note.as_deref(),
+            email: form.email.as_deref(),
+            language: language::of_request(&request).await?,
+            network: request.ip_network(),
+        },
+    )
+    .await?
+    {
         lang::get!("Others do not see the photo until someone has looked at it.")
     } else {
         lang::get!("The people who check this collection will look at it.")

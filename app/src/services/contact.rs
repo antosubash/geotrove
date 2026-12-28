@@ -2,6 +2,7 @@
 
 use laravel::auth::MustVerifyEmail;
 use laravel::feature;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::invalid;
@@ -31,12 +32,12 @@ pub async fn is_offered_to(visitor: &Visitor, dataset: &Dataset) -> laravel::Res
 /// Puts the message into the queue for the owner. Refuses it if the sender has sent too many lately.
 pub async fn send(dataset: &Dataset, sender: &User, message: &str) -> laravel::Result<()> {
     let Some(owner) = reachable_owner(dataset).await? else {
-        invalid!(message => "The owner cannot be reached at the moment.");
+        invalid!(message => lang::get!("The owner cannot be reached at the moment."));
     };
     if let Some(limit) = feature::value(settings::messages_per_day).await? {
         let asked = rate_limit::attempt(&format!("contact:{}", sender.id), Limit::per_day(limit.get())).await?;
         if asked.is_err() {
-            invalid!(message => "You have sent many messages lately. Try again in a few hours.");
+            invalid!(message => lang::get!("You have sent many messages lately. Try again in a few hours."));
         }
     }
 

@@ -1,13 +1,15 @@
 import { Badge, Button, Callout, Card, Heading, Link, Text } from '@fluxui-dev/react';
 import { CheckIcon, EyeIcon, EyeSlashIcon } from '@fluxui-dev/react/icons';
-import { Head, router } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { Head } from '@inertiajs/react';
+import { useRef } from 'react';
 
 import DeletePhoto from '@/components/DeletePhoto';
 import AppLayout from '@/layouts/AppLayout';
-import { formats, rich, t, tc } from '@/lib/i18n';
+import { day } from '@/lib/day';
+import { rich, t, tc } from '@/lib/i18n';
 import { addressOf, named, takenAt } from '@/lib/photos';
 import { type Reason, reasonNames } from '@/lib/reports';
+import { useDecision } from '@/lib/use-decision';
 
 interface Report {
     id: string;
@@ -90,56 +92,15 @@ export default function Reports({ waiting, reports, dataset }: Props) {
 }
 
 function ReportCard({ report, onDecided }: { report: Report; onDecided: () => void }) {
-    const [deciding, setDeciding] = useState<Decision>();
-    const [problem, setProblem] = useState('');
+    const { decide, button, problem } = useDecision<Decision>(
+        `/reports/${report.id}/decision`,
+        report.photo.run,
+        onDecided,
+    );
     const photo = named([report.photo])[0]!;
 
-    /** Rejects with what to tell the person. */
-    const decide = (decision: Decision) =>
-        new Promise<void>((resolve, reject) => {
-            setDeciding(decision);
-            setProblem('');
-            router.post(
-                `/reports/${report.id}/decision`,
-                // Which copy this person has looked at.
-                { decision, run: report.photo.run },
-                {
-                    preserveScroll: true,
-                    preserveState: true,
-                    onSuccess: () => {
-                        onDecided();
-                        resolve();
-                    },
-                    onError: (errors) => reject(new Error(Object.values(errors)[0])),
-                    onHttpException: (response) => {
-                        reject(
-                            new Error(
-                                response.status === 409 || response.status === 404
-                                    ? t(
-                                          'Someone else has decided about this report or covered the photo again. Reload the page.',
-                                      )
-                                    : t('The server could not store it. Try again in a moment.'),
-                            ),
-                        );
-                        return false;
-                    },
-                    onNetworkError: () => {
-                        reject(new Error(t('The connection was lost.')));
-                        return false;
-                    },
-                    onFinish: () => setDeciding(undefined),
-                },
-            );
-        });
-    const button = (decision: Decision) => ({
-        loading: deciding === decision,
-        disabled: deciding !== undefined,
-        className: 'grow sm:grow-0',
-        onClick: (event: React.MouseEvent) => {
-            // The second click of a double click would fall on the report that moves up.
-            if (event.detail < 2) decide(decision).catch((error: Error) => setProblem(error.message));
-        },
-    });
+    // One that is withheld stays so.
+    const willShow = report.hides && !photo.withheld;
 
     return (
         <Card size="sm" className="flex flex-col gap-4">
@@ -154,7 +115,7 @@ function ReportCard({ report, onDecided }: { report: Report; onDecided: () => vo
                     {rich(':photo in :collection, reported on :date', {
                         photo: photo.name,
                         collection: <Link href={`/datasets/${report.dataset.id}`}>{report.dataset.title}</Link>,
-                        date: new Date(report.created_at).toLocaleDateString(formats(), { dateStyle: 'medium' }),
+                        date: day(report.created_at),
                     })}
                 </Text>
                 {report.note && (
@@ -197,8 +158,8 @@ function ReportCard({ report, onDecided }: { report: Report; onDecided: () => vo
                 </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
-                <Button icon={report.hides ? EyeIcon : undefined} {...button('keep')}>
-                    {report.hides ? t('Nothing is wrong, show it') : t('Nothing is wrong')}
+                <Button icon={willShow ? EyeIcon : undefined} {...button('keep')}>
+                    {willShow ? t('Nothing is wrong, show it') : t('Nothing is wrong')}
                 </Button>
                 <Button icon={CheckIcon} {...button('corrected')}>
                     {t('I have corrected it')}

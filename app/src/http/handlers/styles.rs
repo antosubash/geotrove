@@ -4,6 +4,7 @@ use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
@@ -25,7 +26,10 @@ pub async fn edit(
     let version = styled_version(&auth, id).await?;
     let dataset = Dataset::find_or_fail(version.dataset_id).await?;
     let Some(drawn) = map::of(&tiles, files, &version, false).await else {
-        return Err(laravel::abort_with(409, "This file cannot be shown on a map."));
+        return Err(laravel::abort_with(
+            409,
+            lang::get!("This file cannot be shown on a map."),
+        ));
     };
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
@@ -89,7 +93,7 @@ async fn styled_version(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetV
         return Err(laravel::abort(404));
     }
     if version.status != Status::Ready {
-        return Err(laravel::abort_with(409, "This dataset is not ready yet."));
+        return Err(laravel::abort_with(409, lang::get!("This dataset is not ready yet.")));
     }
 
     Ok(version)

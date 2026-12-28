@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import ReportPhoto from '@/components/ReportPhoto';
+import type { ReportForm } from '@/lib/reports';
 import { decide } from '@/lib/checking';
 import { addressOf, named, type PhotoList, photos, takenAt } from '@/lib/photos';
 
@@ -13,11 +14,11 @@ interface UnplacedProps {
     placing: string | undefined;
     /** Only for those who may give a photo a place. */
     onPlace?: (photo: { id: string; name: string }) => void;
-    canReport: boolean;
+    reportForm: ReportForm | null;
 }
 
 /** The photos without a place. */
-export function UnplacedPhotos({ list, placing, onPlace, canReport }: UnplacedProps) {
+export function UnplacedPhotos({ list, placing, onPlace, reportForm }: UnplacedProps) {
     const rows = useRef<HTMLUListElement>(null);
     if (list.count === 0) {
         return null;
@@ -65,9 +66,10 @@ export function UnplacedPhotos({ list, placing, onPlace, canReport }: UnplacedPr
                                 Place
                             </Button>
                         )}
-                        {canReport && (
+                        {reportForm && (
                             <ReportPhoto
                                 photo={photo}
+                                form={reportForm}
                                 // With its last photo, the list goes too.
                                 focusAfter={() =>
                                     list.count > 1

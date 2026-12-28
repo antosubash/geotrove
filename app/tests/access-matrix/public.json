@@ -1,0 +1,14 @@
+{
+    "GET /public/images.geojson": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /public/images/{image}/{size}": {
+        "right": "see",
+        "version": "images",
+        "as_guest": true,
+        "answer": 200
+    }
+}

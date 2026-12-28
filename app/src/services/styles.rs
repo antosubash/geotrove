@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use geotrove_tiles::Ramp;
 use laravel::db;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -87,7 +88,7 @@ impl StyleForm {
         let style = match self.kind {
             StyleKind::Ramp => {
                 let (Some(min), Some(max)) = (self.min, self.max) else {
-                    invalid!(min => "Enter the lowest and the highest value.");
+                    invalid!(min => lang::get!("Enter the lowest and the highest value."));
                 };
                 Style::Ramp {
                     min,
@@ -175,10 +176,10 @@ impl Fitted {
         }
     }
 
-    fn none(reason: &str) -> Self {
+    fn none(reason: String) -> Self {
         Self {
             style: None,
-            dropped: vec![reason.to_owned()],
+            dropped: vec![reason],
         }
     }
 }
@@ -189,9 +190,11 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
     match (style, meta) {
         (Style::Ramp { min, max, ramp }, Meta::Raster(_)) => {
             if colouring.is_some_and(|colouring| !colouring.range) {
-                Fitted::none("This file has colours of its own, so it takes no value range.")
+                Fitted::none(lang::get!(
+                    "This file has colours of its own, so it takes no value range."
+                ))
             } else if !(min.is_finite() && max.is_finite() && min < max) {
-                Fitted::none("The lowest value must be below the highest.")
+                Fitted::none(lang::get!("The lowest value must be below the highest."))
             } else {
                 Fitted::all(Style::Ramp { min, max, ramp })
             }
@@ -200,15 +203,17 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
             let mut values = HashSet::new();
             // The facts tell a colour image even when its file cannot be asked.
             if raster.source.bands >= 3 || colouring.is_some_and(|colouring| !colouring.classes) {
-                Fitted::none("This file has several bands, so it has no classes to colour.")
+                Fitted::none(lang::get!(
+                    "This file has several bands, so it has no classes to colour."
+                ))
             } else if classes.is_empty() || classes.len() > MOST {
-                Fitted::none("Enter between 1 and 64 classes.")
+                Fitted::none(lang::get!("Enter between 1 and 64 classes."))
             } else if !classes
                 .iter()
                 // Adding zero makes -0 the same as 0.
                 .all(|class| class.value.is_finite() && values.insert((class.value + 0.0).to_bits()))
             {
-                Fitted::none("Each class needs a number of its own.")
+                Fitted::none(lang::get!("Each class needs a number of its own."))
             } else {
                 Fitted::all(Style::Classes { classes })
             }
@@ -220,7 +225,7 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
                 .take(MOST_LAYERS)
                 .filter_map(|style| {
                     let Some(layer) = vector.layers.iter().find(|layer| layer.name == style.layer) else {
-                        dropped.push(format!("The file has no layer “{}”.", style.layer));
+                        dropped.push(lang::get!("The file has no layer “:layer”.", layer = style.layer));
                         return None;
                     };
                     Some(fit_layer(style, layer, &mut dropped))
@@ -232,7 +237,7 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
                 dropped,
             }
         }
-        _ => Fitted::none("The style was made for another kind of file."),
+        _ => Fitted::none(lang::get!("The style was made for another kind of file.")),
     }
 }
 
@@ -244,14 +249,29 @@ fn fit_layer(mut style: LayerStyle, layer: &Layer, dropped: &mut Vec<String>) ->
             .find(|field| field.name == name)
             .map(|field| field.kind)
     };
-    let lacks = |column: &str| format!("Layer “{}” has no column “{column}”.", layer.name);
+    let lacks = |column: &str| {
+        lang::get!(
+            "Layer “:layer” has no column “:column”.",
+            layer = layer.name,
+            column = column
+        )
+    };
 
     if style.mode != Mode::Single {
         let coloured = match style.by.as_deref().map(|by| (by, kind_of(by))) {
-            None => Err(format!("Choose the column that colours layer “{}”.", layer.name)),
+            None => Err(lang::get!(
+                "Choose the column that colours layer “:layer”.",
+                layer = layer.name
+            )),
             Some((by, None)) => Err(lacks(by)),
-            Some((by, Some(kind))) => stops(std::mem::take(&mut style.stops), style.mode, kind)
-                .map_err(|problem| format!("Column “{by}” of layer “{}”: {problem}", layer.name)),
+            Some((by, Some(kind))) => stops(std::mem::take(&mut style.stops), style.mode, kind).map_err(|problem| {
+                lang::get!(
+                    "Column “:column” of layer “:layer”: :problem",
+                    column = by,
+                    layer = layer.name,
+                    problem = problem
+                )
+            }),
         };
         match coloured {
             Ok(stops) => style.stops = stops,
@@ -280,12 +300,12 @@ fn fit_layer(mut style: LayerStyle, layer: &Layer, dropped: &mut Vec<String>) ->
 }
 
 /// The stops with values of the column's type, and in rising order if they are steps.
-fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, &'static str> {
+fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, String> {
     if mode == Mode::Steps && kind != FieldType::Number {
-        return Err("steps need a column of numbers.");
+        return Err(lang::get!("steps need a column of numbers."));
     }
     if stops.is_empty() || stops.len() > MOST {
-        return Err("enter between 1 and 64 values.");
+        return Err(lang::get!("enter between 1 and 64 values."));
     }
 
     let mut seen = HashSet::new();
@@ -300,17 +320,17 @@ fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, &'s
         };
         stop.value = match kind {
             FieldType::String => Value::String(text),
-            FieldType::Boolean => Value::Bool(text.parse().map_err(|_| "a value must be true or false.")?),
+            FieldType::Boolean => Value::Bool(text.parse().map_err(|_| lang::get!("a value must be true or false."))?),
             FieldType::Number => {
-                let number: f64 = text.parse().map_err(|_| "a value is not a number.")?;
+                let number: f64 = text.parse().map_err(|_| lang::get!("a value is not a number."))?;
                 if !number.is_finite() {
-                    return Err("a value is not a number.");
+                    return Err(lang::get!("a value is not a number."));
                 }
                 json!(number + 0.0)
             }
         };
         if !seen.insert(stop.value.to_string()) {
-            return Err("each value may appear once.");
+            return Err(lang::get!("each value may appear once."));
         }
         typed.push(stop);
     }

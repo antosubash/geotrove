@@ -51,21 +51,33 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Response> {
     let image = Image::visible_or_404(&auth, id).await?;
-    let (Some(run_id), Some(size)) = (image.current_run_id, ImageSize::named(&size)) else {
+    let size = ImageSize::named(&size).ok_or_else(|| laravel::abort(404))?;
+    if image.current_run_id.is_none() {
         return Err(laravel::abort(404));
-    };
+    }
 
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         AccessLog::shown_photo(&Visitor::of(&auth).await?, image.dataset_id).await?;
     }
 
+    copy(&image, size, files, &request).await
+}
+
+/// Sends one of the copies to someone who may see it.
+pub async fn copy(
+    image: &Image,
+    size: ImageSize,
+    files: Inject<LargeFiles>,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let run_id = image.current_run_id.ok_or_else(|| laravel::abort(404))?;
     // A run never changes its copies. Cleaning again makes a new one.
     let etag = format!("\"{run_id}-{}\"", size.file_name());
-    if already_has(&request, &etag) {
+    if already_has(request, &etag) {
         return Ok(cached(Response::new(()).with_status(304), etag));
     }
-    let (length, photo) = read(files, Image::copy_key(image.version_id, id, run_id, size)).await?;
+    let (length, photo) = read(files, Image::copy_key(image.version_id, image.id, run_id, size)).await?;
 
     Ok(cached(
         Response::new(Body::from_stream(photo))
@@ -125,7 +137,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 }
 
 /// The size and the bytes of a stored file. A photo has at most 100 MB, so access is not checked again while it is sent.
-async fn read(
+pub async fn read(
     files: Inject<LargeFiles>,
     key: String,
 ) -> laravel::Result<(u64, impl Stream<Item = laravel::Result<Bytes>> + Send + 'static)> {

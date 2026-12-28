@@ -13,7 +13,7 @@ import {
 
 import { layerColour } from '@/lib/layer-colour';
 import { addMapTools } from '@/lib/map-tools';
-import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
+import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
 import { openPopup, popupContent } from '@/lib/popup';
 import { showValues } from '@/lib/raster-values';
 import { colourOf, layerStyle, type Style } from '@/lib/style';
@@ -114,7 +114,13 @@ export async function createDatasetMap(
     ];
     // A single point has no size, and would otherwise be shown as close as the map goes.
     const fitBoundsOptions = { padding: 24, maxZoom: Math.max(version.maxzoom, 4) };
-    map = new Map({ container: element, style: datasetStyle(version, scheme), bounds, fitBoundsOptions, ...PLAIN_MAP });
+    map = new Map({
+        container: element,
+        style: datasetStyle(version, scheme),
+        bounds,
+        fitBoundsOptions,
+        ...plainMap(),
+    });
     keepNorthUp(map);
     addMapTools(map, bounds, fitBoundsOptions);
     schemes.set(map, scheme);

@@ -1,5 +1,6 @@
 /** The tools on the map of a dataset: full screen, the whole dataset again, a scale and coordinates. */
 
+import { msg, t } from '@/lib/i18n';
 import {
     FullscreenControl,
     ScaleControl,
@@ -25,9 +26,9 @@ export function addMapTools(map: Map, bounds: LngLatBoundsLike, fit: FitBoundsOp
 /** Latitude first, as it is usually said. Four decimals are about ten metres. */
 export function coordinatesText({ lng, lat }: { lng: number; lat: number }): string {
     const part = (value: number, positive: string, negative: string) =>
-        `${Math.abs(value).toFixed(4)}° ${value < 0 ? negative : positive}`;
+        `${Math.abs(value).toFixed(4)}° ${t(value < 0 ? negative : positive)}`;
 
-    return `${part(lat, 'N', 'S')}, ${part(lng, 'E', 'W')}`;
+    return `${part(lat, msg('N'), msg('S'))}, ${part(lng, msg('E'), msg('W'))}`;
 }
 
 function wholeDataset(bounds: LngLatBoundsLike, fit: FitBoundsOptions): IControl {
@@ -38,7 +39,7 @@ function wholeDataset(bounds: LngLatBoundsLike, fit: FitBoundsOptions): IControl
             group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
             const button = document.createElement('button');
             button.type = 'button';
-            button.title = 'Show the whole dataset';
+            button.title = t('Show the whole dataset');
             button.setAttribute('aria-label', button.title);
             button.className = 'map-whole';
             button.addEventListener('click', () => map.fitBounds(bounds, fit));
@@ -62,7 +63,7 @@ function coordinates(): IControl {
     const said = document.createElement('div');
     let tapped: LngLat | undefined;
 
-    const centreText = (place: LngLat) => `Centre: ${coordinatesText(place.wrap())}`;
+    const centreText = (place: LngLat) => t('Centre: :place', { place: coordinatesText(place.wrap()) });
 
     const show = (place: LngLat | undefined, { announce = false, centre = false } = {}) => {
         middle.hidden = !centre;

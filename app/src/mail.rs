@@ -2,6 +2,7 @@ use laravel::mail::Mailable;
 use serde::Serialize;
 
 use crate::models::User;
+use crate::models::Verdict;
 
 /// Someone whom an email or a page names with their address, so that people can check it.
 #[derive(Clone, Debug, Serialize)]
@@ -168,4 +169,33 @@ pub struct ContactEmail {
     /// The message, line by line, because a mail shows no line breaks of its own.
     pub lines: Vec<String>,
     pub url: String,
+}
+
+/// Tells someone who checks a collection that one of its photos is hidden until somebody decides about a report.
+#[derive(Mailable)]
+#[mail(subject = "A photo that you check was reported")]
+pub struct PhotoReportedEmail {
+    pub app: String,
+    pub title: String,
+    pub url: String,
+    pub account_url: String,
+}
+
+/// Tells someone without an account what became of their report. Without the photo, which may be hidden by now.
+#[derive(Mailable)]
+#[mail(subject = "Your report about a photo")]
+pub struct ReportOutcomeEmail {
+    /// Only while everyone can see the collection.
+    pub title: Option<String>,
+    pub verdict: Verdict,
+}
+
+/// Tells someone who checks collections that reports have come in, at most once a day.
+#[derive(Mailable)]
+#[mail(subject = "New reports about photos")]
+pub struct ReportsWaitEmail {
+    pub app: String,
+    pub waiting: u64,
+    pub url: String,
+    pub account_url: String,
 }

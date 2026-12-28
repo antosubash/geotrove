@@ -10,6 +10,7 @@ const SCREENS = [
     ['Accounts', '/admin/accounts'],
     ['Datasets', '/admin/datasets'],
     ['Groups', '/admin/groups'],
+    ['Reports', '/admin/reports'],
     ['Storage', '/admin/storage'],
     ['Failed conversions', '/admin/conversions'],
     ['Settings', '/admin/settings'],

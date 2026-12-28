@@ -1,0 +1,20 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>{{ __("Your report about a photo") }}</h1>
+    {% if title %}
+        <p>{{ __("Someone gave this address to learn what becomes of a report about a photo in “:collection”.", collection=title) }}</p>
+    {% else %}
+        <p>{{ __("Someone gave this address to learn what becomes of a report about a photo.") }}</p>
+    {% endif %}
+    {% if verdict == "keep" %}
+        <p>{{ __("Someone has looked at the photo and found nothing wrong.") }}</p>
+    {% elif verdict == "withhold" %}
+        <p>{{ __("The photo was hidden from others.") }}</p>
+    {% elif verdict == "corrected" %}
+        <p>{{ __("It was corrected.") }}</p>
+    {% else %}
+        <p>{{ __("The photo was deleted.") }}</p>
+    {% endif %}
+    <p>{{ __("Your address is no longer stored with the report. If you did not send one, you can ignore this email.") }}</p>
+{% endblock %}

@@ -3,6 +3,7 @@ import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
 import type { Facts } from '@/lib/facts';
+import { t } from '@/lib/i18n';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 
 export interface ReadyFile {
@@ -55,11 +56,13 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
             {latest?.status === 'failed' && (
                 <Callout
                     variant="danger"
-                    heading={latest.is_import ? 'The import from Zenodo failed' : 'The file could not be converted'}
+                    heading={
+                        latest.is_import ? t('The import from Zenodo failed') : t('The file could not be converted')
+                    }
                     className="self-stretch"
                 >
                     <Text className="wrap-anywhere">
-                        {latest.name}: {latest.reason ?? 'Something went wrong on the server.'}
+                        {latest.name}: {latest.reason ?? t('Something went wrong on the server.')}
                     </Text>
                 </Callout>
             )}
@@ -76,12 +79,12 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
                         variant="primary"
                         icon={ArrowDownTrayIcon}
                     >
-                        Download
+                        {t('Download')}
                     </Button>
                     {attachments.length > 0 && <Attachments attachments={attachments} />}
                 </>
             ) : (
-                !latest && !isWithdrawn && !canUpload && <Text>There is no file to download yet.</Text>
+                !latest && !isWithdrawn && !canUpload && <Text>{t('There is no file to download yet.')}</Text>
             )}
         </div>
     );
@@ -90,7 +93,7 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
 function Attachments({ attachments }: { attachments: Attachment[] }) {
     return (
         <div className="self-stretch">
-            <Heading level={2}>Attachments</Heading>
+            <Heading level={2}>{t('Attachments')}</Heading>
             <ul className="mt-2 flex flex-col gap-1">
                 {attachments.map((attachment) => (
                     <li key={attachment.id}>
@@ -114,13 +117,13 @@ function Waiting({ latest }: { latest: Latest }) {
 
     return (
         <Callout
-            heading={isImporting ? 'Your files are being fetched from Zenodo' : 'Your file is being converted'}
+            heading={isImporting ? t('Your files are being fetched from Zenodo') : t('Your file is being converted')}
             className="self-stretch"
         >
             <Text className="wrap-anywhere">
                 {isImporting
-                    ? 'You can leave this page. It updates by itself.'
-                    : (latest.reason ?? `${latest.name} has arrived. This page updates by itself.`)}
+                    ? t('You can leave this page. It updates by itself.')
+                    : (latest.reason ?? t(':name has arrived. This page updates by itself.', { name: latest.name }))}
             </Text>
         </Callout>
     );

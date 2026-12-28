@@ -15,6 +15,7 @@ use app::services::large_files::{LargeFiles, PART_SIZE};
 use app::services::zenodo::{Zenodo, guarded_client, record_id};
 use laravel::axum::body::Body;
 use laravel::http::client::{self, HttpFake, Request};
+use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::{db, mail, queue};
@@ -507,6 +508,32 @@ async fn a_damaged_or_longer_file_ends_the_import_and_leaves_nothing(app: Applic
         drop(zenodo);
         app.travel(1.minutes());
     }
+
+    Ok(())
+}
+
+/// Others read the reason too, and the API, so it must not follow whoever started the import.
+#[laravel::test(app = app_with_queue)]
+async fn the_reason_of_a_failed_import_stays_english(app: Application) -> laravel::Result<()> {
+    let mut owner = user().await?;
+    update!(owner {
+        locale: Some("de".to_owned())
+    })
+    .await?;
+    let _zenodo = client::fake()
+        .with("*/content", client::response().status(410))
+        .with("https://zenodo.org/api/records/7254221", usual());
+    import(&app, &owner, "heights.tif").await.assert_redirect();
+    let version = DatasetVersion::query().first_or_fail().await?;
+
+    run(&app).await;
+
+    let failed = fresh(&version).await?;
+    assert_eq!(failed.status, Status::Failed);
+    assert_eq!(
+        failed.failure_reason.as_deref(),
+        Some("This record was removed from Zenodo.")
+    );
 
     Ok(())
 }

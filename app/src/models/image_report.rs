@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -43,6 +43,10 @@ pub struct ImageReport {
     pub image_id: Option<Uuid>,
     /// Who reported it. Those who decide are not told.
     pub user_id: Option<u64>,
+    /// Of someone without an account who wants to know what becomes of it, until it is decided. Nobody is shown it.
+    pub email: Option<String>,
+    /// Of the email about that.
+    pub language: Option<String>,
     pub reason: Reason,
     /// Whether the photo is hidden from others until someone has decided.
     pub hides: bool,
@@ -58,4 +62,15 @@ pub struct ImageReport {
     pub dataset: BelongsTo<Dataset>,
     #[belongs_to]
     pub image: BelongsTo<Option<Image>>,
+    #[has_many(foreign_key = "report_id")]
+    pub notices: HasMany<ReportNotice>,
+}
+
+/// Someone who decides was told about a report by email.
+#[model]
+pub struct ReportNotice {
+    pub id: u64,
+    pub report_id: Uuid,
+    pub user_id: u64,
+    pub created_at: Timestamp,
 }

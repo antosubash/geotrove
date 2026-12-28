@@ -132,7 +132,8 @@ pub async fn keep_originals(auth: Auth<User>, Params(id): Params<Uuid>, request:
 
 async fn set_withheld(auth: &Auth<User>, id: Uuid, is_withheld: bool) -> laravel::Result<Response> {
     let image = Image::checkable_or_404(auth, id).await?;
-    checking::withhold(&Visitor::of(auth).await?, &image, is_withheld).await?;
+    let visitor = Visitor::of(auth).await?;
+    checking::withhold(&visitor, &image, is_withheld, Dataset::edited_by(&visitor)).await?;
 
     Ok(Response::new(()).with_status(204))
 }

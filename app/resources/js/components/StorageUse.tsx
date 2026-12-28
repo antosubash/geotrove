@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 /** How much of the storage someone uses. All sizes are written as people read them, such as "1 GB". */
 export interface Storage {
     used: string;
@@ -9,9 +11,9 @@ export interface Storage {
 export default function StorageUse({ storage: { used, limit, left } }: { storage: Storage }) {
     const use =
         limit === null
-            ? `You use ${used} of storage.`
-            : `You use ${used} of your ${limit} of storage, so ${left} is left.`;
+            ? t('You use :used of storage.', { used })
+            : t('You use :used of your :limit of storage, so :left is left.', { used, limit, left: left ?? '' });
 
     // Else the number looks wrong beside the files one can see.
-    return `${use} Unfinished uploads and imports count too.`;
+    return `${use} ${t('Unfinished uploads and imports count too.')}`;
 }

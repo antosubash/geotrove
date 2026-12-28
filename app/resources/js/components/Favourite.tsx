@@ -3,6 +3,8 @@ import { StarIcon } from '@fluxui-dev/react/icons';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { t } from '@/lib/i18n';
+
 /** Marks a dataset, or takes the mark away. Nobody else learns of it. */
 export default function Favourite({ datasetId, marked }: { datasetId: string; marked: boolean }) {
     const [isSaving, setIsSaving] = useState(false);
@@ -23,7 +25,7 @@ export default function Favourite({ datasetId, marked }: { datasetId: string; ma
                 })
             }
         >
-            Favourite
+            {t('Favourite')}
         </Button>
     );
 }

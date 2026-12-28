@@ -4,6 +4,7 @@ import type { Map } from 'maplibre-gl';
 import { useRef, useState } from 'react';
 
 import DatasetMap, { RAMPS } from '@/components/DatasetMap';
+import { t } from '@/lib/i18n';
 import LayerStyleFields from '@/components/LayerStyleFields';
 import StyleRows from '@/components/StyleRows';
 import AppLayout from '@/layouts/AppLayout';
@@ -25,15 +26,15 @@ export default function StylePage(props: Props) {
     const { dataset, map } = props;
     return (
         <AppLayout>
-            <Head title={`Map style of ${dataset.title}`} />
+            <Head title={t('Map style of :title', { title: dataset.title })} />
 
             <div className="flex max-w-3xl flex-col gap-6">
                 <div>
                     <Heading size="xl" level={1}>
-                        Map style
+                        {t('Map style')}
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">
-                        Everyone who may open “{dataset.title}” sees the saved style first.
+                        {t('Everyone who may open “:title” sees the saved style first.', { title: dataset.title })}
                     </Text>
                 </div>
                 <Editor key={`${map.version_id}${props.unread}`} {...props} />
@@ -50,7 +51,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
     // Counted, so that a change made while a save is under way is not called saved.
     const edits = useRef(0);
     const [unsaved, setUnsaved] = useState(false);
-    const stopAsking = useAskBeforeLeaving(unsaved, 'Your changes to the style are not saved. Leave without them?');
+    const stopAsking = useAskBeforeLeaving(unsaved, t('Your changes to the style are not saved. Leave without them?'));
     const drawn = useRef<Map>(undefined);
     const url = `/versions/${map.version_id}/style`;
     const change = (part: Partial<Draft>) => {
@@ -113,7 +114,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
             />
 
             {dropped.length > 0 && (
-                <Callout variant="warning" heading="Part of the earlier style does not fit this file">
+                <Callout variant="warning" heading={t('Part of the earlier style does not fit this file')}>
                     {dropped.map((note) => (
                         <Text key={note} className="wrap-anywhere">
                             {note}
@@ -122,22 +123,24 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                 </Callout>
             )}
             {unread && (
-                <Callout variant="warning" heading="The file cannot be read right now">
-                    <Text>Its colours can be changed once it can. Try this page again in a moment.</Text>
+                <Callout variant="warning" heading={t('The file cannot be read right now')}>
+                    <Text>{t('Its colours can be changed once it can. Try this page again in a moment.')}</Text>
                 </Callout>
             )}
-            {!editable && !unread && <Text>This file is drawn in its own colours, so there is nothing to change.</Text>}
+            {!editable && !unread && (
+                <Text>{t('This file is drawn in its own colours, so there is nothing to change.')}</Text>
+            )}
 
             {draft.kind !== 'vector' && editable && (
                 <div className="flex flex-col gap-4">
                     {map.range && map.classes && (
                         <Select
-                            label="Colour by"
+                            label={t('Colour by')}
                             value={draft.kind}
                             onValueChange={(kind) => change({ kind: kind as Draft['kind'] })}
                         >
-                            <Select.Option value="ramp">Value range</Select.Option>
-                            <Select.Option value="classes">Classes</Select.Option>
+                            <Select.Option value="ramp">{t('Value range')}</Select.Option>
+                            <Select.Option value="classes">{t('Classes')}</Select.Option>
                         </Select>
                     )}
                     {draft.kind === 'ramp' ? (
@@ -145,26 +148,26 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                             <Input
                                 type="number"
                                 step="any"
-                                label="Lowest value"
+                                label={t('Lowest value')}
                                 value={draft.min}
                                 onChange={(event) => change({ min: event.target.value })}
                             />
                             <Input
                                 type="number"
                                 step="any"
-                                label="Highest value"
+                                label={t('Highest value')}
                                 value={draft.max}
                                 onChange={(event) => change({ max: event.target.value })}
                             />
                             {map.ramp && (
                                 <Select
-                                    label="Colours"
+                                    label={t('Colours')}
                                     value={draft.ramp}
                                     onValueChange={(ramp) => change({ ramp: ramp as Ramp })}
                                 >
                                     {Object.entries(RAMPS).map(([value, { name }]) => (
                                         <Select.Option key={value} value={value}>
-                                            {name}
+                                            {t(name)}
                                         </Select.Option>
                                     ))}
                                 </Select>
@@ -172,11 +175,11 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                         </div>
                     ) : (
                         <>
-                            <Text>Values without a class are not drawn.</Text>
+                            <Text>{t('Values without a class are not drawn.')}</Text>
                             <StyleRows
                                 rows={draft.classes}
-                                value="Value"
-                                add="Add class"
+                                value={t('Value')}
+                                add={t('Add class')}
                                 onChange={(classes) => change({ classes })}
                             />
                         </>
@@ -202,7 +205,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                 ))}
 
             {errors.length > 0 && (
-                <Callout variant="danger" heading="The style was not saved">
+                <Callout variant="danger" heading={t('The style was not saved')}>
                     {errors.map((error) => (
                         <Text key={error} className="wrap-anywhere">
                             {error}
@@ -214,14 +217,14 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
             <div className="flex flex-wrap items-center gap-3">
                 {editable && (
                     <Button variant="primary" onClick={save} disabled={saving}>
-                        Save as default view
+                        {t('Save as default view')}
                     </Button>
                 )}
-                {own_style && <Button onClick={remove}>Remove saved style</Button>}
+                {own_style && <Button onClick={remove}>{t('Remove saved style')}</Button>}
                 <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                    Back to the dataset
+                    {t('Back to the dataset')}
                 </Button>
-                {saved && <Text role="status">Saved.</Text>}
+                {saved && <Text role="status">{t('Saved.')}</Text>}
             </div>
         </>
     );

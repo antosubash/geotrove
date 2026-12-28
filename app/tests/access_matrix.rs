@@ -27,6 +27,7 @@
 //!   `images` the dataset is a collection, which no administrator can open, and `{image}` is a checked photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`. While it is not released, they get 404 on every route with a `version` but `images`.
+//! - `as_guest` is true for an address that gives everyone what a guest gets, whatever right they have themselves.
 //! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
@@ -47,8 +48,10 @@ use std::fs;
 
 use app::models::{Dataset, User};
 use app::services::tokens::{self, Holder};
+use app::settings;
 use laravel::auth::MustVerifyEmail;
 use laravel::axum::http::Method;
+use laravel::feature;
 use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
@@ -98,6 +101,8 @@ struct Guarded {
     upload: bool,
     withdrawn: Option<Value>,
     deleted: Option<Value>,
+    #[serde(default)]
+    as_guest: bool,
 }
 
 /// What a token must be allowed to do.
@@ -157,7 +162,10 @@ impl Route {
     }
 
     fn version(&self) -> Option<Version> {
-        self.guarded().and_then(|(_, route)| route.version)
+        match self {
+            Self::Administer(route) => route.version,
+            _ => self.guarded().and_then(|(_, route)| route.version),
+        }
     }
 
     fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
@@ -447,6 +455,8 @@ fn without_account(answer: Vec<String>) -> Vec<String> {
 async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
     // Nothing converts here.
     let _queue = queue::fake();
+    // It is for a day, and all guests here share a network. A minute between two requests fills up the other limits.
+    feature::deactivate(settings::guest_reports_per_day).await?;
     let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
@@ -483,6 +493,8 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             let right = if situation == OPENED && who == "administrator" && route.version() == Some(Version::Images) {
                 // Nobody opens a collection by giving a reason.
                 Right::None
+            } else if route.guarded().is_some_and(|(_, route)| route.as_guest) {
+                rights["guest"]
             } else {
                 rights[who]
             };

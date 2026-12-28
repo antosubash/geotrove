@@ -82,7 +82,8 @@ flowchart TB
 | `image_runs` | `id uuid, image_id, models jsonb, areas jsonb, unsure jsonb, checked_by nullable, checked_at nullable, created_at` |
 | `projects` | `id uuid, name, owner_id, access enum[private,shared,public], timestamps` |
 | `project_members` | `project_id, user_id, role enum[viewer,contributor], expires_at nullable`, unique on project and user |
-| `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, reason enum[private,offensive,rights,mistake], hides bool, note nullable, decision enum[keep,withhold,corrected,deleted] nullable, kept_run_id nullable, decided_by nullable, decided_at nullable, created_at`. Still to come: `email nullable` with the reports of guests, and `area jsonb nullable` |
+| `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, email nullable, language nullable, reason enum[private,offensive,rights,mistake], hides bool, note nullable, decision enum[keep,withhold,corrected,deleted] nullable, kept_run_id nullable, decided_by nullable, decided_at nullable, created_at`. Still to come: `area jsonb nullable` |
+| `report_notices` | Who was told about which report by email: `id, report_id, user_id, created_at`, one row for each pair |
 
 `models` is a list such as `[{"name":"grounding-dino-base","version":"…"}]`, and is empty for the copies that were made before anything looked for faces. `areas` and `unsure` hold places with edges from 0 to 1 from the top left corner, always left, top, right and bottom. `areas` is `[{"edges":[0.1,0.2,0.3,0.4],"shows":"face"}]`, `"plate"`, or `"hand"` for what a person has marked. `unsure` has a `reason` in place of `shows`: `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face`, `cut_off_face` or `too_large`. Only a place that is `too_large` is not covered. They never hold a cut-out of a face.
 
@@ -161,11 +162,13 @@ flowchart TB
 | `POST` and `DELETE /images/{image}/withhold` | checker | 4 |
 | `DELETE /images/{image}` | owner | 4 |
 | `PATCH /datasets/{dataset}/originals` for `keep_originals` | owner | 4 |
-| `POST /images/{image}/reports` | see; guests from Task 6 on | 5 |
-| `GET /reports` | signed in and verified; lists only what the person checks, or all for an administrator | 5 |
+| `POST /images/{image}/reports` | see; a guest can send `email` along | 5, 6 |
+| `GET /reports` | signed in and verified; lists only what the person checks | 5 |
 | `GET /reports/mine` | signed in and verified; own reports with reason and outcome, without the image | 5 |
-| `GET /reports/{report}/image` | checker or administrator; the cleaned image, never the original | 5 |
-| `POST /reports/{report}/decision` | checker; takes `decision` and `run`, the copy they looked at, and answers 409 if that is not the current one; “delete” only by the owner. An administrator can choose “withhold” or “keep” only | 5 |
+| `GET /admin/reports` | administrator; the undecided reports about checked images of all collections, with the owner's name but without title and file name | 5 |
+| `GET /admin/reports/{report}/image` | administrator, while the report is undecided; the cleaned image, never the original | 5 |
+| `POST /admin/reports/{report}/decision` | administrator; “withhold” or “keep” only, with `run` | 5 |
+| `POST /reports/{report}/decision` | checker; takes `decision` and `run`, the copy they looked at, and answers 409 if that is not the current one; “delete” only by the owner | 5 |
 | `GET /public/images.geojson` | everyone, always as a guest | 6 |
 | `GET /public/images/{image}/{small\|medium\|full}` | everyone, always as a guest | 6 |
 
@@ -200,7 +203,7 @@ The table shows checked images. The columns are what the project allows and the 
 | Editor of the collection | Cleaned images, also unchecked and withheld ones | The same | The same |
 | Person named on the collection | Cleaned images | Cleaned images | Cleaned images |
 | Project member, also the project's owner | Not found | Cleaned images | Cleaned images |
-| Administrator | Only reported images, on the reports screen | The same | The same, and as everyone else |
+| Administrator | Only reported images, on the reports page of the administration | The same | The same, and as everyone else |
 | Everyone else | Not found | Not found | Cleaned images whose licence allows sharing |
 
 Staff who see a collection because it is open to [all staff](release-1.md) count like members, so the licence closes nothing to them.
@@ -264,19 +267,19 @@ Everyone who can see an image can report it, on public images also guests. They 
 | Copyright or wrong credit | Stays visible, top of the list |
 | Wrong place, date or other mistake | Stays visible, joins the list |
 
-- **One screen shows all reported images,** with filters for project, reason, state and age. Checkers see those of their own collections, administrators see all. The log records when an administrator opens an image there that is not public.
+- **One screen shows all reported images** that wait for a person, the urgent ones first, or only those of one collection. Checkers see those of their own collections. Administrators have a page of their own with all of them, and open each image with a click. The log records that as `admin_open_photo`, unless they can see the image anyway. More filters can follow once lists get long.
 - **Decisions** are cover more, withhold, correct, keep, or delete, which only the owner can choose. A signed-in person sees the outcome in the list of their own reports. A guest who left an email address gets it by email.
-- **Against misuse,** each person can send `reports_per_day` reports, and later each network. Once a checker has kept an image after a report that hides, another report no longer hides it by itself, until the image is covered anew.
+- **Against misuse,** each person can send `reports_per_day` reports, and each network without a confirmed account `guest_reports_per_day`. Once a checker has kept an image after a report that hides, another report no longer hides it by itself, until the image is covered anew.
 - **Each report is decided on its own.** An image stays hidden until the last one that hides it is decided. Deleting the image ends them all.
-- **Privacy of the reporter:** besides the reporter, only checkers and administrators see the report. They are not told who sent it. A guest's email address is optional and is deleted when the report is closed.
+- **Privacy of the reporter:** besides the reporter, only checkers and administrators see the report. They are not told who sent it. A guest's email address is optional and is deleted when the report is closed. Only the email about the outcome still holds it until it is sent.
 
 ## The global address
 
-The first version is `/public/images.geojson`, a list that QGIS, Leaflet and MapLibre can open. It is enough for a few thousand images. Later come `/public/images/{z}/{x}/{y}.png`, dots for any map tool, and `/public/images/tiles.json`, vector tiles whose dots can be clicked. Each accepts a project as a filter.
+The first version is `/public/images.geojson`, a list that QGIS, Leaflet and MapLibre can open. It is enough for a few thousand images: it holds the newest 5,000, and says how many there are. Later come `/public/images/{z}/{x}/{y}.png`, dots for any map tool, and `/public/images/tiles.json`, vector tiles whose dots can be clicked. Each accepts a project as a filter, `?project=` with its id. The page of a project shows that address.
 
-- **An image appears only if** its project is public, the owner of its collection agreed to public, it is cleaned and checked, it is neither withheld nor hidden by a report, and its licence allows sharing.
+- **An image appears only if** a guest may see it and it has a place: its collection is public, and so is the project if it is in one, it is cleaned and checked, it is neither withheld nor hidden by a report, and its licence allows sharing.
 - **It ignores who is asking.** It always answers as for a guest, also when the visitor is signed in.
-- **Other websites may load it,** without cookies. This applies to the public addresses only. They have a request limit.
+- **Other websites may load it,** without cookies. Of the pages and files, this applies to the public addresses only; the API answers other websites too, for a token. They have a request limit for each network address, which counts people with an account too: `guest_downloads` for the list, `guest_tiles` for its photos.
 - **It reads from the database,** not from prepared files, so a withheld image is missing from the next request.
 - **Caching follows the tile routes:** `no-cache` with an `ETag`. Copies that others saved stay with them, which is why the check comes before publishing.
 
@@ -368,7 +371,7 @@ Automated tests use the committed photos and staged or generated ones, never tho
 
 **Tests**
 
-- one image for each condition under [The global address](#the-global-address) that is not met: each is missing from the list and 404 by its id
+- one image for each condition under [The global address](#the-global-address) that is not met: each is missing from the list and 404 by its id, but one without a place is only missing from the list
 - the owner, signed in, gets the same list as a guest
 - another website may read the public addresses, and no other route
 - a withheld image is missing from the next request
@@ -438,8 +441,8 @@ Measured on 28 December 2026 with the converter itself, on the same 200 photos. 
 | GPS missing, wrong or at 0,0 | List these photos and let the owner place them on the map | 1 |
 | Right to upload | The uploader confirms it and picks a licence for each collection | 1 |
 | Slow browsing | Make a small and a medium copy of each clean image | 1 |
-| Objections without an account | A public contact address next to the report form | 6 |
-| New reports go unnoticed | An email to checkers, at most once a day except for privacy reports | 5 |
+| Objections without an account | The setting `help_contact` next to the report form | 6 |
+| New reports go unnoticed | An email to checkers: at once when an image becomes hidden, and otherwise one a day at most, from `reports:tell` | 5 |
 
 Later: round exact places, for example near homes or nests of rare species, find similar photos, link a photo to a feature of a dataset, and download a collection as cleaned images with a table of places and credits.
 

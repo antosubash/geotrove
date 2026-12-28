@@ -19,6 +19,22 @@ pub async fn limit_guest_tiles(auth: Auth<User>, request: Request, next: Next) -
     limit_guests(limit, "guest-tiles", &auth, request, next).await
 }
 
+/// The same for the photos under `/public`, where everyone counts as a guest. Both share one allowance.
+#[middleware]
+pub async fn limit_public_photos(request: Request, next: Next) -> laravel::Result<Response> {
+    let limit = feature::value(settings::guest_tiles).await?;
+
+    by_network(limit, "guest-tiles", request, next).await
+}
+
+/// The list of them counts as a download, because it takes far more work.
+#[middleware]
+pub async fn limit_public_list(request: Request, next: Next) -> laravel::Result<Response> {
+    let limit = feature::value(settings::guest_downloads).await?;
+
+    by_network(limit, "guest-downloads", request, next).await
+}
+
 /// The same for downloads.
 #[middleware]
 pub async fn limit_guest_downloads(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
@@ -35,12 +51,23 @@ async fn limit_guests(
     request: Request,
     next: Next,
 ) -> laravel::Result<Response> {
-    match limit {
-        Some(limit) if Visitor::of(auth).await?.account().is_none() => {
-            let key = format!("{bucket}:{}", request.ip_network());
-
-            count_in_turn(&key, Limit::per_minute(limit.get()), request, next).await
-        }
-        _ => Ok(next.run(request).await),
+    if limit.is_some() && Visitor::of(auth).await?.account().is_none() {
+        by_network(limit, bucket, request, next).await
+    } else {
+        Ok(next.run(request).await)
     }
+}
+
+async fn by_network(
+    limit: Option<NonZeroU32>,
+    bucket: &str,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
+    let Some(limit) = limit else {
+        return Ok(next.run(request).await);
+    };
+    let key = format!("{bucket}:{}", request.ip_network());
+
+    count_in_turn(&key, Limit::per_minute(limit.get()), request, next).await
 }

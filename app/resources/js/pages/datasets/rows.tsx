@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/react';
 
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AppLayout from '@/layouts/AppLayout';
+import { formats, msg, t, tc } from '@/lib/i18n';
 
 type Value = string | number | boolean | null;
 
@@ -36,12 +37,12 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
 
     return (
         <AppLayout>
-            <Head title={`Table of ${dataset.title}`} />
+            <Head title={t('Table of :title', { title: dataset.title })} />
 
             <div className="flex flex-col gap-6">
                 <div>
                     <Heading size="xl" level={1}>
-                        Table
+                        {t('Table')}
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
                 </div>
@@ -49,7 +50,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                 {layers.length > 1 && (
                     <div className="w-full max-w-sm">
                         <Select
-                            label="Layer"
+                            label={t('Layer')}
                             value={String(layer)}
                             onChange={(event) =>
                                 router.get(
@@ -71,8 +72,8 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                 {isEmpty ? (
                     <Text>
                         {table.fitting === 0 || table.column_count === 0
-                            ? 'This table has nothing to show.'
-                            : 'The table ends before this place.'}
+                            ? t('This table has nothing to show.')
+                            : t('The table ends before this place.')}
                     </Text>
                 ) : (
                     // Other columns start at the left again.
@@ -104,7 +105,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                 )}
 
                 <Pages
-                    what="Rows"
+                    what="rows"
                     first={skip}
                     shown={table.rows.length}
                     all={table.fitting}
@@ -113,7 +114,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                 />
                 {table.column_count > COLUMNS && (
                     <Pages
-                        what="Columns"
+                        what="columns"
                         first={skip_columns}
                         shown={table.columns.length}
                         all={table.column_count}
@@ -123,7 +124,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                 )}
 
                 <Button href={`/datasets/${dataset.id}`} variant="ghost" className="self-start">
-                    Back to the dataset
+                    {t('Back to the dataset')}
                 </Button>
             </div>
         </AppLayout>
@@ -131,7 +132,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
 }
 
 interface PagesProps {
-    what: 'Rows' | 'Columns';
+    what: keyof typeof PAGES;
     first: number;
     shown: number;
     all: number;
@@ -139,27 +140,40 @@ interface PagesProps {
     to: (first: number) => string;
 }
 
+const PAGES = {
+    rows: {
+        label: msg('Rows'),
+        range: msg('Rows :first to :last of :all'),
+        previous: msg('Previous rows'),
+        next: msg('Next rows'),
+    },
+    columns: {
+        label: msg('Columns'),
+        range: msg('Columns :first to :last of :all'),
+        previous: msg('Previous columns'),
+        next: msg('Next columns'),
+    },
+};
+
 /** Says which part is shown, and leads to the parts beside it. */
 function Pages({ what, first, shown, all, step, to }: PagesProps) {
     const before = Math.max(0, Math.min(first, all) - step);
     const after = first + step;
-    const name = what.toLowerCase();
+    const words = PAGES[what];
+    const range = { first: format(first + 1), last: format(first + shown), all: format(all) };
+    const count = what === 'rows' ? tc(all, ':count row', ':count rows') : tc(all, ':count column', ':count columns');
 
     return (
-        <nav aria-label={what} className="flex flex-wrap items-center gap-3">
-            <Text role="status">
-                {shown > 0
-                    ? `${what} ${format(first + 1)} to ${format(first + shown)} of ${format(all)}`
-                    : `${format(all)} ${all === 1 ? name.slice(0, -1) : name}`}
-            </Text>
+        <nav aria-label={t(words.label)} className="flex flex-wrap items-center gap-3">
+            <Text role="status">{shown > 0 ? t(words.range, range) : count}</Text>
             {first > 0 && all > 0 && (
                 <Button href={to(before)} preserveState>
-                    Previous {name}
+                    {t(words.previous)}
                 </Button>
             )}
             {after < all && (
                 <Button href={to(after)} preserveState>
-                    Next {name}
+                    {t(words.next)}
                 </Button>
             )}
         </nav>
@@ -167,7 +181,7 @@ function Pages({ what, first, shown, all, step, to }: PagesProps) {
 }
 
 function format(count: number): string {
-    return count.toLocaleString();
+    return count.toLocaleString(formats());
 }
 
 function isNumber(type: string): boolean {

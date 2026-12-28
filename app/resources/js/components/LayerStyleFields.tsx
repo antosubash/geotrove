@@ -4,6 +4,7 @@ import StyleRows, { ColourField } from '@/components/StyleRows';
 import type { MapVersion } from '@/lib/dataset-map';
 import { layerColour } from '@/lib/layer-colour';
 import { MOST, type LayerDraft, type Mode } from '@/lib/style';
+import { t } from '@/lib/i18n';
 
 /** A column as a value of a list, so that no column is taken for "none". */
 const column = (name: string) => (name ? `column:${name}` : 'none');
@@ -26,7 +27,7 @@ export default function LayerStyleFields({
     const kind = layer.fields.find((field) => field.name === draft.by)?.type;
     const columns = (
         <>
-            <Select.Option value="none">None</Select.Option>
+            <Select.Option value="none">{t('None')}</Select.Option>
             {layer.fields.map((field) => (
                 <Select.Option key={field.name} value={column(field.name)}>
                     {field.name}
@@ -46,10 +47,10 @@ export default function LayerStyleFields({
     };
 
     return (
-        <section className="flex flex-col gap-4" aria-label={`Layer ${layer.name}`}>
+        <section className="flex flex-col gap-4" aria-label={t('Layer :name', { name: layer.name })}>
             <div className="flex items-center gap-3">
                 <ColourField
-                    label={`Colour of ${layer.name}`}
+                    label={t('Colour of :name', { name: layer.name })}
                     value={draft.colour}
                     onChange={(colour) => change({ colour })}
                 />
@@ -59,11 +60,11 @@ export default function LayerStyleFields({
             </div>
 
             {layer.fields.length === 0 ? (
-                <Text>This layer has no columns to colour or label by.</Text>
+                <Text>{t('This layer has no columns to colour or label by.')}</Text>
             ) : (
                 <>
                     <Select
-                        label="Colour by"
+                        label={t('Colour by')}
                         value={column(draft.by)}
                         onValueChange={(value) => {
                             const by = named(value);
@@ -76,32 +77,34 @@ export default function LayerStyleFields({
                     </Select>
                     {kind === 'number' && (
                         <Select
-                            label="Numbers are"
+                            label={t('Numbers are')}
                             value={draft.mode}
                             onValueChange={(mode) => change({ mode: mode as Mode })}
                         >
-                            <Select.Option value="steps">Steps: a colour from each number on</Select.Option>
-                            <Select.Option value="categories">Categories: a colour for each number</Select.Option>
+                            <Select.Option value="steps">{t('Steps: a colour from each number on')}</Select.Option>
+                            <Select.Option value="categories">
+                                {t('Categories: a colour for each number')}
+                            </Select.Option>
                         </Select>
                     )}
                     {draft.by && (
                         <>
                             <StyleRows
                                 rows={draft.stops}
-                                value={draft.mode === 'steps' ? 'From' : 'Value'}
-                                add={draft.mode === 'steps' ? 'Add step' : 'Add value'}
+                                value={draft.mode === 'steps' ? t('From') : t('Value')}
+                                add={draft.mode === 'steps' ? t('Add step') : t('Add value')}
                                 onChange={(stops) => change({ stops })}
                             />
                             {draft.mode === 'categories' && (
                                 <Button className="self-start" variant="ghost" onClick={addValues}>
-                                    Add values that the map shows
+                                    {t('Add values that the map shows')}
                                 </Button>
                             )}
                         </>
                     )}
 
                     <Select
-                        label="Label"
+                        label={t('Label')}
                         value={column(draft.label)}
                         onValueChange={(value) => change({ label: named(value) })}
                     >
@@ -109,7 +112,7 @@ export default function LayerStyleFields({
                     </Select>
 
                     <Checkbox.Group
-                        label="Show on a tap"
+                        label={t('Show on a tap')}
                         value={draft.popup}
                         onValueChange={(popup) => change({ popup })}
                     >

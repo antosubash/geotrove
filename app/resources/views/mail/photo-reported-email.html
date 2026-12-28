@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("A photo that you check was reported") }}</h1>
+    <p>{{ __("Someone has reported a photo in “:collection” because of something private or offensive. Others do not see it until you or someone else who checks the collection has decided.", collection=title) }}</p>
+
+    {{ mail.button(__("See the reports"), url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

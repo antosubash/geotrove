@@ -52,6 +52,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators give a dataset to a new owner on a page, without seeing what is in it; both owners get an email.
+- Administrators see the reported photos of all collections on a page and can withhold them; the owner sees in the access log which ones they looked at.
 - Administrators open a private dataset for one hour with a reason, which its owner gets by email and sees in the access log.
 - Administrators change the settings that cannot open private data on a page.
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
@@ -63,7 +64,10 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A collection of photos is shared and opened like a dataset; others see only its checked photos, and never an original.
 - The owner marks what the program has missed in a photo, and it is covered too.
 - The owner deletes single photos for good.
-- People report photos that they can see. A report about something private hides the photo until the owner or an editor has decided.
+- Maps and websites elsewhere can show all public photos from one address.
+- People report photos that they can see, also without an account. A report about something private hides the photo until the owner or an editor has decided.
+- Those who check a collection get an email at once when a report hides a photo, and at most one a day about other reports.
+- People see on a page what became of the photos that they have reported.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
@@ -92,9 +96,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, one without the right for the action, or one whose owner must first set up two-step sign-in may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
+- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it. The one of `/public` does not, because it never looks at who asks.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
-- The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all. An administrator sees private data only through `openings::open`, which writes the reason to the log of its owner in the same transaction. Whatever they cannot open answers like a dataset that does not exist.
+- The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all. An administrator sees private data only through `openings::open`, which writes the reason to the log of its owner in the same transaction, or one reported photo at a time through `reports::open`, which writes that there too. Whatever they cannot open answers like a dataset that does not exist.
 - Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
 - Only the Laravel app publishes a port.
 

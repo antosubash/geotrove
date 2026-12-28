@@ -2,6 +2,8 @@ import { Heading, Switch } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { t } from '@/lib/i18n';
+
 /** Lets the owner decide whether AI assistants may read the dataset. */
 export default function AssistantAccess({ datasetId, open }: { datasetId: string; open: boolean }) {
     const [isSaving, setIsSaving] = useState(false);
@@ -9,11 +11,13 @@ export default function AssistantAccess({ datasetId, open }: { datasetId: string
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
-                AI assistants
+                {t('AI assistants')}
             </Heading>
             <Switch
-                label="AI assistants may read this"
-                description="For you and everyone else who can see it. What an assistant reads goes to the company that runs it. Assistants can always read a public dataset."
+                label={t('AI assistants may read this')}
+                description={t(
+                    'For you and everyone else who can see it. What an assistant reads goes to the company that runs it. Assistants can always read a public dataset.',
+                )}
                 checked={open}
                 disabled={isSaving}
                 onCheckedChange={(next) =>

@@ -7,11 +7,16 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::http::handlers::{account, datasets};
-use crate::mail::{Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail};
-use crate::models::{Dataset, DatasetVersion, Grant, Status, User, ZenodoImport};
+use crate::jobs::TellReporter;
+use crate::mail::{
+    Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail, PhotoReportedEmail, ReportOutcomeEmail,
+    ReportsWaitEmail,
+};
+use crate::models::{Dataset, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
+use crate::services::reports;
 
 /// Someone who can be told, as the access rules see them. Nobody else gets such an email.
 async fn reader(user_id: u64) -> laravel::Result<Option<(User, Visitor)>> {
@@ -102,4 +107,75 @@ pub async fn file(version_id: Uuid) -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+/// Not if someone has decided in the meantime, or if this person no longer checks the collection.
+pub async fn report(report_id: Uuid, user_id: u64) -> laravel::Result<()> {
+    let Some((person, visitor)) = reader(user_id).await? else {
+        return Ok(());
+    };
+    let waits = ImageReport::id.eq(report_id) & reports::waiting_for(&visitor);
+    let Some(report) = ImageReport::query()
+        .with(ImageReport::dataset)
+        .filter(waits)
+        .first()
+        .await?
+    else {
+        return Ok(());
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&person)
+        .locale(language::of_reader(Some(&person)).await?)
+        .send(PhotoReportedEmail {
+            app: laravel::config().app.name.clone(),
+            title: report.dataset.title.clone(),
+            url: route!(crate::http::handlers::reports::index)?,
+            account_url: route!(account::show)?,
+        })
+        .await?;
+
+    reports::mark_told(&person, &[report_id]).await
+}
+
+/// What became of a report by someone without an account.
+pub async fn outcome(told: TellReporter) -> laravel::Result<()> {
+    let is_public = Dataset::id.eq(told.dataset_id) & Dataset::visible_to(&Visitor::in_browser(None));
+    let dataset = Dataset::query().filter(is_public).first().await?;
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(told.email.as_str())
+        .locale(told.language.code())
+        .send(ReportOutcomeEmail {
+            title: dataset.map(|dataset| dataset.title),
+            verdict: told.verdict,
+        })
+        .await?;
+
+    Ok(())
+}
+
+/// Counts all that wait for this person, also those that they have been told about.
+pub async fn waiting_reports(user_id: u64) -> laravel::Result<()> {
+    let Some((person, visitor)) = reader(user_id).await? else {
+        return Ok(());
+    };
+    let news = reports::news_for(&visitor, &person).await?;
+    if news.is_empty() {
+        return Ok(());
+    }
+    let waiting = reports::count_waiting(&visitor, None).await?;
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&person)
+        .locale(language::of_reader(Some(&person)).await?)
+        .send(ReportsWaitEmail {
+            app: laravel::config().app.name.clone(),
+            waiting,
+            url: route!(crate::http::handlers::reports::index)?,
+            account_url: route!(account::show)?,
+        })
+        .await?;
+
+    reports::mark_told(&person, &news).await
 }

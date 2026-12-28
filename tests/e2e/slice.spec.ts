@@ -197,7 +197,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of [dataset, `${dataset}/edit`, `${dataset}/log`, '/datasets', '/datasets/create']) {
         await fits(page, path);
     }
-    const others = ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/reports', '/account', '/help', '/privacy'];
+    const others = ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/reports', '/reports/mine', '/account', '/help', '/privacy'];
     for (const path of others) {
         await fits(page, path);
     }
@@ -232,7 +232,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await expect(found).toHaveCount(0);
     await page.getByLabel('Search your datasets').fill('snow_DEPTH');
     await expect(found).toBeVisible();
-    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings', '/admin/groups']) {
+    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings', '/admin/groups', '/admin/reports']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.
         const tabs = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
