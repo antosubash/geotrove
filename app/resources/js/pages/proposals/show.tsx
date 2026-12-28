@@ -2,12 +2,12 @@ import { Button, Callout, Checkbox, Heading, Input, Text } from '@fluxui-dev/rea
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
-import { type SeenBy, seenByTexts } from '@/components/Openness';
+import { type SeenBy, whoSees } from '@/components/Openness';
 import Plain from '@/components/Plain';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
-import type { ProjectAccess } from '@/lib/project';
+import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
 
 type Details = Record<DetailName, string | null>;
@@ -22,12 +22,19 @@ interface Access {
     invited_as: Role | null;
 }
 
+/** Who sees the dataset, apart from the people that the owner shares it with. */
+interface Level {
+    seen_by: SeenBy;
+    agreed_access: AgreedAccess | null;
+    public_from: string | null;
+}
+
 type Change =
     | { kind: 'edit'; fields: { name: DetailName; before: string | null; after: string | null }[] }
     | { kind: 'share'; email: string; expires_at: string | null; now: Access }
     | { kind: 'stop_sharing'; email: string; now: Access }
-    | { kind: 'release'; now: SeenBy; version: OpenVersion; is_older: boolean }
-    | { kind: 'publish'; now: SeenBy; public_from: string | null; project: ProjectAccess | null }
+    | { kind: 'release'; now: Level; version: OpenVersion; is_older: boolean }
+    | { kind: 'publish'; now: Level; project: ProjectAccess | null }
     | { kind: 'delete'; versions: number; people: number; groups: number };
 
 interface Proposal {
@@ -213,7 +220,7 @@ function WhatChanges({ change }: { change: Change }) {
                         {change.is_older && ' The newer version stays the one that people see first.'}
                     </Text>
                     <dl className="flex flex-col gap-2">
-                        <Value label="Dataset">{seenByTexts[change.now]}</Value>
+                        <Value label="Dataset">{levelNow(change.now)}</Value>
                         <Value label="Version">{String(change.version.number)}</Value>
                         <Value label="File">{`${change.version.name} · ${change.version.size}`}</Value>
                         {change.version.change_note && <Value label="Changed">{change.version.change_note}</Value>}
@@ -227,9 +234,7 @@ function WhatChanges({ change }: { change: Change }) {
         case 'publish':
             return (
                 <dl className="flex flex-col gap-2">
-                    <Value label="Now">
-                        {`${seenByTexts[change.now]}${change.public_from ? ` It becomes public on ${day(change.public_from)}${change.project && change.project !== 'public' ? ', if its project is public by then' : ''}.` : ''}`}
-                    </Value>
+                    <Value label="Now">{levelNow(change.now)}</Value>
                     <Value label="Afterwards">
                         {`${opened[change.project ?? 'public']} The people you share it with keep their access. Copies that are downloaded stay with those who have them.`}
                     </Value>
@@ -244,6 +249,10 @@ function WhatChanges({ change }: { change: Change }) {
                 </Text>
             );
     }
+}
+
+function levelNow({ seen_by, agreed_access, public_from }: Level): string {
+    return whoSees(seen_by, agreed_access, public_from).join(' ');
 }
 
 function accessNow({ has_account, role, until, invited_as }: Access): string {

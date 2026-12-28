@@ -16,7 +16,9 @@ use super::invitations::{self, Offer};
 use super::openness::{self, OpenVersion, Opening, Wish};
 use super::{accounts, deletions, hex_sha256, tokens, versions};
 use crate::http::handlers::grants::{self, NewGrant};
-use crate::models::{Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, ProjectAccess, Proposal, User};
+use crate::models::{
+    AgreedAccess, Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, ProjectAccess, Proposal, User,
+};
 use crate::policies::{SeenBy, Visitor};
 use crate::validation::reasons;
 
@@ -183,17 +185,13 @@ enum ShownChange {
         now: Access,
     },
     Release {
-        /// Who gets it, apart from the people that the dataset is shared with.
-        now: SeenBy,
+        now: Level,
         version: OpenVersion,
         /// A newer version is released already, and stays the one that people see first.
         is_older: bool,
     },
     Publish {
-        /// Who gets to see it now, apart from the people that it is shared with.
-        now: SeenBy,
-        /// The day on which it would have become public anyway.
-        public_from: Option<Timestamp>,
+        now: Level,
         /// What its project lets others see at most, if it is in one.
         project: Option<ProjectAccess>,
     },
@@ -202,6 +200,14 @@ enum ShownChange {
         people: u64,
         groups: u64,
     },
+}
+
+/// Who sees the dataset, now or later, apart from the people that it is shared with.
+#[derive(Serialize)]
+struct Level {
+    seen_by: SeenBy,
+    agreed_access: Option<AgreedAccess>,
+    public_from: Option<Timestamp>,
 }
 
 #[derive(Serialize)]
@@ -278,7 +284,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             .map(str::to_owned);
             let newest = DatasetVersion::newest_shown(dataset.id).await?;
             let change = ShownChange::Release {
-                now: dataset.seen_by().await?,
+                now: level_of(dataset).await?,
                 version: contents,
                 is_older: newest.is_some_and(|newest| newest.number > version.number),
             };
@@ -295,8 +301,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 .or(opens.opening.blocked)
                 .map(str::to_owned);
             let change = ShownChange::Publish {
-                now: dataset.seen_by().await?,
-                public_from: dataset.agreed_now().1,
+                now: level_of(dataset).await?,
                 project: project_access(dataset).await?,
             };
             (change, Some(opens))
@@ -337,6 +342,16 @@ fn reason(checked: laravel::Result<()>) -> laravel::Result<Option<String>> {
             None => Err(error),
         },
     }
+}
+
+async fn level_of(dataset: &Dataset) -> laravel::Result<Level> {
+    let (agreed_access, public_from) = dataset.agreed_now();
+
+    Ok(Level {
+        seen_by: dataset.seen_by().await?,
+        agreed_access,
+        public_from,
+    })
 }
 
 async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
