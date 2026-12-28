@@ -129,6 +129,8 @@ Only one visit in the step with 10 people ended with a download, so its download
 - **Database connections**, for pages. The app has 10. In two runs each with 200 people, 40 connections brought the median dataset page from 1.4 s to 0.1 s, and the median vector tile from 0.8 to 0.9 s to 0.1 s. Raster tiles went from 1 s to about 3 to 4 s, and requests a second stayed about the same. See [#286](https://github.com/antosubash/geotrove/issues/286).
 - **Guests who share an address**, before either, if they do. About eight of them at work use up the 1,200 tiles a minute that one address may ask for. In an early run with all guests on one address, the limit raised far up and 400 people, 269 tile requests of 18,642 failed with status 500. See [#287](https://github.com/antosubash/geotrove/issues/287).
 
+Since then the limit is 6,000 tiles a minute, and requests from one address are counted one after the other, so they no longer fail. On the same machine one address got about 900 tile requests a second counted, where it got 600 to 800 before, and the slowest 5% of 2,000 requests at once took 2 to 3 s instead of 7 s.
+
 ### What these numbers do not tell
 
 - There was no real server. It ran on a cloud machine with 4 virtual cores (Intel Xeon, 2.3 GHz), 16 GB of memory and a virtual disk, with release builds of `main` at a8e8f31.

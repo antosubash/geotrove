@@ -2,10 +2,11 @@ use std::num::NonZeroU32;
 
 use laravel::auth::Auth;
 use laravel::feature;
-use laravel::http::middleware::Throttle;
-use laravel::http::{Middleware, Next, Response, middleware};
+use laravel::http::{Next, Response, middleware};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 
+use super::count_in_turn::count_in_turn;
 use crate::models::User;
 use crate::policies::Visitor;
 use crate::settings;
@@ -36,12 +37,9 @@ async fn limit_guests(
 ) -> laravel::Result<Response> {
     match limit {
         Some(limit) if Visitor::of(auth).await?.account().is_none() => {
-            let network = request.ip_network();
-            Throttle::per_minute(limit.get())
-                .bucket(bucket)
-                .by(network)
-                .handle(request, next)
-                .await
+            let key = format!("{bucket}:{}", request.ip_network());
+
+            count_in_turn(&key, Limit::per_minute(limit.get()), request, next).await
         }
         _ => Ok(next.run(request).await),
     }

@@ -1,9 +1,10 @@
 use laravel::auth::{Auth, RequireScopes};
 use laravel::axum::http::header;
-use laravel::http::middleware::Throttle;
 use laravel::http::{Middleware, Next, Response, middleware};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 
+use super::count_in_turn::count_in_turn;
 use crate::models::User;
 
 /// The scope that a token needs for a route. A bad token gets 401, and one without the scope 403.
@@ -26,10 +27,10 @@ impl Middleware for Needs {
 /// without a working token count by their network address.
 #[middleware]
 pub async fn limit_requests(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
-    let limit = match auth.token().await? {
-        Some(token) => Throttle::per_minute(600).by(format!("token:{}", token.id)),
-        None => Throttle::per_minute(60),
+    let (key, limit) = match auth.token().await? {
+        Some(token) => (format!("api:token:{}", token.id), Limit::per_minute(600)),
+        None => (format!("api:ip:{}", request.ip_network()), Limit::per_minute(60)),
     };
 
-    limit.bucket("api").handle(request, next).await
+    count_in_turn(&key, limit, request, next).await
 }

@@ -37,7 +37,7 @@ docker compose exec app geotrove settings:set upload_limit 2000000000
 docker compose exec app geotrove settings:reset upload_limit
 ```
 
-Two settings limit what one network address may ask for in a minute without a confirmed account: `guest_tiles` for map tiles and photos, 1200 by default, and `guest_downloads` for downloads, 60 by default. Raise them if many people share one address. If a web server stands in front, `TRUSTED_PROXIES` must name it, or all guests share one limit.
+Two settings limit what one network address may ask for in a minute without a confirmed account: `guest_tiles` for map tiles and photos, 6000 by default, and `guest_downloads` for downloads, 60 by default. All people behind one address, such as those of an institute or a classroom, share these. Count about 150 tiles a minute for each person who moves a map at the same time: 6000 fits some 40 of them, and `geotrove settings:set guest_tiles 30000` some 200. The limit protects the server from one address that asks without end, so do not set it far higher than you need. A system that was set up before keeps the number it had, 1200 unless it was changed, until you set it. If a web server stands in front, `TRUSTED_PROXIES` must name it, or all guests share one limit.
 
 The setting `messages_per_day` holds how many messages each person may send to owners of datasets in a row, 10 by default. `reports_per_day` does the same for reports about photos, 20 by default. The allowance fills up again over a day.
 
