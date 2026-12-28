@@ -29,7 +29,7 @@ The backup folder can hold files that the database of its dump does not know: of
 
 `.env` is not in the backup. Keep a copy of it apart from the backups, such as in a password manager. It holds the keys of the system. Secrets among the settings, such as the password for the mail server, are encrypted in the backup with `APP_KEY`. Restored with another `APP_KEY`, they have to be set again.
 
-The secrets of two-step sign-in are encrypted with it too. After a restore with another `APP_KEY`, people who use it cannot log in, and pages that name them fail. Run `docker compose exec app geotrove accounts:two-step-off --all` before you open the system. It turns two-step sign-in off for everyone, and people set it up again.
+The secrets of two-step sign-in are encrypted with it too. After a restore with another `APP_KEY`, people who use it cannot log in, and pages that name them fail. The restore below therefore ends with a command that turns two-step sign-in off for everyone, and people set it up again.
 
 ## Run it on a schedule
 
@@ -57,6 +57,7 @@ Restoring needs an empty system. The script refuses one that runs or that alread
 2. Put your copy of `.env` there, or fill in a new one as the [README](../README.md) says.
 3. Run `bash scripts/restore.sh /srv/geotrove-backup`. Do not start the system first.
 4. Run `docker compose up -d --build --wait`.
-5. Sign in, open a dataset and download it.
+5. If `APP_KEY` is another one than before, run `docker compose exec app geotrove accounts:two-step-off --all`, and set the secrets among the settings again.
+6. Sign in, open a dataset and download it.
 
 If a restore breaks off, run it again.

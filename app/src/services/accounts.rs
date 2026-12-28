@@ -71,7 +71,7 @@ impl UserProvider for Accounts {
     }
 
     /// Changes nothing if the password or the codes are no longer those of `user`, so that two requests cannot use the
-    /// same code. A query cannot compare the encrypted column, so the row is locked and compared here.
+    /// same code. The row is locked while it is compared.
     async fn update_two_factor(&self, user: &User, update: TwoFactorUpdate<'_>) -> laravel::Result<Option<User>> {
         db::transaction(async |_| {
             let current = User::query()
