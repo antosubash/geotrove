@@ -18,7 +18,7 @@ use serde_json::json;
 use support::{administrator, dataset_of, user};
 
 /// All that is left to someone who has not set it up.
-const SETUP: [&str; 13] = [
+const SETUP: [&str; 14] = [
     "DELETE /account/two-step",
     "GET /account/two-step",
     "GET /confirm-password",
@@ -33,6 +33,8 @@ const SETUP: [&str; 13] = [
     "POST /confirm-password",
     "POST /logout",
     "POST /verify-email",
+    // Someone who has yet to set it up may need to read how, in their language.
+    "PUT /language",
 ];
 
 async fn require() -> laravel::Result<()> {

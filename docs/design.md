@@ -152,6 +152,10 @@ Release 1 has six screens:
 - **Sharing:** the access levels, people, end dates and the access log.
 - **Administration:** accounts, groups, storage use, failed conversions and warnings about faults: a nearly full disk, a failed or missing backup, stuck or failing conversions and emails that cannot be sent. Administrators get an email too, except about email.
 
+## Languages
+
+Pages and emails are written in English and translated into German. A person's choice counts, then the language that the institute set, which is English until it sets another. The browser's language is not read, so that an institute decides what a visitor sees first. The API, the command line and the MCP server stay in English, because programs read them. [translations.md](translations.md) says how texts are written.
+
 ## Releases
 
 The build plans are [thin-slice.md](plans/thin-slice.md) for release 0 and [release-1.md](plans/release-1.md) for release 1.

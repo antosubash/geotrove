@@ -24,6 +24,8 @@ interface Setting {
     can_be_off: boolean;
     /** A number of bytes, typed in MB, GB or TB. */
     is_size: boolean;
+    /** The only values that it can have, if there are only a few. */
+    choices: string[];
 }
 
 export default function Settings({ settings }: { settings: Setting[] }) {
@@ -108,6 +110,24 @@ function Change({ setting }: { setting: Setting }) {
                 error={error}
                 onCheckedChange={(on) => save(String(on))}
             />
+        );
+    }
+
+    if (setting.choices.length > 0) {
+        return (
+            <Select
+                aria-label={title(setting)}
+                value={setting.value ?? undefined}
+                error={error}
+                onValueChange={(value) => save(String(value))}
+                className="max-w-xs"
+            >
+                {setting.choices.map((choice) => (
+                    <Select.Option key={choice} value={choice}>
+                        {new Intl.DisplayNames([choice], { type: 'language' }).of(choice)}
+                    </Select.Option>
+                ))}
+            </Select>
         );
     }
 

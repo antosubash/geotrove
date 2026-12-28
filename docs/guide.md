@@ -4,6 +4,8 @@ How to add data to Geotrove, decide who sees it, and get data out of it.
 
 ## Accounts
 
+Choose English or German in the menu, or below the sign-in form. An account remembers the choice. Parts that are not translated yet show in English.
+
 Log in with your email address and password, or with your institute account if the login page offers it. If you have no account and cannot create one, ask the owner of a dataset to send you an invitation to it.
 
 If you log in with a password, **Account**, in the menu under your name or initials, changes your name, email address and password. There you can also turn on two-step sign-in, which then asks for a code from an app on your phone too. Save the recovery codes that it shows. Each logs you in once if you lose the phone. With an institute account, the institute looks after these.

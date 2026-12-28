@@ -28,6 +28,7 @@ COPY LICENSE /usr/share/doc/geotrove/LICENSE
 WORKDIR /app
 COPY --from=build /geotrove /usr/local/bin/geotrove
 COPY app/resources/views resources/views
+COPY app/lang lang
 COPY app/public public
 COPY --from=assets /src/app/public/build public/build
 USER geotrove

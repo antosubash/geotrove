@@ -67,6 +67,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>Which datasets you marked as favourites. Other people do not see that.</Fact>
                         <Fact>
+                            The language you chose, if you chose one: on your account, and in a cookie of this browser.
+                        </Fact>
+                        <Fact>
                             Your access tokens, with their names and when each was last used. The token itself only as a
                             hash.
                         </Fact>

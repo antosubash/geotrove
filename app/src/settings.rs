@@ -23,6 +23,7 @@ pub use self::mail::{Encryption, MailServer};
 pub use self::privacy::PrivacyNotice;
 pub use self::secret::Secret;
 use crate::services::institute_brand;
+use crate::services::language::Language;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
 /// Also the limits while there is no value, because questions without a limit could keep the server busy for ever.
@@ -66,6 +67,9 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "mail_server" => {
             "Where email goes: host and from (the sender's address), and if needed port, encryption (starttls, tls or \
              none) and username. Not set: emails, with their secret links, are only written to the log"
+        }
+        "default_language" => {
+            "The language of pages and emails for people who have not chosen one: en (English) or de (German)"
         }
         "open_registration" => {
             "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
@@ -139,7 +143,8 @@ pub fn is_open_to_administrators(name: &str) -> bool {
         || is_picture(name)
         || matches!(
             name,
-            "open_registration"
+            "default_language"
+                | "open_registration"
                 | "require_two_step"
                 | "upload_limit"
                 | "storage_limit"
@@ -150,7 +155,7 @@ pub fn is_open_to_administrators(name: &str) -> bool {
 
 /// Whether it is any text, also one that looks like a number.
 pub fn is_text(name: &str) -> bool {
-    name == "institute_name" || has_many_lines(name)
+    matches!(name, "institute_name" | "default_language") || has_many_lines(name)
 }
 
 /// Whether it is a text of many lines.
@@ -166,6 +171,14 @@ pub fn is_picture(name: &str) -> bool {
 /// Whether it is a limit of a warning, which has a number or is off. Off is written as `false`.
 pub fn can_be_off(name: &str) -> bool {
     matches!(name, "disk_warning" | "backup_warning" | "conversion_warning")
+}
+
+/// The values that a setting can have, if it has only a few words to choose from.
+pub fn choices(name: &str) -> Vec<&'static str> {
+    match name {
+        "default_language" => Language::ALL.map(Language::code).to_vec(),
+        _ => Vec::new(),
+    }
 }
 
 /// Whether its number is one of bytes.
@@ -241,6 +254,11 @@ pub fn institute_logo() -> Option<InstituteLogo> {
 #[flag]
 pub fn privacy_notice() -> Option<PrivacyNotice> {
     None
+}
+
+#[flag]
+pub fn default_language() -> Option<Language> {
+    Some(Language::En)
 }
 
 #[flag]
