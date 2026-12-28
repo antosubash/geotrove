@@ -12,7 +12,7 @@ use crate::mail::{
     Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail, PhotoReportedEmail, ReportOutcomeEmail,
     ReportsWaitEmail,
 };
-use crate::models::{Dataset, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport};
+use crate::models::{Dataset, DatasetKind, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
@@ -50,6 +50,7 @@ pub async fn share(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
         .locale(language::of_reader(Some(&person)).await?)
         .send(DatasetSharedEmail {
             app: laravel::config().app.name.clone(),
+            of_collection: dataset.kind == DatasetKind::Images,
             owner: Contact::from(&*dataset.owner),
             title: dataset.title.clone(),
             allows: grant.role.allows(),
@@ -83,6 +84,7 @@ pub async fn file(version_id: Uuid) -> laravel::Result<()> {
             email
                 .send(FileReadyEmail {
                     app,
+                    of_collection: dataset.kind == DatasetKind::Images,
                     file: version.original_name,
                     title: dataset.title,
                     waits_for_release: version.released_at.is_none() && version.withdrawn_at.is_none(),
@@ -95,6 +97,7 @@ pub async fn file(version_id: Uuid) -> laravel::Result<()> {
             email
                 .send(FileFailedEmail {
                     app,
+                    of_collection: dataset.kind == DatasetKind::Images,
                     file: version.original_name,
                     title: dataset.title,
                     // The row stays when an import fails, so it tells that from a failed conversion.

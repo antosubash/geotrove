@@ -270,7 +270,8 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
-            blocked = reason(to_see(&email, expires_at).check(user))?.or_else(|| opens.opening.unlisted.clone());
+            blocked = reason(to_see(&email, expires_at).check(user, dataset.kind))?
+                .or_else(|| opens.opening.unlisted.clone());
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
@@ -549,7 +550,7 @@ async fn make(
         }
         Change::Share { email, expires_at } => {
             let form = to_see(&email, expires_at);
-            form.check(owner)?;
+            form.check(owner, dataset.kind)?;
             match grants::give_to(visitor, dataset, &form).await? {
                 Some(person) => lang::get!(":name can now see “:title”.", name = person.name, title = dataset.title),
                 None => {

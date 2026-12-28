@@ -2,12 +2,24 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>{{ __("A file in your dataset could not be used") }}</h1>
+    {% if of_collection %}
+        <h1>{{ __("A file in your collection could not be used") }}</h1>
+    {% else %}
+        <h1>{{ __("A file in your dataset could not be used") }}</h1>
+    {% endif %}
     <p>
         {% if is_import %}
-            {{ __("“:file” in the dataset “:title” could not be fetched from Zenodo.", file=file, title=title) }}
+            {% if of_collection %}
+                {{ __("“:file” in the collection “:title” could not be fetched from Zenodo.", file=file, title=title) }}
+            {% else %}
+                {{ __("“:file” in the dataset “:title” could not be fetched from Zenodo.", file=file, title=title) }}
+            {% endif %}
         {% else %}
-            {{ __("“:file” in the dataset “:title” could not be turned into a map.", file=file, title=title) }}
+            {% if of_collection %}
+                {{ __("“:file” in the collection “:title” could not be turned into a map.", file=file, title=title) }}
+            {% else %}
+                {{ __("“:file” in the dataset “:title” could not be turned into a map.", file=file, title=title) }}
+            {% endif %}
         {% endif %}
     </p>
     {% if reason %}
@@ -16,7 +28,11 @@
         <p>{{ __("Something went wrong on the server. The file is not to blame.") }}</p>
     {% endif %}
     
-    {{ mail.button(__("Open the dataset"), url) }}
+    {% if of_collection %}
+        {{ mail.button(__("Open the collection"), url) }}
+    {% else %}
+        {{ mail.button(__("Open the dataset"), url) }}
+    {% endif %}
     
     {% include "mail.turn-off" %}
 {% endblock %}

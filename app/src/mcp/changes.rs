@@ -371,7 +371,7 @@ impl Geotrove {
         let dataset = self.proposable(&share.dataset_id).await?;
         let form = checked::<NewGrant>(cleaned(&share)?).await?;
         let owner = self.visitor.account().ok_or_else(|| laravel::abort(404))?;
-        form.check(owner)?;
+        form.check(owner, dataset.kind)?;
         no_photos(&dataset)?;
         let change = Change::Share {
             email: named(form.email)?,

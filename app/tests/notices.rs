@@ -5,7 +5,7 @@ mod support;
 use app::http::handlers::datasets;
 use app::jobs::{TellAboutFile, TellAboutShare};
 use app::mail::{DatasetSharedEmail, FileFailedEmail, FileReadyEmail};
-use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status, User};
+use app::models::{Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Status, User};
 use laravel::mail::{self, MailFake};
 use laravel::model::{create, update};
 use laravel::queue;
@@ -220,6 +220,46 @@ async fn an_email_to_someone_who_reads_german_is_german(app: Application) -> lar
     let text = html(&mail);
     assert!(text.contains("Sie können ihn ansehen"), "{text}");
     assert!(!text.contains("You can see it"), "{text}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn emails_about_a_collection_call_it_a_collection(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let owner = user().await?;
+    let colleague = create!(User::factory() { locale: Some("de".to_owned()) }).await?;
+    let mut dataset = dataset_of(&owner).await?;
+    update!(dataset {
+        kind: DatasetKind::Images
+    })
+    .await?;
+
+    share(&app, &dataset, &owner, &colleague, "viewer")
+        .await
+        .assert_redirect();
+    let shared = &mail.sent::<DatasetSharedEmail>()[0];
+    assert_eq!(shared.subject(), "Eine Sammlung wurde mit Ihnen geteilt");
+    let text = shared.html().expect("a page");
+    assert!(
+        text.contains("Sie können sie ansehen") && text.contains("Sammlung öffnen"),
+        "{text}"
+    );
+
+    let mut version = version_of(&dataset).await?;
+    update!(version { status: Status::Ready }).await?;
+    send_file(&version).await?;
+    let ready = &mail.sent::<FileReadyEmail>()[0];
+    assert_eq!(ready.subject(), "A file in your collection is ready");
+    let text = ready.html().expect("a page");
+    assert!(!text.contains(" dataset"), "{text}");
+
+    update!(version { status: Status::Failed }).await?;
+    send_file(&version).await?;
+    let failed = &mail.sent::<FileFailedEmail>()[0];
+    assert_eq!(failed.subject(), "A file in your collection could not be used");
+    let text = failed.html().expect("a page");
+    assert!(!text.contains(" dataset"), "{text}");
 
     Ok(())
 }
