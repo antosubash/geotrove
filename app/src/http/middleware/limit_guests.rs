@@ -10,7 +10,7 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::settings;
 
-/// Counts the map tiles that guests ask for. It answers before anything is looked up, so it says nothing about a dataset.
+/// Counts the map tiles and photos that guests ask for. It answers before anything is looked up, so it says nothing about a dataset.
 #[middleware]
 pub async fn limit_guest_tiles(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
     let limit = feature::value(settings::guest_tiles).await?;

@@ -92,6 +92,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             deleted 30 days after its photo was checked.
                         </Fact>
                         <Fact>
+                            Who else can open a collection of photos sees only the covered copies that someone has
+                            checked, with the place, the time and the direction, and never an original.
+                        </Fact>
+                        <Fact>
                             A corrected file does not replace the one before. Deleting the dataset deletes all its
                             files.
                         </Fact>

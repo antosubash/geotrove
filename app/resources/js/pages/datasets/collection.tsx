@@ -1,14 +1,19 @@
 import { Button, Callout, Heading, Link, Separator, Text } from '@fluxui-dev/react';
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import ContactOwner from '@/components/ContactOwner';
+import CopyLink from '@/components/CopyLink';
 import CoveringProgress from '@/components/CoveringProgress';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest } from '@/components/DatasetFile';
 import Favourite from '@/components/Favourite';
+import Fold from '@/components/Fold';
+import Openness, { type SeenBy } from '@/components/Openness';
 import { FailedPhotos, UnplacedPhotos } from '@/components/PhotoLists';
 import KeepOriginals, { type OriginalsEnding } from '@/components/KeepOriginals';
 import PhotoMap from '@/components/PhotoMap';
+import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import type { Storage } from '@/components/StorageUse';
 import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
@@ -16,26 +21,45 @@ import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { type Photos, photos as countOf } from '@/lib/photos';
+import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
     /** Nothing for those who keep no favourites. */
     is_favourite: boolean | null;
+    /** Whether this person can send the owner a message. */
+    can_contact: boolean;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
+    is_owner: boolean;
+    can_edit: boolean;
+    /** Those that the visitor may see. */
     photos: Photos;
-    keep_originals: boolean;
+    /** Only the owner is told these two. */
+    keep_originals: boolean | null;
     originals_ending: OriginalsEnding | null;
     latest: Latest | null;
-    /** Only the owner is told these two. */
+    /** Only the owner is told. */
     storage: Storage | null;
     unfinished: Unfinished[];
     upload_limit: UploadLimit;
+    /** Only for those who may open its page. */
+    project: { id: string; name: string } | null;
+    /** Only the owner is told these. */
+    seen_by: SeenBy | null;
+    agreed_access: AgreedAccess | null;
+    public_from: string | null;
+    grants: Grant[];
+    groups: string[];
+    invitations: Invitation[];
 }
 
-/** A collection of photos, as its owner sees it. Nobody else can open one yet. */
+/** A collection of photos. Others than its owner and editors see only the photos that are checked. */
 export default function Collection({
     dataset,
+    is_owner,
+    can_edit,
     is_favourite,
+    can_contact,
     photos,
     keep_originals,
     originals_ending,
@@ -43,7 +67,15 @@ export default function Collection({
     storage,
     unfinished,
     upload_limit,
+    project,
+    seen_by,
+    agreed_access,
+    public_from,
+    grants,
+    groups,
+    invitations,
 }: Props) {
+    const { url } = usePage();
     const [placing, setPlacing] = useState<{ id: string; name: string } | null>(null);
     const hasPhotos = photos.placed + photos.unplaced.count > 0;
 
@@ -59,7 +91,11 @@ export default function Collection({
                     <Text className="mt-2 wrap-anywhere">
                         {dataset.owner} · {dataset.licence}
                     </Text>
-                    <Text className="mt-2">Only you can see this collection. Sharing photos is not possible yet.</Text>
+                    {project && (
+                        <Text className="wrap-anywhere">
+                            Part of <Link href={`/projects/${project.id}`}>{project.name}</Link>
+                        </Text>
+                    )}
                 </div>
 
                 {originals_ending && !keep_originals && (
@@ -69,7 +105,14 @@ export default function Collection({
                         </Text>
                     </Callout>
                 )}
-                <CoveringProgress datasetId={dataset.id} photos={photos} />
+                {can_edit && <CoveringProgress datasetId={dataset.id} photos={photos} isOwner={is_owner} />}
+                {!hasPhotos && !is_owner && (
+                    <Text>
+                        {can_edit
+                            ? 'There are no photos yet. New ones appear here once faces and number plates are covered.'
+                            : 'There are no photos to see yet.'}
+                    </Text>
+                )}
                 {hasPhotos && (
                     <div className="flex flex-col gap-3">
                         <Text>{countOf(photos.placed)} on the map</Text>
@@ -79,10 +122,16 @@ export default function Collection({
                             revision={`${photos.changed_at}-${photos.placed}-${photos.waiting}`}
                             placing={placing}
                             onPlace={setPlacing}
+                            canEdit={can_edit}
+                            isOwner={is_owner}
                         />
                     </div>
                 )}
-                <UnplacedPhotos list={photos.unplaced} placing={placing?.id} onPlace={setPlacing} />
+                <UnplacedPhotos
+                    list={photos.unplaced}
+                    placing={placing?.id}
+                    onPlace={can_edit ? setPlacing : undefined}
+                />
                 <FailedPhotos list={photos.failed} />
                 {latest?.status === 'ready' && leftOut(latest) && (
                     <Text className="wrap-anywhere">
@@ -95,32 +144,66 @@ export default function Collection({
                 )}
                 <DatasetDetails details={dataset} />
                 <div className="flex flex-wrap gap-3">
-                    <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>
-                    <Button href={`/datasets/${dataset.id}/log`}>Access log</Button>
+                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
                     {is_favourite !== null && <Favourite datasetId={dataset.id} marked={is_favourite} />}
+                    {can_contact && <ContactOwner datasetId={dataset.id} owner={dataset.owner} />}
+                    {/* Last, so that what it says after copying moves nothing. */}
+                    <CopyLink path={url.split('?')[0]!} />
                 </div>
 
-                <Separator />
-                {latest && latest.status !== 'ready' && (
-                    <DatasetFile file={null} attachments={[]} latest={latest} isWithdrawn={false} />
+                {can_edit && (
+                    <>
+                        <Separator />
+                        {latest && latest.status !== 'ready' && (
+                            <DatasetFile file={null} attachments={[]} latest={latest} isWithdrawn={false} />
+                        )}
+                        {latest?.status !== 'converting' ? (
+                            <UploadForm
+                                datasetId={dataset.id}
+                                limit={upload_limit}
+                                storage={storage}
+                                unfinished={unfinished}
+                                label={
+                                    hasPhotos
+                                        ? 'Add another zip archive of JPEG photos'
+                                        : 'Upload a zip archive of JPEG photos'
+                                }
+                                accept=".zip"
+                            />
+                        ) : (
+                            <UnfinishedUploads uploads={unfinished} canContinue={false} />
+                        )}
+                    </>
                 )}
-                {latest?.status !== 'converting' ? (
-                    <UploadForm
-                        datasetId={dataset.id}
-                        limit={upload_limit}
-                        storage={storage}
-                        unfinished={unfinished}
-                        label={
-                            hasPhotos ? 'Add another zip archive of JPEG photos' : 'Upload a zip archive of JPEG photos'
-                        }
-                        accept=".zip"
-                    />
-                ) : (
-                    <UnfinishedUploads uploads={unfinished} canContinue={false} />
+                {is_owner && (
+                    <>
+                        <Separator />
+                        <Openness
+                            datasetId={dataset.id}
+                            seenBy={seen_by ?? 'nobody'}
+                            agreed={agreed_access}
+                            publicFrom={public_from}
+                            isCollection
+                        />
+                        <Separator />
+                        <Fold label="Share with people">
+                            <Sharing
+                                datasetId={dataset.id}
+                                grants={grants}
+                                groups={groups}
+                                invitations={invitations}
+                                isCollection
+                            />
+                        </Fold>
+                        <Separator />
+                        <KeepOriginals
+                            datasetId={dataset.id}
+                            isKept={keep_originals ?? false}
+                            ending={originals_ending}
+                        />
+                        <WithdrawOrDelete dataset={dataset} />
+                    </>
                 )}
-                <Separator />
-                <KeepOriginals datasetId={dataset.id} isKept={keep_originals} ending={originals_ending} />
-                <WithdrawOrDelete dataset={dataset} />
             </div>
         </AppLayout>
     );

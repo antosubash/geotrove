@@ -1,4 +1,4 @@
-//! Where the owner of a collection looks at each photo and says which may be shown.
+//! Where the owner and the editors of a collection look at each photo and say which may be shown.
 
 use laravel::auth::Auth;
 use laravel::container::Inject;
@@ -10,7 +10,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{Dataset, DatasetKind, Image, User};
-use crate::policies::Visitor;
+use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::checking::{self, Show};
 use crate::services::covering;
 use crate::services::large_files::LargeFiles;
@@ -25,7 +25,7 @@ struct Wanted {
 }
 
 pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
-    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    let dataset = Dataset::editable_or_404(&auth, id).await?;
     if dataset.kind != DatasetKind::Images {
         return Err(laravel::abort(404));
     }
@@ -37,6 +37,7 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
         "datasets/check",
         props! {
             "dataset" => json!({ "id": dataset.id, "title": dataset.title, "keep_originals": dataset.keep_originals }),
+            "is_owner" => visitor.can(DatasetPolicy::manage, &dataset).await?,
             show,
             skip,
             "counts" => checking::counts(&visitor, &dataset).await?,
@@ -55,7 +56,7 @@ pub struct Check {
 
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let image = Image::managed_or_404(&auth, id).await?;
+    let image = Image::checkable_or_404(&auth, id).await?;
     let form = request.validate::<Check>().await?;
     let run_id = form.run.ok_or_else(|| laravel::abort(422))?;
     checking::check(&Visitor::of(&auth).await?, &image, run_id).await?;
@@ -76,7 +77,7 @@ pub struct Places {
 
 pub async fn cover(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let image = Image::managed_or_404(&auth, id).await?;
+    let image = Image::checkable_or_404(&auth, id).await?;
     let form = request.validate::<Places>().await?;
     let run_id = form.run.ok_or_else(|| laravel::abort(422))?;
     let mut areas = Vec::new();
@@ -99,7 +100,7 @@ pub async fn show_again(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::
     set_withheld(&auth, id, false).await
 }
 
-/// Only the owner may do this, also once others help to check.
+/// Only the owner may do this. An editor can withhold the photo.
 pub async fn destroy(
     auth: Auth<User>,
     Params(id): Params<Uuid>,
@@ -130,7 +131,7 @@ pub async fn keep_originals(auth: Auth<User>, Params(id): Params<Uuid>, request:
 }
 
 async fn set_withheld(auth: &Auth<User>, id: Uuid, is_withheld: bool) -> laravel::Result<Response> {
-    let image = Image::managed_or_404(auth, id).await?;
+    let image = Image::checkable_or_404(auth, id).await?;
     checking::withhold(&Visitor::of(auth).await?, &image, is_withheld).await?;
 
     Ok(Response::new(()).with_status(204))

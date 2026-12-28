@@ -3,8 +3,14 @@ import { usePoll } from '@inertiajs/react';
 
 import { type Photos, photos as countOf } from '@/lib/photos';
 
-/** How far covering faces and number plates has come, and what the owner cannot rely on. */
-export default function CoveringProgress({ datasetId, photos }: { datasetId: string; photos: Photos }) {
+interface Props {
+    datasetId: string;
+    photos: Photos;
+    isOwner: boolean;
+}
+
+/** How far covering faces and number plates has come, and what nobody can rely on. Only for those who check photos. */
+export default function CoveringProgress({ datasetId, photos, isOwner }: Props) {
     const { waiting, covered, to_check: toCheck, unsure } = photos;
     if (waiting + covered === 0) {
         return null;
@@ -17,7 +23,8 @@ export default function CoveringProgress({ datasetId, photos }: { datasetId: str
                 <>
                     <Text>
                         A program has looked for faces and number plates in {countOf(covered)}, to cover them. It can
-                        miss some, so look at every photo yourself. Only you can download the originals.
+                        miss some, so look at every photo yourself. Others see a photo only once it is checked.
+                        {isOwner && ' Only you can download the originals.'}
                     </Text>
                     <Text variant="strong">
                         {toCheck > 0

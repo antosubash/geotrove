@@ -59,6 +59,11 @@ const DOUBTS: Record<Doubt, string> = {
     too_large: 'something that may be a face or a number plate fills much of the photo and is not covered',
 };
 
+/** Only the owner is told the names of the files. Anyone else tells photos apart by the end of the id. */
+export function named<T extends { id: string; name: string | null }>(photos: T[]): (T & { name: string })[] {
+    return photos.map((photo) => ({ ...photo, name: photo.name ?? `Photo ${photo.id.slice(-4)}` }));
+}
+
 /** The reasons as one sentence. */
 export function doubts(reasons: Doubt[]): string {
     const text = reasons.map((reason) => DOUBTS[reason]).join('; ');

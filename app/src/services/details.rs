@@ -13,7 +13,7 @@ use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, DatasetKind, DatasetVersion, User};
+use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, User};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::collections;
 use crate::validation::{Doi, Lines, Storable};
@@ -105,6 +105,8 @@ pub async fn described(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<
     let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
     // Others learn only that it is withdrawn, as on the page.
     let version = version.filter(|_| withdrawn.is_none() || may_edit);
+    // The name of an archive and what it holds are not for those who only see its checked photos.
+    let version = version.filter(|version| version.kind != Kind::Images || may_edit);
 
     let mut shown = shown(dataset, &owner);
     shown["withdrawn"] = withdrawn.into();
@@ -124,15 +126,18 @@ pub async fn save(visitor: &Visitor, dataset: &mut Dataset, form: Details) -> la
         // lock too, so that no photo gets the old licence afterwards.
         *dataset = Dataset::locked_or_404(dataset.id, Dataset::edited_by(visitor)).await?;
 
-        save_locked(dataset, form).await
+        save_locked(visitor, dataset, form).await
     })
     .await
 }
 
-async fn save_locked(dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
+async fn save_locked(visitor: &Visitor, dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
     let new = Settled::after(dataset, &form);
     new.check(dataset, &form)?;
-    if dataset.kind == DatasetKind::Images && dataset.licence != new.licence {
+    if new.changes_licence_of_photos(dataset) {
+        if !visitor.can(DatasetPolicy::manage, dataset).await? {
+            invalid!(licence => "Only the owner of a collection can change its licence.");
+        }
         collections::change_licence(dataset.id, &dataset.licence, &new.licence).await?;
     }
 
@@ -205,6 +210,11 @@ impl Settled {
                 None => dataset.source_doi.clone(),
             },
         }
+    }
+
+    /// Whether it gives the photos of a collection another licence, which can open them to everyone.
+    pub fn changes_licence_of_photos(&self, dataset: &Dataset) -> bool {
+        dataset.kind == DatasetKind::Images && dataset.licence != self.licence
     }
 
     /// What depends on the dataset. `self` is what it would be with the form.

@@ -5,15 +5,16 @@ import { useRef, useState } from 'react';
 
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import { decide } from '@/lib/checking';
-import { addressOf, type PhotoList, photos, takenAt } from '@/lib/photos';
+import { addressOf, named, type PhotoList, photos, takenAt } from '@/lib/photos';
 
 interface UnplacedProps {
     list: PhotoList;
     placing: string | undefined;
-    onPlace: (photo: { id: string; name: string }) => void;
+    /** Only for those who may give a photo a place. */
+    onPlace?: (photo: { id: string; name: string }) => void;
 }
 
-/** The photos that wait for a place. */
+/** The photos without a place. */
 export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
     if (list.count === 0) {
         return null;
@@ -29,28 +30,38 @@ export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
                 {list.count > list.photos.length && ` Here are the first ${list.photos.length}.`}
             </Text>
             <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
-                {list.photos.map((photo) => (
+                {named(list.photos).map((photo) => (
                     <li key={photo.id} className="flex items-center gap-4 py-3">
-                        <img
-                            src={addressOf(photo, 'small')}
-                            alt=""
-                            loading="lazy"
-                            className="size-16 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-800"
-                        />
+                        <a
+                            href={addressOf(photo, 'full')}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Open ${photo.name}`}
+                            className="shrink-0"
+                        >
+                            <img
+                                src={addressOf(photo, 'small')}
+                                alt=""
+                                loading="lazy"
+                                className="size-16 rounded-md bg-zinc-100 object-cover dark:bg-zinc-800"
+                            />
+                        </a>
                         <div className="min-w-0 grow">
                             <Text variant="strong" className="wrap-anywhere">
                                 {photo.name}
                             </Text>
                             {photo.taken_at && <Text size="sm">{takenAt(photo.taken_at)}</Text>}
                         </div>
-                        <Button
-                            size="sm"
-                            disabled={placing === photo.id}
-                            aria-label={`Place ${photo.name} on the map`}
-                            onClick={() => onPlace(photo)}
-                        >
-                            Place
-                        </Button>
+                        {onPlace && (
+                            <Button
+                                size="sm"
+                                disabled={placing === photo.id}
+                                aria-label={`Place ${photo.name} on the map`}
+                                onClick={() => onPlace(photo)}
+                            >
+                                Place
+                            </Button>
+                        )}
                     </li>
                 ))}
             </ul>
@@ -68,7 +79,7 @@ export function FailedPhotos({ list }: { list: PhotoList }) {
     return (
         <Callout variant="warning" heading={`${photos(list.count)} could not be used`}>
             <ul ref={rows} tabIndex={-1} className="flex flex-col gap-1 outline-none">
-                {list.photos.map((photo) => (
+                {named(list.photos).map((photo) => (
                     <li key={photo.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                         <Text className="min-w-0 wrap-anywhere">
                             {photo.name}: {photo.reason}

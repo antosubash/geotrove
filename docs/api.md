@@ -107,7 +107,9 @@ The setting `questions_per_minute` holds how many questions a token may ask in a
 
 ## Collections of photos
 
-A dataset with the `kind` `images` holds photos, and takes zip archives of JPEG files. Only its owner can open it, and it cannot be shared yet. Its archives cannot be downloaded, and the API does not give out its photos.
+A dataset with the `kind` `images` holds photos, and takes zip archives of JPEG files. It is shared and opened like any other dataset, but others see only the photos that someone has checked, on its page. Its archives cannot be downloaded, and the API does not give out its photos. Only those who may edit the collection get its `version`.
+
+Only the owner can change the `licence` of a collection, because another one can open its photos to everyone.
 
 When you create one or change its `licence`, send exactly one of these: `All rights reserved`, `CC0-1.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`, `CC-BY-NC-4.0`, `CC-BY-2.0`, `CC-BY-SA-2.0` or `Unknown or not the same for all photos`.
 

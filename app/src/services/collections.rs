@@ -1,5 +1,6 @@
-//! What a collection of photos shows, and what its owner changes in it.
+//! What a collection of photos shows to each visitor, and what people change in it.
 
+use laravel::auth::Authorizable;
 use laravel::db::{self, Condition};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -7,12 +8,11 @@ use laravel::time::civil::DateTime;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, Image, ImageState};
-use crate::policies::Visitor;
+use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::checking::Show;
 
-/// The licences that a collection can have. Task 4 of the plan adds which of them allow sharing.
-pub const LICENCES: [&str; 7] = [
-    "All rights reserved",
+/// The licences that let everyone use a photo. A public collection opens only those that have one.
+pub const OPEN_LICENCES: [&str; 6] = [
     "CC0-1.0",
     "CC-BY-4.0",
     "CC-BY-SA-4.0",
@@ -20,6 +20,9 @@ pub const LICENCES: [&str; 7] = [
     "CC-BY-2.0",
     "CC-BY-SA-2.0",
 ];
+
+/// For photos that a public collection does not open to everyone.
+pub const RESERVED: &str = "All rights reserved";
 
 /// For a collection without one licence that holds for every photo. Its photos then have none.
 pub const UNKNOWN_LICENCE: &str = "Unknown or not the same for all photos";
@@ -29,7 +32,11 @@ const LISTED: u64 = 60;
 
 /// What the forms offer.
 pub fn choices() -> Vec<&'static str> {
-    LICENCES.into_iter().chain([UNKNOWN_LICENCE]).collect()
+    [RESERVED]
+        .into_iter()
+        .chain(OPEN_LICENCES)
+        .chain([UNKNOWN_LICENCE])
+        .collect()
 }
 
 pub fn is_choice(licence: &str) -> bool {
@@ -43,7 +50,7 @@ pub fn refusal() -> String {
 
 /// The licence of each photo in a collection that has this one.
 pub fn licence_of_photos(licence: &str) -> Option<&str> {
-    LICENCES.contains(&licence).then_some(licence)
+    (licence != UNKNOWN_LICENCE && is_choice(licence)).then_some(licence)
 }
 
 /// How many photos are on the map, lists of those that cannot be there, and how far covering faces has come.
@@ -55,9 +62,10 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
     // Before all else, because the page asks again only while photos wait. If the last one is covered during these reads,
     // it then asks once more, instead of keeping what was read before.
     let waiting = Image::query()
-        .filter(shown(visitor, dataset) & Image::state.eq(ImageState::Waiting))
+        .filter(Image::dataset_id.eq(dataset.id) & Image::waiting_for(visitor))
         .count()
         .await?;
+    let names = shows_names(visitor, dataset).await?;
     let changed_at: Option<Timestamp> = Image::query()
         .filter(shown(visitor, dataset))
         .max(Image::updated_at)
@@ -67,13 +75,18 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
         // Tells the page when to ask for the map again.
         "changed_at": changed_at,
         "placed": Image::query().filter(usable() & is_placed()).count().await?,
-        "unplaced": list(usable() & !is_placed()).await?,
-        "failed": list(shown(visitor, dataset) & Image::state.eq(ImageState::Failed)).await?,
+        "unplaced": list(usable() & !is_placed(), names).await?,
+        "failed": list(shown(visitor, dataset) & Image::state.eq(ImageState::Failed), names).await?,
         "waiting": waiting,
         "covered": Image::query().filter(covered).count().await?,
         "to_check": Image::query().filter(to_check()).count().await?,
         "unsure": Image::query().filter(to_check() & is_unsure()).count().await?,
     }))
+}
+
+/// Whether the visitor learns how the files were named, which can say who or what is on a photo.
+pub async fn shows_names(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<bool> {
+    visitor.can(DatasetPolicy::manage, dataset).await
 }
 
 /// The program that covered them was unsure about something.
@@ -95,7 +108,7 @@ fn is_placed() -> Condition {
 }
 
 /// The first photos by name, and how many there are.
-async fn list(photos: Condition) -> laravel::Result<Value> {
+async fn list(photos: Condition, names: bool) -> laravel::Result<Value> {
     let count = Image::query().filter(photos.clone()).count().await?;
     let first = Image::query()
         .filter(photos)
@@ -109,7 +122,7 @@ async fn list(photos: Condition) -> laravel::Result<Value> {
         .map(|image| {
             json!({
                 "id": image.id,
-                "name": image.name,
+                "name": names.then_some(&image.name),
                 "run": image.current_run_id,
                 "taken_at": image.taken_at,
                 "reason": image.failure_reason,
@@ -158,6 +171,7 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
         .order_by("images.id")
         .get()
         .await?;
+    let names = shows_names(visitor, dataset).await?;
     let features: Vec<_> = photos
         .into_iter()
         .map(|photo| {
@@ -166,13 +180,14 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
                 "geometry": { "type": "Point", "coordinates": [photo.longitude, photo.latitude] },
                 "properties": {
                     "id": photo.id,
-                    "name": photo.name,
+                    "name": names.then_some(photo.name),
                     "taken_at": photo.taken_at,
                     "direction": photo.direction,
                     "licence": photo.licence,
                     "state": photo.state,
                     "withheld": photo.withheld_at.is_some(),
-                    "original": photo.original_key.is_some(),
+                    // Only the owner can have it.
+                    "original": names && photo.original_key.is_some(),
                     "run": photo.current_run_id,
                 },
             })
@@ -182,11 +197,11 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
     Ok(json!({ "type": "FeatureCollection", "features": features }))
 }
 
-/// Puts a photo on the map, if the collection still belongs to the visitor.
+/// Puts a photo on the map, if the visitor may still edit the collection.
 pub async fn place(visitor: &Visitor, image: &Image, longitude: f64, latitude: f64) -> laravel::Result<()> {
     let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
     db::transaction(async |_| {
-        Dataset::locked_or_404(image.dataset_id, Dataset::managed_by(visitor)).await?;
+        Dataset::locked_or_404(image.dataset_id, Dataset::edited_by(visitor)).await?;
         db::query!(
             "UPDATE images SET position = ST_SetSRID(ST_MakePoint({longitude}, {latitude}), 4326), updated_at = {now}
              WHERE id = {id}"

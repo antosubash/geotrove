@@ -1,6 +1,6 @@
 {
     "PATCH /images/{image}": {
-        "right": "manage",
+        "right": "edit",
         "version": "images",
         "send": {
             "longitude": 16.4,
@@ -14,14 +14,15 @@
         "answer": 204
     },
     "GET /datasets/{dataset}/images.geojson": {
-        "right": "manage",
+        "right": "see",
         "version": "images",
         "answer": 200
     },
     "GET /images/{image}/{size}": {
-        "right": "manage",
+        "right": "see",
         "version": "images",
-        "answer": 200
+        "answer": 200,
+        "withdrawn": 404
     },
     "GET /images/{image}/original": {
         "right": "manage",
@@ -29,7 +30,7 @@
         "answer": 200
     },
     "GET /datasets/{dataset}/check": {
-        "right": "manage",
+        "right": "edit",
         "version": "images",
         "answer": 200
     },
@@ -42,7 +43,7 @@
         "answer": "302 /datasets/{id}"
     },
     "POST /images/{image}/check": {
-        "right": "manage",
+        "right": "edit",
         "version": "images",
         "send": {
             "run": "{run}"
@@ -50,7 +51,7 @@
         "answer": 204
     },
     "POST /images/{image}/areas": {
-        "right": "manage",
+        "right": "edit",
         "version": "images",
         "send": {
             "run": "{run}",
@@ -59,12 +60,12 @@
         "answer": 204
     },
     "POST /images/{image}/withhold": {
-        "right": "manage",
+        "right": "edit",
         "version": "images",
         "answer": 204
     },
     "DELETE /images/{image}/withhold": {
-        "right": "manage",
+        "right": "edit",
         "version": "images",
         "answer": 204
     }

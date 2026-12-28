@@ -34,6 +34,18 @@ person you work for owns it and has let AI assistants read it. They can change t
 const NO_VERSION: &str = "There is no version with this id that you may release. The person you work for has to own the \
 dataset and to let AI assistants read it.";
 
+/// The page of a proposal lists files, and cannot say which photos would open.
+fn no_photos(dataset: &Dataset) -> laravel::Result<()> {
+    if dataset.kind == DatasetKind::Images {
+        return Err(laravel::abort_with(
+            409,
+            "Only its owner can open a collection of photos to others or change its licence, on its page.",
+        ));
+    }
+
+    Ok(())
+}
+
 /// Says no more, because an assistant is not told about a file that waits for its release.
 const NOTHING_TO_OPEN: &str = "This dataset has no file that could be made public now. A file may still be converting, wait \
 for its release or be withdrawn. The person you work for sees that on its page.";
@@ -75,7 +87,7 @@ struct Edit {
     /// An empty text removes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
-    /// A collection of photos takes only certain licences, and an error names them.
+    /// Only the owner can change the licence of a collection of photos, on its page.
     #[serde(skip_serializing_if = "Option::is_none")]
     licence: Option<String>,
     /// All keywords, also those that stay. An empty list removes them.
@@ -338,11 +350,14 @@ impl Geotrove {
             invalid!(title => "Give at least one detail to change.");
         }
         let form = checked::<Details>(details.clone()).await?;
+        let new = Settled::after(&dataset, &form);
+        if new.changes_licence_of_photos(&dataset) {
+            no_photos(&dataset)?;
+        }
         if self.visitor.can(DatasetPolicy::edit, &dataset).await? {
             details::save(&self.visitor, &mut dataset, form).await?;
             return self.details(asked).await;
         }
-        let new = Settled::after(&dataset, &form);
         new.check(&dataset, &form)?;
         if new == Settled::of(&dataset) {
             invalid!(title => "The dataset has these details already.");
@@ -356,7 +371,8 @@ impl Geotrove {
         let dataset = self.proposable(&share.dataset_id).await?;
         let form = checked::<NewGrant>(cleaned(&share)?).await?;
         let owner = self.visitor.account().ok_or_else(|| laravel::abort(404))?;
-        form.check(&dataset, owner)?;
+        form.check(owner)?;
+        no_photos(&dataset)?;
         let change = Change::Share {
             email: named(form.email)?,
             expires_at: form.expires_at,
@@ -405,13 +421,10 @@ impl Geotrove {
                 json!({ "public": true, "page": page(dataset.id) }),
             ));
         }
+        no_photos(&dataset)?;
         // What else could be in the way, such as its project, only the page tells the owner.
-        if let Some(reason) = openness::opening(&dataset).await?.blocked {
-            let is_photos = dataset.kind == DatasetKind::Images;
-            return Err(laravel::abort_with(
-                409,
-                if is_photos { reason } else { NOTHING_TO_OPEN },
-            ));
+        if openness::opening(&dataset).await?.blocked.is_some() {
+            return Err(laravel::abort_with(409, NOTHING_TO_OPEN));
         }
 
         self.propose(&dataset, &Change::Publish).await

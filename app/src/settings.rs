@@ -106,7 +106,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
              day"
         }
         "guest_tiles" => {
-            "How many map tiles of public datasets one network address may ask for in a minute without a confirmed account"
+            "How many map tiles and photos of public datasets one network address may ask for in a minute without a \
+             confirmed account"
         }
         "guest_downloads" => {
             "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
