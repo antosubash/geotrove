@@ -4,6 +4,7 @@ mod support;
 
 use app::services::large_files::PART_SIZE;
 use app::settings::{self, UploadLimit};
+use laravel::db;
 use laravel::feature;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -127,6 +128,48 @@ async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> lar
     Ok(())
 }
 
+/// What the store holds, past the values that the test has read before.
+async fn stored_value(name: &str) -> laravel::Result<Option<String>> {
+    db::query!("SELECT value FROM features WHERE name = {name}")
+        .scalar()
+        .await
+}
+
+#[laravel::test(app = stored)]
+async fn an_administrator_changes_or_turns_off_a_warning_on_the_page(app: Application) -> laravel::Result<()> {
+    change(&app, "disk_warning", Some("25")).await?.assert_redirect();
+    assert_eq!(stored_value("disk_warning").await?.as_deref(), Some("25"));
+    change(&app, "disk_warning", Some("false")).await?.assert_redirect();
+    assert_eq!(stored_value("disk_warning").await?.as_deref(), Some("false"));
+    reset(&app, "disk_warning").await?.assert_redirect();
+    // Showing the page stores the default again.
+    app.get("/admin/settings")
+        .acting_as(&administrator().await?)
+        .await
+        .assert_ok();
+    assert_eq!(stored_value("disk_warning").await?.as_deref(), Some("10"));
+
+    for (name, value, message) in [
+        ("disk_warning", "0", "Enter a whole number above 0."),
+        (
+            "disk_warning",
+            "100",
+            "This value does not work: give a number of percent from 1 to 99.",
+        ),
+        ("backup_warning", "soon", "Enter a whole number above 0."),
+    ] {
+        change(&app, name, Some(value))
+            .await?
+            .assert_invalid_messages(&[("value", message)]);
+    }
+    // Only a warning can be off.
+    change(&app, "upload_limit", Some("false"))
+        .await?
+        .assert_invalid(&["value"]);
+
+    Ok(())
+}
+
 #[laravel::test(app = stored)]
 async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::Result<()> {
     feature::activate(settings::open_registration).await?;
@@ -175,7 +218,15 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
     open.sort_unstable();
     assert_eq!(
         open,
-        ["conversion_space", "open_registration", "storage_limit", "upload_limit"]
+        [
+            "backup_warning",
+            "conversion_space",
+            "conversion_warning",
+            "disk_warning",
+            "open_registration",
+            "storage_limit",
+            "upload_limit"
+        ]
     );
 
     // Found by name, to notice one that `is_secret` forgets.
