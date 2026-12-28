@@ -146,7 +146,7 @@ Release 1 has six screens:
 - **Upload:** drop a file, watch the conversion, complete the details.
 - **Style editor:** colours, value range, labels and popups, saved as the default view.
 - **Sharing:** the access levels, people, end dates and the access log.
-- **Administration:** accounts, groups, storage use and failed conversions.
+- **Administration:** accounts, groups, storage use, failed conversions and warnings about faults: a nearly full disk, a failed or missing backup, stuck or failing conversions and emails that cannot be sent. Administrators get an email too, except about email.
 
 ## Releases
 

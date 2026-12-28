@@ -11,6 +11,7 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 
+use crate::services::warnings;
 use crate::settings::{self, Encryption, MailServer};
 
 /// How long one email may take. Lettre limits only the connecting, and a queued email's job is cut
@@ -24,14 +25,22 @@ impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let Some(server) = feature::value(settings::mail_server).await? else {
             log(email);
+            warnings::email_is_off().await.unwrap_or_else(laravel::report);
             return Ok(SentMessage::default());
         };
-        let credentials = match &server.username {
-            Some(username) => Some(Credentials::new(username.clone(), password().await?)),
-            None => None,
-        };
+        let sent = async {
+            let credentials = match &server.username {
+                Some(username) => Some(Credentials::new(username.clone(), password().await?)),
+                None => None,
+            };
+            deliver(email, &server, credentials).await
+        }
+        .await;
+        // Email cannot report itself, so this goes to the administration screens. Trouble with that must not turn a
+        // sent email into a failed one, or it would be sent again.
+        warnings::email_sent(sent.is_ok()).await.unwrap_or_else(laravel::report);
 
-        deliver(email, &server, credentials).await
+        sent
     }
 }
 

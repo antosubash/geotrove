@@ -3,6 +3,7 @@ import type { PaginationProps } from '@fluxui-dev/react';
 
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
+import { dayAndTime } from '@/lib/day';
 
 interface Failure {
     owner: string;
@@ -39,13 +40,13 @@ export default function Conversions({ failures }: Props) {
                                     <Person name={failure.owner} email={failure.email} />
                                     <Text className="mt-1 wrap-anywhere whitespace-normal">{reason(failure)}</Text>
                                     <Text size="sm" className="mt-1 sm:hidden">
-                                        {failure.size} · {moment(failure.failed_at)}
+                                        {failure.size} · {dayAndTime(failure.failed_at)}
                                     </Text>
                                 </Table.Cell>
                                 <Table.Cell align="end" className="max-sm:hidden">
                                     {failure.size}
                                 </Table.Cell>
-                                <Table.Cell className="max-sm:hidden">{moment(failure.failed_at)}</Table.Cell>
+                                <Table.Cell className="max-sm:hidden">{dayAndTime(failure.failed_at)}</Table.Cell>
                             </Table.Row>
                         ))}
                     </Table.Rows>
@@ -61,8 +62,4 @@ function reason({ reason, imported }: Failure) {
     }
 
     return reason ?? 'Something went wrong on the server. Its log says more.';
-}
-
-function moment(time: string) {
-    return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
