@@ -28,7 +28,8 @@ const BATCH: u64 = 10;
 /// How long the converter may take for one batch, in seconds. It needs seconds for a photo, not minutes.
 const TIME_LIMIT: u32 = 60 * 60;
 
-const MOST_AREAS: usize = 1000;
+/// In one photo. The converter takes no more.
+pub const MOST_AREAS: usize = 1000;
 
 /// How often a photo is tried, over about three days.
 const MOST_TRIES: i32 = 8;
@@ -46,6 +47,8 @@ pub enum Covered {
 /// The converter's answer, as the plan describes it.
 #[derive(Deserialize)]
 struct Answer {
+    /// Nothing if no photo was to be searched.
+    #[serde(default)]
     models: Vec<Model>,
     photos: Vec<Photo>,
 }
@@ -61,16 +64,32 @@ struct Model {
 enum Photo {
     Covered {
         folder: String,
-        areas: Vec<Area>,
-        unsure: Vec<Unsure>,
+        #[serde(flatten)]
+        found: Option<Found>,
     },
     Failed {
         reason: String,
     },
 }
 
+/// What the models found in a photo that they were to search.
+#[derive(Serialize, Deserialize)]
+struct Found {
+    areas: Vec<Area>,
+    unsure: Vec<Unsure>,
+}
+
 /// Left, top, right and bottom, from 0 to 1.
-type Edges = [f64; 4];
+pub type Edges = [f64; 4];
+
+pub fn is_inside(&[left, top, right, bottom]: &Edges) -> bool {
+    0.0 <= left && left < right && right <= 1.0 && 0.0 <= top && top < bottom && bottom <= 1.0
+}
+
+/// Whether the first place covers all of the second.
+fn holds(outer: &Edges, inner: &Edges) -> bool {
+    outer[0] <= inner[0] && outer[1] <= inner[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
+}
 
 #[derive(Serialize, Deserialize)]
 struct Area {
@@ -83,16 +102,18 @@ struct Area {
 enum Shows {
     Face,
     Plate,
+    /// Whatever a person has marked.
+    Hand,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Unsure {
     edges: Edges,
     reason: Reason,
 }
 
 /// Why a person should look at this place first.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Reason {
     /// It is covered, but may be neither a face nor a plate.
@@ -108,23 +129,27 @@ enum Reason {
 
 impl Answer {
     /// Without models, nobody has looked, and the photos would count as covered all the same.
-    fn is_usable(&self, work: &Path, asked: usize) -> bool {
-        !self.models.is_empty() && self.photos.len() == asked && self.photos.iter().all(|photo| photo.is_usable(work))
+    fn is_usable(&self, work: &Path, asked: &[Asked]) -> bool {
+        let has_looked = !self.models.is_empty() || !asked.iter().any(|photo| photo.find);
+        let mut photos = self.photos.iter().zip(asked);
+
+        has_looked && self.photos.len() == asked.len() && photos.all(|(photo, asked)| photo.is_usable(work, asked))
     }
 }
 
 impl Photo {
-    fn is_usable(&self, work: &Path) -> bool {
-        let is_inside = |&[left, top, right, bottom]: &Edges| {
-            0.0 <= left && left < right && right <= 1.0 && 0.0 <= top && top < bottom && bottom <= 1.0
-        };
+    fn is_usable(&self, work: &Path, asked: &Asked) -> bool {
         match self {
-            Self::Covered { folder, areas, unsure } => {
+            Self::Covered { folder, found } => {
                 // A crowd can have several doubts for each face, and one of them may be a place that is not covered. So
                 // their number has no limit but the size of the answer.
-                areas.len() <= MOST_AREAS
-                    && areas.iter().all(|area| is_inside(&area.edges))
-                    && unsure.iter().all(|place| is_inside(&place.edges))
+                let is_place = |found: &Found| {
+                    found.areas.len() <= MOST_AREAS
+                        && found.areas.iter().all(|area| is_inside(&area.edges))
+                        && found.unsure.iter().all(|place| is_inside(&place.edges))
+                };
+                found.is_some() == asked.find
+                    && found.iter().all(is_place)
                     && has_plain_files(work, folder, ImageSize::ALL.map(ImageSize::file_name))
             }
             Self::Failed { reason } => !reason.contains('\0'),
@@ -134,13 +159,15 @@ impl Photo {
 
 /// Covers the next photos of a version that wait for it.
 ///
-/// Trouble with one photo must not keep the others. So a batch that ends badly is tried again photo by photo, after all
-/// others, and a photo that ends badly on its own waits longer each time.
+/// Trouble with one photo must not keep the others. So a batch that ends badly is tried again photo by photo, after the
+/// others of its kind, and a photo that ends badly on its own waits longer each time.
 pub async fn cover_next(version_id: Uuid, files: &LargeFiles, scratch: &Scratch) -> laravel::Result<Covered> {
     let now: Timestamp = laravel::now().into();
     let is_due = Image::cover_after.is_null() | Image::cover_after.le(now);
     let mut photos = Image::query()
         .filter(Image::version_id.eq(version_id) & waits() & is_due)
+        // Somebody waits for those that they have marked, and without a search they take only a moment.
+        .order_by(db::raw!("images.cover_areas IS NULL"))
         .order_by(Image::cover_tries.asc())
         .order_by(Image::id.asc())
         .limit(BATCH)
@@ -152,7 +179,8 @@ pub async fn cover_next(version_id: Uuid, files: &LargeFiles, scratch: &Scratch)
     if first.cover_tries > 0 {
         photos.truncate(1);
     } else {
-        photos.retain(|photo| photo.cover_tries == 0);
+        let is_marked = first.cover_areas.is_some();
+        photos.retain(|photo| photo.cover_tries == 0 && photo.cover_areas.is_some() == is_marked);
     }
 
     match (cover(version_id, &photos, files, scratch).await, &photos[..]) {
@@ -259,6 +287,7 @@ async fn cover_within(
     scratch: &Scratch,
 ) -> laravel::Result<Batch> {
     let folder = scratch.folder(attempt);
+    let asked = Asked::of(photos).await?;
     fs::create_dir_all(folder.join("source"))?;
     for (number, (key, size)) in sources.iter().enumerate() {
         files
@@ -267,7 +296,7 @@ async fn cover_within(
     }
     let order = json!({
         "kind": "cover",
-        "photos": vec![json!({ "find": true, "areas": [] }); photos.len()],
+        "photos": asked.iter().map(|photo| json!({ "find": photo.find, "areas": photo.marked })).collect::<Vec<_>>(),
         "time_limit": TIME_LIMIT,
     });
     // Later than the converter's own limit, so that it gets to say why.
@@ -282,21 +311,16 @@ async fn cover_within(
 
     let work = folder.join("work");
     let answer = Answer::deserialize(meta)?;
-    if !answer.is_usable(&work, photos.len()) {
+    if !answer.is_usable(&work, &asked) {
         return Err(laravel::Error::msg(
             "the converter gave covered photos that cannot be used",
         ));
     }
     let models = serde_json::to_value(&answer.models)?;
-    for (image, photo) in photos.iter().zip(&answer.photos) {
+    for ((image, asked), photo) in photos.iter().zip(asked).zip(&answer.photos) {
         match photo {
-            Photo::Covered { folder, areas, unsure } => {
-                let run = Run {
-                    id: laravel::str::uuid7(),
-                    models: &models,
-                    areas: serde_json::to_value(areas)?,
-                    unsure: serde_json::to_value(unsure)?,
-                };
+            Photo::Covered { folder, found } => {
+                let run = asked.run(&models, found.as_ref())?;
                 if !store(image, &run, &work.join(folder), attempt, files, scratch).await? {
                     // Someone else has changed or deleted it. The others may still wait.
                     remove_run(image.version_id, image.id, run.id, files).await?;
@@ -309,9 +333,78 @@ async fn cover_within(
     Ok(Batch::Ended(Covered::Some))
 }
 
-struct Run<'a> {
+/// What the converter is to do with one photo.
+struct Asked {
+    /// Whether the models still have to look for faces and number plates. They have looked at every copy that they
+    /// made, and a new one is made of that.
+    find: bool,
+    marked: Vec<Edges>,
+    models: Value,
+    areas: Vec<Value>,
+    unsure: Value,
+}
+
+impl Asked {
+    /// In the same order as the photos.
+    async fn of(photos: &[Image]) -> laravel::Result<Vec<Self>> {
+        let mut asked = Vec::new();
+        for photo in photos {
+            let run_id = photo.current_run_id;
+            let run = db::query!("SELECT models, areas, unsure FROM image_runs WHERE id = {run_id}")
+                .select_one()
+                .await?
+                .ok_or_else(|| laravel::Error::msg("a photo has no run"))?;
+            let models: Value = run.try_get("models")?;
+            asked.push(Self {
+                find: models.as_array().is_none_or(Vec::is_empty),
+                marked: match &photo.cover_areas {
+                    Some(marked) => serde_json::from_value(marked.clone())?,
+                    None => Vec::new(),
+                },
+                models,
+                areas: serde_json::from_value(run.try_get("areas")?)?,
+                unsure: run.try_get("unsure")?,
+            });
+        }
+
+        Ok(asked)
+    }
+
+    /// The record of the new copy: what was covered before, what was found now, and what a person has marked.
+    fn run(self, models: &Value, found: Option<&Found>) -> laravel::Result<Run> {
+        let mut areas = self.areas;
+        for area in found.iter().flat_map(|found| &found.areas) {
+            areas.push(serde_json::to_value(area)?);
+        }
+        for &edges in &self.marked {
+            areas.push(serde_json::to_value(Area {
+                edges,
+                shows: Shows::Hand,
+            })?);
+        }
+
+        // What a person has covered whole is no doubt any more, or the page would go on saying that it is not covered.
+        let unsure: Vec<Unsure> = match found {
+            Some(found) => found.unsure.clone(),
+            None => serde_json::from_value(self.unsure)?,
+        };
+        let unsure: Vec<Unsure> = unsure
+            .into_iter()
+            .filter(|place| !self.marked.iter().any(|marked| holds(marked, &place.edges)))
+            .collect();
+
+        Ok(Run {
+            id: laravel::str::uuid7(),
+            models: if self.find { models.clone() } else { self.models },
+            areas: areas.into(),
+            unsure: serde_json::to_value(unsure)?,
+        })
+    }
+}
+
+struct Run {
     id: Uuid,
-    models: &'a Value,
+    models: Value,
     areas: Value,
     unsure: Value,
 }
@@ -320,14 +413,14 @@ struct Run<'a> {
 /// when its copy went to the converter.
 async fn store(
     image: &Image,
-    run: &Run<'_>,
+    run: &Run,
     folder: &Path,
     attempt: Attempt,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<bool> {
     let (id, run_id, now): (Uuid, Uuid, Timestamp) = (image.id, run.id, laravel::now().into());
-    let (models, areas, unsure) = (run.models, &run.areas, &run.unsure);
+    let (models, areas, unsure) = (&run.models, &run.areas, &run.unsure);
     // The row comes before the files, so that the clean-up finds whatever a crash leaves in the storage.
     let is_wanted = db::transaction(async |_| {
         if !still_waits(image, attempt, scratch).await? {
@@ -363,7 +456,7 @@ async fn store(
         }
         let (version_id, now): (Uuid, Timestamp) = (image.version_id, laravel::now().into());
         db::query!(
-            "UPDATE images SET current_run_id = {run_id}, state = 'cleaned', updated_at = {now} WHERE id = {id}"
+            "UPDATE images SET current_run_id = {run_id}, state = 'cleaned', cover_areas = NULL, updated_at = {now} WHERE id = {id}"
         )
         .update()
         .await?;
@@ -390,7 +483,12 @@ async fn still_waits(image: &Image, attempt: Attempt, scratch: &Scratch) -> lara
 async fn waits_as_before(image: &Image) -> laravel::Result<bool> {
     let now = Image::find(image.id).await?;
 
-    Ok(now.is_some_and(|now| now.state == ImageState::Waiting && now.current_run_id == image.current_run_id))
+    Ok(now.is_some_and(|now| {
+        now.state == ImageState::Waiting
+            && now.current_run_id == image.current_run_id
+            // Or places that were marked in the meantime would be lost.
+            && now.cover_areas == image.cover_areas
+    }))
 }
 
 /// Gives up a photo that the converter cannot cover. It never counts as covered.

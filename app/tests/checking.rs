@@ -2,9 +2,11 @@
 
 mod support;
 
+use app::jobs::CoverPhotos;
 use app::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageState, User};
 use laravel::db;
 use laravel::model::update;
+use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -229,6 +231,72 @@ async fn an_address_with_nonsense_shows_the_photos_to_check(app: Application) ->
     Ok(())
 }
 
+async fn cover(app: &Application, owner: &User, image: &Image, areas: Value) -> TestResponse {
+    app.post(format!("/images/{}/areas", image.id))
+        .acting_as(owner)
+        .json(json!({ "run": image.current_run_id, "areas": areas }))
+        .await
+}
+
+#[laravel::test]
+async fn a_photo_with_a_marked_place_is_no_longer_checked_from_that_moment(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let version = archive_of(&dataset_of(&owner).await?).await?;
+    let image = covered_photo(&version, "a.jpg", &json!([])).await?;
+    check(&app, &owner, &image, image.current_run_id)
+        .await
+        .assert_no_content();
+
+    for wrong in [
+        json!([]),
+        json!([[0.1, 0.1, 0.2]]),
+        json!([[0.2, 0.1, 0.1, 0.2]]),
+        json!([[0.1, 0.1, 0.2, 1.1]]),
+        json!(vec![[0.1, 0.1, 0.2, 0.2]; 101]),
+    ] {
+        cover(&app, &owner, &image, wrong).await.assert_invalid(&["areas"]);
+        assert_eq!(Image::find_or_fail(image.id).await?.state, ImageState::Checked);
+    }
+
+    let queue = queue::fake();
+    let places = json!([[0.1, 0.1, 0.2, 0.2]]);
+    cover(&app, &owner, &image, places.clone()).await.assert_no_content();
+    let now = Image::find_or_fail(image.id).await?;
+    assert_eq!(
+        (now.state, now.cover_areas),
+        (ImageState::Waiting, Some(places.clone()))
+    );
+    queue.assert_pushed::<CoverPhotos>();
+    // Neither the old copy nor the same places again.
+    assert_eq!(check(&app, &owner, &image, image.current_run_id).await.status(), 409);
+    assert_eq!(cover(&app, &owner, &image, places).await.status(), 409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_photo_that_failed_can_be_tried_again(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let version = archive_of(&dataset_of(&owner).await?).await?;
+    let mut image = photo(&version, "a.jpg", None).await?;
+    let marked = json!([[0.1, 0.1, 0.2, 0.2]]);
+    update!(image {
+        state: ImageState::Failed,
+        failure_reason: "It takes too long",
+        cover_tries: 8,
+        cover_areas: marked.clone()
+    })
+    .await?;
+    let queue = queue::fake();
+    cover(&app, &owner, &image, json!([])).await.assert_no_content();
+    queue.assert_pushed::<CoverPhotos>();
+    let now = Image::find_or_fail(image.id).await?;
+    assert_eq!(
+        (now.state, now.cover_tries, now.failure_reason, now.cover_areas),
+        (ImageState::Waiting, 0, None, Some(marked))
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn nobody_else_checks_or_withholds(app: Application) -> laravel::Result<()> {
     let mut people = people().await?;
@@ -237,7 +305,12 @@ async fn nobody_else_checks_or_withholds(app: Application) -> laravel::Result<()
     // Sharing a collection opens nothing yet.
     people.refused.push(("colleague", Some(people.colleague.clone())));
     for (name, person) in &people.refused {
-        for (method, action) in [("POST", "check"), ("POST", "withhold"), ("DELETE", "withhold")] {
+        for (method, action) in [
+            ("POST", "check"),
+            ("POST", "areas"),
+            ("POST", "withhold"),
+            ("DELETE", "withhold"),
+        ] {
             let request = app
                 .request(method.parse()?, format!("/images/{}/{action}", image.id))
                 .json(json!({ "run": image.current_run_id }));
