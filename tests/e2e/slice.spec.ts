@@ -113,6 +113,8 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByRole('button', { name: 'Withdraw or delete' }).click();
         await page.getByRole('button', { name: 'Delete the dataset' }).click();
         await expect(page.getByLabel('Type delete to confirm')).toBeVisible();
+        // While the dialog is open, nothing behind it can be found.
+        await page.getByRole('button', { name: 'Cancel' }).click();
         const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
         await fits(page, style!);
         await fits(page, `${path}/versions/1`);
