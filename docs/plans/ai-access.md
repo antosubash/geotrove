@@ -122,7 +122,7 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 - **Text from datasets** only stands in fields of `structuredContent`, and in the same JSON as text. The instructions of the server say that it is data. Error texts never repeat it.
 - **Links** are for the person: they open in the browser, with the person's own sign-in and rights. A token does not open them.
 - **Limits per token:** the 600 requests a minute of the API, and 30 pictures a minute. An answer has at most 20 datasets, or 50 layers with 100 columns each, and at most 200 characters of a name or coordinate system.
-- **The access log** gets a line when an assistant reads the details of a dataset or looks at its picture, once an hour for each token. Lists are not written, nor what the owner's own assistant reads.
+- **The access log** gets a line when an assistant reads the details of a dataset or looks at its picture, once an hour for each token and version. Lists are not written, nor what the owner's own assistant reads.
 - **Searching** uses the query and the checks of the catalog page. A wrong filter is an error, never a list of everything.
 
 **Tests.** `access-matrix/` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
