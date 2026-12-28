@@ -1,6 +1,7 @@
 import { Button, Heading, Select, Table, Text } from '@fluxui-dev/react';
 import { Head, router } from '@inertiajs/react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AppLayout from '@/layouts/AppLayout';
 
 type Value = string | number | boolean | null;
@@ -75,7 +76,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                     </Text>
                 ) : (
                     // Other columns start at the left again.
-                    <Table key={`${layer}-${skip_columns}`}>
+                    <Table ref={scrollsByKeyboard} key={`${layer}-${skip_columns}`}>
                         <Table.Columns>
                             {table.columns.map((column, index) => (
                                 <Table.Column key={index} align={isNumber(column.type) ? 'end' : 'start'}>

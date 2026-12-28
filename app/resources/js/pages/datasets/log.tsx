@@ -1,6 +1,7 @@
 import { Button, Heading, Table, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AppLayout from '@/layouts/AppLayout';
 
 type Change = { by: string } & (
@@ -57,7 +58,7 @@ export default function Log({ dataset, entries }: Props) {
                 {entries.data.length === 0 ? (
                     <Text>Nothing to show.</Text>
                 ) : (
-                    <Table>
+                    <Table ref={scrollsByKeyboard}>
                         <Table.Columns>
                             <Table.Column>Who</Table.Column>
                             <Table.Column className="max-sm:hidden">What</Table.Column>

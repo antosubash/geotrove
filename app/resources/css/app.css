@@ -35,6 +35,13 @@
     --color-zinc-900: var(--color-slate-900);
     --color-zinc-950: var(--color-slate-950);
 
+    /* Flux writes the headings of warnings and successes in these, which are too light to read on their ground. */
+    --color-yellow-600: oklch(55.4% 0.135 66.442);
+    --color-green-600: oklch(52.7% 0.154 150.069);
+    /* The same for the words of amber badges, and for white words on red buttons. */
+    --color-amber-700: oklch(47.3% 0.137 46.201);
+    --color-red-500: oklch(57.7% 0.245 27.325);
+
     --color-accent: var(--color-ink);
     --color-accent-content: var(--color-ink);
     --color-accent-foreground: var(--color-white);
@@ -45,6 +52,7 @@
         --color-accent: var(--color-gold);
         --color-accent-content: var(--color-gold);
         --color-accent-foreground: var(--color-night);
+        --color-amber-200: oklch(98.7% 0.022 95.277);
     }
 }
 
@@ -61,6 +69,11 @@
         --font-weight-medium: 700;
         font-family: var(--font-brand);
     }
+}
+
+/* The name of the chosen file, which Flux writes too faintly in the dark. */
+.dark [data-flux-input-file] div.cursor-default {
+    color: var(--color-zinc-300);
 }
 
 /* MapLibre's button to close a popup is too small for a finger. */

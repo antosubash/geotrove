@@ -97,7 +97,7 @@ function ExistingAccount() {
                 viewable
                 required
             />
-            <Link href="/forgot-password" variant="subtle" className="absolute end-0 top-0 text-sm">
+            <Link href="/forgot-password" variant="subtle" className="absolute end-0 -top-1.5 py-1.5 text-sm">
                 Forgot password?
             </Link>
             <Text>

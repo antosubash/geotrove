@@ -26,7 +26,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-900">
-            <Sidebar sticky collapsible className="bg-zinc-50 dark:bg-zinc-900">
+            <Sidebar sticky collapsible role="navigation" aria-label="Menu" className="bg-zinc-50 dark:bg-zinc-900">
                 <Sidebar.Header>
                     <Sidebar.Brand
                         href={home}
@@ -38,7 +38,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </Sidebar.Header>
                 <Institute className="items-start px-3 in-data-flux-sidebar-collapsed-desktop:hidden" />
 
-                <Sidebar.Nav>
+                <Sidebar.Nav aria-label="Pages">
                     {user && (
                         <Sidebar.Item icon={MapIcon} href="/datasets">
                             Datasets
@@ -66,7 +66,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
                 <Sidebar.Spacer />
 
-                <Sidebar.Nav>
+                <Sidebar.Nav aria-label="Help and support">
                     <Sidebar.Item icon={QuestionMarkCircleIcon} href="/help">
                         Help
                     </Sidebar.Item>
@@ -86,7 +86,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </Sidebar>
 
-            <Header className="bg-white lg:hidden dark:bg-zinc-800">
+            <Header role="banner" className="bg-white lg:hidden dark:bg-zinc-800">
                 <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
                 <Brand
                     href={home}
@@ -111,7 +111,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </Header>
 
-            <Main inset className="lg:ms-0">
+            <Main inset role="main" className="lg:ms-0">
                 {/* The overview of the administration lists them. */}
                 {!!attention && url.split('?')[0] !== '/admin' && (
                     <Callout variant="warning" heading="Something needs your attention" className="mb-6">
