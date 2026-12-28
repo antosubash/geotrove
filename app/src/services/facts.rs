@@ -1,0 +1,99 @@
+//! What a file holds, as the dataset page and the MCP tool `get_dataset` tell it.
+
+use laravel::str::Str;
+use serde_json::{Value, json};
+
+use crate::models::Meta;
+use crate::models::meta::{Layer, RasterMeta};
+
+/// The most layers in one answer, and the most columns of a layer. A file may have thousands.
+const LAYERS: usize = 50;
+const COLUMNS: usize = 100;
+/// The most characters of a name or a coordinate system from the file. Without a code, the system is a long text that
+/// starts with its name.
+const TEXT: usize = 200;
+
+pub fn of(meta: &Meta) -> Value {
+    let mut facts = match meta {
+        Meta::Raster(raster) => of_raster(raster),
+        Meta::Vector(vector) => json!({
+            "layer_count": vector.layers.len(),
+            "layers": vector.layers.iter().take(LAYERS).map(of_layer).collect::<Vec<_>>(),
+        }),
+    };
+    facts["bounds"] = json!(meta.extent().bounds);
+
+    facts
+}
+
+fn of_raster(raster: &RasterMeta) -> Value {
+    let source = &raster.source;
+    json!({
+        "crs": source.crs.limit(TEXT),
+        "crs_name": crs_name(&source.crs),
+        "width": source.width,
+        "height": source.height,
+        "pixel_size": source.pixel_size,
+        "bands": source.bands,
+        // Of the first band, between the 2nd and the 98th percentile.
+        "typical_range": [raster.min, raster.max],
+    })
+}
+
+fn of_layer(layer: &Layer) -> Value {
+    let source = &layer.source;
+    json!({
+        "name": layer.name.limit(TEXT),
+        "geometry": layer.geometry,
+        "crs": source.crs.limit(TEXT),
+        "crs_name": crs_name(&source.crs),
+        "rows": source.rows,
+        "column_count": source.columns.len(),
+        "columns": source.columns.iter().take(COLUMNS).map(|column| json!({
+            "name": column.name.limit(TEXT),
+            "type": column.kind.limit(TEXT),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// What people call a coordinate system. The converter gives a code such as `EPSG:3035`, or the whole definition
+/// when there is none: as WKT, or as PROJJSON for GeoParquet.
+fn crs_name(crs: &str) -> String {
+    let name = if crs.starts_with('{') {
+        // The keys come in any order, and many things inside have names of their own.
+        serde_json::from_str::<Value>(crs).ok().and_then(|system| {
+            // A system bound to another, to say how to get there, is named by the one that is bound.
+            let system = system.get("source_crs").unwrap_or(&system);
+            system.get("name")?.as_str().map(str::to_owned)
+        })
+    } else if crs.contains('[') {
+        // In WKT the first quoted text is the name of the system, also of one that is bound.
+        crs.split('"').nth(1).map(str::to_owned)
+    } else {
+        Some(crs.to_owned())
+    };
+
+    name.filter(|name| !name.is_empty())
+        .map_or_else(|| "Unnamed".to_owned(), |name| name.limit(TEXT))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::crs_name;
+
+    #[test]
+    fn a_coordinate_system_is_called_by_its_code_or_its_own_name() {
+        assert_eq!(crs_name("EPSG:3035"), "EPSG:3035");
+        assert_eq!(crs_name(r#"PROJCRS["Vienna grid",BASEGEOGCRS["MGI"]]"#), "Vienna grid");
+        assert_eq!(
+            crs_name("BOUNDCRS[\n  SOURCECRS[\n    PROJCRS[\"Vienna grid\",BASEGEOGCRS[\"MGI\"]]]]"),
+            "Vienna grid"
+        );
+        // Keys sorted, as the converter writes them, with other names before the one of the system.
+        let projected = r#"{"base_crs":{"name":"MGI"},"coordinate_system":{"axis":[{"name":"Easting"}]},"name":"Vienna grid","type":"ProjectedCRS"}"#;
+        assert_eq!(crs_name(projected), "Vienna grid");
+        let bound = r#"{"source_crs":{"name":"Vienna grid"},"target_crs":{"name":"WGS 84"},"type":"BoundCRS"}"#;
+        assert_eq!(crs_name(bound), "Vienna grid");
+        assert_eq!(crs_name(r#"{"type":"GeographicCRS"}"#), "Unnamed");
+    }
+}

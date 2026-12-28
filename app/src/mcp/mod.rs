@@ -5,7 +5,6 @@
 //! out only in fields of the answer, never in a message of the server, because it could hold instructions.
 
 mod changes;
-mod facts;
 mod questions;
 mod tools;
 
