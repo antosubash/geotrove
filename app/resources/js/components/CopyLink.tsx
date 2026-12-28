@@ -27,13 +27,16 @@ export default function CopyLink({ path }: { path: string }) {
                 {copied && 'Link copied'}
             </Text>
             {copied === false && (
-                <Input
-                    readOnly
-                    className="basis-full"
-                    label="Your browser did not copy it. Copy the link from here."
-                    value={address}
-                    onFocus={(event) => event.target.select()}
-                />
+                <div className="basis-full">
+                    {/* Focus moves to it, so that a screen reader says what happened and the address is selected. */}
+                    <Input
+                        readOnly
+                        autoFocus
+                        label="Your browser did not copy it. Copy the link from here."
+                        value={address}
+                        onFocus={(event) => event.target.select()}
+                    />
+                </div>
             )}
         </>
     );

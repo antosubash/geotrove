@@ -80,7 +80,10 @@ export default function Show({
     groups,
     invitations,
 }: Props) {
-    const { name: platform } = usePage().props;
+    const {
+        url,
+        props: { name: platform },
+    } = usePage();
     const canUpload = can_edit && offersUpload(latest?.status);
     const newestReleased = versions.find((version) => version.released_at);
     const isOlder = !!version && !!newestReleased && version.number < newestReleased.number;
@@ -152,7 +155,7 @@ export default function Show({
                 <div className="flex flex-wrap gap-3">
                     {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
                     {/* Last, so that what it says after copying moves nothing. */}
-                    <CopyLink path={`/datasets/${dataset.id}`} />
+                    <CopyLink path={url.split('?')[0]!} />
                 </div>
 
                 {/* With no version there is at most a line or two, which needs no folding. */}
