@@ -9,6 +9,7 @@ use geotrove_tables::{Line, Question, Task};
 use laravel::auth::Auth;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 use laravel::validation::{InvalidInput, ValidationError};
@@ -60,23 +61,35 @@ async fn seconds() -> laravel::Result<u64> {
 pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: Place) -> laravel::Result<Value> {
     let mut wrong = InvalidInput::new();
     if !(-180.0..=180.0).contains(&place.longitude) {
-        wrong.add("longitude", "The longitude has to be between -180 and 180.");
+        wrong.add("longitude", lang::get!("The longitude has to be between -180 and 180."));
     }
     if !(-90.0..=90.0).contains(&place.latitude) {
-        wrong.add("latitude", "The latitude has to be between -90 and 90.");
+        wrong.add("latitude", lang::get!("The latitude has to be between -90 and 90."));
     }
     if !wrong.is_empty() {
         return Err(ValidationError::Invalid(wrong).into());
     }
     let (Kind::Raster, Meta::Raster(raster)) = (version.kind, Meta::of(version)?) else {
-        return Err(laravel::abort_with(422, "Only rasters have a value at each place."));
+        return Err(laravel::abort_with(
+            422,
+            lang::get!("Only rasters have a value at each place."),
+        ));
     };
 
     let tiles = laravel::resolve::<Tiles>().await?;
     let seconds = seconds().await?;
     let values = timeout(Duration::from_secs(seconds), tiles.values(files, version, place))
         .await
-        .map_err(|_| laravel::abort_with(422, format!("The answer takes longer than {seconds} seconds.")))??;
+        .map_err(|_| {
+            laravel::abort_with(
+                422,
+                lang::choice!(
+                    seconds,
+                    "The answer takes longer than :count second.",
+                    "The answer takes longer than :count seconds."
+                ),
+            )
+        })??;
 
     Ok(json!({
         "inside": values.is_some(),
@@ -123,9 +136,12 @@ impl Questions {
         let key = version.table_key(layer_of(version, question.layer())?);
         let seconds = seconds().await?;
         let deadline = Instant::now() + Duration::from_secs(seconds);
-        let place = timeout_at(deadline, self.places.acquire())
-            .await
-            .map_err(|_| laravel::abort_with(429, "Geotrove is busy with other questions. Try again in a minute."))?;
+        let place = timeout_at(deadline, self.places.acquire()).await.map_err(|_| {
+            laravel::abort_with(
+                429,
+                lang::get!("Geotrove is busy with other questions. Try again in a minute."),
+            )
+        })?;
 
         // Giving up also ends the process, so the place is free for the next question.
         let last = timeout_at(deadline, ask(&files, &key, seconds, question)).await;
@@ -134,8 +150,10 @@ impl Questions {
         match last {
             Err(_) => Err(laravel::abort_with(
                 422,
-                format!(
-                    "The answer takes longer than {seconds} seconds. Ask about fewer columns, or download the file."
+                lang::choice!(
+                    seconds,
+                    "The answer takes longer than :count second. Ask about fewer columns, or download the file.",
+                    "The answer takes longer than :count seconds. Ask about fewer columns, or download the file."
                 ),
             )),
             Ok(Ok(Some(Line::Answer(answer)))) => Ok(answer),
@@ -151,7 +169,7 @@ impl Questions {
                 )));
                 Err(laravel::abort_with(
                     422,
-                    "Answering this takes too much memory. Ask about other columns, or download the file.",
+                    lang::get!("Answering this takes too much memory. Ask about other columns, or download the file."),
                 ))
             }
             Ok(Err(error)) => Err(error),
@@ -261,7 +279,10 @@ fn invalid(field: &str, message: String) -> laravel::Error {
 /// The names of the layers that have a table.
 pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
     if version.kind != Kind::Vector {
-        return Err(laravel::abort_with(422, "Only vector data has rows to ask about."));
+        return Err(laravel::abort_with(
+            422,
+            lang::get!("Only vector data has rows to ask about."),
+        ));
     }
     let Meta::Vector(meta) = Meta::of(version)? else {
         return Err(laravel::Error::msg("a vector version has the facts of a raster"));
@@ -269,7 +290,9 @@ pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
     if meta.tables == 0 {
         return Err(laravel::abort_with(
             422,
-            "This file was uploaded before Geotrove could answer questions about its rows. It has to be uploaded again.",
+            lang::get!(
+                "This file was uploaded before Geotrove could answer questions about its rows. It has to be uploaded again."
+            ),
         ));
     }
 
@@ -289,7 +312,11 @@ pub fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Resu
         Some(layer) if (1..=count).contains(&layer) => Ok(layer - 1),
         _ => Err(invalid(
             "layer",
-            format!("This file has {} layers. Give the number of one, from 1.", count),
+            lang::choice!(
+                count,
+                "This file has :count layer. Give the number of one, from 1.",
+                "This file has :count layers. Give the number of one, from 1."
+            ),
         )),
     }
 }

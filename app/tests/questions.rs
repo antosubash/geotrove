@@ -112,7 +112,7 @@ async fn a_question_that_cannot_be_answered_says_why(app: Application) -> larave
 
     for (question, field, says) in [
         (json!({ "columns": ["height"] }), "columns.0", "no such column"),
-        (json!({ "layer": 2 }), "layer", "1 layers"),
+        (json!({ "layer": 2 }), "layer", "1 layer."),
         (json!({ "limit": 1000 }), "limit", "1 to 100"),
     ] {
         let refused = app.post(&address).token(&script).json(&question).await;

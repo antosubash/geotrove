@@ -20,6 +20,16 @@ const WITH_A_VALUE: [(&str, &str, &str); 3] = [
 
 /// A reason that is not known reads as it was written.
 pub fn in_readers_language(reason: &str) -> String {
+    // The reason why a photo could not be covered holds another one.
+    if let Some(inner) = reason
+        .strip_prefix("Faces and number plates could not be covered. ")
+        .and_then(|rest| rest.strip_suffix('.'))
+    {
+        return lang::get!(
+            "Faces and number plates could not be covered. :reason.",
+            reason = in_readers_language(inner)
+        );
+    }
     let whole = lang::get!(reason);
     if whole != reason {
         return whole;

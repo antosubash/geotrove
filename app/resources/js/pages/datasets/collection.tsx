@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Link, Separator, Text } from '@fluxui-dev/rea
 import { Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { rich, t, tc } from '@/lib/i18n';
 import ContactOwner from '@/components/ContactOwner';
 import CopyLink from '@/components/CopyLink';
 import CoveringProgress from '@/components/CoveringProgress';
@@ -20,7 +21,8 @@ import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
-import { type Photos, photos as countOf } from '@/lib/photos';
+import { licenceName } from '@/lib/licence';
+import type { Photos } from '@/lib/photos';
 import type { AgreedAccess } from '@/lib/project';
 import type { ReportForm } from '@/lib/reports';
 import type { UploadLimit } from '@/lib/uploader';
@@ -96,30 +98,38 @@ export default function Collection({
                         {dataset.title}
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">
-                        {dataset.owner} · {dataset.licence}
+                        {dataset.owner} · {licenceName(dataset.licence)}
                     </Text>
                     {project && (
                         <Text className="wrap-anywhere">
-                            Part of <Link href={`/projects/${project.id}`}>{project.name}</Link>
+                            {rich('Part of :project', {
+                                project: <Link href={`/projects/${project.id}`}>{project.name}</Link>,
+                            })}
                         </Text>
                     )}
                 </div>
 
                 {originals_ending && !keep_originals && (
-                    <Callout variant="warning" heading={`Originals are deleted from ${day(originals_ending.from)}`}>
+                    <Callout
+                        variant="warning"
+                        heading={t('Originals are deleted from :date', { date: day(originals_ending.from) })}
+                    >
                         <Text>
-                            Each one goes 30 days after its photo was checked. <Link href="#originals">Keep them</Link>
+                            {t('Each one goes 30 days after its photo was checked.')}{' '}
+                            <Link href="#originals">{t('Keep them')}</Link>
                         </Text>
                     </Callout>
                 )}
                 {reports > 0 && (
                     <Callout
                         variant="warning"
-                        heading={`${reports.toLocaleString()} ${reports === 1 ? 'report waits' : 'reports wait'} for you`}
+                        heading={tc(reports, ':count report waits for you', ':count reports wait for you')}
                     >
                         <Text>
-                            Other people have reported photos of this collection. Some of these photos may be hidden
-                            until you decide. <Link href={`/reports?dataset=${dataset.id}`}>See the reports</Link>
+                            {t(
+                                'Other people have reported photos of this collection. Some of these photos may be hidden until you decide.',
+                            )}{' '}
+                            <Link href={`/reports?dataset=${dataset.id}`}>{t('See the reports')}</Link>
                         </Text>
                     </Callout>
                 )}
@@ -127,13 +137,15 @@ export default function Collection({
                 {!hasPhotos && !is_owner && (
                     <Text>
                         {can_edit
-                            ? 'There are no photos yet. New ones appear here once faces and number plates are covered.'
-                            : 'There are no photos to see yet.'}
+                            ? t(
+                                  'There are no photos yet. New ones appear here once faces and number plates are covered.',
+                              )
+                            : t('There are no photos to see yet.')}
                     </Text>
                 )}
                 {hasPhotos && (
                     <div className="flex flex-col gap-3">
-                        <Text>{countOf(photos.placed)} on the map</Text>
+                        <Text>{tc(photos.placed, ':count photo on the map', ':count photos on the map')}</Text>
                         <PhotoMap
                             key={dataset.id}
                             datasetId={dataset.id}
@@ -155,7 +167,7 @@ export default function Collection({
                 <FailedPhotos list={photos.failed} />
                 {latest?.status === 'ready' && leftOut(latest) && (
                     <Text className="wrap-anywhere">
-                        From {latest.name}, {leftOut(latest)}.
+                        {t('From :name, :what.', { name: latest.name, what: leftOut(latest) })}
                     </Text>
                 )}
 
@@ -164,7 +176,7 @@ export default function Collection({
                 )}
                 <DatasetDetails details={dataset} />
                 <div className="flex flex-wrap gap-3">
-                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
+                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>{t('Edit details')}</Button>}
                     {is_favourite !== null && <Favourite datasetId={dataset.id} marked={is_favourite} />}
                     {can_contact && <ContactOwner datasetId={dataset.id} owner={dataset.owner} />}
                     {/* Last, so that what it says after copying moves nothing. */}
@@ -185,8 +197,8 @@ export default function Collection({
                                 unfinished={unfinished}
                                 label={
                                     hasPhotos
-                                        ? 'Add another zip archive of JPEG photos'
-                                        : 'Upload a zip archive of JPEG photos'
+                                        ? t('Add another zip archive of JPEG photos')
+                                        : t('Upload a zip archive of JPEG photos')
                                 }
                                 accept=".zip"
                             />
@@ -206,7 +218,7 @@ export default function Collection({
                             isCollection
                         />
                         <Separator />
-                        <Fold label="Share with people">
+                        <Fold label={t('Share with people')}>
                             <Sharing
                                 datasetId={dataset.id}
                                 grants={grants}
@@ -232,9 +244,10 @@ export default function Collection({
 /** What the newest archive held besides new photos, or an empty text. */
 function leftOut({ duplicates, skipped }: Latest): string {
     return [
-        duplicates && `${countOf(duplicates)} ${duplicates === 1 ? 'was' : 'were'} here already`,
-        skipped && `${skipped} ${skipped === 1 ? 'file was' : 'files were'} left out for not being JPEG`,
+        duplicates && tc(duplicates, ':count photo was here already', ':count photos were here already'),
+        skipped &&
+            tc(skipped, ':count file was left out for not being JPEG', ':count files were left out for not being JPEG'),
     ]
         .filter(Boolean)
-        .join(' and ');
+        .join(` ${t('and')} `);
 }

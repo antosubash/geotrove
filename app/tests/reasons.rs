@@ -19,14 +19,17 @@ fn files(folder: &Path, into: &mut Vec<PathBuf>) -> std::io::Result<()> {
 }
 
 /// The reasons start like this. One that is put together has its own key, checked below.
-const STARTS: [&str; 2] = ["\"This ", "\"Waiting for "];
+const STARTS: [&str; 3] = ["\"This ", "\"Waiting for ", "\"It "];
 
 #[test]
 fn every_reason_of_the_converter_and_the_worker_has_a_german_text() -> std::io::Result<()> {
     let german: BTreeMap<String, serde_json::Value> =
         serde_json::from_str(include_str!("../lang/de.json")).expect("lang/de.json is not valid");
     let app = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut sources = vec![app.join("src/jobs/convert_version.rs")];
+    let mut sources = vec![
+        app.join("src/jobs/convert_version.rs"),
+        app.join("src/services/covering.rs"),
+    ];
     files(&app.join("../services/convert/src"), &mut sources)?;
 
     let mut missing = Vec::new();

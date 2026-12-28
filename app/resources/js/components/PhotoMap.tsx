@@ -3,6 +3,8 @@ import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 
 import { Form, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { licenceName } from '@/lib/licence';
+import { t } from '@/lib/i18n';
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
@@ -139,8 +141,8 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
 
     if (problem === 'ended') {
         return (
-            <Callout variant="danger" heading="Your access to these photos has ended">
-                <Text>If you have been signed out instead, sign in and open this page again.</Text>
+            <Callout variant="danger" heading={t('Your access to these photos has ended')}>
+                <Text>{t('If you have been signed out instead, sign in and open this page again.')}</Text>
             </Callout>
         );
     }
@@ -148,14 +150,14 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
         return <NeedsTwoStep />;
     }
     if (problem === 'failed') {
-        return <Callout variant="warning" heading="The map cannot be shown. Reload the page to try again." />;
+        return <Callout variant="warning" heading={t('The map cannot be shown. Reload the page to try again.')} />;
     }
 
     return (
         <div className="flex flex-col gap-4">
             {placing && (
                 <div ref={prompt} tabIndex={-1} className="scroll-mt-4 outline-none">
-                    <Callout heading="Tap the map where this photo was taken">
+                    <Callout heading={t('Tap the map where this photo was taken')}>
                         <div className="flex items-center gap-4">
                             <img
                                 // It may be covered while this is open.
@@ -171,7 +173,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
             <div
                 ref={element}
                 role="region"
-                aria-label="Map of the photos"
+                aria-label={t('Map of the photos')}
                 className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
             />
             {placing && (
@@ -193,7 +195,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
                             min={-90}
                             max={90}
                             name="latitude"
-                            label="Latitude"
+                            label={t('Latitude')}
                             value={place.latitude}
                             onChange={(event) => setPlace({ ...place, latitude: event.target.value })}
                             required
@@ -204,7 +206,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
                             min={-180}
                             max={180}
                             name="longitude"
-                            label="Longitude"
+                            label={t('Longitude')}
                             value={place.longitude}
                             onChange={(event) => setPlace({ ...place, longitude: event.target.value })}
                             required
@@ -212,10 +214,10 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
                     </div>
                     <div className="flex gap-3">
                         <Button type="submit" variant="primary">
-                            Save place
+                            {t('Save place')}
                         </Button>
                         <Button variant="ghost" onClick={() => onPlace(null)}>
-                            Cancel
+                            {t('Cancel')}
                         </Button>
                     </div>
                 </Form>
@@ -280,22 +282,28 @@ function ChosenPhoto({
     const photo = photos[index]!;
     const facts = [
         photo.taken_at && takenAt(photo.taken_at),
-        typeof photo.direction === 'number' && `Facing ${facing(photo.direction)}`,
-        photo.licence ?? 'Licence unknown',
+        typeof photo.direction === 'number' && t('Facing :direction', { direction: facing(photo.direction) }),
+        photo.licence ? licenceName(photo.licence) : t('Licence unknown'),
     ].filter(Boolean);
 
     return (
         <section
             ref={section}
             tabIndex={-1}
-            aria-label="Photo"
+            aria-label={t('Photo')}
             className="flex scroll-mt-4 flex-col gap-3 outline-none"
         >
             <div className="flex items-start justify-between gap-3">
                 <Heading level={2} className="min-w-0 wrap-anywhere">
                     {photo.name}
                 </Heading>
-                <Button size="sm" variant="ghost" icon={XMarkIcon} aria-label="Close the photo" onClick={onClose} />
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={XMarkIcon}
+                    aria-label={t('Close the photo')}
+                    onClick={onClose}
+                />
             </div>
             <Link href={addressOf(photo, 'full')} target="_blank" className="block">
                 {/* A fresh element, so that the last photo does not stand under this name while this one loads. */}
@@ -307,27 +315,25 @@ function ChosenPhoto({
                 />
             </Link>
             <Text>{facts.join(' · ')}</Text>
-            {photo.state === 'waiting' && <Text>Faces and number plates are not covered yet.</Text>}
+            {photo.state === 'waiting' && <Text>{t('Faces and number plates are not covered yet.')}</Text>}
             {photo.withheld ? (
-                <Text>This photo is withheld.</Text>
+                <Text>{t('This photo is withheld.')}</Text>
             ) : (
-                photo.state === 'cleaned' && <Text>Nobody has checked this photo yet.</Text>
+                photo.state === 'cleaned' && <Text>{t('Nobody has checked this photo yet.')}</Text>
             )}
             <div className="flex flex-wrap items-center gap-3">
                 {photos.length > 1 && (
                     <>
                         <Button
                             icon={ChevronLeftIcon}
-                            aria-label="Previous photo"
+                            aria-label={t('Previous photo')}
                             disabled={index === 0}
                             onClick={() => setIndex(index - 1)}
                         />
-                        <Text>
-                            {index + 1} of {photos.length} here
-                        </Text>
+                        <Text>{t(':number of :count here', { number: index + 1, count: photos.length })}</Text>
                         <Button
                             icon={ChevronRightIcon}
-                            aria-label="Next photo"
+                            aria-label={t('Next photo')}
                             disabled={index === photos.length - 1}
                             onClick={() => setIndex(index + 1)}
                         />
@@ -336,10 +342,10 @@ function ChosenPhoto({
                 {/* A plain link: the browser saves the file, which Inertia cannot. */}
                 {photo.original && (
                     <Button href={`/images/${photo.id}/original`} render={<a />} icon={ArrowDownTrayIcon}>
-                        Download original
+                        {t('Download original')}
                     </Button>
                 )}
-                {onMove && <Button onClick={() => onMove(photo)}>Move on the map</Button>}
+                {onMove && <Button onClick={() => onMove(photo)}>{t('Move on the map')}</Button>}
                 {reportForm && (
                     <ReportPhoto
                         key={photo.id}

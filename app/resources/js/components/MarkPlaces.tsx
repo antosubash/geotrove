@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { t } from '@/lib/i18n';
 import { between, boxOf, type Edges, MOST_PLACES, moved, resized } from '@/lib/places';
 
 const STEPS: Record<string, [number, number]> = {
@@ -66,8 +67,11 @@ export default function MarkPlaces({ places, onChange, onEmptied }: Props) {
                     key={index}
                     type="button"
                     data-place
-                    aria-label={`Place ${index + 1} of ${places.length}. Arrow keys move it, with Shift they change its size. Press to remove it.`}
-                    title="Remove"
+                    aria-label={t(
+                        'Place :number of :count. Arrow keys move it, with Shift they change its size. Press to remove it.',
+                        { number: index + 1, count: places.length },
+                    )}
+                    title={t('Remove')}
                     className="absolute border-2 border-white bg-black/60 outline-amber-400 focus-visible:outline-3"
                     style={boxOf(place)}
                     onClick={() => remove(index)}

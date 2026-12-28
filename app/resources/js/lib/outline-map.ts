@@ -31,6 +31,7 @@ export function plainMap() {
             'FullscreenControl.Enter': t('Enter fullscreen'),
             'FullscreenControl.Exit': t('Exit fullscreen'),
             'Map.Title': t('Map'),
+            'Marker.Title': t('Map marker'),
             'Popup.Close': t('Close popup'),
             'NavigationControl.ZoomIn': t('Zoom in'),
             'NavigationControl.ZoomOut': t('Zoom out'),

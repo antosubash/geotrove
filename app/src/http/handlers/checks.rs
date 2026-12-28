@@ -4,6 +4,7 @@ use laravel::auth::Auth;
 use laravel::container::Inject;
 use laravel::http::Response;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -84,7 +85,7 @@ pub async fn cover(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     for area in form.areas {
         match <[f64; 4]>::try_from(area) {
             Ok(edges) if covering::is_inside(&edges) => areas.push(edges),
-            _ => invalid!(areas => "Each place needs its left, top, right and bottom edge, from 0 to 1."),
+            _ => invalid!(areas => lang::get!("Each place needs its left, top, right and bottom edge, from 0 to 1.")),
         }
     }
     checking::cover_more(&Visitor::of(&auth).await?, &image, run_id, &areas).await?;

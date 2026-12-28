@@ -5,6 +5,7 @@
 //! other has just changed.
 
 use laravel::db::{self, Condition};
+use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -163,7 +164,7 @@ pub async fn cover_more(visitor: &Visitor, image: &Image, run_id: Uuid, areas: &
             return Err(has_changed());
         }
         if areas.is_empty() && image.state != ImageState::Failed {
-            invalid!(areas => "Mark at least one place to cover.");
+            invalid!(areas => lang::get!("Mark at least one place to cover."));
         }
         // Those of an attempt that failed are still to be covered.
         let mut marked: Vec<Edges> = match image.cover_areas {
@@ -172,7 +173,7 @@ pub async fn cover_more(visitor: &Visitor, image: &Image, run_id: Uuid, areas: &
         };
         marked.extend(areas);
         if marked.len() > MOST_AREAS {
-            invalid!(areas => "This photo has too many places to cover. Withhold it instead.");
+            invalid!(areas => lang::get!("This photo has too many places to cover. Withhold it instead."));
         }
 
         let marked = (!marked.is_empty()).then(|| json!(marked));
@@ -199,7 +200,7 @@ pub async fn cover_more(visitor: &Visitor, image: &Image, run_id: Uuid, areas: &
 fn has_changed() -> laravel::Error {
     laravel::abort_with(
         409,
-        "This photo has changed since you opened it. Reload the page and look at it again.",
+        lang::get!("This photo has changed since you opened it. Reload the page and look at it again."),
     )
 }
 

@@ -6,13 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Files that are not translated yet. A new file never goes here.
-const WAITING: &[&str] = &[
-    "src/http/handlers/checks.rs",
-    "src/http/handlers/images.rs",
-    "src/http/handlers/tiles.rs",
-    "src/services/checking.rs",
-    "src/services/questions.rs",
-];
+const WAITING: &[&str] = &[];
 
 /// Calls whose first text is a key of `lang/`, by hand or by Laravel.
 const KEYS: &[&str] = &["lang::get!(", ".message(", ".reject(", "label = ", "subject = ", "__("];

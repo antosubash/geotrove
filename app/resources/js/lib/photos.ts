@@ -1,6 +1,6 @@
 /** What the server says about the photos of a collection. */
 
-import { formats, tc } from '@/lib/i18n';
+import { formats, msg, t } from '@/lib/i18n';
 
 export interface Photo {
     id: string;
@@ -53,22 +53,22 @@ export interface Photos {
 }
 
 const DOUBTS: Record<Doubt, string> = {
-    low_score: 'something is covered that may be neither a face nor a number plate',
-    person_without_face: 'there is a person, but no face was found',
-    vehicle_without_plate: 'there is a vehicle, but no number plate was found',
-    small_face: 'a face is very small',
-    cut_off_face: 'a face is cut off at the edge',
-    too_large: 'something that may be a face or a number plate fills much of the photo and is not covered',
+    low_score: msg('something is covered that may be neither a face nor a number plate'),
+    person_without_face: msg('there is a person, but no face was found'),
+    vehicle_without_plate: msg('there is a vehicle, but no number plate was found'),
+    small_face: msg('a face is very small'),
+    cut_off_face: msg('a face is cut off at the edge'),
+    too_large: msg('something that may be a face or a number plate fills much of the photo and is not covered'),
 };
 
 /** Only the owner is told the names of the files. Anyone else tells photos apart by the end of the id. */
 export function named<T extends { id: string; name: string | null }>(photos: T[]): (T & { name: string })[] {
-    return photos.map((photo) => ({ ...photo, name: photo.name ?? `Photo ${photo.id.slice(-4)}` }));
+    return photos.map((photo) => ({ ...photo, name: photo.name ?? t('Photo :id', { id: photo.id.slice(-4) }) }));
 }
 
 /** The reasons as one sentence. */
 export function doubts(reasons: Doubt[]): string {
-    const text = reasons.map((reason) => DOUBTS[reason]).join('; ');
+    const text = reasons.map((reason) => t(DOUBTS[reason])).join('; ');
 
     return text && `${text[0]!.toUpperCase()}${text.slice(1)}.`;
 }
@@ -124,13 +124,17 @@ export function takenAt(clock: string): string {
         : moment.toLocaleString(formats(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 }
 
-const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const POINTS = [
+    msg('north'),
+    msg('north-east'),
+    msg('east'),
+    msg('south-east'),
+    msg('south'),
+    msg('south-west'),
+    msg('west'),
+    msg('north-west'),
+];
 
 export function facing(degrees: number): string {
-    return POINTS[Math.round((((degrees % 360) + 360) % 360) / 45) % 8]!;
-}
-
-/** `1 photo`, `2 photos`. */
-export function photos(count: number): string {
-    return tc(count, ':count photo', ':count photos');
+    return t(POINTS[Math.round((((degrees % 360) + 360) % 360) / 45) % 8]!);
 }

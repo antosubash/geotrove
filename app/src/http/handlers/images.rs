@@ -5,6 +5,7 @@ use laravel::axum::body::{Body, Bytes};
 use laravel::axum::http::{Method, header};
 use laravel::container::Inject;
 use laravel::http::{Download, Json, Response};
+use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -128,7 +129,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let place = request.validate::<Place>().await?;
     // Cameras without a fix write this, and the converter counts it as no place too.
     if place.longitude == 0.0 && place.latitude == 0.0 {
-        invalid!(latitude => "Nothing is at 0, 0 but sea. Choose the place of the photo.");
+        invalid!(latitude => lang::get!("Nothing is at 0, 0 but sea. Choose the place of the photo."));
     }
 
     collections::place(&Visitor::of(&auth).await?, &image, place.longitude, place.latitude).await?;

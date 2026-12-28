@@ -2,6 +2,7 @@ import { Button, Heading, Modal, Text } from '@fluxui-dev/react';
 import { TrashIcon } from '@fluxui-dev/react/icons';
 import { useRef, useState } from 'react';
 
+import { t } from '@/lib/i18n';
 import { decide } from '@/lib/checking';
 
 interface Props {
@@ -26,7 +27,7 @@ export default function DeletePhoto({ name, onDelete, focusAfter }: Props) {
             isDeleted.current = true;
             setIsOpen(false);
         } catch (error) {
-            setProblem(error instanceof Error ? error.message : 'It could not be deleted.');
+            setProblem(error instanceof Error ? error.message : t('It could not be deleted.'));
         }
         setIsDeleting(false);
     };
@@ -41,8 +42,8 @@ export default function DeletePhoto({ name, onDelete, focusAfter }: Props) {
                 setProblem('');
             }}
             trigger={
-                <Button size="sm" variant="ghost" icon={TrashIcon} aria-label={`Delete ${name}`}>
-                    Delete
+                <Button size="sm" variant="ghost" icon={TrashIcon} aria-label={t('Delete :name', { name })}>
+                    {t('Delete')}
                 </Button>
             }
             finalFocus={() => {
@@ -51,29 +52,29 @@ export default function DeletePhoto({ name, onDelete, focusAfter }: Props) {
                 next?.focus({ preventScroll: true });
                 return !next;
             }}
-            aria-label="Delete the photo"
+            aria-label={t('Delete the photo')}
             className="w-full max-w-lg"
         >
             <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2} className="wrap-anywhere">
-                        Delete “{name}”?
+                        {t('Delete “:name”?', { name })}
                     </Heading>
                     <Text>
-                        This removes the photo with its original, for you and everyone else.{' '}
-                        <strong>It cannot be undone.</strong> To only hide it from others, withhold it instead. Backups
-                        of the server may keep a copy.
+                        {t('This removes the photo with its original, for you and everyone else.')}{' '}
+                        <strong>{t('It cannot be undone.')}</strong>{' '}
+                        {t('To only hide it from others, withhold it instead. Backups of the server may keep a copy.')}
                     </Text>
                     {problem && <Text role="alert">{problem}</Text>}
                 </div>
                 <div className="flex flex-wrap justify-end gap-3">
                     <Modal.Close>
                         <Button variant="ghost" disabled={isDeleting}>
-                            Cancel
+                            {t('Cancel')}
                         </Button>
                     </Modal.Close>
                     <Button variant="danger" loading={isDeleting} onClick={() => void confirm()}>
-                        Delete for good
+                        {t('Delete for good')}
                     </Button>
                 </div>
             </div>

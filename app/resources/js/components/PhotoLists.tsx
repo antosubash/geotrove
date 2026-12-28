@@ -3,11 +3,12 @@ import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
+import { t, tc } from '@/lib/i18n';
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import ReportPhoto from '@/components/ReportPhoto';
 import type { ReportForm } from '@/lib/reports';
 import { decide } from '@/lib/checking';
-import { addressOf, named, type PhotoList, photos, takenAt } from '@/lib/photos';
+import { addressOf, named, type PhotoList, takenAt } from '@/lib/photos';
 
 interface UnplacedProps {
     list: PhotoList;
@@ -27,11 +28,16 @@ export function UnplacedPhotos({ list, placing, onPlace, reportForm }: UnplacedP
     return (
         <section className="flex flex-col gap-3">
             <Heading size="lg" level={2}>
-                Without a place
+                {t('Without a place')}
             </Heading>
             <Text>
-                {photos(list.count)} did not say where {list.count === 1 ? 'it was' : 'they were'} taken.
-                {list.count > list.photos.length && ` Here are the first ${list.photos.length}.`}
+                {tc(
+                    list.count,
+                    ':count photo did not say where it was taken.',
+                    ':count photos did not say where they were taken.',
+                )}
+                {list.count > list.photos.length &&
+                    ` ${t('Here are the first :count.', { count: list.photos.length })}`}
             </Text>
             <ul ref={rows} tabIndex={-1} className="outline-none divide-y divide-zinc-200 dark:divide-zinc-700">
                 {named(list.photos).map((photo) => (
@@ -40,7 +46,7 @@ export function UnplacedPhotos({ list, placing, onPlace, reportForm }: UnplacedP
                             href={addressOf(photo, 'full')}
                             target="_blank"
                             rel="noreferrer"
-                            aria-label={`Open ${photo.name}`}
+                            aria-label={t('Open :name', { name: photo.name })}
                             className="shrink-0"
                         >
                             <img
@@ -60,10 +66,10 @@ export function UnplacedPhotos({ list, placing, onPlace, reportForm }: UnplacedP
                             <Button
                                 size="sm"
                                 disabled={placing === photo.id}
-                                aria-label={`Place ${photo.name} on the map`}
+                                aria-label={t('Place :name on the map', { name: photo.name })}
                                 onClick={() => onPlace(photo)}
                             >
-                                Place
+                                {t('Place')}
                             </Button>
                         )}
                         {reportForm && (
@@ -94,7 +100,10 @@ export function FailedPhotos({ list }: { list: PhotoList }) {
     }
 
     return (
-        <Callout variant="warning" heading={`${photos(list.count)} could not be used`}>
+        <Callout
+            variant="warning"
+            heading={tc(list.count, ':count photo could not be used', ':count photos could not be used')}
+        >
             <ul ref={rows} tabIndex={-1} className="flex flex-col gap-1 outline-none">
                 {named(list.photos).map((photo) => (
                     <li key={photo.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -114,7 +123,9 @@ export function FailedPhotos({ list }: { list: PhotoList }) {
                     </li>
                 ))}
             </ul>
-            {list.count > list.photos.length && <Text>These are the first {list.photos.length}.</Text>}
+            {list.count > list.photos.length && (
+                <Text>{t('These are the first :count.', { count: list.photos.length })}</Text>
+            )}
         </Callout>
     );
 }
@@ -129,15 +140,20 @@ function TryAgain({ id, name, run }: { id: string; name: string; run: string }) 
             await decide({ id, run }, []);
             router.reload({ only: ['photos'] });
         } catch (error) {
-            setProblem(error instanceof Error ? error.message : 'It could not be sent.');
+            setProblem(error instanceof Error ? error.message : t('It could not be sent.'));
         }
         setIsSending(false);
     };
 
     return (
         <>
-            <Button size="sm" aria-label={`Try to cover ${name} again`} loading={isSending} onClick={() => void send()}>
-                Try again
+            <Button
+                size="sm"
+                aria-label={t('Try to cover :name again', { name })}
+                loading={isSending}
+                onClick={() => void send()}
+            >
+                {t('Try again')}
             </Button>
             {problem && (
                 <Text role="alert" className="w-full">

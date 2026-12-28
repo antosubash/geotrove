@@ -87,20 +87,20 @@ export async function decide(photo: { id: string; run: string }, decision: Decis
         // It goes on when the person leaves the page right after the last photo.
         response = await fetch(`/images/${photo.id}${action}`, { ...init, headers, keepalive: true });
     } catch {
-        throw new NotStored('The connection was lost.');
+        throw new NotStored(t('The connection was lost.'));
     }
     if (response.ok) return;
     switch (response.status) {
         case 403:
             throw new NotStored(`${t(NEEDS_TWO_STEP)}. ${t('Load this page again to set it up.')}`);
         case 404:
-            throw new NotStored('This photo is gone, or you have been signed out.');
+            throw new NotStored(t('This photo is gone, or you have been signed out.'));
         case 413:
         case 422:
-            throw new NotStored('The server did not take these places. Mark fewer, or withhold the photo.');
+            throw new NotStored(t('The server did not take these places. Mark fewer, or withhold the photo.'));
         case 409:
-            throw new NotStored('This photo has changed since you opened the page. Load the photos again.');
+            throw new NotStored(t('This photo has changed since you opened the page. Load the photos again.'));
         default:
-            throw new NotStored('The server could not store it. Try again in a moment.');
+            throw new NotStored(t('The server could not store it. Try again in a moment.'));
     }
 }

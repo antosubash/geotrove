@@ -10,10 +10,11 @@ import {
 import { Fragment, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { t, tc } from '@/lib/i18n';
 import { after, type CheckedPhoto, type Decision, decide, groupOf } from '@/lib/checking';
 import DeletePhoto from '@/components/DeletePhoto';
 import MarkPlaces from '@/components/MarkPlaces';
-import { addressOf, doubts, photos as countOf, takenAt } from '@/lib/photos';
+import { addressOf, doubts, takenAt } from '@/lib/photos';
 import { another, boxOf, type Edges, MOST_PLACES } from '@/lib/places';
 import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
@@ -58,8 +59,8 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
     const stopAsking = useAskBeforeLeaving(
         isStoring || hasProblems || hasMarks,
         hasMarks
-            ? 'The places that you marked are not covered yet. Leave all the same?'
-            : 'Not every decision is stored. Leave all the same?',
+            ? t('The places that you marked are not covered yet. Leave all the same?')
+            : t('Not every decision is stored. Leave all the same?'),
     );
     const section = useRef<HTMLElement>(null);
     const seen = useRef<{ address: string; at: number }>(undefined);
@@ -120,7 +121,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
         const stored = decide(photo, decision)
             .then(() => true)
             .catch((error: unknown) => {
-                const text = error instanceof Error ? error.message : 'It could not be stored.';
+                const text = error instanceof Error ? error.message : t('It could not be stored.');
                 replace(photo);
                 setProblems((before) => [...before, { id: photo.id, name: photo.name, text }]);
                 return false;
@@ -166,17 +167,18 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
         <section
             ref={section}
             tabIndex={-1}
-            aria-label="Photo to check"
+            aria-label={t('Photo to check')}
             onKeyDown={onKeyDown}
             className="flex scroll-mt-2 flex-col gap-3 outline-none"
         >
             <div role="alert" className="empty:hidden">
                 {/* One at a time, or they would push the photo out of view. */}
                 {problems.slice(0, 1).map(({ id, name, text }) => (
-                    <Callout key={id} variant="danger" heading={`Your decision about ${name} is not stored`}>
+                    <Callout key={id} variant="danger" heading={t('Your decision about :name is not stored', { name })}>
                         <Text>
                             {text}
-                            {problems.length > 1 && ` The same goes for ${countOf(problems.length - 1)} more.`}
+                            {problems.length > 1 &&
+                                ` ${tc(problems.length - 1, 'The same goes for :count more photo.', 'The same goes for :count more photos.')}`}
                         </Text>
                         <div className="flex flex-wrap gap-2">
                             {/* Not while places are marked, which would be lost. */}
@@ -185,7 +187,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                     size="sm"
                                     onClick={() => step(photos.findIndex((other) => other.id === id) - index)}
                                 >
-                                    Go back to it
+                                    {t('Go back to it')}
                                 </Button>
                             )}
                             <Button
@@ -194,7 +196,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                 // A double click would also dismiss the next one, unread.
                                 onClick={(event) => event.detail < 2 && dismiss(id)}
                             >
-                                Leave it as it is
+                                {t('Leave it as it is')}
                             </Button>
                         </div>
                     </Callout>
@@ -202,12 +204,12 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
             </div>
             {photo?.state === 'deleted' ? (
                 <>
-                    <Text role="status">{photo.name} is deleted.</Text>
+                    <Text role="status">{t(':name is deleted.', { name: photo.name })}</Text>
                     <div className="flex gap-2">
                         <Button aria-disabled={index === 0} onClick={() => step(-1)}>
-                            Previous photo
+                            {t('Previous photo')}
                         </Button>
-                        <Button onClick={() => step(1)}>Next photo</Button>
+                        <Button onClick={() => step(1)}>{t('Next photo')}</Button>
                     </div>
                 </>
             ) : photo && address ? (
@@ -217,7 +219,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                             {photo.name}
                         </Heading>
                         <Text size="sm">
-                            {index + 1} of {photos.length} in this list
+                            {t(':number of :count in this list', { number: index + 1, count: photos.length })}
                             {photo.taken_at && ` · ${takenAt(photo.taken_at)}`}
                         </Text>
                         {photo.unsure.length > 0 && (
@@ -260,7 +262,9 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                     </div>
                     {loaded?.address === address && loaded.isBroken && (
                         <Text role="alert">
-                            This photo cannot be loaded, so it cannot be checked now. Reload the page to try again.
+                            {t(
+                                'This photo cannot be loaded, so it cannot be checked now. Reload the page to try again.',
+                            )}
                         </Text>
                     )}
                     <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-2 bg-white px-2 py-3 dark:bg-zinc-800">
@@ -268,18 +272,18 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                         {marked ? (
                             <Fragment key="mark">
                                 <Button className="grow sm:grow-0" onClick={() => setMarked(null)}>
-                                    Cancel
+                                    {t('Cancel')}
                                 </Button>
                                 <Button
                                     className="grow sm:grow-0"
                                     aria-disabled={marked.length >= MOST_PLACES}
                                     onClick={() => add(marked)}
                                 >
-                                    Add a place
+                                    {t('Add a place')}
                                 </Button>
                                 {marked.length > 0 && (
                                     <Button className="grow sm:grow-0" onClick={() => setMarked(marked.slice(0, -1))}>
-                                        Remove last
+                                        {t('Remove last')}
                                     </Button>
                                 )}
                                 <Button
@@ -288,20 +292,22 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                     disabled={marked.length === 0}
                                     onClick={() => make(marked)}
                                 >
-                                    {marked.length > 1 ? `Cover ${marked.length} places` : 'Cover this place'}
+                                    {marked.length > 1
+                                        ? tc(marked.length, 'Cover :count place', 'Cover :count places')
+                                        : t('Cover this place')}
                                 </Button>
                             </Fragment>
                         ) : (
                             <Fragment key="decide">
                                 <Button
                                     icon={ChevronLeftIcon}
-                                    aria-label="Previous photo"
+                                    aria-label={t('Previous photo')}
                                     // Not `disabled`, which would take the focus away, and with it the keys.
                                     aria-disabled={index === 0}
                                     className={index === 0 ? 'opacity-50' : ''}
                                     onClick={() => step(-1)}
                                 />
-                                <Button icon={ChevronRightIcon} aria-label="Next photo" onClick={() => step(1)} />
+                                <Button icon={ChevronRightIcon} aria-label={t('Next photo')} onClick={() => step(1)} />
                                 {canDecide &&
                                     (photo.withheld ? (
                                         <Button
@@ -309,7 +315,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                             className="grow sm:grow-0"
                                             onClick={() => make('show again')}
                                         >
-                                            Stop withholding
+                                            {t('Stop withholding')}
                                         </Button>
                                     ) : (
                                         <Button
@@ -317,7 +323,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                             className="grow sm:grow-0"
                                             onClick={() => make('withhold')}
                                         >
-                                            Withhold
+                                            {t('Withhold')}
                                         </Button>
                                     ))}
                                 {canDecide && (
@@ -327,7 +333,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                         aria-disabled={!isLoaded}
                                         onClick={() => isLoaded && setMarked([])}
                                     >
-                                        Cover more
+                                        {t('Cover more')}
                                     </Button>
                                 )}
                                 {groupOf(photo) === 'open' && (
@@ -339,7 +345,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                         aria-disabled={!isLoaded}
                                         onClick={() => make('check')}
                                     >
-                                        Looks fine
+                                        {t('Looks fine')}
                                     </Button>
                                 )}
                             </Fragment>
@@ -347,28 +353,29 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                     </div>
                     {marked && (
                         <Text size="sm">
-                            Draw over what must not be seen. Two fingers zoom in. Tap a place to remove it. Afterwards
-                            the photo waits to be covered, and then has to be checked again.
+                            {t(
+                                'Draw over what must not be seen. Two fingers zoom in. Tap a place to remove it. Afterwards the photo waits to be covered, and then has to be checked again.',
+                            )}
                         </Text>
                     )}
                     {photo.state === 'waiting' && (
-                        <Text>This photo waits to be covered. Then it comes back to be checked.</Text>
+                        <Text>{t('This photo waits to be covered. Then it comes back to be checked.')}</Text>
                     )}
                     {photo.reported && canDecide && (
                         <Text>
-                            Someone has reported this photo, so others do not see it.{' '}
-                            <Link href="/reports">Decide about the report</Link>
+                            {t('Someone has reported this photo, so others do not see it.')}{' '}
+                            <Link href="/reports">{t('Decide about the report')}</Link>
                         </Text>
                     )}
                     {photo.withheld && canDecide && (
                         <Text>
-                            This photo is withheld.
-                            {photo.state === 'cleaned' && ' It also still has to be checked.'}
+                            {t('This photo is withheld.')}
+                            {photo.state === 'cleaned' && ` ${t('It also still has to be checked.')}`}
                         </Text>
                     )}
                     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                         <Link href={addressOf(photo, 'full')} target="_blank" className="text-sm">
-                            Open in full size
+                            {t('Open in full size')}
                         </Link>
                         {canDelete && canDecide && !marked && (
                             <DeletePhoto
@@ -380,7 +387,9 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                                     // What was decided just before may still be on its way.
                                     if ((await storing.current.get(photo.id)) === false) {
                                         throw new Error(
-                                            'Your last decision about this photo is not stored. Look at it again first.',
+                                            t(
+                                                'Your last decision about this photo is not stored. Look at it again first.',
+                                            ),
                                         );
                                     }
                                     make('delete');
@@ -388,7 +397,7 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                             />
                         )}
                         <Text size="sm" className="max-sm:hidden">
-                            Keys: Enter if it looks fine, C to cover more, W to withhold, ← and → to step
+                            {t('Keys: Enter if it looks fine, C to cover more, W to withhold, ← and → to step')}
                         </Text>
                     </div>
                 </>
