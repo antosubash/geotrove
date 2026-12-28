@@ -20,6 +20,8 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            /** The language of this page, such as `de`. */
+            locale: string;
             /** Nothing if it has given neither a name nor a logo. */
             institute: InstituteBrand | null;
             /** Whether people can create an account without an invitation. */

@@ -15,6 +15,7 @@ use crate::mail::WarningEmail;
 use crate::models::{DatasetVersion, Status, User};
 use crate::policies::{AdminPolicy, Visitor};
 use crate::services::institute_brand;
+use crate::services::language;
 use crate::services::scratch::Scratch;
 use crate::settings;
 
@@ -275,6 +276,7 @@ async fn email(kind: &str, message: &str, is_over: bool) -> laravel::Result<bool
     institute_brand::show_in_emails().await?;
     for administrator in &administrators {
         laravel::mail::to(administrator.email.as_str())
+            .locale(language::of_reader(Some(administrator)).await?)
             .queue(WarningEmail {
                 app: laravel::config().app.name.clone(),
                 subject: subject.clone(),

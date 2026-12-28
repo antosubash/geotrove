@@ -247,6 +247,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
             "backup_warning",
             "conversion_space",
             "conversion_warning",
+            "default_language",
             "disk_warning",
             "help_contact",
             "institute_logo",

@@ -1,6 +1,7 @@
 use laravel::auth::Authorizable;
 use laravel::feature;
 use laravel::inertia::{self, Props, props};
+use laravel::lang;
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -41,6 +42,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             // The institute that runs this system, if it has given a name or a logo.
             institute => inertia::lazy(InstituteBrand::current),
             name => laravel::config().app.name.clone(),
+            // The browser loads the texts of this language.
+            locale => lang::locale().to_string(),
             registration_open => feature::active(settings::open_registration).await?,
             auth => json!({ "user": user }),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),

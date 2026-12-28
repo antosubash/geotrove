@@ -16,7 +16,9 @@ import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import Institute from '@/components/Institute';
+import LanguageSwitch from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
+import { t } from '@/lib/i18n';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
@@ -27,7 +29,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-900">
-            <Sidebar sticky collapsible role="navigation" aria-label="Menu" className="bg-zinc-50 dark:bg-zinc-900">
+            <Sidebar
+                sticky
+                collapsible
+                role="navigation"
+                aria-label={t('Menu')}
+                className="bg-zinc-50 dark:bg-zinc-900"
+            >
                 <Sidebar.Header>
                     <Sidebar.Brand
                         href={home}
@@ -39,42 +47,44 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </Sidebar.Header>
                 <Institute className="items-start px-3 in-data-flux-sidebar-collapsed-desktop:hidden" />
 
-                <Sidebar.Nav aria-label="Pages">
+                <Sidebar.Nav aria-label={t('Pages')}>
                     {user && (
                         <Sidebar.Item icon={MapIcon} href="/datasets">
-                            Datasets
+                            {t('Datasets')}
                         </Sidebar.Item>
                     )}
                     {user && (
                         <Sidebar.Item icon={FolderIcon} href="/projects">
-                            Projects
+                            {t('Projects')}
                         </Sidebar.Item>
                     )}
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
-                        Catalog
+                        {t('Catalog')}
                     </Sidebar.Item>
                     {waiting > 0 && (
                         <Sidebar.Item icon={CheckCircleIcon} href="/proposals" badge={waiting}>
-                            To confirm
+                            {t('To confirm')}
                         </Sidebar.Item>
                     )}
                     {user?.is_admin && (
                         <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin" badge={attention || undefined}>
-                            Administration
+                            {t('Administration')}
                         </Sidebar.Item>
                     )}
                 </Sidebar.Nav>
 
                 <Sidebar.Spacer />
 
-                <Sidebar.Nav aria-label="Help and support">
+                <Sidebar.Nav aria-label={t('Help and support')}>
                     <Sidebar.Item icon={QuestionMarkCircleIcon} href="/help">
-                        Help
+                        {t('Help')}
                     </Sidebar.Item>
                     <Sidebar.Item icon={ShieldCheckIcon} href="/privacy">
-                        Privacy
+                        {t('Privacy')}
                     </Sidebar.Item>
                 </Sidebar.Nav>
+
+                <LanguageSwitch className="in-data-flux-sidebar-collapsed-desktop:hidden" />
 
                 {user ? (
                     <Dropdown position="top" align="start" className="max-lg:hidden">
@@ -85,7 +95,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     </Dropdown>
                 ) : (
                     <Button href="/login" className="max-lg:hidden">
-                        Log in
+                        {t('Log in')}
                     </Button>
                 )}
             </Sidebar>
@@ -110,7 +120,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     </Dropdown>
                 ) : (
                     <Button href="/login" size="sm">
-                        Log in
+                        {t('Log in')}
                     </Button>
                 )}
             </Header>
@@ -118,9 +128,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Main inset role="main" className="lg:ms-0">
                 {/* The overview of the administration lists them. */}
                 {!!attention && url.split('?')[0] !== '/admin' && (
-                    <Callout variant="warning" heading="Something needs your attention" className="mb-6">
+                    <Callout variant="warning" heading={t('Something needs your attention')} className="mb-6">
                         <Callout.Text>
-                            <Callout.Link href="/admin">See the warnings</Callout.Link>
+                            <Callout.Link href="/admin">{t('See the warnings')}</Callout.Link>
                         </Callout.Text>
                     </Callout>
                 )}
@@ -135,13 +145,13 @@ function UserMenu({ name }: { name?: string }) {
         <Dropdown.Menu>
             {name && <Dropdown.Heading className="max-w-60 wrap-anywhere">{name}</Dropdown.Heading>}
             <Dropdown.Item href="/account" icon={UserIcon}>
-                Account
+                {t('Account')}
             </Dropdown.Item>
             <Dropdown.Item href="/tokens" icon={KeyIcon}>
-                Access tokens
+                {t('Access tokens')}
             </Dropdown.Item>
             <Dropdown.Item href="/logout" method="post" icon={ArrowRightStartOnRectangleIcon}>
-                Log out
+                {t('Log out')}
             </Dropdown.Item>
         </Dropdown.Menu>
     );

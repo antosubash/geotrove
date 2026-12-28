@@ -3,11 +3,11 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType, Media, OgImage, OgType, TwitterCard};
 use laravel::http::middleware::TrimStrings;
 use laravel::view::minijinja::Value;
-use laravel::{Application, inertia};
+use laravel::{Application, inertia, lang};
 
 use crate::config::mail::MAILER;
 use crate::config::network::Network;
-use crate::http::middleware::{HandleInertiaRequests, require_two_step};
+use crate::http::middleware::{HandleInertiaRequests, localize, require_two_step};
 use crate::routes;
 use crate::services::accounts::Accounts;
 use crate::services::institute_brand;
@@ -66,6 +66,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_views(|views, _| {
             views.minijinja(|environment| {
                 environment.add_function("institute", || Value::from_serialize(institute_brand::in_emails()));
+                environment.add_function("language", || lang::locale().to_string());
             });
         })
         .with_errors(|errors, _| {
@@ -86,6 +87,8 @@ pub fn configure() -> ApplicationBuilder {
                 "layers.*.stops.*.value",
             ]));
             middleware.web(|web| {
+                // Before anything that writes a message for the reader.
+                web.append(localize);
                 web.append(inertia::middleware(HandleInertiaRequests));
                 // For every page, so that a new one is never forgotten. The few that it leaves out say so themselves.
                 web.append(require_two_step);

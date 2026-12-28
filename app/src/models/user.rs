@@ -50,6 +50,9 @@ pub struct User {
     #[serde(skip)]
     #[default]
     pub wants_emails: bool,
+    /// The language that the person chose, such as `de`. The institute's until then.
+    #[serde(skip)]
+    pub locale: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

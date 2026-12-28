@@ -28,6 +28,7 @@ pub async fn index() -> laravel::Result<Page> {
             "is_text": settings::is_text(name),
             "has_many_lines": settings::has_many_lines(name),
             "is_picture": settings::is_picture(name),
+            "choices": settings::choices(name),
             "is_changeable": settings::is_open_to_administrators(name),
         }));
     }

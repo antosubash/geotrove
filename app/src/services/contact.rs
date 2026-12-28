@@ -11,6 +11,7 @@ use crate::mail::ContactEmail;
 use crate::models::{Dataset, User};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
+use crate::services::language;
 use crate::settings;
 
 /// The owner, if a message would reach a person who can act on it.
@@ -41,6 +42,7 @@ pub async fn send(dataset: &Dataset, sender: &User, message: &str) -> laravel::R
 
     institute_brand::show_in_emails().await?;
     laravel::mail::to(owner.email.as_str())
+        .locale(language::of_reader(Some(&owner)).await?)
         .queue(ContactEmail {
             app: laravel::config().app.name.clone(),
             // It becomes part of the subject, where a line break is an error. Titles from imports can have one.

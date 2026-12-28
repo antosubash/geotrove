@@ -18,6 +18,7 @@ use crate::models::{Dataset, Image, ImageState, User};
 use crate::policies::Visitor;
 use crate::services::images::lock_status;
 use crate::services::institute_brand;
+use crate::services::language;
 use crate::services::large_files::LargeFiles;
 use crate::settings;
 
@@ -145,6 +146,7 @@ pub async fn tell(dataset_id: Uuid) -> laravel::Result<()> {
     let from = now.plus((NOTICE_DAYS - 1).days());
     institute_brand::show_in_emails().await?;
     laravel::mail::to(&*dataset.owner)
+        .locale(language::of_reader(Some(&dataset.owner)).await?)
         .send(OriginalsEndEmail {
             app: laravel::config().app.name.clone(),
             title: dataset.title.clone(),

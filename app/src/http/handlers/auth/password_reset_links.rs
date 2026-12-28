@@ -5,7 +5,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::auth::password_resets;
 use crate::models::User;
-use crate::services::institute_brand;
+use crate::services::{institute_brand, language};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -26,7 +26,10 @@ pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword
         .send_reset_link_with(&form.email, async |user, token| {
             let url = route!(password_resets::create, token = &token, email = &form.email)?;
 
-            mail::to(&user).queue(ResetPasswordEmail { url, token }).await
+            mail::to(&user)
+                .locale(language::of_reader(Some(&user)).await?)
+                .queue(ResetPasswordEmail { url, token })
+                .await
         })
         .await?;
 

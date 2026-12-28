@@ -66,6 +66,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
+- People choose English or German, and a setting holds the institute's language. Most pages and emails are not translated yet.
 
 ## Layout
 
@@ -121,6 +122,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`. Short guides to common tasks are in `app/.agents/skills/`.
 - Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
 - Build pages from Flux for React components before writing your own.
+- Every text a person reads can be translated, and has a German text in `app/lang/de.json`: [docs/translations.md](docs/translations.md) says how, and lists the German terms.
 - Every page must work on a phone. [REVIEW.md](REVIEW.md#pages) says how that is checked, so build for it from the start.
 - Upgrade Laravel in a pull request of its own.
 - Before writing something yourself, look for it first in the standard library or framework, then in a package already installed, then in a new, maintained package with a licence that fits Apache 2.0. Do not wrap a package only to rename it.

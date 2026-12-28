@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 
 use crate::http::handlers::datasets;
 use crate::mail::HeldBackEmail;
-use crate::models::{AgreedAccess, Dataset, Project};
+use crate::models::{AgreedAccess, Dataset, Project, User};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
+use crate::services::language;
 
 /// A project as pages name it, if the visitor may open it.
 pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>> {
@@ -55,17 +56,19 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
 
         institute_brand::show_in_emails().await?;
         // One email for each owner. Whoever deletes the project knows already.
-        let mut titles: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut titles: BTreeMap<&str, (&User, Vec<String>)> = BTreeMap::new();
         for dataset in &datasets {
             if dataset.owner_id != project.owner_id && dataset.owner.disabled_at.is_none() {
                 titles
                     .entry(&dataset.owner.email)
-                    .or_default()
+                    .or_insert_with(|| (&dataset.owner, Vec::new()))
+                    .1
                     .push(dataset.title.clone());
             }
         }
-        for (email, titles) in titles {
+        for (email, (owner, titles)) in titles {
             laravel::mail::to(email)
+                .locale(language::of_reader(Some(owner)).await?)
                 .queue(HeldBackEmail {
                     app: laravel::config().app.name.clone(),
                     titles,

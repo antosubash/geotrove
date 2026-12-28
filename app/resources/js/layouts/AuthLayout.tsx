@@ -1,7 +1,9 @@
 import { Card, Heading, Link, Text } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
 
+import LanguageSwitch from '@/components/LanguageSwitch';
 import StartLink from '@/components/StartLink';
+import { t } from '@/lib/i18n';
 
 interface Props {
     title: string;
@@ -30,9 +32,10 @@ export default function AuthLayout({ title, description, footer, children }: Pro
                 {footer && <Text className="mt-6 text-center">{footer}</Text>}
                 <Text className="mt-6 text-center">
                     <Link href="/privacy" variant="subtle" className="inline-block py-1">
-                        Privacy
+                        {t('Privacy')}
                     </Link>
                 </Text>
+                <LanguageSwitch className="mx-auto mt-4 max-w-40" />
             </div>
         </main>
     );
