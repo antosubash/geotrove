@@ -134,7 +134,7 @@ flowchart TB
 ```
 
 - `areas` are what was covered, without those that were given. `shows` is `face` or `plate`.
-- `reason` is `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face` or `cut_off_face`. The limits are in `services/convert/src/find.rs`.
+- `reason` is `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face`, `cut_off_face` or `too_large`. The last one is not covered: a face over 60% of the photo with a score below 0.5, or a plate over 30%, is nearly always a mistake. The limits are in `services/convert/src/find.rs`.
 - Without its models, or if one does not run, the job ends without a result. So a photo never counts as covered because nothing looked at it.
 - The models are part of the converter's image, in `/usr/share/geotrove/models`. `services/convert/models/` pins and makes them. They run one after another in the sandbox of one photo, which may use 8 GB of address space; about 3 GB of memory is really used.
 

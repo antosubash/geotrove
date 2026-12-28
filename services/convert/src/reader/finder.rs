@@ -2,8 +2,10 @@
 
 use std::fs;
 use std::io;
+use std::num::NonZero;
 use std::ops::Range;
 use std::path::Path;
+use std::thread;
 
 use image::RgbImage;
 use image::imageops::{self, FilterType};
@@ -61,16 +63,21 @@ const PLAIN: Colours = Colours {
 /// `photo` is a clean copy, so it says nothing about how to turn it.
 pub(super) fn find(photo: &str, models: &str) -> Result<Found, Refusal> {
     let (photo, _) = decode(&fs::read(photo)?)?;
-    Ok(look(&photo, Path::new(models)).map_err(io::Error::other)?)
+    let models = Path::new(models);
+    let runtime = start(models)?;
+    Ok(look(&photo, models, &runtime).map_err(io::Error::other)?)
 }
 
-fn look(photo: &RgbImage, models: &Path) -> ort::Result<Found> {
-    let library = ort::init_from(models.join(LIBRARY)).map_err(ort::Error::wrap)?;
-    let runtime = library.with_telemetry(false).build()?;
+fn start(models: &Path) -> io::Result<Environment> {
+    // Its own type of error cannot be used before the library is there.
+    let library = ort::init_from(models.join(LIBRARY)).map_err(io::Error::other)?;
+    library.with_telemetry(false).build().map_err(io::Error::other)
+}
 
+fn look(photo: &RgbImage, models: &Path, runtime: &Environment) -> ort::Result<Found> {
     let (width, height) = size_for_faces(photo.width(), photo.height());
     let input = pixels(photo, (width, height), (width, height), &IMAGENET);
-    let faces = Answer::of(&runtime, &models.join("faces.onnx"), (width, height), input)?;
+    let faces = Answer::of(runtime, &models.join("faces.onnx"), (width, height), input, 1)?;
 
     // It sees a square, with the photo at the top left. Grey stands for nothing.
     const SQUARE: u32 = 960;
@@ -82,11 +89,11 @@ fn look(photo: &RgbImage, models: &Path) -> ort::Result<Found> {
         f64::from(photo.width()) / f64::from(longest),
         f64::from(photo.height()) / f64::from(longest),
     );
-    let things = Answer::of(&runtime, &models.join("things.onnx"), (SQUARE, SQUARE), input)?;
+    let things = Answer::of(runtime, &models.join("things.onnx"), (SQUARE, SQUARE), input, 6)?;
 
     const SIDE: u32 = 640;
     let input = pixels(photo, (SIDE, SIDE), (SIDE, SIDE), &PLAIN);
-    let plates = Answer::of(&runtime, &models.join("plates.onnx"), (SIDE, SIDE), input)?;
+    let plates = Answer::of(runtime, &models.join("plates.onnx"), (SIDE, SIDE), input, 1)?;
 
     // The columns are the words in `models/export.py`.
     Ok(Found {
@@ -141,8 +148,18 @@ struct Answer {
 
 impl Answer {
     /// Loads a model for one photo only, so that no two are in the memory together.
-    fn of(runtime: &Environment, model: &Path, (width, height): (u32, u32), input: Vec<f32>) -> ort::Result<Self> {
-        let mut session = Session::builder(runtime)?.commit_from_file(model)?;
+    fn of(
+        runtime: &Environment,
+        model: &Path,
+        (width, height): (u32, u32),
+        input: Vec<f32>,
+        columns: usize,
+    ) -> ort::Result<Self> {
+        // More add little, and each takes memory of its own.
+        let threads = thread::available_parallelism().map_or(1, NonZero::get).min(8);
+        let mut session = Session::builder(runtime)?
+            .with_intra_threads(threads)?
+            .commit_from_file(model)?;
         let input = Tensor::from_array(([1, 3, height as usize, width as usize], input))?;
         let outputs = session.run(ort::inputs!["photo" => input])?;
         let (_, scores) = outputs["scores"].try_extract_tensor::<f32>()?;
@@ -151,14 +168,13 @@ impl Answer {
         // A model that gives no numbers has not looked, which must not pass for a photo without faces.
         let is_usable = places > 0
             && boxes.len() % 4 == 0
-            && !scores.is_empty()
-            && scores.len() % places == 0
+            && scores.len() == places * columns
             && scores.iter().chain(boxes).all(|value| value.is_finite());
         if !is_usable {
             return Err(ort::Error::new("the answer of a model makes no sense"));
         }
         Ok(Self {
-            columns: scores.len() / places,
+            columns,
             scores: scores.to_vec(),
             boxes: boxes.to_vec(),
         })
@@ -193,6 +209,13 @@ mod tests {
     use image::Rgb;
 
     use super::*;
+
+    #[test]
+    fn a_library_that_does_not_load_is_an_error() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join(LIBRARY), "nothing").unwrap();
+        assert!(start(folder.path()).is_err());
+    }
 
     #[test]
     fn the_size_for_faces_fits_the_file_of_the_model() {

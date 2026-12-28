@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::images::read_one_within;
 use crate::job::{Failure, Tools};
 use crate::reader::FIND_AREAS;
 use crate::reader::finder::{Found, Sight};
@@ -19,12 +20,18 @@ const MODELS: &str = "/usr/share/geotrove/models";
 const TIME_PER_PHOTO: Duration = Duration::from_mins(10);
 
 /// Chosen in the trial that the plan for image collections describes.
-const FACE: f64 = 0.2;
-const PLATE: f64 = 0.08;
-const MORE_PLATE: f64 = 0.7;
-/// A larger find is nearly always the whole photo or the whole car. The person or vehicle in it is still doubtful.
-const LARGEST_FACE: f64 = 0.6;
-const LARGEST_PLATE: f64 = 0.3;
+const FACE: Limits = Limits {
+    least: 0.2,
+    largest: 0.6,
+    // A photo of nothing but one face.
+    certain: 0.5,
+};
+const PLATE: Limits = Limits {
+    least: 0.08,
+    largest: 0.3,
+    certain: f64::INFINITY,
+};
+const MORE_PLATE: Limits = Limits { least: 0.7, ..PLATE };
 /// How much wider and higher an area gets on each side, as a share of its own size.
 const MARGIN: f64 = 0.1;
 
@@ -38,6 +45,26 @@ const NEAR: f64 = 0.1;
 /// Where one face is this small, others nearby are easily missed.
 const SMALL_FACE: f64 = 0.04;
 const EDGE: f64 = 0.005;
+
+/// Which finds of a model count.
+struct Limits {
+    least: f64,
+    /// A larger find, as a share of the photo, is nearly always the whole photo or the whole car. It is not covered,
+    /// only doubtful.
+    largest: f64,
+    /// From this score on, the size does not matter.
+    certain: f64,
+}
+
+impl Limits {
+    fn is_found(&self, sight: &Sight) -> bool {
+        sight.score >= self.least
+    }
+
+    fn is_too_large(&self, sight: &Sight) -> bool {
+        size(sight.area) > self.largest && sight.score < self.certain
+    }
+}
 
 /// Which model looked, for the record of a run.
 #[derive(Serialize, Deserialize)]
@@ -97,25 +124,23 @@ enum Reason {
     SmallFace,
     /// At the edge of the photo.
     CutOffFace,
+    /// Not covered, because it fills so much of the photo that it is hardly ever a face or a plate.
+    TooLarge,
 }
 
 /// Looks for faces and plates in `photo`, a path in the sandbox. The inner error says why this photo cannot be used.
 pub fn find(tools: &Tools, photo: &str) -> Result<Result<Decision, String>, Failure> {
     // A model that does not run says nothing about the photo, so this is no reason to give up on it.
     let broken = || io::Error::other("the models do not run").into();
-    match tools.within(TIME_PER_PHOTO, || tools.read_or(broken, &[FIND_AREAS, photo, MODELS])) {
-        Ok(found) => Ok(Ok(decide(&found))),
-        Err(failure) if tools.is_out_of_time() => Err(failure),
-        Err(Failure::Refused(reason)) => Ok(Err(reason)),
-        Err(failure) => Err(failure),
-    }
+    let found = read_one_within(tools, TIME_PER_PHOTO, broken, &[FIND_AREAS, photo, MODELS])?;
+    Ok(found.map(|found| decide(&found)))
 }
 
 fn decide(found: &Found) -> Decision {
-    let faces = joined(&found.faces, FACE, LARGEST_FACE);
-    let mut plates = joined(&found.plates, PLATE, LARGEST_PLATE);
+    let faces = joined(&found.faces, &FACE);
+    let mut plates = joined(&found.plates, &PLATE);
     // A plate that the second model is sure of is no longer doubtful.
-    for plate in joined(&found.more_plates, MORE_PLATE, LARGEST_PLATE) {
+    for plate in joined(&found.more_plates, &MORE_PLATE) {
         match plates.iter_mut().find(|known| overlap(known.area, plate.area) > SAME) {
             Some(known) => {
                 known.area = around(known.area, plate.area);
@@ -149,6 +174,20 @@ fn decide(found: &Found) -> Decision {
         doubt(vehicle, Reason::VehicleWithoutPlate);
     }
 
+    let too_large = |sights: &[Sight], limits: &Limits| {
+        let is_dropped = |sight: &&Sight| limits.is_found(sight) && limits.is_too_large(sight);
+        let dropped = sights.iter().filter(is_dropped).map(|sight| sight.area);
+        dropped.reduce(around)
+    };
+    let dropped = [
+        too_large(&found.faces, &FACE),
+        too_large(&found.plates, &PLATE),
+        too_large(&found.more_plates, &MORE_PLATE),
+    ];
+    for edges in dropped.into_iter().flatten() {
+        doubt(edges, Reason::TooLarge);
+    }
+
     let covered = |shows| {
         move |sight: &Sight| Covered {
             edges: grown(sight.area),
@@ -169,10 +208,10 @@ fn decide(found: &Found) -> Decision {
 const SAME: f64 = 0.5;
 
 /// Joins what was found more than once, best first. The joined area holds all of them, so that joining uncovers nothing.
-fn joined(sights: &[Sight], least: f64, largest: f64) -> Vec<Sight> {
+fn joined(sights: &[Sight], limits: &Limits) -> Vec<Sight> {
     let mut sights: Vec<_> = sights
         .iter()
-        .filter(|sight| sight.score >= least && size(sight.area) <= largest)
+        .filter(|sight| limits.is_found(sight) && !limits.is_too_large(sight))
         .copied()
         .collect();
     sights.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -299,7 +338,7 @@ mod tests {
                 sight(0.9 - left, left, 0.4, left + 0.1, 0.5)
             })
             .collect();
-        let areas = joined(&faces, FACE, LARGEST_FACE);
+        let areas = joined(&faces, &FACE);
         assert!(areas.len() > 3);
         for face in &faces {
             let is_in = |known: &Sight| is_close(around(known.area, face.area), known.area);
@@ -309,7 +348,7 @@ mod tests {
 
     #[test]
     fn a_find_as_large_as_the_photo_is_not_covered_but_leaves_a_doubt() {
-        let whole = sight(0.5, 0.0, 0.0, 1.0, 1.0);
+        let whole = sight(0.45, 0.0, 0.0, 1.0, 1.0);
         let found = Found {
             faces: vec![whole],
             plates: vec![whole],
@@ -320,8 +359,24 @@ mod tests {
         assert!(decide(&found).areas.is_empty());
         assert_eq!(
             reasons(&found),
-            [Reason::PersonWithoutFace, Reason::VehicleWithoutPlate]
+            [
+                Reason::PersonWithoutFace,
+                Reason::VehicleWithoutPlate,
+                Reason::TooLarge,
+                Reason::TooLarge
+            ]
         );
+    }
+
+    #[test]
+    fn a_clear_face_that_fills_the_photo_is_covered() {
+        let found = Found {
+            faces: vec![sight(0.8, 0.0, 0.0, 1.0, 1.0)],
+            ..Found::default()
+        };
+        let decision = decide(&found);
+        assert!(is_close(decision.areas[0].edges, Area(0.0, 0.0, 1.0, 1.0)));
+        assert_eq!(reasons(&found), [Reason::CutOffFace]);
     }
 
     #[test]

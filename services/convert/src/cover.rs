@@ -15,6 +15,7 @@ const MOST_AREAS: usize = 1000;
 
 /// What to do with the photo `source/{number}.jpg`, where the number is its place in the list.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Order {
     /// Required, so that a photo never counts as covered because a mistake left it out.
     areas: Vec<Area>,

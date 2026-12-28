@@ -177,7 +177,7 @@ jobs:
         id: models
         with:
           path: ~/models
-          key: models-${{ hashFiles('services/convert/models/**') }}
+          key: models-${{ hashFiles('services/convert/models/**', 'services/convert/Dockerfile') }}
       - if: steps.models.outputs.cache-hit != 'true'
         run: docker build -f services/convert/Dockerfile --target models -o ~/models .
       - name: Use the kept models in the converter's image
