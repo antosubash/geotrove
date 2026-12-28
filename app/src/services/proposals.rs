@@ -510,7 +510,8 @@ pub async fn confirm(visitor: &Visitor, id: Uuid, answer: Answer) -> laravel::Re
         .await?;
 
         let change = serde_json::from_value(proposal.change.clone())?;
-        make(visitor, user, &mut dataset, change, &answer).await
+        // On the heap, because it holds the work of every change, and requests reach it through many layers.
+        Box::pin(make(visitor, user, &mut dataset, change, &answer)).await
     })
     .await
 }
@@ -531,7 +532,7 @@ async fn make(
         Change::Share { email, expires_at } => {
             let form = to_see(&email, expires_at);
             form.check(dataset, owner)?;
-            match grants::give_to(dataset, &form).await? {
+            match grants::give_to(visitor, dataset, &form).await? {
                 Some(person) => format!("{} can now see “{}”.", person.name, dataset.title),
                 None => {
                     let offer = Offer {
@@ -547,7 +548,7 @@ async fn make(
         }
         Change::StopSharing { email } => {
             match grant_of(dataset.id, &email).await? {
-                Some(grant) => grants::take_back(dataset, i64::try_from(grant.id)?).await?,
+                Some(grant) => grants::take_back(visitor, dataset, i64::try_from(grant.id)?).await?,
                 None => invitations::close(dataset.id, &email).await?,
             }
             format!(

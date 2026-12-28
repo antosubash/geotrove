@@ -5,6 +5,7 @@
 
 pub mod accounts;
 pub mod conversions;
+pub mod datasets;
 pub mod groups;
 pub mod settings;
 pub mod storage;

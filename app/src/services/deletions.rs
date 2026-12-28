@@ -28,7 +28,8 @@ pub fn confirm(typed: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Deletes a dataset with all its versions, whatever they are doing. Doing it twice changes nothing.
+/// Deletes a dataset with all its versions, whatever they are doing. Doing it twice changes nothing. The dataset must
+/// still belong to the owner it was loaded with.
 pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
     let id = dataset.id;
     db::transaction(async |_| {
@@ -39,7 +40,7 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
             .get()
             .await?;
         // An upload that starts now waits here, and then finds no dataset.
-        let Some(dataset) = Dataset::query()
+        let Some(found) = Dataset::query()
             .filter(Dataset::id.eq(id))
             .lock_for_update()
             .first()
@@ -47,6 +48,9 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
         else {
             return Ok(());
         };
+        if found.owner_id != dataset.owner_id {
+            return Err(laravel::abort(404));
+        }
         let versions = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(id))
             .lock_for_update()
@@ -67,7 +71,7 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
             .filter(DatasetVersion::dataset_id.eq(id))
             .delete()
             .await?;
-        dataset.delete().await?;
+        found.delete().await?;
 
         Ok(())
     })

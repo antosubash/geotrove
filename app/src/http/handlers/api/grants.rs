@@ -24,7 +24,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<NoContent> {
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    grants::take_back(&dataset, grant).await?;
+    grants::take_back(&Visitor::of(&auth).await?, &dataset, grant).await?;
 
     Ok(NoContent)
 }

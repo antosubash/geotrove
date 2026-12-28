@@ -7,6 +7,7 @@ import AppLayout from '@/layouts/AppLayout';
 const SCREENS = [
     ['Overview', '/admin'],
     ['Accounts', '/admin/accounts'],
+    ['Datasets', '/admin/datasets'],
     ['Groups', '/admin/groups'],
     ['Storage', '/admin/storage'],
     ['Failed conversions', '/admin/conversions'],
