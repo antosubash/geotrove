@@ -17,6 +17,7 @@ use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
+use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
 use crate::services::{map, openness, projects, versions};
@@ -328,6 +329,8 @@ async fn page_of(
             "id": version.id,
             "name": version.original_name,
             "size": readable_size(version.size_bytes.unsigned_abs()),
+            // Rasters have none, nor do files from before tables were kept.
+            "has_table": questions::layers(&version).is_ok(),
         })
     });
 

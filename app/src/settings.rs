@@ -65,8 +65,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",
         "questions_per_minute" => {
-            "How many questions about the data of datasets each token may ask in a minute. People without a token \
-             count by their network address"
+            "How many questions about the data of datasets each token or account may ask in a minute, also by looking \
+             through a table. Guests count by their network address"
         }
         _ => return None,
     })

@@ -6,7 +6,7 @@ use std::ops::Range;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::ask::{self, MOST_COLUMNS, RowsAsked, Sort};
+use crate::ask::{self, MOST_COLUMNS, MOST_SKIPPED, RowsAsked, Sort};
 use crate::cell::{Cell, Kind, Values};
 use crate::filter::{Filters, place};
 use crate::table::{Column, Fold, Source, Table};
@@ -19,6 +19,8 @@ const LONGEST_KEY: usize = 1000;
 pub struct Rows {
     /// How many rows fit the filters, also those that are not given.
     pub fitting: u64,
+    /// How many columns can be given.
+    pub column_count: usize,
     /// The name and type of each column that is given.
     pub columns: Vec<Value>,
     /// The values in the order of `columns`.
@@ -28,7 +30,7 @@ pub struct Rows {
 impl<S: Source> Table<S> {
     pub fn answer_rows(&self, asked: &RowsAsked) -> Result<Rows, TableError> {
         let limit = ask::limit(asked.limit)?;
-        let given = self.given(asked.columns.as_deref())?;
+        let given = self.given(asked)?;
         let mut read = Vec::new();
         let filters = Filters::check(self, &asked.filters, &mut read)?;
         let sorted = match &asked.sort {
@@ -37,34 +39,49 @@ impl<S: Source> Table<S> {
             }
             None => None,
         };
+        let skip = asked.skip.unwrap_or(0);
+        if sorted.is_some() && skip > MOST_SKIPPED {
+            return Err(refused(
+                "skip",
+                "This can be at most 1000 with an order. Use a filter to start later.",
+            ));
+        }
 
         let (fitting, picked) = if filters.is_empty() && sorted.is_none() {
             let rows = self.rows();
-            (rows, (0..rows.min(limit as u64)).collect())
+            (
+                rows,
+                (skip.min(rows)..skip.saturating_add(limit as u64).min(rows)).collect(),
+            )
         } else {
             let mut picking = Picking {
                 filters,
                 sorted,
-                limit,
+                // Rows in the order of the file never move, so those before need not be kept.
+                skip: if sorted.is_none() { skip } else { 0 },
+                limit: if sorted.is_none() { limit } else { limit + skip as usize },
                 fitting: 0,
                 best: Vec::new(),
             };
             self.scan(&read, &mut picking)?;
-            let picked: Vec<u64> = picking.best.into_iter().map(|(_, row)| row).collect();
+            let kept = if sorted.is_none() { 0 } else { skip as usize };
+            let picked: Vec<u64> = picking.best.into_iter().skip(kept).map(|(_, row)| row).collect();
             (picking.fitting, picked)
         };
 
         Ok(Rows {
             fitting,
+            column_count: self.columns().len(),
             columns: given.iter().map(|&column| described(&self.columns()[column])).collect(),
             rows: self.values_of(&given, &picked)?,
         })
     }
 
     /// The columns that the answer gives.
-    fn given(&self, asked: Option<&[String]>) -> Result<Vec<usize>, TableError> {
-        let Some(names) = asked else {
-            return Ok((0..self.columns().len().min(MOST_COLUMNS)).collect());
+    fn given(&self, asked: &RowsAsked) -> Result<Vec<usize>, TableError> {
+        let Some(names) = &asked.columns else {
+            let all = 0..self.columns().len();
+            return Ok(all.skip(asked.skip_columns.unwrap_or(0)).take(MOST_COLUMNS).collect());
         };
         ask::at_most("columns", names, MOST_COLUMNS)?;
         let mut given = Vec::new();
@@ -123,6 +140,8 @@ struct Picking {
     filters: Filters,
     /// The place of the column to sort by, and whether the highest comes first.
     sorted: Option<(usize, bool)>,
+    /// How many of the first rows that fit are left out.
+    skip: u64,
     limit: usize,
     fitting: u64,
     /// In the order of the answer.
@@ -150,6 +169,9 @@ impl Fold for Picking {
                 continue;
             }
             self.fitting += 1;
+            if self.fitting <= self.skip {
+                continue;
+            }
             let key = self.sorted.map_or(&Cell::Empty, |(place, _)| &cells[place]);
             check_key("sort.column", key)?;
             // Rows with the same value keep the order of the file.

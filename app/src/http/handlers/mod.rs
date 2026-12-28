@@ -14,6 +14,7 @@ pub mod imports;
 pub mod invitations;
 pub mod projects;
 pub mod releases;
+pub mod rows;
 pub mod styles;
 pub mod tiles;
 pub mod tokens;

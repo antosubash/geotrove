@@ -121,10 +121,11 @@ export default function Show({
                     <Withdrawn withdrawal={withdrawn} number={version.number} versionId={file?.id} canUndo={is_owner} />
                 )}
                 {map && <DatasetMap key={map.version_id} version={map} />}
-                {map && is_owner && (
-                    <Button href={`/versions/${map.version_id}/style`} className="self-start">
-                        Edit map style
-                    </Button>
+                {(file?.has_table || (map && is_owner)) && (
+                    <div className="flex flex-wrap gap-3">
+                        {file?.has_table && <Button href={`/versions/${file.id}/rows`}>Look at the table</Button>}
+                        {map && is_owner && <Button href={`/versions/${map.version_id}/style`}>Edit map style</Button>}
+                    </div>
                 )}
 
                 {dataset.description && (
