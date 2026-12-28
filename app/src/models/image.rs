@@ -59,7 +59,10 @@ pub struct Image {
     /// As the owner named the file. Only the owner sees it.
     pub name: String,
     pub checksum: Option<String>,
+    /// Empty once nobody can get the original any more.
     pub original_key: Option<String>,
+    /// When that was, until its file is removed too.
+    pub original_ended_at: Option<Timestamp>,
     /// The run whose copies are shown.
     pub current_run_id: Option<Uuid>,
     pub taken_at: Option<DateTime>,

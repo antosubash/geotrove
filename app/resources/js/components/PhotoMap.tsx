@@ -319,9 +319,11 @@ function ChosenPhoto({
                     </>
                 )}
                 {/* A plain link: the browser saves the file, which Inertia cannot. */}
-                <Button href={`/images/${photo.id}/original`} render={<a />} icon={ArrowDownTrayIcon}>
-                    Download original
-                </Button>
+                {photo.original && (
+                    <Button href={`/images/${photo.id}/original`} render={<a />} icon={ArrowDownTrayIcon}>
+                        Download original
+                    </Button>
+                )}
                 <Button onClick={() => onMove(photo)}>Move on the map</Button>
                 <DeletePhoto
                     name={photo.name}

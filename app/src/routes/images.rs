@@ -5,6 +5,7 @@ use crate::http::handlers::{checks, images};
 pub fn routes(route: &mut Router) {
     route.get("/datasets/{dataset}/images.geojson", images::index);
     route.get("/datasets/{dataset}/check", checks::index);
+    route.patch("/datasets/{dataset}/originals", checks::keep_originals);
     route.post("/images/{image}/check", checks::store);
     route.post("/images/{image}/areas", checks::cover);
     route.post("/images/{image}/withhold", checks::withhold);

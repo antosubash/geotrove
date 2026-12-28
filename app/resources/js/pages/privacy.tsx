@@ -88,7 +88,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             Each photo as the camera made it, also with faces and number plates, and a copy in which
                             those that were found are covered. The place, the time and the direction come from the
-                            photo. Its owner can change the place.
+                            photo. Its owner can change the place. Unless they choose to keep the originals, each one is
+                            deleted 30 days after its photo was checked.
                         </Fact>
                         <Fact>
                             A corrected file does not replace the one before. Deleting the dataset deletes all its

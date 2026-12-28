@@ -92,7 +92,7 @@ async fn the_page_counts_photos_and_lists_those_without_a_place(app: Application
             "geometry": {"type": "Point", "coordinates": [PLACE.0, PLACE.1]},
             "properties": {
                 "id": placed.id, "name": "a.jpg", "taken_at": "2024-05-31T14:03:09",
-                "direction": null, "licence": "CC-BY-4.0", "state": "waiting", "withheld": false,
+                "direction": null, "licence": "CC-BY-4.0", "state": "waiting", "withheld": false, "original": true,
                 "run": placed.current_run_id,
             },
         }]})

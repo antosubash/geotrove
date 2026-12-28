@@ -19,6 +19,7 @@ use crate::services::converter::{self, Ended};
 use crate::services::images::{has_plain_files, lock_status};
 use crate::services::large_files::LargeFiles;
 use crate::services::lost_jobs;
+use crate::services::originals;
 use crate::services::scratch::{Attempt, Scratch, Space};
 
 /// How many photos go to the converter at once. Each batch is stored before the next one, so this is also how much work
@@ -460,13 +461,7 @@ async fn store(
         )
         .update()
         .await?;
-        // Without a number, the archive counts as a whole, and must go on doing so.
-        db::query!(
-            "UPDATE dataset_versions SET derived_bytes = greatest(derived_bytes + {more_bytes}, 0)
-             WHERE id = {version_id} AND derived_bytes IS NOT NULL"
-        )
-        .update()
-        .await?;
+        originals::count_less(version_id, -more_bytes).await?;
         Ok(true)
     })
     .await

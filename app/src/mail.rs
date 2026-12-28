@@ -141,6 +141,20 @@ pub struct FileFailedEmail {
     pub account_url: String,
 }
 
+/// Tells the owner of a collection that originals of its photos are about to be deleted, while they can still keep them.
+#[derive(Mailable)]
+#[mail(subject = "Originals of your photos will be deleted")]
+pub struct OriginalsEndEmail {
+    pub app: String,
+    pub title: String,
+    pub photos: u64,
+    pub kept_days: i64,
+    /// The first day on which some go.
+    pub from: String,
+    /// Where they can be kept.
+    pub url: String,
+}
+
 /// What someone who sees a dataset writes to its owner. Replies go to the writer, so that the platform never has to
 /// tell them the owner's address.
 #[derive(Mailable)]

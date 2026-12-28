@@ -8,7 +8,7 @@ import { type CheckedPhoto, type Counts, countsNow, groupOf, type Show } from '@
 import { photos as countOf } from '@/lib/photos';
 
 interface Props {
-    dataset: { id: string; title: string };
+    dataset: { id: string; title: string; keep_originals: boolean };
     show: Show;
     /** How many photos at the start of the list were stepped over. */
     skip: number;
@@ -42,6 +42,12 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                         {dataset.title}. Look for faces, number plates and anything else that others must not see. The
                         most doubtful photos come first, with the doubtful places marked.
                     </Text>
+                    {!dataset.keep_originals && (
+                        <Text size="sm" className="mt-2">
+                            The original of a photo is deleted 30 days after you have checked it, unless you choose to
+                            keep the originals on the page of the collection.
+                        </Text>
+                    )}
                 </div>
                 <nav aria-label="Photos" className="flex flex-wrap gap-2">
                     {(Object.keys(TABS) as Show[]).map((tab) => (

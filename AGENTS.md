@@ -62,6 +62,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner checks those photos one after the other, and withholds single ones.
 - The owner marks what the program has missed in a photo, and it is covered too.
 - The owner deletes single photos for good.
+- The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 
