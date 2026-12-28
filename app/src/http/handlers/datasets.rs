@@ -202,11 +202,7 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Confirmation>().await?;
-    // A phone starts a word with a capital and may add a space.
-    if !form.confirmation.trim().eq_ignore_ascii_case("delete") {
-        invalid!(confirmation => "Type the word delete to confirm.");
-    }
-
+    deletions::confirm(&form.confirmation)?;
     deletions::delete(&dataset).await?;
 
     Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))

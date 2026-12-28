@@ -219,7 +219,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 - Two clicks at the same moment share once and send one invitation. Confirming while the person accepts an invitation, or while the dataset is deleted, does not deadlock.
 - No answer of a tool repeats text from a dataset outside a field.
 
-**Two pull requests:** first `create_dataset`, `prepare_upload` and `edit_dataset` for datasets that only the owner can open. Then the proposals, with their pages. `release_version` and `publish_dataset` follow with the pages they need.
+**Three pull requests:** first `create_dataset`, `prepare_upload` and `edit_dataset` for datasets that only the owner can open. Then the proposals, with their pages. `release_version` and `publish_dataset` come last.
 
 ## Step 6: questions about the data
 

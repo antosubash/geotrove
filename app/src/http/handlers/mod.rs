@@ -13,6 +13,7 @@ pub mod images;
 pub mod imports;
 pub mod invitations;
 pub mod projects;
+pub mod proposals;
 pub mod releases;
 pub mod rows;
 pub mod styles;
