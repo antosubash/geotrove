@@ -190,15 +190,16 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 #[validate(anyone)]
 pub struct Confirmation {
     #[validate(required)]
-    title: String,
+    confirmation: String,
 }
 
-/// Deletes a dataset for good, once the owner has typed its title.
+/// Deletes a dataset for good, once the owner has typed `delete`. A short word, because people also do this on a
+/// phone, where a long title is hard to type.
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Confirmation>().await?;
-    deletions::confirm(&dataset, &form.title)?;
+    deletions::confirm(&form.confirmation)?;
     deletions::delete(&dataset).await?;
 
     Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))

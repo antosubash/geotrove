@@ -18,11 +18,11 @@ const FOLDERS: [&str; 4] = ["originals", "derived", "attachments", "images"];
 /// longest is a part of an upload, with one hour.
 const LATEST_WRITE_HOURS: i64 = 2;
 
-/// Whoever deletes a dataset types its title first.
-pub fn confirm(dataset: &Dataset, typed: &str) -> laravel::Result<()> {
-    // A page shows several spaces as one, so nobody can know how many to type.
-    if !typed.split_whitespace().eq(dataset.title.split_whitespace()) {
-        invalid!(title => "This is not the title of the dataset.");
+/// Whoever deletes a dataset types `delete` first.
+pub fn confirm(typed: &str) -> laravel::Result<()> {
+    // A phone starts a word with a capital and may add a space.
+    if !typed.trim().eq_ignore_ascii_case("delete") {
+        invalid!(confirmation => "Type the word delete to confirm.");
     }
 
     Ok(())

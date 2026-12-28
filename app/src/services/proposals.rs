@@ -381,8 +381,8 @@ pub struct Answer {
     /// As the page got it.
     #[validate(required)]
     seen: String,
-    /// The title of the dataset, before it is deleted.
-    title: Option<String>,
+    /// The word `delete`, before a dataset is deleted.
+    confirmation: Option<String>,
 }
 
 /// Makes the change, if the dataset is still as the owner saw it. Returns what to tell them.
@@ -421,7 +421,7 @@ pub async fn confirm(visitor: &Visitor, id: Uuid, answer: Answer) -> laravel::Re
         .await?;
 
         let change = serde_json::from_value(proposal.change.clone())?;
-        make(visitor, user, &mut dataset, change, answer.title.as_deref()).await
+        make(visitor, user, &mut dataset, change, answer.confirmation.as_deref()).await
     })
     .await
 }
@@ -432,7 +432,7 @@ async fn make(
     owner: &User,
     dataset: &mut Dataset,
     change: Change,
-    title: Option<&str>,
+    confirmation: Option<&str>,
 ) -> laravel::Result<String> {
     Ok(match change {
         Change::Edit { details } => {
@@ -467,7 +467,7 @@ async fn make(
             )
         }
         Change::Delete => {
-            deletions::confirm(dataset, title.unwrap_or_default())?;
+            deletions::confirm(confirmation.unwrap_or_default())?;
             deletions::delete(dataset).await?;
             format!("“{}” has been deleted.", dataset.title)
         }

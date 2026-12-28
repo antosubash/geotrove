@@ -60,9 +60,9 @@ const answers: Record<Change['kind'], string> = {
 export default function Show({ proposal, seen }: Props) {
     const { change, dataset, opens, blocked } = proposal;
     const errors = usePage().props.errors as Record<string, string | undefined>;
-    // The field for the title shows its own.
-    const refusal = Object.entries(errors).find(([field]) => field !== 'title')?.[1];
-    const form = useForm({ title: '' });
+    // The field for the word shows its own.
+    const refusal = Object.entries(errors).find(([field]) => field !== 'confirmation')?.[1];
+    const form = useForm({ confirmation: '' });
 
     function confirm(event: FormEvent) {
         event.preventDefault();
@@ -100,13 +100,14 @@ export default function Show({ proposal, seen }: Props) {
                 )}
                 {change.kind === 'delete' && (
                     <Input
-                        name="title"
-                        label="Type the title to confirm"
+                        name="confirmation"
+                        label="Type delete to confirm"
                         autoComplete="off"
+                        autoCapitalize="none"
                         required
-                        value={form.data.title}
-                        onChange={(event) => form.setData('title', event.target.value)}
-                        error={form.errors.title}
+                        value={form.data.confirmation}
+                        onChange={(event) => form.setData('confirmation', event.target.value)}
+                        error={form.errors.confirmation}
                     />
                 )}
                 {blocked && <Callout variant="warning" heading="You cannot confirm this now" text={blocked} />}

@@ -315,20 +315,20 @@ async fn an_edit_waits_once_others_can_open_the_dataset(app: Application) -> lar
 }
 
 #[laravel::test]
-async fn a_dataset_is_deleted_after_its_title_is_typed(app: Application) -> laravel::Result<()> {
+async fn a_dataset_is_deleted_after_delete_is_typed(app: Application) -> laravel::Result<()> {
     let _queue = queue::fake();
     let scene = Scene::new(app).await?;
     let url = scene.propose("delete_dataset", json!({})).await;
     let page = scene.page(&url).await;
     let seen = &page["seen"];
 
-    scene.confirm(&url, seen).await.assert_invalid(&["title"]);
-    let wrong = json!({ "seen": seen, "title": "Something else" });
-    scene.answer(&url, wrong).await.assert_invalid(&["title"]);
+    scene.confirm(&url, seen).await.assert_invalid(&["confirmation"]);
+    let wrong = json!({ "seen": seen, "confirmation": "Something else" });
+    scene.answer(&url, wrong).await.assert_invalid(&["confirmation"]);
     // It still waits.
     assert_eq!(scene.state(&url).await, "waiting");
 
-    let right = json!({ "seen": seen, "title": scene.dataset.title });
+    let right = json!({ "seen": seen, "confirmation": "Delete " });
     scene.answer(&url, right).await.assert_redirect_to("/proposals");
     assert_eq!(Dataset::query().count().await?, 0);
     let gone = scene

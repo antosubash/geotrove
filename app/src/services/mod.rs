@@ -26,6 +26,7 @@ pub mod tiles;
 pub mod tokens;
 pub mod uploads;
 pub mod versions;
+pub mod warnings;
 pub mod zenodo;
 
 use sha2::{Digest, Sha256};

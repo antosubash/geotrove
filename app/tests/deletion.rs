@@ -23,9 +23,9 @@ use tokio::sync::watch;
 
 const ELEVATION: &str = "../tests/data/elevation-float32.tif";
 
-async fn delete(app: &Application, person: &User, dataset: &Dataset, title: &str) -> TestResponse {
+async fn delete(app: &Application, person: &User, dataset: &Dataset, word: &str) -> TestResponse {
     app.delete(format!("/datasets/{}", dataset.id))
-        .form([("title", title)])
+        .form([("confirmation", word)])
         .acting_as(person)
         .await
 }
@@ -91,7 +91,7 @@ async fn deleting_leaves_no_file_and_no_answer(app: Application) -> laravel::Res
     let download = format!("/versions/{}/download", version.id);
     app.get(&download).acting_as(&people.colleague).await.assert_ok();
 
-    delete(&app, owner, dataset, &dataset.title)
+    delete(&app, owner, dataset, "delete")
         .await
         .assert_redirect_to("/datasets");
 
@@ -130,18 +130,19 @@ async fn deleting_leaves_no_file_and_no_answer(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
-async fn the_owner_has_to_type_the_title(app: Application) -> laravel::Result<()> {
+async fn the_owner_has_to_type_delete(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
-    let mut dataset = dataset_of(&owner).await?;
-    update!(dataset { title: "Snow  depth" }).await?;
+    let dataset = dataset_of(&owner).await?;
 
-    for wrong in ["", "snow depth", "Snow", "Snow depth 2"] {
-        delete(&app, &owner, &dataset, wrong).await.assert_invalid(&["title"]);
+    for wrong in ["", "del", "delete it", &dataset.title] {
+        delete(&app, &owner, &dataset, wrong)
+            .await
+            .assert_invalid(&["confirmation"]);
     }
     assert_eq!(Dataset::query().count().await?, 1);
 
-    // The page shows the two spaces as one.
-    delete(&app, &owner, &dataset, " Snow depth ")
+    // A phone starts a word with a capital and may add a space.
+    delete(&app, &owner, &dataset, "Delete ")
         .await
         .assert_redirect_to("/datasets");
     assert_eq!(Dataset::query().count().await?, 0);
@@ -167,7 +168,7 @@ async fn an_unfinished_upload_ends_in_the_storage(app: Application) -> laravel::
     };
     part("1").await.assert_no_content();
 
-    delete(&app, &owner, &dataset, &dataset.title)
+    delete(&app, &owner, &dataset, "delete")
         .await
         .assert_redirect_to("/datasets");
 
@@ -203,7 +204,7 @@ async fn a_version_in_every_status_can_be_deleted(app: Application) -> laravel::
         let mut version = stored_version(&app, &dataset).await?;
         update!(version { status: status }).await?;
 
-        delete(&app, &owner, &dataset, &dataset.title)
+        delete(&app, &owner, &dataset, "delete")
             .await
             .assert_redirect_to("/datasets");
         assert_eq!(stored(&version).await?, Vec::<String>::new(), "{status:?}");
@@ -217,7 +218,7 @@ async fn an_import_removes_what_it_stored_after_the_deletion(app: Application) -
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     let version = stored_version(&app, &dataset).await?;
-    delete(&app, &owner, &dataset, &dataset.title)
+    delete(&app, &owner, &dataset, "delete")
         .await
         .assert_redirect_to("/datasets");
     let files = app.resolve::<LargeFiles>().await;
@@ -268,7 +269,7 @@ async fn files_go_later_if_the_storage_fails_while_deleting() -> laravel::Result
         let version = stored_version(&app, &dataset).await?;
 
         switch.send_replace(false);
-        delete(&app, &owner, &dataset, &dataset.title)
+        delete(&app, &owner, &dataset, "delete")
             .await
             .assert_redirect_to("/datasets");
         app.get(format!("/versions/{}/download", version.id))
@@ -294,7 +295,7 @@ async fn what_a_late_request_stores_is_removed_too(app: Application) -> laravel:
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     let version = stored_version(&app, &dataset).await?;
-    delete(&app, &owner, &dataset, &dataset.title)
+    delete(&app, &owner, &dataset, "delete")
         .await
         .assert_redirect_to("/datasets");
 

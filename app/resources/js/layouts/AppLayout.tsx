@@ -1,4 +1,4 @@
-import { Avatar, Brand, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { Avatar, Brand, Button, Callout, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
@@ -16,7 +16,8 @@ import type { ReactNode } from 'react';
 import Mark from '@/components/Mark';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-    const { name, auth, proposals_waiting: waiting } = usePage().props;
+    const { url, props } = usePage();
+    const { name, auth, attention, proposals_waiting: waiting } = props;
     // Guests see the catalog and public datasets.
     const user = auth.user;
     const home = user ? '/datasets' : '/catalog';
@@ -54,7 +55,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         </Sidebar.Item>
                     )}
                     {user?.is_admin && (
-                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin">
+                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin" badge={attention || undefined}>
                             Administration
                         </Sidebar.Item>
                     )}
@@ -102,6 +103,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </Header>
 
             <Main inset className="lg:ms-0">
+                {/* The overview of the administration lists them. */}
+                {!!attention && url.split('?')[0] !== '/admin' && (
+                    <Callout variant="warning" heading="Something needs your attention" className="mb-6">
+                        <Callout.Text>
+                            <Callout.Link href="/admin">See the warnings</Callout.Link>
+                        </Callout.Text>
+                    </Callout>
+                )}
                 {children}
             </Main>
         </div>
