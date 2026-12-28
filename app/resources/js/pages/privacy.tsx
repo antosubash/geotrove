@@ -109,6 +109,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             close your account. Who decided about it is stored too. The owner sees that in the access
                             log if the photo was withheld or deleted, and nobody sees it otherwise.
                         </Fact>
+                        <Fact>
+                            If you check a collection of photos, which reports you were told about by email, and when,
+                            until the report goes or you close your account.
+                        </Fact>
                         <Fact>What an AI assistant wants to change or share in your name, for about 30 days.</Fact>
                     </Part>
                     <Part title="Who sees your name">

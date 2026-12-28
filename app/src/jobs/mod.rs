@@ -5,7 +5,9 @@ mod delete_photo_files;
 pub mod import_zenodo;
 mod tell_about_file;
 mod tell_about_originals;
+mod tell_about_report;
 mod tell_about_share;
+mod tell_about_waiting_reports;
 
 pub use convert_version::ConvertVersion;
 pub use cover_photos::CoverPhotos;
@@ -14,4 +16,6 @@ pub use delete_photo_files::DeletePhotoFiles;
 pub use import_zenodo::ImportZenodo;
 pub use tell_about_file::TellAboutFile;
 pub use tell_about_originals::TellAboutOriginals;
+pub use tell_about_report::TellAboutReport;
 pub use tell_about_share::TellAboutShare;
+pub use tell_about_waiting_reports::TellAboutWaitingReports;

@@ -83,6 +83,7 @@ flowchart TB
 | `projects` | `id uuid, name, owner_id, access enum[private,shared,public], timestamps` |
 | `project_members` | `project_id, user_id, role enum[viewer,contributor], expires_at nullable`, unique on project and user |
 | `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, reason enum[private,offensive,rights,mistake], hides bool, note nullable, decision enum[keep,withhold,corrected,deleted] nullable, kept_run_id nullable, decided_by nullable, decided_at nullable, created_at`. Still to come: `email nullable` with the reports of guests, and `area jsonb nullable` |
+| `report_notices` | Who was told about which report by email: `id, report_id, user_id, created_at`, one row for each pair |
 
 `models` is a list such as `[{"name":"grounding-dino-base","version":"…"}]`, and is empty for the copies that were made before anything looked for faces. `areas` and `unsure` hold places with edges from 0 to 1 from the top left corner, always left, top, right and bottom. `areas` is `[{"edges":[0.1,0.2,0.3,0.4],"shows":"face"}]`, `"plate"`, or `"hand"` for what a person has marked. `unsure` has a `reason` in place of `shows`: `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face`, `cut_off_face` or `too_large`. Only a place that is `too_large` is not covered. They never hold a cut-out of a face.
 
@@ -441,7 +442,7 @@ Measured on 28 December 2026 with the converter itself, on the same 200 photos. 
 | Right to upload | The uploader confirms it and picks a licence for each collection | 1 |
 | Slow browsing | Make a small and a medium copy of each clean image | 1 |
 | Objections without an account | A public contact address next to the report form | 6 |
-| New reports go unnoticed | An email to checkers, at most once a day except for privacy reports | 5 |
+| New reports go unnoticed | An email to checkers: at once when an image becomes hidden, and otherwise one a day at most, from `reports:tell` | 5 |
 
 Later: round exact places, for example near homes or nests of rare species, find similar photos, link a photo to a feature of a dataset, and download a collection as cleaned images with a table of places and credits.
 
