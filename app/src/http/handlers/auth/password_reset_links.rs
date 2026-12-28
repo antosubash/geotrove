@@ -5,6 +5,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::auth::password_resets;
 use crate::models::User;
+use crate::services::institute_brand;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -19,6 +20,7 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword>) -> laravel::Result<Redirect> {
+    institute_brand::show_in_emails().await?;
     // `send_reset_link` would put the token in the path. All our links carry their secret in the query.
     passwords
         .send_reset_link_with(&form.email, async |user, token| {

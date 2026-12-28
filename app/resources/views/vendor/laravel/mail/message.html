@@ -10,6 +10,14 @@
 <img src="{{ app_url }}/mail-mark.png" alt="" width="32" height="32" style="display: inline-block; width: 32px; height: 32px; margin-right: 10px; border: 0; vertical-align: middle;">
 {#- -#}
 <span style="vertical-align: middle;">{{ app_name }}</span></a>
+{% set institute = institute() %}
+{% if institute %}
+<div style="margin-top: 16px; color: #52525b; font-size: 14px;">
+{#- On white, because a logo is often dark and some mail programs have a dark ground. -#}
+{% if institute.logo %}<img src="{{ institute.logo.url }}" alt="{% if not institute.name %}The institute's logo{% endif %}" width="{{ institute.logo.width }}" height="{{ institute.logo.height }}" style="display: inline-block; width: {{ institute.logo.width }}px; height: {{ institute.logo.height }}px; object-fit: contain; padding: 4px; border: 0; border-radius: 4px; background-color: #ffffff; vertical-align: middle;">{% endif %}
+{% if institute.name %}<div style="margin-top: 6px;">{{ institute.name }}</div>{% endif %}
+</div>
+{% endif %}
 </td>
 </tr>
 {% endblock %}

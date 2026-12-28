@@ -38,6 +38,10 @@
         },
         "answer": "302 /"
     },
+    "POST /admin/settings/institute_logo": {
+        "right": "administer",
+        "answer": "302 / with errors"
+    },
     "GET /admin/groups": {
         "right": "administer",
         "answer": 200

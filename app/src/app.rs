@@ -2,6 +2,7 @@ use laravel::auth::social::Provider;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType, Media, OgImage, OgType, TwitterCard};
 use laravel::http::middleware::TrimStrings;
+use laravel::view::minijinja::Value;
 use laravel::{Application, inertia};
 
 use crate::config::mail::MAILER;
@@ -9,6 +10,7 @@ use crate::config::network::Network;
 use crate::http::middleware::{HandleInertiaRequests, require_two_step};
 use crate::routes;
 use crate::services::accounts::Accounts;
+use crate::services::institute_brand;
 use crate::services::smtp::SmtpTransport;
 use crate::settings::OPENID;
 use crate::social::InstituteDriver;
@@ -60,6 +62,11 @@ pub fn configure() -> ApplicationBuilder {
                     .theme_color("#f8fafc")
                     .theme_color_for(Media::Dark, "#0f172a"),
             );
+        })
+        .with_views(|views, _| {
+            views.minijinja(|environment| {
+                environment.add_function("institute", || Value::from_serialize(institute_brand::in_emails()));
+            });
         })
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.

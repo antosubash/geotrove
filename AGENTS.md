@@ -50,6 +50,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators give a dataset to a new owner on a page, without seeing what is in it; both owners get an email.
 - Administrators change the settings that cannot open private data on a page.
+- An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 - A program covers the faces and number plates that it finds in those photos.
 - Administrators are warned by email and on their screens when something breaks.
