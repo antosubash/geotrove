@@ -101,6 +101,12 @@ export default function Index({ datasets, favourites, storage }: Props) {
                             }}
                             className="mt-6"
                         />
+                        {/* Only favourites of other people's datasets: the person's own list is empty. */}
+                        {shown.length === 0 && (
+                            <Text className="mt-3">
+                                There are no datasets yet. Create one, or ask a colleague to share theirs with you.
+                            </Text>
+                        )}
                         {wanted !== '' && (
                             <Text className="mt-3" role="status">
                                 {found.length === 0 ? 'No title matches.' : `${found.length} found`}

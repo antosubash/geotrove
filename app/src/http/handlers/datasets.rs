@@ -312,10 +312,7 @@ async fn page_of(
         })
         .collect();
 
-    let is_favourite = match visitor.account() {
-        Some(user) => Some(Favourite::is_marked(user.id, dataset.id).await?),
-        None => None,
-    };
+    let is_favourite = is_favourite(&visitor, &dataset).await?;
 
     let versions = versions::listed(dataset.id, &visitor).get().await?;
     let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
@@ -467,6 +464,7 @@ fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
 async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Page> {
     let visitor = Visitor::of(auth).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
+    let is_favourite = is_favourite(&visitor, dataset).await?;
     let photos = collections::summary(&visitor, dataset).await?;
     let (latest, storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
         (
@@ -482,6 +480,7 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
         "datasets/collection",
         props! {
             "dataset" => details::shown(dataset, &owner),
+            is_favourite,
             photos,
             latest,
             storage,
@@ -489,6 +488,14 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
             "upload_limit" => upload_limit().await?,
         },
     ))
+}
+
+/// Nothing for those who keep no favourites, such as guests.
+async fn is_favourite(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<bool>> {
+    match visitor.account() {
+        Some(user) => Favourite::is_marked(user.id, dataset.id).await.map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The newest version, whatever became of it.
