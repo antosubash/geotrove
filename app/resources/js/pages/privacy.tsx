@@ -150,9 +150,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             What you read with an AI assistant goes to the company that runs the assistant. Owners
-                            decide for each dataset whether assistants may read it. Public ones are open to them, and so
-                            are those that your assistants made, as long as nobody else can open them. The system knows
-                            an assistant only by the access token that it uses.
+                            decide for each dataset whether assistants may read it. Public ones are open to them. The
+                            system knows an assistant only by the access token that it uses.
                         </Fact>
                     </Part>
                     <Part title="Changing and removing it">
