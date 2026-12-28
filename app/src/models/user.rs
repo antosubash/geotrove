@@ -12,6 +12,9 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
+    /// The address that the person wants instead. It counts for nothing until they confirm it.
+    #[serde(skip)]
+    pub new_email: Option<String>,
     /// Nothing, or one that nobody knows, for someone who has only signed in through the institute.
     #[serde(skip)]
     pub password: Option<PasswordHash>,
@@ -41,6 +44,11 @@ pub struct User {
 }
 
 impl User {
+    /// Whether the institute account is the only way in, so that the name and address come from there.
+    pub fn signs_in_only_through_institute(&self) -> bool {
+        self.provider_id.is_some() && self.password.is_none()
+    }
+
     /// Until when the person is staff, or was.
     pub fn staff_date(&self) -> Option<Timestamp> {
         self.staff_until.max(self.staff_by_hand_until)

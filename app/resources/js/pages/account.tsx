@@ -1,0 +1,165 @@
+import { Button, Callout, Heading, Input, Link, Separator, Text } from '@fluxui-dev/react';
+import { Form, Head, usePage } from '@inertiajs/react';
+
+import AppLayout from '@/layouts/AppLayout';
+
+interface Props {
+    /** The address that waits to be confirmed. */
+    new_email: string | null;
+    only_through_institute: boolean;
+}
+
+export default function Account({ new_email, only_through_institute }: Props) {
+    const { status, errors, auth } = usePage().props;
+    const user = auth.user;
+    if (!user) {
+        return null;
+    }
+
+    return (
+        <AppLayout>
+            <Head title="Account" />
+
+            <div className="flex max-w-xl flex-col gap-8">
+                <Heading size="xl" level={1}>
+                    Account
+                </Heading>
+                {status && <Callout variant="success" heading={status} />}
+                {errors.link && <Callout variant="danger" heading={errors.link} />}
+
+                {only_through_institute ? (
+                    <FromInstitute name={user.name} email={user.email} />
+                ) : (
+                    <>
+                        <Name name={user.name} />
+                        <Separator />
+                        <Email email={user.email} newEmail={new_email} />
+                        <Separator />
+                        <Password />
+                    </>
+                )}
+            </div>
+        </AppLayout>
+    );
+}
+
+function FromInstitute({ name, email }: { name: string; email: string }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <Text>
+                You sign in with your institute account. Your name and email address came from there when you first
+                signed in, and cannot be changed here. You have no password here.
+            </Text>
+            <Input label="Name" value={name} readOnly />
+            <Input label="Email address" value={email} readOnly />
+        </div>
+    );
+}
+
+function Name({ name }: { name: string }) {
+    return (
+        <Form action="/account" method="patch" options={{ preserveScroll: true }} className="flex flex-col gap-6">
+            <Input name="name" label="Name" autoComplete="name" defaultValue={name} maxLength={255} required />
+            <Button type="submit" variant="primary" className="self-start">
+                Save name
+            </Button>
+        </Form>
+    );
+}
+
+function Email({ email, newEmail }: { email: string; newEmail: string | null }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <div>
+                <Heading size="lg" level={2}>
+                    Email address
+                </Heading>
+                <Text className="mt-2 wrap-anywhere">
+                    Your address is {email}. A new one counts only after you open the link that we send to it. We also
+                    tell your old address.
+                </Text>
+            </div>
+
+            {newEmail && (
+                <Form action="/account/email" method="delete" options={{ preserveScroll: true }}>
+                    <Callout
+                        heading={<span className="wrap-anywhere">{newEmail} is not confirmed yet</span>}
+                        text="Open the link in the email within 60 minutes. For another link, enter the address again below."
+                        actions={
+                            <Button type="submit" size="sm">
+                                Keep my old address
+                            </Button>
+                        }
+                    />
+                </Form>
+            )}
+
+            <Form
+                action="/account/email"
+                method="put"
+                errorBag="new_email"
+                options={{ preserveScroll: true }}
+                resetOnSuccess
+                resetOnError={['current_password']}
+                className="flex flex-col gap-6"
+            >
+                <Input name="email" type="email" label="New email address" autoComplete="email" required />
+                <Input
+                    name="current_password"
+                    type="password"
+                    label="Current password"
+                    autoComplete="current-password"
+                    viewable
+                    required
+                />
+                <Button type="submit" variant="primary" className="self-start">
+                    Change email address
+                </Button>
+            </Form>
+        </div>
+    );
+}
+
+function Password() {
+    return (
+        <Form
+            action="/account/password"
+            method="put"
+            errorBag="new_password"
+            options={{ preserveScroll: true }}
+            resetOnSuccess
+            resetOnError
+            className="flex flex-col gap-6"
+        >
+            <div>
+                <Heading size="lg" level={2}>
+                    Password
+                </Heading>
+                <Text className="mt-2">
+                    A new password signs you out everywhere but here. <Link href="/tokens">Access tokens</Link> keep
+                    working until you end them. If you don’t know your password, log out and choose “Forgot password?”.
+                </Text>
+            </div>
+            <Input
+                name="current_password"
+                type="password"
+                label="Current password"
+                autoComplete="current-password"
+                viewable
+                required
+            />
+            <Input name="password" type="password" label="New password" autoComplete="new-password" viewable required />
+            <Input
+                name="password_confirmation"
+                type="password"
+                label="Confirm new password"
+                autoComplete="new-password"
+                viewable
+                required
+            />
+            <Button type="submit" variant="primary" className="self-start">
+                Change password
+            </Button>
+        </Form>
+    );
+}
