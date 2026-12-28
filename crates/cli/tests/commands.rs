@@ -267,7 +267,7 @@ async fn a_corrected_file_says_what_changed_and_is_released() -> laravel::Result
 }
 
 #[laravel::test]
-async fn an_assistant_that_may_not_read_the_dataset_is_told_nothing_of_a_release() -> laravel::Result<()> {
+async fn an_assistant_that_may_not_see_the_version_is_told_that_it_may_wait() -> laravel::Result<()> {
     let app = application();
     app.scope(async || {
         let ada = person("ada@example.org").await?;
@@ -288,7 +288,11 @@ async fn an_assistant_that_may_not_read_the_dataset_is_told_nothing_of_a_release
         .await?;
 
         let status = machine.run(&["status", &version.id.to_string()]).await?.ok();
-        assert_eq!(status.out, "ready\n");
+        assert!(
+            status.out.starts_with("ready\nIt may wait for its release."),
+            "{}",
+            status.out
+        );
 
         Ok(())
     })

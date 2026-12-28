@@ -15,19 +15,14 @@ use crate::policies::Visitor;
 pub async fn release_date(version: &DatasetVersion) -> laravel::Result<Option<Timestamp>> {
     let id = version.dataset_id;
     let dataset = Dataset::query().filter(Dataset::id.eq(id)).lock_for_update().first();
-    if dataset.await?.is_none() {
+    let Some(dataset) = dataset.await? else {
         // Deleted, and the version with it.
         return Ok(None);
-    }
+    };
 
     // An archive only adds photos, and only the owner sees those. A later file could replace a good one by mistake.
     let waits = version.kind != Kind::Images
-        && (has_released(id).await?
-            || (version.needs_release
-                && Dataset::query()
-                    .filter(Dataset::id.eq(id) & Dataset::open_to_others())
-                    .exists()
-                    .await?));
+        && (has_released(id).await? || (version.needs_release && dataset.is_open_to_others().await?));
 
     Ok((!waits).then(|| laravel::now().into()))
 }

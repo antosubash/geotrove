@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, DatasetVersion, User};
+use crate::models::{DatasetVersion, User};
 use crate::policies::Visitor;
 use crate::services::versions;
 
@@ -11,10 +11,11 @@ use crate::services::versions;
 pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Json<Value>> {
     let version = DatasetVersion::fillable_or_404(&auth, id).await?;
 
-    // An assistant may follow the upload it started, but learns nothing about the file before the
-    // owner lets assistants read the dataset. A reason for a failure can hold parts of the file.
-    let may_read = Dataset::query()
-        .filter(Dataset::id.eq(version.dataset_id) & Dataset::visible_to(&Visitor::of(&auth).await?))
+    // An assistant may follow the upload it started, but learns nothing about a file that it may not see: the owner
+    // has not let it read the dataset, or others can open that and the file waits for its release. A reason for a
+    // failure can hold parts of the file.
+    let may_read = DatasetVersion::query()
+        .filter(DatasetVersion::id.eq(version.id) & DatasetVersion::visible_to(&Visitor::of(&auth).await?))
         .exists()
         .await?;
     if !may_read {

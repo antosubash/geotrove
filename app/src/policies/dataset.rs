@@ -2,7 +2,7 @@
 //!
 //! Each reason to have a right is one `by_…` function. The conditions `visible_to`, `edited_by` and
 //! `managed_by` join the reasons with "or", and narrow the result for AI assistants. `filled_by` adds the
-//! uploads that an assistant may finish. Lists, pages, tiles, downloads and the policy all use these
+//! uploads that an assistant may make. Lists, pages, tiles, downloads and the policy all use these
 //! conditions, so they cannot disagree.
 
 use laravel::auth::{Access, Auth, policy};
@@ -181,6 +181,17 @@ fn by_creation(visitor: &Visitor) -> Condition {
     }
 }
 
+/// The visitor is an assistant of the owner. Others may see the dataset, but not a file that waits for its release, as
+/// each file from an assistant then does. Only an editor would see it at once, so there must be none.
+fn by_waiting_upload(visitor: &Visitor) -> Condition {
+    let edits = Grant::active() & Grant::role.eq(GrantRole::Editor);
+    let will_edit = Invitation::open() & Invitation::role.eq(GrantRole::Editor);
+
+    Dataset::proposed_by(visitor)
+        & can_be_shared()
+        & !(Dataset::grants.exists_where(edits) | Dataset::invitations.exists_where(will_edit))
+}
+
 /// The dataset is in a project that is open to its members, and its owner agreed to that.
 fn open_to_members() -> Condition {
     can_be_shared() & agreed_to_anything() & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
@@ -221,7 +232,7 @@ impl Dataset {
 
     /// The datasets this visitor may upload files to. That does not mean that they may see them.
     pub fn filled_by(visitor: &Visitor) -> Condition {
-        Self::edited_by(visitor) | by_creation(visitor)
+        Self::edited_by(visitor) | by_creation(visitor) | by_waiting_upload(visitor)
     }
 
     /// The datasets this visitor may propose changes to. Their owner decides about each one. A browser and a script
@@ -242,9 +253,12 @@ impl Dataset {
         }
     }
 
-    /// The datasets that someone besides the owner can open, or could by accepting an invitation.
-    pub fn open_to_others() -> Condition {
-        !only_for_its_owner()
+    /// Whether someone besides the owner can open the dataset, or could by accepting an invitation.
+    pub async fn is_open_to_others(&self) -> laravel::Result<bool> {
+        Self::query()
+            .filter(Dataset::id.eq(self.id) & !only_for_its_owner())
+            .exists()
+            .await
     }
 
     /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`

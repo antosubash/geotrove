@@ -157,10 +157,10 @@ impl Geotrove {
         title = "Prepare an upload",
         description = "Says how to add a file to a dataset. This changes nothing, and no file goes through this server. \
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
-            uploads it with the `geotrove` program. It is missing if others can open the dataset: then only the person \
-            can upload. Put the path of the file in place of FILE, and what has changed since the last version in place \
-            of NOTE. A file that needs a note is shown to others only once it is released, for which there is \
-            `release_version`.",
+            uploads it with the `geotrove` program. It is missing if others could see the file before the person you \
+            work for releases it: then only the person can upload. Put the path of the file in place of FILE, and what \
+            has changed since the last version in place of NOTE. A file that needs a note is shown to others only once \
+            it is released, for which there is `release_version`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn prepare_upload(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
@@ -306,23 +306,24 @@ impl Geotrove {
         let dataset = match Dataset::filled_or_404(&self.visitor, id).await {
             Ok(dataset) => dataset,
             Err(error) if error.status() == 404 => {
-                // Others can open this one. An agent that runs commands could use the person's own login, so that the
-                // file would reach them without a click. So only the page.
+                // Someone else may edit this one, and would see the file at once.
                 Dataset::proposable_or_404(&self.visitor, id).await?;
                 return Ok(CallToolResult::structured(json!({ "page": page(id) })));
             }
             Err(error) => return Err(error),
         };
-        let note = if versions::needs_note(&dataset).await? {
-            " --note \"NOTE\""
+        let command = format!("geotrove upload FILE --dataset {id}");
+        let answer = if versions::needs_note(&dataset).await? {
+            json!({ "page": page(id), "command": format!("{command} --note \"NOTE\"") })
+        } else if dataset.is_open_to_others().await? {
+            // An agent that runs commands could use the person's own login, and a first file from a person does not
+            // wait for a release. So only the page.
+            json!({ "page": page(id) })
         } else {
-            ""
+            json!({ "page": page(id), "command": command })
         };
 
-        Ok(CallToolResult::structured(json!({
-            "page": page(id),
-            "command": format!("geotrove upload FILE --dataset {id}{note}"),
-        })))
+        Ok(CallToolResult::structured(answer))
     }
 
     async fn edited(&self, edit: Edit) -> laravel::Result<CallToolResult> {
