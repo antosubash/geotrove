@@ -60,6 +60,19 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByRole('button', { name: 'Save as default view' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
 
+        // A change that is not saved is not thrown away without a word.
+        await page.getByLabel('Highest value').fill('2000');
+        const asked = page.waitForEvent('dialog');
+        const leaving = page.getByRole('link', { name: 'Back to the dataset' }).click();
+        const question = await asked;
+        expect(question.message()).toContain('not saved');
+        await question.dismiss();
+        await leaving;
+        await expect(page).toHaveURL(/\/style$/);
+        // Closing or reloading would ask as well, so the change is saved before going on.
+        await page.getByRole('button', { name: 'Save as default view' }).click();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
+
         await colleague.page.goto(shared[0]!.url);
         await expect(colleague.page.getByLabel('Lowest value')).toHaveValue('300');
     });
@@ -117,6 +130,9 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByRole('button', { name: 'Cancel' }).click();
         const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
         await fits(page, style!);
+        // The map stays in sight while what draws it is set below.
+        await page.getByRole('link', { name: 'Back to the dataset' }).scrollIntoViewIfNeeded();
+        await expect(page.getByRole('region', { name: 'Map of the dataset' })).toBeInViewport({ ratio: 0.9 });
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();

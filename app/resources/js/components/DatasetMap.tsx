@@ -19,12 +19,17 @@ type DatasetMapProps = {
     version: MapVersion;
     /** A style that the editor tries out. The visitor then has no controls of their own. */
     preview?: Style | null;
+    /**
+     * Keeps a smaller map at the top of a phone's screen while the page scrolls. The map and what belongs to it then
+     * join the column that holds them, which is how far the map can stay.
+     */
+    pinned?: boolean;
     /** Gets the map once it is made. */
     onMap?: (map: Awaited<ReturnType<Loaded['createDatasetMap']>>) => void;
 };
 
 /** Give it the version's id as its `key`, so that another version starts afresh. */
-export default function DatasetMap({ version, preview, onMap }: DatasetMapProps) {
+export default function DatasetMap({ version, preview, pinned = false, onMap }: DatasetMapProps) {
     const editing = preview !== undefined;
     const style = editing ? preview : version.style;
     const element = useRef<HTMLDivElement>(null);
@@ -104,13 +109,19 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
     }
 
     return (
-        <div className="flex flex-col gap-4">
-            <div
-                ref={element}
-                role="region"
-                aria-label="Map of the dataset"
-                className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
-            />
+        <div className={pinned ? 'contents' : 'flex flex-col gap-4'}>
+            {/* A wrapper, because the library's own styles set the map's position, and win over ours. */}
+            <div className={pinned ? 'max-sm:sticky max-sm:top-0 max-sm:z-10' : undefined}>
+                <div
+                    ref={element}
+                    role="region"
+                    aria-label="Map of the dataset"
+                    className={`h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
+                        // Tall enough for the map's own buttons.
+                        pinned ? 'max-sm:h-56 max-sm:min-h-0' : ''
+                    }`}
+                />
+            </div>
             {!editing && version.range && style?.type !== 'classes' && (
                 <Colours
                     applied={
