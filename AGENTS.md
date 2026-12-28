@@ -16,6 +16,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Accounts and access rules work.
 - Staff can sign in with an institute account.
 - People change their name, email address and password on a page.
+- People with a password can turn on two-step sign-in, with an authenticator app and recovery codes.
 - An owner can upload a file on the dataset page, and continue after an interruption.
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.

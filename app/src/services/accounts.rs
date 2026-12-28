@@ -1,7 +1,11 @@
-//! Disabled accounts and administrators.
+//! How accounts are found and changed at sign-in, and what administrators do to them.
 
-use laravel::auth::{MustVerifyEmail, PersonalAccessToken, RememberToken, UserProvider};
+use laravel::auth::{
+    Authenticatable, MustVerifyEmail, PersonalAccessToken, RememberToken, TwoFactorCredentials, TwoFactorUpdate,
+    UserProvider,
+};
 use laravel::container::singleton;
+use laravel::crypt::Encrypted;
 use laravel::db::{self, col, values};
 use laravel::hash::PasswordHash;
 use laravel::model::update;
@@ -66,6 +70,43 @@ impl UserProvider for Accounts {
         Ok(())
     }
 
+    /// Changes nothing if the password or the codes are no longer those of `user`, so that two requests cannot use the
+    /// same code. The database cannot compare encrypted columns, so the row is locked and compared here.
+    async fn update_two_factor(&self, user: &User, update: TwoFactorUpdate<'_>) -> laravel::Result<Option<User>> {
+        db::transaction(async |_| {
+            let current = User::query()
+                .filter(User::id.eq(user.id) & User::disabled_at.is_null())
+                .lock_for_update()
+                .first()
+                .await?;
+            let Some(mut current) = current else {
+                return Ok(None);
+            };
+            if current.auth_password() != user.auth_password() || current.two_factor != user.two_factor {
+                return Ok(None);
+            }
+
+            match update {
+                TwoFactorUpdate::Store(credentials) => {
+                    update!(current {
+                        two_factor: credentials
+                    })
+                    .await?
+                }
+                TwoFactorUpdate::Disable(token) => {
+                    update!(current {
+                        two_factor: None::<Encrypted<TwoFactorCredentials>>,
+                        remember_token: token.clone(),
+                    })
+                    .await?;
+                }
+            }
+
+            Ok(Some(current))
+        })
+        .await
+    }
+
     async fn mark_email_as_verified(&self, user: &User) -> laravel::Result<()> {
         let mut user = user.clone();
         update!(user {
@@ -87,15 +128,11 @@ pub async fn disable(user: &User) -> laravel::Result<()> {
 
 /// Lets the person sign in again. Sessions and remembered browsers from before stay signed out, and access tokens
 /// from before have ended. A new address that was not confirmed yet is forgotten.
-/// This needs the sessions in the database, where the system keeps them.
 pub async fn enable(user: &User) -> laravel::Result<()> {
     db::transaction(async |_| {
         // Here and not in `disable`: a request that was still running then could have saved its
         // session again.
-        db::table(laravel::config().session.table.as_str())
-            .filter(col("user_id").eq(user.id))
-            .delete()
-            .await?;
+        end_sessions(user).await?;
         PersonalAccessToken::revoke_all(user).await?;
         User::query()
             .filter(User::id.eq(user.id))
@@ -109,4 +146,35 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+/// Turns two-step sign-in off for someone who has lost both their phone and their recovery codes, and signs them out
+/// everywhere. Returns whether it was on.
+pub async fn end_two_step(user: &User) -> laravel::Result<bool> {
+    db::transaction(async |_| {
+        let ended = User::query()
+            .filter(User::id.eq(user.id) & User::two_factor.is_not_null())
+            .update_values(values! {
+                "two_factor": None::<String>,
+                "remember_token": None::<RememberToken>,
+            })
+            .await?;
+        if ended > 0 {
+            // Also those from before it was turned on, which would count again.
+            end_sessions(user).await?;
+        }
+
+        Ok(ended > 0)
+    })
+    .await
+}
+
+/// This needs the sessions in the database, where the system keeps them.
+async fn end_sessions(user: &User) -> laravel::Result<()> {
+    db::table(laravel::config().session.table.as_str())
+        .filter(col("user_id").eq(user.id))
+        .delete()
+        .await?;
+
+    Ok(())
 }

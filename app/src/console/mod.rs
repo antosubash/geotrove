@@ -13,7 +13,7 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, deletions, images, imports, invitations, uploads};
+use crate::services::{accounts, conversions, deletions, images, imports, invitations, uploads};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -78,6 +78,27 @@ pub async fn administer(
     } else {
         format!("{email} is now an administrator.")
     });
+
+    Ok(0)
+}
+
+/// Turn off two-step sign-in for someone who has lost their phone and their recovery codes.
+#[command("accounts:two-step-off")]
+pub async fn end_two_step(
+    /// The email address of the account.
+    email: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let email = email.to_lowercase();
+    let Some(user) = User::query().filter(User::email.eq(&email)).first().await? else {
+        console.error("There is no account with this address.");
+        return Ok(1);
+    };
+    if !accounts::end_two_step(&user).await? {
+        console.error("This account does not use two-step sign-in.");
+        return Ok(1);
+    }
+    console.success(format!("{email} is signed out, and can log in without a code."));
 
     Ok(0)
 }

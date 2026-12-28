@@ -1,0 +1,187 @@
+import { Button, Callout, Heading, Input, Link, Modal, Text } from '@fluxui-dev/react';
+import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+
+import AppLayout from '@/layouts/AppLayout';
+
+interface Setup {
+    /** An SVG, or nothing if the address is too long for one. */
+    qr_code: string | null;
+    key: string;
+}
+
+interface Props {
+    on: boolean;
+    setup: Setup | null;
+    codes_left: number | null;
+    /** Only right after they were made. */
+    new_codes: string[] | null;
+}
+
+export default function TwoStep({ on, setup, codes_left, new_codes }: Props) {
+    const { status } = usePage().props;
+
+    return (
+        <AppLayout>
+            <Head title="Two-step sign-in" />
+
+            <div className="flex max-w-xl flex-col gap-8">
+                <div>
+                    <Link href="/account">Account</Link>
+                    <Heading size="xl" level={1} className="mt-2">
+                        Two-step sign-in
+                    </Heading>
+                </div>
+                {status && <Callout variant="success" heading={status} />}
+
+                {on ? (
+                    <>
+                        {new_codes && <NewCodes codes={new_codes} />}
+                        <On codesLeft={codes_left ?? 0} />
+                    </>
+                ) : setup ? (
+                    <Confirm setup={setup} />
+                ) : (
+                    <Off />
+                )}
+            </div>
+        </AppLayout>
+    );
+}
+
+function Off() {
+    return (
+        <Form action="/account/two-step" method="post" className="flex flex-col gap-6">
+            <Text>
+                With this on, logging in asks for your password and then for a code from an app on your phone. Someone
+                who learns your password still cannot get in. You need an authenticator app, such as Aegis, Google
+                Authenticator or 1Password.
+            </Text>
+            <Button type="submit" variant="primary" className="self-start">
+                Set up two-step sign-in
+            </Button>
+        </Form>
+    );
+}
+
+function Confirm({ setup }: { setup: Setup }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <Text>
+                {setup.qr_code
+                    ? 'Scan this picture with your authenticator app. On the same phone, or if that does not work, enter the key in the app instead.'
+                    : 'Enter this key in your authenticator app.'}
+            </Text>
+            {setup.qr_code && (
+                <img
+                    src={`data:image/svg+xml,${encodeURIComponent(setup.qr_code)}`}
+                    alt="QR code for your authenticator app"
+                    className="size-48 rounded-lg bg-white"
+                />
+            )}
+            <Input label="Key" value={setup.key} className="font-mono" readOnly copyable />
+
+            <Form action="/account/two-step/confirm" method="post" resetOnError className="flex flex-col gap-6">
+                <Input
+                    name="code"
+                    label="Code"
+                    description="The 6 digits that the app shows now."
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                />
+                <Button type="submit" variant="primary" className="self-start">
+                    Turn on two-step sign-in
+                </Button>
+            </Form>
+            <Form action="/account/two-step" method="delete">
+                <Button type="submit">Cancel</Button>
+            </Form>
+        </div>
+    );
+}
+
+function NewCodes({ codes }: { codes: string[] }) {
+    return (
+        <div className="flex flex-col gap-4">
+            <div>
+                <Heading size="lg" level={2}>
+                    Save your recovery codes
+                </Heading>
+                <Text className="mt-2">
+                    Each one logs you in once if you lose your phone. Keep them somewhere else than on that phone. They
+                    are shown only now.
+                </Text>
+            </div>
+            <ul className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-100 p-4 font-mono text-sm dark:bg-zinc-800">
+                {codes.map((code) => (
+                    <li key={code}>{code}</li>
+                ))}
+            </ul>
+            <Input label="All codes" value={codes.join(' ')} className="font-mono" readOnly copyable />
+        </div>
+    );
+}
+
+function On({ codesLeft }: { codesLeft: number }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <Text>
+                Two-step sign-in is on. Logging in asks for a code from your authenticator app. You have {codesLeft}{' '}
+                unused recovery {codesLeft === 1 ? 'code' : 'codes'}.
+            </Text>
+            <Text>For a new phone, turn it off and set it up again there.</Text>
+            <div className="flex flex-wrap gap-3">
+                <Confirmed
+                    button="Make new recovery codes"
+                    question="Make new recovery codes?"
+                    text="The old ones stop working."
+                    action="/account/two-step/recovery-codes"
+                    method="post"
+                />
+                <Confirmed
+                    button="Turn off"
+                    question="Turn off two-step sign-in?"
+                    text="Then your password alone is enough to log in. All other browsers are signed out."
+                    action="/account/two-step"
+                    method="delete"
+                />
+            </div>
+        </div>
+    );
+}
+
+interface ConfirmedProps {
+    button: string;
+    question: string;
+    text: string;
+    action: string;
+    method: 'post' | 'delete';
+}
+
+/** A button that asks before it acts. */
+function Confirmed({ button, question, text, action, method }: ConfirmedProps) {
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+        <Modal
+            open={isOpen}
+            onOpenChange={setIsOpen}
+            trigger={<Button>{button}</Button>}
+            aria-label={question}
+            className="w-full max-w-lg"
+        >
+            <Form action={action} method={method} onSuccess={() => setIsOpen(false)} className="flex flex-col gap-6">
+                <div className="flex flex-col gap-2">
+                    <Heading size="lg" level={2}>
+                        {question}
+                    </Heading>
+                    <Text>{text}</Text>
+                </div>
+                <Button type="submit" variant="danger" className="self-start">
+                    {button}
+                </Button>
+            </Form>
+        </Modal>
+    );
+}

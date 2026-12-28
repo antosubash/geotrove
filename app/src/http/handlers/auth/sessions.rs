@@ -44,6 +44,8 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Resu
 
 pub async fn destroy(auth: Auth<User>) -> laravel::Result<Redirect> {
     auth.logout().await?;
+    // Else the back button could show recovery codes to the next person at this browser.
+    inertia::clear_history()?;
 
     Ok(Redirect::to("/"))
 }
