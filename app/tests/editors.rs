@@ -214,7 +214,7 @@ async fn an_editor_whose_time_is_up_cannot_go_on_with_an_upload(app: Application
         app.delete(&give_up).acting_as(&person).await.assert_not_found();
 
         let page = app.get(format!("/datasets/{}", dataset.id)).acting_as(&owner).await;
-        let shown = page.assert_inertia().prop("latest.id").cloned();
+        let shown = page.assert_inertia().prop("unfinished.0.id").cloned();
         assert_eq!(shown, Some(json!(id)), "the owner needs it to give the upload up");
         if finishes {
             app.post(&complete).acting_as(&owner).await.assert_no_content();

@@ -4,6 +4,7 @@ pub fn readable_size(bytes: u64) -> String {
         1_000_000_000.. => (1_000_000_000, "GB"),
         1_000_000.. => (1_000_000, "MB"),
         1_000.. => (1_000, "KB"),
+        1 => return "1 byte".to_owned(),
         _ => return format!("{bytes} bytes"),
     };
 

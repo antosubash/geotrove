@@ -37,7 +37,7 @@ export default function GiveUpUpload({ versionId, name }: { versionId: string; n
             open={isOpen}
             onOpenChange={setIsOpen}
             trigger={
-                <Button size="sm" className="self-start">
+                <Button size="sm" aria-label={`Give up this upload of ${name}`}>
                     Give up this upload
                 </Button>
             }

@@ -9,6 +9,8 @@ import Fold from '@/components/Fold';
 import Openness, { type SeenBy } from '@/components/Openness';
 import ReleaseVersion from '@/components/ReleaseVersion';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
+import type { Storage } from '@/components/StorageUse';
+import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
 import Versions, { AboutVersion, versionPath } from '@/components/Versions';
 import type { OpenVersion } from '@/components/WhatOpens';
@@ -16,7 +18,7 @@ import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
 import { citation } from '@/lib/cite';
-import { offersUpload, unfinished } from '@/lib/offers-upload';
+import { offersUpload } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
@@ -52,6 +54,10 @@ interface Props {
     attachments: Attachment[];
     map: MapVersion | null;
     latest: Latest | null;
+    /** What the owner stores altogether. Only the owner is told. */
+    storage: Storage | null;
+    /** Only those who may edit the dataset are told. */
+    unfinished: Unfinished[];
     upload_limit: UploadLimit;
     grants: Grant[];
     groups: string[];
@@ -74,6 +80,8 @@ export default function Show({
     attachments,
     map,
     latest,
+    storage,
+    unfinished,
     upload_limit,
     grants,
     groups,
@@ -166,19 +174,22 @@ export default function Show({
                 ) : (
                     <DatasetDetails details={dataset} />
                 )}
-                {canUpload && (
-                    // Open while there is no file yet, or the last one did not arrive or could not be converted.
+                {canUpload ? (
+                    // Open while there is no file yet, or one has not arrived, or the last one could not be converted.
                     <Fold
                         label="Upload a corrected file"
-                        open={!file || latest?.status === 'uploading' || latest?.status === 'failed'}
+                        open={!file || unfinished.length > 0 || latest?.status === 'failed'}
                     >
                         <UploadForm
                             datasetId={dataset.id}
                             limit={upload_limit}
-                            unfinished={unfinished(latest)}
+                            storage={storage}
+                            unfinished={unfinished}
                             isCorrection={newestReleased !== undefined}
                         />
                     </Fold>
+                ) : (
+                    <UnfinishedUploads uploads={unfinished} canContinue={false} />
                 )}
 
                 {is_owner && (
