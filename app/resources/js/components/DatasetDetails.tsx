@@ -1,6 +1,7 @@
 import { Link } from '@fluxui-dev/react';
 
 import { doiAddress } from '@/lib/cite';
+import { t } from '@/lib/i18n';
 
 export interface Details {
     keywords: string[];
@@ -13,10 +14,10 @@ export interface Details {
 
 function period(from: string | null, to: string | null) {
     if (from && to) {
-        return `${from} to ${to}`;
+        return t(':from to :to', { from, to });
     }
 
-    return from ? `From ${from}` : to && `Until ${to}`;
+    return from ? t('From :date', { date: from }) : to && t('Until :date', { date: to });
 }
 
 export default function DatasetDetails({ details }: { details: Details }) {
@@ -25,10 +26,10 @@ export default function DatasetDetails({ details }: { details: Details }) {
 
     const rows = [
         // Names may be written as "Lovelace, Ada".
-        ['Authors', authors.join('; ')],
-        ['Time covered', covers],
-        ['Keywords', keywords.join(', ')],
-        ['Source', url && <Link href={url}>{url}</Link>],
+        [t('Authors'), authors.join('; ')],
+        [t('Time covered'), covers],
+        [t('Keywords'), keywords.join(', ')],
+        [t('Source'), url && <Link href={url}>{url}</Link>],
         ['DOI', doi && <Link href={doiAddress(doi)}>{doi}</Link>],
     ].filter(([, value]) => value);
 

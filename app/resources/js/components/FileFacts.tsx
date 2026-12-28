@@ -123,13 +123,13 @@ interface FormatsProps {
 
 /** The rows of a layer in formats that other programs open. Written when asked for, so they take a while to start. */
 function OtherFormats({ versionId, layer, name, geojson }: FormatsProps) {
-    const formats = geojson ? (['CSV', 'GeoJSON'] as const) : (['CSV'] as const);
+    const offered = geojson ? (['CSV', 'GeoJSON'] as const) : (['CSV'] as const);
     const query = layer === null ? '' : `?layer=${layer}`;
 
     return (
         <div className="flex flex-col items-start gap-2">
             <div className="flex flex-wrap gap-2">
-                {formats.map((format) => (
+                {offered.map((format) => (
                     // A plain link: the browser saves the file, which Inertia cannot.
                     <Button
                         key={format}
