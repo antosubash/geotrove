@@ -21,7 +21,8 @@ pub async fn index() -> laravel::Result<Page> {
             "name": name,
             "description": settings::describe(name),
             "value": settings::shown(&setting, &value),
-            "size": value.as_u64().map(readable_size),
+            "size": value.as_u64().filter(|_| settings::is_in_bytes(name)).map(readable_size),
+            "can_be_off": settings::can_be_off(name),
             "is_switch": !setting.is_rich(),
             "is_changeable": settings::is_open_to_administrators(name),
         }));
@@ -44,11 +45,15 @@ pub async fn update(
     Valid(Change { value }): Valid<Change>,
 ) -> laravel::Result<Redirect> {
     let setting = changeable(&name)?;
-    // All of them are numbers of bytes, apart from the switches.
+    // All of them are numbers, apart from the switches.
     let text = match value.parse::<u64>() {
         _ if !setting.is_rich() => value,
-        Ok(bytes @ 1..) => bytes.to_string(),
-        _ => invalid!(value => "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB."),
+        _ if value == "false" && settings::can_be_off(&name) => value,
+        Ok(number @ 1..) => number.to_string(),
+        _ if settings::is_in_bytes(&name) => {
+            invalid!(value => "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB.")
+        }
+        _ => invalid!(value => "Enter a whole number above 0."),
     };
 
     match settings::store(&setting, &text).await {

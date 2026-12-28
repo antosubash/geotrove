@@ -14,7 +14,7 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{accounts, conversions, deletions, images, imports, invitations, uploads};
+use crate::services::{accounts, conversions, deletions, images, imports, invitations, uploads, warnings};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -22,6 +22,10 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
+    schedule
+        .command("health:check")
+        .every_five_minutes()
+        .without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -157,6 +161,15 @@ async fn account(email: &str, gives: bool, console: &mut Console) -> laravel::Re
 pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let done = deletions::clean(&files).await?;
     console.success(format!("Deleted versions without any files left: {done}."));
+
+    Ok(())
+}
+
+/// Look for faults, such as a full disk or a missing backup, and tell the administrators.
+#[command("health:check")]
+pub async fn check_health(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+    warnings::check(&scratch).await?;
+    console.success("Checked.");
 
     Ok(())
 }

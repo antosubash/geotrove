@@ -2,3 +2,8 @@
 export function day(moment: string): string {
     return new Date(moment).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
+
+/** The day and the time of a moment, as people write them where the browser is. */
+export function dayAndTime(moment: string): string {
+    return new Date(moment).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}

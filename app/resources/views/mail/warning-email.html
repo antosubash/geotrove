@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ subject }}</h1>
+    <p>{{ message }}</p>
+
+    {{ mail.button("Open the administration", url) }}
+
+    <p>You get this because you are an administrator of {{ app }}.</p>
+{% endblock %}
