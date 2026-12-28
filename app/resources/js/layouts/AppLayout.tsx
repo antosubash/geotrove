@@ -16,9 +16,6 @@ import type { ReactNode } from 'react';
 
 import Mark from '@/components/Mark';
 
-/** A page of the project, not of this app: a plain link, which Inertia does not follow. */
-const GUIDE = 'https://github.com/antosubash/geotrove/blob/main/docs/guide.md';
-
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
     const { name, auth, attention, proposals_waiting: waiting } = props;
@@ -68,8 +65,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <Sidebar.Spacer />
 
                 <Sidebar.Nav>
-                    <Sidebar.Item icon={QuestionMarkCircleIcon} href={GUIDE} render={<a href={GUIDE} />}>
-                        User guide
+                    <Sidebar.Item icon={QuestionMarkCircleIcon} href="/help">
+                        Help
                     </Sidebar.Item>
                 </Sidebar.Nav>
 

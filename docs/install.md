@@ -98,6 +98,14 @@ Until you do, each email is written to `docker compose logs worker` instead. Any
 2. Open the link in the email, or in the worker's log, and create your account.
 3. Make it an administrator: `docker compose exec app geotrove accounts:admin you@example.org`
 
+## Say whom to ask
+
+The help page links to the user guide. To also say there whom to ask at your institute:
+
+```sh
+docker compose exec app geotrove settings:set help_contact 'Write to data@example.org.'
+```
+
 ## Back up
 
 Set up [backups](backups.md) before anyone uploads data, and copy them to another machine. First make the folder, and the log for the nightly run, which your user cannot create by itself:
