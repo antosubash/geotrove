@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 
 import type { InstituteBrand } from '@/types/inertia';
+import { t } from '@/lib/i18n';
 
 /** The institute's own logo and name, which stand beside those of Geotrove. Nothing if it has given neither. */
 export default function Institute({ className = '' }: { className?: string }) {
@@ -35,7 +36,7 @@ export function InstituteLogo({ institute, className = '' }: { institute: Instit
             width={width}
             height={height}
             // Beside the name it would be said twice.
-            alt={institute.name ? '' : "The institute's logo"}
+            alt={institute.name ? '' : t("The institute's logo")}
             className={`h-auto w-auto rounded-sm object-contain dark:bg-white dark:p-1 ${className}`}
         />
     );

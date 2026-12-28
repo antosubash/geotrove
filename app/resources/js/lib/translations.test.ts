@@ -21,7 +21,6 @@ const WAITING: string[] = [
     'components/Favourite.tsx',
     'components/FileFacts.tsx',
     'components/GiveUpUpload.tsx',
-    'components/Institute.tsx',
     'components/KeepOriginals.tsx',
     'components/LayerStyleFields.tsx',
     'components/LicenceField.tsx',
@@ -48,8 +47,6 @@ const WAITING: string[] = [
     'components/WithdrawOrDelete.tsx',
     'components/Withdrawn.tsx',
     'layouts/AdminLayout.tsx',
-    'pages/Error.tsx',
-    'pages/Welcome.tsx',
     'pages/account.tsx',
     'pages/admin/accounts.tsx',
     'pages/admin/conversions.tsx',
@@ -59,13 +56,6 @@ const WAITING: string[] = [
     'pages/admin/index.tsx',
     'pages/admin/settings.tsx',
     'pages/admin/storage.tsx',
-    'pages/auth/ConfirmPassword.tsx',
-    'pages/auth/ForgotPassword.tsx',
-    'pages/auth/Login.tsx',
-    'pages/auth/Register.tsx',
-    'pages/auth/ResetPassword.tsx',
-    'pages/auth/TwoStepChallenge.tsx',
-    'pages/auth/VerifyEmail.tsx',
     'pages/catalog.tsx',
     'pages/datasets/check.tsx',
     'pages/datasets/collection.tsx',
@@ -79,7 +69,6 @@ const WAITING: string[] = [
     'pages/datasets/style.tsx',
     'pages/help.tsx',
     'pages/imports/zenodo.tsx',
-    'pages/invitations/show.tsx',
     'pages/privacy.tsx',
     'pages/projects/index.tsx',
     'pages/projects/show.tsx',
@@ -90,7 +79,7 @@ const WAITING: string[] = [
 ];
 
 /** Names that read the same in every language. */
-const NAMES = new Set(['Geotrove', 'English', 'Deutsch']);
+const NAMES = new Set(['Geotrove', 'English', 'Deutsch', 'email@example.com']);
 
 /** Properties whose value a person reads. */
 const READ = new Set(['alt', 'aria-label', 'badge', 'description', 'heading', 'label', 'placeholder', 'text', 'title']);

@@ -1,5 +1,6 @@
 use laravel::auth::{Passwords, ResetPasswordEmail};
 use laravel::inertia::{self, Page};
+use laravel::lang;
 use laravel::mail;
 use laravel::prelude::*;
 
@@ -33,5 +34,8 @@ pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword
         })
         .await?;
 
-    Ok(Redirect::back().with("status", "If that email has an account, we've sent it a reset link."))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!("If that email has an account, we've sent it a reset link."),
+    ))
 }

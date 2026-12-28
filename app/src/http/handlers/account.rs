@@ -4,6 +4,7 @@ use laravel::auth::{Auth, TwoFactorAuthenticatable};
 use laravel::db::{self, values};
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::url;
@@ -247,5 +248,5 @@ pub async fn destroy(auth: Auth<User>, user: Authenticated<User>, request: Reque
     auth.logout().await?;
     inertia::clear_history()?;
 
-    Ok(redirect!(sessions::create).with("status", "Your account is closed."))
+    Ok(redirect!(sessions::create).with("status", lang::get!("Your account is closed.")))
 }

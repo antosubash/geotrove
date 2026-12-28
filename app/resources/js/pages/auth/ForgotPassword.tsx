@@ -3,21 +3,18 @@ import { Form, Head, usePage } from '@inertiajs/react';
 
 import Status from '@/components/Status';
 import AuthLayout from '@/layouts/AuthLayout';
+import { rich, t } from '@/lib/i18n';
 
 export default function ForgotPassword() {
     const { status } = usePage().props;
 
     return (
         <AuthLayout
-            title="Forgot password"
-            description="Enter your email to receive a password reset link"
-            footer={
-                <>
-                    Or, return to <Link href="/login">log in</Link>
-                </>
-            }
+            title={t('Forgot password')}
+            description={t('Enter your email to receive a password reset link')}
+            footer={<>{rich('Or, :login', { login: <Link href="/login">{t('return to log in')}</Link> })}</>}
         >
-            <Head title="Forgot password" />
+            <Head title={t('Forgot password')} />
 
             <Status message={status} className="mb-6" />
 
@@ -25,7 +22,7 @@ export default function ForgotPassword() {
                 <Input
                     name="email"
                     type="email"
-                    label="Email address"
+                    label={t('Email address')}
                     placeholder="email@example.com"
                     autoComplete="email"
                     autoFocus
@@ -33,7 +30,7 @@ export default function ForgotPassword() {
                 />
 
                 <Button type="submit" variant="primary" className="w-full">
-                    Email password reset link
+                    {t('Email password reset link')}
                 </Button>
             </Form>
         </AuthLayout>
