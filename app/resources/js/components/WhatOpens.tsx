@@ -1,8 +1,7 @@
 import { Heading, Text } from '@fluxui-dev/react';
 
-import { photos as countOf } from '@/lib/photos';
-
 import Plain from './Plain';
+import { msg, rich, t, tc } from '@/lib/i18n';
 
 export interface Opening {
     /** Why the dataset cannot be opened that far now. */
@@ -47,30 +46,34 @@ interface Props extends Pick<Opening, 'versions'> {
 }
 
 const headings: Record<Props['to'], string> = {
-    everyone: 'What everyone will see',
-    staff: 'What all staff will see',
-    them: 'The files that they will see',
+    everyone: msg('What everyone will see'),
+    staff: msg('What all staff will see'),
+    them: msg('The files that they will see'),
 };
 
 /** Everything that others get once the dataset is open to them. */
 export default function WhatOpens({ versions, to }: Props) {
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>{headings[to]}</Heading>
+            <Heading level={2}>{t(headings[to])}</Heading>
             <Text>
                 {to === 'them'
-                    ? 'And your name and the map.'
-                    : 'The title, the description and all other details, your name, and the map.'}
+                    ? t('And your name and the map.')
+                    : t('The title, the description and all other details, your name, and the map.')}
             </Text>
             {versions.map((version) => (
                 <div key={version.id} className="flex flex-col gap-2">
                     <Text variant="strong" className="wrap-anywhere">
-                        Version {version.number}: <Plain>{version.name}</Plain> ({version.size})
+                        {rich('Version :number: :name (:size)', {
+                            number: version.number,
+                            name: <Plain>{version.name}</Plain>,
+                            size: version.size,
+                        })}
                     </Text>
-                    {version.withdrawn && <Text>Withdrawn. It opens if you make it available again.</Text>}
+                    {version.withdrawn && <Text>{t('Withdrawn. It opens if you make it available again.')}</Text>}
                     {version.change_note && (
                         <Text className="wrap-anywhere">
-                            What has changed: <Plain>{version.change_note}</Plain>
+                            {rich('What has changed: :note', { note: <Plain>{version.change_note}</Plain> })}
                         </Text>
                     )}
                     <Contents version={version} />
@@ -78,21 +81,23 @@ export default function WhatOpens({ versions, to }: Props) {
             ))}
             {versions.length > 0 ? (
                 <Text>
-                    The download is the file as it was uploaded. {WHOLE_FILE} A file that is added later opens once you
-                    or an editor releases it.
+                    {t('The download is the file as it was uploaded.')} {t(WHOLE_FILE)}{' '}
+                    {t('A file that is added later opens once you or an editor releases it.')}
                 </Text>
             ) : (
                 <Text>
-                    There is no file yet that others could see. The first one that you or an editor uploads opens as
-                    soon as it is ready. One from an AI assistant waits until you release it.
+                    {t(
+                        'There is no file yet that others could see. The first one that you or an editor uploads opens as soon as it is ready. One from an AI assistant waits until you release it.',
+                    )}
                 </Text>
             )}
         </div>
     );
 }
 
-export const WHOLE_FILE =
-    'It holds everything that was in it, also layers, tables and notes that the map and this list leave out.';
+export const WHOLE_FILE = msg(
+    'It holds everything that was in it, also layers, tables and notes that the map and this list leave out.',
+);
 
 /** Where the file comes from, and the columns and attachments that others get with a version. */
 export function Contents({ version }: { version: OpenVersion }) {
@@ -100,17 +105,23 @@ export function Contents({ version }: { version: OpenVersion }) {
         <>
             {version.from_assistant && (
                 <Text variant="strong">
-                    An AI assistant sent this file or a part of it. Check that it holds only what others may see.
+                    {t('An AI assistant sent this file or a part of it. Check that it holds only what others may see.')}
                 </Text>
             )}
             {version.layers.map((layer) => (
                 <Text key={layer.name} className="wrap-anywhere">
-                    Columns of “<Plain>{layer.name}</Plain>”: <Plain>{layer.columns.join(', ') || 'none'}</Plain>
+                    {rich('Columns of “:layer”: :columns', {
+                        layer: <Plain>{layer.name}</Plain>,
+                        columns: <Plain>{layer.columns.join(', ') || t('none')}</Plain>,
+                    })}
                 </Text>
             ))}
             {version.attachments.map((attachment) => (
                 <Text key={attachment.name} className="wrap-anywhere">
-                    Attached: <Plain>{attachment.name}</Plain> ({attachment.size})
+                    {rich('Attached: :name (:size)', {
+                        name: <Plain>{attachment.name}</Plain>,
+                        size: attachment.size,
+                    })}
                 </Text>
             ))}
         </>
@@ -122,35 +133,47 @@ export function PhotosThatOpen({ photos, to }: { photos: OpenPhotos; to: 'everyo
     const open = to === 'everyone' ? photos.everyone : photos.named;
     const kept = photos.named - open;
     const unchecked = to === 'everyone' ? photos.unchecked_for_everyone : photos.unchecked;
-    const who = { everyone: 'Everyone', staff: 'All staff', members: 'The members of the project' }[to];
+    const heading = {
+        everyone: tc(open, 'Everyone will see :count photo', 'Everyone will see :count photos'),
+        staff: tc(open, 'All staff will see :count photo', 'All staff will see :count photos'),
+        members: tc(
+            open,
+            'The members of the project will see :count photo',
+            'The members of the project will see :count photos',
+        ),
+    }[to];
 
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>
-                {who} will see {countOf(open)}
-            </Heading>
+            <Heading level={2}>{heading}</Heading>
             <Text>
-                And the title, the description and all other details, your name, and where the photos were taken. Nobody
-                else gets an original or the name of a file.
+                {t(
+                    'And the title, the description and all other details, your name, and where the photos were taken. Nobody else gets an original or the name of a file.',
+                )}
             </Text>
             {to === 'everyone' && (
                 <Text>
-                    Those with a place are also in a public list, so that maps and websites elsewhere can show them,
-                    with the authors that you name or else your name. If you close the collection, they are gone from
-                    the list, but others may have kept copies.
+                    {t(
+                        'Those with a place are also in a public list, so that maps and websites elsewhere can show them, with the authors that you name or else your name. If you close the collection, they are gone from the list, but others may have kept copies.',
+                    )}
                 </Text>
             )}
             {kept > 0 && (
                 <Text>
-                    {countOf(kept)} {kept === 1 ? 'stays' : 'stay'} closed to them, because the licence does not let
-                    everyone use {kept === 1 ? 'it' : 'them'}. Staff and the members of the project still see{' '}
-                    {kept === 1 ? 'it' : 'them'}.
+                    {tc(
+                        kept,
+                        ':count photo stays closed to them, because the licence does not let everyone use it. Staff and the members of the project still see it.',
+                        ':count photos stay closed to them, because the licence does not let everyone use them. Staff and the members of the project still see them.',
+                    )}
                 </Text>
             )}
             {unchecked > 0 && (
                 <Text>
-                    {countOf(unchecked)} {unchecked === 1 ? 'is' : 'are'} not checked yet. Each one opens as soon as you
-                    or an editor has checked it.
+                    {tc(
+                        unchecked,
+                        ':count photo is not checked yet. It opens as soon as you or an editor has checked it.',
+                        ':count photos are not checked yet. Each one opens as soon as you or an editor has checked it.',
+                    )}
                 </Text>
             )}
         </div>

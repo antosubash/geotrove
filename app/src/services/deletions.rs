@@ -2,6 +2,7 @@
 //! `dataset_deletions` remembers which. Single photos go the same way, with `image_deletions`.
 
 use laravel::db;
+use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -22,7 +23,7 @@ const LATEST_WRITE_HOURS: i64 = 2;
 pub fn confirm(typed: &str) -> laravel::Result<()> {
     // A phone starts a word with a capital and may add a space.
     if !typed.trim().eq_ignore_ascii_case("delete") {
-        invalid!(confirmation => "Type the word delete to confirm.");
+        invalid!(confirmation => lang::get!("Type the word delete to confirm."));
     }
 
     Ok(())

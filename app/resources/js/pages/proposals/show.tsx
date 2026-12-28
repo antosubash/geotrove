@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode } from 'react';
 
 import { type SeenBy, whoSees } from '@/components/Openness';
 import Plain from '@/components/Plain';
+import { t } from '@/lib/i18n';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
@@ -227,7 +228,7 @@ function WhatChanges({ change }: { change: Change }) {
                     </dl>
                     <div className="flex flex-col gap-2">
                         <Contents version={change.version} />
-                        <Text>The download is the file as it was uploaded. {WHOLE_FILE}</Text>
+                        <Text>The download is the file as it was uploaded. {t(WHOLE_FILE)}</Text>
                     </div>
                 </section>
             );
