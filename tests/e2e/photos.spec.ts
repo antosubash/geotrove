@@ -28,15 +28,7 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
         // The drawing holds a person under an umbrella and a car from the side.
         await page.getByRole('link', { name: 'Check the photos' }).click();
         await expect(page.getByText('There is a person, but no face was found')).toBeVisible();
-        const address = await page.getByRole('link', { name: 'Open in full size' }).getAttribute('href');
-        const plate = await page.evaluate(async (address) => {
-            const photo = await createImageBitmap(await (await fetch(address!)).blob());
-            const canvas = new OffscreenCanvas(photo.width, photo.height).getContext('2d')!;
-            canvas.drawImage(photo, 0, 0);
-
-            return [...canvas.getImageData(photo.width * 0.43, photo.height * 0.763, 1, 1).data];
-        }, address);
-        expect(Math.max(...plate.slice(0, 3))).toBeLessThan(24);
+        expect(Math.max(...(await colourAt(page, 0.43, 0.763)))).toBeLessThan(24);
     });
 
     await test.step('the owner checks the photo with a key, and withholds it', async () => {
@@ -51,6 +43,26 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
         await page.getByRole('link', { name: 'Checked 1' }).click();
         // Until the next list is there, a key goes to the old one, which is at its end.
         await expect(photo.getByRole('img')).toHaveJSProperty('complete', true);
+        await page.getByRole('button', { name: 'Cover more' }).click();
+        // No other button takes its place under the finger or the key.
+        await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+        await expect(photo).toBeFocused();
+        await page.getByRole('button', { name: 'Cover more' }).click();
+        await page.getByRole('button', { name: 'Add a place' }).click();
+        // The new place has the focus, and removing one leaves it on the other.
+        await page.getByRole('button', { name: 'Add a place' }).click();
+        await expect(page.getByRole('button', { name: /^Place 2 of 2/ })).toBeFocused();
+        await page.getByRole('button', { name: /^Place 1 of 2/ }).press('Delete');
+        await expect(page.getByRole('button', { name: /^Place 1 of 1/ })).toBeFocused();
+        await accessible(page);
+        await page.getByRole('button', { name: 'Cover this place' }).click();
+        // From this moment on it is not checked any more, and comes back once the place is covered.
+        await expect(page.getByRole('link', { name: 'Checked 0' })).toBeVisible();
+        await expect(async () => {
+            await page.goto(page.url().replace('show=checked', 'show=open'));
+            await expect(page.getByRole('link', { name: 'To check 1' })).toBeVisible({ timeout: 1000 });
+        }).toPass();
+        expect(Math.max(...(await colourAt(page, 0.5, 0.5)))).toBeLessThan(24);
         await photo.press('w');
         await expect(page.getByRole('link', { name: 'Withheld 1' })).toBeVisible();
         await page.getByRole('link', { name: 'Back to the collection' }).click();
@@ -133,6 +145,22 @@ async function upload(page: Page, title: string, archive: string) {
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await page.getByLabel('Upload a zip archive of JPEG photos').setInputFiles(archive);
     await page.getByRole('button', { name: 'Upload', exact: true }).click();
+}
+
+/** Red, green and blue at a place in the photo that is being checked. */
+async function colourAt(page: Page, x: number, y: number): Promise<number[]> {
+    const address = await page.getByRole('link', { name: 'Open in full size' }).getAttribute('href');
+
+    return page.evaluate(
+        async ([address, x, y]) => {
+            const photo = await createImageBitmap(await (await fetch(address)).blob());
+            const canvas = new OffscreenCanvas(photo.width, photo.height).getContext('2d')!;
+            canvas.drawImage(photo, 0, 0);
+
+            return [...canvas.getImageData(photo.width * x, photo.height * y, 1, 1).data].slice(0, 3);
+        },
+        [address!, x, y] as const,
+    );
 }
 
 async function remove(page: Page) {

@@ -10,11 +10,14 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
+use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::jobs::CoverPhotos;
 use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageState, User};
 use crate::policies::Visitor;
+use crate::services::covering::{Edges, MOST_AREAS};
 use crate::services::images::lock_status;
 
 /// How many photos the page gets at once.
@@ -121,10 +124,7 @@ pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::R
             return Ok(());
         }
         if image.state != ImageState::Cleaned || image.current_run_id != Some(run_id) {
-            return Err(laravel::abort_with(
-                409,
-                "This photo has changed since you opened it. Reload the page and look at it again.",
-            ));
+            return Err(has_changed());
         }
 
         let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
@@ -138,6 +138,55 @@ pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::R
         Ok(())
     })
     .await
+}
+
+/// Sends a photo back to be covered at these places too, or tries one again that failed. It waits from this moment on, so
+/// the old copy does not count as checked any more, whatever becomes of the new one.
+pub async fn cover_more(visitor: &Visitor, image: &Image, run_id: Uuid, areas: &[Edges]) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let (_, image) = held(visitor, image).await?;
+        if image.state == ImageState::Waiting || image.current_run_id != Some(run_id) {
+            return Err(has_changed());
+        }
+        if areas.is_empty() && image.state != ImageState::Failed {
+            invalid!(areas => "Mark at least one place to cover.");
+        }
+        // Those of an attempt that failed are still to be covered.
+        let mut marked: Vec<Edges> = match image.cover_areas {
+            Some(marked) => serde_json::from_value(marked)?,
+            None => Vec::new(),
+        };
+        marked.extend(areas);
+        if marked.len() > MOST_AREAS {
+            invalid!(areas => "This photo has too many places to cover. Withhold it instead.");
+        }
+
+        let marked = (!marked.is_empty()).then(|| json!(marked));
+        let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
+        db::query!(
+            "UPDATE images SET state = 'waiting', cover_areas = {marked}, cover_tries = 0, cover_after = NULL,
+                               failure_reason = NULL, updated_at = {now}
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        // A job that covers other photos of the version already takes this one too. If it has just ended, the hourly
+        // clean-up sends another.
+        CoverPhotos {
+            version_id: image.version_id,
+        }
+        .dispatch()
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
+fn has_changed() -> laravel::Error {
+    laravel::abort_with(
+        409,
+        "This photo has changed since you opened it. Reload the page and look at it again.",
+    )
 }
 
 /// Hides a photo from everyone but those who check it, or ends that. It works at any time, also while the photo waits

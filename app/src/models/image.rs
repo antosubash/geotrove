@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::models::{Dataset, DatasetVersion};
 
@@ -72,6 +73,8 @@ pub struct Image {
     pub cover_tries: i32,
     /// Not before this time is it tried again.
     pub cover_after: Option<Timestamp>,
+    /// The places that a person has marked, until they are covered.
+    pub cover_areas: Option<Value>,
     pub failure_reason: Option<String>,
     pub withheld_at: Option<Timestamp>,
     pub created_at: Timestamp,

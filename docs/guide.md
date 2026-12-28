@@ -19,7 +19,7 @@ The map appears once the file has been converted. A new dataset is yours alone u
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page.
 
-Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. A program covers the faces and number plates that it finds. It can miss some, so check every photo: open the collection and press “Check the photos”. Say that a photo looks fine, or withhold it. Nobody else can see photos yet.
+Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. A program covers the faces and number plates that it finds. It can miss some, so check every photo: open the collection and press “Check the photos”. Say that a photo looks fine, withhold it, or press “Cover more” and draw over what the program has missed. The photo then has to be checked again. Nobody else can see photos yet.
 
 ### Correct a file
 
