@@ -19,8 +19,6 @@ const WAITING: string[] = [
     'components/PhotosInView.tsx',
     'pages/datasets/check.tsx',
     'pages/datasets/collection.tsx',
-    'pages/help.tsx',
-    'pages/privacy.tsx',
 ];
 
 /** Names that read the same in every language. */

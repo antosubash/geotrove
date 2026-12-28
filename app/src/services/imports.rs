@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use laravel::axum::body::{Body, Bytes};
 use laravel::http::client;
+use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -341,7 +342,7 @@ impl Fetch<'_> {
                 Err(error) if laravel::Error::status(&error) != 400 => return Err(error),
                 Err(_) if number > stored + 1 => return Ok(true),
                 Err(_) => {
-                    return Err(Trouble::Passing("The download from Zenodo keeps breaking off.".to_owned()).into());
+                    return Err(Trouble::Passing(lang::get!("The download from Zenodo keeps breaking off.")).into());
                 }
             }
         }
