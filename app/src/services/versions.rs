@@ -1,7 +1,8 @@
-//! When a version is released, so that everyone who sees its dataset gets it. Only `release` checks access.
+//! When a version is released, so that everyone who sees its dataset gets it. `listed` and `release` check access.
 
-use laravel::db;
+use laravel::db::{self, Builder};
 use laravel::model::update;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
@@ -31,13 +32,25 @@ pub async fn release_date(version: &DatasetVersion) -> laravel::Result<Option<Ti
     Ok((!waits).then(|| laravel::now().into()))
 }
 
+/// The versions with a page of their own that this visitor may see, newest first. Archives of photos have none.
+pub fn listed(dataset_id: Uuid, visitor: &Visitor) -> Builder<DatasetVersion> {
+    DatasetVersion::query()
+        .filter(
+            DatasetVersion::dataset_id.eq(dataset_id)
+                & DatasetVersion::status.eq(Status::Ready)
+                & DatasetVersion::kind.ne(Kind::Images)
+                & DatasetVersion::visible_to(visitor),
+        )
+        .order_by(DatasetVersion::number.desc())
+}
+
 /// Whether the next file has to say what has changed. An archive only adds photos, so there is nothing to explain.
 pub async fn needs_note(dataset: &Dataset) -> laravel::Result<bool> {
     Ok(dataset.kind == DatasetKind::Data && has_released(dataset.id).await?)
 }
 
 /// Whether anything of the dataset was ever released, also if it is withdrawn now.
-async fn has_released(dataset_id: laravel::str::Uuid) -> laravel::Result<bool> {
+async fn has_released(dataset_id: Uuid) -> laravel::Result<bool> {
     DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset_id) & DatasetVersion::released_at.is_not_null())
         .exists()

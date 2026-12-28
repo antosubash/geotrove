@@ -1,16 +1,17 @@
 use laravel::prelude::*;
 
-use super::{accounts, admin, datasets, images, projects, tokens, uploads, versions};
+use super::{account, accounts, admin, datasets, images, projects, tokens, uploads, versions};
 use crate::http::handlers::{catalog, welcome};
 
 /// The routes of the pages, by feature. A new feature gets a file of its own and a line here.
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
 
-    // For everyone: each sees what they may, and a guest sees nothing until datasets can be public.
+    // For everyone: each sees what they may, and a guest sees the public datasets.
     route.get("/catalog", catalog::index);
     route.get("/catalog/outlines", catalog::outlines);
 
+    account::routes(route);
     accounts::routes(route);
     tokens::routes(route);
     datasets::routes(route);

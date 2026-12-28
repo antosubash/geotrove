@@ -1,15 +1,20 @@
-import { Button, Callout, Input, Link, Text } from '@fluxui-dev/react';
+import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { beforeBack } from '@/lib/back-button';
+import { leavesPage } from '@/lib/leaves-page';
 import { forget, recall, remember } from '@/lib/remembered-upload';
 import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/uploader';
+import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 
 interface Props {
     datasetId: string;
     limit: UploadLimit;
     /** The name of a file whose upload the server still waits for. */
     unfinished?: string;
+    /** People already have a version, so the next one needs a note on what has changed, and waits for its release. */
+    isCorrection?: boolean;
     /** Which files it takes. */
     label?: string;
     accept?: string;
@@ -25,10 +30,12 @@ export default function UploadForm({
     datasetId,
     limit,
     unfinished,
-    label = 'Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file',
+    isCorrection = false,
+    label = `Upload a ${isCorrection ? 'corrected ' : ''}GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file`,
     accept = '.tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet',
 }: Props) {
     const [file, setFile] = useState<File | null>(null);
+    const [changeNote, setChangeNote] = useState('');
     const [state, setState] = useState<State>({ step: 'choosing' });
 
     // Leaving the page stops the upload, or a second one could start for the same file.
@@ -39,12 +46,38 @@ export default function UploadForm({
         return () => controller.abort();
     }, []);
 
+    // Leaving stops the upload without a word otherwise.
+    const isSending = state.step === 'sending';
+    useEffect(() => {
+        if (!isSending) return;
+        // The browser words this question itself, for closing and reloading.
+        const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', unload);
+        // Links inside the app do not unload anything, so they are asked about here.
+        const leave = () => window.confirm('Your file is still uploading. Leave and stop the upload?');
+        const stopAsking = router.on('before', (event) => {
+            if (leavesPage(event.detail.visit, window.location.href) && !leave()) event.preventDefault();
+        });
+        // Back and Forward start no visit, so they are caught before Inertia hears of them.
+        const here = { state: window.history.state as unknown, url: window.location.href };
+        const stopGuarding = beforeBack(() => {
+            if (window.location.href === here.url || leave()) return true;
+            window.history.pushState(here.state, '', here.url);
+            return false;
+        });
+        return () => {
+            window.removeEventListener('beforeunload', unload);
+            stopGuarding();
+            stopAsking();
+        };
+    }, [isSending]);
+
     const upload = async (file: File) => {
         setState({ step: 'sending', percent: 0 });
         try {
             let target = recall(datasetId, file);
             if (!target) {
-                target = await startUpload(datasetId, file, limit);
+                target = await startUpload(datasetId, file, limit, changeNote || undefined);
                 remember(datasetId, file, target);
             }
             await uploadFile(file, target.versionId, target.partSize, {
@@ -52,9 +85,10 @@ export default function UploadForm({
                 onProgress: (bytes) => setState({ step: 'sending', percent: Math.floor((bytes / file.size) * 100) }),
             });
             forget(datasetId, file);
+            setChangeNote('');
             setState({ step: 'done' });
             // Shows the conversion that has now started.
-            router.reload({ only: ['file', 'withdrawn', 'map', 'photos', 'latest'] });
+            router.reload({ only: CHANGES_WITH_A_VERSION });
         } catch (error) {
             if (left.current?.signal.aborted) {
                 return;
@@ -74,8 +108,9 @@ export default function UploadForm({
         }
     };
 
-    const isSending = state.step === 'sending';
-    const canContinue = state.step === 'stopped' && file !== null && recall(datasetId, file) !== null;
+    // Its note was sent when it was announced.
+    const isAnnounced = file !== null && recall(datasetId, file) !== null;
+    const canContinue = state.step === 'stopped' && isAnnounced;
 
     return (
         <form
@@ -97,7 +132,7 @@ export default function UploadForm({
             <Input
                 type="file"
                 label={label}
-                description={`At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
+                description={`${isCorrection ? 'It becomes a new version, which others see once you release it. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
                 accept={accept}
                 disabled={isSending}
                 onChange={(event) => {
@@ -105,6 +140,18 @@ export default function UploadForm({
                     setState({ step: 'choosing' });
                 }}
             />
+
+            {isCorrection && file && !isAnnounced && state.step !== 'done' && (
+                <Textarea
+                    label="What has changed?"
+                    description="Everyone who can see the dataset reads this."
+                    value={changeNote}
+                    onChange={(event) => setChangeNote(event.target.value)}
+                    maxLength={1000}
+                    rows={3}
+                    required
+                />
+            )}
 
             {state.step === 'sending' && <Text role="status">Uploading: {state.percent}%</Text>}
             {state.step === 'done' && <Callout variant="success" heading="Your file has been uploaded." />}
