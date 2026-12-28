@@ -248,14 +248,14 @@ pub async fn people() -> laravel::Result<People> {
     let unverified = create!(User::factory().unverified() { staff_until: in_days(1) }).await?;
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
-    grant(&dataset, &unverified, None).await?;
+    editor(&dataset, &unverified, None).await?;
     let mut disabled = user().await?;
     update!(disabled {
         disabled_at: laravel::now(),
         staff_by_hand_until: in_days(1),
     })
     .await?;
-    grant(&dataset, &disabled, None).await?;
+    editor(&dataset, &disabled, None).await?;
 
     let (editing, former_editor) = (user().await?, user().await?);
     editor(&dataset, &editing, None).await?;

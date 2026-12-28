@@ -49,14 +49,14 @@ impl NewGrant {
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    let name = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
+    let (name, role) = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
 
-    Ok(Redirect::back().with("status", format!("{name} now has access to this dataset.")))
+    Ok(Redirect::back().with("status", format!("{name} can now {} this dataset.", role.allows())))
 }
 
-/// Shares a dataset with the person or the group that the form names, and returns their name. The caller has made sure
+/// Shares a dataset with the person or the group that the form names, and returns their name and role. The caller has made sure
 /// that the visitor may.
-pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<String> {
+pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<(String, GrantRole)> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
 
@@ -65,7 +65,7 @@ pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> la
         let group = groups::chosen(visitor, form.group.as_deref()).await?;
         groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.role, form.expires_at).await)?;
 
-        return Ok(group.name);
+        return Ok((group.name, form.role));
     };
 
     let Some(person) = accounts::confirmed(email).await? else {
@@ -82,7 +82,7 @@ pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> la
     })
     .await?;
 
-    Ok(person.name)
+    Ok((person.name, form.role))
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {

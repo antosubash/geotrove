@@ -46,8 +46,8 @@ export default function WhatOpens({ versions, to }: Props) {
                 </div>
             ))}
             <Text>
-                The download is the file as you uploaded it. {WHOLE_FILE} A file that you add later opens once you
-                release it.
+                The download is the file as it was uploaded. {WHOLE_FILE} A file that is added later opens once you or
+                an editor releases it.
             </Text>
         </div>
     );

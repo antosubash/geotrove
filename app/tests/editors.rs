@@ -1,8 +1,12 @@
 //! What someone may do whom the owner of a dataset made an editor. `access_matrix.rs` tries every route.
 mod support;
 
-use app::models::{Dataset, DatasetVersion, Grant, User};
+use app::models::{Dataset, DatasetKind, DatasetVersion, Grant, Status, Style, User, VersionStyle};
+use app::policies::Visitor;
+use app::services::large_files::LargeFiles;
+use app::services::styles;
 use app::services::tokens::Holder;
+use app::services::uploads::{self, Announced};
 use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -147,10 +151,7 @@ async fn an_editor_uploads_and_releases_a_correction(app: Application) -> larave
         .assert_no_content();
 
     let mut version = DatasetVersion::find_or_fail(id.parse::<Uuid>().expect("an id")).await?;
-    laravel::model::update!(version {
-        status: app::models::Status::Ready
-    })
-    .await?;
+    laravel::model::update!(version { status: Status::Ready }).await?;
     app.post(format!("/versions/{id}/release"))
         .acting_as(&person)
         .await
@@ -192,13 +193,79 @@ async fn an_editor_whose_time_is_up_cannot_go_on_with_an_upload(app: Application
         app.delete(&give_up).acting_as(&person).await.assert_not_found();
 
         let page = app.get(format!("/datasets/{}", dataset.id)).acting_as(&owner).await;
-        page.assert_inertia().equals("latest.status", "uploading");
+        let shown = page.assert_inertia().prop("latest.id").cloned();
+        assert_eq!(shown, Some(json!(id)), "the owner needs it to give the upload up");
         if finishes {
             app.post(&complete).acting_as(&owner).await.assert_no_content();
         } else {
             app.delete(&give_up).acting_as(&owner).await.assert_no_content();
         }
     }
+
+    Ok(())
+}
+
+/// Joining the parts, or reading a file for its colours, takes a while after the first check.
+#[laravel::test]
+async fn access_that_ends_during_a_request_no_longer_counts(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let (owner, person) = (user().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    let styled = version_of(&dataset).await?;
+    let given = editor(&dataset, &person, None).await?;
+    let visitor = Visitor::in_browser(Some(person.clone()));
+    let files = app.resolve::<LargeFiles>().await;
+    let announced = Announced {
+        name: "snow.tif",
+        size: 4,
+        change_note: None,
+        needs_release: false,
+    };
+    let kind = uploads::kind_of(dataset.kind, "snow.tif").expect("a kind");
+    let upload = uploads::start(&files, &visitor, &dataset, announced, kind).await?;
+    app.put(format!("/versions/{}/parts/1", upload.id))
+        .header("content-length", "4")
+        .body("part")
+        .acting_as(&person)
+        .await
+        .assert_no_content();
+    let style: Style = serde_json::from_value(json!({ "type": "ramp", "min": 0.0, "max": 1.0, "ramp": "magma" }))?;
+    styles::save(&visitor, &styled, &style, person.id).await?;
+
+    given.delete().await?;
+    let refused = [
+        styles::save(&visitor, &styled, &style, person.id).await,
+        styles::forget(&visitor, &styled).await,
+        uploads::complete(&files, Some(&visitor), &upload).await,
+        uploads::give_up(&files, Some(&visitor), &upload).await.map(drop),
+    ];
+    for refused in refused {
+        assert_eq!(refused.expect_err("no longer an editor").status(), 404);
+    }
+    assert_eq!(VersionStyle::query().count().await?, 1);
+    let left = DatasetVersion::find_or_fail(upload.id).await?;
+    assert_eq!(left.status, Status::Uploading);
+
+    // The file is whole by now, and the owner can still send it on.
+    let owner = Visitor::in_browser(Some(owner));
+    uploads::complete(&files, Some(&owner), &upload).await?;
+    let left = DatasetVersion::find_or_fail(upload.id).await?;
+    assert_eq!(left.status, Status::Converting);
+
+    Ok(())
+}
+
+/// Until faces are covered and someone has checked them.
+#[laravel::test]
+async fn photos_have_no_editors(app: Application) -> laravel::Result<()> {
+    let (owner, person) = (user().await?, user().await?);
+    let mut dataset = dataset_of(&owner).await?;
+    laravel::model::update!(dataset {
+        kind: DatasetKind::Images
+    })
+    .await?;
+    editor(&dataset, &person, None).await?;
+    assert!(!edits(&app, &person, &dataset).await);
 
     Ok(())
 }

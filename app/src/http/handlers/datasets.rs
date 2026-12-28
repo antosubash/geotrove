@@ -433,6 +433,7 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     let is_import = ZenodoImport::find(version.id).await?.is_some();
 
     Ok(Some(json!({
+            "id": (version.status == Status::Uploading).then_some(version.id),
             "is_import": is_import,
             "status": version.status,
             "name": version.original_name,

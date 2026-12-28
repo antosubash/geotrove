@@ -15,7 +15,7 @@ import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
 import { citation } from '@/lib/cite';
-import { offersUpload } from '@/lib/offers-upload';
+import { offersUpload, unfinished } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
@@ -121,7 +121,9 @@ export default function Show({
                         </Text>
                     </Callout>
                 )}
-                {version && to_release && <ReleaseVersion version={version} contents={to_release} isOlder={isOlder} />}
+                {version && to_release && (
+                    <ReleaseVersion version={version} contents={to_release} isOlder={isOlder} canWithdraw={is_owner} />
+                )}
 
                 {version && withdrawn && (
                     <Withdrawn withdrawal={withdrawn} number={version.number} versionId={file?.id} canUndo={is_owner} />
@@ -160,7 +162,7 @@ export default function Show({
                     <UploadForm
                         datasetId={dataset.id}
                         limit={upload_limit}
-                        unfinished={latest?.status === 'uploading' ? latest.name : undefined}
+                        unfinished={unfinished(latest)}
                         isCorrection={newestReleased !== undefined}
                     />
                 )}

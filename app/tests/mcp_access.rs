@@ -18,7 +18,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use app::models::Grant;
+use app::models::{Grant, GrantRole};
 use app::services::tokens::{self, Holder};
 use laravel::auth::MustVerifyEmail;
 use laravel::model::update;

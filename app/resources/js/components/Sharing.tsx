@@ -133,7 +133,7 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
                 <Recipient
                     groups={groups}
                     label="Share with"
-                    description="Someone without an account can be invited by email."
+                    description="Someone without an account can be invited by email. To change a role or a date, share with the same person again."
                     onAddress={(address) => {
                         setAddress(address);
                         setIsInviting(false);

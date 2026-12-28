@@ -18,7 +18,17 @@ pub enum GrantRole {
     Editor,
 }
 
-/// Lets one person or one group see one dataset, until `expires_at` if that is set.
+impl GrantRole {
+    /// As a word for messages.
+    pub fn allows(self) -> &'static str {
+        match self {
+            Self::Viewer => "see",
+            Self::Editor => "edit",
+        }
+    }
+}
+
+/// Lets one person or one group see one dataset, or edit it, until `expires_at` if that is set.
 #[model]
 pub struct Grant {
     pub id: u64,

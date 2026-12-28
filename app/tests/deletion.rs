@@ -176,8 +176,15 @@ async fn an_unfinished_upload_ends_in_the_storage(app: Application) -> laravel::
     assert_eq!(files.parts(&version.original_key, &upload_id).await?, None);
     part("1").await.assert_not_found();
     // What the other requests for it do that had passed the check of access before.
-    assert_eq!(uploads::complete(&files, &version).await.unwrap_err().status(), 409);
-    assert!(!uploads::give_up(&files, &version).await?);
+    let visitor = Visitor::in_browser(Some(owner.clone()));
+    assert_eq!(
+        uploads::complete(&files, Some(&visitor), &version)
+            .await
+            .unwrap_err()
+            .status(),
+        409
+    );
+    assert!(!uploads::give_up(&files, Some(&visitor), &version).await?);
     assert_eq!(stored(&version).await?, Vec::<String>::new());
     Ok(())
 }

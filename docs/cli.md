@@ -36,7 +36,7 @@ geotrove unshare DATASET ben@example.org
 
 `DATASET` and `VERSION` are the ids that `list` and `upload` print. `list`, `show`, `status` and `grants` print JSON with `--json`. `geotrove help upload` explains a command.
 
-The first file of a dataset is shown to others as soon as it is ready, unless an assistant sent it and others can already find the dataset. A later one needs `--note`, and only you see it until you `release` it.
+The first file of a dataset is shown to others as soon as it is ready, unless an assistant sent it and others can already find the dataset. A later one needs `--note`, and only people who may edit the dataset see it until one of them releases it with `release`.
 
 `share` and `unshare` ask you to type the address again. A script gives it on standard input: `echo ben@example.org | geotrove share DATASET ben@example.org`. To share with a group, use the page of the dataset or the API.
 
