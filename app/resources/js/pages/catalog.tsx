@@ -50,6 +50,11 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
     ).length;
     // A licence from the address that no dataset here has still has to be in sight.
     const offered = filters.licence && !licences.includes(filters.licence) ? [filters.licence, ...licences] : licences;
+    // What the order select shows, so that it does not jump back while the new order loads.
+    const [order, setOrder] = useState({ sent: sort, chosen: sort });
+    if (order.sent !== sort) {
+        setOrder({ sent: sort, chosen: sort });
+    }
     const [asked, setAsked] = useState(false);
     const [mapAsked, setMapAsked] = useState(false);
     const withMap = wide || mapAsked || filters.bbox !== '';
@@ -70,7 +75,12 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                 )}
 
                 {/* The key brings the fields back in line with the address after Back or "Clear filters". */}
-                <Form key={JSON.stringify(filters)} action="/catalog" method="get" className="mt-6 flex flex-col gap-4">
+                <Form
+                    key={JSON.stringify(narrowed)}
+                    action="/catalog"
+                    method="get"
+                    className="mt-6 flex flex-col gap-4"
+                >
                     <Input
                         type="search"
                         name="q"
@@ -161,13 +171,20 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                     <div className="w-44">
                         <Select
                             aria-label="Order"
-                            value={sort}
-                            onValueChange={(sort) => router.get('/catalog', { ...filters, sort })}
+                            // Without words the newest come first anyway.
+                            value={!filters.q && order.chosen === 'newest' ? '' : order.chosen}
+                            onValueChange={(chosen) => {
+                                setOrder({ sent: sort, chosen });
+                                // The arrow keys choose while the list is closed, so the page stays as it is.
+                                router.get(
+                                    '/catalog',
+                                    { ...filters, sort: chosen },
+                                    { preserveState: true, preserveScroll: true },
+                                );
+                            }}
                         >
                             <Select.Option value="">{filters.q ? 'Best match' : 'Newest first'}</Select.Option>
-                            {(filters.q || sort === 'newest') && (
-                                <Select.Option value="newest">Newest first</Select.Option>
-                            )}
+                            {filters.q && <Select.Option value="newest">Newest first</Select.Option>}
                             <Select.Option value="oldest">Oldest first</Select.Option>
                             <Select.Option value="title">Title A to Z</Select.Option>
                         </Select>
