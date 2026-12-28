@@ -2,6 +2,7 @@ import { Button, Input, Link, Heading, Table, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AdminLayout from '@/layouts/AdminLayout';
 import { people } from '@/lib/counted';
 
@@ -20,7 +21,7 @@ export default function Index({ groups }: Props) {
             {groups.data.length === 0 ? (
                 <Text>There is no group yet.</Text>
             ) : (
-                <Table paginate={groups}>
+                <Table ref={scrollsByKeyboard} paginate={groups}>
                     <Table.Columns>
                         <Table.Column>Group</Table.Column>
                         <Table.Column align="end">People</Table.Column>
