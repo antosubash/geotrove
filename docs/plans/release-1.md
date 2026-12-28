@@ -600,7 +600,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 - an administrator who loses the role loses the opening at once
 - a dataset can move to another verified account, but not to the administrator who moves it; the old owner loses access and gets an email, and the new owner sees who moved it in the log
 - administrators cannot add themselves to a group; adding anyone writes `group_change` with both names to the log of each dataset that the group reaches, where its owner sees it
-- the owner of a dataset sees everyone in the groups that can open it and who added them, also those who joined before
+- when someone in a group opens or downloads a dataset, its log names the group and the administrator who added them, also if they joined before the group could open it
 - adding someone to a group shows how many datasets this opens, without naming them
 
 Two administrators, or one with a second account, can still work together. The record names them, but nothing stops them.

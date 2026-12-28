@@ -35,8 +35,8 @@ export default function Show({ group, members, reaches }: Props) {
                         {reaches === 0
                             ? 'No dataset is open to this group yet.'
                             : `${datasets(reaches)} ${reaches === 1 ? 'is' : 'are'} open to this group.`}{' '}
-                        The owner of a dataset that is open to the group sees who is in it, and which administrator
-                        added them.
+                        The owner of a dataset that is open to the group sees each change you make here and, when
+                        someone in the group opens it, who added them.
                     </Text>
                 </div>
 

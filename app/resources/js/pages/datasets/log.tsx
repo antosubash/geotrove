@@ -1,20 +1,13 @@
 import { Button, Heading, Table, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
-import Person from '@/components/Person';
 import AppLayout from '@/layouts/AppLayout';
-import { day } from '@/lib/day';
 
 type Details = { by: string } & (
     | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
     | { kind: 'group_renamed'; group: string; before: string }
-    | { kind: 'group_deleted'; group: string }
+    | { kind: 'group_deleted' | 'through_group'; group: string }
 );
-
-interface Group {
-    name: string;
-    members: { name: string; email: string; added_by: string | null; added_at: string }[];
-}
 
 interface Line {
     action: 'download' | 'open' | 'group_change';
@@ -22,7 +15,7 @@ interface Line {
     guest: boolean;
     version: number | null;
     through: 'browser' | 'script' | 'assistant';
-    /** Set for what an administrator did. */
+    /** What an administrator did, or how they let this person in. */
     details: Details | null;
     attached: boolean;
     attachment: string | null;
@@ -33,11 +26,9 @@ interface Line {
 interface Props {
     dataset: { id: string; title: string };
     entries: { data: Line[]; prev_page_url: string | null; next_page_url: string | null };
-    /** Those that can open the dataset now. */
-    groups: Group[];
 }
 
-export default function Log({ dataset, entries, groups }: Props) {
+export default function Log({ dataset, entries }: Props) {
     return (
         <AppLayout>
             <Head title={`Access log of ${dataset.title}`} />
@@ -91,59 +82,20 @@ export default function Log({ dataset, entries, groups }: Props) {
                         Back to the dataset
                     </Button>
                 </div>
-
-                {groups.length > 0 && <Groups groups={groups} />}
             </div>
         </AppLayout>
     );
 }
 
-function Groups({ groups }: { groups: Group[] }) {
-    return (
-        <section className="flex flex-col gap-4">
-            <div>
-                <Heading size="lg" level={2}>
-                    People in groups
-                </Heading>
-                <Text className="mt-2">
-                    Everyone who can open the dataset through a group now. Administrators choose who is in a group.
-                </Text>
-            </div>
-            {groups.map((group) => (
-                <div key={group.name}>
-                    <Heading level={3} className="wrap-anywhere">
-                        {group.name}
-                    </Heading>
-                    {group.members.length === 0 ? (
-                        <Text className="mt-2">Nobody is in this group.</Text>
-                    ) : (
-                        <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-700">
-                            {group.members.map((member) => (
-                                <li key={member.email} className="py-3">
-                                    <Person name={member.name} email={member.email} />
-                                    <Text size="sm" className="wrap-anywhere">
-                                        {member.added_by ? `Added by ${member.added_by} on ` : 'Since '}
-                                        {day(member.added_at)}
-                                    </Text>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
-            ))}
-        </section>
-    );
-}
-
 function who(line: Line): string {
     if (line.guest) return 'Guests';
-    if (line.details) return line.details.by;
+    if (line.action === 'group_change' && line.details) return line.details.by;
 
     return line.name ?? 'A deleted account';
 }
 
 function what(line: Line): string {
-    if (line.details) return changed(line.details);
+    if (line.action === 'group_change' && line.details) return changed(line.details);
 
     const action = line.action === 'download' ? 'Downloaded' : 'Opened';
     const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
@@ -151,7 +103,9 @@ function what(line: Line): string {
     const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
     const times = line.times > 1 ? `, ${line.times} times` : '';
 
-    return `${action}${file}${version}${way}${times}`;
+    const group = line.details ? `, as a member of the group “${line.details.group}”, added by ${line.details.by}` : '';
+
+    return `${action}${file}${version}${way}${times}${group}`;
 }
 
 function changed(details: Details): string {
@@ -164,6 +118,8 @@ function changed(details: Details): string {
             return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
         case 'group_deleted':
             return `Administrator: deleted the group “${details.group}”`;
+        case 'through_group':
+            return '';
     }
 }
 

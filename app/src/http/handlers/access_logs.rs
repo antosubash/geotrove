@@ -9,7 +9,6 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{Action, Dataset, Details, User, Way};
-use crate::services::groups;
 
 const PER_PAGE: u64 = 50;
 
@@ -78,7 +77,6 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
         props! {
             "dataset" => serde_json::json!({ "id": dataset.id, "title": dataset.title }),
             entries,
-            "groups" => groups::reaching(&dataset).await?,
         },
     ))
 }

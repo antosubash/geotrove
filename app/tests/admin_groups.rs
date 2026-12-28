@@ -10,7 +10,10 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::levels::open;
-use support::{administrator, dataset_of, grant_group, group_of, in_days, member_group, people, project_of, user};
+use support::{
+    administrator, dataset_of, grant, grant_group, group_of, in_days, member_group, people, project_of, user,
+    version_with,
+};
 
 async fn add(app: &Application, admin: &User, group: &Group, email: &str) -> TestResponse {
     app.post(format!("/admin/groups/{}/members", group.id))
@@ -279,48 +282,72 @@ async fn each_change_has_a_line_of_its_own_in_the_log(app: Application) -> larav
     Ok(())
 }
 
-/// Someone may have joined before the group could open anything, when there was no log to write that to.
+/// Someone may have joined before the group could open anything, when there was no log to write that to. So what they do
+/// says who added them, also once the group is gone.
 #[laravel::test]
-async fn owners_see_who_is_in_the_groups_and_who_added_them(app: Application) -> laravel::Result<()> {
+async fn what_people_in_a_group_do_names_who_added_them(app: Application) -> laravel::Result<()> {
     let (admin, owner, person) = (administrator().await?, user().await?, user().await?);
-    let early = group_of(&[]).await?;
-    add(&app, &admin, &early, &person.email).await.assert_valid(&[]);
-    let (through_project, ended) = (group_of(&[&owner]).await?, group_of(&[&person]).await?);
-    let project = project_of(&owner, ProjectAccess::Shared).await?;
+    let group = group_of(&[]).await?;
+    add(&app, &admin, &group, &person.email).await.assert_valid(&[]);
     let mut dataset = dataset_of(&owner).await?;
-    grant_group(&dataset, &early, None).await?;
-    grant_group(&dataset, &ended, in_days(-1)).await?;
-    member_group(&project, &through_project, Role::Viewer, None).await?;
-    let id = dataset.id;
-    let groups = async || {
-        let page = app.get(format!("/datasets/{id}/log")).acting_as(&owner).await;
-        page.assert_inertia().page().props["groups"].clone()
-    };
-
-    let shown = groups().await;
-    assert_eq!(shown.as_array().map(Vec::len), Some(1), "{shown}");
-    assert_eq!(shown[0]["name"], early.name.as_str());
-    let member = &shown[0]["members"][0];
-    assert_eq!(
-        (&member["name"], &member["email"]),
-        (&json!(person.name), &json!(person.email))
-    );
-    assert_eq!(member["added_by"], admin.name.as_str());
-    assert!(member["added_at"].is_string());
-
+    let project = project_of(&owner, ProjectAccess::Shared).await?;
+    member_group(&project, &group, Role::Viewer, None).await?;
     update!(dataset {
         project_id: project.id,
         agreed_access: AgreedAccess::Shared,
     })
     .await?;
-    let names: Vec<_> = groups()
+    let version = version_with(
+        &app,
+        &dataset,
+        "a.tif",
+        std::path::Path::new("../tests/data/elevation-float32.tif"),
+    );
+    let version = version.await?;
+
+    for url in [
+        format!("/datasets/{}", dataset.id),
+        format!("/versions/{}/download", version.id),
+    ] {
+        app.get(url).acting_as(&person).await.assert_ok();
+    }
+    app.delete(format!("/admin/groups/{}", group.id))
+        .acting_as(&admin)
         .await
-        .as_array()
-        .expect("a list")
-        .iter()
-        .map(|group| group["name"].clone())
-        .collect();
-    assert_eq!(names, [json!(early.name), json!(through_project.name)]);
+        .assert_redirect();
+    User::query().filter(User::id.eq(admin.id)).delete().await?;
+
+    let page = app.get(format!("/datasets/{}/log", dataset.id)).acting_as(&owner).await;
+    let lines = page.assert_inertia().page().props["entries"]["data"].clone();
+    let through = json!({ "by": admin.name, "kind": "through_group", "group": group.name });
+    for action in ["open", "download"] {
+        let line = lines
+            .as_array()
+            .expect("a list")
+            .iter()
+            .find(|line| line["action"] == action);
+        let line = line.expect("a line");
+        assert_eq!((&line["name"], &line["details"]), (&json!(person.name), &through));
+    }
+
+    Ok(())
+}
+
+/// A group that cannot open the dataset has nothing to do with a visit.
+#[laravel::test]
+async fn a_visit_names_no_group_that_does_not_lead_there(app: Application) -> laravel::Result<()> {
+    let (admin, owner, person) = (administrator().await?, user().await?, user().await?);
+    let group = group_of(&[]).await?;
+    add(&app, &admin, &group, &person.email).await.assert_valid(&[]);
+    let dataset = dataset_of(&owner).await?;
+    grant_group(&dataset, &group, in_days(-1)).await?;
+    grant(&dataset, &person, None).await?;
+
+    app.get(format!("/datasets/{}", dataset.id))
+        .acting_as(&person)
+        .await
+        .assert_ok();
+    assert_eq!(AccessLog::query().first_or_fail().await?.details, None);
 
     Ok(())
 }
@@ -337,9 +364,6 @@ async fn the_record_keeps_the_name_of_an_administrator_who_is_gone(app: Applicat
 
     let seen = changes(&app, &owner, &dataset).await;
     assert_eq!(seen[0]["details"]["by"], admin.name.as_str());
-    let page = app.get(format!("/datasets/{}/log", dataset.id)).acting_as(&owner).await;
-    page.assert_inertia()
-        .equals("groups.0.members.0.added_by", admin.name.as_str());
 
     Ok(())
 }

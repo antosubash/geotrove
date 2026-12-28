@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::Dataset;
 use crate::policies::Visitor;
+use crate::services::groups;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -18,18 +19,19 @@ pub enum Action {
     GroupChange,
 }
 
-/// What an administrator did. It holds names and no ids, because it must outlast what it names.
+/// What an administrator did, or how they let someone in. It holds names and no ids, because it must outlast what it
+/// names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::Json)]
 pub struct Details {
     /// The name of the administrator as it was then.
     pub by: String,
     #[serde(flatten)]
-    pub change: Change,
+    pub deed: Deed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Change {
+pub enum Deed {
     /// With the address, because anyone can choose the name of somebody else.
     MemberAdded {
         group: String,
@@ -46,6 +48,10 @@ pub enum Change {
         before: String,
     },
     GroupDeleted {
+        group: String,
+    },
+    /// Of an opening or a download: the administrator added this person to a group that can open the dataset.
+    ThroughGroup {
         group: String,
     },
 }
@@ -75,7 +81,6 @@ pub struct AccessLog {
     pub through: Way,
     /// The token of a script or an assistant. It may have ended since.
     pub token_id: Option<i64>,
-    /// Only for what administrators do.
     pub details: Option<Details>,
     pub created_at: Timestamp,
 }
@@ -167,6 +172,7 @@ impl AccessLog {
             action: Action::Open,
             through: visitor.through().way(),
             token_id: visitor.token_id(),
+            details: groups::way_in(visitor, dataset_id).await?,
         })
         .await?;
 
