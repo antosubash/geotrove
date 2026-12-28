@@ -143,7 +143,7 @@ impl Clock {
         }
         if let Some(zone) = zone {
             let (sign, zone) = zone.strip_prefix('-').map_or((1.0, zone), |zone| (-1.0, zone));
-            seconds -= sign * of_day(&format!("{}:0", zone.trim_start_matches('+')))?;
+            seconds -= sign * of_zone(zone.trim_start_matches('+'))?;
         }
         Some(Self {
             calendar,
@@ -165,6 +165,17 @@ impl Clock {
         Some(format!(
             "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}"
         ))
+    }
+}
+
+/// The seconds in `1`, `01:30` or `0130`.
+fn of_zone(zone: &str) -> Option<f64> {
+    match zone.len() {
+        3 | 4 if zone.bytes().all(|digit| digit.is_ascii_digit()) => {
+            let (hours, minutes) = zone.split_at(zone.len() - 2);
+            of_day(&format!("{hours}:{minutes}"))
+        }
+        _ => of_day(zone),
     }
 }
 
@@ -219,6 +230,18 @@ mod tests {
         assert_eq!(
             at("seconds since 2020-01-01 00:00 +01:00", None, 0.0),
             "2019-12-31T23:00:00"
+        );
+        for zone in ["+0530", "+530", "+05:30", "+5:30"] {
+            let units = format!("hours since 2020-01-01 00:00:00 {zone}");
+            assert_eq!(at(&units, None, 0.0), "2019-12-31T18:30:00", "{zone}");
+        }
+        assert_eq!(
+            at("hours since 2020-01-01 00:00:00 -0600", None, 0.0),
+            "2020-01-01T06:00:00"
+        );
+        assert_eq!(
+            at("hours since 2020-01-01T00:00:00+09", None, 0.0),
+            "2019-12-31T15:00:00"
         );
         assert_eq!(at("days since 1-1-1 00:00:0.0", None, 737_426.0), "2020-01-01T00:00:00");
         assert_eq!(at("days since 1582-10-04", None, 1.0), "1582-10-15T00:00:00");

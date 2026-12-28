@@ -427,3 +427,81 @@ data: time = {} ; lat = 0, 1 ; lon = 1, 2 ; v = {} ;
     // The worker reserves twice what is announced.
     assert!(used < announced, "{used} of {announced}");
 }
+
+#[test]
+fn packed_coordinates_and_a_grid_from_east_to_west_are_placed_right() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let packed = netcdf(
+        &folder,
+        "packed",
+        r#"
+dimensions: time = 2 ; depth = 2 ; lat = 2 ; lon = 2 ;
+variables:
+ short time(time) ; time:units = "days since 2000-01-01" ; time:add_offset = 1000. ; time:scale_factor = 10. ;
+ short depth(depth) ; depth:units = "m" ; depth:scale_factor = 0.1 ;
+ short lat(lat) ; lat:units = "degrees_north" ; lat:add_offset = 40. ; lat:scale_factor = 1. ;
+ short lon(lon) ; lon:units = "degrees_east" ; lon:add_offset = 10. ; lon:scale_factor = 1. ;
+ float v(time, depth, lat, lon) ;
+data: time = 0, 1 ; depth = 0, 100 ; lat = 10, 0 ; lon = 0, 10 ;
+ v = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 ;
+"#,
+    );
+    let attempt = convert(&converter, &packed);
+    let meta = attempt.meta();
+    assert_close(&meta["bounds"], &[5.0, 35.0, 25.0, 55.0], 0.001);
+    let second = &meta["series"]["variables"][1];
+    assert_eq!(second["level"], "10 m");
+    assert_eq!(second["times"], json!(["2002-09-27T00:00:00", "2002-10-07T00:00:00"]));
+    assert_eq!(on_map(&attempt.output("raster-0-0.tif"), 10.0, 50.0), 1.0);
+
+    let backwards = netcdf(
+        &folder,
+        "backwards",
+        r#"
+dimensions: lat = 2 ; lon = 4 ;
+variables:
+ float lat(lat) ; lat:units = "degrees_north" ;
+ float lon(lon) ; lon:units = "degrees_east" ;
+ float v(lat, lon) ; v:_FillValue = Infinityf ;
+data: lat = 0, 10 ; lon = 30, 20, 10, 0 ; v = 1, 2, 3, _, 5, 6, 7, 8 ;
+"#,
+    );
+    let attempt = convert(&converter, &backwards);
+    attempt.meta();
+    let map = attempt.output("raster-0-0.tif");
+    assert_eq!((on_map(&map, 30.0, 0.0), on_map(&map, 10.0, 0.0)), (1.0, 3.0));
+    assert!(on_map(&map, 0.0, 0.0).is_nan());
+    assert_eq!(on_map(&map, 0.0, 10.0), 8.0);
+}
+
+#[test]
+fn a_forecast_shows_the_time_of_its_values() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let file = netcdf(
+        &folder,
+        "forecast",
+        r#"
+dimensions: reftime = 1 ; time = 2 ; lat = 2 ; lon = 2 ;
+variables:
+ double reftime(reftime) ; reftime:units = "days since 2000-01-01" ;
+ double time(time) ; time:units = "days since 2000-01-01" ;
+ float lat(lat) ; lat:units = "degrees_north" ;
+ float lon(lon) ; lon:units = "degrees_east" ;
+ float v(reftime, time, lat, lon) ; v:_ChunkSizes = 1, 2, 2, 2 ;
+data: reftime = 0 ; time = 5, 6 ; lat = 0, 10 ; lon = 10, 20 ; v = 1, 2, 3, 4, 5, 6, 7, 8 ;
+"#,
+    );
+    let attempt = convert(&converter, &file);
+    let meta = attempt.meta();
+    let variables = meta["series"]["variables"].as_array().unwrap();
+    assert_eq!(variables.len(), 1);
+    assert_eq!(variables[0]["level"], "reftime 2000-01-01T00:00:00");
+    assert_eq!(
+        variables[0]["times"],
+        json!(["2000-01-06T00:00:00", "2000-01-07T00:00:00"])
+    );
+    // Both steps were read in one go.
+    assert_eq!(on_map(&attempt.output("raster-0-1.tif"), 10.0, 0.0), 5.0);
+}

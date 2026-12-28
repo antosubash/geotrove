@@ -7,18 +7,16 @@ use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::Value;
 
-use super::time::Clock;
+use super::axes::{Dimension, File, LONGEST_AXIS};
 use super::unpack::Packing;
 use crate::formats::Format;
 use crate::job::{Failure, Tools};
 use crate::raster::CoordinateSystem;
 
-const SOURCE: &str = "/source/source.nc";
+pub const SOURCE: &str = "/source/source.nc";
 /// Longer names and titles from a file are cut, because every page of the dataset carries them.
 const LONGEST_TEXT: usize = 200;
 const MOST_LEFT_OUT: usize = 100;
-/// More of one direction than any grid has, and few enough to list them all.
-const LONGEST_AXIS: u64 = 1_000_000;
 
 pub struct Header {
     pub variables: Vec<Variable>,
@@ -38,6 +36,8 @@ pub struct Variable {
     /// GDAL numbers the maps of a variable along all its dimensions but the last two.
     first_band: u64,
     step_bands: u64,
+    /// How many steps the file compresses together.
+    pub chunk_steps: u64,
 }
 
 impl Variable {
@@ -89,15 +89,19 @@ pub fn no_map() -> Failure {
     )
 }
 
+fn uneven_grid() -> Failure {
+    Failure::refused("This file has a grid with uneven spacing. Put it on a regular grid and upload it again")
+}
+
 fn curved() -> Failure {
     Failure::refused("This file has a rotated or curved grid. Put it on a regular grid and upload it again")
 }
 
 /// What `gdalmdiminfo` says.
 #[derive(Deserialize)]
-struct Group {
+pub struct Group {
     #[serde(default)]
-    dimensions: Vec<Dimension>,
+    pub dimensions: Vec<Dimension>,
     #[serde(default, deserialize_with = "in_order")]
     arrays: Vec<(String, Array)>,
     #[serde(default)]
@@ -126,53 +130,6 @@ fn in_order<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<(String, A
 }
 
 #[derive(Deserialize)]
-struct Dimension {
-    name: String,
-    full_name: String,
-    size: u64,
-    #[serde(rename = "type", default)]
-    kind: String,
-    #[serde(default)]
-    indexing_variable: Value,
-}
-
-impl Dimension {
-    /// What its coordinate variable says, if it has one.
-    fn about(&self, key: &str) -> Option<&str> {
-        let variable = self.indexing_variable.as_object()?.values().next()?;
-        variable
-            .get(key)
-            .or_else(|| variable.get("attributes")?.get(key))?
-            .as_str()
-    }
-
-    fn is_time(&self) -> bool {
-        self.kind == "TEMPORAL" || self.about("unit").is_some_and(|unit| unit.contains(" since "))
-    }
-
-    fn is_x(&self) -> bool {
-        self.kind == "HORIZONTAL_X" || self.is_in("degrees_east")
-    }
-
-    fn is_y(&self) -> bool {
-        self.kind == "HORIZONTAL_Y" || self.is_in("degrees_north")
-    }
-
-    fn is_in(&self, degrees: &str) -> bool {
-        // CF also writes these as `degree_north`, `degree_N` and `degreesN`.
-        let unit = self.about("unit").unwrap_or_default().replace('_', "");
-        let letter = degrees
-            .trim_start_matches("degrees_")
-            .chars()
-            .next()
-            .map(|first| first.to_ascii_uppercase());
-        unit == degrees.replace('_', "")
-            || unit == degrees.replace('_', "").replace("degrees", "degree")
-            || letter.is_some_and(|letter| unit == format!("degree{letter}") || unit == format!("degrees{letter}"))
-    }
-}
-
-#[derive(Deserialize)]
 struct Array {
     /// A name such as `Int16`, or a description of a type that holds more than one number.
     datatype: Value,
@@ -180,6 +137,8 @@ struct Array {
     dimensions: Vec<String>,
     #[serde(default)]
     unit: Value,
+    #[serde(default)]
+    block_size: Vec<u64>,
 }
 
 /// What `gdalinfo` says about one variable.
@@ -236,6 +195,8 @@ impl Band {
             empty.extend(match kind {
                 "Float32" | "Float64" => Some(9.969_209_968_386_869e36),
                 "Int16" => Some(-32767.0),
+                // Signed numbers that are read as unsigned keep the fill of the signed ones.
+                "UInt16" if self.attribute("_Unsigned") == Some("true") => Some(-32767.0),
                 "UInt16" => Some(65535.0),
                 "Int32" => Some(-2_147_483_647.0),
                 "UInt32" => Some(4_294_967_295.0),
@@ -263,137 +224,17 @@ impl Band {
     }
 }
 
-fn cut(text: &str) -> String {
+pub fn cut(text: &str) -> String {
     text.trim().chars().take(LONGEST_TEXT).collect()
 }
 
 /// Whether GDAL finds a variable by this name. Quotes and colons would change what is opened.
-fn is_usable(name: &str) -> bool {
+pub fn is_usable(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= LONGEST_TEXT
         && name
             .chars()
             .all(|letter| letter.is_alphanumeric() || "_-.+ @".contains(letter))
-}
-
-struct File<'a> {
-    tools: &'a Tools,
-    group: Group,
-    /// The values of dimensions that were read already, by the full name.
-    values: HashMap<String, Vec<Value>>,
-}
-
-impl File<'_> {
-    fn dimension(&self, full_name: &str) -> Option<&Dimension> {
-        self.group
-            .dimensions
-            .iter()
-            .find(|dimension| dimension.full_name == full_name)
-    }
-
-    /// The values along a dimension. Nothing if the file does not name them.
-    fn values(&mut self, full_name: &str) -> Result<Option<Vec<Value>>, Failure> {
-        if let Some(values) = self.values.get(full_name) {
-            return Ok(Some(values.clone()));
-        }
-        let Some(dimension) = self.dimension(full_name) else {
-            return Ok(None);
-        };
-        let size = dimension.size;
-        if dimension.indexing_variable.is_null() || !is_usable(&dimension.name) || size > LONGEST_AXIS {
-            return Ok(None);
-        }
-        let array = format!("/{}", dimension.name);
-        let source = format!("NETCDF:{SOURCE}");
-        let finished = self
-            .tools
-            .run("gdalmdiminfo", &["-array", &array, "-detailed", &source])?;
-        #[derive(Deserialize)]
-        struct Values {
-            #[serde(default)]
-            values: Vec<Value>,
-        }
-        let found = finished.json::<Values>().filter(|_| finished.code == 0);
-        let values = found
-            .map(|found| found.values)
-            .filter(|values| values.len() as u64 == size);
-        if let Some(values) = &values {
-            self.values.insert(full_name.to_owned(), values.clone());
-        }
-        Ok(values)
-    }
-
-    /// Whether the places along a dimension are as far apart as GDAL takes them to be, which
-    /// spreads them evenly from the first to the last.
-    fn is_even(&mut self, full_name: &str) -> Result<bool, Failure> {
-        let Some(values) = self.values(full_name)? else {
-            return Ok(false);
-        };
-        let numbers: Vec<f64> = values.iter().filter_map(Value::as_f64).collect();
-        let (Some(&first), Some(&last)) = (numbers.first(), numbers.last()) else {
-            return Ok(false);
-        };
-        let step = (last - first) / (numbers.len().max(2) - 1) as f64;
-        // No value is further from its even place than a quarter of a pixel.
-        Ok(numbers.len() == values.len()
-            && numbers.len() > 1
-            && step != 0.0
-            && (numbers.iter().enumerate())
-                .all(|(index, number)| (number - first - step * index as f64).abs() < step.abs() / 4.0))
-    }
-
-    /// The times of a variable, as texts. A time that cannot be read is shown as the file has it.
-    fn times(&mut self, full_name: &str, size: u64) -> Result<Vec<Option<String>>, Failure> {
-        let values = self.values(full_name)?.unwrap_or_default();
-        let dimension = self.dimension(full_name);
-        let units = dimension
-            .and_then(|dimension| dimension.about("unit"))
-            .unwrap_or_default();
-        let clock = Clock::new(units, dimension.and_then(|dimension| dimension.about("calendar")));
-        Ok((0..size)
-            .map(|step| {
-                let value = values.get(step as usize)?;
-                let read = value.as_f64().and_then(|number| clock.as_ref()?.text(number));
-                Some(read.unwrap_or_else(|| cut(&format!("{} {units}", plain(value)))))
-            })
-            .collect())
-    }
-
-    /// What tells one level from another, such as `10 m`, for each place along a dimension.
-    fn levels(&mut self, full_name: &str) -> Result<Vec<String>, Failure> {
-        let values = self.values(full_name)?;
-        let Some(dimension) = self.dimension(full_name) else {
-            return Ok(Vec::new());
-        };
-        let unit = dimension.about("unit").filter(|unit| *unit != "1");
-        let is_height = dimension.kind == "VERTICAL" || unit.is_some();
-        Ok((0..dimension.size)
-            .map(|index| {
-                let value = values.as_ref().and_then(|values| values.get(index as usize));
-                let value = value.map_or_else(|| (index + 1).to_string(), plain);
-                let level = match unit {
-                    Some(unit) => format!("{value} {unit}"),
-                    None => value,
-                };
-                cut(&if is_height {
-                    level
-                } else {
-                    format!("{} {level}", dimension.name)
-                })
-            })
-            .collect())
-    }
-}
-
-/// A number as people write it, without the digits that only a shorter number type brings.
-fn plain(value: &Value) -> String {
-    match value.as_f64() {
-        Some(number) => {
-            let rounded: f64 = format!("{number:.6e}").parse().unwrap_or(number);
-            rounded.to_string()
-        }
-        None => value.as_str().map_or_else(|| value.to_string(), str::to_owned),
-    }
 }
 
 pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
@@ -406,6 +247,7 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
         tools,
         group,
         values: HashMap::new(),
+        packed: HashMap::new(),
     };
 
     let coordinates: HashSet<&str> = file
@@ -432,7 +274,12 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
         };
         let is_number = array.datatype.as_str().is_some_and(|kind| kind != "String");
         if on_a_grid && is_number && is_usable(name) {
-            grids.push((name.clone(), array.dimensions.clone()));
+            // A variable along a time without any record has nothing to show.
+            if dimensions.iter().any(|dimension| dimension.size == 0) {
+                left_out.push(cut(name));
+            } else {
+                grids.push((name.clone(), array.dimensions.clone(), array.block_size.clone()));
+            }
         } else if !coordinates.contains(name.as_str()) {
             left_out.push(cut(name));
         }
@@ -445,7 +292,7 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
         || file.group.arrays.iter().any(|(name, array)| {
             array.dimensions.len() == 2
                 && !coordinates.contains(name.as_str())
-                && array.unit.as_str().is_some_and(|unit| unit.starts_with("degrees_"))
+                && matches!(array.unit.as_str(), Some("degrees_north" | "degrees_east"))
         });
     if grids.is_empty() {
         return Err(if is_curved { curved() } else { no_map() });
@@ -453,7 +300,7 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
 
     // Counted before the variables are read, which takes a program for each.
     let size = |name: &String| file.dimension(name).map_or(1, |dimension| dimension.size);
-    let maps = grids.iter().map(|(_, dimensions)| {
+    let maps = grids.iter().map(|(_, dimensions, _)| {
         let extra = &dimensions[..dimensions.len() - 2];
         extra.iter().map(size).fold(1, u64::saturating_mul)
     });
@@ -470,7 +317,14 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
 
     let mut variables = Vec::new();
     let mut uneven = false;
-    for (name, dimensions) in grids {
+    for (name, dimensions, blocks) in grids {
+        for dimension in &dimensions[dimensions.len() - 2..] {
+            if file.dimension(dimension).is_some_and(|d| d.size > LONGEST_AXIS) {
+                return Err(Failure::refused(
+                    "This file has more than 600000 places along one direction of its grid",
+                ));
+            }
+        }
         let [extra @ .., y, x] = &dimensions[..] else {
             continue;
         };
@@ -479,13 +333,13 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
             left_out.push(cut(&name));
             continue;
         }
-        variables.extend(of_variable(&mut file, &name, extra, x)?);
+        variables.extend(of_variable(&mut file, &name, &blocks, extra, y, x)?);
     }
     if variables.is_empty() {
         return Err(if is_curved {
             curved()
         } else if uneven {
-            Failure::refused("This file has a grid with uneven spacing. Put it on a regular grid and upload it again")
+            uneven_grid()
         } else {
             no_map()
         });
@@ -494,7 +348,14 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
 }
 
 /// One entry for each level of a variable.
-fn of_variable(file: &mut File, name: &str, extra: &[String], x: &str) -> Result<Vec<Variable>, Failure> {
+fn of_variable(
+    file: &mut File,
+    name: &str,
+    blocks: &[u64],
+    extra: &[String],
+    y: &str,
+    x: &str,
+) -> Result<Vec<Variable>, Failure> {
     let damaged = || Format::Netcdf.damaged();
     let source = format!("NETCDF:\"{SOURCE}\":{name}");
     let finished = file.tools.run("gdalinfo", &["-json", "-if", "netCDF", &source])?;
@@ -508,7 +369,8 @@ fn of_variable(file: &mut File, name: &str, extra: &[String], x: &str) -> Result
             return Err(curved());
         }
     }
-    let transform = raster.geo_transform.ok_or_else(curved)?;
+    // GDAL gives none where the places are not quite evenly spaced.
+    let mut transform = raster.geo_transform.ok_or_else(uneven_grid)?;
     if transform[2] != 0.0 || transform[4] != 0.0 {
         return Err(curved());
     }
@@ -520,16 +382,30 @@ fn of_variable(file: &mut File, name: &str, extra: &[String], x: &str) -> Result
         None if in_degrees => "EPSG:4326".to_owned(),
         None => return Err(Failure::refused("This file has no coordinate system")),
     };
+    // GDAL turns the rows by the stored numbers, which a negative factor puts the other way round.
+    if [x, y]
+        .iter()
+        .any(|name| file.packed.get(*name).is_some_and(|&(scale, _)| scale <= 0.0))
+    {
+        return Err(Failure::refused(
+            "This file stores its coordinates with a negative factor, which is not supported",
+        ));
+    }
+    if file.packed.contains_key(x) || file.packed.contains_key(y) {
+        transform = file.placed(y, x)?.ok_or_else(uneven_grid)?;
+    }
     let area = Area {
         size: raster.size,
         transform,
         system,
     };
 
-    // The first dimension of time, and every other that is not a place, make the levels.
-    let time = extra
+    // One dimension of time. Every other that is not a place makes levels.
+    let known: Vec<Option<&Dimension>> = extra.iter().map(|name| file.dimension(name)).collect();
+    let time = (known
         .iter()
-        .position(|name| file.dimension(name).is_some_and(Dimension::is_time));
+        .position(|d| d.is_some_and(|d| d.is_time() && d.is_the_time())))
+    .or_else(|| known.iter().rposition(|d| d.is_some_and(Dimension::is_time)));
     let sizes: Vec<u64> = extra
         .iter()
         .map(|name| file.dimension(name).map_or(1, |d| d.size))
@@ -584,6 +460,7 @@ fn of_variable(file: &mut File, name: &str, extra: &[String], x: &str) -> Result
                 packing: band.packing(),
                 first_band,
                 step_bands,
+                chunk_steps: time.and_then(|index| blocks.get(index)).copied().unwrap_or(1),
             }
         })
         .collect())

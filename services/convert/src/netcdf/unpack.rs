@@ -1,7 +1,8 @@
 //! Turns the numbers that a NetCDF file stores into the values that they stand for.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::ops::Range;
 use std::path::PathBuf;
 
 use super::header::Variable;
@@ -23,8 +24,9 @@ pub struct Packing {
 
 impl Packing {
     fn value(&self, stored: f64) -> f64 {
-        let is_the_same =
-            |other: f64| stored == other || (self.decimal && (stored - other).abs() <= other.abs() * 1e-7);
+        let is_the_same = |other: f64| {
+            stored == other || (self.decimal && other.is_finite() && (stored - other).abs() <= other.abs() * 1e-7)
+        };
         let [least, most] = self.valid;
         let outside = (stored < least && !is_the_same(least)) || (stored > most && !is_the_same(most));
         if stored.is_nan() || outside || self.empty.iter().any(|&empty| is_the_same(empty)) {
@@ -109,31 +111,57 @@ fn common_divisor(a: u64, b: u64) -> u64 {
     if b == 0 { a } else { common_divisor(b, a % b) }
 }
 
-/// Reads one time step from the source and writes its values to `values`.
-pub fn step(
-    tools: &Tools,
-    variable: &Variable,
-    step: usize,
-    stored: &str,
-    values: &str,
-    sample: &mut Sample,
-) -> Result<(), Failure> {
-    let band = variable.band(step).to_string();
+/// Reads some time steps from the source into one file, one after the other. A file that is
+/// compressed in blocks of many steps would otherwise be unpacked once for each of them.
+pub fn read(tools: &Tools, variable: &Variable, steps: Range<usize>, stored: &str) -> Result<(), Failure> {
+    let [width, height] = variable.area.size.map(|size| size.to_string());
     let source = variable.source();
-    let args = [
-        "-if", "netCDF", "-of", "ENVI", "-ot", "Float64", "-b", &band, &source, stored,
+    let bands: Vec<String> = steps.clone().map(|step| variable.band(step).to_string()).collect();
+    let mut args = vec![
+        "-if",
+        "netCDF",
+        "-of",
+        "ENVI",
+        "-ot",
+        "Float64",
+        "-co",
+        "INTERLEAVE=BSQ",
     ];
+    // Where they lie is said later. The ENVI format cannot say that a grid runs from east to west.
+    args.extend(["-a_ullr", "0", &height, &width, "0"]);
+    for band in &bands {
+        args.extend(["-b", band]);
+    }
+    args.extend([source.as_str(), stored]);
     if tools.run("gdal_translate", &args)?.code != 0 {
         return Err(crate::formats::Format::Netcdf.damaged());
     }
 
-    let path = tools.work().join(stored);
-    let about = fs::symlink_metadata(&path)?;
-    if !about.is_file() || about.len() != variable.area.pixels().saturating_mul(8) {
-        return Err(io::Error::other("the step has the wrong size").into());
+    let about = fs::symlink_metadata(tools.work().join(stored))?;
+    let bytes = variable
+        .area
+        .pixels()
+        .saturating_mul(8)
+        .saturating_mul(steps.len() as u64);
+    if !about.is_file() || about.len() != bytes {
+        return Err(io::Error::other("the steps have the wrong size").into());
     }
+    Ok(())
+}
+
+/// Writes the values of one of the steps in `stored` to `values`.
+pub fn step(
+    tools: &Tools,
+    variable: &Variable,
+    at: usize,
+    stored: &str,
+    values: &str,
+    sample: &mut Sample,
+) -> Result<(), Failure> {
     write_header(tools, values, variable)?;
-    let mut input = BufReader::new(File::open(path)?);
+    let mut input = File::open(tools.work().join(stored))?;
+    input.seek(SeekFrom::Start(variable.area.pixels().saturating_mul(8 * at as u64)))?;
+    let mut input = BufReader::new(input);
     let mut output = BufWriter::new(create(tools, values)?);
     let mut number = [0; 8];
     for _ in 0..variable.area.pixels() {

@@ -1,5 +1,6 @@
 //! Makes one map for each variable and time step of a NetCDF file.
 
+mod axes;
 mod header;
 mod time;
 mod unpack;
@@ -19,7 +20,9 @@ use unpack::Sample;
 const MOST_MAPS: usize = 1000;
 /// Enough for good percentiles over all steps of a variable.
 const SAMPLE_VALUES: u64 = 4_000_000;
-/// The values of one step, as the file stores them.
+/// In bytes.
+const MOST_READ_AT_ONCE: u64 = 1 << 30;
+/// The values of some steps, as the file stores them.
 const STORED: &str = "stored";
 /// The same values as they are meant, in an ENVI file that GDAL reads.
 const VALUES: &str = "values";
@@ -68,8 +71,9 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
         found.entry(variable.area.key()).or_insert(grids.len());
         let each = grid.pixels().saturating_mul(variable.pixel_bytes());
         bytes = bytes.saturating_add(each.saturating_mul(variable.times.len() as u64));
-        // One step as stored, in eight bytes for each value, and as it is meant.
-        on_the_way = on_the_way.max(variable.area.pixels().saturating_mul(16));
+        // The steps read at once, in eight bytes for each value, and one as it is meant.
+        let held = steps_at_once(variable) as u64 + 1;
+        on_the_way = on_the_way.max(variable.area.pixels().saturating_mul(8 * held));
         grids.push(grid);
     }
     Ok(Plan {
@@ -78,6 +82,15 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
         grids,
         left_out,
     })
+}
+
+/// As many steps as the file compresses together, if they are not too large for the disk.
+fn steps_at_once(variable: &Variable) -> usize {
+    let fit = MOST_READ_AT_ONCE / variable.area.pixels().saturating_mul(8).max(1);
+    variable
+        .chunk_steps
+        .min(fit)
+        .clamp(1, variable.times.len().max(1) as u64) as usize
 }
 
 /// Makes `picked.vrt`, which says where on the Earth the values lie.
@@ -145,8 +158,12 @@ pub fn convert(tools: &Tools, plan: Plan) -> Result<Meta, Failure> {
             SAMPLE_VALUES,
             variable.area.size[0],
         );
+        let at_once = steps_at_once(variable);
         for t in 0..steps {
-            unpack::step(tools, variable, t, STORED, VALUES, &mut sample)?;
+            if t % at_once == 0 {
+                unpack::read(tools, variable, t..steps.min(t + at_once), STORED)?;
+            }
+            unpack::step(tools, variable, t % at_once, STORED, VALUES, &mut sample)?;
             if t == 0 {
                 let picked = pick(tools, variable)?;
                 raster::warp(tools, grid, EmptyPixels::NotANumber)?;
