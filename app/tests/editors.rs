@@ -252,7 +252,7 @@ async fn an_assistant_cannot_finish_an_upload_once_someone_else_may_edit(app: Ap
     };
     part().await.assert_no_content();
 
-    editor(&dataset, &person, None).await?;
+    Grant::give(dataset.id, person.id, GrantRole::Editor, None).await?;
     part().await.assert_not_found();
     app.post(format!("/api/versions/{id}/complete"))
         .token(assistant.plain_text())
