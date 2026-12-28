@@ -2,11 +2,11 @@
 //! and the access tests say who gets one.
 mod support;
 
-use app::models::{AccessLog, Action, DatasetVersion, User};
+use app::models::{AccessLog, Action, Dataset, DatasetVersion, User};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{dataset_of, raster, user, vector};
+use support::{dataset_of, editor, grant, in_days, raster, user, vector};
 
 async fn cities(app: &Application, owner: &User) -> laravel::Result<DatasetVersion> {
     let (_dir, file) = vector::cities();
@@ -80,6 +80,65 @@ async fn what_has_no_rows_or_no_such_layer_is_refused(app: Application) -> larav
         .acting_as(&ada)
         .await
         .assert_status(422);
+
+    Ok(())
+}
+
+/// What each format answers to one person. Nobody is a guest.
+async fn answers(app: &Application, version: &DatasetVersion, person: Option<&User>) -> Vec<u16> {
+    let mut answers = Vec::new();
+    for format in ["csv", "geojson"] {
+        let request = app.get(format!("/versions/{}/download/{format}", version.id));
+        let answer = match person {
+            Some(person) => request.acting_as(person).await,
+            None => request.await,
+        };
+        answers.push(answer.status().as_u16());
+    }
+    answers
+}
+
+#[laravel::test]
+async fn a_version_that_others_may_not_have_is_not_converted_for_them(app: Application) -> laravel::Result<()> {
+    let (owner, reader, writer) = (user().await?, user().await?, user().await?);
+    let mut version = cities(&app, &owner).await?;
+    let mut dataset = Dataset::find_or_fail(version.dataset_id).await?;
+    grant(&dataset, &reader, None).await?;
+    editor(&dataset, &writer, None).await?;
+
+    // Not public before its day.
+    update!(dataset {
+        public_from: in_days(1),
+    })
+    .await?;
+    assert_eq!(answers(&app, &version, None).await, [404, 404]);
+    update!(dataset {
+        public_from: in_days(-1)
+    })
+    .await?;
+    assert_eq!(answers(&app, &version, None).await, [200, 200]);
+
+    // Not released: only those who may change the dataset have it.
+    let released = version.released_at;
+    update!(version { released_at: None }).await?;
+    assert_eq!(answers(&app, &version, None).await, [404, 404]);
+    assert_eq!(answers(&app, &version, Some(&reader)).await, [404, 404]);
+    assert_eq!(answers(&app, &version, Some(&writer)).await, [200, 200]);
+    assert_eq!(answers(&app, &version, Some(&owner)).await, [200, 200]);
+
+    // Withdrawn: gone for everyone else, and asking is not logged. Who may change the dataset still has it.
+    update!(version {
+        released_at: released,
+        withdrawn_at: laravel::now()
+    })
+    .await?;
+    let logged = || AccessLog::query().filter(AccessLog::version_id.eq(version.id)).count();
+    let before = logged().await?;
+    assert_eq!(answers(&app, &version, None).await, [410, 410]);
+    assert_eq!(answers(&app, &version, Some(&reader)).await, [410, 410]);
+    assert_eq!(logged().await?, before);
+    assert_eq!(answers(&app, &version, Some(&writer)).await, [200, 200]);
+    assert_eq!(answers(&app, &version, Some(&owner)).await, [200, 200]);
 
     Ok(())
 }
