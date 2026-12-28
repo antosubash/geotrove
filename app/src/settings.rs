@@ -288,7 +288,7 @@ pub fn guest_downloads() -> Option<NonZeroU32> {
 }
 
 /// Such a download keeps a program running for as long as the browser takes it.
-pub const EXPORT_SECONDS: NonZeroU32 = NonZeroU32::new(3600).unwrap();
+pub const EXPORT_SECONDS: NonZeroU32 = NonZeroU32::new(6 * 3600).unwrap();
 
 #[flag]
 pub fn export_seconds() -> Option<NonZeroU32> {

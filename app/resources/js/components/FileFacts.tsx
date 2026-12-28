@@ -74,6 +74,7 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                         <OtherFormats
                             versionId={file.id}
                             layer={facts.layer_count > 1 ? position + 1 : null}
+                            name={layer.name}
                             geojson={file.exports[position].geojson}
                         />
                     )}
@@ -103,8 +104,16 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
     );
 }
 
+interface FormatsProps {
+    versionId: string;
+    /** Nothing if the file has one layer. */
+    layer: number | null;
+    name: string;
+    geojson: boolean;
+}
+
 /** The rows of a layer in formats that other programs open. Written when asked for, so they take a while to start. */
-function OtherFormats({ versionId, layer, geojson }: { versionId: string; layer: number | null; geojson: boolean }) {
+function OtherFormats({ versionId, layer, name, geojson }: FormatsProps) {
     const formats = geojson ? (['CSV', 'GeoJSON'] as const) : (['CSV'] as const);
     const query = layer === null ? '' : `?layer=${layer}`;
 
@@ -117,6 +126,7 @@ function OtherFormats({ versionId, layer, geojson }: { versionId: string; layer:
                         key={format}
                         href={`/versions/${versionId}/download/${format.toLowerCase()}${query}`}
                         render={<a />}
+                        aria-label={layer === null ? undefined : `Download as ${format}: ${name}`}
                         size="sm"
                         icon={ArrowDownTrayIcon}
                     >

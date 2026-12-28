@@ -10,7 +10,7 @@ use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
 use crate::models::DatasetVersion;
 use crate::services::large_files::LargeFiles;
@@ -18,13 +18,21 @@ use crate::services::questions::{self, Asking};
 use crate::settings;
 
 /// Each download keeps a processor busy, and may take memory up to `geotrove_tables::MOST_MEMORY`.
-const AT_ONCE: usize = 2;
+const AT_ONCE: usize = 3;
+/// How many of those people without a confirmed account may have together, so that one place stays for the others.
+const GUESTS_AT_ONCE: usize = 2;
+
+/// Once a download has run for a while, it has to have been taken at this many bytes a second on average. So a long
+/// one is not cut off, and nobody holds a place by taking a little now and then.
+const SLOWEST: u64 = 32 << 10;
+const START: Duration = Duration::from_secs(60);
 
 /// A download ends if no piece of it is taken for this long, so that nobody keeps a place without using it.
 const IDLE: Duration = Duration::from_secs(60);
 
 pub struct Exports {
     places: Arc<Semaphore>,
+    guests: Arc<Semaphore>,
     askers: Arc<Mutex<HashSet<String>>>,
 }
 
@@ -32,6 +40,7 @@ pub struct Exports {
 async fn exports() -> laravel::Result<Exports> {
     Ok(Exports {
         places: Arc::new(Semaphore::new(AT_ONCE)),
+        guests: Arc::new(Semaphore::new(GUESTS_AT_ONCE)),
         askers: Arc::default(),
     })
 }
@@ -39,6 +48,7 @@ async fn exports() -> laravel::Result<Exports> {
 /// One of the places, which nobody else of the same asker may have.
 struct Place {
     _permit: OwnedSemaphorePermit,
+    _guest: Option<OwnedSemaphorePermit>,
     askers: Arc<Mutex<HashSet<String>>>,
     asker: String,
 }
@@ -54,8 +64,12 @@ impl Drop for Place {
 pub type Pieces = mpsc::Receiver<laravel::Result<Option<Bytes>>>;
 
 impl Exports {
-    fn place(&self, asker: String) -> laravel::Result<Place> {
+    fn place(&self, asker: String, is_guest: bool) -> laravel::Result<Place> {
         let busy = || laravel::abort_with(429, "Geotrove is busy with other downloads. Try again in a minute.");
+        let guest = is_guest
+            .then(|| self.guests.clone().try_acquire_owned())
+            .transpose()
+            .map_err(|_| busy())?;
         let permit = self.places.clone().try_acquire_owned().map_err(|_| busy())?;
         let mut askers = self.askers.lock().unwrap_or_else(PoisonError::into_inner);
         if !askers.insert(asker.clone()) {
@@ -66,6 +80,7 @@ impl Exports {
         }
         Ok(Place {
             _permit: permit,
+            _guest: guest,
             askers: self.askers.clone(),
             asker,
         })
@@ -77,11 +92,12 @@ impl Exports {
         version: &DatasetVersion,
         asked: ExportAsked,
         asker: String,
+        is_guest: bool,
     ) -> laravel::Result<Pieces> {
         let key = version.table_key(questions::layer_of(version, asked.layer)?);
         let seconds = feature::value(settings::export_seconds).await?;
         let seconds: u64 = seconds.unwrap_or(settings::EXPORT_SECONDS).get().into();
-        let place = self.place(asker)?;
+        let place = self.place(asker, is_guest)?;
         let id = version.id;
         let asking = Asking::start(&files, &key, seconds, Question::Export(asked))
             .await?
@@ -114,6 +130,7 @@ async fn write(
     mut asking: Asking,
     pieces: &mpsc::Sender<laravel::Result<Option<Bytes>>>,
 ) -> laravel::Result<()> {
+    let (started, mut taken) = (Instant::now(), 0);
     loop {
         let piece = match asking.next(&files).await? {
             Some(Line::Piece(text)) => Some(Bytes::from(text)),
@@ -122,6 +139,11 @@ async fn write(
             _ => return Err(broke_off(id)),
         };
         let last = piece.is_none();
+        let ran = started.elapsed();
+        if ran > START && taken / ran.as_secs() < SLOWEST {
+            return Err(broke_off(id));
+        }
+        taken += piece.as_ref().map_or(0, |piece| piece.len() as u64);
         if pieces.send_timeout(Ok(piece), IDLE).await.is_err() || last {
             return Ok(());
         }
@@ -137,18 +159,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_asker_has_one_place_and_there_are_two() {
+    fn an_asker_has_one_place_and_guests_leave_one_free() {
         let exports = Exports {
             places: Arc::new(Semaphore::new(AT_ONCE)),
+            guests: Arc::new(Semaphore::new(GUESTS_AT_ONCE)),
             askers: Arc::default(),
         };
-        let first = exports.place("a".to_owned()).map_err(drop);
+        let place = |asker: &str, is_guest| exports.place(asker.to_owned(), is_guest).map_err(drop);
+        let first = place("a", true);
         assert!(first.is_ok());
-        assert!(exports.place("a".to_owned()).is_err());
-        let second = exports.place("b".to_owned()).map_err(drop);
+        assert!(place("a", true).is_err());
+        let second = place("b", true);
         assert!(second.is_ok());
-        assert!(exports.place("c".to_owned()).is_err());
+        assert!(place("c", true).is_err());
+        let third = place("d", false);
+        assert!(third.is_ok());
+        assert!(place("e", false).is_err());
         drop(first);
-        assert!(exports.place("c".to_owned()).is_ok());
+        assert!(place("c", true).is_ok());
     }
 }

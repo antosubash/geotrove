@@ -5,7 +5,10 @@ mod support;
 use std::process::Command;
 use std::sync::Arc;
 
-use arrow_array::{ArrayRef, BinaryArray, Float64Array, Int64Array, ListArray, StringArray, types::Int32Type};
+use arrow_array::{
+    ArrayRef, BinaryArray, Decimal128Array, DictionaryArray, Float64Array, Int64Array, ListArray, StringArray,
+    types::Int32Type,
+};
 use geotrove_tables::{ExportAsked, Format};
 use parquet::file::metadata::KeyValue;
 use serde_json::{Value, json};
@@ -131,7 +134,7 @@ fn csv_keeps_texts_from_running_as_formulas_and_numbers_as_numbers() {
 
     let expected = "'=name,depth,count,\"shape (WKT, EPSG:3035)\"\r\n\
                     '=1+1,-3.5,-1,POINT(16 48)\r\n\
-                    '@here,,2,POINT(16 48 -5)\r\n\
+                    '@here,,2,POINT Z (16 48 -5)\r\n\
                     '-3,inf,3,\r\n\
                     \"say \"\"a, b\"\"\nthen\",0.0,4,\r\n\
                     ,,5,\r\n";
@@ -173,4 +176,94 @@ fn first_difference(a: &Value, b: &Value) -> Option<(Value, Value)> {
             _ => (a != b).then(|| (a.clone(), b.clone())),
         },
     }
+}
+
+/// A collection of the given parts, each a whole shape in WKB.
+fn parts(kind: u32, parts: &[Vec<u8>]) -> Vec<u8> {
+    let mut wkb = vec![1];
+    wkb.extend(kind.to_le_bytes());
+    wkb.extend(u32::try_from(parts.len()).unwrap().to_le_bytes());
+    wkb.extend(parts.concat());
+    wkb
+}
+
+#[test]
+fn measures_are_named_and_surfaces_of_triangles_become_polygons() {
+    // A triangle is one ring of four points.
+    let mut triangle = vec![1];
+    triangle.extend([17_u32, 1, 4].iter().flat_map(|value| value.to_le_bytes()));
+    for value in [0.0_f64, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] {
+        triangle.extend(value.to_le_bytes());
+    }
+    let tin = parts(16, &[triangle]);
+    let shapes = vec![
+        Some(point(2001, &[1.0, 2.0, 7.0])),
+        Some(point(3001, &[1.0, 2.0, 3.0, 7.0])),
+        Some(parts(2004, &[point(2001, &[1.0, 2.0, 7.0])])),
+        Some(parts(7, &[tin])),
+    ];
+    let table = with_shapes(vec![("n", Arc::new(Int64Array::from(vec![1, 2, 3, 4])))], shapes);
+
+    let csv = export(&table, Format::Csv);
+    let lines: Vec<&str> = csv.split("\r\n").skip(1).collect();
+    assert_eq!(lines[0], "1,POINT M (1 2 7)");
+    assert_eq!(lines[1], "2,POINT ZM (1 2 3 7)");
+    assert_eq!(lines[2], "3,MULTIPOINT M (1 2 7)");
+    assert_eq!(lines[3], "4,\"GEOMETRYCOLLECTION(MULTIPOLYGON(((0 0,0 1,1 0,0 0))))\"");
+
+    let json: Value = serde_json::from_str(&export(&table, Format::Geojson)).unwrap();
+    assert_eq!(json["features"][0]["geometry"]["coordinates"], json!([1, 2]));
+    let surface = &json["features"][3]["geometry"]["geometries"][0];
+    assert_eq!(surface["type"], "MultiPolygon");
+    assert_eq!(surface["coordinates"], json!([[[[0, 0], [0, 1], [1, 0], [0, 0]]]]));
+}
+
+#[test]
+fn a_name_from_the_file_cannot_start_a_formula_in_the_header() {
+    let geo = json!({ "primary_column": "=shape" });
+    let table = write_about(
+        vec![("=shape", Arc::new(BinaryArray::from_opt_vec(vec![None])) as ArrayRef)],
+        1,
+        vec![KeyValue::new("geo".to_owned(), geo.to_string())],
+    );
+
+    assert_eq!(export(&table, Format::Csv), "\"'=shape (WKT, EPSG:3035)\"\r\n\"\"\r\n");
+}
+
+#[test]
+fn decimals_keep_every_digit_and_stay_numbers() {
+    let decimals = Decimal128Array::from(vec![-123_456_789_012_345_678_i128]).with_precision_and_scale(20, 2);
+    let names: DictionaryArray<Int32Type> = vec!["=a"].into_iter().collect();
+    let table = write(
+        vec![
+            ("amount", Arc::new(decimals.unwrap()) as ArrayRef),
+            ("name", Arc::new(names)),
+            ("empty", Arc::new(StringArray::from(vec![""]))),
+        ],
+        1,
+    );
+
+    assert_eq!(
+        export(&table, Format::Csv),
+        "amount,name,empty\r\n-1234567890123456.78,'=a,\r\n"
+    );
+    let json = export(&table, Format::Geojson);
+    let expected = r#""amount":-1234567890123456.78,"name":"=a","empty":"""#;
+    assert!(json.contains(expected), "{json}");
+}
+
+#[test]
+fn a_long_shape_that_many_rows_repeat_is_read_a_few_rows_at_a_time() {
+    let shape = vec![0_u8; 100_000];
+    let shapes: Vec<&[u8]> = vec![&shape; 2000];
+    let table = write_about(
+        vec![("shape", Arc::new(BinaryArray::from(shapes)) as ArrayRef)],
+        2000,
+        vec![KeyValue::new(
+            "geo".to_owned(),
+            json!({ "primary_column": "shape" }).to_string(),
+        )],
+    );
+
+    assert_eq!(export(&table, Format::Csv).lines().count(), 2001);
 }

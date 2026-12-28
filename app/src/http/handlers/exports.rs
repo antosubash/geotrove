@@ -111,9 +111,15 @@ async fn send(
         system: facts::crs_name(crs),
     };
     let asker = questions::asker(&auth, &request).await?;
-    let mut pieces = exports.start(files, &version, asked, asker).await?;
+    let is_guest = visitor.account().is_none();
+    let mut pieces = exports.start(files, &version, asked, asker, is_guest).await?;
     // Whatever cannot be read at all is told before the download starts.
-    let first = pieces.recv().await.unwrap_or_else(|| Err(broke_off()))?;
+    let Some(Ok(first)) = pieces.recv().await else {
+        return Err(laravel::abort_with(
+            422,
+            "This layer could not be written in that format. Download the file as it was uploaded.",
+        ));
+    };
 
     create!(AccessLog {
         user_id: visitor.account().map(|user| user.id),

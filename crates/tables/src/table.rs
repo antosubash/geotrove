@@ -18,6 +18,9 @@ use crate::{TableError, refused};
 /// What the rows that are looked at together should take, and how many there are at most.
 const BATCH_BYTES: i64 = 16 << 20;
 const BATCH_ROWS: usize = 8192;
+/// The same when every column is read. The sizes in the file are those of values that are stored once, however often
+/// they are repeated, and a shape is copied into each of its rows. So only a few rows are read at once.
+const WHOLE_ROWS: usize = 16;
 
 /// Where a table is stored.
 pub trait Source: Clone + Send + Sync + 'static {
@@ -112,7 +115,7 @@ impl<S: Source> Table<S> {
             ParquetRecordBatchReaderBuilder::new_with_metadata(self.fetch(about, &leaves)?, self.header.clone());
         let builder = builder
             .with_row_groups(vec![group])
-            .with_batch_size(batch_rows(about, &leaves));
+            .with_batch_size(batch_rows(about, &leaves).min(WHOLE_ROWS));
         Ok(builder.build()?)
     }
 
