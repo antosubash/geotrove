@@ -42,6 +42,7 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
     await test.step('the owner checks the photo with a key, and withholds it', async () => {
         const photo = page.getByRole('region', { name: 'Photo to check' });
         await expect(photo.getByRole('img')).toHaveJSProperty('complete', true);
+        await accessible(page);
         // A key that comes too soon is ignored, so that nobody approves a photo unseen.
         await expect(async () => {
             await photo.press('Enter', { timeout: 1000 });
