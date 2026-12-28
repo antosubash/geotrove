@@ -11,6 +11,7 @@ An open-source platform to keep, control and show public and private GIS data in
 
 - [Install on a server](docs/install.md)
 - [Design](docs/design.md)
+- [User guide](docs/guide.md)
 - [API for scripts and AI assistants](docs/api.md)
 - [Command line tool](docs/cli.md)
 - [Logo, colours and type](docs/brand.md)

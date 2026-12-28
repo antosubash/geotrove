@@ -7,6 +7,7 @@ import {
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
+    QuestionMarkCircleIcon,
     UserIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
@@ -14,6 +15,9 @@ import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import Mark from '@/components/Mark';
+
+/** A page of the project, not of this app: a plain link, which Inertia does not follow. */
+const GUIDE = 'https://github.com/antosubash/geotrove/blob/main/docs/guide.md';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
@@ -62,6 +66,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </Sidebar.Nav>
 
                 <Sidebar.Spacer />
+
+                <Sidebar.Nav>
+                    <Sidebar.Item icon={QuestionMarkCircleIcon} href={GUIDE} render={<a href={GUIDE} />}>
+                        User guide
+                    </Sidebar.Item>
+                </Sidebar.Nav>
 
                 {user ? (
                     <Dropdown position="top" align="start" className="max-lg:hidden">
