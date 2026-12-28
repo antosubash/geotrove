@@ -1,0 +1,154 @@
+# Sample privacy notice
+
+**This is a sample, not legal advice.** It is a starting point for the notice that your institute writes about its own Geotrove, for example under the General Data Protection Regulation (GDPR). Your data protection officer or a lawyer must check it before you publish it.
+
+The page `/privacy` shows two parts. The upper one is your notice, from the setting `privacy_notice`. The lower one, "What Geotrove stores", comes with the software. So the sample does not repeat every detail, and covers what the software cannot know: who is responsible, why, on which legal basis, for how long, and which rights people have.
+
+## Use it
+
+1. Copy the text below in the languages you need. The setting holds one text, so put several languages below each other. It may have 20,000 characters, and both samples together have about 11,000.
+2. Replace everything in `[square brackets]`, and delete what does not apply. Where the brackets offer a choice, keep one.
+3. Compare it with what you really do: your mail server, the logs of your web server, your backups, and other systems that get the data.
+4. Have it checked. Then delete its first line, which says that it is a sample.
+5. An administrator pastes it into **Privacy notice** on the settings page. Or, on the server:
+
+   ```sh
+   docker compose exec app geotrove settings:set privacy_notice "$(cat notice.txt)"
+   ```
+
+It is shown as plain text, with your line breaks. Bold text and links do not work there.
+
+These points need a decision of your own:
+
+- **Access log.** Geotrove deletes no lines from it by itself, and has no command for it. Lines also stay when a dataset is deleted.
+- **Failed emails and old invitations** go after 30 days, or after the days in the setting `leftovers_days`. If you change it, change the notice.
+- **Backups** still hold what was removed. [Backups](backups.md#protect-them) says how to get rid of it.
+- **Personal data inside uploaded files**, such as names in a table, or faces and number plates in photos. Those people do not read your notice when they are photographed, so ask what else you must tell them.
+
+When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits.
+
+## English
+
+```text
+[SAMPLE: replace everything in square brackets, have the text checked, then delete this line.]
+
+PRIVACY NOTICE
+
+Last changed: [date]
+
+1. Who is responsible
+[Name of the institute]
+[Street, postcode, town, country]
+Email: [address]
+Phone: [number]
+
+Our data protection officer: [name or office, email address, postal address]
+
+2. What this notice covers
+We use Geotrove to store, share and show geographic research data. This notice says why we process personal data for that, and which rights you have. Below it, under "What Geotrove stores", you find in detail which data the software keeps and who sees it.
+
+3. Why we process your data, and on which legal basis
+- To give you an account and access to datasets: your name, email address, login data and access rights. Legal basis: [Article 6(1)(e) GDPR, a task in the public interest, with (law) / Article 6(1)(b) GDPR, a contract with you / Article 6(1)(f) GDPR, our legitimate interest in working together on research data].
+- To send you emails about your account and about datasets: your name and email address. Legal basis: [as above]. You can turn off emails about shared datasets and finished files on your account page.
+- To let the owners of datasets see who opened and downloaded them: the access log, with your name, the action and the time. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in knowing how protected data is used / other].
+- To run the system safely and prevent misuse: your network address, the kind of browser and the pages you ask for. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in a safe system / other].
+- To keep and show research data that contains personal data, such as names in a table or people in a photo. Legal basis: [name it, for example Article 6(1)(e) or (f) GDPR together with the law on research that applies to you].
+
+4. Do you have to give us data?
+You can open public datasets without an account. For an account we need a name and an email address. Without them we cannot give you one.
+
+5. Who receives your data
+- Other users, as described below under "Who sees your name" and "Access log".
+- Our administrators, and [the company or department that runs the server].
+- [Name of the email provider], which delivers our emails.
+- [Name of the sign-in provider, such as our own sign-in system, Microsoft or Google], if you log in with an institute account.
+- [Others, or delete this line.]
+We do not sell your data.
+[We do not transfer data to countries outside the European Economic Area. / Data is transferred to (country), because (reason). It is protected by (adequacy decision, standard contractual clauses).]
+Everyone in the world can open what is public, including the name of its owner. If you connect an AI assistant to your account, the company that runs it receives what the assistant reads. You decide whether to do that.
+
+6. How long we keep it
+- Your account: until you close it, or until [rule, such as 12 months after you leave the institute].
+- Datasets and photos: until their owner deletes them[, or until (rule)].
+- The access log: [period and reason. The software does not delete it by itself]. If your account is closed, most lines stay without your name. The page says below which lines keep it.
+- Emails that could not be sent, and invitations that were used or have run out: 30 days.
+- The logs of our servers: [period].
+- Backups: [period]. Until then, they can still hold data that was removed.
+
+7. Cookies
+We only use cookies that are needed to log you in, to keep you logged in and to protect forms. We do not use advertising or tracking.
+
+8. Your rights
+You have the right to ask us which data we hold about you and to get a copy, to have wrong data corrected, to have data deleted, to have its use restricted, and to receive data that you gave us in a common format, each as far as the law provides for it.
+YOU CAN OBJECT, for reasons that arise from your situation, when we process your data for a task in the public interest or for a legitimate interest (Article 21 GDPR).
+If we process data because you agreed to it, you can withdraw that at any time. What was done until then stays lawful.
+On your account page you can change your name and email address, unless they come from our own sign-in, and close your account. While you still own datasets or projects, write to us. For everything else, also write to us: [email address].
+If you recognise yourself, your home or your vehicle in a photo, or find your data in a dataset, write to us, with the address of the page.
+You can complain to a data protection authority, for example to the one responsible for us: [name, address, website].
+
+9. Automated decisions
+We make no decisions about you by automated means alone, and create no profiles. A program looks for faces and number plates in uploaded photos in order to cover them. It does not recognise who someone is, and it can miss some.
+```
+
+## Deutsch
+
+```text
+[MUSTER: Alles in eckigen Klammern ersetzen, den Text prüfen lassen, dann diese Zeile löschen.]
+
+DATENSCHUTZERKLÄRUNG
+
+Stand: [Datum]
+
+1. Wer verantwortlich ist
+[Name des Instituts]
+[Straße, Postleitzahl, Ort, Land]
+E-Mail: [Adresse]
+Telefon: [Nummer]
+
+Unsere Datenschutzbeauftragte oder unser Datenschutzbeauftragter: [Name oder Stelle, E-Mail-Adresse, Postanschrift]
+
+2. Worum es geht
+Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Diese Erklärung sagt, warum wir dafür personenbezogene Daten verarbeiten und welche Rechte Sie haben. Darunter steht auf Englisch unter „What Geotrove stores“ im Einzelnen, welche Daten die Software speichert und wer sie sieht. Das Wichtigste daraus steht auch hier.
+
+3. Welche Daten wir verarbeiten, warum und auf welcher Rechtsgrundlage
+- Damit Sie ein Konto und Zugang zu Datensätzen haben: Name, E-Mail-Adresse, Anmeldedaten und Zugriffsrechte. Ihr Passwort speichern wir nur als Hash, aus dem es sich nicht ablesen lässt. Rechtsgrundlage: [Art. 6 Abs. 1 lit. e DSGVO, Aufgabe im öffentlichen Interesse, in Verbindung mit (Gesetz) / Art. 6 Abs. 1 lit. b DSGVO, Vertrag mit Ihnen / Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an der Zusammenarbeit mit Forschungsdaten].
+- Damit wir Ihnen E-Mails zu Ihrem Konto und zu Datensätzen schicken können: Name und E-Mail-Adresse. Rechtsgrundlage: [wie oben]. E-Mails über geteilte Datensätze und fertige Dateien können Sie auf Ihrer Kontoseite abschalten.
+- Damit die Eigentümerinnen und Eigentümer von Datensätzen sehen, wer sie geöffnet und heruntergeladen hat: das Zugriffsprotokoll mit Ihrem Namen, der Handlung und der Zeit. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse zu wissen, wie geschützte Daten genutzt werden / andere].
+- Damit das System sicher läuft und nicht missbraucht wird: Ihre Netzwerkadresse (IP-Adresse), die Art des Browsers und die aufgerufenen Seiten. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an einem sicheren System / andere].
+- Damit wir Forschungsdaten aufbewahren und zeigen können, die personenbezogene Daten enthalten, etwa Namen in einer Tabelle oder Menschen auf einem Foto. Rechtsgrundlage: [nennen, zum Beispiel Art. 6 Abs. 1 lit. e oder f DSGVO zusammen mit dem für Sie geltenden Forschungsrecht].
+
+4. Müssen Sie uns Daten geben?
+Öffentliche Datensätze können Sie ohne Konto öffnen. Für ein Konto brauchen wir einen Namen und eine E-Mail-Adresse. Ohne sie können wir Ihnen keines geben.
+
+5. Wer Ihre Daten erhält
+- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand etwas mit Ihnen teilt oder Sie etwas teilen oder jemandem schreiben, sieht die andere Person auch Ihre E-Mail-Adresse. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
+- Unsere Administratorinnen und Administratoren sowie [die Firma oder Abteilung, die den Server betreibt].
+- [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
+- [Name des Anmeldedienstes, etwa unser eigenes Anmeldesystem, Microsoft oder Google], wenn Sie sich mit einem Institutskonto anmelden.
+- [Weitere, oder diese Zeile löschen.]
+Wir verkaufen Ihre Daten nicht.
+[Wir übermitteln keine Daten in Länder außerhalb des Europäischen Wirtschaftsraums. / Daten werden nach (Land) übermittelt, weil (Grund). Sie sind geschützt durch (Angemessenheitsbeschluss, Standardvertragsklauseln).]
+Was öffentlich ist, kann jeder Mensch auf der Welt öffnen, auch den Namen der Eigentümerin oder des Eigentümers. Wenn Sie einen KI-Assistenten mit Ihrem Konto verbinden, erhält dessen Anbieter, was der Assistent liest. Ob Sie das tun, entscheiden Sie.
+
+6. Wie lange wir sie aufbewahren
+- Ihr Konto: bis Sie es schließen oder bis [Regel, etwa 12 Monate nach Ihrem Ausscheiden].
+- Datensätze und Fotos: bis die Eigentümerin oder der Eigentümer sie löscht[ oder bis (Regel)].
+- Das Zugriffsprotokoll: [Dauer und Grund. Die Software löscht es nicht von selbst]. Wenn Ihr Konto geschlossen ist, bleiben die meisten Zeilen ohne Ihren Namen stehen. Name und E-Mail-Adresse bleiben in Zeilen über Gruppen, neue Eigentümerinnen und Eigentümer, zurückgehaltene Fotos und Zugriffe der Administration.
+- E-Mails, die nicht zugestellt werden konnten, sowie benutzte und abgelaufene Einladungen: 30 Tage.
+- Die Protokolle unserer Server: [Dauer].
+- Sicherungskopien: [Dauer]. Bis dahin können sie noch Daten enthalten, die schon gelöscht sind.
+
+7. Cookies
+Wir verwenden nur Cookies, die nötig sind, um Sie anzumelden, angemeldet zu halten und Formulare zu schützen. Werbung und Tracking gibt es bei uns nicht.
+
+8. Ihre Rechte
+Sie haben, soweit das Gesetz es vorsieht, das Recht auf Auskunft über Ihre Daten und auf eine Kopie, auf Berichtigung, auf Löschung, auf Einschränkung der Verarbeitung und auf Übertragung der Daten, die Sie uns gegeben haben, in einem gängigen Format.
+SIE KÖNNEN WIDERSPRECHEN, wenn wir Ihre Daten für eine Aufgabe im öffentlichen Interesse oder für ein berechtigtes Interesse verarbeiten, und zwar aus Gründen, die sich aus Ihrer besonderen Situation ergeben (Art. 21 DSGVO).
+Wenn wir Daten verarbeiten, weil Sie eingewilligt haben, können Sie die Einwilligung jederzeit widerrufen. Was bis dahin geschah, bleibt rechtmäßig.
+Auf Ihrer Kontoseite ändern Sie Ihren Namen und Ihre E-Mail-Adresse, sofern sie nicht aus unserer eigenen Anmeldung stammen, und schließen Ihr Konto. Solange Ihnen noch Datensätze oder Projekte gehören, schreiben Sie uns. Auch für alles andere schreiben Sie uns: [E-Mail-Adresse].
+Wenn Sie sich, Ihr Zuhause oder Ihr Fahrzeug auf einem Foto erkennen oder Ihre Daten in einem Datensatz finden, schreiben Sie uns und nennen Sie die Adresse der Seite.
+Sie können sich bei einer Datenschutzbehörde beschweren, zum Beispiel bei der für uns zuständigen: [Name, Adresse, Website].
+
+9. Automatisierte Entscheidungen
+Wir treffen keine Entscheidungen über Sie, die allein auf automatisierter Verarbeitung beruhen, und erstellen keine Profile. Ein Programm sucht in hochgeladenen Fotos nach Gesichtern und Kennzeichen, um sie zu verdecken. Es erkennt nicht, wer jemand ist, und kann einzelne übersehen.
+```
