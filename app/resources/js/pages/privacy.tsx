@@ -106,6 +106,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             address.
                         </Fact>
                         <Fact>
+                            When you write to the owner of a dataset, they get your name and email address with the
+                            message. You do not see their address unless they answer.
+                        </Fact>
+                        <Fact>
                             Administrators see your name, your email address, your groups, when you last logged in, how
                             much you store and which of your files could not be converted, without the names of files or
                             datasets. An administrator can open a private dataset for one hour if they give a reason,

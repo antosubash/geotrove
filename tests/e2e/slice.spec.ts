@@ -195,7 +195,8 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of [dataset, `${dataset}/edit`, `${dataset}/log`, '/datasets', '/datasets/create']) {
         await fits(page, path);
     }
-    for (const path of ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/account', '/help']) {
+    const others = ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/account', '/help', '/privacy'];
+    for (const path of others) {
         await fits(page, path);
     }
     // A token is shown once, so its button may say "Copied" only when it was.
@@ -267,7 +268,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
 
 test('the pages for someone who is not logged in', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    for (const path of ['/', '/login', '/register', '/forgot-password', '/catalog', '/help']) {
+    for (const path of ['/', '/login', '/register', '/forgot-password', '/catalog', '/help', '/privacy']) {
         await fits(page, path);
     }
 });
