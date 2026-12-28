@@ -38,6 +38,14 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
 
             const tile = drawnTile(page, file.tiles);
             await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
+            // A cancelled upload leaves nothing behind, and the same file can go up at once.
+            const part = '**/versions/*/parts/*';
+            await page.route(part, () => {});
+            await page.getByRole('button', { name: 'Upload', exact: true }).click();
+            page.once('dialog', (dialog) => void dialog.accept());
+            await page.getByRole('button', { name: 'Cancel upload' }).click();
+            await expect(page.getByText('The upload was cancelled.')).toBeVisible();
+            await page.unroute(part);
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);
@@ -47,6 +55,11 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await page.getByRole('button', { name: 'Share', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Remove access for colleague' })).toBeVisible();
             shared.push({ url: page.url(), tile: drawn, tiles: file.tiles });
+
+            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.getByRole('button', { name: 'Copy link' }).click();
+            await expect(page.getByText('Link copied')).toBeVisible();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
         });
     }
 
@@ -57,6 +70,19 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         // The dataset page has a field of the same name, which would take the value while the style page loads.
         await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
         await page.getByLabel('Lowest value').fill('300');
+        await page.getByRole('button', { name: 'Save as default view' }).click();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
+
+        // A change that is not saved is not thrown away without a word.
+        await page.getByLabel('Highest value').fill('2000');
+        const asked = page.waitForEvent('dialog');
+        const leaving = page.getByRole('link', { name: 'Back to the dataset' }).click();
+        const question = await asked;
+        expect(question.message()).toContain('not saved');
+        await question.dismiss();
+        await leaving;
+        await expect(page).toHaveURL(/\/style$/);
+        // Closing or reloading would ask as well, so the change is saved before going on.
         await page.getByRole('button', { name: 'Save as default view' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
 
@@ -105,8 +131,21 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.setViewportSize({ width: 360, height: 740 });
         const path = new URL(shared[0]!.url).pathname;
         await fits(page, path);
+        // The long parts open on request, so that the file and the map are near the top.
+        await expect(page.getByLabel('Email address')).toBeHidden();
+        await page.getByRole('button', { name: 'Share with people' }).click();
+        await expect(page.getByLabel('Email address')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Delete the dataset' })).toBeHidden();
+        await page.getByRole('button', { name: 'Withdraw or delete' }).click();
+        await page.getByRole('button', { name: 'Delete the dataset' }).click();
+        await expect(page.getByLabel('Type delete to confirm')).toBeVisible();
+        // While the dialog is open, nothing behind it can be found.
+        await page.getByRole('button', { name: 'Cancel' }).click();
         const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
         await fits(page, style!);
+        // The map stays in sight while what draws it is set below.
+        await page.getByRole('link', { name: 'Back to the dataset' }).scrollIntoViewIfNeeded();
+        await expect(page.getByRole('region', { name: 'Map of the dataset' })).toBeInViewport({ ratio: 0.9 });
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
@@ -151,6 +190,22 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of ['/catalog', '/tokens', '/imports/zenodo']) {
         await fits(page, path);
     }
+    // On a phone the catalog opens its map and its filters on request, and the list can be searched.
+    await page.goto('/catalog');
+    const map = page.getByRole('region', { name: 'Map of dataset outlines' });
+    await expect(map).toHaveCount(0);
+    await expect(page.getByLabel('Data from')).toBeHidden();
+    await page.getByRole('button', { name: 'Show map' }).click();
+    await expect(map).toBeVisible();
+    await page.getByRole('button', { name: 'Filters' }).click();
+    await expect(page.getByLabel('Data from')).toBeVisible();
+
+    await page.goto('/datasets');
+    const found = page.getByRole('link', { name: /Snow_depth/ });
+    await page.getByLabel('Search your datasets').fill('no such title');
+    await expect(found).toHaveCount(0);
+    await page.getByLabel('Search your datasets').fill('snow_DEPTH');
+    await expect(found).toBeVisible();
     for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.

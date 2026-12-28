@@ -1,7 +1,9 @@
 import { Heading, Text } from '@fluxui-dev/react';
 
+import Plain from './Plain';
+
 export interface Opening {
-    /** Why the dataset cannot be made public now. */
+    /** Why the dataset cannot be opened that far now. */
     blocked: string | null;
     versions: OpenVersion[];
 }
@@ -20,30 +22,52 @@ export interface OpenVersion {
     attachments: { name: string; size: string }[];
 }
 
-/** Everything that others get once the dataset is public. */
-export default function WhatOpens({ versions }: Pick<Opening, 'versions'>) {
+interface Props extends Pick<Opening, 'versions'> {
+    /** Who gets it. */
+    to: 'everyone' | 'staff' | 'them';
+}
+
+const headings: Record<Props['to'], string> = {
+    everyone: 'What everyone will see',
+    staff: 'What all staff will see',
+    them: 'The files that they will see',
+};
+
+/** Everything that others get once the dataset is open to them. */
+export default function WhatOpens({ versions, to }: Props) {
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>What everyone will see</Heading>
-            <Text>The title, the description and all other details, your name, and the map.</Text>
+            <Heading level={2}>{headings[to]}</Heading>
+            <Text>
+                {to === 'them'
+                    ? 'And your name and the map.'
+                    : 'The title, the description and all other details, your name, and the map.'}
+            </Text>
             {versions.map((version) => (
                 <div key={version.id} className="flex flex-col gap-2">
                     <Text variant="strong" className="wrap-anywhere">
-                        Version {version.number}: {version.name} ({version.size})
+                        Version {version.number}: <Plain>{version.name}</Plain> ({version.size})
                     </Text>
                     {version.withdrawn && <Text>Withdrawn. It opens if you make it available again.</Text>}
                     {version.change_note && (
-                        <Text className="whitespace-pre-line wrap-anywhere">
-                            What has changed: {version.change_note}
+                        <Text className="wrap-anywhere">
+                            What has changed: <Plain>{version.change_note}</Plain>
                         </Text>
                     )}
                     <Contents version={version} />
                 </div>
             ))}
-            <Text>
-                The download is the file as you uploaded it. {WHOLE_FILE} A file that you add later opens once you
-                release it.
-            </Text>
+            {versions.length > 0 ? (
+                <Text>
+                    The download is the file as it was uploaded. {WHOLE_FILE} A file that is added later opens once you
+                    or an editor releases it.
+                </Text>
+            ) : (
+                <Text>
+                    There is no file yet that others could see. The first one that you or an editor uploads opens as
+                    soon as it is ready. One from an AI assistant waits until you release it.
+                </Text>
+            )}
         </div>
     );
 }
@@ -57,12 +81,12 @@ export function Contents({ version }: { version: OpenVersion }) {
         <>
             {version.layers.map((layer) => (
                 <Text key={layer.name} className="wrap-anywhere">
-                    Columns of “{layer.name}”: {layer.columns.join(', ') || 'none'}
+                    Columns of “<Plain>{layer.name}</Plain>”: <Plain>{layer.columns.join(', ') || 'none'}</Plain>
                 </Text>
             ))}
             {version.attachments.map((attachment) => (
                 <Text key={attachment.name} className="wrap-anywhere">
-                    Attached: {attachment.name} ({attachment.size})
+                    Attached: <Plain>{attachment.name}</Plain> ({attachment.size})
                 </Text>
             ))}
         </>

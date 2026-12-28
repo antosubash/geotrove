@@ -52,7 +52,7 @@ pub struct Cog {
     /// The bands that are drawn: red, green and blue, or a single one.
     pub(super) bands: Vec<usize>,
     pub(super) alpha_band: Option<usize>,
-    pub(super) nodata: Option<f64>,
+    nodata: Option<f64>,
     pub(super) palette: Option<Arc<[u16]>>,
 }
 
@@ -113,6 +113,13 @@ impl Cog {
     /// Whether a style can give classes their own colours: only a single band has values to name.
     pub fn takes_classes(&self) -> bool {
         self.bands.len() == 1
+    }
+
+    /// The value of pixels without data, as the pixels hold it. GDAL writes it as text, and a 32-bit raster holds it
+    /// rounded.
+    pub(super) fn nodata(&self, single: bool) -> Option<f64> {
+        self.nodata
+            .map(|value| if single { f64::from(value as f32) } else { value })
     }
 
     /// Roughly what keeping this raster open costs.

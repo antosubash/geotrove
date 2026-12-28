@@ -5,15 +5,23 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
-use crate::models::{Dataset, DatasetKind, Grant, User};
-use crate::services::{accounts, deletions, invitations};
+use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
+use crate::policies::Visitor;
+use crate::services::{accounts, deletions, groups, invitations};
+use crate::validation::Storable;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct NewGrant {
     #[transform(lowercase)]
-    #[validate(required, email, max_length(255))]
-    pub email: String,
+    #[validate(required_without(group), prohibits(group), email, max_length(255))]
+    pub email: Option<String>,
+    /// The name of a group, instead of the address of a person.
+    #[validate(max_length(255), Storable)]
+    pub group: Option<String>,
+    /// Left out, they may only see it, also if they could change it before.
+    #[serde(default)]
+    pub role: GrantRole,
     /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
     pub expires_at: Option<Timestamp>,
 }
@@ -22,60 +30,91 @@ impl NewGrant {
     /// The checked form, for a dataset of `owner`.
     pub async fn from(request: &Request, dataset: &Dataset, owner: &User) -> laravel::Result<Self> {
         let form = request.validate::<Self>().await?;
+        form.check(dataset, owner)?;
 
+        Ok(form)
+    }
+
+    /// What depends on the dataset and on the time.
+    pub fn check(&self, dataset: &Dataset, owner: &User) -> laravel::Result<()> {
         if dataset.kind == DatasetKind::Images {
             invalid!(email => "Photo collections cannot be shared yet.");
         }
 
-        if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
+        if self.expires_at.is_some_and(|end| end <= laravel::now().into()) {
             invalid!(expires_at => "Choose a date in the future.");
         }
-        if form.email == owner.email {
+        if self.email.as_ref() == Some(&owner.email) {
             invalid!(email => "You own this dataset, so you already have access.");
         }
 
-        Ok(form)
+        Ok(())
     }
 }
 
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    let person = give(&dataset, &request).await?;
+    let (name, role) = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
 
-    Ok(Redirect::back().with("status", format!("{} can now see this dataset.", person.name)))
+    Ok(Redirect::back().with("status", format!("{name} can now {} this dataset.", role.allows())))
 }
 
-/// Shares a dataset with the person that the form names. The caller has made sure that the visitor may.
-pub async fn give(dataset: &Dataset, request: &Request) -> laravel::Result<User> {
+/// Shares a dataset with the person or the group that the form names, and returns their name and role. The caller has made sure
+/// that the visitor may.
+pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<(String, GrantRole)> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
 
-    let Some(person) = accounts::confirmed(&form.email).await? else {
+    if form.email.is_none() {
+        // The rules of the form ask for one of the two.
+        let group = groups::chosen(visitor, form.group.as_deref()).await?;
+        groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.role, form.expires_at).await)?;
+
+        return Ok((group.name, form.role));
+    }
+
+    let Some(person) = give_to(dataset, &form).await? else {
         invalid!(
             email => "Nobody has confirmed an account with this address yet.",
             invite => "You can invite them by email.",
         );
     };
 
+    Ok((person.name, form.role))
+}
+
+/// Shares a dataset with the account that has this address, if there is one. The caller has checked the form.
+pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Option<User>> {
+    let person = match &form.email {
+        Some(email) => accounts::confirmed(email).await?,
+        None => None,
+    };
+    let Some(person) = person else {
+        return Ok(None);
+    };
+
     db::transaction(async |_| {
         // An open invitation would later set its own end date.
         invitations::close(dataset.id, &person.email).await?;
-        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.expires_at).await)
+        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.role, form.expires_at).await)
     })
     .await?;
 
-    Ok(person)
+    Ok(Some(person))
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     take_back(&dataset, grant).await?;
 
-    Ok(Redirect::back().with("status", "Access removed."))
+    Ok(Redirect::back().with(
+        "status",
+        "Removed. Someone who also has access through a group or a project keeps that.",
+    ))
 }
 
-/// Ends a person's access. The caller has made sure that the visitor may.
+/// Ends the access of a person or a group. The caller has made sure that the visitor may.
 pub async fn take_back(dataset: &Dataset, grant: i64) -> laravel::Result<()> {
     // The database counts up to what fits an i64, so take one and refuse the rest as not found.
     let grant = u64::try_from(grant).map_err(|_| laravel::abort(404))?;
@@ -89,7 +128,9 @@ pub async fn take_back(dataset: &Dataset, grant: i64) -> laravel::Result<()> {
     db::transaction(async |_| {
         // An open invitation would let them back in. It goes first, because someone who accepts it
         // right now holds it until their grant is stored.
-        invitations::close(dataset.id, &grant.user.email).await?;
+        if let Some(user) = grant.user.as_ref() {
+            invitations::close(dataset.id, &user.email).await?;
+        }
         Grant::query().filter(Grant::id.eq(grant.id)).delete().await
     })
     .await?;

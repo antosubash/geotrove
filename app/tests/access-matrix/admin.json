@@ -22,5 +22,27 @@
     "GET /admin/conversions": {
         "right": "administer",
         "answer": 200
+    },
+    "DELETE /admin/settings/{name}": {
+        "right": "administer",
+        "answer": "302 /"
+    },
+    "GET /admin/settings": {
+        "right": "administer",
+        "answer": 200
+    },
+    "PATCH /admin/settings/{name}": {
+        "right": "administer",
+        "send": {
+            "value": "2000000000"
+        },
+        "answer": "302 /"
+    },
+    "PUT /admin/accounts/{user}/storage-limit": {
+        "right": "administer",
+        "send": {
+            "gigabytes": 5
+        },
+        "answer": "302 /"
     }
 }

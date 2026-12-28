@@ -176,7 +176,17 @@ fn clean(tools: &Tools, folder: &str) -> Result<Outcome, Failure> {
 /// Each photo has a sandbox of its own, so that one which crashes or stalls the reader does not stop the others.
 pub fn read_one<T: DeserializeOwned>(tools: &Tools, args: &[&str]) -> Result<Result<T, String>, Failure> {
     let unreadable = || Failure::refused("This photo is damaged");
-    match tools.within(TIME_PER_PHOTO, || tools.read_or(unreadable, args)) {
+    read_one_within(tools, TIME_PER_PHOTO, unreadable, args)
+}
+
+/// `crashed` is the answer about a photo at which the reader crashes.
+pub fn read_one_within<T: DeserializeOwned>(
+    tools: &Tools,
+    limit: Duration,
+    crashed: impl FnOnce() -> Failure,
+    args: &[&str],
+) -> Result<Result<T, String>, Failure> {
+    match tools.within(limit, || tools.read_or(crashed, args)) {
         Ok(found) => Ok(Ok(found)),
         // The whole job has run out of time, not this photo.
         Err(failure) if tools.is_out_of_time() => Err(failure),

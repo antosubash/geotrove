@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { applyStyle, createDatasetMap, datasetStyle, popupContent, setLook, type MapVersion } from './dataset-map';
+import { applyStyle, createDatasetMap, datasetStyle, hideLayers, setLook, type MapVersion } from './dataset-map';
 
 type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
 
 const fake = vi.hoisted(() => ({
     handlers: new Map<string, unknown>(),
-    maps: [] as { options: any; removed: number; tiles: string[]; loaded: boolean; load: () => void }[],
+    maps: [] as { style?: any; options: any; removed: number; tiles: string[]; loaded: boolean; load: () => void }[],
 }));
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
@@ -16,6 +16,8 @@ vi.mock('maplibre-gl', () => ({
     removeProtocol: (name: string) => fake.handlers.delete(name),
     setWorkerUrl: () => {},
     NavigationControl: class {},
+    FullscreenControl: class {},
+    ScaleControl: class {},
     Map: class {
         removed = 0;
         loaded = true;
@@ -26,7 +28,12 @@ vi.mock('maplibre-gl', () => ({
             fake.maps.push(this);
         }
         addControl() {}
+        style: any;
+        getCanvas() {
+            return { addEventListener() {} };
+        }
         setStyle(style: any) {
+            this.style = style;
             this.tiles = style.sources.data.tiles;
         }
         touchZoomRotate = { disableRotation: () => {} };
@@ -92,6 +99,7 @@ beforeEach(() => {
     fake.maps.length = 0;
     fake.handlers.clear();
 });
+beforeEach(() => vi.stubGlobal('document', { createElement: () => ({}) }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('createDatasetMap', () => {
@@ -249,22 +257,31 @@ describe('the outline of the countries', () => {
     });
 });
 
-describe('popupContent', () => {
-    it('shows markup in a name or a value as plain text', () => {
-        const element = () => ({ children: [] as unknown[], className: '', textContent: '', append: vi.fn() });
-        const made: ReturnType<typeof element>[] = [];
-        vi.stubGlobal('document', {
-            createElement: () => {
-                made.push(element());
-                return made.at(-1);
-            },
-        });
-        const markup = '<img src=x onerror=alert(1)>';
+describe('hideLayers', () => {
+    const drawn = (style: any) =>
+        style.layers
+            .filter((layer: any) => layer.source === 'data' && layer.layout?.visibility !== 'none')
+            .map((layer: any) => layer['source-layer']);
 
-        popupContent([markup, 'missing'], { [markup]: markup });
+    it('takes every part of a layer off the map, and puts it back', async () => {
+        const { map, seen } = await open(vector);
 
-        // `textContent` only, so nothing is read as HTML.
-        expect(made.map((one) => one.textContent)).toEqual(['', markup, markup, 'missing', '–']);
-        expect(made.some((one) => 'innerHTML' in one)).toBe(false);
+        hideLayers(map, vector, ['countries']);
+        expect([...new Set(drawn(seen.style))]).toEqual(['places']);
+
+        hideLayers(map, vector, []);
+        expect(new Set(drawn(seen.style))).toEqual(new Set(['places', 'countries']));
+    });
+
+    it('keeps a layer off the map when the style changes', async () => {
+        const { map, seen } = await open(vector);
+        hideLayers(map, vector, ['places']);
+
+        applyStyle(map, vector, {
+            type: 'layers',
+            layers: [{ name: 'places', colour: '#000000', label: 'name' }],
+        } as never);
+
+        expect([...new Set(drawn(seen.style))]).toEqual(['countries']);
     });
 });

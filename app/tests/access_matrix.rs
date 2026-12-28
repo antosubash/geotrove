@@ -18,7 +18,8 @@
 //! was refused. More fields are optional:
 //!
 //! - `public` is true if a name in braces in the address says nothing about a dataset. All other such
-//!   addresses hide what the name stands for, so they need a right.
+//!   addresses hide what the name stands for, so they need a right. It is also true for a proposal of an assistant,
+//!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is.
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
 //!   created, before the owner lets assistants read it.
@@ -40,7 +41,7 @@
 //! Laravel's list of routes.
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 
 use app::models::{Dataset, User};
@@ -340,7 +341,8 @@ fn a_route_without_a_right_is_refused() {
     assert!(refused(json!({ "right": "none", "guest": 200, "verified": 200 })));
 }
 
-// Each of these takes a share of the routes, so that they run at the same time.
+// Each of these takes a share of the routes, so that they run at the same time. Many small ones also take less time in
+// total: a test keeps all its rows until it ends, and every question gets slower with them.
 #[laravel::test]
 async fn every_route_answers_as_listed_1(app: Application) -> laravel::Result<()> {
     routes_answer_as_listed(app, 0).await
@@ -361,7 +363,47 @@ async fn every_route_answers_as_listed_4(app: Application) -> laravel::Result<()
     routes_answer_as_listed(app, 3).await
 }
 
-const SHARES: usize = 4;
+#[laravel::test]
+async fn every_route_answers_as_listed_5(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 4).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_6(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 5).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_7(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 6).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_8(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 7).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_9(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 8).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_10(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 9).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_11(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 10).await
+}
+
+#[laravel::test]
+async fn every_route_answers_as_listed_12(app: Application) -> laravel::Result<()> {
+    routes_answer_as_listed(app, 11).await
+}
+
+const SHARES: usize = 12;
 
 /// Whether `people` in `support/mod.rs` puts this person into the project.
 fn in_project(who: &str) -> bool {
@@ -375,6 +417,19 @@ fn in_project(who: &str) -> bool {
     .contains(&who)
 }
 
+/// Every page names the account of whoever asks, which is another one in each world.
+fn without_account(answer: Vec<String>) -> Vec<String> {
+    let cut = |part: String| match part.split_once("\"auth\":{\"user\":{") {
+        Some((before, after)) => {
+            let (_, after) = after.split_once('}').expect("the end of the account");
+            format!("{before}{after}")
+        }
+        None => part,
+    };
+
+    answer.into_iter().map(cut).collect()
+}
+
 async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
     // Nothing converts here.
     let _queue = queue::fake();
@@ -382,6 +437,10 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
     let (matrix, levels, project_levels) = (matrix(), levels(), project_levels());
+
+    // What does not exist answers the same in every situation, so each person asks for it only once in each way, with a
+    // body and without. An address that also names something of a world is different in each, so it is asked for again.
+    let mut known: HashMap<_, Vec<String>> = HashMap::new();
 
     for ((situation, rights), (route_name, route)) in levels.iter().flat_map(|level| {
         matrix
@@ -393,11 +452,19 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
         let (method, uri) = route_name.split_once(' ').expect("a method and an address");
         let name = format!("{route_name} ({situation})");
         let method: Method = method.parse().expect("a method");
-        let world = World::create(&app, &files, Some(situation), route.version()).await?;
-        let addresses = world.addresses(uri);
-        let address = &addresses[0];
+        let mut world = World::create(&app, &files, Some(situation), route.version()).await?;
+        let mut has_changed = false;
+        let names: Vec<_> = world.people.everyone().iter().map(|(who, _)| *who).collect();
 
-        for (who, person) in world.people.everyone() {
+        for who in names {
+            // Two people may change the same thing, and the second would find it changed already.
+            if has_changed && rights[who] >= Right::Edit {
+                world = World::create(&app, &files, Some(situation), route.version()).await?;
+                has_changed = false;
+            }
+            let person = world.people.find(who);
+            let addresses = world.addresses(uri);
+            let address = &addresses[0];
             let right = rights[who];
             let to_project = project_levels[project_in(situation)][who];
             let body = body_of(&world, route);
@@ -438,22 +505,30 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
                 continue;
             }
+            has_changed |= method != Method::GET && right >= Right::Edit && got != json!(404);
 
             if got == json!(404) {
                 // Someone who guesses must not learn from any answer whether they are right. A wrong
                 // form must not answer differently either.
                 let mut bodies = vec![None];
                 bodies.extend(body.as_ref().map(Some));
-                for headers in &ways {
+                for (way, headers) in ways.iter().enumerate() {
                     for body in bodies.iter().copied() {
                         app.travel(1.minutes());
                         let mut answers = Vec::new();
                         for address in &addresses {
+                            let asked = (method.clone(), address.clone(), who, way, body.is_some());
+                            if let Some(answer) = known.get(&asked) {
+                                answers.push(answer.clone());
+                                continue;
+                            }
                             let response = ask(&app, &method, address, headers, body, world.sender(person)).await;
                             if response.status() != 404 {
                                 wrong.push(format!("{name} as {who}: {} for {address}", response.status()));
                             }
-                            answers.push(comparable(&response, address));
+                            let answer = without_account(comparable(&response, address));
+                            known.insert(asked, answer.clone());
+                            answers.push(answer);
                         }
                         if answers.iter().any(|answer| *answer != answers[0]) {
                             wrong.push(format!(
@@ -583,13 +658,32 @@ async fn a_bad_token_gets_401_everywhere(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test]
-async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -> laravel::Result<()> {
+async fn every_token_gets_what_its_scopes_and_its_kind_allow_1(app: Application) -> laravel::Result<()> {
+    tokens_get_what_is_listed(app, 0).await
+}
+
+#[laravel::test]
+async fn every_token_gets_what_its_scopes_and_its_kind_allow_2(app: Application) -> laravel::Result<()> {
+    tokens_get_what_is_listed(app, 1).await
+}
+
+#[laravel::test]
+async fn every_token_gets_what_its_scopes_and_its_kind_allow_3(app: Application) -> laravel::Result<()> {
+    tokens_get_what_is_listed(app, 2).await
+}
+
+#[laravel::test]
+async fn every_token_gets_what_its_scopes_and_its_kind_allow_4(app: Application) -> laravel::Result<()> {
+    tokens_get_what_is_listed(app, 3).await
+}
+
+async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::Result<()> {
     let _queue = queue::fake();
     let files = Files::make();
     let assistants = assistant_levels();
     let people = &levels()["held back"];
 
-    for route in api_routes() {
+    for route in api_routes().skip(share).step_by(4) {
         for (holder, may_write) in [
             (Holder::Script, false),
             (Holder::Script, true),
@@ -611,11 +705,18 @@ async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -
             };
 
             for (situation, rights) in situations {
-                let world = World::create(&app, &files, None, route.3.version()).await?;
+                let mut world = World::create(&app, &files, None, route.3.version()).await?;
                 arrange_for_assistants(situation, &world.people).await?;
+                let mut has_changed = false;
+                let names: Vec<_> = world.people.everyone().iter().map(|(who, _)| *who).collect();
 
-                for (who, person) in world.people.everyone() {
-                    let Some(person) = person else { continue };
+                for who in names {
+                    if has_changed && rights[who] >= Right::Edit {
+                        world = World::create(&app, &files, None, route.3.version()).await?;
+                        arrange_for_assistants(situation, &world.people).await?;
+                        has_changed = false;
+                    }
+                    let Some(person) = world.people.find(who) else { continue };
                     let case = format!("as {who}, {holder:?}, may write: {may_write} ({situation})");
                     let token = tokens::issue(person, "Test", holder, may_write, 30).await?;
                     if person.disabled_at.is_some() {
@@ -644,6 +745,7 @@ async fn every_token_gets_what_its_scopes_and_its_kind_allow(app: Application) -
                     let body = body_of(&world, &route.3);
                     let response = ask(&app, method, &address, &headers, body.as_ref(), sender).await;
                     assert_eq!(answer(&app, &response), expected, "{name} {case}");
+                    has_changed |= *method != Method::GET && rights[who] >= Right::Edit;
                     if rights[who] < Right::See {
                         let text = response.text();
                         assert!(

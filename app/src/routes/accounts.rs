@@ -4,7 +4,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{
-    password_reset_links, password_resets, registrations, sessions, social, verifications,
+    confirmations, password_reset_links, password_resets, registrations, sessions, social, two_step_challenges,
+    verifications,
 };
 use crate::settings;
 
@@ -21,6 +22,9 @@ pub fn routes(route: &mut Router) {
 
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
+        route.get("/login/code", two_step_challenges::create);
+        // Laravel limits the codes per account.
+        route.post("/login/code", two_step_challenges::store);
         route.get("/auth/{provider}/redirect", social::redirect);
         route.get("/auth/{provider}/callback", social::callback);
 
@@ -37,6 +41,11 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
+
+        route.get("/confirm-password", confirmations::create);
+        route
+            .post("/confirm-password", confirmations::store)
+            .middleware(Throttle::per_minute(6).bucket("account-password"));
 
         route.get("/verify-email", verifications::create);
         route

@@ -24,16 +24,19 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `POST /api/datasets` | write | Creates one from `title`, `licence` and an optional `description`. Answers with its `id`. For a collection of photos also send `kind: "images"` and `rights_confirmed: true`, which says that you may upload them. Its `licence` has to be one of those [below](#collections-of-photos). |
 | `GET /api/datasets/{dataset}` | read | Its details, what you may do with it, and its newest released `version`, with the SHA-256 `checksum` of its file. `withdrawn` says when and why its owner withdrew that version, and then only people who may edit the dataset get `version`. |
 | `PATCH /api/datasets/{dataset}` | write | Changes the details you send and leaves the others: `title`, `description`, `licence`, `keywords`, `authors`, `covers_from`, `covers_to`, `source_url`, `source_doi`. `keywords` and `authors` are lists. `null` empties an optional one. |
-| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. Only for its owner. |
-| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, until `expires_at` if you send it. |
-| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends someone's access. |
-| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. |
+| `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. A group has a `name` and no `email`. Only for its owner. |
+| `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, or with the group that has the name `group`, until `expires_at` if you send it. With the `role` `editor` they may also change its details and style, and upload and release files. Without a `role` they become a `viewer`, also if they were an editor before. Staff can name every group, others only those that they are in. |
+| `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends this share. Access that someone also has through a group or a project stays. |
+| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. A file that the owner has no room for is refused with 422, and `errors.size` says so, to the owner also how much is left. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
 | `POST /api/versions/{version}/complete` | write | Ends the upload and starts the conversion. You may repeat it after a lost answer. |
 | `DELETE /api/versions/{version}/upload` | write | Gives up an unfinished upload. |
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `POST /api/versions/{version}/release` | write | Gives a ready version to everyone who sees the dataset. The first one is released by itself, unless an assistant uploaded it and others can find the dataset. |
+| `POST /api/versions/{version}/values` | read | The value of each band of a raster [at a place](#questions-about-the-data). |
+| `POST /api/versions/{version}/rows` | read | Rows of a vector file, with [filters](#questions-about-the-data). |
+| `POST /api/versions/{version}/summary` | read | Counts, sums, means, lowest and highest values of those rows. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
 
 The owner sees in the access log that you read the details or downloaded the file, and that you did it with a script or an assistant.
@@ -49,10 +52,58 @@ The owner sees in the access log that you read the details or downloaded the fil
 | 409 | Not in this state. `message` says why: the file is not ready yet, the version is withdrawn and cannot be released, parts are missing or have the wrong size, the upload has already finished, or it has ended and has to start again. |
 | 410 | The version has been withdrawn. |
 | 411 | A part was sent without `Content-Length`. |
-| 413 | A part is larger than `part_size`. |
+| 413 | A part is larger than `part_size`, or than the announced size leaves for it. |
 | 416 | The `Range` is outside the file. |
 | 422 | A field is wrong. `errors` names each one. |
 | 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
+
+## Questions about the data
+
+Vector files answer questions about their rows. Send the question as JSON. It changes nothing, so a read-only token is enough.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/rows" -d '{
+  "filters": [{"column": "people", "is": "at_least", "value": 1000000}],
+  "columns": ["name", "people"],
+  "sort": {"column": "people", "descending": true},
+  "limit": 5
+}'
+```
+
+`rows` gives as `column_count` how many columns there are, the `columns` of the answer with their types, the `rows` with their values in the same order, and as `fitting` how many rows fit, also those that are not given.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/summary" -d '{
+  "group_by": ["country"],
+  "summaries": [{"of": "sum", "column": "people"}, {"of": "count", "column": "name"}]
+}'
+```
+
+`summary` gives the `groups`, each with its `values` of the columns in `group_by`, its number of `rows` and its `summaries` in the order of the question. The groups with the highest first summary come first, or with `"lowest_first": true` the lowest. `group_count` is the number of all groups. Without `group_by` there is one group.
+
+- `layer` is the number of the layer, from 1. You need it only if the file has several.
+- `is` can be `equal`, `not_equal`, `less_than`, `at_most`, `more_than`, `at_least`, `one_of` with a list, `contains`, `empty` or `not_empty`. A row has to fit all filters. `contains` ignores upper and lower case.
+- `of` can be `count`, `sum`, `mean`, `min` or `max`. Empty values are left out.
+- A missing value, a text without characters and "not a number" are all empty. They fit only the filter `empty` and show as `null`.
+- Texts sort by their character codes, so capital letters come before small ones. A text of more than 200 characters is cut off in the answer and ends in `…`.
+- Infinity and whole numbers beyond 64 bits come as texts, because JSON has no numbers for them.
+- Shapes, lists and other nested values cannot be asked about.
+- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say.
+- To read on, give in `skip` how many rows to pass over, and in `skip_columns` how many columns. With `sort`, `skip` can be at most 1,000. For a whole large file, download it.
+- A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
+- A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.
+
+A raster gives its values at a place, in degrees:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/values" -d '{
+  "longitude": 15.6, "latitude": 48.4
+}'
+```
+
+`values` has one value for each band, and `null` where there is no data. A band that only says where data is (alpha) has none. Infinity comes as text. `inside` is `false` for a place outside the raster. The values are those of the copy for the map, so one may come from the pixel beside. `bands` is the number of all bands in the file, also that one. If there are more than four, the copy has only those that the map draws: the first, or the first three if they are colours. Values are as stored, without the scale and offset that some files name.
+
+The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table and taps on a raster count as well, for each account. Guests are counted by their network address.
 
 ## Collections of photos
 
@@ -65,15 +116,15 @@ When you create one or change its `licence`, send exactly one of these: `All rig
 What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
 
 - It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
-- It changes a dataset only while nobody but you can open it, and its project could not open it to others either.
-- It never shares anything, and never learns who has access.
+- It changes a dataset on its own only while nobody but you can open it, its project could not open it to others either, and no day is set on which it becomes public.
+- It never shares or deletes anything on its own, and never learns who has access.
 - It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
 
 ## The MCP server
 
-AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
+AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets, and ask about their data, at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
 
-1. Create a token for an AI assistant, as above. It needs the right to make changes only for the last three tools below.
+1. Create a token for an AI assistant, as above. It needs the right to make changes for `create_dataset` and everything below it in the table.
 2. Add the server to the assistant. In Claude Code:
 
 ```sh
@@ -87,8 +138,16 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
+| `read_rows` | Gives rows of a vector file that fit some filters. |
+| `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
+| `read_values` | Gives the values of a raster at a place. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
-| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
-| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. |
+| `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. For a dataset that others can open, it gives only the page. No file goes through the MCP server. |
+| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. For any other of yours, it proposes the change. |
+| `share_dataset`, `stop_sharing_dataset` | Proposes to let one person see a dataset, or to end that. You share with groups and editors on the page. |
+| `delete_dataset` | Proposes to delete a dataset. |
+| `check_proposal` | Says whether you have confirmed or declined what it proposed. |
 
-Everyone who comes this way counts as an AI assistant, also with the token of a script. It cannot share, publish or delete anything.
+A proposal changes nothing. The assistant gives you a link to a page that shows exactly what would happen, and there you confirm or decline it. **To confirm** in the menu lists what waits for you. A proposal ends after a day, or when you end the token. It never waits in the API or the command line tool.
+
+Everyone who comes this way counts as an AI assistant, also with the token of a script.

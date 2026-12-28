@@ -22,16 +22,17 @@ use crate::services::details::{self, Described};
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
 use crate::services::tiles::Tiles;
+use crate::validation::reasons;
 
 /// Datasets in one answer.
 const PER_PAGE: u64 = 20;
 
 /// The same for a dataset that is hidden and for one that does not exist.
-const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for can open it \
-in Geotrove, its owner has not let AI assistants read it.";
+pub(super) const NOT_FOUND: &str = "There is no dataset with this id that you may read. If the person you work for \
+can open it in Geotrove, its owner has not let AI assistants read it.";
 
 pub(super) static ALL: LazyLock<ToolRouter<Geotrove>> =
-    LazyLock::new(|| Geotrove::tool_router() + Geotrove::changing());
+    LazyLock::new(|| Geotrove::tool_router() + Geotrove::question_router() + Geotrove::changing());
 
 // An unknown name is an error, or a misspelled filter would list everything.
 #[derive(Deserialize, JsonSchema)]
@@ -187,10 +188,7 @@ impl Geotrove {
                 "This dataset holds photos. Only rasters have a picture here.",
             ));
         }
-        let version = DatasetVersion::newest_shown(dataset.id)
-            .await?
-            .ok_or_else(|| laravel::abort_with(409, "This dataset has no file that is ready."))?;
-        let version = DatasetVersion::served_to(&self.visitor, version.id).await?;
+        let version = self.version(&dataset).await?;
         let meta = Meta::of(&version)?;
         let Meta::Raster(raster) = &meta else {
             return Err(laravel::abort_with(
@@ -228,8 +226,17 @@ impl Geotrove {
         Ok(result)
     }
 
-    async fn dataset(&self, asked: &One) -> laravel::Result<Dataset> {
+    pub(super) async fn dataset(&self, asked: &One) -> laravel::Result<Dataset> {
         Dataset::seen_or_404(&self.visitor, asked.id()?).await
+    }
+
+    /// The version whose file the tools read.
+    pub(super) async fn version(&self, dataset: &Dataset) -> laravel::Result<DatasetVersion> {
+        let version = DatasetVersion::newest_shown(dataset.id)
+            .await?
+            .ok_or_else(|| laravel::abort_with(409, "This dataset has no file that is ready."))?;
+
+        DatasetVersion::served_to(&self.visitor, version.id).await
     }
 }
 
@@ -245,9 +252,7 @@ pub(super) fn finish(result: laravel::Result<CallToolResult>, not_found: &str) -
     } else if error.status() == 404 {
         not_found.to_owned()
     } else if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
-        // All at once, so that one more try is enough.
-        let messages: Vec<_> = invalid.errors().values().flatten().map(ToString::to_string).collect();
-        messages.join(" ")
+        reasons(invalid)
     } else if error.status().is_client_error() {
         error.to_string()
     } else {

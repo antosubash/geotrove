@@ -40,11 +40,12 @@ Every upload starts private to its owner. The owner then picks one of five level
 - A dataset can switch to public on a set date, for example when a paper appears.
 - People who cannot find a dataset get “not found”, never “no permission”, so its existence stays hidden.
 - Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.
+- Only invited people and institute staff get an account, unless an administrator opens registration to everyone.
 - Administrators manage accounts and groups, and see no private data by default. They can open a dataset for one hour with a reason. The log records it, and the owner sees it.
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
   - **Withdrawing can be undone** and changes no file. The page says when and why to those who could already see it. No older version takes its place, because it may have the same fault, but each one keeps its own page. The owner still gets the file.
-  - **Deleting is final,** so the owner types the title first. The rows go at once, and the files right after. A list of what was deleted stays, so that files are removed even if the storage fails at that moment, and so that restoring a backup does not bring the data back.
-- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data.
+  - **Deleting is final,** so the owner types `delete` first. The rows go at once, and the files right after. A list of what was deleted stays, so that files are removed even if the storage fails at that moment, and so that restoring a backup does not bring the data back.
+- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data. People close their own account once they own no dataset or project. The access log keeps its lines, without their name.
 
 ## AI assistants, scripts and the command line
 
@@ -55,6 +56,7 @@ What an outside assistant reads goes to the company that runs it. So a person's 
 - **Owners decide.** An assistant can read public datasets, and others only if the owner has turned on “AI assistants may read this”. The setting always starts off, and only the owner can change it, in the browser. Otherwise the assistant gets “not found”.
 - **An assistant may read, upload and edit on its own.** Sharing, publishing and deleting wait until the person confirms them in the browser, because text inside a dataset can hold instructions meant to trick an assistant. So does any change to a dataset that others can find or open, now or from a set date, since it could carry private data to them.
 - **Every token and connection has limits.** It is read-only or read-and-write, has an end date, and can be ended at once.
+- **Questions, not a query language.** Assistants and scripts can filter, sort and sum up the rows of a vector file, and read the values of a raster at a place. They pick from fixed lists, so a question cannot reach another file or the network. Settings limit how many there are and how long each may take. People read a raster's values with a tap on the map.
 - **AI features inside the app are off by default.** The institute picks the provider, or runs a model on its own server. An outside provider gets only what an outside assistant could read.
 
 The platform cannot always tell a person from an agent. Everything that comes through MCP counts as an assistant, and so does a token marked “for an AI assistant”. An agent that uses the command line with an ordinary token, or controls the person's own browser, looks like that person.
@@ -89,7 +91,7 @@ flowchart TB
 - **The converter** opens files that strangers may have made, so it has no network and no storage credentials, and each conversion sees only its own files. Each job runs in a bubblewrap sandbox inside the converter's container, with a system call filter that stops it from making namespaces of its own. For this, the container gets a few more system calls than Docker allows by default, listed at the end of `services/convert/seccomp.json`, and runs without Docker's AppArmor profile, because that forbids mounting. It has no root rights and none of Docker's default capabilities. The server must let ordinary programs create user namespaces, which recent Ubuntu versions block by default.
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
-- **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. A page can follow with the administration screens. Environment variables hold only what the system needs to start.
+- **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. Administrators can also change those on a page that cannot open private data. Where email goes and how people sign in stay with the command: whoever changes them could get into any account. Environment variables hold only what the system needs to start.
 - **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. There is no street map for now.
 - **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
@@ -98,6 +100,8 @@ flowchart TB
 The platform keeps the original file untouched and makes a map-ready copy. The design allows for files of up to 300 GB.
 
 **For now, a file may be at most 1 GB.** The setting `upload_limit` holds the limit, so raising it needs neither a code change nor a restart. Before it is raised, the large-file run in the build plan is repeated at the new size.
+
+**Each person can have a storage limit.** The setting `storage_limit` holds the one for everyone, and administrators can give single accounts another. Without a setting there is no limit. Files are refused before they are sent, whichever way they come. An upload or import that is still running counts in full, so that several at once cannot pass the limit together. The files of a dataset count for its owner, also when an editor uploads them; the editor learns only that there is no room. Whoever may upload can give up an upload that was left. Map copies and the photos of an archive count once they are made, and can take a person over the limit, because their size is not known before.
 
 1. The browser or a command-line tool uploads in pieces and resumes after a dropped connection.
 2. A worker checks the file in an isolated container with no network access.
@@ -144,7 +148,7 @@ Release 1 has six screens:
 - **Upload:** drop a file, watch the conversion, complete the details.
 - **Style editor:** colours, value range, labels and popups, saved as the default view.
 - **Sharing:** the access levels, people, end dates and the access log.
-- **Administration:** accounts, groups, storage use and failed conversions.
+- **Administration:** accounts, groups, storage use, failed conversions and warnings about faults: a nearly full disk, a failed or missing backup, stuck or failing conversions and emails that cannot be sent. Administrators get an email too, except about email.
 
 ## Releases
 

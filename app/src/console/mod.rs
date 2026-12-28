@@ -7,20 +7,26 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
+use laravel::time::Timestamp;
 use laravel::validation::{Validate, ValidationError};
 
 use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, deletions, images, imports, invitations, uploads};
+use crate::services::{accounts, conversions, deletions, images, imports, invitations, proposals, uploads, warnings};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("uploads:clean").daily().without_overlapping();
     schedule.command("auth:prune-tokens").daily().without_overlapping();
+    schedule.command("proposals:clean").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
+    schedule
+        .command("health:check")
+        .every_five_minutes()
+        .without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -28,6 +34,15 @@ fn schedule(schedule: &mut Schedule) {
 pub async fn clean_uploads(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let removed = uploads::give_up_abandoned(&files, laravel::now().minus(7.days()).into()).await?;
     console.success(format!("Unfinished uploads removed: {removed}."));
+
+    Ok(())
+}
+
+/// Remove what AI assistants proposed more than 30 days ago.
+#[command("proposals:clean")]
+pub async fn clean_proposals(console: &mut Console) -> laravel::Result<()> {
+    let removed = proposals::remove_old().await?;
+    console.success(format!("Old proposals removed: {removed}."));
 
     Ok(())
 }
@@ -63,14 +78,9 @@ pub async fn administer(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let email = email.to_lowercase();
-    let Some(mut user) = User::query().filter(User::email.eq(&email)).first().await? else {
-        console.error("There is no account with this address.");
+    let Some(mut user) = account(&email, !remove, console).await? else {
         return Ok(1);
     };
-    if !remove && Visitor::in_browser(Some(user.clone())).account().is_none() {
-        console.error("This account is disabled, or its address is not confirmed yet.");
-        return Ok(1);
-    }
 
     update!(user { is_admin: !remove }).await?;
     console.success(if remove {
@@ -82,11 +92,94 @@ pub async fn administer(
     Ok(0)
 }
 
+/// Turn off two-step sign-in for someone who has lost their phone and their recovery codes.
+#[command("accounts:two-step-off")]
+pub async fn end_two_step(
+    /// The email address of the account.
+    email: Option<String>,
+    /// Turn it off for everyone, after a restore with another `APP_KEY`.
+    #[arg(long, conflicts_with = "email", required_unless_present = "email")]
+    all: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let email = email.map(|email| email.to_lowercase());
+    let ended = accounts::end_two_step(email.as_deref()).await?;
+    if !all && ended == 0 {
+        console.error("No account with this address uses two-step sign-in.");
+        return Ok(1);
+    }
+    console.success(format!(
+        "Two-step sign-in is off for {ended} account(s), which are signed out in every browser."
+    ));
+
+    Ok(0)
+}
+
+/// The longest that someone counts as staff by hand.
+const MOST_DAYS: u16 = 366;
+
+/// Say how many days someone counts as staff, who see what is open to all staff. 0 ends it. Signing in with an institute
+/// account can make them staff too, whatever this says.
+#[command("accounts:staff")]
+pub async fn staff(
+    /// The email address of the account.
+    email: String,
+    /// From now on. At most 366, so that people who leave lose access by themselves.
+    #[arg(long)]
+    days: u16,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    if days > MOST_DAYS {
+        console.error(format!("Choose at most {MOST_DAYS} days."));
+        return Ok(1);
+    }
+    let email = email.to_lowercase();
+    let Some(mut user) = account(&email, days > 0, console).await? else {
+        return Ok(1);
+    };
+
+    let until: Option<Timestamp> = (days > 0).then(|| laravel::now().plus(i64::from(days).days()).into());
+    update!(user {
+        staff_by_hand_until: until
+    })
+    .await?;
+    console.success(if until.is_some() {
+        format!("{email} counts as staff for {days} days.")
+    } else {
+        format!("{email} no longer counts as staff by this command.")
+    });
+
+    Ok(0)
+}
+
+/// The account with this address. `gives` says that it is about to get a right, which only a working one may.
+async fn account(email: &str, gives: bool, console: &mut Console) -> laravel::Result<Option<User>> {
+    let Some(user) = User::query().filter(User::email.eq(email)).first().await? else {
+        console.error("There is no account with this address.");
+        return Ok(None);
+    };
+    if gives && Visitor::in_browser(Some(user.clone())).account().is_none() {
+        console.error("This account is disabled, or its address is not confirmed yet.");
+        return Ok(None);
+    }
+
+    Ok(Some(user))
+}
+
 /// Remove files of deleted datasets that are still in the storage.
 #[command("deletions:clean")]
 pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let done = deletions::clean(&files).await?;
     console.success(format!("Deleted versions without any files left: {done}."));
+
+    Ok(())
+}
+
+/// Look for faults, such as a full disk or a missing backup, and tell the administrators.
+#[command("health:check")]
+pub async fn check_health(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+    warnings::check(&scratch).await?;
+    console.success("Checked.");
 
     Ok(())
 }

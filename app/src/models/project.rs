@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Dataset, User};
+use crate::models::{Dataset, Group, User};
 
 /// The most that a project lets others see of its datasets. Each dataset's owner has to agree too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -15,6 +15,8 @@ pub enum ProjectAccess {
     Private,
     /// For its owner and members.
     Shared,
+    /// For staff too.
+    Internal,
     Public,
 }
 
@@ -44,12 +46,14 @@ pub enum Role {
     Contributor,
 }
 
-/// One person in a project, until `expires_at` if that is set.
+/// One person or one group in a project, until `expires_at` if that is set.
 #[model]
 pub struct ProjectMember {
     pub id: u64,
     pub project_id: Uuid,
-    pub user_id: u64,
+    /// Either this or `group_id` is set, never both.
+    pub user_id: Option<u64>,
+    pub group_id: Option<u64>,
     pub role: Role,
     pub expires_at: Option<Timestamp>,
     pub created_at: Timestamp,
@@ -58,7 +62,9 @@ pub struct ProjectMember {
     #[belongs_to]
     pub project: BelongsTo<Project>,
     #[belongs_to]
-    pub user: BelongsTo<User>,
+    pub user: BelongsTo<Option<User>>,
+    #[belongs_to]
+    pub group: BelongsTo<Option<Group>>,
 }
 
 impl ProjectMember {

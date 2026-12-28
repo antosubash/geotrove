@@ -2,12 +2,16 @@ import { Button, Callout, Heading, Link, Separator, Text } from '@fluxui-dev/rea
 import { Head, usePage } from '@inertiajs/react';
 
 import AssistantAccess from '@/components/AssistantAccess';
+import CopyLink from '@/components/CopyLink';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
+import Fold from '@/components/Fold';
 import Openness, { type SeenBy } from '@/components/Openness';
 import ReleaseVersion from '@/components/ReleaseVersion';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
+import type { Storage } from '@/components/StorageUse';
+import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
 import Versions, { AboutVersion, versionPath } from '@/components/Versions';
 import type { OpenVersion } from '@/components/WhatOpens';
@@ -17,6 +21,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { citation } from '@/lib/cite';
 import { offersUpload } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
+import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
 import type { ShownVersion, Version } from '@/lib/version';
 
@@ -31,12 +36,14 @@ interface Props {
         open_to_assistants: boolean | null;
     } & Details;
     is_owner: boolean;
+    can_edit: boolean;
     /** Only for those who may open its page. */
     project: { id: string; name: string } | null;
     /** Only the owner is told. */
     seen_by: SeenBy | null;
     /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
-    agreed_access: 'shared' | 'public' | null;
+    agreed_access: AgreedAccess | null;
+    public_from: string | null;
     file: ReadyFile | null;
     /** The newest released one, or the one that the address names. */
     version: ShownVersion | null;
@@ -48,17 +55,24 @@ interface Props {
     attachments: Attachment[];
     map: MapVersion | null;
     latest: Latest | null;
+    /** What the owner stores altogether. Only the owner is told. */
+    storage: Storage | null;
+    /** Only those who may edit the dataset are told. */
+    unfinished: Unfinished[];
     upload_limit: UploadLimit;
     grants: Grant[];
+    groups: string[];
     invitations: Invitation[];
 }
 
 export default function Show({
     dataset,
     is_owner,
+    can_edit,
     project,
     seen_by,
     agreed_access,
+    public_from,
     file,
     version,
     versions,
@@ -67,12 +81,18 @@ export default function Show({
     attachments,
     map,
     latest,
+    storage,
+    unfinished,
     upload_limit,
     grants,
+    groups,
     invitations,
 }: Props) {
-    const { name: platform } = usePage().props;
-    const canUpload = is_owner && offersUpload(latest?.status);
+    const {
+        url,
+        props: { name: platform },
+    } = usePage();
+    const canUpload = can_edit && offersUpload(latest?.status);
     const newestReleased = versions.find((version) => version.released_at);
     const isOlder = !!version && !!newestReleased && version.number < newestReleased.number;
     // An older one that was never released is not worth a notice: a newer one took its place.
@@ -114,29 +134,13 @@ export default function Show({
                         </Text>
                     </Callout>
                 )}
-                {version && to_release && <ReleaseVersion version={version} contents={to_release} isOlder={isOlder} />}
+                {version && to_release && (
+                    <ReleaseVersion version={version} contents={to_release} isOlder={isOlder} canWithdraw={is_owner} />
+                )}
 
                 {version && withdrawn && (
                     <Withdrawn withdrawal={withdrawn} number={version.number} versionId={file?.id} canUndo={is_owner} />
                 )}
-                {map && <DatasetMap key={map.version_id} version={map} />}
-                {map && is_owner && (
-                    <Button href={`/versions/${map.version_id}/style`} className="self-start">
-                        Edit map style
-                    </Button>
-                )}
-
-                {dataset.description && (
-                    <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
-                )}
-
-                <DatasetDetails details={dataset} />
-                {is_owner && (
-                    <Button href={`/datasets/${dataset.id}/edit`} className="self-start">
-                        Edit details
-                    </Button>
-                )}
-
                 <DatasetFile
                     file={file}
                     attachments={attachments}
@@ -144,33 +148,77 @@ export default function Show({
                     isWithdrawn={withdrawn !== null}
                     canUpload={canUpload}
                 />
-                {version && <AboutVersion version={version} citation={citation(dataset, version, platform)} />}
-                {versions.length > 1 && (
-                    <Versions datasetId={dataset.id} versions={versions} current={version?.number} />
+                {map && <DatasetMap key={map.version_id} version={map} />}
+                {(file?.has_table || (map && can_edit)) && (
+                    <div className="flex flex-wrap gap-3">
+                        {file?.has_table && <Button href={`/versions/${file.id}/rows`}>Look at the table</Button>}
+                        {map && can_edit && <Button href={`/versions/${map.version_id}/style`}>Edit map style</Button>}
+                    </div>
                 )}
-                {canUpload && (
-                    <UploadForm
-                        datasetId={dataset.id}
-                        limit={upload_limit}
-                        unfinished={latest?.status === 'uploading' ? latest.name : undefined}
-                        isCorrection={newestReleased !== undefined}
-                    />
+
+                {dataset.description && (
+                    <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
+                )}
+
+                <div className="flex flex-wrap gap-3">
+                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
+                    {/* Last, so that what it says after copying moves nothing. */}
+                    <CopyLink path={url.split('?')[0]!} />
+                </div>
+
+                {/* With no version there is at most a line or two, which needs no folding. */}
+                {version ? (
+                    <Fold label="Details, citation and versions">
+                        <DatasetDetails details={dataset} />
+                        <AboutVersion version={version} citation={citation(dataset, version, platform)} />
+                        {versions.length > 1 && (
+                            <Versions datasetId={dataset.id} versions={versions} current={version.number} />
+                        )}
+                    </Fold>
+                ) : (
+                    <DatasetDetails details={dataset} />
+                )}
+                {canUpload ? (
+                    // Open while there is no file yet, or one has not arrived, or the last one could not be converted.
+                    <Fold
+                        label="Upload a corrected file"
+                        open={!file || unfinished.length > 0 || latest?.status === 'failed'}
+                    >
+                        <UploadForm
+                            datasetId={dataset.id}
+                            limit={upload_limit}
+                            storage={storage}
+                            unfinished={unfinished}
+                            isCorrection={newestReleased !== undefined}
+                        />
+                    </Fold>
+                ) : (
+                    <UnfinishedUploads uploads={unfinished} canContinue={false} />
                 )}
 
                 {is_owner && (
                     <>
                         <Separator />
-                        <Openness datasetId={dataset.id} seenBy={seen_by ?? 'nobody'} agreed={agreed_access} />
+                        <Openness
+                            datasetId={dataset.id}
+                            seenBy={seen_by ?? 'nobody'}
+                            agreed={agreed_access}
+                            publicFrom={public_from}
+                        />
                         <Separator />
-                        <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
+                        <Fold label="Share with people">
+                            <Sharing datasetId={dataset.id} grants={grants} groups={groups} invitations={invitations} />
+                        </Fold>
                         <Separator />
                         <AssistantAccess datasetId={dataset.id} open={dataset.open_to_assistants ?? false} />
                         <Separator />
-                        <WithdrawOrDelete
-                            dataset={dataset}
-                            versionId={withdrawn || !version?.released_at ? undefined : file?.id}
-                            number={version?.number}
-                        />
+                        <Fold label={withdrawn || !version?.released_at ? 'Delete' : 'Withdraw or delete'}>
+                            <WithdrawOrDelete
+                                dataset={dataset}
+                                versionId={withdrawn || !version?.released_at ? undefined : file?.id}
+                                number={version?.number}
+                            />
+                        </Fold>
                     </>
                 )}
             </div>

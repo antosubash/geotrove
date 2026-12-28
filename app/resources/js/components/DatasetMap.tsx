@@ -19,12 +19,17 @@ type DatasetMapProps = {
     version: MapVersion;
     /** A style that the editor tries out. The visitor then has no controls of their own. */
     preview?: Style | null;
+    /**
+     * Keeps a smaller map at the top of a phone's screen while the page scrolls. The map and what belongs to it then
+     * join the column that holds them, which is how far the map can stay.
+     */
+    pinned?: boolean;
     /** Gets the map once it is made. */
     onMap?: (map: Awaited<ReturnType<Loaded['createDatasetMap']>>) => void;
 };
 
 /** Give it the version's id as its `key`, so that another version starts afresh. */
-export default function DatasetMap({ version, preview, onMap }: DatasetMapProps) {
+export default function DatasetMap({ version, preview, pinned = false, onMap }: DatasetMapProps) {
     const editing = preview !== undefined;
     const style = editing ? preview : version.style;
     const element = useRef<HTMLDivElement>(null);
@@ -33,6 +38,7 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
     const [zoom, setZoom] = useState<number>();
     // Kept here, so that a choice made while the map still loads is not lost.
     const [chosen, setChosen] = useState<Look>();
+    const [hidden, setHidden] = useState<string[]>([]);
     // The page asks again while a newer upload converts, and the map stays as it is then.
     const opened = useRef(version);
 
@@ -79,6 +85,10 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
         if (chosen && !problem) drawn?.library.setLook(drawn.map, opened.current, chosen);
     }, [chosen, drawn, problem]);
 
+    useEffect(() => {
+        if (!problem) drawn?.library.hideLayers(drawn.map, opened.current, hidden);
+    }, [hidden, drawn, problem]);
+
     // Compared as text, so that a page that asks again does not draw the same again.
     const styled = JSON.stringify(style);
     useEffect(() => {
@@ -104,13 +114,19 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
     }
 
     return (
-        <div className="flex flex-col gap-4">
-            <div
-                ref={element}
-                role="region"
-                aria-label="Map of the dataset"
-                className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
-            />
+        <div className={pinned ? 'contents' : 'flex flex-col gap-4'}>
+            {/* A wrapper, because the library's own styles set the map's position, and win over ours. */}
+            <div className={pinned ? 'pinned-map pin:sticky pin:top-0 pin:z-10' : undefined}>
+                <div
+                    ref={element}
+                    role="region"
+                    aria-label="Map of the dataset"
+                    className={`h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
+                        // Tall enough for the map's own buttons.
+                        pinned ? 'pin:h-56 pin:min-h-0' : ''
+                    }`}
+                />
+            </div>
             {!editing && version.range && style?.type !== 'classes' && (
                 <Colours
                     applied={
@@ -127,12 +143,28 @@ export default function DatasetMap({ version, preview, onMap }: DatasetMapProps)
                 <Scale min={style.min} max={style.max} ramp={version.ramp ? style.ramp : null} />
             )}
             {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
-            {version.layers.length > 0 && <LayerLegend layers={version.layers} style={style ?? null} />}
+            {version.layers.length > 0 && (
+                <LayerLegend
+                    layers={version.layers}
+                    style={style ?? null}
+                    hidden={hidden}
+                    onToggle={(name, shown) =>
+                        setHidden((off) => (shown ? off.filter((other) => other !== name) : [...off, name]))
+                    }
+                />
+            )}
             {version.kind === 'vector' &&
                 zoom !== undefined &&
-                missingShapes(version, zoom).map((note) => <Text key={note}>{note}</Text>)}
+                missingShapes(shownOf(version, hidden), zoom).map((note) => <Text key={note}>{note}</Text>)}
         </div>
     );
+}
+
+/** A layer that is switched off has no shapes to miss. Its rows without coordinates are still worth knowing of. */
+function shownOf(version: MapVersion, hidden: string[]): MapVersion {
+    const layers = version.layers.map((layer) => (hidden.includes(layer.name) ? { ...layer, too_small: 0 } : layer));
+
+    return { ...version, layers };
 }
 
 /** Which values the colours run between, and which colours those are. */

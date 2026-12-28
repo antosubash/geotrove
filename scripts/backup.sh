@@ -7,20 +7,39 @@
 set -euo pipefail
 
 [ $# = 1 ] || { echo "Usage: bash scripts/backup.sh DIR" >&2; exit 2; }
+repo=$(cd "$(dirname "$0")/.." && pwd)
+. "$repo/scripts/lib/backup.sh"
+
+# The app warns its administrators when a backup fails or none has finished for a while. From here on, every
+# way out but success counts as a failure.
+work='' folder='' is_busy=''
+finish() {
+    local status=$?
+    [ "$status" = 0 ] || [ -n "$is_busy" ] || (cd "$repo" && record_backup backup_failed_at)
+    [ -z "$work" ] || rm -rf "${work:?}" "${folder:?}/incoming"
+}
+trap finish EXIT
+# Without these, a run that is stopped looks to `finish` like one that succeeded.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Backups hold private data.
 umask 077
 mkdir -p "$1/files"
 chmod 700 "$1" "$1/files"
 folder=$(cd "$1" && pwd)
-cd "$(dirname "$0")/.."
-. scripts/lib/backup.sh
+cd "$repo"
 
 [[ $folder != *:* ]] || die "The folder's path must not hold a colon."
 running=$(docker compose ps --status running --services)
 grep -qx db <<<"$running" && grep -qx storage <<<"$running" ||
     die "The database and the storage must be running: docker compose up -d --wait"
 exec 9>"$folder/.lock"
-flock -n 9 || die "Another backup into $folder is running."
+flock -n 9 || {
+    is_busy=1
+    die "Another backup into $folder is running."
+}
 
 # Before hours of copying, because a damaged list stops the backup at the end.
 deletions "$folder" >/dev/null
@@ -36,7 +55,6 @@ docker compose exec -T db pg_dump -U geotrove -d geotrove --format=custom \
 # that a fault in the storage cannot replace a good copy.
 work=$(mktemp -d)
 rm -rf "${folder:?}/incoming"
-trap 'rm -rf "${work:?}" "${folder:?}/incoming"' EXIT
 mkdir "$folder/incoming"
 # An archive of photos is deleted once they are stored one by one. In a backup it would stay.
 storage_list "$folder" | awk -F '\t' '$1 !~ /^originals\/[^\/]*\/source\.photos\.zip$/' >"$work/stored"
@@ -127,3 +145,5 @@ mv "$folder/deleted.txt.new" "$folder/deleted.txt"
 
 echo "Backup finished in $folder: the database and $(wc -l <"$folder/files.tsv") files," \
     "$(wc -l <"$work/copied") of them new."
+
+record_backup backup_succeeded_at

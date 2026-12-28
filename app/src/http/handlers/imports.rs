@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::models::User;
 use crate::services::imports::{self, Use};
 use crate::services::sizes::readable_size;
+use crate::services::storage_use::Allowance;
 use crate::services::uploads;
 use crate::services::zenodo::{self, Record, Zenodo};
 use crate::settings::UploadLimit;
@@ -18,7 +19,7 @@ pub struct Search {
 
 /// Asks for a record, and then shows what an import would bring.
 pub async fn create(
-    _user: Authenticated<User>,
+    user: Authenticated<User>,
     Query(Search { record: typed }): Query<Search>,
     zenodo: Inject<Zenodo>,
 ) -> laravel::Result<Page> {
@@ -28,6 +29,12 @@ pub async fn create(
         Some(None) => Err("Enter the address or DOI of a record, such as 10.5281/zenodo.7254221.".to_owned()),
         Some(Some(id)) => zenodo.record(id).await.map(Some).map_err(|trouble| trouble.to_string()),
     };
+    let storage = Allowance::of(&user).await?;
+    // All files that are not too large come along, whichever becomes the map.
+    let no_room = found.as_ref().ok().and_then(Option::as_ref).and_then(|record| {
+        let files = record.files.iter().filter(|file| Use::of(file, limit) != Use::TooLarge);
+        storage.no_room_for(imports::size_of(files))
+    });
     let (record, error) = match found {
         Ok(record) => (record.map(|record| shown(&record, limit)), None),
         Err(error) => (None, Some(error)),
@@ -35,7 +42,7 @@ pub async fn create(
 
     Ok(inertia::render(
         "imports/zenodo",
-        props! { typed, record, error, "max_size" => readable_size(limit) },
+        props! { typed, record, error, no_room, "storage" => storage.shown(), "max_size" => readable_size(limit) },
     ))
 }
 

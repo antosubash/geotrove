@@ -1,15 +1,18 @@
-import { Button, Callout, Heading, Input, Link, Separator, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Input, Link, Modal, Separator, Text } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
     /** The address that waits to be confirmed. */
     new_email: string | null;
+    two_step: boolean;
     only_through_institute: boolean;
+    owned: { datasets: number; projects: number };
 }
 
-export default function Account({ new_email, only_through_institute }: Props) {
+export default function Account({ new_email, two_step, only_through_institute, owned }: Props) {
     const { status, errors, auth } = usePage().props;
     const user = auth.user;
     if (!user) {
@@ -36,8 +39,12 @@ export default function Account({ new_email, only_through_institute }: Props) {
                         <Email email={user.email} newEmail={new_email} />
                         <Separator />
                         <Password />
+                        <Separator />
+                        <TwoStep on={two_step} />
                     </>
                 )}
+                <Separator />
+                <Close owned={owned} withPassword={!only_through_institute} />
             </div>
         </AppLayout>
     );
@@ -48,7 +55,8 @@ function FromInstitute({ name, email }: { name: string; email: string }) {
         <div className="flex flex-col gap-6">
             <Text>
                 You sign in with your institute account. Your name and email address came from there when you first
-                signed in, and cannot be changed here. You have no password here.
+                signed in, and cannot be changed here. You have no password here, and any second step when you sign in
+                is the institute’s own.
             </Text>
             <Input label="Name" value={name} readOnly />
             <Input label="Email address" value={email} readOnly />
@@ -120,6 +128,26 @@ function Email({ email, newEmail }: { email: string; newEmail: string | null }) 
     );
 }
 
+function TwoStep({ on }: { on: boolean }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <div>
+                <Heading size="lg" level={2}>
+                    Two-step sign-in
+                </Heading>
+                <Text className="mt-2">
+                    {on
+                        ? 'It is on. Logging in asks for a code from your authenticator app.'
+                        : 'It is off. Turn it on to also ask for a code from an app on your phone when you log in.'}
+                </Text>
+            </div>
+            <Button href="/account/two-step" className="self-start">
+                {on ? 'Change two-step sign-in' : 'Set up two-step sign-in'}
+            </Button>
+        </div>
+    );
+}
+
 function Password() {
     return (
         <Form
@@ -162,4 +190,75 @@ function Password() {
             </Button>
         </Form>
     );
+}
+
+function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: boolean }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const isOwner = owned.datasets > 0 || owned.projects > 0;
+
+    return (
+        <section className="flex flex-col gap-6">
+            <div>
+                <Heading size="lg" level={2}>
+                    Close your account
+                </Heading>
+                <Text className="mt-2">
+                    Your name, email address, access tokens and all access that others gave you are deleted. The people
+                    whose datasets you opened or downloaded still see that a deleted account did, but not who.
+                </Text>
+            </div>
+            {isOwner ? (
+                <Text>
+                    You cannot close it while you own something. Delete your{' '}
+                    {owned.datasets > 0 && <Link href="/datasets">{counted(owned.datasets, 'dataset')}</Link>}
+                    {owned.datasets > 0 && owned.projects > 0 && ' and '}
+                    {owned.projects > 0 && <Link href="/projects">{counted(owned.projects, 'project')}</Link>} first.
+                </Text>
+            ) : (
+                <Modal
+                    open={isOpen}
+                    onOpenChange={setIsOpen}
+                    trigger={<Button className="self-start">Close account</Button>}
+                    aria-label="Close your account"
+                    className="w-full max-w-lg"
+                >
+                    <Form
+                        action="/account"
+                        method="delete"
+                        errorBag="close"
+                        onSuccess={() => setIsOpen(false)}
+                        resetOnError
+                        className="flex flex-col gap-6"
+                    >
+                        <div className="flex flex-col gap-2">
+                            <Heading size="lg" level={2}>
+                                Close your account?
+                            </Heading>
+                            <Text>This cannot be undone. With a new account, you would start from nothing.</Text>
+                        </div>
+                        {withPassword ? (
+                            <Input
+                                name="current_password"
+                                type="password"
+                                label="Current password"
+                                description="If you don’t know it, log out and choose “Forgot password?”."
+                                autoComplete="current-password"
+                                viewable
+                                required
+                            />
+                        ) : (
+                            <Input name="email" type="email" label="Your email address, to confirm" required />
+                        )}
+                        <Button type="submit" variant="danger" className="self-start">
+                            Close account
+                        </Button>
+                    </Form>
+                </Modal>
+            )}
+        </section>
+    );
+}
+
+function counted(number: number, what: string) {
+    return `${number} ${what}${number === 1 ? '' : 's'}`;
 }

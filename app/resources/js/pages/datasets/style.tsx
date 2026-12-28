@@ -9,6 +9,7 @@ import StyleRows from '@/components/StyleRows';
 import AppLayout from '@/layouts/AppLayout';
 import type { MapVersion, Ramp } from '@/lib/dataset-map';
 import { draftFrom, payloadFrom, previewOf, type Draft } from '@/lib/style';
+import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
 interface Props {
     dataset: { id: string; title: string };
@@ -48,12 +49,15 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
     const [saved, setSaved] = useState(false);
     // Counted, so that a change made while a save is under way is not called saved.
     const edits = useRef(0);
+    const [unsaved, setUnsaved] = useState(false);
+    const stopAsking = useAskBeforeLeaving(unsaved, 'Your changes to the style are not saved. Leave without them?');
     const drawn = useRef<Map>(undefined);
     const url = `/versions/${map.version_id}/style`;
     const change = (part: Partial<Draft>) => {
         setDraft({ ...draft, ...part });
         edits.current += 1;
         setSaved(false);
+        setUnsaved(true);
     };
     const editable = map.kind === 'vector' || map.range !== null || map.classes;
 
@@ -63,7 +67,10 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
         const sent = edits.current;
         router.put(url, payloadFrom(draft), {
             preserveScroll: true,
-            onSuccess: () => setSaved(sent === edits.current),
+            onSuccess: () => {
+                setSaved(sent === edits.current);
+                setUnsaved(sent !== edits.current);
+            },
             onError: (found) => setErrors([...new Set(Object.values(found))]),
             // Also after a failure that is no refusal, or the button would stay off.
             onFinish: () => setSaving(false),
@@ -73,7 +80,12 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
         router.delete(url, {
             preserveScroll: true,
             // Starts again from what is saved now.
-            onSuccess: () => router.visit(url, { preserveState: false }),
+            onSuccess: () => {
+                stopAsking();
+                // So that a change made if the page fails to start anew is asked about again.
+                setUnsaved(false);
+                router.visit(url, { preserveState: false });
+            },
         });
 
     const valuesInView = (layer: string) => (column: string) => {
@@ -92,6 +104,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
     return (
         <>
             <DatasetMap
+                pinned
                 version={map}
                 preview={previewOf(draft, map)}
                 onMap={(made) => {

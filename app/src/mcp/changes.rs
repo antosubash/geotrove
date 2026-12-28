@@ -1,6 +1,7 @@
 //! The tools that change something. Each asks for the right to write before it looks anything up, because the
 //! address `/mcp` lets in every token that may read.
 
+use laravel::auth::Authorizable;
 use laravel::axum::body::Body;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
@@ -13,26 +14,35 @@ use rmcp::schemars::{self, JsonSchema};
 use rmcp::{tool, tool_router};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::Geotrove;
 use super::tools::{One, finish};
 use crate::http::handlers::datasets::NewDataset;
+use crate::http::handlers::grants::NewGrant;
 use crate::models::Dataset;
-use crate::services::details::{self, Details};
+use crate::policies::DatasetPolicy;
+use crate::services::details::{self, Details, Settled};
+use crate::services::proposals::{self, Change, State};
 use crate::services::versions;
 
 /// The same for a dataset that is hidden, for one that someone else decides about, and for one that does not exist.
 const NOT_CHANGEABLE: &str = "There is no dataset with this id that you may change. You can change a dataset if the \
-person you work for owns it and has let AI assistants read it, and nobody else can find or open it. They can change \
-their other datasets in Geotrove.";
+person you work for owns it and has let AI assistants read it. They can change their other datasets in Geotrove.";
+
+const NO_PROPOSAL: &str = "There is no proposal with this id that you made. If it was to delete a dataset, this may mean \
+that the dataset is gone.";
+
+/// So that an assistant does not say that something is done.
+const NEXT: &str = "Nothing has changed yet. Ask the person you work for to open `page` and to decide there. They have \
+one day.";
 
 const READ_ONLY: &str = "This token may only read. The person you work for can create one for an AI assistant that may \
 make changes.";
 
 const UNCONFIRMED: &str = "The person you work for has to confirm their email address in Geotrove first.";
 
-/// How many datasets one token may create in an hour.
+/// How many datasets one token may create, and changes it may propose, in an hour.
 const NEW_PER_HOUR: u32 = 30;
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -80,6 +90,36 @@ struct Edit {
     source_doi: Option<String>,
 }
 
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Share {
+    /// The `id` of a dataset, as `find_datasets` gives it.
+    #[serde(skip_serializing)]
+    dataset_id: String,
+    /// The email address of one person.
+    email: String,
+    /// When their access ends, such as 2027-01-31T23:59:59Z. Without it, access has no end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expires_at: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct StopSharing {
+    /// The `id` of a dataset, as `find_datasets` gives it.
+    #[serde(skip_serializing)]
+    dataset_id: String,
+    /// The email address of one person.
+    email: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Made {
+    /// The `proposal_id` that a tool gave you.
+    proposal_id: String,
+}
+
 #[tool_router(router = changing, vis = "pub(super)")]
 impl Geotrove {
     #[tool(
@@ -102,7 +142,8 @@ impl Geotrove {
         title = "Prepare an upload",
         description = "Says how to add a file to a dataset. This changes nothing, and no file goes through this server. \
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
-            uploads it with the `geotrove` program. Put the path of the file in place of FILE, and what has changed since the last version in place \
+            uploads it with the `geotrove` program. It is missing if others can open the dataset: then only the person \
+            can upload. Put the path of the file in place of FILE, and what has changed since the last version in place \
             of NOTE. A file that needs a note is shown to others only once someone releases it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -112,8 +153,9 @@ impl Geotrove {
 
     #[tool(
         title = "Edit a dataset",
-        description = "Changes the details that you give. Those that you leave out, or give as null, stay as they are. Works at once, and only for a \
-            dataset that nobody but its owner can find or open.",
+        description = "Changes the details that you give. Those that you leave out, or give as null, stay as they are. Works \
+            at once if nobody but the person you work for can find or open the dataset, now or from a day that is already \
+            set, and then gives the new details. Otherwise it only proposes the change, and gives a `proposal_id`.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -123,6 +165,64 @@ impl Geotrove {
     )]
     async fn edit_dataset(&self, Parameters(edit): Parameters<Edit>) -> Result<CallToolResult, ErrorData> {
         finish(self.edited(edit).await, NOT_CHANGEABLE)
+    }
+
+    #[tool(
+        title = "Propose to share a dataset",
+        description = "Proposes to let one person see a dataset, or to change when their access ends. Someone \
+            who may edit it can then only see it. Someone without an account is invited by email. Nothing happens until \
+            the person you work for confirms it.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn share_dataset(&self, Parameters(share): Parameters<Share>) -> Result<CallToolResult, ErrorData> {
+        finish(self.shared(share).await, NOT_CHANGEABLE)
+    }
+
+    #[tool(
+        title = "Propose to stop sharing a dataset",
+        description = "Proposes that one person can no longer open a dataset, or accept an invitation to it. You are not \
+            told whether they can now. Nothing happens until the person you work for confirms it.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn stop_sharing_dataset(
+        &self,
+        Parameters(stop): Parameters<StopSharing>,
+    ) -> Result<CallToolResult, ErrorData> {
+        finish(self.not_shared(stop).await, NOT_CHANGEABLE)
+    }
+
+    #[tool(
+        title = "Propose to delete a dataset",
+        description = "Proposes to delete a dataset with all its files, for good. Nothing happens until the person you \
+            work for confirms it.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn delete_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {
+        finish(self.deleted(&asked).await, NOT_CHANGEABLE)
+    }
+
+    #[tool(
+        title = "Look up a proposal",
+        description = "Says what became of a change that you proposed: `waiting`, `confirmed`, `declined` or `expired`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn check_proposal(&self, Parameters(made): Parameters<Made>) -> Result<CallToolResult, ErrorData> {
+        finish(self.checked_proposal(&made).await, NO_PROPOSAL)
     }
 }
 
@@ -140,9 +240,8 @@ impl Geotrove {
 
     async fn created(&self, new: New) -> laravel::Result<CallToolResult> {
         self.may_write()?;
-        let form = checked::<NewDataset>(&new).await?;
-        let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
-        rate_limit::attempt(&format!("mcp-new:{token}"), Limit::per_hour(NEW_PER_HOUR)).await??;
+        let form = checked::<NewDataset>(cleaned(&new)?).await?;
+        self.count().await?;
         let dataset = form.save(&self.visitor).await?;
 
         Ok(CallToolResult::structured(json!({
@@ -153,7 +252,17 @@ impl Geotrove {
 
     async fn prepared(&self, asked: &One) -> laravel::Result<CallToolResult> {
         self.may_write()?;
-        let dataset = Dataset::filled_or_404(&self.visitor, asked.id()?).await?;
+        let id = asked.id()?;
+        let dataset = match Dataset::filled_or_404(&self.visitor, id).await {
+            Ok(dataset) => dataset,
+            Err(error) if error.status() == 404 => {
+                // Others can open this one. An agent that runs commands could use the person's own login, so that the
+                // file would reach them without a click. So only the page.
+                Dataset::proposable_or_404(&self.visitor, id).await?;
+                return Ok(CallToolResult::structured(json!({ "page": page(id) })));
+            }
+            Err(error) => return Err(error),
+        };
         let note = if versions::needs_note(&dataset).await? {
             " --note \"NOTE\""
         } else {
@@ -161,8 +270,8 @@ impl Geotrove {
         };
 
         Ok(CallToolResult::structured(json!({
-            "page": page(dataset.id),
-            "command": format!("geotrove upload FILE --dataset {}{note}", dataset.id),
+            "page": page(id),
+            "command": format!("geotrove upload FILE --dataset {id}{note}"),
         })))
     }
 
@@ -172,39 +281,122 @@ impl Geotrove {
             dataset_id: edit.dataset_id.clone(),
         };
         // Check access before the details, or wrong ones would answer something else than for a missing dataset.
-        let mut dataset = Dataset::edited_or_404(&self.visitor, asked.id()?).await?;
-        if serde_json::to_value(&edit)? == json!({}) {
+        let mut dataset = self.proposable(&asked.dataset_id).await?;
+        let details = cleaned(&edit)?;
+        if details == json!({}) {
             invalid!(title => "Give at least one detail to change.");
         }
-        let form = checked::<Details>(&edit).await?;
-        details::save(&self.visitor, &mut dataset, form).await?;
+        let form = checked::<Details>(details.clone()).await?;
+        if self.visitor.can(DatasetPolicy::edit, &dataset).await? {
+            details::save(&self.visitor, &mut dataset, form).await?;
+            return self.details(asked).await;
+        }
+        let new = Settled::after(&dataset, &form);
+        new.check(&dataset, &form)?;
+        if new == Settled::of(&dataset) {
+            invalid!(title => "The dataset has these details already.");
+        }
 
-        self.details(asked).await
+        self.propose(&dataset, &Change::Edit { details }).await
     }
+
+    async fn shared(&self, share: Share) -> laravel::Result<CallToolResult> {
+        self.may_write()?;
+        let dataset = self.proposable(&share.dataset_id).await?;
+        let form = checked::<NewGrant>(cleaned(&share)?).await?;
+        let owner = self.visitor.account().ok_or_else(|| laravel::abort(404))?;
+        form.check(&dataset, owner)?;
+        let change = Change::Share {
+            email: named(form.email)?,
+            expires_at: form.expires_at,
+        };
+
+        self.propose(&dataset, &change).await
+    }
+
+    async fn not_shared(&self, stop: StopSharing) -> laravel::Result<CallToolResult> {
+        self.may_write()?;
+        let dataset = self.proposable(&stop.dataset_id).await?;
+        // Whether that person has access is not said here. The page tells the owner.
+        let form = checked::<NewGrant>(cleaned(&stop)?).await?;
+        let change = Change::StopSharing {
+            email: named(form.email)?,
+        };
+
+        self.propose(&dataset, &change).await
+    }
+
+    async fn deleted(&self, asked: &One) -> laravel::Result<CallToolResult> {
+        self.may_write()?;
+        let dataset = self.proposable(&asked.dataset_id).await?;
+
+        self.propose(&dataset, &Change::Delete).await
+    }
+
+    async fn checked_proposal(&self, made: &Made) -> laravel::Result<CallToolResult> {
+        let id: Uuid = made.proposal_id.parse().map_err(|_| laravel::abort(404))?;
+        let state = proposals::state(&self.visitor, id).await?;
+
+        Ok(CallToolResult::structured(json!({ "state": state })))
+    }
+
+    async fn proposable(&self, dataset_id: &str) -> laravel::Result<Dataset> {
+        let id = dataset_id.parse().map_err(|_| laravel::abort(404))?;
+
+        Dataset::proposable_or_404(&self.visitor, id).await
+    }
+
+    async fn propose(&self, dataset: &Dataset, change: &Change) -> laravel::Result<CallToolResult> {
+        self.count().await?;
+        let proposal = proposals::propose(&self.visitor, dataset, change).await?;
+
+        Ok(CallToolResult::structured(json!({
+            "proposal_id": proposal.id,
+            "state": State::Waiting,
+            "page": laravel::url::to(&format!("/proposals/{}", proposal.id)),
+            "next": NEXT,
+        })))
+    }
+
+    async fn count(&self) -> laravel::Result<()> {
+        let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
+        rate_limit::attempt(&format!("mcp-new:{token}"), Limit::per_hour(NEW_PER_HOUR)).await??;
+
+        Ok(())
+    }
+}
+
+/// The rules of the form ask for an address or a group, and an assistant can only give an address.
+fn named(email: Option<String>) -> laravel::Result<String> {
+    email.ok_or_else(|| laravel::abort(422))
 }
 
 fn page(dataset: Uuid) -> String {
     laravel::url::to(&format!("/datasets/{dataset}"))
 }
 
-/// Checks what an assistant sent as the form of the page checks it. Laravel's rules read a request, so this makes one.
-async fn checked<T: DeserializeOwned + ValidatesRequest + Send>(sent: &impl Serialize) -> laravel::Result<T> {
-    let body = Body::from(serde_json::to_vec(sent)?);
+/// What an assistant sent, trimmed as Laravel does it with every form, in a middleware that cannot be called here. An
+/// empty text becomes `null`. Lists stay as they are.
+fn cleaned(sent: &impl Serialize) -> laravel::Result<Value> {
+    let mut sent = serde_json::to_value(sent)?;
+    for value in sent.as_object_mut().into_iter().flat_map(Map::values_mut) {
+        if let Some(text) = value.as_str() {
+            let text = text.trim();
+            *value = if text.is_empty() { Value::Null } else { text.into() };
+        }
+    }
+
+    Ok(sent)
+}
+
+/// Checks it as the form of the page checks it. Laravel's rules read a request, so this makes one.
+async fn checked<T: DeserializeOwned + ValidatesRequest + Send>(sent: Value) -> laravel::Result<T> {
     let request = laravel::axum::http::Request::post("/")
         .header("content-type", "application/json")
         .header("accept", "application/json")
-        .body(body)?;
+        .body(Body::from(sent.to_string()))?;
     let mut request = Request::from_http(request);
     request.load_input().await?;
-    // Laravel does this with every form, in a middleware that cannot be called here. Lists stay as they are.
-    request.transform_input(|input| {
-        for value in input.values_mut() {
-            if let Some(text) = value.as_str() {
-                let text = text.trim();
-                *value = if text.is_empty() { Value::Null } else { text.into() };
-            }
-        }
-    });
 
     Ok(request.validate::<T>().await?)
 }

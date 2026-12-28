@@ -5,7 +5,7 @@ mod support;
 use app::http::handlers::account;
 use app::http::handlers::auth::sessions;
 use app::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
-use app::models::User;
+use app::models::{Invitation, User};
 use app::services::accounts::{self, Accounts};
 use laravel::auth::social::Provider;
 use laravel::auth::{ResetPasswordEmail, UserProvider};
@@ -89,6 +89,13 @@ async fn people_change_their_name(app: Application) -> laravel::Result<()> {
 async fn a_new_address_counts_once_it_is_confirmed(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
     let person = user().await?;
+    create!(Invitation {
+        email: &person.email,
+        token_hash: "a".repeat(64),
+        expires_at: laravel::now(),
+        accepted_at: laravel::now(),
+    })
+    .await?;
 
     ask_for(&app, &person, "Ada@New.Example").await.assert_redirect();
 
@@ -117,6 +124,8 @@ async fn a_new_address_counts_once_it_is_confirmed(app: Application) -> laravel:
     assert_eq!(changed.email, NEW);
     assert!(changed.email_verified_at.is_some());
     assert_eq!(changed.new_email, None);
+    // No used invitation keeps the old address.
+    assert_eq!(Invitation::query().count().await?, 0);
 
     // The link works once.
     app.get(url).acting_as(&changed).await.assert_invalid(&["link"]);

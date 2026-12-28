@@ -2,12 +2,14 @@
 
 mod cog;
 mod render;
+mod values;
 mod window;
 
 use async_tiff::error::AsyncTiffError;
 
 pub use cog::{Cog, Level, Shading};
 pub use render::{Class, Ramp, Style, render};
+pub use values::values_at;
 use window::picture_bounds;
 pub use window::{PixelWindow, Window, preview_window, read_window, tile_window};
 

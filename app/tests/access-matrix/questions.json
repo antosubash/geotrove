@@ -1,0 +1,41 @@
+{
+    "POST /api/versions/{version}/values": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "send": {
+            "longitude": 15.6,
+            "latitude": 48.4
+        },
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /versions/{version}/rows": {
+        "right": "see",
+        "version": "vector",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /api/versions/{version}/rows": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "send": {},
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "POST /api/versions/{version}/summary": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "send": {},
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /versions/{version}/values/{longitude}/{latitude}": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    }
+}

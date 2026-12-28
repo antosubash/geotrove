@@ -112,6 +112,7 @@ converted() {
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 docker compose up -d --build --wait
 
+docker compose exec -T app geotrove settings:set open_registration true
 join owner
 join stranger
 sign_in owner
@@ -227,6 +228,8 @@ strays_are_in_the_backup() {
     local key
     for key in "${strays[@]}"; do [ -f "$backup/files/$key" ] || return 1; done
 }
+noted() { [ "$(sql "SELECT $1 IS NOT NULL FROM monitoring")" = t ]; }
+check "the app knows that a backup finished" noted backup_succeeded_at
 check "the backup holds the files that no row names" strays_are_in_the_backup
 no_archive() { [ ! -e "$backup/files/$archive" ] && ! grep -q 'photos\.zip' "$backup/files.tsv"; }
 check "the backup holds no archive of photos" no_archive
@@ -349,6 +352,7 @@ keeps_the_last_backup() {
         [ -e "$work/list-failed" ] && [ "$(cat "$backup/database.sha256")" = "$before" ]
 }
 check "a backup that cannot read the deletions fails" keeps_the_last_backup
+check "the app knows that a backup failed" noted backup_failed_at
 check "a backup after a deletion succeeds" bash scripts/backup.sh "$backup"
 cp -p "$work/older"/* "$backup"
 check "an older dump with the newer list passes its check" bash scripts/restore.sh --check "$backup"

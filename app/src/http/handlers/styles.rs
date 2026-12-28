@@ -8,6 +8,7 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::models::{Dataset, DatasetVersion, Kind, Meta, Status, User};
+use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::styles::{self, StyleForm};
@@ -55,7 +56,13 @@ pub async fn update(
         Meta::Vector(_) => None,
     };
 
-    styles::save(version.id, &form.into_style(&meta, colouring)?, by).await?;
+    styles::save(
+        &Visitor::of(&auth).await?,
+        &version,
+        &form.into_style(&meta, colouring)?,
+        by,
+    )
+    .await?;
 
     Ok(redirect!(edit, version.id))
 }
@@ -63,7 +70,7 @@ pub async fn update(
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
     let version = styled_version(&auth, id).await?;
 
-    styles::forget(version.id).await?;
+    styles::forget(&Visitor::of(&auth).await?, &version).await?;
 
     Ok(redirect!(edit, version.id))
 }

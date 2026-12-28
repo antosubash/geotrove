@@ -135,6 +135,7 @@ async fn set(server: Value) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn the_account_emails_arrive_through_the_mail_server(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let server = Server::start("250 OK").await?;
     send_to(server.port, "none").await?;
 
@@ -265,6 +266,40 @@ async fn the_user_name_and_password_are_given_to_the_server(_app: Application) -
         server.sign_ins(),
         ["AUTH PLAIN AGdlb3Ryb3ZlAG5vdC1hLXJlYWwtcGFzc3dvcmQ="]
     );
+
+    Ok(())
+}
+
+/// Since when emails fail, and how many attempts did.
+async fn mail_fault() -> laravel::Result<Option<String>> {
+    db::query!("SELECT message FROM warnings WHERE kind = 'email' AND ended_at IS NULL")
+        .scalar()
+        .await
+}
+
+#[laravel::test]
+async fn an_email_that_cannot_be_sent_is_a_warning_until_one_gets_through(_app: Application) -> laravel::Result<()> {
+    let send = || mail::to("ada@example.org").send(Message::new().subject("Hello").text("Hi"));
+    assert_eq!(mail_fault().await?, None);
+
+    let refusing = Server::start("550 no such mailbox").await?;
+    send_to(refusing.port, "none").await?;
+    assert!(send().await.is_err());
+    assert!(send().await.is_err());
+    let fault = mail_fault().await?.unwrap();
+    assert!(fault.contains('2'), "{fault}");
+    // An address, or what the server said, could name a person.
+    assert!(!fault.contains("ada") && !fault.contains("mailbox"), "{fault}");
+
+    let server = Server::start("250 OK").await?;
+    send_to(server.port, "none").await?;
+    send().await?;
+    assert_eq!(mail_fault().await?, None);
+
+    // Counted anew.
+    send_to(refusing.port, "none").await?;
+    assert!(send().await.is_err());
+    assert!(mail_fault().await?.unwrap().starts_with('1'));
 
     Ok(())
 }

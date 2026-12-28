@@ -2,7 +2,7 @@
 
 28 photos for image collections, and for trying out the blurring of faces and number plates. The tests of the converter use those in this folder.
 
-- **In this folder:** 8 photos without people or number plates.
+- **In this folder:** 8 photos without people or number plates, and a drawing.
 - **In `private/`:** 20 photos, most with real people or number plates. Git ignores this folder, because the repository is public. Run `./fetch.sh` to download them.
 
 Use `private/` only for trials by hand on your own machine. Never commit or publish anything from it, blurred or not, and never use it in an automated test, in CI or in a demo.
@@ -17,6 +17,7 @@ Use `private/` only for trials by hand on your own machine. Never commit or publ
 | Street scenes | `downtown`, `one-way-street`, `highway`, `scooter`, `flooded-road` |
 | Faces that are not people, and must stay sharp | `statue-face`, `garden-gnomes`, `painted-portrait` |
 | Signs and numbers that are not plates | `speed-sign`, `numbered-doors`, `level-crossing` |
+| A person without a face, a car with a plate and one without | `drawn-street` |
 | Nothing to hide | `colosseum`, `brick-wall` |
 
 `sources.csv` lists every photo with its title, author, page, licence and checksum.
@@ -34,6 +35,8 @@ The marks are not complete. `runners`, for example, has clear faces without a ma
 - **Real street view:** the street scenes are ordinary photos, not 360° images.
 
 ## Source and licence
+
+`drawn-street.jpg` was drawn for this repository and has its licence. The rest of this section is about the photos.
 
 The photos come from Flickr through the validation set of [Open Images](https://storage.googleapis.com/openimages/web/index.html), and are unchanged copies of the files there. Open Images lists each photo as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), but does not guarantee it. `boxes.csv` is an extract of the Open Images annotations, © Google LLC, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The repository's licence covers neither.
 

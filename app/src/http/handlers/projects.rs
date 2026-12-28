@@ -7,9 +7,10 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
+use crate::models::grant::named;
 use crate::models::{Dataset, Project, ProjectAccess, ProjectMember, Role, User};
 use crate::policies::Visitor;
-use crate::services::{accounts, deletions, projects};
+use crate::services::{accounts, deletions, groups, projects};
 use crate::validation::Storable;
 
 /// Datasets on one page of a project.
@@ -36,8 +37,11 @@ pub struct Changes {
 #[validate(anyone)]
 pub struct NewMember {
     #[transform(lowercase)]
-    #[validate(required, email, max_length(255))]
-    email: String,
+    #[validate(required_without(group), prohibits(group), email, max_length(255))]
+    email: Option<String>,
+    /// The name of a group, instead of the address of a person.
+    #[validate(max_length(255), Storable)]
+    group: Option<String>,
     #[validate(required)]
     role: Role,
     /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
@@ -103,7 +107,11 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             })
         });
     // Only the owner learns who else is in it.
-    let members = if is_owner { members_of(id).await? } else { Vec::new() };
+    let (members, groups) = if is_owner {
+        (members_of(id).await?, groups::offered(&visitor).await?)
+    } else {
+        (Vec::new(), Vec::new())
+    };
 
     Ok(inertia::render(
         "projects/show",
@@ -117,13 +125,14 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             is_owner,
             datasets,
             members,
+            groups,
         },
     ))
 }
 
 async fn members_of(project_id: Uuid) -> laravel::Result<Vec<Value>> {
     let members = ProjectMember::query()
-        .with(ProjectMember::user)
+        .with((ProjectMember::user, ProjectMember::group))
         .filter(ProjectMember::project_id.eq(project_id))
         .order_by(ProjectMember::id.asc())
         .get()
@@ -132,10 +141,11 @@ async fn members_of(project_id: Uuid) -> laravel::Result<Vec<Value>> {
     Ok(members
         .iter()
         .map(|member| {
+            let (name, email) = named(member.user.as_ref(), member.group.as_ref());
             json!({
                 "id": member.id,
-                "name": member.user.name,
-                "email": member.user.email,
+                "name": name,
+                "email": email,
                 "role": member.role,
                 "expires_at": member.expires_at,
             })
@@ -165,14 +175,32 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
     Ok(redirect!(index).with("status", format!("“{}” has been deleted.", project.name)))
 }
 
-/// Adds someone, or changes their role and end date.
+/// Adds someone or a group, or changes their role and end date.
 pub async fn add_member(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     let project = Project::managed_or_404(&auth, id).await?;
     let form = request.validate::<NewMember>().await?;
     if form.expires_at.is_some_and(|end| end <= laravel::now().into()) {
         invalid!(expires_at => "Choose a date in the future.");
     }
-    let Some(person) = accounts::confirmed(&form.email).await? else {
+    let Some(email) = &form.email else {
+        // The rules of the form ask for one of the two.
+        let group = groups::chosen(&Visitor::of(&auth).await?, form.group.as_deref()).await?;
+        let added = ProjectMember::upsert(
+            [row!(ProjectMember {
+                project_id: id,
+                group_id: group.id,
+                role: form.role,
+                expires_at: form.expires_at,
+            })],
+            (ProjectMember::project_id, ProjectMember::group_id),
+            (ProjectMember::role, ProjectMember::expires_at),
+        )
+        .await;
+        groups::gone_is_refused(added)?;
+
+        return Ok(Redirect::back().with("status", format!("{} is now in this project.", group.name)));
+    };
+    let Some(person) = accounts::confirmed(email).await? else {
         invalid!(email => "Nobody has confirmed an account with this address yet.");
     };
     if person.id == project.owner_id {

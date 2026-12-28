@@ -5,6 +5,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::invalid;
 
 use crate::jobs::DeleteFiles;
 use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Invitation};
@@ -16,6 +17,16 @@ const FOLDERS: [&str; 4] = ["originals", "derived", "attachments", "images"];
 /// A request that began before a deletion may still store something afterwards. None takes longer: the
 /// longest is a part of an upload, with one hour.
 const LATEST_WRITE_HOURS: i64 = 2;
+
+/// Whoever deletes a dataset types `delete` first.
+pub fn confirm(typed: &str) -> laravel::Result<()> {
+    // A phone starts a word with a capital and may add a space.
+    if !typed.trim().eq_ignore_ascii_case("delete") {
+        invalid!(confirmation => "Type the word delete to confirm.");
+    }
+
+    Ok(())
+}
 
 /// Deletes a dataset with all its versions, whatever they are doing. Doing it twice changes nothing.
 pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {

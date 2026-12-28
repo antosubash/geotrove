@@ -98,7 +98,14 @@ export async function uploadFile(
         }
     }
 
-    await withRetries(() => send(`${url}/complete`, { method: 'POST', signal }), signal);
+    // The request itself is not cut off. The server could then still be joining the parts while the upload is removed,
+    // and the file would stay behind with nothing that refers to it.
+    await withRetries(() => send(`${url}/complete`, { method: 'POST' }), signal);
+}
+
+/** Removes an unfinished upload with everything that has arrived. Rejects with `UploadStopped`. */
+export async function giveUpUpload(versionId: string): Promise<void> {
+    await send(`/versions/${versionId}/upload`, { method: 'DELETE' });
 }
 
 async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {

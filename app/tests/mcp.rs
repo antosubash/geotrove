@@ -121,8 +121,10 @@ async fn pages_of_other_sites_cannot_ask(app: Application) -> laravel::Result<()
 #[laravel::test]
 async fn every_tool_says_whether_it_changes_something(app: Application) -> laravel::Result<()> {
     for tool in tools(&app, &assistant(&user().await?).await?).await {
-        let changes = ["create_dataset", "edit_dataset"].contains(&tool["name"].as_str().expect("a name"));
-        assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{tool}");
+        let reads = ["find_", "get_", "preview_", "prepare_", "check_", "read_", "summarise_"];
+        let name = tool["name"].as_str().expect("a name");
+        let reads = reads.iter().any(|start| name.starts_with(start));
+        assert_eq!(tool["annotations"]["readOnlyHint"], reads, "{tool}");
         assert!(
             tool["description"].as_str().is_some_and(|text| !text.is_empty()),
             "{tool}"
@@ -280,7 +282,7 @@ async fn a_raster_is_described_and_drawn(app: Application) -> laravel::Result<()
 
     // In the colours that the owner chose.
     let style: Style = serde_json::from_value(json!({ "type": "ramp", "min": 200.0, "max": 400.0, "ramp": "magma" }))?;
-    styles::save(version.id, &style, ada.id).await?;
+    styles::save(&Visitor::in_browser(Some(ada.clone())), &version, &style, ada.id).await?;
     let styled = call(&app, &secret, "preview_dataset", one).await;
     assert_eq!(styled["structuredContent"]["colours"], colours(200.0, 400.0));
     assert_eq!(styled["structuredContent"]["style"]["ramp"], "magma");

@@ -137,10 +137,5 @@ async fn ask_secret(console: &mut Console) -> laravel::Result<String> {
 }
 
 fn shown(setting: &AnyFlag, value: &Value) -> String {
-    match value {
-        // How Laravel stores the absence of a value.
-        Value::Bool(false) if setting.is_rich() => "not set".to_owned(),
-        _ if settings::is_secret(setting.name()) => "set, not shown".to_owned(),
-        value => value.to_string(),
-    }
+    settings::shown(setting, value).unwrap_or_else(|| "not set".to_owned())
 }

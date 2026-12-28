@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
@@ -8,16 +10,18 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Status, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
+use crate::services::questions;
 use crate::services::sizes::readable_size;
+use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{map, openness, projects, versions};
+use crate::services::{groups, map, openness, projects, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -69,12 +73,14 @@ impl NewDataset {
 
 #[laravel::auth::page(home)]
 pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
     let datasets = Dataset::query()
         .with(Dataset::owner)
-        .filter(Dataset::own_or_shared_with(&Visitor::of(&auth).await?))
+        .filter(Dataset::own_or_shared_with(&visitor))
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
+    let mut states = states(&datasets, &visitor).await?;
 
     let datasets: Vec<_> = datasets
         .iter()
@@ -84,11 +90,56 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
                 "title": dataset.title,
                 "owner": dataset.owner.name,
                 "is_owner": dataset.owner_id == user.id,
+                "state": states.remove(&dataset.id),
             })
         })
         .collect();
 
-    Ok(inertia::render("datasets/index", props! { datasets }))
+    let storage = Allowance::of(&user).await?.shown();
+
+    Ok(inertia::render("datasets/index", props! { datasets, storage }))
+}
+
+/// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
+/// page, only who may edit it learns of an upload or a conversion, and everyone with access that a file is withdrawn.
+async fn states(datasets: &[Dataset], visitor: &Visitor) -> laravel::Result<HashMap<Uuid, &'static str>> {
+    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let editable: HashSet<_> = Dataset::query()
+        .filter(Dataset::id.is_in(ids.clone()))
+        .filter(Dataset::edited_by(visitor))
+        .get()
+        .await?
+        .into_iter()
+        .map(|dataset| dataset.id)
+        .collect();
+    let versions = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.is_in(ids))
+        .order_by(DatasetVersion::number.asc())
+        .get()
+        .await?;
+    // The newest of each dataset comes last, and so stays.
+    let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
+    let ready: HashMap<_, _> = versions
+        .iter()
+        // As `DatasetVersion::shown`: what is not released is nothing to tell about.
+        .filter(|version| version.status == Status::Ready && version.released_at.is_some())
+        .map(|version| (version.dataset_id, version))
+        .collect();
+
+    Ok(datasets
+        .iter()
+        .filter_map(|dataset| {
+            let unfinished = newest.get(&dataset.id).filter(|_| editable.contains(&dataset.id));
+            let state = match unfinished.map(|version| &version.status) {
+                Some(Status::Importing) => "importing",
+                Some(Status::Uploading) => "uploading",
+                Some(Status::Converting) => "converting",
+                Some(Status::Failed) => "failed",
+                Some(Status::Ready) | None => ready.get(&dataset.id)?.withdrawn_at.map(|_| "withdrawn")?,
+            };
+            Some((dataset.id, state))
+        })
+        .collect())
 }
 
 pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
@@ -142,19 +193,16 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 #[validate(anyone)]
 pub struct Confirmation {
     #[validate(required)]
-    title: String,
+    confirmation: String,
 }
 
-/// Deletes a dataset for good, once the owner has typed its title.
+/// Deletes a dataset for good, once the owner has typed `delete`. A short word, because people also do this on a
+/// phone, where a long title is hard to type.
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Confirmation>().await?;
-    // A page shows several spaces as one, so nobody can know how many to type.
-    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
-        invalid!(title => "This is not the title of the dataset.");
-    }
-
+    deletions::confirm(&form.confirmation)?;
     deletions::delete(&dataset).await?;
 
     Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))
@@ -216,6 +264,12 @@ async fn page_of(
         Vec::new()
     };
 
+    let groups = if is_owner {
+        groups::offered(&visitor).await?
+    } else {
+        Vec::new()
+    };
+
     let invitations = if is_owner {
         Invitation::query()
             .filter(Invitation::dataset_id.eq(dataset.id) & Invitation::unanswered())
@@ -231,6 +285,7 @@ async fn page_of(
             json!({
                 "id": invitation.id,
                 "email": invitation.email,
+                "role": invitation.role,
                 "access_until": invitation.access_until,
                 "expires_at": invitation.expires_at,
             })
@@ -263,7 +318,7 @@ async fn page_of(
         _ => None,
     };
     let map = match &ready {
-        Some(version) => map::of(tiles, files, version, is_owner).await.map(|drawn| drawn.map),
+        Some(version) => map::of(tiles, files, version, can_edit).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
@@ -285,17 +340,31 @@ async fn page_of(
             "id": version.id,
             "name": version.original_name,
             "size": readable_size(version.size_bytes.unsigned_abs()),
+            // Rasters have none, nor do files from before tables were kept.
+            "has_table": questions::layers(&version).is_ok(),
         })
     });
 
-    // Only the owner follows an upload and its conversion, and learns why one failed.
-    let latest = if is_owner { latest(&dataset).await? } else { None };
+    // Only those who may upload follow an upload and its conversion, and learn why one failed.
+    let latest = if can_edit { latest(&dataset).await? } else { None };
+    let unfinished = if can_edit {
+        unfinished(&dataset).await?
+    } else {
+        Vec::new()
+    };
+    // An editor's files take the owner's storage too, but how much is left is only for the owner to know.
+    let storage = if is_owner {
+        Some(Allowance::of(&owner).await?.shown())
+    } else {
+        None
+    };
 
     // Its name only for those who may open its page.
     let project = match dataset.project_id {
         Some(project_id) => projects::named(&visitor, project_id).await?,
         None => None,
     };
+    let (agreed_access, public_from) = dataset.agreed_now();
     let seen_by = if is_owner { Some(dataset.seen_by().await?) } else { None };
 
     let mut shown = details::shown(&dataset, &owner);
@@ -306,19 +375,24 @@ async fn page_of(
         props! {
             "dataset" => shown,
             is_owner,
+            can_edit,
             project,
             seen_by,
-            "agreed_access" => dataset.agreed_access.filter(|_| is_owner),
+            "agreed_access" => agreed_access.filter(|_| is_owner),
+            "public_from" => public_from.filter(|_| is_owner),
             file,
             withdrawn,
             attachments,
             map,
             latest,
+            storage,
+            unfinished,
             "version" => shown_version,
             versions,
             to_release,
             "upload_limit" => upload_limit().await?,
             grants,
+            groups,
             invitations,
         },
     ))
@@ -344,10 +418,14 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
     let visitor = Visitor::of(auth).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let photos = collections::summary(&visitor, dataset).await?;
-    let latest = if visitor.can(DatasetPolicy::manage, dataset).await? {
-        latest(dataset).await?
+    let (latest, storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
+        (
+            latest(dataset).await?,
+            Some(Allowance::of(&owner).await?.shown()),
+            unfinished(dataset).await?,
+        )
     } else {
-        None
+        (None, None, Vec::new())
     };
 
     Ok(inertia::render(
@@ -356,6 +434,8 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
             "dataset" => details::shown(dataset, &owner),
             photos,
             latest,
+            storage,
+            unfinished,
             "upload_limit" => upload_limit().await?,
         },
     ))
@@ -384,6 +464,22 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
             "duplicates": count(&version, "duplicates"),
             "skipped": count(&version, "skipped"),
     })))
+}
+
+/// The uploads that take up the owner's storage without having arrived, so that they can be given up.
+async fn unfinished(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
+    let versions = uploads::unfinished(dataset.id).await?;
+
+    Ok(versions
+        .iter()
+        .map(|version| {
+            json!({
+                "id": version.id,
+                "name": version.original_name,
+                "size": readable_size(version.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect())
 }
 
 fn count(version: &DatasetVersion, name: &str) -> Option<u64> {
