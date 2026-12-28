@@ -66,6 +66,16 @@ services:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }
 
+  # Has faces and number plates covered. Apart from the others, because a collection takes hours, and one at
+  # a time, because the models need much memory.
+  photo-worker:
+    <<: *app
+    command: geotrove queue:work --queue=photos
+    volumes: ["scratch:/scratch"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
+
   # Fetches files from Zenodo. Apart from the others, because a slow download may take hours.
   import-worker:
     <<: *app

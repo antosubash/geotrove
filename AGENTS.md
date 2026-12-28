@@ -33,7 +33,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
-- What else an assistant wants to change, share or delete waits on a page until the owner confirms it.
+- What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.
 - The API and the MCP server answer questions about the rows of vector files, and give the values of a raster at a place.
 - People group datasets in projects with members, and owners of a project open it to its members or to everyone.
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
@@ -44,6 +44,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
+- A program covers the faces and number plates that it finds in those photos.
 - Administrators are warned by email and on their screens when something breaks.
 
 ## Layout

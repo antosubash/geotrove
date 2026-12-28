@@ -10,7 +10,7 @@ use laravel::{cache, db};
 
 use crate::models::{DatasetVersion, Status};
 
-/// The versions in this status that wait in vain for the job with this name. The queue takes a new job for each.
+/// The versions in this status that wait in vain for the job with this name.
 pub async fn versions(status: Status, job: &str) -> laravel::Result<Vec<Uuid>> {
     // A request that has just changed the status may be about to send its job.
     let before: Timestamp = laravel::now().minus(10.minutes()).into();
@@ -18,10 +18,17 @@ pub async fn versions(status: Status, job: &str) -> laravel::Result<Vec<Uuid>> {
         .filter(DatasetVersion::status.eq(status) & DatasetVersion::updated_at.lt(before))
         .get()
         .await?;
+
+    let ids = versions.iter().map(|version| version.id).collect();
+    without_job(ids, job).await
+}
+
+/// Those of the versions that have no job with this name. The queue takes a new one for each.
+pub async fn without_job(versions: Vec<Uuid>, job: &str) -> laravel::Result<Vec<Uuid>> {
     let queued = queued(job).await?;
 
     let mut lost = Vec::new();
-    for id in versions.iter().map(|version| version.id) {
+    for id in versions {
         if queued.contains(&id) {
             continue;
         }

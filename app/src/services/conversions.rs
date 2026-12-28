@@ -1,6 +1,6 @@
 //! Finds conversions that got lost, for example because a worker was killed or the queue was emptied.
 
-use crate::jobs::{ConvertVersion, convert_version};
+use crate::jobs::{ConvertVersion, convert_version, cover_photos};
 use crate::models::Status;
 use crate::services::lost_jobs;
 use crate::services::scratch::Scratch;
@@ -9,7 +9,8 @@ use crate::services::scratch::Scratch;
 pub async fn remove_leftovers(scratch: &Scratch) -> laravel::Result<usize> {
     // In this order: a job that starts in between must not lose its folder.
     let versions = scratch.versions().await?;
-    let queued = lost_jobs::queued(convert_version::NAME).await?;
+    let mut queued = lost_jobs::queued(convert_version::NAME).await?;
+    queued.extend(lost_jobs::queued(cover_photos::NAME).await?);
 
     let mut removed = 0;
     for id in versions {

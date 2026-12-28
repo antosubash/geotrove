@@ -52,6 +52,17 @@ async fn has_released(dataset_id: Uuid) -> laravel::Result<bool> {
         .await
 }
 
+/// Why a version that was never released cannot be now.
+pub fn unreleasable(version: &DatasetVersion) -> Option<&'static str> {
+    if version.status != Status::Ready {
+        Some("Only a version that is ready can be released.")
+    } else if version.withdrawn_at.is_some() {
+        Some("A withdrawn version cannot be released.")
+    } else {
+        None
+    }
+}
+
 /// Shows a version to everyone who sees its dataset. Doing it twice keeps the first date.
 ///
 /// The right to edit counts at this moment: an assistant loses it when someone else gets access.
@@ -68,14 +79,8 @@ pub async fn release(visitor: &Visitor, version: &DatasetVersion) -> laravel::Re
         if version.released_at.is_some() {
             return Ok(version);
         }
-        if version.status != Status::Ready {
-            return Err(laravel::abort_with(
-                409,
-                "Only a version that is ready can be released.",
-            ));
-        }
-        if version.withdrawn_at.is_some() {
-            return Err(laravel::abort_with(409, "A withdrawn version cannot be released."));
+        if let Some(reason) = unreleasable(&version) {
+            return Err(laravel::abort_with(409, reason));
         }
 
         update!(version {

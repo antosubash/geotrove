@@ -50,5 +50,12 @@ pub async fn photo(version: &DatasetVersion, name: &str, place: Option<(f64, f64
     .insert()
     .await?;
 
+    db::query!(
+        "INSERT INTO image_runs (id, image_id, models, areas, unsure, created_at)
+         VALUES ({run_id}, {id}, '[]', '[]', '[]', now())"
+    )
+    .insert()
+    .await?;
+
     Image::find_or_fail(id).await
 }

@@ -430,6 +430,13 @@ impl DatasetVersion {
         Self::matching_or_404(id, DatasetVersion::dataset.exists_where(editable)).await
     }
 
+    /// For the tools at `/mcp`: any version of a dataset that the visitor may propose changes to, also one that they may
+    /// not see. An answer may say no more about that one than why it cannot be released.
+    pub async fn proposable_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        let proposable = Dataset::proposed_by(visitor);
+        Self::matching_or_404(id, DatasetVersion::dataset.exists_where(proposable)).await
+    }
+
     /// For the upload and its status. Whoever gets a version here may not be allowed to see it.
     pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let fillable = Dataset::filled_by(&Visitor::of(auth).await?);

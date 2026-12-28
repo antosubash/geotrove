@@ -12,6 +12,7 @@ services:
   worker: *app
   convert-worker: *app
   import-worker: *app
+  photo-worker: *app
   scheduler: *app
   convert:
     image: ghcr.io/antosubash/geotrove-convert:${GEOTROVE_VERSION:?Set GEOTROVE_VERSION in .env}
