@@ -461,7 +461,10 @@ async fn make(
                 Some(grant) => grants::take_back(dataset, i64::try_from(grant.id)?).await?,
                 None => invitations::close(dataset.id, &email).await?,
             }
-            format!("{email} has no access to “{}” from you any more.", dataset.title)
+            format!(
+                "You do not share “{}” with {email} any more. Access through a group or a project stays.",
+                dataset.title
+            )
         }
         Change::Delete => {
             deletions::confirm(dataset, title.unwrap_or_default())?;

@@ -142,7 +142,8 @@ impl Geotrove {
         title = "Prepare an upload",
         description = "Says how to add a file to a dataset. This changes nothing, and no file goes through this server. \
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
-            uploads it with the `geotrove` program. Put the path of the file in place of FILE, and what has changed since the last version in place \
+            uploads it with the `geotrove` program. It is missing if others can open the dataset: then only the person \
+            can upload. Put the path of the file in place of FILE, and what has changed since the last version in place \
             of NOTE. A file that needs a note is shown to others only once someone releases it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -168,9 +169,9 @@ impl Geotrove {
 
     #[tool(
         title = "Propose to share a dataset",
-        description = "Proposes to let one person see a dataset, or to change when their access ends. Someone who may edit it can \
-            then only see it. Someone without \
-            an account is invited by email. Nothing happens until the person you work for confirms it.",
+        description = "Proposes to let one person see a dataset, or to change when their access ends. Someone \
+            who may edit it can then only see it. Someone without an account is invited by email. Nothing happens until \
+            the person you work for confirms it.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

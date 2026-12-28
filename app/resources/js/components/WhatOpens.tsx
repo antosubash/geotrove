@@ -43,7 +43,6 @@ export default function WhatOpens({ versions, to }: Props) {
                     ? 'And your name and the map.'
                     : 'The title, the description and all other details, your name, and the map.'}
             </Text>
-            {versions.length === 0 && <Text>There is no file yet that others could see.</Text>}
             {versions.map((version) => (
                 <div key={version.id} className="flex flex-col gap-2">
                     <Text variant="strong" className="wrap-anywhere">
@@ -58,10 +57,17 @@ export default function WhatOpens({ versions, to }: Props) {
                     <Contents version={version} />
                 </div>
             ))}
-            <Text>
-                The download is the file as it was uploaded. {WHOLE_FILE} A file that is added later opens once you or
-                an editor releases it.
-            </Text>
+            {versions.length > 0 ? (
+                <Text>
+                    The download is the file as it was uploaded. {WHOLE_FILE} A file that is added later opens once you
+                    or an editor releases it.
+                </Text>
+            ) : (
+                <Text>
+                    There is no file yet that others could see. The first one that you or an editor uploads opens as
+                    soon as it is ready. One from an AI assistant waits until you release it.
+                </Text>
+            )}
         </div>
     );
 }

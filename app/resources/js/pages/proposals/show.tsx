@@ -135,6 +135,8 @@ export default function Show({ proposal, seen }: Props) {
     );
 }
 
+const KEPT = 'What they may do through a group, a project or a level that you agreed to stays as it is.';
+
 function WhatChanges({ change }: { change: Change }) {
     switch (change.kind) {
         case 'edit':
@@ -159,7 +161,7 @@ function WhatChanges({ change }: { change: Change }) {
                     <Value label="Afterwards">
                         {`${change.now.has_account ? 'Can see it, but not change it' : 'Gets an invitation by email. After accepting it, they can see it, but not change it'}${
                             change.expires_at ? `, until ${day(change.expires_at)}` : ', without an end date'
-                        }`}
+                        }. ${KEPT}`}
                     </Value>
                 </dl>
             );
@@ -168,10 +170,7 @@ function WhatChanges({ change }: { change: Change }) {
                 <dl className="flex flex-col gap-2">
                     <Value label="With">{change.email}</Value>
                     <Value label="Now">{accessNow(change.now)}</Value>
-                    <Value label="Afterwards">
-                        You do not share it with them. If they also have access through a group, a project or a level
-                        that you agreed to, they keep that.
-                    </Value>
+                    <Value label="Afterwards">{`You do not share it with them personally. ${KEPT}`}</Value>
                 </dl>
             );
         case 'delete':
@@ -195,7 +194,7 @@ function accessNow({ has_account, role, until, invited_as }: Access): string {
         return `Invited to ${invited_as === 'editor' ? 'see and change it' : 'see it'}, and has not answered yet`;
     }
 
-    return has_account ? 'You do not share it with them' : 'Has no account, and is not invited';
+    return has_account ? 'You do not share it with them personally' : 'Has no account, and is not invited';
 }
 
 function count(number: number, one: string, many = `${one}s`): string {
