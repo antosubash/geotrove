@@ -96,6 +96,12 @@ async fn a_new_address_counts_once_it_is_confirmed(app: Application) -> laravel:
         accepted_at: laravel::now(),
     })
     .await?;
+    create!(Invitation {
+        email: &person.email,
+        token_hash: "b".repeat(64),
+        expires_at: laravel::now().plus(7.days()),
+    })
+    .await?;
 
     ask_for(&app, &person, "Ada@New.Example").await.assert_redirect();
 
@@ -124,7 +130,7 @@ async fn a_new_address_counts_once_it_is_confirmed(app: Application) -> laravel:
     assert_eq!(changed.email, NEW);
     assert!(changed.email_verified_at.is_some());
     assert_eq!(changed.new_email, None);
-    // No used invitation keeps the old address.
+    // No invitation keeps the old address, used or not.
     assert_eq!(Invitation::query().count().await?, 0);
 
     // The link works once.

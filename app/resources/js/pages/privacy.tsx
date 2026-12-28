@@ -71,8 +71,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             hash.
                         </Fact>
                         <Fact>
-                            If someone invites you, your email address and who invited you, also after the invitation
-                            has ended.
+                            If someone invites you, your email address and who invited you. An invitation that was used
+                            or has run out is removed some time later, after 30 days unless the institute chose another
+                            time.
                         </Fact>
                     </Part>
                     <Part title="What you write and upload">
@@ -182,8 +183,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             These stay: the lines of the access log, without your name, except those about groups, new
                             owners and administrators who gave a reason, which keep names and email addresses as they
                             were. If you were an administrator, your name and email address also stay with the people
-                            you added to groups, and with their lines in the log. An email to you that could not be
-                            sent, and an invitation to an earlier address of yours, can stay too.
+                            you added to groups, and with their lines in the log.
+                        </Fact>
+                        <Fact>
+                            An email to you that could not be sent is removed after the same time as an old invitation.
+                            Invitations to an address go at once when you change that address or close your account.
                         </Fact>
                         <Fact>
                             Backups can still hold what was removed. The institute decides how long it keeps them.

@@ -171,9 +171,9 @@ pub async fn confirm_email(
             "That link has expired or is not valid. Enter the new address again.",
         )),
         Ok(_) => {
-            // Nothing needs them any more, and they would keep the old address.
+            // They would keep the old address. An open one goes too: it is for an address that the person gave up.
             Invitation::query()
-                .filter(Invitation::email.eq(&user.email) & Invitation::accepted_at.is_not_null())
+                .filter(Invitation::email.eq(&user.email))
                 .delete()
                 .await?;
 

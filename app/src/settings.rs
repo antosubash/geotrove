@@ -97,6 +97,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How much disk conversions may take together; a file needs several times its own size. Stored in bytes. \
              Not set: the whole disk"
         }
+        "leftovers_days" => {
+            "Remove emails and other background work that failed, and invitations that were used or have run out, this \
+             many days later. Failed work cannot be sent again after that"
+        }
         "messages_per_day" => {
             "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
              day"
@@ -135,7 +139,12 @@ pub fn is_open_to_administrators(name: &str) -> bool {
         || is_picture(name)
         || matches!(
             name,
-            "open_registration" | "require_two_step" | "upload_limit" | "storage_limit" | "conversion_space"
+            "open_registration"
+                | "require_two_step"
+                | "upload_limit"
+                | "storage_limit"
+                | "conversion_space"
+                | "leftovers_days"
         )
 }
 
@@ -375,6 +384,41 @@ pub fn backup_warning() -> Option<Hours> {
 #[flag]
 pub fn conversion_warning() -> Option<Hours> {
     Some(Hours(24))
+}
+
+#[flag]
+pub fn leftovers_days() -> Option<Days> {
+    Some(Days::default())
+}
+
+/// How long to keep something, in days. Ten years at most, so that it can be taken from the current time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct Days(u16);
+
+impl Days {
+    const MOST: u16 = 3650;
+
+    pub fn get(self) -> i64 {
+        self.0.into()
+    }
+}
+
+impl Default for Days {
+    fn default() -> Self {
+        Self(30)
+    }
+}
+
+impl TryFrom<u64> for Days {
+    type Error = String;
+
+    fn try_from(days: u64) -> Result<Self, String> {
+        match u16::try_from(days) {
+            Ok(days @ 1..=Self::MOST) => Ok(Self(days)),
+            _ => Err(format!("give a number of days from 1 to {}", Self::MOST)),
+        }
+    }
 }
 
 /// A share of the disk that is free, in percent.
