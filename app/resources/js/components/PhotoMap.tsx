@@ -3,6 +3,7 @@ import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 
 import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import PhotosInView from '@/components/PhotosInView';
 import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
@@ -20,7 +21,19 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
     const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
-    const [chosen, setChosen] = useState<Photo[]>([]);
+    // `opening` counts, so that each opening starts anew, also of a photo that is open already.
+    const [chosen, setChosen] = useState<{ photos: Photo[]; first: number; opening: number }>({
+        photos: [],
+        first: 0,
+        opening: 0,
+    });
+    const show = (photos: Photo[], first = 0) =>
+        setChosen((before) => ({ photos, first, opening: before.opening + 1 }));
+    const close = () => show([]);
+    const [points, setPoints] = useState<PhotoPoints>();
+    // Where the keyboard goes back to when a photo that was opened from the list is closed.
+    const openedFrom = useRef<HTMLElement>(null);
+    const listButton = useRef<HTMLButtonElement>(null);
     const [place, setPlace] = useState({ longitude: '', latitude: '' });
 
     // The map keeps the functions that it was made with.
@@ -48,15 +61,22 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
             if (left.signal.aborted || !element.current) {
                 return;
             }
+            setPoints(points);
             if (drawn) {
                 drawn.library.setPhotos(drawn.map, points);
                 // The one that is open may have been covered or changed as well.
                 const fresh = new Map(points.features.map(({ properties }) => [properties.id, properties]));
-                setChosen((photos) => photos.map((photo) => fresh.get(photo.id) ?? photo));
+                setChosen((before) => ({
+                    ...before,
+                    photos: before.photos.map((photo) => fresh.get(photo.id) ?? photo),
+                }));
                 return;
             }
             const map = library.createPhotoMap(element.current, points, {
-                onPhotos: setChosen,
+                onPhotos: (photos) => {
+                    openedFrom.current = null;
+                    show(photos);
+                },
                 onPlace: (longitude, latitude) => {
                     if (isPlacing.current) setPlace({ longitude: String(longitude), latitude: String(latitude) });
 
@@ -81,7 +101,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
     useEffect(() => {
         setPlace({ longitude: '', latitude: '' });
         if (placing) {
-            setChosen([]);
+            close();
             prompt.current?.focus({ preventScroll: true });
             prompt.current?.scrollIntoView({ behavior: 'smooth' });
         }
@@ -181,8 +201,30 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                     </div>
                 </Form>
             )}
-            {chosen.length > 0 && (
-                <ChosenPhoto key={chosen[0]!.id} photos={chosen} onClose={() => setChosen([])} onMove={onPlace} />
+            {chosen.photos.length > 0 && (
+                <ChosenPhoto
+                    key={chosen.opening}
+                    photos={chosen.photos}
+                    first={chosen.first}
+                    onClose={() => {
+                        close();
+                        // The row is gone if the map was moved or the list closed since.
+                        const row = openedFrom.current;
+                        if (row) (row.isConnected ? row : listButton.current)?.focus();
+                    }}
+                    onMove={onPlace}
+                />
+            )}
+            {drawn && points && !placing && (
+                <PhotosInView
+                    map={drawn.map}
+                    points={points}
+                    button={listButton}
+                    onOpen={(photos, first) => {
+                        openedFrom.current = document.activeElement as HTMLElement;
+                        show(photos, first);
+                    }}
+                />
             )}
         </div>
     );
@@ -191,17 +233,20 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
 /** The photo that was tapped, or one after the other if several are at that place. */
 function ChosenPhoto({
     photos,
+    first,
     onClose,
     onMove,
 }: {
     photos: Photo[];
+    /** Which of them to show first. */
+    first: number;
     onClose: () => void;
     onMove: (photo: Photo) => void;
 }) {
     const section = useRef<HTMLElement>(null);
     // It opens below the map, where a phone may not show it.
     useEffect(() => section.current?.focus(), []);
-    const [index, setIndex] = useState(0);
+    const [index, setIndex] = useState(first);
     const photo = photos[index]!;
     const facts = [
         photo.taken_at && takenAt(photo.taken_at),
