@@ -4,41 +4,45 @@ How to add data to Geotrove, decide who sees it, and get data out of it.
 
 ## Accounts
 
-Log in with your email address and password, or with your institute account if the login page offers it. If you have no account and cannot create one, ask someone to share a dataset with your email address: you then get an invitation.
+Log in with your email address and password, or with your institute account if the login page offers it. If you have no account and cannot create one, ask the owner of a dataset to send you an invitation to it.
 
-Under your initials, **Account** changes your name, email address and password. There you can also turn on two-step sign-in, which asks for a code from an app on your phone as well. Save the recovery codes that it shows. Each logs you in once if you lose the phone.
+If you log in with a password, **Account**, in the menu under your name or initials, changes your name, email address and password. There you can also turn on two-step sign-in, which then asks for a code from an app on your phone too. Save the recovery codes that it shows. Each logs you in once if you lose the phone. With an institute account, the institute looks after these.
 
 ## Upload data
 
 1. Open **Datasets** and choose **New dataset**.
 2. Give it a title and a licence. The licence says what others may do with the data.
 3. On the dataset's page, choose the file and **Upload**. It takes GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON and CSV. The page says how large a file may be.
-4. Keep the page open until the upload is done. If it stops, choose the same file again to continue.
+4. Keep the page open until the upload is done. If it stops, choose the same file again, in the same browser, to continue.
 
 The map appears once the file has been converted. A new dataset is yours alone until you share it.
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page.
 
-Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken. Photos cannot be shared yet.
+Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. Nobody else can see photos yet.
 
 ### Correct a file
 
-Use **Upload a corrected file** and say what has changed. It becomes a new version, which others see only once you check it and choose **Release**. Earlier versions stay, each with its own address for citing it.
+On the dataset's page, upload the corrected file and say what has changed. It becomes a new version, which others see only once it is checked and released with **Release**.
+
+**Earlier versions stay open.** Whoever can see the dataset can also download every version that was released before. If an old file holds something that nobody should get, withdraw that version, see [Remove](#remove).
 
 ## Share
 
 On the dataset's page:
 
-- **Share with people** gives someone access by email address. A viewer sees and downloads. An editor also changes details and map style, and uploads and releases files. You can set a last day of access.
-- **Project and access**, then **Change**, puts the dataset in a project or opens it to all staff of the institute.
+- **Share with people** gives someone access by email address. A viewer sees and downloads. An editor also changes details and map style, and uploads and releases files: what an editor releases reaches everyone who sees the dataset, also the public. Only you, the owner, can share it. You can set a last day of access.
+- **Project and access**, then **Change**, puts the dataset in a project or opens it to all staff of the institute. A project alone shows it to nobody: choose under **Who may see it** how far it may go.
 
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
 
-The **Access log** shows who opened or downloaded your dataset.
+The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted.
 
 ## Publish
 
-Under **Project and access**, choose **Everyone**, or set a day on which the dataset becomes public. The page first lists what everyone will see. Read it: the download is the file as you uploaded it, with everything in it.
+Under **Project and access**, choose **Everyone**, or set a day on which the dataset becomes public. The page lists what everyone will see, every released version included. Read it: each download is the file as it was uploaded, with everything in it. Then tick that you have checked the list, and **Save**.
+
+If the dataset is in a project, what you choose is the most that you agree to. It becomes public only once the owner of the project opens the project to everyone, which they can do without asking you again. Staff access works the same way. To keep that decision yourself, leave the dataset out of projects.
 
 Public means that people without an account can find and download the data. You can close it again, but copies that people have downloaded stay with them.
 
@@ -46,12 +50,16 @@ Public means that people without an account can find and download the data. You 
 
 **Catalog** lists everything you may see. Search for words, or narrow by type, licence, keyword, time or an area on the map.
 
-On a dataset's page, **Download** gives you the file as it was uploaded. **How to cite** has the text to copy into your own work.
+On a dataset's page, **Download** gives you the file as it was uploaded. **How to cite**, with the details and versions, has the text to copy into your own work.
 
 ## Remove
 
-Owners can withdraw a released version, with a reason that others read, or delete the whole dataset. Deleting cannot be undone.
+Owners can withdraw a released version, one version at a time, from that version's own page. Others then no longer get its file; editors still do. The title and description stay visible, and so does a reason if you give one.
+
+Owners can also delete the whole dataset. That cannot be undone.
 
 ## Programs and AI assistants
 
-Scripts and AI assistants use an access token, which you create under **Access tokens**. What an assistant reads goes to the company that runs it. See [the API](api.md) and [the command line tool](cli.md).
+Scripts and AI assistants use an access token, which you create under **Access tokens**, in the menu under your name or initials.
+
+**For an AI assistant, choose An AI assistant.** It then reads only public datasets and those whose owner switched on **AI assistants may read this**, and changes to what others can see wait for you to confirm them. A token for **A script** does everything you can: never give one to an assistant. What an assistant reads goes to the company that runs it. See [the API](api.md) and [the command line tool](cli.md).
