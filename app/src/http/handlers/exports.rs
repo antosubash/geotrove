@@ -117,7 +117,7 @@ async fn send(
     let Some(Ok(first)) = pieces.recv().await else {
         return Err(laravel::abort_with(
             422,
-            "This layer could not be written in that format. Download the file as it was uploaded.",
+            "This download could not be made. Try again, or download the file as it was uploaded.",
         ));
     };
 

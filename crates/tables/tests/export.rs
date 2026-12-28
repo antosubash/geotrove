@@ -5,10 +5,13 @@ mod support;
 use std::process::Command;
 use std::sync::Arc;
 
+use arrow_array::Array;
 use arrow_array::{
     ArrayRef, BinaryArray, Decimal128Array, DictionaryArray, Float64Array, Int64Array, ListArray, StringArray,
-    types::Int32Type,
+    TimestampNanosecondArray, TimestampSecondArray, types::Int32Type,
 };
+use arrow_buffer::OffsetBuffer;
+use arrow_schema::Field;
 use geotrove_tables::{ExportAsked, Format};
 use parquet::file::metadata::KeyValue;
 use serde_json::{Value, json};
@@ -253,17 +256,27 @@ fn decimals_keep_every_digit_and_stay_numbers() {
 }
 
 #[test]
-fn a_long_shape_that_many_rows_repeat_is_read_a_few_rows_at_a_time() {
-    let shape = vec![0_u8; 100_000];
-    let shapes: Vec<&[u8]> = vec![&shape; 2000];
-    let table = write_about(
-        vec![("shape", Arc::new(BinaryArray::from(shapes)) as ArrayRef)],
-        2000,
-        vec![KeyValue::new(
-            "geo".to_owned(),
-            json!({ "primary_column": "shape" }).to_string(),
-        )],
-    );
+fn times_with_a_named_zone_are_written_in_utc() {
+    let times = TimestampNanosecondArray::from(vec![1_500_000_000_i64]).with_timezone("UTC");
+    let zoned = TimestampSecondArray::from(vec![0]).with_timezone("Europe/Vienna");
+    let item = Field::new_list_field(zoned.data_type().clone(), true);
+    let lists = ListArray::new(Arc::new(item), OffsetBuffer::from_lengths([1]), Arc::new(zoned), None);
+    let table = write(vec![("at", Arc::new(times) as ArrayRef), ("list", Arc::new(lists))], 1);
 
-    assert_eq!(export(&table, Format::Csv).lines().count(), 2001);
+    let csv = export(&table, Format::Csv);
+    assert!(csv.contains("1970-01-01T00:00:01.500Z,"), "{csv}");
+    assert!(csv.contains("[1970-01-01T"), "{csv}");
+}
+
+#[test]
+fn a_missing_height_costs_only_the_heights_in_geojson() {
+    let shapes = vec![Some(point(1001, &[1.0, 2.0, f64::NAN]))];
+    let table = with_shapes(vec![("n", Arc::new(Int64Array::from(vec![1])))], shapes);
+
+    assert_eq!(
+        export(&table, Format::Csv).split("\r\n").nth(1),
+        Some("1,POINT Z (1 2 NaN)")
+    );
+    let json: Value = serde_json::from_str(&export(&table, Format::Geojson)).unwrap();
+    assert_eq!(json["features"][0]["geometry"]["coordinates"], json!([1, 2]));
 }

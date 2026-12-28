@@ -22,10 +22,10 @@ const AT_ONCE: usize = 3;
 /// How many of those people without a confirmed account may have together, so that one place stays for the others.
 const GUESTS_AT_ONCE: usize = 2;
 
-/// Once a download has run for a while, it has to have been taken at this many bytes a second on average. So a long
-/// one is not cut off, and nobody holds a place by taking a little now and then.
+/// Every minute of a download has to take at least this many bytes a second on average. So a long one is not cut off,
+/// and nobody holds a place by taking a little now and then, also not after a fast start.
 const SLOWEST: u64 = 32 << 10;
-const START: Duration = Duration::from_secs(60);
+const WINDOW: Duration = Duration::from_secs(60);
 
 /// A download ends if no piece of it is taken for this long, so that nobody keeps a place without using it.
 const IDLE: Duration = Duration::from_secs(60);
@@ -130,7 +130,7 @@ async fn write(
     mut asking: Asking,
     pieces: &mpsc::Sender<laravel::Result<Option<Bytes>>>,
 ) -> laravel::Result<()> {
-    let (started, mut taken) = (Instant::now(), 0);
+    let (mut since, mut taken) = (Instant::now(), 0);
     loop {
         let piece = match asking.next(&files).await? {
             Some(Line::Piece(text)) => Some(Bytes::from(text)),
@@ -139,9 +139,13 @@ async fn write(
             _ => return Err(broke_off(id)),
         };
         let last = piece.is_none();
-        let ran = started.elapsed();
-        if ran > START && taken / ran.as_secs() < SLOWEST {
-            return Err(broke_off(id));
+        let ran = since.elapsed();
+        if ran > WINDOW {
+            // Too slow is no fault of the server. Leaving without `None` says that the file is not whole.
+            if taken / ran.as_secs() < SLOWEST {
+                return Ok(());
+            }
+            (since, taken) = (Instant::now(), 0);
         }
         taken += piece.as_ref().map_or(0, |piece| piece.len() as u64);
         if pieces.send_timeout(Ok(piece), IDLE).await.is_err() || last {

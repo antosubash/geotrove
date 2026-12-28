@@ -1,12 +1,13 @@
 //! Writes a whole table as CSV or GeoJSON, a piece at a time.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
 use arrow_array::{Array, ArrayRef};
 use arrow_cast::cast;
 use arrow_cast::display::{ArrayFormatter, FormatOptions};
-use arrow_schema::{DataType, TimeUnit};
+use arrow_schema::{DataType, FieldRef, TimeUnit};
 use geozero::geojson::GeoJsonWriter;
 use geozero::wkb::Wkb;
 use geozero::wkt::WktWriter;
@@ -42,8 +43,8 @@ enum Column {
     Values(Values, Kind),
     /// Numbers with more digits than a floating point number holds, which are written as they are stored.
     Decimal(ArrayRef),
-    /// Lists and the like, and times with finer parts than microseconds, turned into text.
-    Other(ArrayRef),
+    /// Lists and the like, and times with finer parts than microseconds, turned into text with what follows it.
+    Other(ArrayRef, &'static str),
 }
 
 impl Column {
@@ -60,12 +61,30 @@ impl Column {
                 Self::Decimal(array)
             }
             DataType::Decimal256(..) => Self::Decimal(array),
-            DataType::Timestamp(TimeUnit::Nanosecond, _) => Self::Other(array),
+            DataType::Timestamp(TimeUnit::Nanosecond, zone) => {
+                let utc = if zone.is_some() { "Z" } else { "" };
+                Self::Other(cast(&array, &without_zones(array.data_type()))?, utc)
+            }
             kind => match Kind::of(kind) {
                 Some(kind) => Self::Values(Values::new(&array)?, kind),
-                None => Self::Other(array),
+                None => Self::Other(cast(&array, &without_zones(kind))?, ""),
             },
         })
+    }
+}
+
+/// The same type with every time in UTC and no zone named, because only offsets can be written, and not names such as
+/// `UTC` or `Europe/Vienna`.
+fn without_zones(kind: &DataType) -> DataType {
+    let field = |field: &FieldRef| Arc::new(field.as_ref().clone().with_data_type(without_zones(field.data_type())));
+    match kind {
+        DataType::Timestamp(unit, _) => DataType::Timestamp(*unit, None),
+        DataType::List(item) => DataType::List(field(item)),
+        DataType::LargeList(item) => DataType::LargeList(field(item)),
+        DataType::FixedSizeList(item, length) => DataType::FixedSizeList(field(item), *length),
+        DataType::Struct(fields) => DataType::Struct(fields.iter().map(field).collect()),
+        DataType::Map(entries, sorted) => DataType::Map(field(entries), *sorted),
+        kind => kind.clone(),
     }
 }
 
@@ -236,8 +255,8 @@ fn csv_cell(column: &Column, row: usize) -> Result<Cow<'_, str>, TableError> {
         },
         // A number, so a minus in front of it stays.
         Column::Decimal(array) => other(array, row)?.unwrap_or_default().into(),
-        Column::Other(array) => match other(array, row)? {
-            Some(text) => safe(&text).into_owned().into(),
+        Column::Other(array, after) => match other(array, row)? {
+            Some(text) => safe(&format!("{text}{after}")).into_owned().into(),
             None => "".into(),
         },
     })
@@ -254,7 +273,9 @@ fn json_value(column: &Column, row: usize) -> Result<String, TableError> {
         },
         // A decimal is written as a JSON number is, with all its digits.
         Column::Decimal(array) => other(array, row)?.unwrap_or_else(|| "null".to_owned()),
-        Column::Other(array) => other(array, row)?.map_or(Value::Null, Value::from).to_string(),
+        Column::Other(array, after) => other(array, row)?
+            .map_or(Value::Null, |text| format!("{text}{after}").into())
+            .to_string(),
     })
 }
 
@@ -364,8 +385,8 @@ fn tagged(mut rest: &str, tag: &str) -> String {
         let word = &rest[start..];
         let end = start + word.find(|c: char| !c.is_ascii_uppercase()).unwrap_or(word.len());
         tagged.push_str(&rest[..end]);
-        // Every word but this one names a shape.
-        if &rest[start..end] != "EMPTY" {
+        // Only the name of a shape is followed by these. A missing number is written as `NaN`.
+        if rest[end..].starts_with('(') || rest[end..].starts_with(" EMPTY") {
             tagged.push(' ');
             tagged.push_str(tag);
             tagged.push(' ');
@@ -383,6 +404,14 @@ fn geojson(wkb: &[u8]) -> Option<String> {
     let (wkb, mut dimensions) = readable(wkb)?;
     // GeoJSON holds heights, and no measures.
     dimensions.m = false;
+    geojson_with(&wkb, dimensions).or_else(|| {
+        // A height that is missing cannot stand in JSON, so this shape goes without heights.
+        dimensions.z = false;
+        geojson_with(&wkb, dimensions)
+    })
+}
+
+fn geojson_with(wkb: &[u8], dimensions: CoordDimensions) -> Option<String> {
     let mut text = Vec::new();
     Wkb(wkb)
         .process_geom(&mut GeoJsonWriter::with_dims(&mut text, dimensions))
