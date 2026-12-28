@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::db;
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -24,7 +25,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     if version.status != Status::Ready {
         return Err(laravel::abort_with(
             409,
-            "Only a version that is ready can be withdrawn.",
+            lang::get!("Only a version that is ready can be withdrawn."),
         ));
     }
 
