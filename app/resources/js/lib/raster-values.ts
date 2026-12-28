@@ -1,0 +1,114 @@
+/** A tap on a raster shows the value of each band at that place. */
+
+import type { LngLat, Map, Popup } from 'maplibre-gl';
+
+import { openPopup, popupContent } from '@/lib/popup';
+import type { Style } from '@/lib/style';
+
+export interface Values {
+    /** False for a place outside the raster. */
+    inside: boolean;
+    /** `null` where a band has no data. Infinity is a text. */
+    values: (number | string | null)[];
+    /** All bands of the file, also those that its copy for the map leaves out. */
+    bands: number;
+}
+
+/** The copy for the map has all bands of a file with up to this many. */
+const KEPT_BANDS = 4;
+
+export function showValues(map: Map, versionId: string, style: () => Style | null): void {
+    let popup: Popup | undefined;
+    let asking: AbortController | undefined;
+
+    const ask = async (place: LngLat) => {
+        popup?.remove();
+        asking?.abort();
+        const { signal } = (asking = new AbortController());
+        const box = document.createElement('div');
+        box.className = 'pr-6 text-sm text-zinc-900';
+        // Read out when the answer arrives, as the popup is open before that.
+        box.setAttribute('aria-live', 'polite');
+        box.textContent = 'Reading the value…';
+        const opened = openPopup(map, place, box);
+        opened.on('close', () => map.getCanvas().focus({ preventScroll: true }));
+        popup = opened;
+
+        const answer = await valuesAt(versionId, place.wrap(), signal);
+        if (signal.aborted) {
+            return;
+        }
+        if (typeof answer === 'string') {
+            box.textContent = answer;
+        } else {
+            const shown = described(answer, style());
+            box.replaceChildren(popupContent(Object.keys(shown), shown));
+        }
+        // Chooses its side again: the answer is larger than the text before, and could reach out of the map.
+        opened.setLngLat(place);
+    };
+
+    map.on('click', ({ lngLat, originalEvent }) => {
+        if (originalEvent.detail > 1) {
+            // The second half of a double click, which zooms.
+            asking?.abort();
+            popup?.remove();
+        } else {
+            void ask(lngLat);
+        }
+    });
+    // A keyboard has no pointer, so it asks about the middle of the map.
+    map.getCanvas().addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            // Or the same key would also press the button that closes the popup, which gets the focus.
+            event.preventDefault();
+            void ask(map.getCenter());
+        }
+    });
+    map.once('remove', () => asking?.abort());
+}
+
+/** What the server says, or why it says nothing. */
+async function valuesAt(
+    versionId: string,
+    { lng, lat }: { lng: number; lat: number },
+    signal: AbortSignal,
+): Promise<Values | string> {
+    try {
+        const response = await fetch(`/versions/${versionId}/values/${lng}/${lat}`, {
+            headers: { Accept: 'application/json' },
+            signal,
+        });
+        if (response.status === 429) {
+            return 'Too many questions in a short time. Try again in a minute.';
+        }
+        if (response.ok) {
+            return (await response.json()) as Values;
+        }
+    } catch {
+        // The same as an answer that says nothing.
+    }
+
+    return 'The value cannot be read now. Try again, or open this page again.';
+}
+
+/** Names and texts for the popup. */
+export function described({ inside, values, bands }: Values, style: Style | null): Record<string, string> {
+    if (!inside) {
+        return { Value: 'Outside the raster' };
+    }
+    if (values.every((value) => value === null)) {
+        return { Value: 'No data' };
+    }
+    const text = (value: Values['values'][number]) => {
+        const label = style?.type === 'classes' && style.classes.find((entry) => entry.value === value)?.label;
+
+        return value === null ? 'No data' : label ? `${value} (${label})` : String(value);
+    };
+    if (bands === 1) {
+        return { Value: text(values[0]) };
+    }
+    const shown = Object.fromEntries(values.map((value, index) => [`Band ${index + 1}`, text(value)]));
+
+    return bands > KEPT_BANDS ? { ...shown, 'Other bands': `${bands - values.length}, not on the map` } : shown;
+}

@@ -31,5 +31,11 @@
         "send": {},
         "answer": 200,
         "withdrawn": 410
+    },
+    "GET /versions/{version}/values/{longitude}/{latitude}": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
     }
 }

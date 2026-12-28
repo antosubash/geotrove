@@ -103,7 +103,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 
 `values` has one value for each band, and `null` where there is no data. A band that only says where data is (alpha) has none. Infinity comes as text. `inside` is `false` for a place outside the raster. The values are those of the copy for the map, so one may come from the pixel beside. `bands` is the number of all bands in the file, also that one. If there are more than four, the copy has only those that the map draws: the first, or the first three if they are colours. Values are as stored, without the scale and offset that some files name.
 
-The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table counts as well, for each account. Guests are counted by their network address.
+The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table and taps on a raster count as well, for each account. Guests are counted by their network address.
 
 ## Collections of photos
 

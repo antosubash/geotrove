@@ -21,5 +21,6 @@ pub mod tiles;
 pub mod tokens;
 pub mod two_step;
 pub mod uploads;
+pub mod values;
 pub mod welcome;
 pub mod withdrawals;

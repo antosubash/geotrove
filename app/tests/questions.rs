@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 use app::models::{AccessLog, Dataset, DatasetVersion, User, Way};
 use app::services::tokens::{self, Holder};
 use app::settings;
+use laravel::axum::http::Method;
 use laravel::feature;
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -278,6 +279,24 @@ async fn a_raster_gives_its_value_at_a_place(app: Application) -> laravel::Resul
     assert!((value - gdal).abs() < 0.001, "{value} is not {gdal}");
     assert_eq!((&answer["inside"], &answer["bands"]), (&json!(true), &json!(1)));
 
+    // A tap on the map asks for the same.
+    let tapped = app
+        .get(format!(
+            "/versions/{}/values/{}/{}",
+            version.id,
+            raster::LONGITUDE,
+            raster::LATITUDE
+        ))
+        .acting_as(&ada)
+        .await;
+    assert_eq!(tapped.assert_ok().json(), answer);
+    let nowhere = app
+        .get(format!("/versions/{}/values/NaN/0", version.id))
+        .header("accept", "application/json")
+        .acting_as(&ada)
+        .await;
+    assert_eq!(nowhere.status(), 422);
+
     let (answer, _) = ask(json!({ "longitude": -100.0, "latitude": 0.0 })).await;
     let answer: Value = answer.json();
     assert_eq!(answer, json!({ "inside": false, "values": [], "bands": 1 }));
@@ -295,6 +314,28 @@ async fn a_raster_gives_its_value_at_a_place(app: Application) -> laravel::Resul
         .json(json!({ "longitude": 0.0, "latitude": 0.0 }))
         .await;
     assert_eq!(refused.status(), 422);
+
+    Ok(())
+}
+
+/// The owner sees who read a value, and `HEAD` reads none.
+#[laravel::test]
+async fn a_tap_on_a_raster_counts_as_opening(app: Application) -> laravel::Result<()> {
+    let (ada, ben) = (user().await?, user().await?);
+    let dataset = dataset_of(&ada).await?;
+    grant(&dataset, &ben, None).await?;
+    let (_dir, file) = raster::elevation();
+    let version = raster::raster_version(&app, &dataset, &file).await?;
+    let address = format!(
+        "/versions/{}/values/{}/{}",
+        version.id,
+        raster::LONGITUDE,
+        raster::LATITUDE
+    );
+    for (method, lines) in [(Method::HEAD, 0), (Method::GET, 1)] {
+        app.request(method, &address).acting_as(&ben).await.assert_ok();
+        assert_eq!(AccessLog::query().count().await?, lines);
+    }
 
     Ok(())
 }
