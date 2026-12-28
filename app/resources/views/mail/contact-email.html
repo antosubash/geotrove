@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A message about {{ title }}</h1>
+    <p>{{ name }} ({{ reply_to }}) writes to you on {{ app }}. The platform has not checked what follows.</p>
+
+    {% for line in lines %}
+        <p>{{ line }}</p>
+    {% endfor %}
+
+    {{ mail.button("Open the dataset", url) }}
+
+    <p>
+        To answer, reply to this email. Your answer goes to {{ reply_to }} and shows them your address.
+    </p>
+{% endblock %}

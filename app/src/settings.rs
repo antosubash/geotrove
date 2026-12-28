@@ -90,6 +90,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How much disk conversions may take together; a file needs several times its own size. Stored in bytes. \
              Not set: the whole disk"
         }
+        "messages_per_day" => {
+            "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
+             day"
+        }
         "guest_tiles" => {
             "How many map tiles of public datasets one network address may ask for in a minute without a confirmed account"
         }
@@ -265,6 +269,11 @@ pub fn storage_limit() -> Option<NonZeroU64> {
 #[flag]
 pub fn conversion_space() -> Option<NonZeroU64> {
     None
+}
+
+#[flag]
+pub fn messages_per_day() -> Option<NonZeroU32> {
+    NonZeroU32::new(10)
 }
 
 #[flag]
