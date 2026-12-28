@@ -101,11 +101,10 @@ jobs:
         run: printf '[profile.dev.package."*"]\nopt-level = 1\n' >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
       - uses: Swatinem/rust-cache@v2
         with:
-          # Change this with the step above, which the cache does not see by itself.
-          key: optimised-libraries
           cache-on-failure: true
           # One cache for both halves, which build the same, saved by one of them.
-          shared-key: rust
+          # Rename it with any change to the step above, which the cache does not see by itself.
+          shared-key: rust-optimised-libraries
           save-if: ${{ matrix.shard == 1 }}
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
         if: matrix.shard == 1
