@@ -1,6 +1,7 @@
 use laravel::auth::{Auth, MustVerifyEmail, TwoFactorRequired};
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -21,7 +22,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(&request, &owner).await?;
     let Some(email) = form.email else {
-        invalid!(email => "Only a person can be invited by email.");
+        invalid!(email => lang::get!("Only a person can be invited by email."));
     };
 
     let offer = Offer {
@@ -32,7 +33,10 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     };
     invitations::invite(&email, Some(offer)).await?;
 
-    Ok(Redirect::back().with("status", format!("We've sent an invitation to {email}.")))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!("We've sent an invitation to :email.", email = email),
+    ))
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, invitation)): Params<(Uuid, Uuid)>) -> laravel::Result<Redirect> {
@@ -46,7 +50,7 @@ pub async fn destroy(auth: Auth<User>, Params((id, invitation)): Params<(Uuid, U
         return Err(laravel::abort(404));
     }
 
-    Ok(Redirect::back().with("status", "Invitation withdrawn."))
+    Ok(Redirect::back().with("status", lang::get!("Invitation withdrawn.")))
 }
 
 /// The secret is in the query, because the log of requests holds the path.
@@ -152,7 +156,7 @@ pub async fn accept(auth: Auth<User>, request: Request) -> laravel::Result<Redir
         }
         Step::Accept => None,
         Step::Other => {
-            invalid!(email => "This invitation is for another address. Log out first.");
+            invalid!(email => lang::get!("This invitation is for another address. Log out first."));
         }
     };
     let joined = details.is_some();
@@ -178,8 +182,8 @@ pub async fn accept(auth: Auth<User>, request: Request) -> laravel::Result<Redir
         Some(id) if visible => redirect!(datasets::show, id),
         _ if invitation.invited_by.is_some() => redirect!(datasets::index).with(
             "status",
-            "The dataset you were invited to is no longer shared with you.",
+            lang::get!("The dataset you were invited to is no longer shared with you."),
         ),
-        _ => redirect!(datasets::index).with("status", "Your account is ready."),
+        _ => redirect!(datasets::index).with("status", lang::get!("Your account is ready.")),
     })
 }

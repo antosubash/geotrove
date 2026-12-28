@@ -2,6 +2,7 @@ import { Button, Input } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { t } from '@/lib/i18n';
 
 interface Props {
     token: string;
@@ -10,8 +11,8 @@ interface Props {
 
 export default function ResetPassword({ token, email }: Props) {
     return (
-        <AuthLayout title="Reset password" description="Please enter your new password below">
-            <Head title="Reset password" />
+        <AuthLayout title={t('Reset password')} description={t('Please enter your new password below')}>
+            <Head title={t('Reset password')} />
 
             <Form
                 action="/reset-password"
@@ -23,7 +24,7 @@ export default function ResetPassword({ token, email }: Props) {
                 <Input
                     name="email"
                     type="email"
-                    label="Email address"
+                    label={t('Email address')}
                     defaultValue={email}
                     autoComplete="username"
                     readOnly
@@ -33,8 +34,8 @@ export default function ResetPassword({ token, email }: Props) {
                 <Input
                     name="password"
                     type="password"
-                    label="Password"
-                    placeholder="Password"
+                    label={t('Password')}
+                    placeholder={t('Password')}
                     autoComplete="new-password"
                     autoFocus
                     viewable
@@ -44,15 +45,15 @@ export default function ResetPassword({ token, email }: Props) {
                 <Input
                     name="password_confirmation"
                     type="password"
-                    label="Confirm password"
-                    placeholder="Confirm password"
+                    label={t('Confirm password')}
+                    placeholder={t('Confirm password')}
                     autoComplete="new-password"
                     viewable
                     required
                 />
 
                 <Button type="submit" variant="primary" className="w-full">
-                    Reset password
+                    {t('Reset password')}
                 </Button>
             </Form>
         </AuthLayout>
