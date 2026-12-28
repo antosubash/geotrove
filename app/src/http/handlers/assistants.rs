@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::db;
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -22,7 +23,7 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let form = request.validate::<Setting>().await?;
     if form.open && dataset.kind == DatasetKind::Images {
         // No assistant gets a photo, so there is nothing to allow.
-        invalid!(open => "Assistants cannot read collections of photos.");
+        invalid!(open => lang::get!("Assistants cannot read collections of photos."));
     }
 
     let visitor = Visitor::of(&auth).await?;

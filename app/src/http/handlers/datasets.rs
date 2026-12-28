@@ -54,13 +54,13 @@ impl NewDataset {
         let kind = self.kind.unwrap_or(DatasetKind::Data);
         let is_collection = kind == DatasetKind::Images;
         if is_collection && matches!(visitor.through(), Through::Assistant(_)) {
-            invalid!(kind => "Only a person can say that photos may be uploaded. Create the collection in the browser.");
+            invalid!(kind => lang::get!("Only a person can say that photos may be uploaded. Create the collection in the browser."));
         }
         if is_collection && !collections::is_choice(&self.licence) {
             invalid!(licence => collections::refusal());
         }
         if is_collection && !self.rights_confirmed {
-            invalid!(rights_confirmed => "Confirm that you may upload these photos.");
+            invalid!(rights_confirmed => lang::get!("Confirm that you may upload these photos."));
         }
 
         create!(Dataset {

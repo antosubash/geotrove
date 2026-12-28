@@ -1,5 +1,6 @@
 /** The tools on the map of a dataset: full screen, the whole dataset again, a scale and coordinates. */
 
+import { t } from '@/lib/i18n';
 import {
     FullscreenControl,
     ScaleControl,
@@ -38,7 +39,7 @@ function wholeDataset(bounds: LngLatBoundsLike, fit: FitBoundsOptions): IControl
             group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
             const button = document.createElement('button');
             button.type = 'button';
-            button.title = 'Show the whole dataset';
+            button.title = t('Show the whole dataset');
             button.setAttribute('aria-label', button.title);
             button.className = 'map-whole';
             button.addEventListener('click', () => map.fitBounds(bounds, fit));

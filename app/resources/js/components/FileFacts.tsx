@@ -3,11 +3,12 @@ import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 
 import type { ReadyFile } from '@/components/DatasetFile';
 import { day } from '@/lib/day';
+import { formats, msg, t } from '@/lib/i18n';
 import type { VectorFacts } from '@/lib/facts';
 
-const SHAPES = { point: 'Points', line: 'Lines', polygon: 'Areas', mixed: 'Mixed shapes' };
+const SHAPES = { point: msg('Points'), line: msg('Lines'), polygon: msg('Areas'), mixed: msg('Mixed shapes') };
 
-const number = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 6 });
+const number = (value: number) => value.toLocaleString(formats(), { maximumSignificantDigits: 6 });
 
 /** What the file of the version on the page holds, as the converter found it. */
 export default function FileFacts({ file }: { file: ReadyFile }) {
@@ -15,22 +16,28 @@ export default function FileFacts({ file }: { file: ReadyFile }) {
     const raster = facts && 'width' in facts ? facts : null;
 
     const rows: [string, string][] = [
-        ['Uploaded', day(file.uploaded_at)],
-        ['File size', file.size],
+        [t('Uploaded'), day(file.uploaded_at)],
+        [t('File size'), file.size],
     ];
     if (raster) {
         const [across, down] = raster.pixel_size;
         rows.push(
-            ['Coordinate system', raster.crs_name],
-            ['Size in pixels', `${number(raster.width)} × ${number(raster.height)}`],
-            ['Pixel size', `${number(across)} × ${number(down)}, in the units of the coordinate system`],
-            ['Bands', number(raster.bands)],
+            [t('Coordinate system'), raster.crs_name],
+            [t('Size in pixels'), `${number(raster.width)} × ${number(raster.height)}`],
+            [
+                t('Pixel size'),
+                t(':across × :down, in the units of the coordinate system', {
+                    across: number(across),
+                    down: number(down),
+                }),
+            ],
+            [t('Bands'), number(raster.bands)],
         );
     }
 
     return (
         <div className="flex flex-col gap-3">
-            <Heading level={2}>About the file</Heading>
+            <Heading level={2}>{t('About the file')}</Heading>
             <Rows rows={rows} />
             {facts && 'layers' in facts && <Layers facts={facts} file={file} />}
         </div>
@@ -65,9 +72,9 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                     )}
                     <Rows
                         rows={[
-                            ['Shapes', SHAPES[layer.geometry]],
-                            ['Rows', number(layer.rows)],
-                            ['Coordinate system', layer.crs_name],
+                            [t('Shapes'), t(SHAPES[layer.geometry])],
+                            [t('Rows'), number(layer.rows)],
+                            [t('Coordinate system'), layer.crs_name],
                         ]}
                     />
                     {file.exports[position] && (
@@ -81,7 +88,7 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                     {layer.column_count > 0 && (
                         <details className="text-sm text-zinc-500 dark:text-white/70">
                             <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
-                                Columns ({number(layer.column_count)})
+                                {t('Columns (:count)', { count: number(layer.column_count) })}
                             </summary>
                             <ul className="mt-2 flex flex-col gap-1">
                                 {layer.columns.map((column, index) => (
@@ -92,14 +99,16 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                             </ul>
                             {layer.column_count > layer.columns.length && (
                                 <Text className="mt-2">
-                                    And {number(layer.column_count - layer.columns.length)} more.
+                                    {t('And :count more.', {
+                                        count: number(layer.column_count - layer.columns.length),
+                                    })}
                                 </Text>
                             )}
                         </details>
                     )}
                 </div>
             ))}
-            {more > 0 && <Text>And {number(more)} more layers.</Text>}
+            {more > 0 && <Text>{t('And :count more layers.', { count: number(more) })}</Text>}
         </>
     );
 }
@@ -126,18 +135,19 @@ function OtherFormats({ versionId, layer, name, geojson }: FormatsProps) {
                         key={format}
                         href={`/versions/${versionId}/download/${format.toLowerCase()}${query}`}
                         render={<a />}
-                        aria-label={layer === null ? undefined : `Download as ${format}: ${name}`}
+                        aria-label={layer === null ? undefined : t('Download as :format: :name', { format, name })}
                         size="sm"
                         icon={ArrowDownTrayIcon}
                     >
-                        Download as {format}
+                        {t('Download as :format', { format })}
                     </Button>
                 ))}
             </div>
             {!geojson && (
                 <Text>
-                    No GeoJSON here: it only holds longitude and latitude on WGS 84, and this layer is in another
-                    system. The CSV names the system.
+                    {t(
+                        'No GeoJSON here: it only holds longitude and latitude on WGS 84, and this layer is in another system. The CSV names the system.',
+                    )}
                 </Text>
             )}
         </div>
