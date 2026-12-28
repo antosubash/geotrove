@@ -48,7 +48,10 @@ test('a date is offered where the owner may open the dataset further', () => {
 
 test('closing a dataset further needs no confirmation, also with a date', () => {
     const now = { project: STAYS, agreed: 'shared', date: '2027-03-05', mayOpenFurther: false } as const;
-    expect(dateAfter('', now.date, now)).toBe('');
-    expect(needsConfirmation(STAYS, '', dateAfter('', now.date, now), now)).toBe(false);
-    expect(dateAfter('internal', now.date, now)).toBe(now.date);
+    expect(dateAfter(STAYS, '', now.date, now)).toBe('');
+    expect(needsConfirmation(STAYS, '', dateAfter(STAYS, '', now.date, now), now)).toBe(false);
+    expect(dateAfter(STAYS, 'internal', now.date, now)).toBe(now.date);
+    // One that was just typed, or that goes to another project, is meant.
+    expect(dateAfter(STAYS, '', '2027-04-01', now)).toBe('2027-04-01');
+    expect(dateAfter('b', '', now.date, now)).toBe(now.date);
 });

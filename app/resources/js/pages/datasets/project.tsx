@@ -156,7 +156,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     form.setData({
                         ...data,
                         agreed_access: next as Agreed,
-                        public_from: dateAfter(next as Agreed, data.public_from, now),
+                        public_from: dateAfter(data.project, next as Agreed, data.public_from, now),
                         confirmed: false,
                     })
                 }
@@ -177,9 +177,12 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         value="internal"
                         label="All staff of the institute"
                         description={
-                            isNarrowed && chosen?.access !== 'internal'
-                                ? 'As soon as the project is open to staff. Until then, at most its members.'
-                                : `${data.project !== '' ? 'And members of the project. ' : ''}Their AI assistants can read it only if you let assistants read this dataset.`
+                            data.project !== '' && !chosen
+                                ? // This person can no longer see how far the project is open.
+                                  'As far as its project allows.'
+                                : isNarrowed && chosen?.access !== 'internal'
+                                  ? 'As soon as the project is open to staff. Until then, at most its members.'
+                                  : `${data.project !== '' ? 'And members of the project. ' : ''}Their AI assistants can read it only if you let assistants read this dataset.`
                         }
                     />
                 )}
@@ -203,7 +206,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     checked={data.public_from !== ''}
                     onCheckedChange={(kept) => form.setData('public_from', kept ? now.date : '')}
                     // Closing it further ends the date too.
-                    disabled={dateAfter(data.agreed_access, now.date, now) === ''}
+                    disabled={dateAfter(data.project, data.agreed_access, now.date, now) === ''}
                     error={errors.public_from}
                 />
             )}

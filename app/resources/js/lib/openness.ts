@@ -39,9 +39,10 @@ export function setsDate(project: string, agreed: Agreed, date: string, now: Now
     );
 }
 
-/** The date to go on with after another level is chosen. Whoever closes the dataset further means the date too. */
-export function dateAfter(agreed: Agreed, date: string, now: Now): string {
-    return order.indexOf(agreed) < order.indexOf(now.agreed) ? '' : date;
+/** The date to go on with after another level is chosen. Whoever closes the dataset further means its stored date too. */
+export function dateAfter(project: string, agreed: Agreed, date: string, now: Now): string {
+    const closes = project === now.project && order.indexOf(agreed) < order.indexOf(now.agreed);
+    return closes && date === now.date ? '' : date;
 }
 
 /** Whether a date can be set for this choice. One that leaves its project is held back first. */

@@ -24,8 +24,8 @@ use crate::services::versions;
 
 /// The same for a dataset that is hidden, for one that someone else decides about, and for one that does not exist.
 const NOT_CHANGEABLE: &str = "There is no dataset with this id that you may change. You can change a dataset if the \
-person you work for owns it and has let AI assistants read it, and nobody else can find or open it. They can change \
-their other datasets in Geotrove.";
+person you work for owns it and has let AI assistants read it, and nobody else can find or open it, now or from a day \
+that is already set. They can change their other datasets in Geotrove.";
 
 const READ_ONLY: &str = "This token may only read. The person you work for can create one for an AI assistant that may \
 make changes.";
@@ -113,7 +113,7 @@ impl Geotrove {
     #[tool(
         title = "Edit a dataset",
         description = "Changes the details that you give. Those that you leave out, or give as null, stay as they are. Works at once, and only for a \
-            dataset that nobody but its owner can find or open.",
+            dataset that nobody but its owner can find or open, now or from a day that is already set.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
