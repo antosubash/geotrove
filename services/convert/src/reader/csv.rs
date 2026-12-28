@@ -82,8 +82,12 @@ fn survives(value: &str) -> bool {
         let (whole, part) = value.split_once('.').unwrap_or((value, ""));
         let all = format!("{whole}{part}");
         let kept = all.trim_end_matches('0');
-        let power = power.parse::<i64>().ok()? - i64::try_from(part.len()).ok()?;
-        let power = power + i64::try_from(all.len() - kept.len()).ok()?;
+        // The file names the exponent, so it can be at either end of its range.
+        let power = power
+            .parse::<i64>()
+            .ok()?
+            .checked_sub(i64::try_from(part.len()).ok()?)?;
+        let power = power.checked_add(i64::try_from(all.len() - kept.len()).ok()?)?;
         let kept = kept.trim_start_matches('0');
         Some((kept.to_owned(), if kept.is_empty() { 0 } else { power }))
     }
@@ -91,9 +95,11 @@ fn survives(value: &str) -> bool {
         return false;
     };
     // No float says more than 17 digits. Programs often write all of them, such as
-    // `48.858370000000001`, so the float is written with as many digits as the value has.
+    // `48.858370000000001`, so the float is written with as many digits as the value has. Others
+    // write the fewest that lead back to the float, which can differ in the last one.
     let count = given.0.len().max(1);
-    count <= 17 && digits(&format!("{number:.*e}", count - 1)) == Some(given)
+    let written = |text: String| digits(&text).as_ref() == Some(&given);
+    count <= 17 && (written(format!("{number:.*e}", count - 1)) || written(format!("{number:e}")))
 }
 
 fn number(value: &str) -> Option<f64> {
@@ -363,4 +369,25 @@ pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
     })?;
     output.finish()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::survives;
+
+    #[test]
+    fn the_shortest_way_to_write_a_float_is_a_number_too() {
+        // With as many digits, the float would be written with a last 2 instead of the 3.
+        assert!(survives("1.6582067800885623e15"));
+        assert!(survives("48.858370000000001"));
+        assert!(!survives("9007199254740993"));
+        assert!(!survives("0.12345678901234567890"));
+    }
+
+    #[test]
+    fn an_exponent_at_the_end_of_its_range_stops_nothing() {
+        assert!(!survives("0.0e+9223372036854775807"));
+        assert!(!survives("10e9223372036854775807"));
+        assert!(!survives("0.5e-9223372036854775808"));
+    }
 }
