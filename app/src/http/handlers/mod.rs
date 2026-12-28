@@ -17,6 +17,7 @@ pub mod releases;
 pub mod styles;
 pub mod tiles;
 pub mod tokens;
+pub mod two_step;
 pub mod uploads;
 pub mod welcome;
 pub mod withdrawals;
