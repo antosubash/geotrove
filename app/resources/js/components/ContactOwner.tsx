@@ -3,6 +3,7 @@ import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Status from '@/components/Status';
+import { t } from '@/lib/i18n';
 
 /** Writes to the owner of a dataset, whose address the writer does not learn. */
 export default function ContactOwner({ datasetId, owner }: { datasetId: string; owner: string }) {
@@ -16,15 +17,15 @@ export default function ContactOwner({ datasetId, owner }: { datasetId: string; 
                 setIsOpen(open);
                 if (open) setIsSent(false);
             }}
-            trigger={<Button>Contact the owner</Button>}
-            aria-label="Contact the owner"
+            trigger={<Button>{t('Contact the owner')}</Button>}
+            aria-label={t('Contact the owner')}
             className="w-full max-w-lg"
         >
             {isSent ? (
                 <div className="flex flex-col gap-6">
-                    <Status message="Your message is on its way." />
+                    <Status message={t('Your message is on its way.')} />
                     <Modal.Close>
-                        <Button className="self-end">Close</Button>
+                        <Button className="self-end">{t('Close')}</Button>
                     </Modal.Close>
                 </div>
             ) : (
@@ -39,16 +40,17 @@ export default function ContactOwner({ datasetId, owner }: { datasetId: string; 
                         <>
                             <div className="flex flex-col gap-2">
                                 <Heading size="lg" level={2}>
-                                    Write to {owner}
+                                    {t('Write to :name', { name: owner })}
                                 </Heading>
                                 <Text>
-                                    They get your message by email, with your name and your email address, so that they
-                                    can answer you. You do not see theirs unless they answer.
+                                    {t(
+                                        'They get your message by email, with your name and your email address, so that they can answer you. You do not see theirs unless they answer.',
+                                    )}
                                 </Text>
                             </div>
                             <Textarea
                                 name="message"
-                                label="Message"
+                                label={t('Message')}
                                 rows={5}
                                 maxLength={2000}
                                 required
@@ -56,10 +58,10 @@ export default function ContactOwner({ datasetId, owner }: { datasetId: string; 
                             />
                             <div className="flex flex-wrap justify-end gap-3">
                                 <Modal.Close>
-                                    <Button variant="ghost">Cancel</Button>
+                                    <Button variant="ghost">{t('Cancel')}</Button>
                                 </Modal.Close>
                                 <Button type="submit" variant="primary" disabled={processing}>
-                                    Send
+                                    {t('Send')}
                                 </Button>
                             </div>
                         </>

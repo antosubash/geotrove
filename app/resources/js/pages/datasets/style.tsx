@@ -4,6 +4,7 @@ import type { Map } from 'maplibre-gl';
 import { useRef, useState } from 'react';
 
 import DatasetMap, { RAMPS } from '@/components/DatasetMap';
+import { t } from '@/lib/i18n';
 import LayerStyleFields from '@/components/LayerStyleFields';
 import StyleRows from '@/components/StyleRows';
 import AppLayout from '@/layouts/AppLayout';
@@ -164,7 +165,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                                 >
                                     {Object.entries(RAMPS).map(([value, { name }]) => (
                                         <Select.Option key={value} value={value}>
-                                            {name}
+                                            {t(name)}
                                         </Select.Option>
                                     ))}
                                 </Select>

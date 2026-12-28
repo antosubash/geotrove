@@ -28,7 +28,10 @@ export function plainMap() {
         touchPitch: false,
         // MapLibre's own words.
         locale: {
+            'FullscreenControl.Enter': t('Enter fullscreen'),
+            'FullscreenControl.Exit': t('Exit fullscreen'),
             'Map.Title': t('Map'),
+            'Popup.Close': t('Close popup'),
             'NavigationControl.ZoomIn': t('Zoom in'),
             'NavigationControl.ZoomOut': t('Zoom out'),
             'CooperativeGesturesHandler.WindowsHelpText': t('Use Ctrl + scroll to zoom the map'),

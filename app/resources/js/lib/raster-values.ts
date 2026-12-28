@@ -31,7 +31,7 @@ export function showValues(map: Map, versionId: string, style: () => Style | nul
         box.className = 'pr-6 text-sm text-zinc-900';
         // Read out when the answer arrives, as the popup is open before that.
         box.setAttribute('aria-live', 'polite');
-        box.textContent = 'Reading the value…';
+        box.textContent = t('Reading the value…');
         const opened = openPopup(map, place, box);
         opened.on('close', () => map.getCanvas().focus({ preventScroll: true }));
         popup = opened;
@@ -82,7 +82,7 @@ async function valuesAt(
             signal,
         });
         if (response.status === 429) {
-            return 'Too many questions in a short time. Try again in a minute.';
+            return t('Too many questions in a short time. Try again in a minute.');
         }
         if (response.status === 403) {
             return `${t(NEEDS_TWO_STEP)}. ${t('Open this page again to set it up.')}`;
@@ -94,26 +94,30 @@ async function valuesAt(
         // The same as an answer that says nothing.
     }
 
-    return 'The value cannot be read now. Try again, or open this page again.';
+    return t('The value cannot be read now. Try again, or open this page again.');
 }
 
 /** Names and texts for the popup. */
 export function described({ inside, values, bands }: Values, style: Style | null): Record<string, string> {
     if (!inside) {
-        return { Value: 'Outside the raster' };
+        return { [t('Value')]: t('Outside the raster') };
     }
     if (values.every((value) => value === null)) {
-        return { Value: 'No data' };
+        return { [t('Value')]: t('No data') };
     }
     const text = (value: Values['values'][number]) => {
         const label = style?.type === 'classes' && style.classes.find((entry) => entry.value === value)?.label;
 
-        return value === null ? 'No data' : label ? `${value} (${label})` : String(value);
+        return value === null ? t('No data') : label ? `${value} (${label})` : String(value);
     };
     if (bands === 1) {
-        return { Value: text(values[0]) };
+        return { [t('Value')]: text(values[0]) };
     }
-    const shown = Object.fromEntries(values.map((value, index) => [`Band ${index + 1}`, text(value)]));
+    const shown = Object.fromEntries(
+        values.map((value, index) => [t('Band :number', { number: index + 1 }), text(value)]),
+    );
 
-    return bands > KEPT_BANDS ? { ...shown, 'Other bands': `${bands - values.length}, not on the map` } : shown;
+    return bands > KEPT_BANDS
+        ? { ...shown, [t('Other bands')]: t(':count, not on the map', { count: bands - values.length }) }
+        : shown;
 }

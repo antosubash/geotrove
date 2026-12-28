@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
+import { msg, t } from '@/lib/i18n';
 import type { Ended, Look, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
 import { missingShapes } from '@/lib/missing-shapes';
@@ -11,9 +12,12 @@ import type { Style } from '@/lib/style';
 type Loaded = typeof import('@/lib/dataset-map');
 
 export const RAMPS: Record<Ramp, { name: string; gradient: string }> = {
-    viridis: { name: 'Viridis', gradient: 'linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725)' },
-    magma: { name: 'Magma', gradient: 'linear-gradient(to right, #000004, #51127c, #b73779, #fc8961, #fcfdbf)' },
-    grey: { name: 'Grey', gradient: 'linear-gradient(to right, #000000, #ffffff)' },
+    viridis: {
+        name: msg('Viridis'),
+        gradient: 'linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725)',
+    },
+    magma: { name: msg('Magma'), gradient: 'linear-gradient(to right, #000004, #51127c, #b73779, #fc8961, #fcfdbf)' },
+    grey: { name: msg('Grey'), gradient: 'linear-gradient(to right, #000000, #ffffff)' },
 };
 
 type DatasetMapProps = {
@@ -98,15 +102,15 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
 
     if (problem === 'ended') {
         return (
-            <Callout variant="danger" heading="Your access to this dataset has ended">
-                <Text>If you have been signed out instead, sign in and open this page again.</Text>
+            <Callout variant="danger" heading={t('Your access to this dataset has ended')}>
+                <Text>{t('If you have been signed out instead, sign in and open this page again.')}</Text>
             </Callout>
         );
     }
     if (problem === 'withdrawn') {
         return (
-            <Callout variant="warning" heading="This file has just been withdrawn">
-                <Text>Open this page again to see when and why.</Text>
+            <Callout variant="warning" heading={t('This file has just been withdrawn')}>
+                <Text>{t('Open this page again to see when and why.')}</Text>
             </Callout>
         );
     }
@@ -114,7 +118,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
         return <NeedsTwoStep />;
     }
     if (problem === 'failed') {
-        return <Callout variant="warning" heading="The map cannot be shown in this browser" />;
+        return <Callout variant="warning" heading={t('The map cannot be shown in this browser')} />;
     }
 
     return (
@@ -124,7 +128,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                 <div
                     ref={element}
                     role="region"
-                    aria-label="Map of the dataset"
+                    aria-label={t('Map of the dataset')}
                     className={`h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
                         // Tall enough for the map's own buttons.
                         pinned ? 'pin:h-56 pin:min-h-0' : ''
@@ -203,34 +207,34 @@ function Colours({
                 <Input
                     type="number"
                     step="any"
-                    label="Lowest value"
+                    label={t('Lowest value')}
                     value={fields.min}
                     onChange={(event) => setFields({ ...fields, min: event.target.value })}
                 />
                 <Input
                     type="number"
                     step="any"
-                    label="Highest value"
+                    label={t('Highest value')}
                     value={fields.max}
                     onChange={(event) => setFields({ ...fields, max: event.target.value })}
                 />
                 {withRamp && (
                     <Select
-                        label="Colours"
+                        label={t('Colours')}
                         value={applied.ramp}
                         // New colours for the values on the map, whatever is being typed in the fields.
                         onValueChange={(ramp) => onChange({ ...applied, ramp: ramp as Ramp })}
                     >
                         {Object.entries(RAMPS).map(([value, { name }]) => (
                             <Select.Option key={value} value={value}>
-                                {name}
+                                {t(name)}
                             </Select.Option>
                         ))}
                     </Select>
                 )}
-                <Button type="submit">Apply</Button>
+                <Button type="submit">{t('Apply')}</Button>
             </div>
-            {wrong && <Text role="alert">The lowest value must be below the highest.</Text>}
+            {wrong && <Text role="alert">{t('The lowest value must be below the highest.')}</Text>}
         </form>
     );
 }
