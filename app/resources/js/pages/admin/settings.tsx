@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Field, Heading, Input, Switch, Text } from '@fluxui-dev/react';
+import { Badge, Button, Card, Field, Heading, Input, Select, Switch, Text } from '@fluxui-dev/react';
 import type { VisitOptions } from '@inertiajs/core';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
@@ -6,14 +6,13 @@ import type { FormEvent } from 'react';
 
 import { InstituteLogo } from '@/components/Institute';
 import AdminLayout from '@/layouts/AdminLayout';
+import { inUnit, toBytes, UNITS, type Unit } from '@/lib/byte-size';
 
 interface Setting {
     name: string;
     description: string | null;
     /** Nothing when it is not set. Never a secret. */
     value: string | null;
-    /** The value as people read it, such as "1 GB", if it is a number of bytes. */
-    size: string | null;
     is_switch: boolean;
     /** Any line of text instead of a number. */
     is_text: boolean;
@@ -22,6 +21,8 @@ interface Setting {
     is_changeable: boolean;
     /** A warning, which has a limit or is off. */
     can_be_off: boolean;
+    /** A number of bytes, typed in MB, GB or TB. */
+    is_size: boolean;
 }
 
 export default function Settings({ settings }: { settings: Setting[] }) {
@@ -64,7 +65,8 @@ function title({ name }: Setting) {
 }
 
 function Change({ setting }: { setting: Setting }) {
-    const [typed, setTyped] = useState(setting.value ?? '');
+    const [typed, setTyped] = useState(setting.is_size ? inUnit(setting.value).number : (setting.value ?? ''));
+    const [unit, setUnit] = useState<Unit>(inUnit(setting.is_size ? setting.value : null).unit);
     const [error, setError] = useState<string>();
     const [sending, setSending] = useState(false);
     const address = `/admin/settings/${setting.name}`;
@@ -76,7 +78,13 @@ function Change({ setting }: { setting: Setting }) {
         // Also called for an error page, which has no settings.
         onSuccess: ({ props }) => {
             const saved = (props.settings as Setting[] | undefined)?.find(({ name }) => name === setting.name);
-            setTyped(saved?.value ?? '');
+            if (setting.is_size) {
+                const size = inUnit(saved?.value ?? null);
+                setTyped(size.number);
+                setUnit(size.unit);
+            } else {
+                setTyped(saved?.value ?? '');
+            }
             setError(undefined);
         },
         onError: (errors) => setError(errors.value),
@@ -107,27 +115,37 @@ function Change({ setting }: { setting: Setting }) {
             className="flex max-w-xl flex-wrap items-start gap-2"
             onSubmit={(event: FormEvent) => {
                 event.preventDefault();
-                save(typed);
+                save(setting.is_size ? toBytes(typed, unit) : typed);
             }}
         >
-            <div className="min-w-48 flex-1">
+            {/* Narrower beside a unit, so that both fit on one line of a phone. */}
+            <div className={setting.is_size ? 'min-w-28 flex-1' : 'min-w-48 flex-1'}>
                 {/* Written out, because `error` on the input would build it anew and take the keyboard focus away. */}
                 <Field error={error}>
                     <Input
                         aria-label={title(setting)}
-                        inputMode={setting.is_text ? 'text' : 'numeric'}
+                        inputMode={setting.is_text ? 'text' : setting.is_size ? 'decimal' : 'numeric'}
                         value={typed}
                         placeholder={setting.can_be_off ? 'Off' : 'Not set'}
                         onChange={(event) => setTyped(event.target.value)}
                     />
                     <Field.Error />
                 </Field>
-                {setting.size && (
-                    <Text size="sm" className="mt-1">
-                        Now {setting.size}
-                    </Text>
-                )}
             </div>
+            {setting.is_size && (
+                <Select
+                    aria-label={`Unit of ${title(setting)}`}
+                    className="w-24"
+                    value={unit}
+                    onValueChange={(chosen) => setUnit(chosen as Unit)}
+                >
+                    {Object.keys(UNITS).map((name) => (
+                        <Select.Option key={name} value={name}>
+                            {name}
+                        </Select.Option>
+                    ))}
+                </Select>
+            )}
             <Button type="submit" variant="primary" disabled={typed.trim() === ''}>
                 Save
             </Button>

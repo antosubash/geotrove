@@ -173,7 +173,7 @@ async fn an_administrator_changes_or_turns_off_a_warning_on_the_page(app: Applic
 #[laravel::test(app = stored)]
 async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::Result<()> {
     feature::activate(settings::open_registration).await?;
-    let number = "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB.";
+    let number = "Enter a number above 0.";
     let too_large = format!(
         "This value does not work: give a number of bytes from 1 to {}.",
         10_000 * PART_SIZE
