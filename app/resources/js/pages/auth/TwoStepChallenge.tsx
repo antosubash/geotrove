@@ -9,7 +9,7 @@ export default function TwoStepChallenge() {
         <AuthLayout
             title={t('Enter your code')}
             description={t('Open your authenticator app and enter the 6 digits it shows')}
-            footer={<>{rich('Or, return to :login', { login: <Link href="/login">{t('log in')}</Link> })}</>}
+            footer={<>{rich('Or, :login', { login: <Link href="/login">{t('return to log in')}</Link> })}</>}
         >
             <Head title={t('Enter your code')} />
 

@@ -27,9 +27,9 @@ export default function ConfirmPassword({ sets_up_two_step }: Props) {
             footer={
                 sets_up_two_step
                     ? rich('Don’t know it? :logOut and choose “Forgot password?”', { logOut })
-                    : rich('Don’t know it? :logOut and choose “Forgot password?”, or go back to :account', {
+                    : rich('Don’t know it? :logOut and choose “Forgot password?”, or :account', {
                           logOut,
-                          account: <Link href="/account">{t('your account')}</Link>,
+                          account: <Link href="/account">{t('go back to your account')}</Link>,
                       })
             }
         >

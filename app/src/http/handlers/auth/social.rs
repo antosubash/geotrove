@@ -50,7 +50,8 @@ pub async fn callback(
     };
     if !sign_in.institute.system.admits(&profile.raw) {
         return Ok(refused(lang::get!(
-            "This Google account does not belong to the institute. Choose your institute account."
+            "This Google account does not belong to the institute. Choose your institute \
+     account."
         )));
     }
     let staff_until = sign_in
@@ -73,7 +74,8 @@ pub async fn callback(
                     name = institute.name
                 )),
                 None => refused(lang::get!(
-                    "This email address already belongs to another institute account here. Ask your administrator for help."
+                    "This email address already belongs to another institute account here. Ask your \
+     administrator for help."
                 )),
             });
         }
@@ -121,7 +123,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
 
         if let Some(mut user) = linked {
             if user.disabled_at.is_some() {
-                return Ok(Found::Refused(lang::get!("This account is disabled. Ask an administrator for help.")));
+                return Ok(Found::Refused(lang::get!(
+                    "This account is disabled. Ask an administrator for help."
+                )));
             }
             let confirms = confirmed && address.as_ref() == Some(&user.email);
             let email_verified_at = user.email_verified_at.or(confirms.then_some(now));
@@ -135,7 +139,9 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         }
 
         let Some(address) = &address else {
-            return Ok(Found::Refused(lang::get!("Your institute account has no email address that we can use.")));
+            return Ok(Found::Refused(lang::get!(
+                "Your institute account has no email address that we can use."
+            )));
         };
         let existing = User::query()
             .filter(User::email.eq(address))
@@ -158,17 +164,25 @@ async fn account_for(profile: &social::User, staff_until: Option<Timestamp>) -> 
         };
 
         if !confirmed {
-            return Ok(Found::Refused(lang::get!("This email address already has an account here, and the institute has not confirmed that the \
-     address is yours. Log in the way you did before, or reset your password.")));
+            return Ok(Found::Refused(lang::get!(
+                "This email address already has an account here, and the institute has not \
+     confirmed that the address is yours. Log in the way you did before, or reset \
+     your password."
+            )));
         }
         if user.disabled_at.is_some() {
-            return Ok(Found::Refused(lang::get!("This account is disabled. Ask an administrator for help.")));
+            return Ok(Found::Refused(lang::get!(
+                "This account is disabled. Ask an administrator for help."
+            )));
         }
         if user.has_verified_email()
             && let Some(provider) = &user.provider
         {
             return Ok(if *provider == profile.provider {
-                Found::Refused(lang::get!("This email address already belongs to another institute account here. Ask your administrator for help."))
+                Found::Refused(lang::get!(
+                    "This email address already belongs to another institute account here. Ask your \
+     administrator for help."
+                ))
             } else {
                 Found::Elsewhere(provider.clone())
             });

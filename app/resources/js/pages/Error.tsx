@@ -8,7 +8,8 @@ import { msg, t } from '@/lib/i18n';
 export const STANDARD_MESSAGES = [
     msg('Forbidden'),
     msg('Not Found'),
-    msg('Page Expired'),
+    msg('CSRF token mismatch.'),
+    msg('Your two-factor settings changed. Please try again.'),
     msg('Too Many Requests'),
     msg('Server Error'),
     msg('Service Unavailable'),

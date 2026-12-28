@@ -12,7 +12,7 @@ export default function ForgotPassword() {
         <AuthLayout
             title={t('Forgot password')}
             description={t('Enter your email to receive a password reset link')}
-            footer={<>{rich('Or, return to :login', { login: <Link href="/login">{t('log in')}</Link> })}</>}
+            footer={<>{rich('Or, :login', { login: <Link href="/login">{t('return to log in')}</Link> })}</>}
         >
             <Head title={t('Forgot password')} />
 
