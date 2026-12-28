@@ -61,6 +61,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A program covers the faces and number plates that it finds in those photos.
 - The owner checks those photos one after the other, and withholds single ones.
 - The owner marks what the program has missed in a photo, and it is covered too.
+- The owner deletes single photos for good.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 

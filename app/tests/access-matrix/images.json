@@ -8,6 +8,11 @@
         },
         "answer": "302 /datasets/{id}"
     },
+    "DELETE /images/{image}": {
+        "right": "manage",
+        "version": "images",
+        "answer": 204
+    },
     "GET /datasets/{dataset}/images.geojson": {
         "right": "manage",
         "version": "images",

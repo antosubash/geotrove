@@ -460,9 +460,10 @@ async fn store(
         )
         .update()
         .await?;
+        // Without a number, the archive counts as a whole, and must go on doing so.
         db::query!(
-            "UPDATE dataset_versions SET derived_bytes = greatest(coalesce(derived_bytes, 0) + {more_bytes}, 0)
-             WHERE id = {version_id}"
+            "UPDATE dataset_versions SET derived_bytes = greatest(derived_bytes + {more_bytes}, 0)
+             WHERE id = {version_id} AND derived_bytes IS NOT NULL"
         )
         .update()
         .await?;

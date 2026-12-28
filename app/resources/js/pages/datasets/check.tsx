@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 
 import PhotoCheck, { type Leaving } from '@/components/PhotoCheck';
 import AppLayout from '@/layouts/AppLayout';
-import { type CheckedPhoto, countsNow, type Group, groupOf, type Show } from '@/lib/checking';
+import { type CheckedPhoto, type Counts, countsNow, groupOf, type Show } from '@/lib/checking';
 import { photos as countOf } from '@/lib/photos';
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
     show: Show;
     /** How many photos at the start of the list were stepped over. */
     skip: number;
-    counts: Record<Group, number>;
+    counts: Counts;
     photos: CheckedPhoto[];
 }
 

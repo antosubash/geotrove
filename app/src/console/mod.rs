@@ -184,11 +184,14 @@ async fn account(email: &str, gives: bool, console: &mut Console) -> laravel::Re
     Ok(Some(user))
 }
 
-/// Remove files of deleted datasets that are still in the storage.
+/// Remove files of deleted datasets and photos that are still in the storage.
 #[command("deletions:clean")]
 pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let done = deletions::clean(&files).await?;
-    console.success(format!("Deleted versions without any files left: {done}."));
+    let photos = deletions::clean_photos(&files).await?;
+    console.success(format!(
+        "Deleted versions without any files left: {done}. Deleted photos: {photos}."
+    ));
 
     Ok(())
 }

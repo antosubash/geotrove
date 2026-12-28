@@ -1,8 +1,9 @@
 import { Button, Callout, Heading, Input, Link, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@fluxui-dev/react/icons';
-import { Form } from '@inertiajs/react';
+import { Form, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
 import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
@@ -224,6 +225,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                         if (row) (row.isConnected ? row : listButton.current)?.focus();
                     }}
                     onMove={onPlace}
+                    focusAfterDeleting={() => element.current?.querySelector('canvas')}
                 />
             )}
             {drawn && points && !placing && (
@@ -247,12 +249,14 @@ function ChosenPhoto({
     first,
     onClose,
     onMove,
+    focusAfterDeleting,
 }: {
     photos: Photo[];
     /** Which of them to show first. */
     first: number;
     onClose: () => void;
     onMove: (photo: Photo) => void;
+    focusAfterDeleting: () => HTMLElement | null | undefined;
 }) {
     const section = useRef<HTMLElement>(null);
     // It opens below the map, where a phone may not show it.
@@ -319,6 +323,15 @@ function ChosenPhoto({
                     Download original
                 </Button>
                 <Button onClick={() => onMove(photo)}>Move on the map</Button>
+                <DeletePhoto
+                    name={photo.name}
+                    focusAfter={focusAfterDeleting}
+                    onDelete={async () => {
+                        await deleteNow(photo);
+                        onClose();
+                        router.reload({ only: ['photos', 'storage'] });
+                    }}
+                />
             </div>
         </section>
     );

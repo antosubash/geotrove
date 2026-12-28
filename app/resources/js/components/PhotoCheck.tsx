@@ -11,6 +11,7 @@ import { Fragment, type Ref, useEffect, useImperativeHandle, useRef, useState } 
 import { flushSync } from 'react-dom';
 
 import { after, type CheckedPhoto, type Decision, decide, groupOf } from '@/lib/checking';
+import DeletePhoto from '@/components/DeletePhoto';
 import MarkPlaces from '@/components/MarkPlaces';
 import { addressOf, doubts, photos as countOf, takenAt } from '@/lib/photos';
 import { another, boxOf, type Edges, MOST_PLACES } from '@/lib/places';
@@ -45,6 +46,7 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
     // Each stays until the person settles it. Otherwise they would believe that a photo is withheld when it is not.
     const [problems, setProblems] = useState<{ id: string; name: string; text: string }[]>([]);
     const storing = useRef(new Map<string, Promise<boolean>>());
+    const decidedAt = useRef(0);
     const [isStoring, setIsStoring] = useState(false);
     const hasProblems = problems.length > 0;
     const hasMarks = !!marked?.length;
@@ -66,7 +68,7 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
     const address = photo && addressOf(photo, 'medium');
     const isLoaded = !!address && loaded?.address === address && !loaded.isBroken;
     const isAtEnd = !photo;
-    const canDecide = !!photo && photo.state !== 'waiting';
+    const canDecide = !!photo && photo.state !== 'waiting' && photo.state !== 'deleted';
 
     // The keys work wherever the focus is inside the section, so it starts there, and comes back when a button goes.
     useEffect(() => {
@@ -100,13 +102,16 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
 
     const make = (decision: Decision) => {
         if (!photo || storing.current.has(photo.id)) return;
-        // To hide a photo needs no look.
-        if (decision !== 'withhold') {
+        // The second click of a double click is not meant for the next photo.
+        if (decision !== 'delete' && Date.now() - decidedAt.current < LEAST_LOOK_MS) return;
+        // To hide a photo needs no look, and to delete one is asked for twice.
+        if (decision !== 'withhold' && decision !== 'delete') {
             const { current } = seen;
             if (!isLoaded || current?.address !== address || Date.now() - current.at < LEAST_LOOK_MS) return;
         }
         const replace = (now: CheckedPhoto) =>
             onChange((before) => before.map((other) => (other.id === photo.id ? now : other)));
+        decidedAt.current = Date.now();
         replace(after(photo, decision));
         dismiss(photo.id);
         setMarked(null);
@@ -139,6 +144,8 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
 
     const onKeyDown = (event: React.KeyboardEvent) => {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
+        // React passes on the keys of a dialog too, although it lies elsewhere in the page.
+        if (!section.current?.contains(event.target as Node)) return;
         const isOnControl = (event.target as Element).closest('a, button') !== null;
         if (marked) {
             if (event.key !== 'Escape') return;
@@ -180,14 +187,29 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
                                     Go back to it
                                 </Button>
                             )}
-                            <Button size="sm" variant="ghost" onClick={() => dismiss(id)}>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                // A double click would also dismiss the next one, unread.
+                                onClick={(event) => event.detail < 2 && dismiss(id)}
+                            >
                                 Leave it as it is
                             </Button>
                         </div>
                     </Callout>
                 ))}
             </div>
-            {photo && address ? (
+            {photo?.state === 'deleted' ? (
+                <>
+                    <Text role="status">{photo.name} is deleted.</Text>
+                    <div className="flex gap-2">
+                        <Button aria-disabled={index === 0} onClick={() => step(-1)}>
+                            Previous photo
+                        </Button>
+                        <Button onClick={() => step(1)}>Next photo</Button>
+                    </div>
+                </>
+            ) : photo && address ? (
                 <>
                     <div role="status">
                         <Heading level={2} className="line-clamp-2 wrap-anywhere">
@@ -337,10 +359,27 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
                             {photo.state === 'cleaned' && ' It also still has to be checked.'}
                         </Text>
                     )}
-                    <div className="flex flex-wrap justify-between gap-x-6 gap-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                         <Link href={addressOf(photo, 'full')} target="_blank" className="text-sm">
                             Open in full size
                         </Link>
+                        {canDecide && !marked && (
+                            <DeletePhoto
+                                // A new one for each photo, or a double click would delete the next one too.
+                                key={photo.id}
+                                name={photo.name}
+                                focusAfter={() => section.current}
+                                onDelete={async () => {
+                                    // What was decided just before may still be on its way.
+                                    if ((await storing.current.get(photo.id)) === false) {
+                                        throw new Error(
+                                            'Your last decision about this photo is not stored. Look at it again first.',
+                                        );
+                                    }
+                                    make('delete');
+                                }}
+                            />
+                        )}
                         <Text size="sm" className="max-sm:hidden">
                             Keys: Enter if it looks fine, C to cover more, W to withhold, ← and → to step
                         </Text>

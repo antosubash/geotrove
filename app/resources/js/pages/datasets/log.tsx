@@ -10,7 +10,7 @@ type Change = { by: string } & (
     | { kind: 'group_deleted'; group: string }
     | { kind: 'owner_changed'; from: string; from_email: string; to: string; to_email: string }
     | { kind: 'opened'; reason: string }
-    | { kind: 'photo_withheld' | 'photo_shown_again'; photo: string }
+    | { kind: 'photo_withheld' | 'photo_shown_again' | 'photo_deleted'; photo: string }
 );
 
 /** The group that lets someone in, and who added them to it. */
@@ -21,7 +21,15 @@ interface ThroughGroup {
 }
 
 interface Line {
-    action: 'download' | 'open' | 'group_change' | 'owner_change' | 'admin_open' | 'withhold' | 'show_again';
+    action:
+        | 'download'
+        | 'open'
+        | 'group_change'
+        | 'owner_change'
+        | 'admin_open'
+        | 'withhold'
+        | 'show_again'
+        | 'delete_photo';
     name: string | null;
     guest: boolean;
     version: number | null;
@@ -58,7 +66,7 @@ export default function Log({ dataset, entries }: Props) {
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
                     assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for
                     an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are
-                    photos that someone withholds or shows again.
+                    photos that someone withholds, shows again or deletes.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -140,6 +148,8 @@ function changed(details: Change): string {
             return `Withheld the photo ${details.photo}`;
         case 'photo_shown_again':
             return `Stopped withholding the photo ${details.photo}`;
+        case 'photo_deleted':
+            return `Deleted the photo ${details.photo}`;
     }
 }
 
