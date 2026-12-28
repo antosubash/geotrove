@@ -11,12 +11,13 @@ pub fn routes(route: &mut Router) {
         .group(|route| {
             route.get("/account", account::show);
             route.patch("/account", account::update);
-            // One limit for both and for `/confirm-password`, because all tell whether a password is right.
+            // One limit for all three and for `/confirm-password`, because all tell whether a password is right.
             route
                 .middleware(Throttle::per_minute(6).bucket("account-password"))
                 .group(|route| {
                     route.put("/account/email", account::update_email);
                     route.put("/account/password", account::update_password);
+                    route.delete("/account", account::destroy);
                 });
             route.delete("/account/email", account::cancel_email);
             route.get("/account/email/confirm", account::confirm_email);
