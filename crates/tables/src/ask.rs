@@ -12,6 +12,8 @@ pub const MOST_FILTERS: usize = 20;
 pub const MOST_VALUES: usize = 100;
 /// The most columns of the rows in one answer.
 pub const MOST_COLUMNS: usize = 20;
+/// The most rows to pass over in an order other than that of the file, because all of them are kept meanwhile.
+pub const MOST_SKIPPED: u64 = 1000;
 pub const MOST_GROUPED: usize = 3;
 pub const MOST_SUMMARIES: usize = 10;
 
@@ -26,8 +28,12 @@ pub struct RowsAsked {
     pub filters: Vec<Filter>,
     /// The columns to give, at most 20. Without this, the first 20.
     pub columns: Option<Vec<String>>,
+    /// Without `columns`, how many columns to pass over, to see the ones after the first 20.
+    pub skip_columns: Option<usize>,
     /// Without this, the rows come in the order of the file.
     pub sort: Option<Sort>,
+    /// How many rows to pass over, to read on after an earlier answer. With `sort`, at most 1,000.
+    pub skip: Option<u64>,
     /// How many rows to give, from 1 to 100. 20 if you leave it out.
     pub limit: Option<usize>,
 }

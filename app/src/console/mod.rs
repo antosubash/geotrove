@@ -14,7 +14,7 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{conversions, covering, deletions, images, imports, invitations, uploads};
+use crate::services::{accounts, conversions, covering, deletions, images, imports, invitations, uploads, warnings};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -22,6 +22,10 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("auth:prune-tokens").daily().without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
+    schedule
+        .command("health:check")
+        .every_five_minutes()
+        .without_overlapping();
 }
 
 /// Remove uploads that have received nothing for 7 days.
@@ -77,6 +81,29 @@ pub async fn administer(
     } else {
         format!("{email} is now an administrator.")
     });
+
+    Ok(0)
+}
+
+/// Turn off two-step sign-in for someone who has lost their phone and their recovery codes.
+#[command("accounts:two-step-off")]
+pub async fn end_two_step(
+    /// The email address of the account.
+    email: Option<String>,
+    /// Turn it off for everyone, after a restore with another `APP_KEY`.
+    #[arg(long, conflicts_with = "email", required_unless_present = "email")]
+    all: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let email = email.map(|email| email.to_lowercase());
+    let ended = accounts::end_two_step(email.as_deref()).await?;
+    if !all && ended == 0 {
+        console.error("No account with this address uses two-step sign-in.");
+        return Ok(1);
+    }
+    console.success(format!(
+        "Two-step sign-in is off for {ended} account(s), which are signed out in every browser."
+    ));
 
     Ok(0)
 }
@@ -137,6 +164,15 @@ async fn account(email: &str, gives: bool, console: &mut Console) -> laravel::Re
 pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let done = deletions::clean(&files).await?;
     console.success(format!("Deleted versions without any files left: {done}."));
+
+    Ok(())
+}
+
+/// Look for faults, such as a full disk or a missing backup, and tell the administrators.
+#[command("health:check")]
+pub async fn check_health(scratch: Inject<Scratch>, console: &mut Console) -> laravel::Result<()> {
+    warnings::check(&scratch).await?;
+    console.success("Checked.");
 
     Ok(())
 }

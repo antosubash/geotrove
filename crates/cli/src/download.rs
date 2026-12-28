@@ -14,6 +14,7 @@ use crate::api::{self, Api, Failed, Tries};
 use crate::commands::field;
 use crate::config;
 use crate::text;
+use crate::text::say;
 
 /// The longest silence before the connection counts as broken.
 const SILENCE: Duration = Duration::from_secs(120);
@@ -67,7 +68,7 @@ pub async fn run(dataset: &str, to: Option<PathBuf>, force: bool) -> anyhow::Res
     tokio::fs::rename(&partial, &destination)
         .await
         .with_context(|| format!("cannot write {}", destination.display()))?;
-    println!("Downloaded {}.", destination.display());
+    say!("Downloaded {}.", destination.display());
 
     Ok(())
 }

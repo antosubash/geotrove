@@ -1,5 +1,6 @@
 mod admin;
 mod dataset;
+mod group;
 mod visitor;
 
 pub use admin::AdminPolicy;

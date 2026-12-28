@@ -12,6 +12,7 @@ import {
 } from 'maplibre-gl';
 
 import { layerColour } from '@/lib/layer-colour';
+import { addMapTools } from '@/lib/map-tools';
 import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
 import { colourOf, layerStyle, type Style } from '@/lib/style';
 
@@ -91,18 +92,15 @@ export async function createDatasetMap(
     });
 
     const [west, south, east, north] = version.bounds;
-    map = new Map({
-        container: element,
-        style: datasetStyle(version, scheme),
-        bounds: [
-            [west, south],
-            [east, north],
-        ],
-        // A single point has no size, and would otherwise be shown as close as the map goes.
-        fitBoundsOptions: { padding: 24, maxZoom: Math.max(version.maxzoom, 4) },
-        ...PLAIN_MAP,
-    });
+    const bounds: [[number, number], [number, number]] = [
+        [west, south],
+        [east, north],
+    ];
+    // A single point has no size, and would otherwise be shown as close as the map goes.
+    const fitBoundsOptions = { padding: 24, maxZoom: Math.max(version.maxzoom, 4) };
+    map = new Map({ container: element, style: datasetStyle(version, scheme), bounds, fitBoundsOptions, ...PLAIN_MAP });
     keepNorthUp(map);
+    addMapTools(map, bounds, fitBoundsOptions);
     schemes.set(map, scheme);
     styles.set(map, version.style);
     if (version.kind === 'vector') {

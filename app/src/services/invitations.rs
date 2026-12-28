@@ -15,7 +15,7 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::invitations;
 use crate::mail::{InvitationEmail, Inviter};
-use crate::models::{Dataset, Grant, Invitation, User};
+use crate::models::{Dataset, Grant, GrantRole, Invitation, User};
 use crate::policies::Visitor;
 use crate::services::deletions;
 use crate::services::hex_sha256;
@@ -30,6 +30,7 @@ const TOKEN_LENGTH: usize = 43;
 pub struct Offer<'a> {
     pub dataset: &'a Dataset,
     pub owner: &'a User,
+    pub role: GrantRole,
     pub access_until: Option<Timestamp>,
 }
 
@@ -54,6 +55,7 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
                 email: email,
                 token_hash: hex_sha256(&token),
                 invited_by: offer.as_ref().map(|offer| offer.owner.id),
+                role: offer.as_ref().map(|offer| offer.role).unwrap_or_default(),
                 access_until: offer.as_ref().and_then(|offer| offer.access_until),
                 expires_at: laravel::now().plus(DAYS.days()),
                 accepted_at: None::<Timestamp>,
@@ -62,6 +64,7 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
             (
                 Invitation::token_hash,
                 Invitation::invited_by,
+                Invitation::role,
                 Invitation::access_until,
                 Invitation::expires_at,
                 Invitation::accepted_at,
@@ -135,7 +138,7 @@ pub async fn accept(token: &str, details: Option<Details>) -> laravel::Result<(U
         };
         // Owners who take the address that they once invited need no grant on their own dataset.
         if invitation.invited_by != Some(user.id) {
-            Grant::give(dataset_id, user.id, invitation.access_until).await?;
+            Grant::give(dataset_id, user.id, invitation.role, invitation.access_until).await?;
         }
 
         Ok((user, Some(dataset_id)))

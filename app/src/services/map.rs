@@ -37,7 +37,7 @@ pub async fn colouring(tiles: &Tiles, files: Inject<LargeFiles>, version: &Datas
 }
 
 /// `None` if the version has no facts a map could use. The rest of the page still works then.
-pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersion, is_owner: bool) -> Option<Drawn> {
+pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersion, can_edit: bool) -> Option<Drawn> {
     let meta = Meta::of(version).map_err(laravel::report).ok()?;
     let extent = *meta.extent();
 
@@ -60,8 +60,8 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
                         "name": layer.name,
                         "geometry": layer.geometry,
                         "too_small": layer.too_small,
-                        // What the file lacks is the owner's business.
-                        "skipped": layer.skipped.filter(|_| is_owner),
+                        // What the file lacks concerns only those who can correct it.
+                        "skipped": layer.skipped.filter(|_| can_edit),
                         "fields": layer.fields.iter().map(|field| json!({
                             "name": field.name,
                             "type": field.kind,

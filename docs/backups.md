@@ -20,7 +20,7 @@ The backup folder can hold files that the database of its dump does not know: of
 
 ## Protect them
 
-**A backup holds everything, private data included.** It has every file as it was uploaded, and a database with names, email addresses and password hashes. Only the secrets among the settings and waiting emails in it are encrypted.
+**A backup holds everything, private data included.** It has every file as it was uploaded, and a database with names, email addresses and password hashes. Only the secrets among the settings, those of two-step sign-in and waiting emails in it are encrypted.
 
 - The script makes the folder and its files readable by you alone, also a folder that was there before. Keep it that way.
 - Keep a copy on another machine, so that one failure does not take both. Encrypt it on the way and where it lies.
@@ -28,6 +28,8 @@ The backup folder can hold files that the database of its dump does not know: of
 - **Removed data stays in a backup.** The files of a dataset that is deleted in Geotrove remain in the folder, also in older copies of it. To get rid of them, delete the folder and its copies, and make a new backup.
 
 `.env` is not in the backup. Keep a copy of it apart from the backups, such as in a password manager. It holds the keys of the system. Secrets among the settings, such as the password for the mail server, are encrypted in the backup with `APP_KEY`. Restored with another `APP_KEY`, they have to be set again.
+
+The secrets of two-step sign-in are encrypted with it too. After a restore with another `APP_KEY`, people who use it cannot log in, and pages that name them fail. The restore below therefore ends with a command that turns two-step sign-in off for everyone, and people set it up again.
 
 ## Run it on a schedule
 
@@ -37,7 +39,11 @@ For example, every night at 2, with `crontab -e`:
 0 2 * * * cd /srv/geotrove && bash scripts/backup.sh /srv/geotrove-backup >>/var/log/geotrove-backup.log 2>&1
 ```
 
-Make sure that someone reads the log, or hears about a failed run.
+Geotrove warns its administrators, by email and on the administration screens, when a backup fails, and when none has finished for 48 hours. The setting `backup_warning` changes the hours, and `false` leaves only the warning about failures, for example if you back up the machine in another way:
+
+```sh
+docker compose exec app geotrove settings:set backup_warning false
+```
 
 A backup that was never restored may not work. This checks that nothing in one is missing or changed, without restoring it. It reads every file, and starts the database if it is not running:
 
@@ -55,6 +61,7 @@ Restoring needs an empty system. The script refuses one that runs or that alread
 2. Put your copy of `.env` there, or fill in a new one as the [README](../README.md) says.
 3. Run `bash scripts/restore.sh /srv/geotrove-backup`. Do not start the system first.
 4. Run `docker compose up -d --build --wait`.
-5. Sign in, open a dataset and download it.
+5. If `APP_KEY` is another one than before, run `docker compose exec app geotrove accounts:two-step-off --all`, and set the secrets among the settings again.
+6. Sign in, open a dataset and download it.
 
 If a restore breaks off, run it again.

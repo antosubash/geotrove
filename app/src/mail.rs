@@ -19,6 +19,16 @@ impl From<&User> for Inviter {
     }
 }
 
+/// Tells an administrator that something broke, or that it is over. Names no dataset and no file.
+#[derive(Mailable)]
+#[mail(subject = "{app}: {subject}")]
+pub struct WarningEmail {
+    pub app: String,
+    pub subject: String,
+    pub message: String,
+    pub url: String,
+}
+
 /// Tells the owner of datasets that their project is gone, and that nobody sees them through it any more.
 #[derive(Mailable)]
 #[mail(subject = "Your datasets are held back")]

@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
     testDir: '.',
     testMatch: '*.spec.ts',
+    globalSetup: './setup.ts',
     // Converting two files and drawing their maps takes a while on a small machine.
     timeout: 5 * 60_000,
     expect: { timeout: 2 * 60_000 },

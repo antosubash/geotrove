@@ -6,10 +6,11 @@ import AppLayout from '@/layouts/AppLayout';
 interface Props {
     /** The address that waits to be confirmed. */
     new_email: string | null;
+    two_step: boolean;
     only_through_institute: boolean;
 }
 
-export default function Account({ new_email, only_through_institute }: Props) {
+export default function Account({ new_email, two_step, only_through_institute }: Props) {
     const { status, errors, auth } = usePage().props;
     const user = auth.user;
     if (!user) {
@@ -36,6 +37,8 @@ export default function Account({ new_email, only_through_institute }: Props) {
                         <Email email={user.email} newEmail={new_email} />
                         <Separator />
                         <Password />
+                        <Separator />
+                        <TwoStep on={two_step} />
                     </>
                 )}
             </div>
@@ -48,7 +51,8 @@ function FromInstitute({ name, email }: { name: string; email: string }) {
         <div className="flex flex-col gap-6">
             <Text>
                 You sign in with your institute account. Your name and email address came from there when you first
-                signed in, and cannot be changed here. You have no password here.
+                signed in, and cannot be changed here. You have no password here, and any second step when you sign in
+                is the institute’s own.
             </Text>
             <Input label="Name" value={name} readOnly />
             <Input label="Email address" value={email} readOnly />
@@ -116,6 +120,26 @@ function Email({ email, newEmail }: { email: string; newEmail: string | null }) 
                     Change email address
                 </Button>
             </Form>
+        </div>
+    );
+}
+
+function TwoStep({ on }: { on: boolean }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <div>
+                <Heading size="lg" level={2}>
+                    Two-step sign-in
+                </Heading>
+                <Text className="mt-2">
+                    {on
+                        ? 'It is on. Logging in asks for a code from your authenticator app.'
+                        : 'It is off. Turn it on to also ask for a code from an app on your phone when you log in.'}
+                </Text>
+            </div>
+            <Button href="/account/two-step" className="self-start">
+                {on ? 'Change two-step sign-in' : 'Set up two-step sign-in'}
+            </Button>
         </div>
     );
 }

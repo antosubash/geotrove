@@ -118,17 +118,32 @@ async fn the_list_holds_the_projects_someone_belongs_to(app: Application) -> lar
         (ProjectAccess::Private, vec!["project owner"]),
         (
             ProjectAccess::Shared,
-            vec!["project owner", "project member", "project contributor"],
+            vec![
+                "project owner",
+                "project member",
+                "project contributor",
+                "project member through a group",
+            ],
         ),
         // Staff may open it, but they are not in it.
         (
             ProjectAccess::Internal,
-            vec!["project owner", "project member", "project contributor"],
+            vec![
+                "project owner",
+                "project member",
+                "project contributor",
+                "project member through a group",
+            ],
         ),
         // Nobody else finds a public one here, or the list would hold every public project there is.
         (
             ProjectAccess::Public,
-            vec!["project owner", "project member", "project contributor"],
+            vec![
+                "project owner",
+                "project member",
+                "project contributor",
+                "project member through a group",
+            ],
         ),
     ] {
         set_access(&people.project, access).await?;
@@ -136,6 +151,7 @@ async fn the_list_holds_the_projects_someone_belongs_to(app: Application) -> lar
             "project owner",
             "project member",
             "project contributor",
+            "project member through a group",
             "former project contributor",
             "stranger",
             "staff",
@@ -367,6 +383,12 @@ async fn deleting_a_project_holds_its_datasets_back_and_tells_their_owners(app: 
         title: "Second",
     })
     .await?;
+    let mut dated = dataset_of(owner).await?;
+    update!(dated {
+        project_id: Some(people.project.id),
+        public_from: in_days(1),
+    })
+    .await?;
     let mut own = dataset_of(owner).await?;
     update!(own {
         project_id: Some(people.project.id),
@@ -385,8 +407,9 @@ async fn deleting_a_project_holds_its_datasets_back_and_tells_their_owners(app: 
         .assert_redirect_to("/projects");
 
     assert!(Project::find(people.project.id).await?.is_none());
-    for id in [people.dataset.id, second.id, own.id] {
+    for id in [people.dataset.id, second.id, own.id, dated.id] {
         let dataset = Dataset::find_or_fail(id).await?;
+        assert_eq!(dataset.public_from, None);
         assert_eq!((dataset.project_id, dataset.agreed_access), (None, None));
     }
     let elsewhere = Dataset::find_or_fail(elsewhere.id).await?;

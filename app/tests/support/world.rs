@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
+use app::settings;
 use laravel::axum::http::{Method, header};
+use laravel::feature;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -52,6 +54,8 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         hold_all_back().await?;
+        // Otherwise the registration routes answer nobody.
+        feature::activate(settings::open_registration).await?;
         let people = people().await?;
         let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
@@ -87,6 +91,7 @@ impl World {
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
             ("user", people.colleague.id.to_string()),
+            ("name", "upload_limit".to_owned()),
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);

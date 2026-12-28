@@ -84,8 +84,8 @@ function Delete({ dataset }: Pick<Props, 'dataset'>) {
         >
             <Form action={`/datasets/${dataset.id}`} method="delete" className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
-                    <Heading size="lg" level={2}>
-                        Delete the dataset?
+                    <Heading size="lg" level={2} className="wrap-anywhere">
+                        Delete “{dataset.title}”?
                     </Heading>
                     <Text>
                         This removes its page, its map and every file you uploaded to it, for you and everyone else.{' '}
@@ -94,10 +94,10 @@ function Delete({ dataset }: Pick<Props, 'dataset'>) {
                     </Text>
                 </div>
                 <Input
-                    name="title"
-                    label="Type the title to confirm"
-                    description={<span className="wrap-anywhere">{dataset.title}</span>}
+                    name="confirmation"
+                    label="Type delete to confirm"
                     autoComplete="off"
+                    autoCapitalize="none"
                     required
                 />
                 <Buttons>

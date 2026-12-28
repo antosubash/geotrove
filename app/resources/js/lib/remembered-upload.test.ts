@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
-import { forget, recall, remember } from './remembered-upload';
+import { forget, forgetVersion, recall, remember } from './remembered-upload';
 
 let dataset = 0;
 let id: string;
@@ -12,6 +12,10 @@ beforeEach(() => {
     id = `d${++dataset}`;
     const items = new Map<string, string>();
     vi.stubGlobal('localStorage', {
+        get length() {
+            return items.size;
+        },
+        key: (index: number) => [...items.keys()][index] ?? null,
         getItem: (key: string) => items.get(key) ?? null,
         setItem: (key: string, value: string) => items.set(key, value),
         removeItem: (key: string) => items.delete(key),
@@ -54,4 +58,14 @@ test('without storage, an upload continues while the page stays open', () => {
     expect(recall(id, file())).toEqual(upload);
     forget(id, file());
     expect(recall(id, file())).toBeNull();
+});
+
+test('an upload that was given up is forgotten without its file', () => {
+    const other = file('other.tif');
+    remember(id, file(), upload);
+    remember(id, other, { versionId: 'v2', partSize: 4 });
+    forgetVersion('v1');
+
+    expect(recall(id, file())).toBeNull();
+    expect(recall(id, other)?.versionId).toBe('v2');
 });

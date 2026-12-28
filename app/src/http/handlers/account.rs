@@ -1,6 +1,6 @@
 //! The page where people change their own name, email address and password.
 
-use laravel::auth::Auth;
+use laravel::auth::{Auth, TwoFactorAuthenticatable};
 use laravel::db::{self, values};
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
@@ -24,6 +24,7 @@ pub async fn show(user: Authenticated<User>) -> Page {
         "account",
         props! {
             "new_email" => &user.new_email,
+            "two_step" => user.has_two_factor(),
             "only_through_institute" => user.signs_in_only_through_institute(),
         },
     )

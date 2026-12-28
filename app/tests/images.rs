@@ -538,7 +538,7 @@ async fn deleting_a_collection_deletes_its_photos() -> laravel::Result<()> {
         assert!(!stored(&image).await?.is_empty());
 
         app.delete(format!("/datasets/{}", dataset.id))
-            .form([("title", dataset.title.as_str())])
+            .form([("confirmation", "delete")])
             .acting_as(&owner)
             .await
             .assert_redirect_to("/datasets");
