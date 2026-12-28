@@ -1,6 +1,7 @@
 //! Where the owner of a collection looks at each photo and says which may be shown.
 
 use laravel::auth::Auth;
+use laravel::container::Inject;
 use laravel::http::Response;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -12,6 +13,7 @@ use crate::models::{Dataset, DatasetKind, Image, User};
 use crate::policies::Visitor;
 use crate::services::checking::{self, Show};
 use crate::services::covering;
+use crate::services::large_files::LargeFiles;
 
 /// Something else in the address counts as left out.
 #[laravel::query]
@@ -94,6 +96,18 @@ pub async fn withhold(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Re
 
 pub async fn show_again(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     set_withheld(&auth, id, false).await
+}
+
+/// Only the owner may do this, also once others help to check.
+pub async fn destroy(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Response> {
+    let image = Image::managed_or_404(&auth, id).await?;
+    checking::delete(&Visitor::of(&auth).await?, &image, &files).await?;
+
+    Ok(Response::new(()).with_status(204))
 }
 
 async fn set_withheld(auth: &Auth<User>, id: Uuid, is_withheld: bool) -> laravel::Result<Response> {

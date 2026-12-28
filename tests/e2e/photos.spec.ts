@@ -21,7 +21,7 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
 
     // Before the 200 photos, which would keep the models busy.
     await test.step('a number plate in a photo gets covered', async () => {
-        const archive = archiveOf(`${root}tests/data/images/drawn-street.jpg`, [centre]);
+        const archive = archiveOf(`${root}tests/data/images/drawn-street.jpg`, [centre, centre]);
         await upload(page, 'Old town', archive.path);
         await expect(page.getByText('It can miss some, so look at every photo yourself.')).toBeVisible();
         archive.remove();
@@ -29,6 +29,19 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
         await page.getByRole('link', { name: 'Check the photos' }).click();
         await expect(page.getByText('There is a person, but no face was found')).toBeVisible();
         expect(Math.max(...(await colourAt(page, 0.43, 0.763)))).toBeLessThan(24);
+    });
+
+    await test.step('a double click deletes one photo and not the next one too', async () => {
+        await expect(async () => {
+            await page.reload();
+            await expect(page.getByRole('link', { name: 'To check 2' })).toBeVisible({ timeout: 1000 });
+        }).toPass();
+        await page.getByRole('button', { name: /^Delete photo-/ }).click();
+        await page.getByRole('button', { name: 'Delete for good' }).dblclick();
+        await expect(page.getByRole('link', { name: 'To check 1' })).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole('link', { name: 'To check 1' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Withheld 0' })).toBeVisible();
     });
 
     await test.step('the owner checks the photo with a key, and withholds it', async () => {

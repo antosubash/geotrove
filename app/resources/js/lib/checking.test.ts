@@ -26,9 +26,15 @@ describe('decisions', () => {
     it('change the numbers of the server', () => {
         const other = { ...photo, id: 'b' };
         const third = { ...photo, id: 'c' };
-        const now = [after(photo, 'check'), after(other, 'withhold'), after(third, [[0, 0, 1, 1]])];
-        expect(countsNow({ open: 80, checked: 5, withheld: 0, waiting: 2 }, [photo, other, third], now)).toEqual({
-            open: 77,
+        const last = { ...photo, id: 'd' };
+        const now = [
+            after(photo, 'check'),
+            after(other, 'withhold'),
+            after(third, [[0, 0, 1, 1]]),
+            after(last, 'delete'),
+        ];
+        expect(countsNow({ open: 80, checked: 5, withheld: 0, waiting: 2 }, [photo, other, third, last], now)).toEqual({
+            open: 76,
             checked: 6,
             withheld: 1,
             waiting: 3,
@@ -63,6 +69,12 @@ describe('decide', () => {
             '/images/a/areas',
             { method: 'POST', body: '{"run":"r","areas":[[0.1,0.2,0.3,0.4]]}' },
         ]);
+    });
+
+    it('deletes the photo itself', async () => {
+        const fetch = answer(204);
+        await decide(photo, 'delete');
+        expect(fetch.mock.calls[0]).toMatchObject(['/images/a', { method: 'DELETE' }]);
     });
 
     it('withholds and ends that', async () => {

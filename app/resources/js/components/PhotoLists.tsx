@@ -1,8 +1,9 @@
 import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
 
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
+import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import { decide } from '@/lib/checking';
 import { addressOf, type PhotoList, photos, takenAt } from '@/lib/photos';
 
@@ -59,13 +60,14 @@ export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
 
 /** The photos that could not be read or covered, with the reason of each. */
 export function FailedPhotos({ list }: { list: PhotoList }) {
+    const rows = useRef<HTMLUListElement>(null);
     if (list.count === 0) {
         return null;
     }
 
     return (
         <Callout variant="warning" heading={`${photos(list.count)} could not be used`}>
-            <ul className="flex flex-col gap-1">
+            <ul ref={rows} tabIndex={-1} className="flex flex-col gap-1 outline-none">
                 {list.photos.map((photo) => (
                     <li key={photo.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                         <Text className="min-w-0 wrap-anywhere">
@@ -73,6 +75,14 @@ export function FailedPhotos({ list }: { list: PhotoList }) {
                         </Text>
                         {/* Without a copy it could not even be read. */}
                         {photo.run && <TryAgain id={photo.id} name={photo.name} run={photo.run} />}
+                        <DeletePhoto
+                            name={photo.name}
+                            focusAfter={() => rows.current}
+                            onDelete={async () => {
+                                await deleteNow(photo);
+                                router.reload({ only: ['photos', 'storage'] });
+                            }}
+                        />
                     </li>
                 ))}
             </ul>

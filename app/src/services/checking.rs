@@ -1,5 +1,5 @@
 //! What a person decides about single photos of a collection: whether the covered copy may be shown, and whether to
-//! withhold a photo that is or could be shown.
+//! withhold or delete a photo.
 //!
 //! Each decision holds the version's lock, as the worker that covers photos does, so neither can overlook what the
 //! other has just changed.
@@ -14,11 +14,12 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::jobs::CoverPhotos;
-use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageState, User};
+use crate::jobs::{CoverPhotos, DeletePhotoFiles};
+use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageDeletion, ImageSize, ImageState, User};
 use crate::policies::Visitor;
 use crate::services::covering::{Edges, MOST_AREAS};
 use crate::services::images::lock_status;
+use crate::services::large_files::LargeFiles;
 
 /// How many photos the page gets at once.
 const LISTED: u64 = 60;
@@ -212,6 +213,70 @@ pub async fn withhold(visitor: &Visitor, image: &Image, is_withheld: bool) -> la
         record(visitor, checker, &image, action, deed).await
     })
     .await
+}
+
+/// Deletes a photo for good. The row goes at once, and with it all access. The files follow.
+pub async fn delete(visitor: &Visitor, image: &Image, files: &LargeFiles) -> laravel::Result<()> {
+    let (id, version_id) = (image.id, image.version_id);
+    // Before anything is locked, because the storage may be slow. If it does not answer, the photo goes all the same,
+    // and only counts for the owner's space. A copy that is replaced right now differs by next to nothing.
+    let bytes = stored_bytes(image, files).await.unwrap_or_else(|error| {
+        laravel::report(error);
+        0
+    });
+    db::transaction(async |_| {
+        let (owner, image) = held(visitor, image).await?;
+        create!(ImageDeletion {
+            image_id: id,
+            version_id: version_id,
+            deleted_at: laravel::now(),
+        })
+        .await?;
+        let photo = image.name.clone();
+        record(
+            visitor,
+            owner,
+            &image,
+            Action::DeletePhoto,
+            Deed::PhotoDeleted { photo },
+        )
+        .await?;
+        image.delete().await?;
+        // Without a number, the archive counts as a whole, and must go on doing so.
+        db::query!(
+            "UPDATE dataset_versions SET derived_bytes = greatest(derived_bytes - {bytes}, 0)
+             WHERE id = {version_id} AND derived_bytes IS NOT NULL"
+        )
+        .update()
+        .await?;
+        Ok(())
+    })
+    .await?;
+
+    // The photo is gone already, so trouble here is not the owner's. The hourly command does it then.
+    let job = DeletePhotoFiles {
+        version_id,
+        image_id: id,
+    };
+    if let Err(error) = job.dispatch().await {
+        laravel::report(error);
+    }
+
+    Ok(())
+}
+
+/// What a photo adds to `derived_bytes`: its original and the copies that are shown.
+async fn stored_bytes(image: &Image, files: &LargeFiles) -> laravel::Result<i64> {
+    let copies = image
+        .current_run_id
+        .into_iter()
+        .flat_map(|run_id| ImageSize::ALL.map(|size| Image::copy_key(image.version_id, image.id, run_id, size)));
+    let mut bytes = 0;
+    for key in image.original_key.iter().cloned().chain(copies) {
+        bytes += files.size(&key).await?.unwrap_or(0);
+    }
+
+    Ok(i64::try_from(bytes)?)
 }
 
 /// The photo as it is now, which stays so until the transaction ends, and who is asking.
