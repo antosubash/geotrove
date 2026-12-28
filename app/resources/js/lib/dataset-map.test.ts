@@ -123,7 +123,7 @@ describe('createDatasetMap', () => {
 
         expect(seen.removed).toBe(1);
         expect(onEnded).toHaveBeenCalledTimes(1);
-        expect(onEnded).toHaveBeenCalledWith(false);
+        expect(onEnded).toHaveBeenCalledWith('ended');
     });
 
     it('removes the map and says so when the version was withdrawn', async () => {
@@ -133,7 +133,20 @@ describe('createDatasetMap', () => {
         await expect(load('/versions/v1/raster/9/1/2')).rejects.toThrow();
 
         expect(seen.removed).toBe(1);
-        expect(onEnded).toHaveBeenCalledWith(true);
+        expect(onEnded).toHaveBeenCalledWith('withdrawn');
+    });
+
+    it('removes the map and says so when two-step sign-in must be set up first', async () => {
+        const asked = answer(403);
+        vi.stubGlobal('fetch', asked);
+        const { seen, load, onEnded } = await open(raster);
+
+        await expect(load('/versions/v1/raster/9/1/2')).rejects.toThrow();
+
+        expect(seen.removed).toBe(1);
+        expect(onEnded).toHaveBeenCalledWith('two-step');
+        // Otherwise the server leads to the page for it, and the map would stay empty.
+        expect(asked.mock.calls[0]![1]).toMatchObject({ headers: { accept: 'application/json' } });
     });
 
     it('changes nothing for a place without a tile', async () => {

@@ -54,6 +54,11 @@ export interface Look {
     ramp: Ramp;
 }
 
+/** Why the tiles stopped: no access any more, the version was withdrawn, or two-step sign-in must be set up first. */
+export type Ended = 'ended' | 'withdrawn' | 'two-step';
+
+const ENDED: Record<number, Ended> = { 403: 'two-step', 404: 'ended', 410: 'withdrawn' };
+
 /** A transparent picture of one pixel, for a place where a raster has no tile. */
 const NOTHING = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
 
@@ -68,12 +73,12 @@ const popups = new WeakMap<Map, Popup>();
 
 /**
  * Draws a version in `element`. Tiles are asked for one by one, and each request checks access. When one is
- * refused, the map is removed and `onEnded` is called, with whether the version was withdrawn. The caller removes the map otherwise.
+ * refused, the map is removed and `onEnded` is called with the reason. The caller removes the map otherwise.
  */
 export async function createDatasetMap(
     element: HTMLElement,
     version: MapVersion,
-    { onEnded }: { onEnded: (isWithdrawn: boolean) => void },
+    { onEnded }: { onEnded: (reason: Ended) => void },
 ): Promise<Map> {
     // A protocol of its own lets this map see the status of its tiles, which MapLibre does not pass on.
     const scheme = `tiles${++maps}`;
@@ -81,14 +86,19 @@ export async function createDatasetMap(
     let map: Map | undefined;
 
     addProtocol(scheme, async ({ url }, abort) => {
-        const response = await fetch(url.slice(`${scheme}://`.length), { signal: abort.signal });
+        const response = await fetch(url.slice(`${scheme}://`.length), {
+            // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
+            headers: { accept: 'application/json' },
+            signal: abort.signal,
+        });
         if (response.status === 204) {
             return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };
         }
-        if ((response.status === 404 || response.status === 410) && !ended) {
+        const reason = ENDED[response.status];
+        if (reason && !ended) {
             ended = true;
             map?.remove();
-            onEnded(response.status === 410);
+            onEnded(reason);
         }
         if (!response.ok) {
             throw new Error(`The tile could not be loaded: ${response.status}`);

@@ -12,15 +12,18 @@ use laravel::feature;
 use laravel::http::Method;
 use laravel::mail;
 use laravel::model::{create, update};
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
 use support::{administrator, dataset_of, user};
 
 /// All that is left to someone who has not set it up.
-const SETUP: [&str; 11] = [
+const SETUP: [&str; 12] = [
     "DELETE /account/two-step",
     "GET /account/two-step",
     "GET /confirm-password",
+    // Where someone who is stuck reads whom to ask. It shows nothing about them.
+    "GET /help",
     "GET /verify-email",
     "GET /verify-email/{id}/{hash}",
     "POST /account/two-step",
@@ -203,6 +206,93 @@ async fn people_go_on_once_it_is_set_up(app: Application) -> laravel::Result<()>
         .await
         .assert_inertia()
         .equals("is_required", false);
+
+    Ok(())
+}
+
+/// The codes come first, or they would stay unread.
+#[laravel::test]
+async fn people_come_back_to_where_they_were_going(app: Application) -> laravel::Result<()> {
+    require().await?;
+    let person = user().await?;
+    let show = async |browser: &TestResponse| {
+        let person = User::find_or_fail(person.id).await?;
+        let page = app.get("/account/two-step").acting_as(&person).password_confirmed();
+        Ok::<_, laravel::Error>(page.with_cookies_from(browser).await)
+    };
+
+    let led_away = app
+        .get("/catalog?q=snow")
+        .header("accept", "text/html")
+        .acting_as(&person)
+        .await;
+    led_away.assert_redirect_to_route(two_step::show, ());
+    // Another tab that waits for its file to be converted.
+    let led_away = app
+        .get("/datasets")
+        .header("accept", "text/html")
+        .header("x-inertia-partial-data", "version")
+        .acting_as(&person)
+        .with_cookies_from(&led_away)
+        .await;
+    // A picture on a page that is still open is not where someone was going.
+    let browser = app
+        .get("/images/1/small")
+        .header("accept", "image/*")
+        .acting_as(&person)
+        .with_cookies_from(&led_away)
+        .await;
+    let setup = app
+        .post("/account/two-step")
+        .acting_as(&person)
+        .password_confirmed()
+        .with_cookies_from(&browser)
+        .await;
+    show(&setup).await?.assert_inertia().equals("wanted_page", ());
+
+    let turned_on = app
+        .post("/account/two-step/confirm")
+        .acting_as(&person)
+        .password_confirmed()
+        .with_cookies_from(&setup)
+        .form([("code", setup.two_factor_code())])
+        .await;
+    let shown = show(&turned_on).await?;
+    shown
+        .assert_inertia()
+        .has("new_codes")
+        .equals("wanted_page", laravel::url::to("/catalog?q=snow"));
+    show(&shown).await?.assert_inertia().equals("wanted_page", ());
+
+    Ok(())
+}
+
+/// A browser takes a link to `//example.org` for one to another site.
+#[laravel::test]
+async fn a_crafted_address_leads_to_no_other_site(app: Application) -> laravel::Result<()> {
+    require().await?;
+    let led_away = app
+        .get("http://localhost//example.org/login")
+        .header("accept", "text/html")
+        .acting_as(&user().await?)
+        .await;
+    led_away.assert_redirect_to_route(two_step::show, ());
+    let wanted = led_away.session(two_step::WANTED_PAGE).and_then(|page| page.as_str());
+    assert_eq!(wanted, Some("http://localhost//example.org/login"));
+
+    Ok(())
+}
+
+/// The scripts of a page that is still open tell the two apart by this.
+#[laravel::test]
+async fn an_open_page_can_ask_why_it_stopped(app: Application) -> laravel::Result<()> {
+    let person = user().await?;
+    let ask = || app.get("/datasets").header("accept", "application/json");
+
+    ask().await.assert_unauthorized();
+    ask().acting_as(&person).await.assert_ok();
+    require().await?;
+    ask().acting_as(&person).await.assert_forbidden();
 
     Ok(())
 }

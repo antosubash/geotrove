@@ -52,6 +52,12 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
     let covered = shown(visitor, dataset) & Image::state.is_in([ImageState::Cleaned, ImageState::Checked]);
     let to_check = || shown(visitor, dataset) & Show::Open.condition();
 
+    // Before all else, because the page asks again only while photos wait. If the last one is covered during these reads,
+    // it then asks once more, instead of keeping what was read before.
+    let waiting = Image::query()
+        .filter(shown(visitor, dataset) & Image::state.eq(ImageState::Waiting))
+        .count()
+        .await?;
     let changed_at: Option<Timestamp> = Image::query()
         .filter(shown(visitor, dataset))
         .max(Image::updated_at)
@@ -63,10 +69,7 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
         "placed": Image::query().filter(usable() & is_placed()).count().await?,
         "unplaced": list(usable() & !is_placed()).await?,
         "failed": list(shown(visitor, dataset) & Image::state.eq(ImageState::Failed)).await?,
-        "waiting": Image::query()
-            .filter(shown(visitor, dataset) & Image::state.eq(ImageState::Waiting))
-            .count()
-            .await?,
+        "waiting": waiting,
         "covered": Image::query().filter(covered).count().await?,
         "to_check": Image::query().filter(to_check()).count().await?,
         "unsure": Image::query().filter(to_check() & is_unsure()).count().await?,

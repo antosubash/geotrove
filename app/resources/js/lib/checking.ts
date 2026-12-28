@@ -1,6 +1,7 @@
 /** What a person decides about the photos of a collection, one after the other. */
 
 import { csrfToken } from '@/lib/csrf';
+import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import type { Doubt } from '@/lib/photos';
 
 export type Show = 'open' | 'checked' | 'withheld';
@@ -71,6 +72,8 @@ export async function decide(photo: CheckedPhoto, decision: Decision): Promise<v
     }
     if (response.ok) return;
     switch (response.status) {
+        case 403:
+            throw new NotStored(`${NEEDS_TWO_STEP}. Load this page again to set it up.`);
         case 404:
             throw new NotStored('This photo is gone, or you have been signed out.');
         case 409:

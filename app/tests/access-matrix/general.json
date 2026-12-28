@@ -5,6 +5,12 @@
         "unverified": 200,
         "verified": 200
     },
+    "GET /help": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
     "GET /_workflow/resume": {
         "right": "none",
         "guest": 403,

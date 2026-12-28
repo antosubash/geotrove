@@ -21,9 +21,11 @@ interface Props {
     codes_left: number | null;
     /** Only right after they were made. */
     new_codes: string[] | null;
+    /** Where this person was going when they had to set it up. */
+    wanted_page: string | null;
 }
 
-export default function TwoStep({ on, is_required, setup, codes_left, new_codes }: Props) {
+export default function TwoStep({ on, is_required, setup, codes_left, new_codes, wanted_page }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -49,7 +51,7 @@ export default function TwoStep({ on, is_required, setup, codes_left, new_codes 
 
                 {on ? (
                     <>
-                        {new_codes && <NewCodes codes={new_codes} />}
+                        {new_codes && <NewCodes codes={new_codes} wantedPage={wanted_page} />}
                         <On codesLeft={codes_left ?? 0} />
                     </>
                 ) : setup ? (
@@ -119,7 +121,7 @@ function Confirm({ setup }: { setup: Setup }) {
     );
 }
 
-function NewCodes({ codes }: { codes: string[] }) {
+function NewCodes({ codes, wantedPage }: { codes: string[]; wantedPage: string | null }) {
     return (
         <div className="flex flex-col gap-4">
             <div>
@@ -137,6 +139,12 @@ function NewCodes({ codes }: { codes: string[] }) {
                 ))}
             </ul>
             <CopyField key={codes[0]} label="All codes" value={codes.join(' ')} />
+            {wantedPage && (
+                // A plain link: it may lead to a download, which Inertia cannot open.
+                <Button href={wantedPage} render={<a />} variant="primary" className="self-start">
+                    Continue to where you were going
+                </Button>
+            )}
         </div>
     );
 }
