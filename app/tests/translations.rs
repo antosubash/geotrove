@@ -7,24 +7,9 @@ use std::path::{Path, PathBuf};
 
 /// Files that are not translated yet. A new file never goes here.
 const WAITING: &[&str] = &[
-    "resources/views/mail/address-change-email.html",
-    "resources/views/mail/confirm-new-address-email.html",
-    "resources/views/mail/contact-email.html",
-    "resources/views/mail/dataset-moved-email.html",
-    "resources/views/mail/dataset-opened-email.html",
-    "resources/views/mail/dataset-received-email.html",
-    "resources/views/mail/dataset-shared-email.html",
-    "resources/views/mail/file-failed-email.html",
-    "resources/views/mail/file-ready-email.html",
-    "resources/views/mail/held-back-email.html",
-    "resources/views/mail/invitation-email.html",
-    "resources/views/mail/originals-end-email.html",
-    "resources/views/mail/turn-off.html",
-    "resources/views/mail/warning-email.html",
     "src/http/handlers/checks.rs",
     "src/http/handlers/images.rs",
     "src/http/handlers/tiles.rs",
-    "src/mail.rs",
     "src/services/checking.rs",
     "src/services/questions.rs",
 ];

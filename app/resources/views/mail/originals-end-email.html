@@ -2,21 +2,15 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>Originals of your photos will be deleted</h1>
+    <h1>{{ __("Originals of your photos will be deleted") }}</h1>
     <p>
-        From {{ from }}, {{ app }} deletes originals of photos in your collection “{{ title }}”. Each one goes
-        {{ kept_days }} days after its photo was checked. {{ photos }}
-        {% if photos == 1 %}photo is{% else %}photos are{% endif %} checked so far. Deleted originals do not come back.
+        {{ __("From :from, :app deletes originals of photos in your collection “:title”. Each one goes :days days after its photo was checked.", from=from, app=app, title=title, days=kept_days) }}
+        {{ trans_choice(photos, ":count photo is checked so far.", ":count photos are checked so far.") }}
+        {{ __("Deleted originals do not come back.") }}
     </p>
-    <p>
-        The covered copies stay, and so does everything else in the collection. If you want to keep the originals, turn
-        on “Keep the originals” on the page of the collection before that day, or download them.
-    </p>
-
-    {{ mail.button("Open the collection", url) }}
-
-    <p>
-        You get this because you own the collection on {{ app }}. It also comes if you have turned off other emails,
-        because this cannot be undone.
-    </p>
+    <p>{{ __("The covered copies stay, and so does everything else in the collection. If you want to keep the originals, turn on “Keep the originals” on the page of the collection before that day, or download them.") }}</p>
+    
+    {{ mail.button(__("Open the collection"), url) }}
+    
+    <p>{{ __("You get this because you own the collection on :app. It also comes if you have turned off other emails, because this cannot be undone.", app=app) }}</p>
 {% endblock %}

@@ -4,8 +4,8 @@
 {% block content %}
     <h1>{{ subject }}</h1>
     <p>{{ message }}</p>
-
-    {{ mail.button("Open the administration", url) }}
-
-    <p>You get this because you are an administrator of {{ app }}.</p>
+    
+    {{ mail.button(__("Open the administration"), url) }}
+    
+    <p>{{ __("You get this because you are an administrator of :app.", app=app) }}</p>
 {% endblock %}

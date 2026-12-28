@@ -2,13 +2,13 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>A file in your dataset is ready</h1>
-    <p>“{{ file }}” in the dataset “{{ title }}” is ready.</p>
+    <h1>{{ __("A file in your dataset is ready") }}</h1>
+    <p>{{ __("“:file” in the dataset “:title” is ready.", file=file, title=title) }}</p>
     {% if waits_for_release %}
-        <p>Only people who may edit the dataset see it so far. Look at it, and then release it for the others.</p>
+        <p>{{ __("Only people who may edit the dataset see it so far. Look at it, and then release it for the others.") }}</p>
     {% endif %}
-
-    {{ mail.button("Open the dataset", url) }}
-
+    
+    {{ mail.button(__("Open the dataset"), url) }}
+    
     {% include "mail.turn-off" %}
 {% endblock %}

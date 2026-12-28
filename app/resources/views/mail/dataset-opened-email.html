@@ -2,16 +2,10 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>An administrator opened your dataset</h1>
-    <p>
-        {{ admin.name }} ({{ admin.email }}), an administrator of {{ app }}, can see and download your dataset
-        “{{ title }}” for one hour, but not change it. This is the reason they gave:
-    </p>
+    <h1>{{ __("An administrator opened your dataset") }}</h1>
+    <p>{{ __(":admin (:email), an administrator of :app, can see and download your dataset “:title” for one hour, but not change it. This is the reason they gave:", admin=admin.name, email=admin.email, app=app, title=title) }}</p>
     <p>{{ reason }}</p>
-    <p>
-        The access log shows what they open. If you did not expect this, ask the administrator, or the people who
-        run {{ app }}.
-    </p>
-
-    {{ mail.button("Open the access log", url) }}
+    <p>{{ __("The access log shows what they open. If you did not expect this, ask the administrator, or the people who run :app.", app=app) }}</p>
+    
+    {{ mail.button(__("Open the access log"), url) }}
 {% endblock %}
