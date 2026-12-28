@@ -18,6 +18,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People change their name, email address and password on a page.
 - People close their own account, once they own no dataset or project any more.
 - People with a password can turn on two-step sign-in, with an authenticator app and recovery codes.
+- Administrators can require two-step sign-in of everyone who has a password.
 - An owner can upload a file on the dataset page, and continue after an interruption.
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
@@ -67,9 +68,10 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - Every upload starts private to its owner. Only accounts with a verified email address can own or receive datasets, or open those that are not public. Everyone else counts as a guest, and opens what is public.
 - `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
-- Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
+- Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, one without the right for the action, or one whose owner must first set up two-step sign-in may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
+- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
 - Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
@@ -82,7 +84,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A pull request that adds an environment variable says why the value cannot change after the start.
 - The type of a setting refuses a value that cannot work, so that it is never stored.
 - A setting that holds a secret is stored encrypted and never shown again.
-- Administrators change a setting on their page only if `settings::is_open_to_administrators` names it. Never add one that could open private data, such as where email goes or how people sign in.
+- Administrators change a setting on their page only if `settings::is_open_to_administrators` names it. Never add one that could open private data, such as where email goes or how the institute signs people in.
 
 **Data**
 

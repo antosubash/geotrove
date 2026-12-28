@@ -3,6 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{account, two_step};
+use crate::http::middleware::require_two_step;
 
 pub fn routes(route: &mut Router) {
     route
@@ -23,12 +24,15 @@ pub fn routes(route: &mut Router) {
             route.get("/account/email/confirm", account::confirm_email);
 
             // Shorter than the three hours that Laravel allows, for a browser that someone left open.
-            route.middleware(RequirePassword::within(15.minutes())).group(|route| {
-                route.get("/account/two-step", two_step::show);
-                route.post("/account/two-step", two_step::store);
-                route.delete("/account/two-step", two_step::destroy);
-                route.post("/account/two-step/confirm", two_step::confirm);
-                route.post("/account/two-step/recovery-codes", two_step::renew_codes);
-            });
+            route
+                .middleware(RequirePassword::within(15.minutes()))
+                .without_middleware::<require_two_step>()
+                .group(|route| {
+                    route.get("/account/two-step", two_step::show);
+                    route.post("/account/two-step", two_step::store);
+                    route.delete("/account/two-step", two_step::destroy);
+                    route.post("/account/two-step/confirm", two_step::confirm);
+                    route.post("/account/two-step/recovery-codes", two_step::renew_codes);
+                });
         });
 }

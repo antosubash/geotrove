@@ -7,11 +7,13 @@ use laravel::auth::{
 use laravel::container::singleton;
 use laravel::crypt::Encrypted;
 use laravel::db::{self, col, values};
+use laravel::feature;
 use laravel::hash::PasswordHash;
 use laravel::model::update;
 use serde::Serialize;
 
 use crate::models::{Dataset, Invitation, Project, User};
+use crate::settings;
 
 /// The account to give access to. An address that is not confirmed answers like an unknown one, so nobody learns who has
 /// started to register.
@@ -19,6 +21,11 @@ pub async fn confirmed(email: &str) -> laravel::Result<Option<User>> {
     let user = User::query().filter(User::email.eq(email)).first().await?;
 
     Ok(user.filter(MustVerifyEmail::has_verified_email))
+}
+
+/// Whether this person must set up two-step sign-in before they go on.
+pub async fn must_set_up_two_step(user: &User) -> laravel::Result<bool> {
+    Ok(user.signs_in_with_password_alone() && feature::active(settings::require_two_step).await?)
 }
 
 /// Finds the account of a session, a remembered browser, a login form or a reset link.

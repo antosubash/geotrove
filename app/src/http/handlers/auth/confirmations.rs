@@ -2,20 +2,25 @@
 
 use laravel::auth::Auth;
 use laravel::hash::Password;
-use laravel::inertia;
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
 use crate::http::handlers::account;
 use crate::models::User;
+use crate::services::accounts;
 
 #[laravel::auth::page(confirm_password)]
-pub async fn create(user: Authenticated<User>) -> Response {
+pub async fn create(user: Authenticated<User>) -> laravel::Result<Response> {
     // They have no password to confirm. The account page tells them so.
     if user.signs_in_only_through_institute() {
-        return redirect!(account::show).into_response();
+        return Ok(redirect!(account::show).into_response());
     }
 
-    inertia::render("auth/ConfirmPassword", ()).into_response()
+    Ok(inertia::render(
+        "auth/ConfirmPassword",
+        props! { "sets_up_two_step" => accounts::must_set_up_two_step(&user).await? },
+    )
+    .into_response())
 }
 
 #[laravel::input]

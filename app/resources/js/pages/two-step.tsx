@@ -14,13 +14,15 @@ interface Setup {
 
 interface Props {
     on: boolean;
+    /** Whether this person can open no other page before they turn it on. */
+    is_required: boolean;
     setup: Setup | null;
     codes_left: number | null;
     /** Only right after they were made. */
     new_codes: string[] | null;
 }
 
-export default function TwoStep({ on, setup, codes_left, new_codes }: Props) {
+export default function TwoStep({ on, is_required, setup, codes_left, new_codes }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -35,6 +37,14 @@ export default function TwoStep({ on, setup, codes_left, new_codes }: Props) {
                     </Heading>
                 </div>
                 {status && <Callout variant="success" heading={status} />}
+
+                {is_required && (
+                    <Callout
+                        variant="warning"
+                        heading="You need two-step sign-in here"
+                        text="Set it up to go on. Until then you can open no other page, and your access tokens do not work."
+                    />
+                )}
 
                 {on ? (
                     <>

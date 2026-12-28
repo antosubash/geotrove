@@ -6,7 +6,7 @@ use laravel::{Application, inertia};
 
 use crate::config::mail::MAILER;
 use crate::config::network::Network;
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, require_two_step};
 use crate::routes;
 use crate::services::accounts::Accounts;
 use crate::services::smtp::SmtpTransport;
@@ -79,6 +79,8 @@ pub fn configure() -> ApplicationBuilder {
             ]));
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
+                // For every page, so that a new one is never forgotten. The few that it leaves out say so themselves.
+                web.append(require_two_step);
             });
         })
 }
