@@ -29,21 +29,24 @@ pub struct NewGrant {
 }
 
 impl NewGrant {
-    /// The checked form, for a dataset of `owner`.
-    pub async fn from(request: &Request, owner: &User) -> laravel::Result<Self> {
+    /// The checked form, for a dataset of this kind of `owner`.
+    pub async fn from(request: &Request, owner: &User, kind: DatasetKind) -> laravel::Result<Self> {
         let form = request.validate::<Self>().await?;
-        form.check(owner)?;
+        form.check(owner, kind)?;
 
         Ok(form)
     }
 
     /// What depends on the owner of the dataset and on the time.
-    pub fn check(&self, owner: &User) -> laravel::Result<()> {
+    pub fn check(&self, owner: &User, kind: DatasetKind) -> laravel::Result<()> {
         if self.expires_at.is_some_and(|end| end <= laravel::now().into()) {
             invalid!(expires_at => lang::get!("Choose a date in the future."));
         }
         if self.email.as_ref() == Some(&owner.email) {
-            invalid!(email => lang::get!("You own this dataset, so you already have access."));
+            invalid!(email => match kind {
+                DatasetKind::Data => lang::get!("You own this dataset, so you already have access."),
+                DatasetKind::Images => lang::get!("You own this collection, so you already have access."),
+            });
         }
 
         Ok(())
@@ -69,7 +72,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 /// that the visitor may, before the form was read. Someone else may own the dataset since, so this checks again.
 pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<(String, GrantRole)> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
-    let form = NewGrant::from(request, &owner).await?;
+    let form = NewGrant::from(request, &owner, dataset.kind).await?;
 
     if form.email.is_none() {
         // The rules of the form ask for one of the two.
