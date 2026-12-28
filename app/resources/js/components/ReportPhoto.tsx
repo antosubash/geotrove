@@ -1,4 +1,4 @@
-import { Button, Heading, Modal, Radio, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Heading, Link, Modal, Radio, Text, Textarea } from '@fluxui-dev/react';
 import { FlagIcon } from '@fluxui-dev/react/icons';
 import { Form, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
@@ -60,9 +60,12 @@ export default function ReportPhoto({ photo, onReported, focusAfter }: Props) {
                         // Whether others still see it. Only the server knows that.
                         text={status ?? undefined}
                     />
-                    <Modal.Close>
-                        <Button className="self-end">{t('Close')}</Button>
-                    </Modal.Close>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <Link href="/reports/mine">{t('See what you have reported')}</Link>
+                        <Modal.Close>
+                            <Button className="ms-auto">{t('Close')}</Button>
+                        </Modal.Close>
+                    </div>
                 </div>
             ) : (
                 <Form

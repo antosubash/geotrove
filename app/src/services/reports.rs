@@ -4,6 +4,7 @@ use laravel::db::{self, Condition};
 use laravel::feature;
 use laravel::lang;
 use laravel::model::{create, update};
+use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
@@ -20,6 +21,9 @@ use crate::settings;
 
 /// How many reports the page gets at once.
 const LISTED: u64 = 30;
+
+/// How many of their own reports a person gets on one page.
+const PER_PAGE: u64 = 20;
 
 /// Stores a report. One about something private hides the photo from the same moment on, unless someone has looked at
 /// this copy after such a report before, and kept it.
@@ -145,6 +149,36 @@ pub async fn list(visitor: &Visitor, dataset_id: Option<Uuid>) -> laravel::Resul
             }))
         })
         .collect())
+}
+
+/// The reports that this person has sent, the newest first. A collection is named only while they may see it.
+pub async fn sent_by(visitor: &Visitor) -> laravel::Result<Paginator<Value>> {
+    let sender = visitor.account().ok_or_else(|| laravel::abort(404))?;
+    let sent = ImageReport::query()
+        .filter(ImageReport::user_id.eq(sender.id))
+        .order_by(ImageReport::created_at.desc())
+        .order_by(ImageReport::id.desc())
+        .paginate(PER_PAGE)
+        .await?;
+    let asked: Vec<Uuid> = sent.items().iter().map(|report| report.dataset_id).collect();
+    let visible = Dataset::query()
+        .filter(Dataset::id.is_in(asked) & Dataset::visible_to(visitor))
+        .get()
+        .await?;
+
+    Ok(sent.map(|report| {
+        let dataset = visible.iter().find(|dataset| dataset.id == report.dataset_id);
+        json!({
+            "id": report.id,
+            "reason": report.reason,
+            "hides": report.hides,
+            "note": report.note,
+            "created_at": report.created_at,
+            "decision": report.decision,
+            "decided_at": report.decided_at,
+            "dataset": dataset.map(|dataset| json!({ "id": dataset.id, "title": dataset.title })),
+        })
+    }))
 }
 
 /// What the form can ask for.

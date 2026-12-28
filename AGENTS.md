@@ -64,6 +64,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner marks what the program has missed in a photo, and it is covered too.
 - The owner deletes single photos for good.
 - People report photos that they can see. A report about something private hides the photo until the owner or an editor has decided.
+- People see on a page what became of the photos that they have reported.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
@@ -174,6 +175,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
 | `bash tests/e2e/large/run.sh large-files` | root | put those files through a running system of its own and measure it; needs Node |
+| `bash tests/e2e/large/load.sh large-files` | root | let up to 800 people use a running system of its own at once; needs Node and `TRUSTED_PROXIES=*` |
 | `bash tests/e2e/backup.sh` | root | back up and restore a system of its own, which it removes afterwards |
 | `sha256sum -c SHA256SUMS` | `tests/data/` | check that the test files are unchanged |
 

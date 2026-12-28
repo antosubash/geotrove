@@ -49,6 +49,10 @@ export default function Account({ new_email, wants_emails, two_step, only_throug
                 <Separator />
                 <Emails wanted={wants_emails} />
                 <Separator />
+                <Link href="/reports/mine" className="self-start">
+                    {t('Photos you have reported')}
+                </Link>
+                <Separator />
                 <Close owned={owned} withPassword={!only_through_institute} />
             </div>
         </AppLayout>
