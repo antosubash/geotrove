@@ -65,7 +65,7 @@ async fn the_page_opens_the_newest_version_and_lists_the_others(app: Application
         colleague,
         ..
     } = &people().await?;
-    let [first, second, third] = three_versions(dataset).await?;
+    let [first, second, mut third] = three_versions(dataset).await?;
 
     let page = props(&app, colleague, &format!("/datasets/{}", dataset.id)).await;
     assert_eq!(page["file"]["id"], json!(second.id));
@@ -96,6 +96,15 @@ async fn the_page_opens_the_newest_version_and_lists_the_others(app: Application
     let preview = props(&app, owner, &url_of(dataset, 3)).await;
     assert_eq!(preview["file"]["id"], json!(third.id));
     assert_eq!(preview["to_release"]["id"], json!(third.id));
+
+    for by_assistant in [false, true] {
+        update!(third {
+            needs_release: by_assistant
+        })
+        .await?;
+        let preview = props(&app, owner, &url_of(dataset, 3)).await;
+        assert_eq!(preview["to_release"]["from_assistant"], json!(by_assistant));
+    }
     Ok(())
 }
 
