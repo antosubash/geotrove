@@ -3,11 +3,18 @@ import { Head } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
 
-type Details = { by: string } & (
+type Change = { by: string } & (
     | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
     | { kind: 'group_renamed'; group: string; before: string }
-    | { kind: 'group_deleted' | 'through_group'; group: string }
+    | { kind: 'group_deleted'; group: string }
 );
+
+/** The group that lets someone in, and who added them to it. */
+interface ThroughGroup {
+    by: string;
+    kind: 'through_group';
+    group: string;
+}
 
 interface Line {
     action: 'download' | 'open' | 'group_change';
@@ -16,7 +23,7 @@ interface Line {
     version: number | null;
     through: 'browser' | 'script' | 'assistant';
     /** What an administrator did, or how they let this person in. */
-    details: Details | null;
+    details: Change | ThroughGroup | null;
     attached: boolean;
     attachment: string | null;
     at: string;
@@ -89,13 +96,13 @@ export default function Log({ dataset, entries }: Props) {
 
 function who(line: Line): string {
     if (line.guest) return 'Guests';
-    if (line.action === 'group_change' && line.details) return line.details.by;
+    if (line.details && line.details.kind !== 'through_group') return line.details.by;
 
     return line.name ?? 'A deleted account';
 }
 
 function what(line: Line): string {
-    if (line.action === 'group_change' && line.details) return changed(line.details);
+    if (line.details && line.details.kind !== 'through_group') return changed(line.details);
 
     const action = line.action === 'download' ? 'Downloaded' : 'Opened';
     const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
@@ -103,12 +110,12 @@ function what(line: Line): string {
     const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
     const times = line.times > 1 ? `, ${line.times} times` : '';
 
-    const group = line.details ? `, as a member of the group “${line.details.group}”, added by ${line.details.by}` : '';
+    const group = line.details ? `, in the group “${line.details.group}”, added by ${line.details.by}` : '';
 
     return `${action}${file}${version}${way}${times}${group}`;
 }
 
-function changed(details: Details): string {
+function changed(details: Change): string {
     switch (details.kind) {
         case 'member_added':
             return `Administrator: added ${details.person} (${details.email}) to the group “${details.group}”`;
@@ -118,8 +125,6 @@ function changed(details: Details): string {
             return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
         case 'group_deleted':
             return `Administrator: deleted the group “${details.group}”`;
-        case 'through_group':
-            return '';
     }
 }
 
