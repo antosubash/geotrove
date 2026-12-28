@@ -8,6 +8,7 @@ import { msg, rich, t, tc } from '@/lib/i18n';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
+import { licenceName } from '@/lib/licence';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
 
@@ -191,8 +192,8 @@ function WhatChanges({ change }: { change: Change }) {
                         <section key={name} className="flex flex-col gap-2">
                             <Heading level={2}>{t(detailNames[name])}</Heading>
                             <dl className="flex flex-col gap-2">
-                                <Value label={t('Now')}>{before}</Value>
-                                <Value label={t('Afterwards')}>{after}</Value>
+                                <Value label={t('Now')}>{readable(name, before)}</Value>
+                                <Value label={t('Afterwards')}>{readable(name, after)}</Value>
                             </dl>
                         </section>
                     ))}
@@ -222,9 +223,8 @@ function WhatChanges({ change }: { change: Change }) {
             return (
                 <section className="flex flex-col gap-4">
                     <Text>
-                        {t(
-                            'Everyone who can see the dataset can then open and download this. You can withdraw it later, but copies that people have downloaded stay with them.',
-                        )}
+                        {t('Everyone who can see the dataset can then open and download this.')}{' '}
+                        {t('You can withdraw it later, but copies that people have downloaded stay with them.')}
                         {change.is_older && ` ${t('The newer version stays the one that people see first.')}`}
                     </Text>
                     <dl className="flex flex-col gap-2">
@@ -265,6 +265,10 @@ function WhatChanges({ change }: { change: Change }) {
                 </Text>
             );
     }
+}
+
+function readable(name: DetailName, value: string | null): string | null {
+    return name === 'licence' && value !== null ? licenceName(value) : value;
 }
 
 function levelNow({ seen_by, agreed_access, public_from }: Level): string {
@@ -311,7 +315,7 @@ function Everything({ details }: { details: Details }) {
             <dl className="flex flex-col gap-2">
                 {filled.map(([name, label]) => (
                     <Value key={name} label={t(label)}>
-                        {details[name as DetailName]}
+                        {readable(name as DetailName, details[name as DetailName])}
                     </Value>
                 ))}
             </dl>

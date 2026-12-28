@@ -4,7 +4,8 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import Status from '@/components/Status';
 import Plain from '@/components/Plain';
 import AppLayout from '@/layouts/AppLayout';
-import { formats, t } from '@/lib/i18n';
+import { dayAndTime } from '@/lib/day';
+import { t } from '@/lib/i18n';
 import { type Kind, kindNames } from '@/lib/proposal';
 
 interface Props {
@@ -48,12 +49,7 @@ export default function Index({ proposals }: Props) {
                                                 {t(kindNames[proposal.kind])}
                                             </Badge>
                                         </div>
-                                        <Text>
-                                            {new Date(proposal.created_at).toLocaleString(formats(), {
-                                                dateStyle: 'medium',
-                                                timeStyle: 'short',
-                                            })}
-                                        </Text>
+                                        <Text>{dayAndTime(proposal.created_at)}</Text>
                                     </Card>
                                 </Link>
                             </li>
