@@ -72,13 +72,14 @@ impl NewDataset {
 
 #[laravel::auth::page(home)]
 pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
     let datasets = Dataset::query()
         .with(Dataset::owner)
-        .filter(Dataset::own_or_shared_with(&Visitor::of(&auth).await?))
+        .filter(Dataset::own_or_shared_with(&visitor))
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
-    let mut states = states(&datasets, user.id).await?;
+    let mut states = states(&datasets, &visitor).await?;
 
     let datasets: Vec<_> = datasets
         .iter()
@@ -97,19 +98,22 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
 }
 
 /// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
-/// page, only the owner learns of an upload or a conversion, and everyone with access that a file is withdrawn.
-async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid, &'static str>> {
+/// page, only who may edit it learns of an upload or a conversion, and everyone with access that a file is withdrawn.
+async fn states(datasets: &[Dataset], visitor: &Visitor) -> laravel::Result<HashMap<Uuid, &'static str>> {
     let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let editable: HashSet<_> = Dataset::query()
+        .filter(Dataset::id.is_in(ids.clone()))
+        .filter(Dataset::edited_by(visitor))
+        .get()
+        .await?
+        .into_iter()
+        .map(|dataset| dataset.id)
+        .collect();
     let versions = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.is_in(ids))
         .order_by(DatasetVersion::number.asc())
         .get()
         .await?;
-    let owned: HashSet<_> = datasets
-        .iter()
-        .filter(|dataset| dataset.owner_id == user)
-        .map(|dataset| dataset.id)
-        .collect();
     // The newest of each dataset comes last, and so stays.
     let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
     let ready: HashMap<_, _> = versions
@@ -122,7 +126,7 @@ async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid
     Ok(datasets
         .iter()
         .filter_map(|dataset| {
-            let unfinished = newest.get(&dataset.id).filter(|_| owned.contains(&dataset.id));
+            let unfinished = newest.get(&dataset.id).filter(|_| editable.contains(&dataset.id));
             let state = match unfinished.map(|version| &version.status) {
                 Some(Status::Importing) => "importing",
                 Some(Status::Uploading) => "uploading",

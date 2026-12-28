@@ -11,6 +11,7 @@ use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use serde_json::json;
 
 use support::assistants::token;
 use support::{dataset_of, editor, grant, grant_group, group_of, in_days, user, version_of};
@@ -120,6 +121,26 @@ async fn an_editor_sees_what_they_can_do_and_nothing_of_the_owner(app: Applicati
     page.assert_inertia()
         .equals("can_edit", false)
         .equals("latest", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_tells_editors_about_an_upload_and_viewers_nothing(app: Application) -> laravel::Result<()> {
+    let (owner, person, viewer) = (user().await?, user().await?, user().await?);
+    let dataset = dataset_of(&owner).await?;
+    editor(&dataset, &person, None).await?;
+    grant(&dataset, &viewer, None).await?;
+    app.post(format!("/datasets/{}/versions", dataset.id))
+        .json(json!({ "name": "snow.tif", "size": 4 }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    for (someone, state) in [(&person, json!("uploading")), (&viewer, json!(null))] {
+        let page = app.get("/datasets").acting_as(someone).await;
+        assert_eq!(page.assert_inertia().prop("datasets.0.state"), Some(&state));
+    }
 
     Ok(())
 }
