@@ -22,6 +22,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { type Photos, photos as countOf } from '@/lib/photos';
 import type { AgreedAccess } from '@/lib/project';
+import type { ReportForm } from '@/lib/reports';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
@@ -29,7 +30,8 @@ interface Props {
     is_favourite: boolean | null;
     /** Whether this person can send the owner a message. */
     can_contact: boolean;
-    can_report: boolean;
+    /** Nothing for those who check the photos. */
+    report_form: ReportForm | null;
     /** How many reports about photos this person has to decide about here. */
     reports: number;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
@@ -63,7 +65,7 @@ export default function Collection({
     can_edit,
     is_favourite,
     can_contact,
-    can_report,
+    report_form,
     reports,
     photos,
     keep_originals,
@@ -139,7 +141,7 @@ export default function Collection({
                             placing={placing}
                             onPlace={setPlacing}
                             canEdit={can_edit}
-                            canReport={can_report}
+                            reportForm={report_form}
                             isOwner={is_owner}
                         />
                     </div>
@@ -148,7 +150,7 @@ export default function Collection({
                     list={photos.unplaced}
                     placing={placing?.id}
                     onPlace={can_edit ? setPlacing : undefined}
-                    canReport={can_report}
+                    reportForm={report_form}
                 />
                 <FailedPhotos list={photos.failed} />
                 {latest?.status === 'ready' && leftOut(latest) && (

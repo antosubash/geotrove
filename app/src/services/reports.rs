@@ -15,7 +15,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::jobs::{TellAboutReport, TellAboutWaitingReports};
+use crate::jobs::{TellAboutReport, TellAboutWaitingReports, TellReporter};
 use crate::models::{
     AccessLog, Action, Dataset, Deed, Grant, GrantRole, GroupMember, Image, ImageReport, ImageState, Reason,
     ReportNotice, User, Verdict,
@@ -23,6 +23,7 @@ use crate::models::{
 use crate::policies::Visitor;
 use crate::services::checking;
 use crate::services::images::lock_status;
+use crate::services::language::Language;
 use crate::services::large_files::LargeFiles;
 use crate::settings;
 
@@ -32,11 +33,25 @@ const LISTED: u64 = 30;
 /// How many of their own reports a person gets on one page.
 const PER_PAGE: u64 = 20;
 
+/// What someone says about a photo.
+pub struct New<'a> {
+    pub reason: Reason,
+    pub note: Option<&'a str>,
+    /// Where someone without an account wants to learn what becomes of it.
+    pub email: Option<&'a str>,
+    pub language: Language,
+    /// Counts the reports of people without an account.
+    pub network: String,
+}
+
 /// Stores a report. One about something private hides the photo from the same moment on, unless someone has looked at
 /// this copy after such a report before, and kept it.
-pub async fn report(visitor: &Visitor, image: &Image, reason: Reason, note: Option<&str>) -> laravel::Result<bool> {
-    let reporter = visitor.account().ok_or_else(|| laravel::abort(404))?;
-    let (image_id, user_id) = (image.id, reporter.id);
+pub async fn report(visitor: &Visitor, image: &Image, new: New<'_>) -> laravel::Result<bool> {
+    let New { reason, note, .. } = new;
+    let (image_id, user_id) = (image.id, visitor.account().map(|reporter| reporter.id));
+    let has_mail_server = feature::value(settings::mail_server).await?.is_some();
+    // Whoever has an account finds the outcome on a page.
+    let email = new.email.filter(|_| user_id.is_none() && has_mail_server);
 
     db::transaction(async |_| {
         // Whoever decides, covers or deletes holds these too, so none can overlook this report, and two that are the
@@ -54,12 +69,26 @@ pub async fn report(visitor: &Visitor, image: &Image, reason: Reason, note: Opti
             & ImageReport::user_id.eq(user_id)
             & ImageReport::reason.eq(reason)
             & ImageReport::hides.eq(hides);
-        if ImageReport::query().filter(is_same & is_open()).exists().await? {
+        // Without an account, nobody can tell whether it was the same person.
+        if user_id.is_some() && ImageReport::query().filter(is_same & is_open()).exists().await? {
             invalid!(reason => lang::get!("You have reported this already. Someone will look at it."));
         }
-        if let Some(limit) = feature::value(settings::reports_per_day).await? {
-            let asked = rate_limit::attempt(&format!("reports:{user_id}"), Limit::per_day(limit.get())).await?;
+        let (limit, sender) = match user_id {
+            Some(id) => (
+                feature::value(settings::reports_per_day).await?,
+                format!("reports:{id}"),
+            ),
+            None => (
+                feature::value(settings::guest_reports_per_day).await?,
+                format!("guest-reports:{}", new.network),
+            ),
+        };
+        if let Some(limit) = limit {
+            let asked = rate_limit::attempt(&sender, Limit::per_day(limit.get())).await?;
             if asked.is_err() {
+                if user_id.is_none() {
+                    invalid!(reason => lang::get!("Many photos were reported from your network lately. Try again in a few hours."));
+                }
                 invalid!(reason => lang::get!("You have reported many photos lately. Try again in a few hours."));
             }
         }
@@ -74,13 +103,15 @@ pub async fn report(visitor: &Visitor, image: &Image, reason: Reason, note: Opti
             reason: reason,
             hides: hides,
             note: note.map(str::to_owned),
+            email: email.map(str::to_owned),
+            language: email.map(|_| new.language.code().to_owned()),
         })
         .await?;
         // Once for each photo. `tell` takes care of the other reports, and of these if no email got through.
         if hides && !is_hidden {
             for checker in checkers_of(image.dataset_id).await? {
                 // Whoever reports a photo of their own collection knows.
-                if checker != user_id {
+                if Some(checker) != user_id {
                     TellAboutReport {
                         report_id: report.id,
                         user_id: checker,
@@ -370,14 +401,15 @@ pub async fn decide(
                 invalid!(decision => lang::get!("Only the owner can delete a photo. Withhold it instead."));
             }
             // This ends all open reports about it.
-            return checking::delete(visitor, &image, files).await;
+            return Box::pin(checking::delete(visitor, &image, files)).await;
         }
     };
 
     db::transaction(async |_| {
         Dataset::locked_or_404(report.dataset_id, Dataset::judged_by(visitor)).await?;
         if verdict == Verdict::Withhold {
-            checking::withhold(visitor, &image, true, Dataset::judged_by(visitor)).await?;
+            // On the heap, because one transaction in another needs more stack than a debug build has.
+            Box::pin(checking::withhold(visitor, &image, true, Dataset::judged_by(visitor))).await?;
         } else {
             lock_status(image.version_id).await?;
             let now = Image::find(image.id).await?.ok_or_else(is_decided)?;
@@ -386,7 +418,10 @@ pub async fn decide(
             }
         }
         let still_open = ImageReport::query().filter(ImageReport::id.eq(report.id) & is_open());
+        let ending = still_open.clone().get().await?;
         let ended = update!(still_open {
+            email: None::<String>,
+            language: None::<String>,
             decision: verdict,
             kept_run_id: run.filter(|_| verdict == Verdict::Keep),
             decided_by: decider.id,
@@ -396,7 +431,7 @@ pub async fn decide(
         if ended == 0 {
             return Err(is_decided());
         }
-        Ok(())
+        Box::pin(tell_reporters(ending, verdict)).await
     })
     .await
 }
@@ -410,17 +445,54 @@ fn is_decided() -> laravel::Error {
 
 /// Ends the reports about a photo that is being deleted. The rows stay, without the photo.
 pub async fn close_for_deleted(image: &Image, decider_id: u64) -> laravel::Result<()> {
-    update!(ImageReport::query().filter(ImageReport::image_id.eq(image.id) & is_open()) {
+    let still_open = ImageReport::query().filter(ImageReport::image_id.eq(image.id) & is_open());
+    let ending = still_open.clone().get().await?;
+    update!(still_open {
+        email: None::<String>,
+        language: None::<String>,
         decision: Verdict::Deleted,
         decided_by: decider_id,
         decided_at: laravel::now(),
     })
     .await?;
 
+    tell_reporters(ending, Verdict::Deleted).await
+}
+
+/// Sends an email about these reports, as they were before they ended, to whoever left an address with them. Laravel sends
+/// the jobs after the commit, so if the queue fails just then, nobody is told. That is better than keeping the addresses.
+async fn tell_reporters(ended: Vec<ImageReport>, verdict: Verdict) -> laravel::Result<()> {
+    for report in ended {
+        let Some(email) = report.email else { continue };
+        TellReporter {
+            email,
+            language: report
+                .language
+                .as_deref()
+                .and_then(Language::from_code)
+                .unwrap_or(Language::En),
+            dataset_id: report.dataset_id,
+            verdict,
+        }
+        .dispatch()
+        .await?;
+    }
+
     Ok(())
 }
 
-/// Whether the page offers this person to report photos. Those who check them have other ways.
-pub fn is_offered_to(person: Option<&User>, can_edit: bool) -> bool {
-    person.is_some() && !can_edit
+/// What the form for a report needs to know. Those who check the photos get none, because they have other ways.
+pub async fn form(visitor: &Visitor, can_edit: bool) -> laravel::Result<Option<Value>> {
+    if can_edit {
+        return Ok(None);
+    }
+    let as_guest = visitor.account().is_none();
+    let contact = feature::value(settings::help_contact).await?;
+
+    Ok(Some(json!({
+        "as_guest": as_guest,
+        // Without a mail server, nobody would get an answer.
+        "asks_email": as_guest && feature::value(settings::mail_server).await?.is_some(),
+        "contact": contact.as_ref().map(settings::HelpContact::text),
+    })))
 }

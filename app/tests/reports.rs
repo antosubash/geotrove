@@ -261,14 +261,6 @@ async fn only_someone_who_sees_a_photo_reports_it(app: Application) -> laravel::
         .await
         .assert_invalid(&["reason"]);
 
-    // A guest gets the answer of everyone who sees it, and nothing is stored.
-    open(&people, Some(AgreedAccess::Public), None).await?;
-    app.post(format!("/images/{}/reports", image.id))
-        .json(json!({"reason": "private"}))
-        .await
-        .assert_redirect();
-    assert!(reports().await?.is_empty());
-
     update!(image {
         withheld_at: laravel::now()
     })

@@ -52,6 +52,7 @@ We use Geotrove to store, share and show geographic research data. This notice s
 - To send you emails about your account and about datasets: your name and email address. Legal basis: [as above]. You can turn off emails about shared datasets and finished files on your account page.
 - To let the owners of datasets see who opened and downloaded them: the access log, with your name, the action and the time. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in knowing how protected data is used / other].
 - To run the system safely and prevent misuse: your network address, the kind of browser and the pages you ask for. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in a safe system / other].
+- To look into reports about photos: what you write, and your email address if you have no account and leave one to get an answer. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in protecting the people in photos / other].
 - To keep and show research data that contains personal data, such as names in a table or people in a photo. Legal basis: [name it, for example Article 6(1)(e) or (f) GDPR together with the law on research that applies to you].
 
 4. Do you have to give us data?
@@ -71,6 +72,7 @@ When someone who can open a dataset uses an AI assistant, the company that runs 
 6. How long we keep it
 - Your account: until you close it, or until [rule, such as 12 months after you leave the institute].
 - Datasets and photos: until their owner deletes them[, or until (rule)].
+- What you write when you report a photo: until its collection is deleted. If you have no account and leave an email address, that goes as soon as someone has decided about the report and we have told you.
 - The access log: [period and reason. The software does not delete it by itself]. If your account is closed, most lines stay without your name. The page says below which lines keep it.
 - Emails that could not be sent, and invitations that were used or have run out: 30 days.
 - The logs of our servers: [period].
@@ -83,7 +85,7 @@ We only use cookies that are needed to log you in, to keep you logged in and to 
 You have the right to ask us which data we hold about you and to get a copy, to have wrong data corrected, to have data deleted, to have its use restricted, and to receive data that you gave us in a structured, commonly used and machine-readable format, each as far as the law provides for it.
 If we process data because you agreed to it, you can withdraw that at any time. What was done until then stays lawful.
 On your account page you can change your name and email address, unless they come from our own sign-in, and close your account. While you still own datasets or projects, write to us. For everything else, also write to us: [email address].
-If you recognise yourself, your home or your vehicle in a photo, or find your data in a dataset, write to us, with the address of the page.
+If you recognise yourself, your home or your vehicle in a photo, or find your data in a dataset, report the photo on its page or write to us, with the address of the page.
 You can complain to a data protection authority, for example to the one responsible for us: [name, address, website].
 
 9. YOUR RIGHT TO OBJECT
@@ -118,6 +120,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 - Damit wir Ihnen E-Mails zu Ihrem Konto und zu Datensätzen schicken können: Name und E-Mail-Adresse. Rechtsgrundlage: [wie oben]. E-Mails über geteilte Datensätze und fertige Dateien können Sie auf Ihrer Kontoseite abschalten.
 - Damit die Eigentümerinnen und Eigentümer von Datensätzen sehen, wer sie geöffnet und heruntergeladen hat: das Zugriffsprotokoll mit Ihrem Namen, der Handlung und der Zeit. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse zu wissen, wie geschützte Daten genutzt werden / andere].
 - Damit das System sicher läuft und nicht missbraucht wird: Ihre Netzwerkadresse (IP-Adresse), die Art des Browsers und die aufgerufenen Seiten. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an einem sicheren System / andere].
+- Damit wir Meldungen zu Fotos nachgehen können: was Sie schreiben, und Ihre E-Mail-Adresse, wenn Sie kein Konto haben und sie für eine Antwort angeben. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse, die Menschen auf Fotos zu schützen / andere].
 - Damit wir Forschungsdaten aufbewahren und zeigen können, die personenbezogene Daten enthalten, etwa Namen in einer Tabelle oder Menschen auf einem Foto. Rechtsgrundlage: [nennen, zum Beispiel Art. 6 Abs. 1 lit. e oder f DSGVO zusammen mit dem für Sie geltenden Forschungsrecht].
 
 4. Müssen Sie uns Daten geben?
@@ -138,6 +141,7 @@ Wenn jemand, der einen Datensatz öffnen kann, einen KI-Assistenten nutzt, erhä
 6. Wie lange wir sie aufbewahren
 - Ihr Konto: bis Sie es schließen oder bis [Regel, etwa 12 Monate nach Ihrem Ausscheiden].
 - Datensätze und Fotos: bis die Eigentümerin oder der Eigentümer sie löscht[ oder bis (Regel)].
+- Was Sie schreiben, wenn Sie ein Foto melden: bis die Fotosammlung gelöscht wird. Haben Sie kein Konto und geben eine E-Mail-Adresse an, löschen wir diese, sobald über die Meldung entschieden ist und wir Ihnen das mitgeteilt haben.
 - Das Zugriffsprotokoll: [Dauer und Grund. Die Software löscht es nicht von selbst]. Wenn Ihr Konto geschlossen ist, bleiben die meisten Zeilen ohne Ihren Namen stehen. Name und E-Mail-Adresse bleiben in Zeilen über Gruppen, neue Eigentümerinnen und Eigentümer, zurückgehaltene Fotos und Zugriffe der Administration.
 - E-Mails, die nicht zugestellt werden konnten, sowie benutzte und abgelaufene Einladungen: 30 Tage.
 - Die Protokolle unserer Server: [Dauer].
@@ -150,7 +154,7 @@ Wir verwenden nur Cookies, die nötig sind, um Sie anzumelden, angemeldet zu hal
 Sie haben, soweit das Gesetz es vorsieht, das Recht auf Auskunft über Ihre Daten und auf eine Kopie, auf Berichtigung, auf Löschung, auf Einschränkung der Verarbeitung und auf Datenübertragbarkeit, also darauf, die Daten, die Sie uns gegeben haben, in einem strukturierten, gängigen und maschinenlesbaren Format zu erhalten.
 Wenn wir Daten verarbeiten, weil Sie eingewilligt haben, können Sie die Einwilligung jederzeit widerrufen. Was bis dahin geschah, bleibt rechtmäßig.
 Auf Ihrer Kontoseite ändern Sie Ihren Namen und Ihre E-Mail-Adresse, sofern sie nicht aus unserer eigenen Anmeldung stammen, und schließen Ihr Konto. Solange Ihnen noch Datensätze oder Projekte gehören, schreiben Sie uns. Auch für alles andere schreiben Sie uns: [E-Mail-Adresse].
-Wenn Sie sich, Ihr Zuhause oder Ihr Fahrzeug auf einem Foto erkennen oder Ihre Daten in einem Datensatz finden, schreiben Sie uns und nennen Sie die Adresse der Seite.
+Wenn Sie sich, Ihr Zuhause oder Ihr Fahrzeug auf einem Foto erkennen oder Ihre Daten in einem Datensatz finden, melden Sie das Foto auf seiner Seite oder schreiben Sie uns und nennen Sie die Adresse der Seite.
 Sie können sich bei einer Datenschutzbehörde beschweren, zum Beispiel bei der für uns zuständigen: [Name, Adresse, Website].
 
 9. IHR WIDERSPRUCHSRECHT

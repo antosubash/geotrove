@@ -65,7 +65,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner marks what the program has missed in a photo, and it is covered too.
 - The owner deletes single photos for good.
 - Maps and websites elsewhere can show all public photos from one address.
-- People report photos that they can see. A report about something private hides the photo until the owner or an editor has decided.
+- People report photos that they can see, also without an account. A report about something private hides the photo until the owner or an editor has decided.
 - Those who check a collection get an email at once when a report hides a photo, and at most one a day about other reports.
 - People see on a page what became of the photos that they have reported.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.

@@ -7,6 +7,7 @@ import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
 import ReportPhoto from '@/components/ReportPhoto';
+import type { ReportForm } from '@/lib/reports';
 import { addressOf, facing, named, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
@@ -19,11 +20,11 @@ interface Props {
     placing: { id: string; name: string } | null;
     onPlace: (photo: { id: string; name: string } | null) => void;
     canEdit: boolean;
-    canReport: boolean;
+    reportForm: ReportForm | null;
     isOwner: boolean;
 }
 
-export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdit, canReport, isOwner }: Props) {
+export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdit, reportForm, isOwner }: Props) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
     const [problem, setProblem] = useState<'ended' | 'two-step' | 'failed' | null>(null);
@@ -232,7 +233,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
                     }}
                     onMove={canEdit ? onPlace : undefined}
                     canDelete={isOwner}
-                    canReport={canReport}
+                    reportForm={reportForm}
                     focusAfterwards={() => element.current?.querySelector('canvas')}
                 />
             )}
@@ -258,7 +259,7 @@ function ChosenPhoto({
     onClose,
     onMove,
     canDelete,
-    canReport,
+    reportForm,
     focusAfterwards,
 }: {
     photos: Photo[];
@@ -268,7 +269,7 @@ function ChosenPhoto({
     /** Only for those who may give a photo another place. */
     onMove?: (photo: Photo) => void;
     canDelete: boolean;
-    canReport: boolean;
+    reportForm: ReportForm | null;
     /** What gets it once the photo is gone, because it was deleted or reported. */
     focusAfterwards: () => HTMLElement | null | undefined;
 }) {
@@ -339,10 +340,11 @@ function ChosenPhoto({
                     </Button>
                 )}
                 {onMove && <Button onClick={() => onMove(photo)}>Move on the map</Button>}
-                {canReport && (
+                {reportForm && (
                     <ReportPhoto
                         key={photo.id}
                         photo={photo}
+                        form={reportForm}
                         focusAfter={focusAfterwards}
                         onReported={() => {
                             onClose();

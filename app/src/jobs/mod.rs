@@ -8,6 +8,7 @@ mod tell_about_originals;
 mod tell_about_report;
 mod tell_about_share;
 mod tell_about_waiting_reports;
+mod tell_reporter;
 
 pub use convert_version::ConvertVersion;
 pub use cover_photos::CoverPhotos;
@@ -19,3 +20,4 @@ pub use tell_about_originals::TellAboutOriginals;
 pub use tell_about_report::TellAboutReport;
 pub use tell_about_share::TellAboutShare;
 pub use tell_about_waiting_reports::TellAboutWaitingReports;
+pub use tell_reporter::TellReporter;
