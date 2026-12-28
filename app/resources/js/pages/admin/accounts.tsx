@@ -4,6 +4,7 @@ import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
 import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import PagesOfList from '@/components/PagesOfList';
 import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
@@ -52,56 +53,59 @@ export default function Accounts({ search, usual_limit, users }: Props) {
             {users.data.length === 0 ? (
                 <Text>{t('No account matches.')}</Text>
             ) : (
-                <Table ref={scrollsByKeyboard} paginate={users}>
-                    <Table.Columns>
-                        <Table.Column>{t('Account')}</Table.Column>
-                        <Table.Column className="max-sm:hidden">{t('Last sign-in')}</Table.Column>
-                        <Table.Column className="max-sm:hidden">{t('Storage')}</Table.Column>
-                        <Table.Column align="end" className="relative">
-                            <span className="sr-only">{t('Action')}</span>
-                        </Table.Column>
-                    </Table.Columns>
-                    <Table.Rows>
-                        {users.data.map((account) => (
-                            <Table.Row key={account.id}>
-                                <Table.Cell>
-                                    <Person name={account.name} email={account.email}>
-                                        {account.is_admin && <Badge size="sm">{t('Administrator')}</Badge>}
-                                        {account.staff_until && (
-                                            <Badge size="sm" color="blue">
-                                                {t('Staff until :date', { date: day(account.staff_until) })}
-                                            </Badge>
-                                        )}
-                                        {!account.is_confirmed && (
-                                            <Badge size="sm" color="amber">
-                                                {t('Email not confirmed')}
-                                            </Badge>
-                                        )}
-                                        {account.disabled_at && (
-                                            <Badge size="sm" color="red">
-                                                {t('Disabled since :date', { date: day(account.disabled_at) })}
-                                            </Badge>
-                                        )}
-                                    </Person>
-                                    <Text size="sm" className="sm:hidden">
-                                        {storage(account)} ·{' '}
-                                        {account.last_login_at
-                                            ? t('Last sign-in :date', { date: lastLogin(account) })
-                                            : lastLogin(account)}
-                                    </Text>
-                                </Table.Cell>
-                                <Table.Cell className="max-sm:hidden">{lastLogin(account)}</Table.Cell>
-                                <Table.Cell className="max-sm:hidden">{storage(account)}</Table.Cell>
-                                <Table.Cell align="end">
-                                    <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-end">
-                                        <StorageLimit account={account} usual={usual_limit} />
-                                        {!account.is_self && <Action account={account} />}
-                                    </div>
-                                </Table.Cell>
-                            </Table.Row>
-                        ))}
-                    </Table.Rows>
-                </Table>
+                <>
+                    <Table ref={scrollsByKeyboard}>
+                        <Table.Columns>
+                            <Table.Column>{t('Account')}</Table.Column>
+                            <Table.Column className="max-sm:hidden">{t('Last sign-in')}</Table.Column>
+                            <Table.Column className="max-sm:hidden">{t('Storage')}</Table.Column>
+                            <Table.Column align="end" className="relative">
+                                <span className="sr-only">{t('Action')}</span>
+                            </Table.Column>
+                        </Table.Columns>
+                        <Table.Rows>
+                            {users.data.map((account) => (
+                                <Table.Row key={account.id}>
+                                    <Table.Cell>
+                                        <Person name={account.name} email={account.email}>
+                                            {account.is_admin && <Badge size="sm">{t('Administrator')}</Badge>}
+                                            {account.staff_until && (
+                                                <Badge size="sm" color="blue">
+                                                    {t('Staff until :date', { date: day(account.staff_until) })}
+                                                </Badge>
+                                            )}
+                                            {!account.is_confirmed && (
+                                                <Badge size="sm" color="amber">
+                                                    {t('Email not confirmed')}
+                                                </Badge>
+                                            )}
+                                            {account.disabled_at && (
+                                                <Badge size="sm" color="red">
+                                                    {t('Disabled since :date', { date: day(account.disabled_at) })}
+                                                </Badge>
+                                            )}
+                                        </Person>
+                                        <Text size="sm" className="sm:hidden">
+                                            {storage(account)} ·{' '}
+                                            {account.last_login_at
+                                                ? t('Last sign-in :date', { date: lastLogin(account) })
+                                                : lastLogin(account)}
+                                        </Text>
+                                    </Table.Cell>
+                                    <Table.Cell className="max-sm:hidden">{lastLogin(account)}</Table.Cell>
+                                    <Table.Cell className="max-sm:hidden">{storage(account)}</Table.Cell>
+                                    <Table.Cell align="end">
+                                        <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-end">
+                                            <StorageLimit account={account} usual={usual_limit} />
+                                            {!account.is_self && <Action account={account} />}
+                                        </div>
+                                    </Table.Cell>
+                                </Table.Row>
+                            ))}
+                        </Table.Rows>
+                    </Table>
+                    <PagesOfList of={users} />
+                </>
             )}
         </AdminLayout>
     );

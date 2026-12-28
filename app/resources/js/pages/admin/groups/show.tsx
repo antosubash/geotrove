@@ -2,6 +2,7 @@ import { Badge, Button, Heading, Input, Modal, Table, Text } from '@fluxui-dev/r
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 
+import PagesOfList from '@/components/PagesOfList';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -49,45 +50,48 @@ export default function Show({ group, members, reaches }: Props) {
                 {members.total === 0 ? (
                     <Text>{t('Nobody is in this group.')}</Text>
                 ) : (
-                    <Table ref={scrollsByKeyboard} paginate={members}>
-                        <Table.Columns>
-                            <Table.Column>{t('Person')}</Table.Column>
-                            <Table.Column align="end" className="relative">
-                                <span className="sr-only">{t('Action')}</span>
-                            </Table.Column>
-                        </Table.Columns>
-                        <Table.Rows>
-                            {members.data.map((member) => (
-                                <Table.Row key={member.id}>
-                                    <Table.Cell>
-                                        <Person name={member.name} email={member.email}>
-                                            {member.is_self && <Badge size="sm">{t('You')}</Badge>}
-                                            {member.is_disabled && (
-                                                <Badge size="sm" color="red">
-                                                    {t('Disabled')}
-                                                </Badge>
-                                            )}
-                                        </Person>
-                                    </Table.Cell>
-                                    <Table.Cell align="end">
-                                        <Form
-                                            action={`${url}/members/${member.id}`}
-                                            method="delete"
-                                            options={{ preserveScroll: true }}
-                                        >
-                                            <Button
-                                                type="submit"
-                                                size="sm"
-                                                aria-label={t('Remove :name from the group', { name: member.name })}
+                    <>
+                        <Table ref={scrollsByKeyboard}>
+                            <Table.Columns>
+                                <Table.Column>{t('Person')}</Table.Column>
+                                <Table.Column align="end" className="relative">
+                                    <span className="sr-only">{t('Action')}</span>
+                                </Table.Column>
+                            </Table.Columns>
+                            <Table.Rows>
+                                {members.data.map((member) => (
+                                    <Table.Row key={member.id}>
+                                        <Table.Cell>
+                                            <Person name={member.name} email={member.email}>
+                                                {member.is_self && <Badge size="sm">{t('You')}</Badge>}
+                                                {member.is_disabled && (
+                                                    <Badge size="sm" color="red">
+                                                        {t('Disabled')}
+                                                    </Badge>
+                                                )}
+                                            </Person>
+                                        </Table.Cell>
+                                        <Table.Cell align="end">
+                                            <Form
+                                                action={`${url}/members/${member.id}`}
+                                                method="delete"
+                                                options={{ preserveScroll: true }}
                                             >
-                                                {t('Remove')}
-                                            </Button>
-                                        </Form>
-                                    </Table.Cell>
-                                </Table.Row>
-                            ))}
-                        </Table.Rows>
-                    </Table>
+                                                <Button
+                                                    type="submit"
+                                                    size="sm"
+                                                    aria-label={t('Remove :name from the group', { name: member.name })}
+                                                >
+                                                    {t('Remove')}
+                                                </Button>
+                                            </Form>
+                                        </Table.Cell>
+                                    </Table.Row>
+                                ))}
+                            </Table.Rows>
+                        </Table>
+                        <PagesOfList of={members} />
+                    </>
                 )}
 
                 <Form

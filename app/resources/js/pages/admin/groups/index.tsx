@@ -2,6 +2,7 @@ import { Button, Input, Link, Heading, Table, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 
+import PagesOfList from '@/components/PagesOfList';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AdminLayout from '@/layouts/AdminLayout';
 import { t, tc } from '@/lib/i18n';
@@ -22,24 +23,27 @@ export default function Index({ groups }: Props) {
             {groups.data.length === 0 ? (
                 <Text>{t('There is no group yet.')}</Text>
             ) : (
-                <Table ref={scrollsByKeyboard} paginate={groups}>
-                    <Table.Columns>
-                        <Table.Column>{t('Group')}</Table.Column>
-                        <Table.Column align="end">{t('People')}</Table.Column>
-                    </Table.Columns>
-                    <Table.Rows>
-                        {groups.data.map((group) => (
-                            <Table.Row key={group.id}>
-                                <Table.Cell className="whitespace-normal wrap-anywhere">
-                                    <Link href={`/admin/groups/${group.id}`}>{group.name}</Link>
-                                </Table.Cell>
-                                <Table.Cell align="end">
-                                    {tc(group.members, ':count person', ':count people')}
-                                </Table.Cell>
-                            </Table.Row>
-                        ))}
-                    </Table.Rows>
-                </Table>
+                <>
+                    <Table ref={scrollsByKeyboard}>
+                        <Table.Columns>
+                            <Table.Column>{t('Group')}</Table.Column>
+                            <Table.Column align="end">{t('People')}</Table.Column>
+                        </Table.Columns>
+                        <Table.Rows>
+                            {groups.data.map((group) => (
+                                <Table.Row key={group.id}>
+                                    <Table.Cell className="whitespace-normal wrap-anywhere">
+                                        <Link href={`/admin/groups/${group.id}`}>{group.name}</Link>
+                                    </Table.Cell>
+                                    <Table.Cell align="end">
+                                        {tc(group.members, ':count person', ':count people')}
+                                    </Table.Cell>
+                                </Table.Row>
+                            ))}
+                        </Table.Rows>
+                    </Table>
+                    <PagesOfList of={groups} />
+                </>
             )}
 
             <Form action="/admin/groups" method="post" className="mt-8 flex max-w-xl flex-col gap-4">

@@ -1,6 +1,7 @@
 import { Table, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 
+import PagesOfList from '@/components/PagesOfList';
 import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
@@ -26,33 +27,36 @@ export default function Conversions({ failures }: Props) {
             {failures.data.length === 0 ? (
                 <Text>{t('No conversion has failed.')}</Text>
             ) : (
-                <Table ref={scrollsByKeyboard} paginate={failures}>
-                    <Table.Columns>
-                        <Table.Column>{t('Owner and reason')}</Table.Column>
-                        <Table.Column align="end" className="max-sm:hidden">
-                            {t('File size')}
-                        </Table.Column>
-                        <Table.Column className="max-sm:hidden">{t('Failed')}</Table.Column>
-                    </Table.Columns>
-                    <Table.Rows>
-                        {failures.data.map((failure, index) => (
-                            // Nothing else tells two failures apart: the page gets no id, because that is private too.
-                            <Table.Row key={index}>
-                                <Table.Cell>
-                                    <Person name={failure.owner} email={failure.email} />
-                                    <Text className="mt-1 wrap-anywhere whitespace-normal">{reason(failure)}</Text>
-                                    <Text size="sm" className="mt-1 sm:hidden">
-                                        {failure.size} · {dayAndTime(failure.failed_at)}
-                                    </Text>
-                                </Table.Cell>
-                                <Table.Cell align="end" className="max-sm:hidden">
-                                    {failure.size}
-                                </Table.Cell>
-                                <Table.Cell className="max-sm:hidden">{dayAndTime(failure.failed_at)}</Table.Cell>
-                            </Table.Row>
-                        ))}
-                    </Table.Rows>
-                </Table>
+                <>
+                    <Table ref={scrollsByKeyboard}>
+                        <Table.Columns>
+                            <Table.Column>{t('Owner and reason')}</Table.Column>
+                            <Table.Column align="end" className="max-sm:hidden">
+                                {t('File size')}
+                            </Table.Column>
+                            <Table.Column className="max-sm:hidden">{t('Failed')}</Table.Column>
+                        </Table.Columns>
+                        <Table.Rows>
+                            {failures.data.map((failure, index) => (
+                                // Nothing else tells two failures apart: the page gets no id, because that is private too.
+                                <Table.Row key={index}>
+                                    <Table.Cell>
+                                        <Person name={failure.owner} email={failure.email} />
+                                        <Text className="mt-1 wrap-anywhere whitespace-normal">{reason(failure)}</Text>
+                                        <Text size="sm" className="mt-1 sm:hidden">
+                                            {failure.size} · {dayAndTime(failure.failed_at)}
+                                        </Text>
+                                    </Table.Cell>
+                                    <Table.Cell align="end" className="max-sm:hidden">
+                                        {failure.size}
+                                    </Table.Cell>
+                                    <Table.Cell className="max-sm:hidden">{dayAndTime(failure.failed_at)}</Table.Cell>
+                                </Table.Row>
+                            ))}
+                        </Table.Rows>
+                    </Table>
+                    <PagesOfList of={failures} />
+                </>
             )}
         </AdminLayout>
     );
