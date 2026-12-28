@@ -5,14 +5,15 @@ import { Head, Link, usePage, useRemember } from '@inertiajs/react';
 import Status from '@/components/Status';
 import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
+import { msg, t, tc } from '@/lib/i18n';
 
 /** What is wrong or still going on with a dataset's file, in the words and colour of its badge. */
 const STATES = {
-    importing: ['Importing', 'blue'],
-    uploading: ['Upload not finished', 'amber'],
-    converting: ['Converting', 'blue'],
-    failed: ['Conversion failed', 'red'],
-    withdrawn: ['Withdrawn', 'amber'],
+    importing: [msg('Importing'), 'blue'],
+    uploading: [msg('Upload not finished'), 'amber'],
+    converting: [msg('Converting'), 'blue'],
+    failed: [msg('Conversion failed'), 'red'],
+    withdrawn: [msg('Withdrawn'), 'amber'],
 } as const;
 
 /** A phone shows about five at a time, so a long list comes in parts. */
@@ -50,17 +51,17 @@ export default function Index({ datasets, favourites, storage }: Props) {
 
     return (
         <AppLayout>
-            <Head title="Datasets" />
+            <Head title={t('Datasets')} />
 
             <div className="max-w-3xl">
                 <Status message={status} className="mb-6" />
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <Heading size="xl" level={1}>
-                        Datasets
+                        {t('Datasets')}
                     </Heading>
                     <Button href="/datasets/create" variant="primary" icon={PlusIcon}>
-                        New dataset
+                        {t('New dataset')}
                     </Button>
                 </div>
 
@@ -71,7 +72,7 @@ export default function Index({ datasets, favourites, storage }: Props) {
                 {favourites.length > 0 && (
                     <Radio.Group
                         variant="segmented"
-                        aria-label="Which datasets"
+                        aria-label={t('Which datasets')}
                         value={onlyFavourites ? 'favourites' : 'all'}
                         onValueChange={(value) => {
                             setList(value as string);
@@ -79,22 +80,22 @@ export default function Index({ datasets, favourites, storage }: Props) {
                         }}
                         className="mt-6"
                     >
-                        <Radio value="all" label="All" />
-                        <Radio value="favourites" label="Favourites" />
+                        <Radio value="all" label={t('All')} />
+                        <Radio value="favourites" label={t('Favourites')} />
                     </Radio.Group>
                 )}
 
                 {datasets.length === 0 && favourites.length === 0 ? (
                     <Text className="mt-4">
-                        There are no datasets yet. Create one, or ask a colleague to share theirs with you.
+                        {t('There are no datasets yet. Create one, or ask a colleague to share theirs with you.')}
                     </Text>
                 ) : (
                     <>
                         <Input
                             type="search"
                             icon={MagnifyingGlassIcon}
-                            aria-label="Search your datasets"
-                            placeholder="Search by title"
+                            aria-label={t('Search your datasets')}
+                            placeholder={t('Search by title')}
                             value={words}
                             onChange={(event) => {
                                 setWords(event.target.value);
@@ -105,12 +106,16 @@ export default function Index({ datasets, favourites, storage }: Props) {
                         {/* Only favourites of other people's datasets: the person's own list is empty. */}
                         {shown.length === 0 && (
                             <Text className="mt-3">
-                                There are no datasets yet. Create one, or ask a colleague to share theirs with you.
+                                {t(
+                                    'There are no datasets yet. Create one, or ask a colleague to share theirs with you.',
+                                )}
                             </Text>
                         )}
                         {wanted !== '' && (
                             <Text className="mt-3" role="status">
-                                {found.length === 0 ? 'No title matches.' : `${found.length} found`}
+                                {found.length === 0
+                                    ? t('No title matches.')
+                                    : tc(found.length, ':count found', ':count found')}
                             </Text>
                         )}
                         <ul className="mt-3 flex flex-col gap-3">
@@ -121,14 +126,14 @@ export default function Index({ datasets, favourites, storage }: Props) {
                                             <Heading className="wrap-anywhere">{dataset.title}</Heading>
                                             <Text className="wrap-anywhere">
                                                 {dataset.is_owner
-                                                    ? 'Yours'
+                                                    ? t('Yours')
                                                     : onlyFavourites
-                                                      ? `By ${dataset.owner}`
-                                                      : `Shared with you by ${dataset.owner}`}
+                                                      ? t('By :name', { name: dataset.owner })
+                                                      : t('Shared with you by :name', { name: dataset.owner })}
                                             </Text>
                                             {dataset.state && (
                                                 <Badge size="sm" color={STATES[dataset.state][1]} className="mt-2">
-                                                    {STATES[dataset.state][0]}
+                                                    {t(STATES[dataset.state][0])}
                                                 </Badge>
                                             )}
                                         </Card>
@@ -138,7 +143,7 @@ export default function Index({ datasets, favourites, storage }: Props) {
                         </ul>
                         {found.length > count && (
                             <Button className="mt-4" onClick={() => setCount(count + PART)}>
-                                Show more
+                                {t('Show more')}
                             </Button>
                         )}
                     </>
