@@ -117,17 +117,12 @@ pub async fn described(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<
     })
 }
 
-/// Stores checked details. The caller has made sure that this person may change the dataset.
-pub async fn save(dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
+/// Stores checked details. The visitor has to be allowed to edit the dataset at the moment of the change.
+pub async fn save(visitor: &Visitor, dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
     db::transaction(async |_| {
         // From here on nobody else changes the dataset, and what was not sent stays as it is now. The import holds this
         // lock too, so that no photo gets the old licence afterwards.
-        *dataset = Dataset::query()
-            .filter(Dataset::id.eq(dataset.id))
-            .lock_for_update()
-            .first()
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
+        *dataset = Dataset::locked_or_404(dataset.id, Dataset::edited_by(visitor)).await?;
 
         save_locked(dataset, form).await
     })
@@ -151,7 +146,7 @@ async fn save_locked(dataset: &mut Dataset, form: Details) -> laravel::Result<()
             .present()
             .is_some_and(|licence| !collections::is_choice(licence))
     {
-        invalid!(licence => "Choose a licence from the list.");
+        invalid!(licence => collections::refusal());
     }
     // What was not sent stays as it is.
     let text = |sent: &Sometimes<Option<Entries>>, now: &str| match sent.present() {

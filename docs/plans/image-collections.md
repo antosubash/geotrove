@@ -85,7 +85,7 @@ flowchart TB
 
 `areas` and `unsure` hold boxes from 0 to 1 from the top left corner, as `boxes.csv` in `tests/data/images` does; `unsure` adds a reason to each. They never hold a cut-out of a face.
 
-- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
+- **`agreed_access`** is what the owner of a dataset or collection has agreed to. Empty means held back. A project opens a dataset no further than this, so a project that becomes public later does not open what its owner agreed to share with members only. For an ordinary dataset without a project, it counts alone. A dataset that leaves its project is held back again, so the database refuses to delete a project that still has datasets. The [release 1 plan](release-1.md) adds a level for institute staff to both columns.
 - **`licence` of an image** is a code from a fixed list in the code, which says for each licence whether it allows sharing. Empty means unknown, so the image is never public. If the uploader confirms that one licence holds for the whole archive, it is copied to each image. A collection without one licence for all photos says so in `datasets.licence`, and its images have none. A new licence of the collection also goes to the images that had the old one.
 - **Withheld and hidden by a report are separate.** `withheld_at` is set by a checker, or by an administrator who decides a report, and cleared by a checker only. An image is also hidden while it has an undecided report with `hides`.
 - **A report outlives its image.** Deleting the image empties `image_id` and decides its open reports as “deleted”.
@@ -116,6 +116,28 @@ flowchart TB
 - `duplicates` counts files that are in the archive twice, `skipped` those that are not named `.jpg` or `.jpeg`, or that macOS added.
 - Limits: 2,000 photos in an archive, 100 MB and 120 million pixels in a photo, 2 minutes and 2 GB of memory to read one. An archive that claims to unpack to more than twice its size and 16 MB is refused. A photo over a limit fails alone. If all files together need more than the space set aside, the archive is refused. So is one that holds two files with the same path, of any type.
 
+**Covering is another job of the converter.** `job.json` is `{"kind":"cover","photos":[{"areas":[[0.1,0.2,0.3,0.4]]},{"areas":[]}]}`. The photo at place *n* of the list is `source/{n}.jpg`, always a `full` copy and never the original, so that it also works when the original is gone. An area is left, top, right and bottom, from 0 to 1. At most 1,000 fit in one photo. `size.json` and `go` work as for an archive. `meta` in `result.json` is `{"photos":[{"folder":"photos/0"},{"reason":"…"}]}`, in the same order. The folder holds new copies in all three sizes, in which each area is a solid black block. A photo with a `reason` has none. An area outside the photo or without a size, or a photo without `areas`, ends the job without a result, so it never counts as covered.
+
+**The same job also finds faces and plates,** in each photo that has `"find": true`. They are covered together with the given `areas`. `meta` then also names the models, and says for each photo what was found:
+
+```json
+{
+  "models": [{ "name": "IDEA-Research/grounding-dino-base", "version": "12bdfa31…" }],
+  "photos": [
+    {
+      "folder": "photos/0",
+      "areas": [{ "edges": [0.1, 0.2, 0.3, 0.4], "shows": "face" }],
+      "unsure": [{ "edges": [0.1, 0.2, 0.3, 0.4], "reason": "low_score" }]
+    }
+  ]
+}
+```
+
+- `areas` are what was covered, without those that were given. `shows` is `face` or `plate`.
+- `reason` is `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face`, `cut_off_face` or `too_large`. The last one is not covered: a face over 60% of the photo with a score below 0.5, or a plate over 30%, is nearly always a mistake. The limits are in `services/convert/src/find.rs`.
+- Without its models, or if one does not run, the job ends without a result. So a photo never counts as covered because nothing looked at it.
+- The models are part of the converter's image, in `/usr/share/geotrove/models`. `services/convert/models/` pins and makes them. They run one after another in the sandbox of one photo, which may use 8 GB of address space; about 3 GB of memory is really used.
+
 **Storage keys:** `images/{version}/{image}/original.jpg` and `images/{version}/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 
 **Routes.** “See” means the image or collection is visible to the person under [Access](#access). “Checker” means the owner of the collection, or someone with an `editor` grant on it. A role in a project never makes someone a checker. Everyone else gets the usual 404.
@@ -128,8 +150,8 @@ flowchart TB
 | `PATCH /images/{image}` | owner, for the place; from Task 4 a checker too, for place and date only | 1 |
 | `GET /projects`, `POST /projects` | signed in and verified | 2 |
 | `GET /projects/{project}` | members; everyone if public | 2 |
-| `PATCH /projects/{project}`, `POST` and `DELETE` on its members | owner of the project | 2 |
-| `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset. Joining a project or agreeing to more needs to own the project or be a contributor, else 404. Agreeing to less and leaving always work | 2 |
+| `PATCH` and `DELETE /projects/{project}`, `POST` and `DELETE` on its members | owner of the project | 2 |
+| `GET` and `PATCH /datasets/{dataset}/project` for the project and `agreed_access` | owner of the dataset. Joining a project or agreeing to more needs to own the project or be a contributor, else 404. Agreeing to less and leaving always work | 2 |
 | `GET /datasets/{dataset}/check` | checker | 4 |
 | `POST /images/{image}/check` | checker | 4 |
 | `POST /images/{image}/areas` | checker | 4 |
@@ -156,7 +178,7 @@ Images are sent with `Cache-Control: private, no-cache` and an `ETag` made from 
 - **A collection starts held back.** Only the owner sees it, and people the owner names, as with datasets today.
 - **It can follow its project.** Its owner agrees to members only or to public. Nobody else can agree for them, not even the owner of the project. Before agreeing, the owner sees how many images that opens.
 - **A project** is private, for its owner only; shared, for its members; or public, for everyone.
-- **Public changes a rule.** Today only verified accounts can open datasets. Task 2 lets everyone open what is public, and changes that rule in `AGENTS.md` in the same pull request.
+- **Public changes a rule.** Only verified accounts could open datasets. Task 2 lets everyone open what is public.
 - **Originals are for the owner only,** also in downloads. Everyone else gets cleaned images, from every route.
 - **Nobody but the owner sees an image before it is cleaned,** and nobody but the owner and checkers before it is checked.
 - **One place decides.** Rules for projects, collections and images join the conditions in `app/src/policies/dataset.rs`.

@@ -5,15 +5,22 @@ mod support;
 use app::models::{Attachment, Dataset, DatasetVersion, Status, User, ZenodoImport};
 use app::policies::{AdminPolicy, Visitor};
 use app::services::tokens::Holder;
+use app::settings;
 use laravel::auth::{Authorizable, ResetPasswordEmail};
-use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::{feature, mail};
 use support::assistants::token;
-use support::{administrator, comparable, dataset_of, in_days, people, user, version_of, ways_to_ask};
+use support::{administrator, comparable, dataset_of, in_days, people, staff, user, version_of, ways_to_ask};
 
-const PAGES: [&str; 4] = ["/admin", "/admin/accounts", "/admin/storage", "/admin/conversions"];
+const PAGES: [&str; 5] = [
+    "/admin",
+    "/admin/accounts",
+    "/admin/storage",
+    "/admin/conversions",
+    "/admin/settings",
+];
 
 /// Signs in with the form, as a browser does. `acting_as` would skip the checks of the session.
 async fn sign_in(app: &Application, person: &User, remember: bool) -> TestResponse {
@@ -107,7 +114,7 @@ async fn the_command_makes_and_removes_administrators(app: Application) -> larav
 }
 
 #[laravel::test]
-async fn only_a_working_account_becomes_administrator(app: Application) -> laravel::Result<()> {
+async fn only_a_working_account_becomes_administrator_or_staff(app: Application) -> laravel::Result<()> {
     let unverified = User::factory().unverified().create().await?;
     let mut disabled = user().await?;
     update!(disabled {
@@ -119,14 +126,60 @@ async fn only_a_working_account_becomes_administrator(app: Application) -> larav
         app.command(&format!("accounts:admin {}", person.email))
             .await
             .assert_failed();
-        assert!(!User::find_or_fail(person.id).await?.is_admin);
+        app.command(&format!("accounts:staff {} --days 10", person.email))
+            .await
+            .assert_failed();
+        let person = User::find_or_fail(person.id).await?;
+        assert!(!person.is_admin);
+        assert!(person.staff_by_hand_until.is_none());
     }
 
     Ok(())
 }
 
 #[laravel::test]
+async fn the_command_makes_someone_staff_for_some_days(app: Application) -> laravel::Result<()> {
+    // What signing in at the institute has set stays as it is.
+    let person = staff(in_days(-1), None).await?;
+    let is_staff = async || {
+        let person = User::find_or_fail(person.id).await?;
+        assert!(person.staff_until.is_some());
+        Ok::<_, laravel::Error>(Visitor::in_browser(Some(person)).is_staff())
+    };
+    assert!(!is_staff().await?);
+
+    app.command(&format!("accounts:staff {} --days 10", person.email.to_uppercase()))
+        .await
+        .assert_successful();
+    assert!(is_staff().await?);
+    app.travel(9.days());
+    assert!(is_staff().await?);
+    app.travel(1.days());
+    assert!(!is_staff().await?, "the days are over");
+
+    app.command(&format!("accounts:staff {} --days 10", person.email))
+        .await
+        .assert_successful();
+    app.command(&format!("accounts:staff {} --days 0", person.email))
+        .await
+        .assert_successful();
+    assert!(!is_staff().await?, "0 days end it");
+
+    for wrong in ["-1", "367", "many"] {
+        app.command(&format!("accounts:staff {} --days={wrong}", person.email))
+            .await
+            .assert_failed();
+    }
+    app.command("accounts:staff nobody@example.org --days 10")
+        .await
+        .assert_failed();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn no_form_makes_an_administrator(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let _mail = mail::fake();
     app.post("/register")
         .form([

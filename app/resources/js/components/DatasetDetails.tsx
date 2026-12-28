@@ -1,5 +1,7 @@
 import { Link } from '@fluxui-dev/react';
 
+import { doiAddress } from '@/lib/cite';
+
 export interface Details {
     keywords: string[];
     authors: string[];
@@ -27,8 +29,7 @@ export default function DatasetDetails({ details }: { details: Details }) {
         ['Time covered', covers],
         ['Keywords', keywords.join(', ')],
         ['Source', url && <Link href={url}>{url}</Link>],
-        // A DOI may hold characters that would end the address early.
-        ['DOI', doi && <Link href={`https://doi.org/${encodeURIComponent(doi).replaceAll('%2F', '/')}`}>{doi}</Link>],
+        ['DOI', doi && <Link href={doiAddress(doi)}>{doi}</Link>],
     ].filter(([, value]) => value);
 
     if (rows.length === 0) {

@@ -85,8 +85,15 @@ required_files() {
             # An archive is deleted once its photos are stored, and they are in the table `images`.
             if ($at["kind"] == "images") { if (status != "ready") unfinished[id] = 1; next }
             needed[id] = needed[id] id "\t" $at["original_key"] "\t" $at["size_bytes"] "\n"
-            if (status == "ready")
+            if (status == "ready") {
                 needed[id] = needed[id] id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-\n"
+                # Versions that were converted earlier have no tables, and their facts no count of them.
+                if (match($at["meta"], /"tables": [0-9]+/)) {
+                    tables = substr($at["meta"], RSTART + 10, RLENGTH - 10) + 0
+                    for (number = 0; number < tables; number++)
+                        needed[id] = needed[id] id "\tderived/" id "/table-" number ".parquet\t-\n"
+                }
+            }
         }
         table == "images" {
             id = $at["version_id"]

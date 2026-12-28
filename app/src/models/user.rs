@@ -1,5 +1,6 @@
 use laravel::auth::social::Provider;
-use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken, TwoFactorCredentials};
+use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
@@ -12,11 +13,17 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
+    /// The address that the person wants instead. It counts for nothing until they confirm it.
+    #[serde(skip)]
+    pub new_email: Option<String>,
     /// Nothing, or one that nobody knows, for someone who has only signed in through the institute.
     #[serde(skip)]
     pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    /// Set once the person has confirmed their authenticator app. Then every sign-in asks for a code.
+    #[serde(skip)]
+    pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
     /// May open the administration screens. Only a command on the server sets it.
     #[default]
     pub is_admin: bool,
@@ -44,6 +51,11 @@ pub struct User {
 }
 
 impl User {
+    /// Whether the institute account is the only way in, so that the name and address come from there.
+    pub fn signs_in_only_through_institute(&self) -> bool {
+        self.provider_id.is_some() && self.password.is_none()
+    }
+
     /// Until when the person is staff, or was.
     pub fn staff_date(&self) -> Option<Timestamp> {
         self.staff_until.max(self.staff_by_hand_until)

@@ -60,7 +60,7 @@ impl Format {
     }
 
     /// The name under which the worker stores the original.
-    fn source(self) -> &'static str {
+    pub fn source(self) -> &'static str {
         match self {
             Self::Geotiff => "source.tif",
             Self::Gpkg => "source.gpkg",
@@ -82,7 +82,15 @@ impl Format {
             Self::Geotiff => &["-if", "GTiff"],
             Self::Gpkg => &["-if", "GPKG"],
             Self::Shapefile => &["-if", "ESRI Shapefile"],
-            Self::Geojson => &["-if", "GeoJSON", "-oo", "ARRAY_AS_STRING=YES"],
+            // Dates stay as the file writes them.
+            Self::Geojson => &[
+                "-if",
+                "GeoJSON",
+                "-oo",
+                "ARRAY_AS_STRING=YES",
+                "-oo",
+                "DATE_AS_STRING=YES",
+            ],
             Self::Csv | Self::Parquet => TABLE_OPTIONS,
         }
     }
@@ -193,7 +201,9 @@ fn shapefiles(
     config: &'static [&'static str],
 ) -> Result<Vec<Input>, Failure> {
     if names.is_empty() {
-        return Err(Failure::refused("This archive holds no shapefile"));
+        return Err(Failure::refused(
+            "This archive holds no shapefile. Zip the .shp, .shx, .dbf and .prj files together and upload that zip",
+        ));
     }
     if names.len() > MOST_SHAPEFILES {
         return Err(Failure::refused("This archive holds more than 100 shapefiles"));

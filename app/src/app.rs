@@ -1,5 +1,6 @@
 use laravel::auth::social::Provider;
 use laravel::foundation::ApplicationBuilder;
+use laravel::head::{Head, Icon, ImageType, Media};
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia};
 
@@ -34,6 +35,18 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes)
                 .routes(routes::mcp::routes)
                 .health("/up");
+        })
+        .with_head(|head, _| {
+            head.defaults(
+                Head::new()
+                    // Older browsers take the .ico. One size, not all it holds, steers the others to the .svg.
+                    .icon(Icon::new("/favicon.ico").sizes("48x48"))
+                    .icon(Icon::new("/favicon.svg").mime(ImageType::Svg))
+                    .apple_touch_icon(Icon::new("/apple-touch-icon.png").sizes("180x180"))
+                    // The page grounds, slate 50 and slate 900: the same as `bg-zinc-50` and `bg-zinc-900`.
+                    .theme_color("#f8fafc")
+                    .theme_color_for(Media::Dark, "#0f172a"),
+            );
         })
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.

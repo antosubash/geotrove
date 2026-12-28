@@ -1,5 +1,7 @@
 //! Turns uploaded files into map-ready ones, each job in a sandbox of its own.
 
+mod cover;
+mod find;
 mod formats;
 mod grid;
 mod images;
@@ -8,6 +10,7 @@ mod notes;
 mod raster;
 mod reader;
 mod sandbox;
+mod table;
 mod vector;
 
 use std::collections::HashMap;

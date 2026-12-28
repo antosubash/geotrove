@@ -1,17 +1,41 @@
-import { Button, Callout, Card, Heading, Text } from '@fluxui-dev/react';
-import { PlusIcon } from '@fluxui-dev/react/icons';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Badge, Button, Callout, Card, Heading, Input, Text } from '@fluxui-dev/react';
+import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
+import { Head, Link, usePage, useRemember } from '@inertiajs/react';
 
 import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
 
+/** What is wrong or still going on with a dataset's file, in the words and colour of its badge. */
+const STATES = {
+    importing: ['Importing', 'blue'],
+    uploading: ['Upload not finished', 'amber'],
+    converting: ['Converting', 'blue'],
+    failed: ['Conversion failed', 'red'],
+    withdrawn: ['Withdrawn', 'amber'],
+} as const;
+
+/** A phone shows about five at a time, so a long list comes in parts. */
+const PART = 20;
+
 interface Props {
-    datasets: { id: string; title: string; owner: string; is_owner: boolean }[];
+    datasets: {
+        id: string;
+        title: string;
+        owner: string;
+        is_owner: boolean;
+        state: keyof typeof STATES | null;
+    }[];
     storage: Storage;
 }
 
 export default function Index({ datasets, storage }: Props) {
     const { status } = usePage().props;
+    // Kept, so that Back from a dataset returns to what was searched for.
+    const [words, setWords] = useRemember('', 'datasets-words');
+    const [count, setCount] = useRemember(PART, 'datasets-count');
+
+    const wanted = words.trim().toLocaleLowerCase();
+    const found = datasets.filter((dataset) => dataset.title.toLocaleLowerCase().includes(wanted));
 
     return (
         <AppLayout>
@@ -38,20 +62,49 @@ export default function Index({ datasets, storage }: Props) {
                         There are no datasets yet. Create one, or ask a colleague to share theirs with you.
                     </Text>
                 ) : (
-                    <ul className="mt-6 flex flex-col gap-3">
-                        {datasets.map((dataset) => (
-                            <li key={dataset.id}>
-                                <Link href={`/datasets/${dataset.id}`} className="block">
-                                    <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                        <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                                        <Text className="wrap-anywhere">
-                                            {dataset.is_owner ? 'Yours' : `Shared with you by ${dataset.owner}`}
-                                        </Text>
-                                    </Card>
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
+                    <>
+                        <Input
+                            type="search"
+                            icon={MagnifyingGlassIcon}
+                            aria-label="Search your datasets"
+                            placeholder="Search by title"
+                            value={words}
+                            onChange={(event) => {
+                                setWords(event.target.value);
+                                setCount(PART);
+                            }}
+                            className="mt-6"
+                        />
+                        {wanted !== '' && (
+                            <Text className="mt-3" role="status">
+                                {found.length === 0 ? 'No title matches.' : `${found.length} found`}
+                            </Text>
+                        )}
+                        <ul className="mt-3 flex flex-col gap-3">
+                            {found.slice(0, count).map((dataset) => (
+                                <li key={dataset.id}>
+                                    <Link href={`/datasets/${dataset.id}`} className="block">
+                                        <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
+                                            <Heading className="wrap-anywhere">{dataset.title}</Heading>
+                                            <Text className="wrap-anywhere">
+                                                {dataset.is_owner ? 'Yours' : `Shared with you by ${dataset.owner}`}
+                                            </Text>
+                                            {dataset.state && (
+                                                <Badge size="sm" color={STATES[dataset.state][1]} className="mt-2">
+                                                    {STATES[dataset.state][0]}
+                                                </Badge>
+                                            )}
+                                        </Card>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                        {found.length > count && (
+                            <Button className="mt-4" onClick={() => setCount(count + PART)}>
+                                Show more
+                            </Button>
+                        )}
+                    </>
                 )}
             </div>
         </AppLayout>

@@ -9,7 +9,7 @@ use laravel::db;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use support::assistants::{arrange_for_assistants, assistant_levels, token};
-use support::levels::Right;
+use support::levels::{Right, hold_all_back};
 use support::{dataset_of, people, user, version_of};
 
 async fn rights_of(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Right> {
@@ -82,6 +82,8 @@ async fn an_assistant_gets_what_the_owner_allows(app: Application) -> laravel::R
                 "a script: {case}"
             );
         }
+
+        hold_all_back().await?;
     }
 
     Ok(())

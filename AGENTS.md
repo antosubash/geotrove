@@ -11,7 +11,31 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
-**Status:** accounts and access rules work. Staff can sign in with an institute account. An owner can upload a file on the dataset page, and continue after an interruption. A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there. Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset. The catalog searches what a person may see, with a map of outlines. Uploaded files are converted for the map. A public record of Zenodo can be imported as a private dataset. Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page. [`geotrove`](docs/cli.md) does the same from a command line. AI assistants can also read through an MCP server at `/mcp`. Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data. An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
+**Status:** what works now. Add what you build as a line of its own, so that two pull requests seldom change the same line.
+
+- Accounts and access rules work.
+- Staff can sign in with an institute account.
+- People change their name, email address and password on a page.
+- People with a password can turn on two-step sign-in, with an authenticator app and recovery codes.
+- An owner can upload a file on the dataset page, and continue after an interruption.
+- Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
+- A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
+- The rows of a vector file can be looked through on a page of their own.
+- Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
+- The catalog searches what a person may see, with a map of outlines.
+- Uploaded files are converted for the map.
+- A public record of Zenodo can be imported as a private dataset.
+- Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
+- [`geotrove`](docs/cli.md) does the same from a command line.
+- AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
+- The API and the MCP server answer questions about the rows of vector files.
+- People group datasets in projects with members, and owners of a project open it to its members or to everyone.
+- The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
+- Datasets and projects can also be opened to all staff.
+- The owner of a dataset can set a day on which it becomes public.
+- Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
+- Administrators change the settings that cannot open private data on a page.
+- An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 
 ## Layout
 
@@ -19,8 +43,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | --- | --- |
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
+| `crates/tables/` | Answers questions about attribute tables; knows nothing about users or Laravel |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
-| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and makes clean copies of photos, with no network, one sandbox per job |
+| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and finds and covers faces and number plates in photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
 | `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
@@ -30,14 +55,14 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 **Access**
 
-- Every upload starts private to its owner. Only accounts with a verified email address can own, receive or open datasets.
+- Every upload starts private to its owner. Only accounts with a verified email address can own or receive datasets, or open those that are not public. Everyone else counts as a guest, and opens what is public.
 - `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, or one without the right for the action may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets and versions with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404` and `served_to` in the same way. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `edited_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
-- Every new route goes into `app/tests/access-matrix.json` in the same pull request, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
+- Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
 - Only the Laravel app publishes a port.
 
 **Settings**
@@ -47,6 +72,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A pull request that adds an environment variable says why the value cannot change after the start.
 - The type of a setting refuses a value that cannot work, so that it is never stored.
 - A setting that holds a secret is stored encrypted and never shown again.
+- Administrators change a setting on their page only if `settings::is_open_to_administrators` names it. Never add one that could open private data, such as where email goes or how people sign in.
 
 **Data**
 
@@ -80,7 +106,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ### Commands
 
-The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
+The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles`, of `crates/tables` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
 The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
@@ -109,6 +135,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
+| `bash tests/e2e/cover.sh` | root | find and cover faces and number plates in the running system |
 | `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
 | `bash tests/e2e/large/run.sh large-files` | root | put those files through a running system of its own and measure it; needs Node |
@@ -158,11 +185,11 @@ The repository is public. Only issues, comments and pull requests from accounts 
 5. Review any later commit before merging, and update the summary.
 6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI. The outside security review in the design still comes before any real private data.
 
-Never publish a release without the maintainer's go-ahead.
+Never publish a release without the maintainer's go-ahead. That includes running the workflow `Images` with `publish`.
 
 ## Dependencies
 
-- Dependabot opens update pull requests every week. They count although its account has no write access: review them like any other. `laravel-rust`, `vite` and `vite-plus` are upgraded by hand, and Dependabot leaves them alone, also for security fixes.
+- Dependabot opens one pull request a week for all version updates, and security updates on their own. They count although its account has no write access: review them like any other. `laravel-rust`, `vite`, `vite-plus`, `@inertiajs/*`, `laravel-vite-plugin` and major versions of packages are upgraded by hand. Dependabot leaves `laravel-rust` alone also for security fixes. If one update breaks the weekly pull request, name the package in `.github/dependabot.yml` with all three `update-types`, which keeps its security updates, and upgrade it by hand.
 - The workflow `Dependencies` fails a pull request that adds a package with a known problem, in its check `No unsafe package added`. It must pass before a merge, like `All checks`. Every day, and after a change to the packages or the workflows, the workflow also checks what `main` has. Its log names nothing, so run `cargo audit` in the root and `npm audit` in `app/` and `tests/e2e/` to see why it failed. A failure there blocks no other work. Fix it in a pull request of its own. While it is not fixed, tell the maintainer in private and do not write about it in an issue or a pull request.
 
 ## Choosing a model

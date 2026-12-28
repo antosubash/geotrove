@@ -1,4 +1,20 @@
 {
+    "create_dataset": {
+        "right": "none",
+        "write": true,
+        "send": {
+            "title": "Rivers",
+            "licence": "CC0-1.0"
+        }
+    },
+    "edit_dataset": {
+        "right": "edit",
+        "write": true,
+        "send": {
+            "dataset_id": "{dataset}",
+            "description": "Measured by boat"
+        }
+    },
     "find_datasets": {
         "right": "none",
         "send": {}
@@ -10,9 +26,31 @@
             "dataset_id": "{dataset}"
         }
     },
+    "prepare_upload": {
+        "right": "edit",
+        "write": true,
+        "upload": true,
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
     "preview_dataset": {
         "right": "see",
         "version": "raster",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
+    "read_rows": {
+        "right": "see",
+        "version": "vector",
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
+    "summarise_rows": {
+        "right": "see",
+        "version": "vector",
         "send": {
             "dataset_id": "{dataset}"
         }

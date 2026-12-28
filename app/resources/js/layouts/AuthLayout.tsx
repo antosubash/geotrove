@@ -1,6 +1,7 @@
-import { Brand, Card, Heading, Text } from '@fluxui-dev/react';
-import { usePage } from '@inertiajs/react';
+import { Card, Heading, Text } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
+
+import StartLink from '@/components/StartLink';
 
 interface Props {
     title: string;
@@ -10,16 +11,9 @@ interface Props {
 }
 
 export default function AuthLayout({ title, description, footer, children }: Props) {
-    const { name } = usePage().props;
-
     return (
         <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-zinc-50 p-6 dark:bg-zinc-900">
-            <Brand
-                href="/"
-                name={name}
-                logo={<span className="font-semibold">{name.charAt(0)}</span>}
-                logoClassName="bg-accent text-accent-foreground"
-            />
+            <StartLink />
 
             <div className="w-full max-w-sm">
                 <Card size="lg">

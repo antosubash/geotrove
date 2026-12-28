@@ -6,7 +6,7 @@ use app::models::{DatasetVersion, Kind, Status, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
-use support::{dataset_of, grant, run, store_derived, user, version_of};
+use support::{dataset_of, grant, in_days, run, store_derived, user, version_of};
 
 async fn version(
     dataset: &app::models::Dataset,
@@ -22,6 +22,7 @@ async fn version(
         original_key: "originals/test",
         original_name: name,
         size_bytes: 1_200_000,
+        released_at: in_days(0).filter(|_| status == Status::Ready),
     })
     .await
 }
@@ -56,6 +57,55 @@ async fn the_list_says_whose_each_dataset_is(app: Application) -> laravel::Resul
         .assert_inertia()
         .equals("datasets.0.owner", owner.name.as_str())
         .equals("datasets.0.is_owner", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_says_what_is_wrong_with_a_file_and_only_the_owner_learns_of_work(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = user().await?;
+    let colleague = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    grant(&dataset, &colleague, None).await?;
+    let state = async |person: &User| {
+        let page = app.get("/datasets").acting_as(person).await;
+        page.assert_inertia().prop("datasets.0.state").cloned()
+    };
+
+    assert_eq!(state(&owner).await, Some(json!(null)));
+
+    let mut ready = version(&dataset, 1, Status::Ready, "a.tif").await?;
+    let mut newer = version(&dataset, 2, Status::Failed, "b.tif").await?;
+    assert_eq!(state(&owner).await, Some(json!("failed")));
+    assert_eq!(state(&colleague).await, Some(json!(null)));
+
+    for (status, said) in [(Status::Converting, "converting"), (Status::Uploading, "uploading")] {
+        update!(newer { status: status }).await?;
+        assert_eq!(state(&owner).await, Some(json!(said)));
+        assert_eq!(state(&colleague).await, Some(json!(null)));
+    }
+
+    newer.delete().await?;
+    update!(ready {
+        withdrawn_at: Some(laravel::now())
+    })
+    .await?;
+    assert_eq!(state(&owner).await, Some(json!("withdrawn")));
+    assert_eq!(state(&colleague).await, Some(json!("withdrawn")));
+
+    // A corrected file that nobody has released takes no part in what others learn.
+    let mut held = version(&dataset, 3, Status::Ready, "c.tif").await?;
+    update!(held { released_at: None }).await?;
+    assert_eq!(state(&colleague).await, Some(json!("withdrawn")));
+    update!(ready { withdrawn_at: None }).await?;
+    update!(held {
+        withdrawn_at: Some(laravel::now())
+    })
+    .await?;
+    assert_eq!(state(&owner).await, Some(json!(null)));
+    assert_eq!(state(&colleague).await, Some(json!(null)));
 
     Ok(())
 }

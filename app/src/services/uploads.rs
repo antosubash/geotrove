@@ -7,6 +7,7 @@ use laravel::{db, storage};
 
 use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
+use crate::policies::Visitor;
 use crate::services::large_files::{self, LargeFiles, Part};
 use crate::services::storage_use;
 
@@ -31,12 +32,21 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
     }
 }
 
+/// A file that someone wants to upload.
+pub struct Announced<'a> {
+    pub name: &'a str,
+    pub size: i64,
+    pub change_note: Option<&'a str>,
+    /// Whether an assistant announced it, so that a person may have to release it.
+    pub needs_release: bool,
+}
+
 /// Adds the next version of a dataset and opens its upload.
 pub async fn start(
     files: &LargeFiles,
+    visitor: &Visitor,
     dataset: &Dataset,
-    name: &str,
-    size: i64,
+    file: Announced<'_>,
     (kind, extension): (Kind, &str),
 ) -> laravel::Result<DatasetVersion> {
     let id = laravel::str::uuid7();
@@ -45,14 +55,8 @@ pub async fn start(
     // The row comes first: it holds the key, so the clean-up finds whatever a crash leaves in the storage.
     let mut version = db::transaction(async |_| {
         // One at a time per dataset, or two uploads could get the same number.
-        Dataset::query()
-            .filter(Dataset::id.eq(dataset.id))
-            .lock_for_update()
-            .first()
-            .await?
-            // Deleted in the meantime.
-            .ok_or_else(|| laravel::abort(404))?;
-        storage_use::make_room(dataset.owner_id, size.unsigned_abs(), "size").await?;
+        Dataset::locked_or_404(dataset.id, Dataset::filled_by(visitor)).await?;
+        storage_use::make_room(dataset.owner_id, file.size.unsigned_abs(), "size").await?;
         let last: Option<i32> = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(dataset.id))
             .max(DatasetVersion::number)
@@ -65,8 +69,10 @@ pub async fn start(
             kind: kind,
             status: Status::Uploading,
             original_key: &key,
-            original_name: name,
-            size_bytes: size,
+            original_name: file.name,
+            size_bytes: file.size,
+            change_note: file.change_note,
+            needs_release: file.needs_release,
         })
         .await
     })

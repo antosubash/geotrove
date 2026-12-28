@@ -2,6 +2,9 @@
 //! this program, so that a crash or a trick reaches no further than it would in GDAL.
 
 mod csv;
+pub mod finder;
+mod geopackage;
+pub mod geoparquet;
 mod parquet;
 pub mod photos;
 
@@ -25,10 +28,15 @@ pub const CSV_SIZE: &str = "csv-size";
 pub const PARQUET_SIZE: &str = "parquet-size";
 pub const CSV: &str = "csv";
 pub const PARQUET: &str = "parquet";
+pub const CSV_TABLE: &str = "csv-table";
+pub const PARQUET_TABLE: &str = "parquet-table";
+pub const GPKG_TABLE: &str = "gpkg-table";
 pub const UTF_8: &str = "utf-8";
 pub const LIST_PHOTOS: &str = "list-photos";
 pub const UNPACK_PHOTOS: &str = "unpack-photos";
 pub const CLEAN_PHOTO: &str = "clean-photo";
+pub const COVER_PHOTO: &str = "cover-photo";
+pub const FIND_AREAS: &str = "find-areas";
 
 /// The table of a CSV or GeoParquet file, in `work/`. A `.csvt` file beside it names the types.
 pub const TABLE: &str = "read.csv";
@@ -38,6 +46,8 @@ const SHAPE: &str = "geom_wkt";
 const MOST_COLUMNS: usize = 2000;
 /// A damaged file can ask for any amount of memory, which must not be taken from other jobs.
 const MOST_MEMORY: u64 = 2 << 30;
+/// The largest model takes under 3 GB. This also counts what is set aside but never used.
+const MOST_MEMORY_FOR_MODELS: u64 = 8 << 30;
 const OUT_OF_MEMORY: &str = "This file needs more memory to read than the converter has";
 
 #[derive(Serialize, Deserialize)]
@@ -123,7 +133,11 @@ pub fn command(args: &[String]) -> Option<&[String]> {
 pub fn run(args: &[String]) -> io::Result<()> {
     // A lower limit that is already set stays.
     let already = getrlimit(Resource::As);
-    let most = |limit: Option<u64>| Some(limit.map_or(MOST_MEMORY, |limit| limit.min(MOST_MEMORY)));
+    let memory = match args.first() {
+        Some(first) if first == FIND_AREAS => MOST_MEMORY_FOR_MODELS,
+        _ => MOST_MEMORY,
+    };
+    let most = |limit: Option<u64>| Some(limit.map_or(memory, |limit| limit.min(memory)));
     let limit = Rlimit {
         current: most(already.current),
         maximum: most(already.maximum),
@@ -137,9 +151,14 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [PARQUET_SIZE, source] => answer(parquet::measure(source)),
         [CSV, source, table] => answer(csv::read(source, table)),
         [PARQUET, source, table] => answer(parquet::read(source, table)),
+        [CSV_TABLE, source, table] => answer(csv::table(source, table)),
+        [PARQUET_TABLE, source, table] => answer(parquet::table(source, table)),
+        [GPKG_TABLE, copy, spec, table] => answer(geopackage::read(copy, spec, table)),
         [LIST_PHOTOS, source] => answer(photos::list(source)),
         [UNPACK_PHOTOS, source, folder] => answer(photos::unpack(source, folder)),
         [CLEAN_PHOTO, folder] => answer(photos::clean(folder)),
+        [COVER_PHOTO, photo, areas, folder] => answer(photos::cover(photo, areas, folder)),
+        [FIND_AREAS, photo, models] => answer(finder::find(photo, models)),
         _ => Err(io::Error::other("unknown reader")),
     }
 }

@@ -1,0 +1,14 @@
+{
+    "GET /catalog": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "GET /catalog/outlines": {
+        "right": "none",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    }
+}

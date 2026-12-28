@@ -2,10 +2,14 @@ import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
+import { CHANGES_WITH_A_VERSION } from '@/lib/version';
+
 export interface ReadyFile {
     id: string;
     name: string;
     size: string;
+    /** Its rows can be looked through. */
+    has_table: boolean;
 }
 
 /** The newest version, as its owner follows it. */
@@ -33,10 +37,12 @@ interface Props {
     latest: Latest | null;
     /** Then the page says elsewhere why there is no file. */
     isWithdrawn: boolean;
+    /** Then the upload form below says what to do. */
+    canUpload?: boolean;
 }
 
-/** The download of the newest ready file, and for the owner what is happening to a newer one. */
-export default function DatasetFile({ file, attachments, latest, isWithdrawn }: Props) {
+/** The download of the version on the page, and for the owner what is happening to a newer one. */
+export default function DatasetFile({ file, attachments, latest, isWithdrawn, canUpload }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
             {(latest?.status === 'importing' || latest?.status === 'converting') && <Waiting latest={latest} />}
@@ -69,7 +75,7 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn }: 
                     {attachments.length > 0 && <Attachments attachments={attachments} />}
                 </>
             ) : (
-                !latest && !isWithdrawn && <Text>There is no file to download yet.</Text>
+                !latest && !isWithdrawn && !canUpload && <Text>There is no file to download yet.</Text>
             )}
         </div>
     );
@@ -97,7 +103,7 @@ function Attachments({ attachments }: { attachments: Attachment[] }) {
 
 /** Asks again until the file is ready or has failed. */
 function Waiting({ latest }: { latest: Latest }) {
-    usePoll(5000, { only: ['file', 'withdrawn', 'attachments', 'map', 'photos', 'latest', 'storage', 'unfinished'] });
+    usePoll(5000, { only: CHANGES_WITH_A_VERSION });
     const isImporting = latest.status === 'importing';
 
     return (

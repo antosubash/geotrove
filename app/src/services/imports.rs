@@ -18,7 +18,7 @@ use crate::jobs::{ConvertVersion, ImportZenodo, import_zenodo};
 use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
-use crate::services::{details, lost_jobs, storage_use, uploads};
+use crate::services::{details, hex, lost_jobs, storage_use, uploads};
 use crate::validation::Lines;
 
 /// How long a title, a licence and the name of an original may be.
@@ -394,7 +394,7 @@ impl Fetch<'_> {
             hash.update(&chunk?);
         }
 
-        Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+        Ok(hex(hash.finalize()))
     }
 
     fn size(&self) -> u64 {
