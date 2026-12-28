@@ -10,7 +10,8 @@ interface Props {
 /** Moves through a list that the server cut into pages, and keeps what the address already asks for. */
 export default function PagesOfList({ of }: Props) {
     const { url } = usePage();
-    const { current_page: current = 1, last_page: last = 1 } = of ?? {};
+    // What `paginate` of the server sends. Flux's type also allows the form of an API resource.
+    const { current_page: current = 1, last_page: last = 1 } = of as { current_page?: number; last_page?: number };
 
     if (last <= 1) return null;
 
