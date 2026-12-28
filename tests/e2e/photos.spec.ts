@@ -47,6 +47,8 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
             await expect(page.getByText('There is no photo left to check.')).toBeVisible({ timeout: 1000 });
         }).toPass();
         await page.getByRole('link', { name: 'Checked 1' }).click();
+        // Until the next list is there, a key goes to the old one, which is at its end.
+        await expect(photo.getByRole('img')).toHaveJSProperty('complete', true);
         await photo.press('w');
         await expect(page.getByRole('link', { name: 'Withheld 1' })).toBeVisible();
         await page.getByRole('link', { name: 'Back to the collection' }).click();
