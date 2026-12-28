@@ -1,3 +1,4 @@
+use laravel::lang;
 use serde::{Deserialize, Serialize};
 
 /// What the institute itself writes about personal data. The page shows it as text, so nothing in it is ever run.
@@ -17,7 +18,10 @@ impl TryFrom<String> for PrivacyNotice {
         let text = text.trim().replace("\r\n", "\n");
         let is_odd = |letter: char| letter.is_control() && !matches!(letter, '\n' | '\t');
         if text.is_empty() || text.chars().count() > Self::LONGEST || text.contains(is_odd) {
-            return Err(format!("give a plain text of 1 to {} characters", Self::LONGEST));
+            return Err(lang::get!(
+                "give a plain text of 1 to :max characters",
+                max = Self::LONGEST
+            ));
         }
 
         Ok(Self(text))

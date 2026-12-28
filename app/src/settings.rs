@@ -14,6 +14,7 @@ mod secret;
 use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
+use laravel::lang;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -132,6 +133,16 @@ pub fn describe(name: &str) -> Option<&'static str> {
     })
 }
 
+/// How the page of the administrators calls a setting.
+pub fn title(name: &str) -> String {
+    let words = name.replace('_', " ");
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
 /// Whether a setting is a [`Secret`], which the commands ask for and never show.
 pub fn is_secret(name: &str) -> bool {
     matches!(
@@ -197,8 +208,12 @@ pub fn shown(setting: &AnyFlag, value: &Value) -> Option<String> {
     match value {
         // How Laravel stores the absence of a value.
         Value::Bool(false) if setting.is_rich() => None,
-        _ if is_secret(setting.name()) => Some("set, not shown".to_owned()),
-        value if is_picture(setting.name()) => Some(format!("{} × {} pixels", value["width"], value["height"])),
+        _ if is_secret(setting.name()) => Some(lang::get!("set, not shown")),
+        value if is_picture(setting.name()) => Some(lang::get!(
+            ":width × :height pixels",
+            width = value["width"],
+            height = value["height"]
+        )),
         Value::String(text) => Some(text.clone()),
         value => Some(value.to_string()),
     }
@@ -301,8 +316,10 @@ impl TryFrom<String> for HelpContact {
     fn try_from(text: String) -> Result<Self, String> {
         // Browsers send the lines of a form with `\r\n`.
         match text.trim().replace("\r\n", "\n") {
-            text if text.is_empty() => Err("give a text".to_owned()),
-            text if text.chars().count() > Self::LONGEST => Err(format!("give at most {} characters", Self::LONGEST)),
+            text if text.is_empty() => Err(lang::get!("give a text")),
+            text if text.chars().count() > Self::LONGEST => {
+                Err(lang::get!("give at most :max characters", max = Self::LONGEST))
+            }
             text => Ok(Self(text)),
         }
     }
@@ -452,7 +469,7 @@ impl TryFrom<u64> for Days {
     fn try_from(days: u64) -> Result<Self, String> {
         match u16::try_from(days) {
             Ok(days @ 1..=Self::MOST) => Ok(Self(days)),
-            _ => Err(format!("give a number of days from 1 to {}", Self::MOST)),
+            _ => Err(lang::get!("give a number of days from 1 to :max", max = Self::MOST)),
         }
     }
 }
@@ -474,7 +491,7 @@ impl TryFrom<u64> for FreePercent {
     fn try_from(percent: u64) -> Result<Self, String> {
         match u8::try_from(percent) {
             Ok(percent @ 1..=99) => Ok(Self(percent)),
-            _ => Err("give a number of percent from 1 to 99".to_owned()),
+            _ => Err(lang::get!("give a number of percent from 1 to 99")),
         }
     }
 }
@@ -498,7 +515,7 @@ impl TryFrom<u64> for Hours {
     fn try_from(hours: u64) -> Result<Self, String> {
         match u32::try_from(hours) {
             Ok(hours @ 1..=Self::MOST) => Ok(Self(hours)),
-            _ => Err(format!("give a number of hours from 1 to {}", Self::MOST)),
+            _ => Err(lang::get!("give a number of hours from 1 to :max", max = Self::MOST)),
         }
     }
 }
@@ -533,7 +550,7 @@ impl TryFrom<u64> for UploadLimit {
     fn try_from(bytes: u64) -> Result<Self, String> {
         match bytes {
             1..=Self::HIGHEST => Ok(Self(bytes)),
-            _ => Err(format!("give a number of bytes from 1 to {}", Self::HIGHEST)),
+            _ => Err(lang::get!("give a number of bytes from 1 to :max", max = Self::HIGHEST)),
         }
     }
 }

@@ -6,6 +6,7 @@
 use laravel::auth::Authorizable;
 use laravel::db::{self, FromRow, col};
 use laravel::feature;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -56,6 +57,41 @@ fn title(kind: &str) -> &'static str {
         "email" => "Emails cannot be sent",
         _ => "Something needs attention",
     }
+}
+
+/// A stored message in the language of the reader. It is stored in English, because it is written without one, so its
+/// numbers are taken out to find the sentence in `lang/`.
+fn in_readers_language(message: &str) -> String {
+    let (sentence, numbers) = without_numbers(message);
+
+    numbers
+        .iter()
+        .zip(NUMBERS)
+        .fold(lang::get!(&sentence), |text, (number, name)| text.replace(name, number))
+}
+
+/// What stands for the numbers of a message, in the order in which they come.
+const NUMBERS: [&str; 2] = [":first", ":second"];
+
+fn without_numbers(message: &str) -> (String, Vec<&str>) {
+    let mut sentence = String::new();
+    let mut numbers = Vec::new();
+    let mut rest = message;
+    while let Some(start) = rest.find(|letter: char| letter.is_ascii_digit()) {
+        let end = rest[start..]
+            .find(|letter: char| !letter.is_ascii_digit())
+            .map_or(rest.len(), |length| start + length);
+        let Some(name) = NUMBERS.get(numbers.len()) else {
+            break;
+        };
+        sentence.push_str(&rest[..start]);
+        sentence.push_str(name);
+        numbers.push(&rest[start..end]);
+        rest = &rest[end..];
+    }
+    sentence.push_str(rest);
+
+    (sentence, numbers)
 }
 
 /// What a check found.
@@ -323,7 +359,7 @@ pub async fn email_sent(succeeded: bool) -> laravel::Result<()> {
 #[derive(Serialize)]
 pub struct Warning {
     kind: String,
-    title: &'static str,
+    title: String,
     message: String,
     since: Timestamp,
     ended_at: Option<Timestamp>,
@@ -350,9 +386,9 @@ pub async fn recent() -> laravel::Result<Vec<Warning>> {
     Ok(warnings
         .into_iter()
         .map(|warning| Warning {
-            title: title(&warning.kind),
+            title: lang::get!(title(&warning.kind)),
             kind: warning.kind,
-            message: warning.message,
+            message: in_readers_language(&warning.message),
             since: warning.since,
             ended_at: warning.ended_at,
         })
@@ -371,4 +407,45 @@ pub async fn is_checked() -> laravel::Result<bool> {
     let lately: Timestamp = laravel::now().minus(30.minutes()).into();
 
     checked.map_or(Ok(false), |row| Ok(row.try_get::<Timestamp>("checked_at")? > lately))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_numbers;
+
+    /// The checks write their messages themselves, so the test of the translations does not see them.
+    #[test]
+    fn every_message_of_a_warning_has_a_german_text() {
+        let german: serde_json::Value = serde_json::from_str(include_str!("../../lang/de.json")).unwrap();
+        for message in [
+            "Only 5% of the disk is free.",
+            "50% of the disk is free.",
+            "The last backup failed.",
+            "A backup has finished.",
+            "No backup has finished yet.",
+            "No backup has finished for more than 26 hours.",
+            "No conversion has been waiting or running for more than 6 hours.",
+            "1 conversion has not ended after more than 6 hours.",
+            "2 conversions have not ended after more than 6 hours.",
+            "No conversion or import has failed because of the server in the last 24 hours.",
+            "1 conversion or import failed in the last 24 hours because of the server.",
+            "2 conversions or imports failed in the last 24 hours because of the server.",
+            "An email got through.",
+            "1 attempt to send an email has failed.",
+            "3 attempts to send an email have failed.",
+        ] {
+            let (sentence, _) = without_numbers(message);
+            assert!(german.get(&sentence).is_some(), "{sentence}");
+        }
+        for title in [
+            "The disk is nearly full",
+            "Backups need attention",
+            "Conversions are stuck",
+            "Conversions fail",
+            "Emails cannot be sent",
+            "Something needs attention",
+        ] {
+            assert!(german.get(title).is_some(), "{title}");
+        }
+    }
 }

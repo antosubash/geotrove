@@ -2,6 +2,7 @@ use laravel::auth::Auth;
 use laravel::feature::{self, AnyFlag};
 use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
@@ -20,7 +21,8 @@ pub async fn index() -> laravel::Result<Page> {
         let value = feature::value(&setting).await?;
         rows.push(json!({
             "name": name,
-            "description": settings::describe(name),
+            "title": lang::get!(&settings::title(name)),
+            "description": settings::describe(name).map(|text| lang::get!(text)),
             "value": settings::shown(&setting, &value),
             "can_be_off": settings::can_be_off(name),
             "is_size": settings::is_in_bytes(name),
@@ -59,7 +61,7 @@ pub async fn update(
             .await?
             .is_some_and(|user| user.signs_in_with_password_alone())
     {
-        invalid!(value => "Set up two-step sign-in for your own account first, so that you can still come here to turn this off.");
+        invalid!(value => lang::get!("Set up two-step sign-in for your own account first, so that you can still come here to turn this off."));
     }
     // All of them are numbers, apart from the switches, the texts and a logo.
     let text = match value.parse::<u64>() {
@@ -67,8 +69,8 @@ pub async fn update(
         _ if value == "false" && settings::can_be_off(&name) => value,
         Ok(number @ 1..) => number.to_string(),
         // The page takes sizes in MB, GB or TB, so it says nothing about whole numbers for them.
-        _ if settings::is_in_bytes(&name) => invalid!(value => "Enter a number above 0."),
-        _ => invalid!(value => "Enter a whole number above 0."),
+        _ if settings::is_in_bytes(&name) => invalid!(value => lang::get!("Enter a number above 0.")),
+        _ => invalid!(value => lang::get!("Enter a whole number above 0.")),
     };
 
     match settings::store(&setting, &text).await {
@@ -76,7 +78,7 @@ pub async fn update(
             // Laravel names the flag first, and then says what the type of the setting says.
             let message = error.to_string();
             let reason = message.split_once("flag: ").map_or(&*message, |(_, reason)| reason);
-            invalid!(value => format!("This value does not work: {reason}."));
+            invalid!(value => lang::get!("This value does not work: :reason.", reason = reason));
         }
         stored => stored?,
     }
@@ -94,8 +96,9 @@ pub struct NewLogo {
 
 pub async fn store_logo(auth: Auth<User>, Valid(form): Valid<NewLogo>) -> laravel::Result<Redirect> {
     if !institute_brand::store_logo(form.value.bytes().await?).await? {
-        invalid!(value => format!(
-            "This picture cannot be read. Choose a PNG or JPEG of at most {MOST_PIXELS} pixels on each side."
+        invalid!(value => lang::get!(
+            "This picture cannot be read. Choose a PNG or JPEG of at most :max pixels on each side.",
+            max = MOST_PIXELS
         ));
     }
 
@@ -112,7 +115,7 @@ pub async fn destroy(auth: Auth<User>, Params(name): Params<String>) -> laravel:
 fn changeable(name: &str) -> laravel::Result<AnyFlag> {
     let setting = feature::find(name).ok_or_else(|| laravel::abort(404))?;
     if !settings::is_open_to_administrators(name) {
-        invalid!(value => "This setting can only be changed on the server.");
+        invalid!(value => lang::get!("This setting can only be changed on the server."));
     }
 
     Ok(setting)
@@ -122,5 +125,5 @@ async fn saved(auth: &Auth<User>, name: &str) -> laravel::Result<Redirect> {
     let own_id = auth.id().await?;
     tracing::info!(setting = name, by = own_id, "setting changed");
 
-    Ok(Redirect::back().with("status", "The setting is saved."))
+    Ok(Redirect::back().with("status", lang::get!("The setting is saved.")))
 }
