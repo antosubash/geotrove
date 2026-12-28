@@ -5,7 +5,7 @@ mod support;
 use std::num::NonZeroU32;
 
 use app::mail::ContactEmail;
-use app::models::{Dataset, User};
+use app::models::{AgreedAccess, Dataset, User};
 use app::settings;
 use laravel::feature;
 use laravel::mail::{self, MailFake};
@@ -121,6 +121,39 @@ async fn an_owner_whose_account_is_closed_to_them_gets_nothing(app: Application)
     write(&app, colleague, dataset, "Hello")
         .await
         .assert_invalid(&["message"]);
+
+    assert_nothing_to(&mail);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_title_with_a_line_break_still_makes_a_subject(app: Application) -> laravel::Result<()> {
+    let People { dataset, colleague, .. } = &people().await?;
+    let mut dataset = dataset.clone();
+    update!(dataset {
+        title: "Snow\r\nBcc: someone".to_owned()
+    })
+    .await?;
+    let mail = mail::fake();
+
+    write(&app, colleague, &dataset, "Hello").await.assert_status(302);
+
+    let queued = mail.queued::<ContactEmail>();
+    assert_eq!(queued.last().expect("a message").mailable().title, "Snow  Bcc: someone");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_guest_who_sees_a_public_dataset_sends_nothing(app: Application) -> laravel::Result<()> {
+    let people = &people().await?;
+    let dataset = &people.dataset;
+    support::levels::open(people, Some(AgreedAccess::Public), None).await?;
+    let mail = mail::fake();
+
+    app.post(format!("/datasets/{}/messages", dataset.id))
+        .form([("message", "Hello")])
+        .await
+        .assert_status(302);
 
     assert_nothing_to(&mail);
     Ok(())

@@ -39,7 +39,7 @@ docker compose exec app geotrove settings:reset upload_limit
 
 Two settings limit what one network address may ask for in a minute without a confirmed account: `guest_tiles` for map tiles, 1200 by default, and `guest_downloads` for downloads, 60 by default. Raise them if many people share one address. If a web server stands in front, `TRUSTED_PROXIES` must name it, or all guests share one limit.
 
-The setting `messages_per_day` holds how many messages each person may send to owners of datasets in a day, 10 by default.
+The setting `messages_per_day` holds how many messages each person may send to owners of datasets in a row, 10 by default. The allowance fills up again over a day.
 
 `geotrove feature:purge` without a name deletes all settings, so each goes back to its default.
 
