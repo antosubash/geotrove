@@ -14,6 +14,7 @@ pub mod invitations;
 pub mod large_files;
 pub mod lost_jobs;
 pub mod map;
+pub mod notices;
 pub mod openness;
 pub mod plain_text;
 pub mod projects;

@@ -1,0 +1,14 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A file in your dataset is ready</h1>
+    <p>“{{ file }}” in the dataset “{{ title }}” is ready.</p>
+    {% if waits_for_release %}
+        <p>Only people who may edit the dataset see it so far. Look at it, and then release it for the others.</p>
+    {% endif %}
+
+    {{ mail.button("Open the dataset", url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

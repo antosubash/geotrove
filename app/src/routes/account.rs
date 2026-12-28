@@ -12,6 +12,7 @@ pub fn routes(route: &mut Router) {
         .group(|route| {
             route.get("/account", account::show);
             route.patch("/account", account::update);
+            route.put("/account/emails", account::update_emails);
             // One limit for all three and for `/confirm-password`, because all tell whether a password is right.
             route
                 .middleware(Throttle::per_minute(6).bucket("account-password"))

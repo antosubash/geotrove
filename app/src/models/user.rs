@@ -46,6 +46,10 @@ pub struct User {
     /// How many bytes this person may store, if not the usual limit. Only an administrator sets it.
     #[serde(skip)]
     pub storage_limit: Option<i64>,
+    /// Whether they are told about shared datasets and finished files. What keeps the account safe is always sent.
+    #[serde(skip)]
+    #[default]
+    pub wants_emails: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

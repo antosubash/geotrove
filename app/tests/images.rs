@@ -120,6 +120,8 @@ async fn an_archive_becomes_photos_and_is_deleted() -> laravel::Result<()> {
 
         let version = fresh(&version).await?;
         assert_eq!((version.status, &version.failure_reason), (Status::Ready, &None));
+        let emails = db::query!("SELECT count(*) FROM jobs WHERE payload::json ->> 'job' = 'notices.file'");
+        assert_eq!(emails.scalar::<i64>().await?, Some(1));
         assert!(version.released_at.is_some());
         assert_eq!(version.meta, Some(json!({"photos": 3, "duplicates": 1, "skipped": 2})));
         assert!(version.original_deleted_at.is_some());

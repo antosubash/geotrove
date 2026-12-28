@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A dataset is shared with you</h1>
+    <p>{{ owner.name }} ({{ owner.email }}) shared “{{ title }}” with you. You can {{ allows }} it.</p>
+
+    {{ mail.button("Open the dataset", url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

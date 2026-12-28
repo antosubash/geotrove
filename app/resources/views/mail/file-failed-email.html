@@ -1,0 +1,19 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A file in your dataset could not be used</h1>
+    <p>
+        “{{ file }}” in the dataset “{{ title }}” could not be
+        {% if is_import %}fetched from Zenodo{% else %}turned into a map{% endif %}.
+    </p>
+    {% if reason %}
+        <p>{{ reason }}</p>
+    {% else %}
+        <p>Something went wrong on the server. The file is not to blame.</p>
+    {% endif %}
+
+    {{ mail.button("Open the dataset", url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

@@ -11,6 +11,7 @@ use laravel::{db, storage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::jobs::TellAboutFile;
 use crate::models::{Dataset, DatasetVersion, Image, ImageSize, ImageState, Kind, Status};
 use crate::services::collections;
 use crate::services::large_files::LargeFiles;
@@ -152,6 +153,7 @@ pub async fn import(
         )
         .update()
         .await?;
+        TellAboutFile { version_id: id }.dispatch().await?;
         Ok(true)
     })
     .await?;
