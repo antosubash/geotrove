@@ -142,9 +142,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         description={
                             chosen && chosen.access !== 'internal' && chosen.access !== 'public'
                                 ? 'As soon as the project is open to staff. Until then, at most its members.'
-                                : chosen
-                                  ? 'And members of the project.'
-                                  : undefined
+                                : `${chosen ? 'And members of the project. ' : ''}Their AI assistants can read it only if you let assistants read this dataset.`
                         }
                     />
                 )}

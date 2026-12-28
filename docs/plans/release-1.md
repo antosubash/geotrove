@@ -91,6 +91,8 @@ impl Visitor {
     pub fn through(&self) -> Through;
     /// The account, if it may own and receive data: verified, and from #49 on not disabled.
     pub fn account(&self) -> Option<&User>;
+    /// Staff of the institute at this moment, and with an account as above.
+    pub fn is_staff(&self) -> bool;
     /// The same visitor as the database knows them now. For checks during a long answer. Fails if their token has ended.
     pub async fn reload(&self) -> laravel::Result<Self>;
 }

@@ -52,6 +52,10 @@ fn nothing() -> Condition {
     Dataset::id.is_in(Vec::<Uuid>::new())
 }
 
+fn no_project() -> Condition {
+    Project::id.is_in(Vec::<Uuid>::new())
+}
+
 /// The visitor owns the dataset.
 fn by_ownership(visitor: &Visitor) -> Condition {
     match visitor.account() {
@@ -303,7 +307,7 @@ impl Project {
         if visitor.is_staff() {
             Project::access.eq(ProjectAccess::Internal)
         } else {
-            Project::id.is_in(Vec::<Uuid>::new())
+            no_project()
         }
     }
 
@@ -311,7 +315,7 @@ impl Project {
     pub fn managed_by(visitor: &Visitor) -> Condition {
         match (visitor.account(), visitor.through()) {
             (Some(user), Through::Browser | Through::Script(_)) => Project::owner_id.eq(user.id),
-            _ => Project::id.is_in(Vec::<Uuid>::new()),
+            _ => no_project(),
         }
     }
 
@@ -323,7 +327,7 @@ impl Project {
                 Project::members.exists_where(active_member(user) & ProjectMember::role.eq(Role::Contributor))
                     & Project::access.ne(ProjectAccess::Private)
             }
-            _ => Project::id.is_in(Vec::<Uuid>::new()),
+            _ => no_project(),
         };
 
         Self::managed_by(visitor) | contributes

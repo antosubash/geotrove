@@ -437,8 +437,8 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
     let mut wrong = Vec::new();
     let (matrix, levels, project_levels) = (matrix(), levels(), project_levels());
 
-    // What does not exist answers the same in every situation, so it is asked for only once by each person. An address
-    // that also names something of a world is different in each.
+    // What does not exist answers the same in every situation, so each person asks for it only once in each way, with a
+    // body and without. An address that also names something of a world is different in each, so it is asked for again.
     let mut known: HashMap<_, Vec<String>> = HashMap::new();
 
     for ((situation, rights), (route_name, route)) in levels.iter().flat_map(|level| {
