@@ -7,7 +7,13 @@ const LIMIT = { max_bytes: 20, max_size: '20 bytes' };
 
 type Answer = Response | Error | Promise<Response>;
 
-let calls: { method: string; url: string; body: BodyInit | null | undefined; headers: Headers }[];
+let calls: {
+    method: string;
+    url: string;
+    body: BodyInit | null | undefined;
+    headers: Headers;
+    signal: AbortSignal | null | undefined;
+}[];
 let answer: (method: string, url: string) => Answer | undefined;
 
 const file = (size: number) => new File([new Uint8Array(size).map((_, index) => index)], 'map.tif');
@@ -23,7 +29,7 @@ beforeEach(() => {
     vi.stubGlobal('document', { cookie: 'theme=dark; XSRF-TOKEN=a%3Db' });
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
         const method = init.method ?? 'GET';
-        calls.push({ method, url, body: init.body, headers: new Headers(init.headers) });
+        calls.push({ method, url, body: init.body, headers: new Headers(init.headers), signal: init.signal });
         const result = await (answer(method, url) ?? (method === 'GET' ? parts() : done()));
         if (result instanceof Error) {
             throw result;
@@ -249,4 +255,13 @@ test('a token that changed is read again', async () => {
     await vi.runAllTimersAsync();
     await upload;
     expect(calls.at(-1)?.headers.get('x-xsrf-token')).toBe('new');
+});
+
+test('cancelling does not cut off the request that joins the parts', async () => {
+    const cancel = new AbortController();
+
+    await uploadFile(file(8), 'v1', PART, { signal: cancel.signal });
+
+    const [completion] = calls.filter((call) => call.url.endsWith('/complete'));
+    expect(completion.signal).toBeUndefined();
 });

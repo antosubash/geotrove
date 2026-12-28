@@ -32,12 +32,20 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             const { page } = owner;
             await page.goto('/datasets/create');
             await page.getByLabel('Title').fill(file.title);
-            await page.getByLabel('Licence').fill('CC BY 4.0');
+            await page.getByLabel('Licence').selectOption('CC BY 4.0');
             await page.getByRole('button', { name: 'Create dataset' }).click();
             await expect(page.getByRole('heading', { name: file.title })).toBeVisible();
 
             const tile = drawnTile(page, file.tiles);
             await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
+            // A cancelled upload leaves nothing behind, and the same file can go up at once.
+            const part = '**/versions/*/parts/*';
+            await page.route(part, () => {});
+            await page.getByRole('button', { name: 'Upload', exact: true }).click();
+            page.once('dialog', (dialog) => void dialog.accept());
+            await page.getByRole('button', { name: 'Cancel upload' }).click();
+            await expect(page.getByText('The upload was cancelled.')).toBeVisible();
+            await page.unroute(part);
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);
@@ -47,6 +55,11 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await page.getByRole('button', { name: 'Share', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Remove access for colleague' })).toBeVisible();
             shared.push({ url: page.url(), tile: drawn, tiles: file.tiles });
+
+            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.getByRole('button', { name: 'Copy link' }).click();
+            await expect(page.getByText('Link copied')).toBeVisible();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
         });
     }
 
@@ -57,6 +70,19 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         // The dataset page has a field of the same name, which would take the value while the style page loads.
         await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
         await page.getByLabel('Lowest value').fill('300');
+        await page.getByRole('button', { name: 'Save as default view' }).click();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
+
+        // A change that is not saved is not thrown away without a word.
+        await page.getByLabel('Highest value').fill('2000');
+        const asked = page.waitForEvent('dialog');
+        const leaving = page.getByRole('link', { name: 'Back to the dataset' }).click();
+        const question = await asked;
+        expect(question.message()).toContain('not saved');
+        await question.dismiss();
+        await leaving;
+        await expect(page).toHaveURL(/\/style$/);
+        // Closing or reloading would ask as well, so the change is saved before going on.
         await page.getByRole('button', { name: 'Save as default view' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
 
@@ -117,6 +143,9 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByRole('button', { name: 'Cancel' }).click();
         const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
         await fits(page, style!);
+        // The map stays in sight while what draws it is set below.
+        await page.getByRole('link', { name: 'Back to the dataset' }).scrollIntoViewIfNeeded();
+        await expect(page.getByRole('region', { name: 'Map of the dataset' })).toBeInViewport({ ratio: 0.9 });
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
@@ -150,7 +179,10 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
 
     await page.goto('/datasets/create');
     await page.getByLabel('Title').fill(`Snow_depth_${'measured_every_winter_'.repeat(5)}`);
-    await page.getByLabel('Licence').fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
+    await page.getByLabel('Licence').selectOption('other');
+    await page
+        .getByLabel('Name of the licence')
+        .fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
     await page.getByRole('button', { name: 'Create dataset' }).click();
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
     const dataset = new URL(page.url()).pathname;

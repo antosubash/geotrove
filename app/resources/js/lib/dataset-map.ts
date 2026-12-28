@@ -3,7 +3,7 @@
 import {
     addProtocol,
     Map,
-    Popup,
+    type Popup,
     removeProtocol,
     type LayerSpecification,
     type RasterTileSource,
@@ -14,6 +14,8 @@ import {
 import { layerColour } from '@/lib/layer-colour';
 import { addMapTools } from '@/lib/map-tools';
 import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
+import { openPopup, popupContent } from '@/lib/popup';
+import { showValues } from '@/lib/raster-values';
 import { colourOf, layerStyle, type Style } from '@/lib/style';
 
 export type Ramp = 'viridis' | 'magma' | 'grey';
@@ -109,6 +111,8 @@ export async function createDatasetMap(
     styles.set(map, version.style);
     if (version.kind === 'vector') {
         showPopups(map, version);
+    } else {
+        showValues(map, version.version_id, () => styles.get(map) ?? null);
     }
     map.once('remove', () => removeProtocol(scheme));
 
@@ -155,29 +159,8 @@ function showPopups(map: Map, version: MapVersion): void {
             return;
         }
         const { columns } = shown.find(({ index }) => feature.layer.id.startsWith(`data-${index}-`))!;
-        const popup = new Popup({ maxWidth: 'min(280px, 80vw)' })
-            .setLngLat(lngLat)
-            .setDOMContent(popupContent(columns, feature.properties))
-            .addTo(map);
-        popups.set(map, popup);
+        popups.set(map, openPopup(map, lngLat, popupContent(columns, feature.properties)));
     });
-}
-
-/** Names and values come from uploaded files, so they are only ever text. */
-export function popupContent(columns: string[], properties: Record<string, unknown>): HTMLElement {
-    const list = document.createElement('dl');
-    list.className = 'max-h-48 overflow-y-auto pr-6 text-sm text-zinc-900 wrap-anywhere';
-    for (const column of columns) {
-        const name = document.createElement('dt');
-        name.className = 'font-semibold';
-        name.textContent = column;
-        const value = document.createElement('dd');
-        value.className = 'mb-1';
-        value.textContent = Object.hasOwn(properties, column) ? String(properties[column]) : '–';
-        list.append(name, value);
-    }
-
-    return list;
 }
 
 /** Draws a raster again in other colours. */

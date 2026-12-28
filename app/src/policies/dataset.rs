@@ -224,6 +224,15 @@ impl Dataset {
         Self::edited_by(visitor) | by_creation(visitor)
     }
 
+    /// The datasets this visitor may propose changes to. Their owner decides about each one. A browser and a script
+    /// make their changes themselves.
+    pub fn proposed_by(visitor: &Visitor) -> Condition {
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => nothing(),
+            Through::Assistant(_) => if_open_to(visitor, by_ownership(visitor)),
+        }
+    }
+
     /// The datasets this visitor may share, withdraw and delete.
     pub fn managed_by(visitor: &Visitor) -> Condition {
         match visitor.through() {
@@ -283,12 +292,7 @@ impl Dataset {
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::edited_or_404(&Visitor::of(auth).await?, id).await
-    }
-
-    /// `editable_or_404` for a visitor who is known already.
-    pub async fn edited_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::edited_by(visitor)).await
+        Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
     }
 
     pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -298,6 +302,11 @@ impl Dataset {
     /// `fillable_or_404` for a visitor who is known already.
     pub async fn filled_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::filled_by(visitor)).await
+    }
+
+    /// For the tools at `/mcp`.
+    pub async fn proposable_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::proposed_by(visitor)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -414,6 +423,13 @@ impl DatasetVersion {
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let editable = Dataset::edited_by(&Visitor::of(auth).await?);
         Self::matching_or_404(id, DatasetVersion::dataset.exists_where(editable)).await
+    }
+
+    /// For the tools at `/mcp`: any version of a dataset that the visitor may propose changes to, also one that they may
+    /// not see. An answer may say no more about that one than why it cannot be released.
+    pub async fn proposable_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        let proposable = Dataset::proposed_by(visitor);
+        Self::matching_or_404(id, DatasetVersion::dataset.exists_where(proposable)).await
     }
 
     /// For the upload and its status. Whoever gets a version here may not be allowed to see it.

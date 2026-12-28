@@ -76,5 +76,14 @@
         "guest": "302 /login",
         "unverified": "302 /verify-email",
         "verified": "302 /confirm-password"
+    },
+    "DELETE /account": {
+        "right": "none",
+        "send": {
+            "current_password": "wrong"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 / with errors"
     }
 }

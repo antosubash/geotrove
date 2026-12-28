@@ -32,11 +32,27 @@ pub struct Wish {
     confirmed: bool,
 }
 
+impl Wish {
+    /// Opens the dataset as far as it can, in the project where it is now.
+    pub fn for_everyone(dataset: &Dataset, opening: &Opening, confirmed: bool) -> Self {
+        Self {
+            project: Sometimes::Present(dataset.project_id),
+            agreed_access: Some(AgreedAccess::Public),
+            public_from: None,
+            versions: opening.versions.iter().map(|version| version.id).collect(),
+            confirmed,
+        }
+    }
+}
+
 /// What everyone would get if the dataset were public, and all staff if it were open to them.
 #[derive(Serialize)]
 pub struct Opening {
     /// Why it cannot be opened that far now.
     pub blocked: Option<&'static str>,
+    /// Why the list cannot say what is in every file. Nobody else may be let in then either.
+    #[serde(skip)]
+    pub unlisted: Option<&'static str>,
     pub versions: Vec<OpenVersion>,
 }
 
@@ -50,7 +66,7 @@ pub struct OpenVersion {
     /// Others get it only once its owner makes it available again, which then asks nothing.
     withdrawn: bool,
     /// It is not known what is in the file.
-    unread: bool,
+    pub unread: bool,
     /// Of a vector file, with every column. Empty for a raster.
     layers: Vec<OpenLayer>,
     attachments: Vec<OpenAttachment>,
@@ -87,23 +103,32 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     }
     let unread = versions.iter().any(|version| version.unread);
 
+    let unlisted = if is_expecting {
+        Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
+    } else if unread {
+        Some(UNREAD)
+    } else {
+        None
+    };
     let blocked = if dataset.kind == DatasetKind::Images {
         Some(PHOTOS)
-    } else if is_expecting {
-        Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
+    } else if unlisted.is_some() {
+        unlisted
     } else if is_withdrawn {
         Some("You have withdrawn the file. Make it available again first.")
     } else if versions.is_empty() && !others.is_empty() {
         Some("The file waits for its release. Release it first.")
     } else if versions.is_empty() {
         Some("There is no file yet that others could see.")
-    } else if unread {
-        Some("It is not known what is in the file, so it cannot be shown to you first.")
     } else {
         None
     };
 
-    Ok(Opening { blocked, versions })
+    Ok(Opening {
+        blocked,
+        unlisted,
+        versions,
+    })
 }
 
 /// What others get with a version, for the person who decides whether they do.
@@ -146,6 +171,27 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
         attachments,
     })
 }
+
+/// Why its owner cannot make the dataset public now, whatever its files hold. `change` checks the project
+/// again.
+pub async fn unopenable(owner: &Visitor, dataset: &Dataset) -> laravel::Result<Option<&'static str>> {
+    if dataset.agreed_now().0 == Some(AgreedAccess::Public) {
+        return Ok(Some("You have agreed to make it public already."));
+    }
+    let Some(project_id) = dataset.project_id else {
+        return Ok(None);
+    };
+    let may_open = Project::query()
+        .filter(Project::id.eq(project_id) & Project::contributed_by(owner))
+        .exists()
+        .await?;
+
+    Ok((!may_open)
+        .then_some("It is in a project where you may not put datasets now. Take it out of the project first."))
+}
+
+/// Nobody gets a file before its owner could see what is in it.
+pub const UNREAD: &str = "It is not known what is in the file, so it cannot be shown to you first.";
 
 const PHOTOS: &str = "Photo collections cannot be shared yet.";
 

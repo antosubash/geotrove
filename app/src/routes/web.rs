@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use super::{account, accounts, admin, datasets, images, projects, tokens, uploads, versions};
+use super::{account, accounts, admin, datasets, images, projects, proposals, tokens, uploads, versions};
 use crate::http::handlers::{catalog, welcome};
 
 /// The routes of the pages, by feature. A new feature gets a file of its own and a line here.
@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
     account::routes(route);
     accounts::routes(route);
     tokens::routes(route);
+    proposals::routes(route);
     datasets::routes(route);
     images::routes(route);
     projects::routes(route);

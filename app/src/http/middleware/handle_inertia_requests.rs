@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::models::User;
 use crate::policies::{AdminPolicy, Visitor};
-use crate::services::warnings;
+use crate::services::{proposals, warnings};
 use crate::settings;
 
 pub struct HandleInertiaRequests;
@@ -26,9 +26,17 @@ impl inertia::Middleware for HandleInertiaRequests {
             }
             _ => None,
         };
+        let person = user.clone();
 
         Ok(props! {
             attention,
+            // Changes of AI assistants that wait for this person. Not counted for a map tile or a file.
+            proposals_waiting => inertia::lazy(async move || -> laravel::Result<usize> {
+                match &person {
+                    Some(person) => Ok(proposals::waiting_for(person).await?.len()),
+                    None => Ok(0),
+                }
+            }),
             name => laravel::config().app.name.clone(),
             registration_open => feature::active(settings::open_registration).await?,
             auth => json!({ "user": user }),

@@ -6,6 +6,7 @@ mod datasets;
 mod images;
 pub mod mcp;
 mod projects;
+mod proposals;
 mod tokens;
 mod uploads;
 mod versions;

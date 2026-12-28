@@ -9,8 +9,9 @@ use laravel::crypt::Encrypted;
 use laravel::db::{self, col, values};
 use laravel::hash::PasswordHash;
 use laravel::model::update;
+use serde::Serialize;
 
-use crate::models::User;
+use crate::models::{Dataset, Invitation, Project, User};
 
 /// The account to give access to. An address that is not confirmed answers like an unknown one, so nobody learns who has
 /// started to register.
@@ -151,6 +152,49 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
             .await?;
 
         Ok(())
+    })
+    .await
+}
+
+/// What keeps an account from being closed.
+#[derive(Serialize)]
+pub struct Owned {
+    pub datasets: u64,
+    pub projects: u64,
+}
+
+pub async fn owned_by(user: &User) -> laravel::Result<Owned> {
+    Ok(Owned {
+        datasets: Dataset::query().filter(Dataset::owner_id.eq(user.id)).count().await?,
+        projects: Project::query().filter(Project::owner_id.eq(user.id)).count().await?,
+    })
+}
+
+/// Deletes the account, with its grants, memberships and access tokens. The access log keeps its lines, without a name.
+///
+/// Returns false, and changes nothing, while the person owns a dataset or a project.
+pub async fn close(user: &User) -> laravel::Result<bool> {
+    db::transaction(async |_| {
+        // Invitations before the account, in the same order as when one is accepted.
+        let invitations = Invitation::query().filter(Invitation::email.eq(&user.email));
+        invitations.clone().lock_for_update().get().await?;
+        // Nobody can give the account a dataset or a project while this lock is held.
+        User::query()
+            .filter(User::id.eq(user.id))
+            .lock_for_update()
+            .first()
+            .await?;
+        let owned = owned_by(user).await?;
+        if owned.datasets > 0 || owned.projects > 0 {
+            return Ok(false);
+        }
+
+        // Also open ones, or their links would still hold the address.
+        invitations.delete().await?;
+        end_sessions(user.id).await?;
+        User::query().filter(User::id.eq(user.id)).delete().await?;
+
+        Ok(true)
     })
     .await
 }

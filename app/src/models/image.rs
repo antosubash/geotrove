@@ -68,6 +68,10 @@ pub struct Image {
     pub credit: Option<String>,
     pub source_url: Option<String>,
     pub state: ImageState,
+    /// How often covering it has ended in an error.
+    pub cover_tries: i32,
+    /// Not before this time is it tried again.
+    pub cover_after: Option<Timestamp>,
     pub failure_reason: Option<String>,
     pub withheld_at: Option<Timestamp>,
     pub created_at: Timestamp,
