@@ -1,0 +1,50 @@
+{
+    "GET /account/email/confirm": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /account with errors"
+    },
+    "GET /account": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "PATCH /account": {
+        "right": "none",
+        "send": {
+            "name": "Ada Lovelace"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /"
+    },
+    "DELETE /account/email": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /"
+    },
+    "PUT /account/password": {
+        "right": "none",
+        "send": {
+            "current_password": "password",
+            "password": "correct-horse-battery",
+            "password_confirmation": "correct-horse-battery"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /"
+    },
+    "PUT /account/email": {
+        "right": "none",
+        "send": {
+            "email": "{new_email}",
+            "current_password": "password"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /"
+    }
+}

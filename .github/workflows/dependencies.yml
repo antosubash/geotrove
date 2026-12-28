@@ -28,11 +28,35 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: low
           fail-on-scopes: runtime, development, unknown
           license-check: false
+      - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() }}
+        with:
+          tool: cargo-audit@0.23.0
+      # The action above reads GitHub's list of advisories, which misses some that RustSec has. Only
+      # what the pull request adds is named: the checkout is its merge into the base, the first parent.
+      - name: Rust packages that RustSec knows
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          found() {
+            # It fails when it finds something, so its report says whether it ran.
+            cargo audit --json --file "$@" > "$RUNNER_TEMP/report.json" || true
+            jq -er '.vulnerabilities.list | map("\(.advisory.id) in \(.package.name)") | unique | .[]' \
+              "$RUNNER_TEMP/report.json" || jq -e '.vulnerabilities.list == []' "$RUNNER_TEMP/report.json" > /dev/null
+          }
+          git show HEAD^1:Cargo.lock > "$RUNNER_TEMP/base.lock"
+          found "$RUNNER_TEMP/base.lock" > "$RUNNER_TEMP/base"
+          # The same list of advisories for both, or one published in between would look added.
+          found Cargo.lock --no-fetch > "$RUNNER_TEMP/head"
+          added=$(comm -13 "$RUNNER_TEMP/base" "$RUNNER_TEMP/head")
+          [ -z "$added" ] || { echo "This pull request adds:"; echo "$added"; exit 1; }
 
   known:
     name: Known problems

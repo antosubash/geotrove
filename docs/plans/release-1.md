@@ -108,9 +108,9 @@ impl Dataset {
     // visible_or_404, editable_or_404, managed_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
 }
 impl DatasetVersion {
-    /// The dataset is visible. #43 adds: and the version is released, or the visitor may edit it.
+    /// The dataset is visible, and the version is released or the visitor may edit it.
     pub fn visible_to(visitor: &Visitor) -> Condition;
-    /// What pages and lists pick the newest of: ready versions, also a withdrawn one. #43 adds "released".
+    /// What pages and lists pick the newest of: released versions, also a withdrawn one.
     pub fn shown() -> Condition;
     /// For tiles and downloads: `visible_or_404`, then 409 if it is not ready.
     /// 410 if it is withdrawn, except for those who may edit.
@@ -127,7 +127,7 @@ Each `by_…` function is one reason to see a dataset, and is private to the fil
 
 The access matrix lists each route with the status for each person. With levels this would grow to thousands of lines, so #67 split it in two:
 
-- `access-matrix.json` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
+- `access-matrix/` says for each route which right it needs and what it answers to those who have it. A route that is not about a dataset needs none, and lists its answers for a guest, an unverified account and a verified one.
 - `access-levels.json` says for each situation of a dataset, and each person, which right they have. It is written by hand from the tables above, never made by the code.
 - `access-projects.json` says the same for the routes about a project, by what the project allows. Whoever may open its page still sees only the datasets there that `access-levels.json` lets them see.
 
@@ -170,6 +170,7 @@ For every situation and person, one more test compares the page with the catalog
 | `users` | `staff_until timestamp nullable`, set by sign-in; `staff_by_hand_until timestamp nullable`, set by the command. Someone is staff while either lies ahead | #40 or #41 |
 | `users` | `password` becomes nullable; `provider nullable`, `provider_id nullable`, unique together | #41 |
 | `users` | `is_admin bool`, false by default; `disabled_at nullable`, `last_login_at nullable` | #49 |
+| `users` | `new_email nullable`, the address that waits to be confirmed. Until then `email` counts | #137 |
 | `invitations` | `id uuid, dataset_id, email, token_hash unique, invited_by, access_until nullable, expires_at, accepted_at nullable, timestamps`, unique on dataset and email | #65 |
 | `access_logs` | `action` gains `open`; `user_id`, `version_id` and `bytes_from` become nullable | #48 or #29 |
 | `access_logs` | `action` gains `admin_open`, `group_change` and `owner_change`; `details jsonb nullable` holds the reason and names | #68 |
@@ -195,6 +196,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `GET` and `PATCH /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137 |
 | `/admin/groups` and its members; `POST /admin/datasets/{dataset}/openings`; `PATCH /admin/datasets/{dataset}/owner` | administrators | #68 |
 
 **Shared rules**
@@ -297,7 +299,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 **Tests**
 
 - `countries.shp.zip`, `rivers.geojson`, `places.parquet` and `weather-stations.csv` become maps with 177, 13, 243 and 238 shapes
-- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile"; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
+- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile" and what to zip; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
 - a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"
@@ -305,7 +307,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 - a truncated file, and one renamed from another format, fail with "This file is damaged or is not a …", naming the format
 - a zip that grows without end stops at the limits of the job
 - memory does not grow with the number of rows, shown with a generated CSV and a small memory limit, and tried by hand with GeoJSON, GeoParquet and CSV of 500 MB
-- the app refuses other names, such as `sea-surface-temperature.nc`, with "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+- the app refuses other names, such as `sea-surface-temperature.nc`, with "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
 
 **Done when** each format can be uploaded and seen on a map.
 
@@ -427,7 +429,7 @@ A person pastes an address or DOI. The page lists the record's files, and the pe
 
 ### #67 Prepare the policy
 
-**Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix.json`, a new `app/tests/access-levels.json`
+**Files:** `app/src/policies/{dataset,visitor}.rs`, the handlers that call them, `app/tests/access_matrix.rs`, `app/tests/access-matrix/`, a new `app/tests/access-levels.json`
 
 Makes the [shared names](#shared-names) without changing any answer. `edited_by` equals `managed_by` for now. Details and styles use `editable_or_404`, and uploads `fillable_or_404` since #23. Grants keep `managed_or_404`. Tiles and downloads share `served_or_refused`. The show page and the catalog, if it is there, pick the version with `DatasetVersion::shown()`.
 
@@ -521,7 +523,7 @@ Whatever adds a row for a dataset turns the error for a dataset deleted a moment
 The [image plan](image-collections.md#task-2-projects) has the tables, routes and most tests. This plan adds:
 
 - a dataset without a project can be made public by its owner; `agreed_access` then counts alone
-- going public needs a shown version that is not withdrawn and no file still on its way, and a page that lists what becomes visible: every version and attached file, withdrawn ones too, with every column name of a vector file. The owner confirms that list, and the server refuses if it has changed since
+- going public needs a shown version that is not withdrawn, and a page that lists what becomes visible: every released version and its attached files, withdrawn ones too, with every column name of a vector file. The owner confirms that list, and the server refuses if it has changed since
 - a dataset that leaves its project, or whose project is deleted, is held back: `agreed_access` becomes empty, and the owner is told. Otherwise one that was agreed to be public, but was narrowed to members by its project, would become public by leaving
 - a guest's tiles and downloads have a request limit for each network address, in the settings `guest_tiles` and `guest_downloads`
 - lowering the level, or making the project private, counts from the next tile on
@@ -534,9 +536,11 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 **Files:** migration, `app/src/services/uploads.rs`, handlers `versions` and `datasets`, `app/src/policies/dataset.rs`, `app/src/jobs/convert_version.rs` for the checksum, `app/resources/js/pages/datasets/show.tsx`, `app/resources/js/lib/cite.ts`, `app/tests/versions.rs`
 
-`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
+`POST /datasets/{dataset}/versions` takes an optional `change_note`, and requires it once a version was released. A version that becomes ready gets `released_at` at once if none was ever released, also when it is number 2 after a failed first upload. The one exception is a version with `needs_release`, which marks an upload by an assistant: it waits if anyone but the owner can find the dataset at that moment, or from a set date on. #23 sets the mark, or this task does if it comes second. An archive of photos only adds to its collection, and only the owner sees those photos, so it needs no note and never waits. This has to change when collections can be shared. A file that was announced before the first release may have no note. The migration sets `released_at` for all versions that are ready. The worker computes the checksum while it copies the original to scratch.
 
-The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
+`POST /versions/{version}/release` has a twin in the API, with the scope `write`. An assistant can use it only while nobody but the owner can find the dataset.
+
+The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors. If the source has a DOI, `Source: https://doi.org/…` follows. It does not replace the address, because it leads to the original and not to a corrected version.
 
 **Tests**
 

@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::api::{self, Api, Failed, Tries};
 use crate::config::{self, Login};
 use crate::text;
+use crate::upload;
 
 pub async fn login(address: &str) -> anyhow::Result<()> {
     let server = config::address(address)?;
@@ -109,10 +110,26 @@ pub async fn status(version: &str, as_json: bool) -> anyhow::Result<()> {
         println!("{}", text::json(&status));
     } else {
         println!("{}", field(&status, "status"));
+        upload::mention_release(&status);
         if status["failure_reason"].is_string() {
             println!("{}", field(&status, "failure_reason"));
         }
     }
+
+    Ok(())
+}
+
+pub async fn release(version: &str) -> anyhow::Result<()> {
+    let api = Api::current()?;
+    let path = format!("versions/{}/release", api::id(version)?);
+    // Releasing it again changes nothing.
+    let response = api::retried(async || api::send(api.request(Method::POST, &path)).await).await?;
+    let released = api::body(response).await?;
+    println!(
+        "Released version {}, {}.",
+        field(&released, "number"),
+        field(&released, "name")
+    );
 
     Ok(())
 }

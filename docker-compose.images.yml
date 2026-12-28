@@ -1,0 +1,18 @@
+# Runs the published images in place of building them: docs/install.md. Name both files in `.env`:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.images.yml
+#   GEOTROVE_VERSION=…
+# The version is read when the containers are made, so it is part of starting and not a setting.
+x-app: &app
+  image: ghcr.io/antosubash/geotrove-app:${GEOTROVE_VERSION:?Set GEOTROVE_VERSION in .env}
+  build: !reset null
+
+services:
+  migrate: *app
+  app: *app
+  worker: *app
+  convert-worker: *app
+  import-worker: *app
+  scheduler: *app
+  convert:
+    image: ghcr.io/antosubash/geotrove-convert:${GEOTROVE_VERSION:?Set GEOTROVE_VERSION in .env}
+    build: !reset null

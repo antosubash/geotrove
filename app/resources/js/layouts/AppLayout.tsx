@@ -1,4 +1,4 @@
-import { Brand, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
+import { Avatar, Brand, Button, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
@@ -6,6 +6,7 @@ import {
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
+    UserIcon,
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
@@ -80,12 +81,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 />
                 <Spacer />
                 {user ? (
-                    // Shrinks before the logo, so that a long name does not push the page wider than a phone.
-                    <Dropdown position="top" align="end" className="min-w-0 shrink-[99]">
+                    <Dropdown position="top" align="end">
+                        {/* The initials only: a long name would push the page wider than a phone. */}
                         <Dropdown.Trigger>
-                            <Profile name={user.name} />
+                            <Profile avatar={<Avatar size="sm" name={user.name} />} aria-label={user.name} />
                         </Dropdown.Trigger>
-                        <UserMenu />
+                        <UserMenu name={user.name} />
                     </Dropdown>
                 ) : (
                     <Button href="/login" size="sm">
@@ -101,9 +102,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
-function UserMenu() {
+function UserMenu({ name }: { name?: string }) {
     return (
         <Dropdown.Menu>
+            {name && <Dropdown.Heading className="max-w-60 wrap-anywhere">{name}</Dropdown.Heading>}
+            <Dropdown.Item href="/account" icon={UserIcon}>
+                Account
+            </Dropdown.Item>
             <Dropdown.Item href="/tokens" icon={KeyIcon}>
                 Access tokens
             </Dropdown.Item>

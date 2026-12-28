@@ -15,6 +15,7 @@ use crate::models::{Dataset, DatasetVersion, Image, ImageSize, ImageState, Kind,
 use crate::services::collections;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{Attempt, Scratch};
+use crate::services::versions;
 
 pub enum Imported {
     Stored,
@@ -138,13 +139,14 @@ pub async fn import(
     });
     let stored_bytes = i64::try_from(stored_bytes)?;
     let is_ready = db::transaction(async |_| {
+        let released_at = versions::release_date(version).await?;
         if lock_status(version.id).await? != Some(Status::Converting) || !scratch.is_current(attempt).await? {
             return Ok(false);
         }
         let (id, now): (Uuid, Timestamp) = (version.id, laravel::now().into());
         db::query!(
             "UPDATE dataset_versions SET status = 'ready', meta = {meta}, derived_bytes = {stored_bytes}, failure_reason = NULL,
-                 updated_at = {now}
+                 updated_at = {now}, released_at = {released_at}
              WHERE id = {id}"
         )
         .update()

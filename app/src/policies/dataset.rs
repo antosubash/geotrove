@@ -182,6 +182,11 @@ impl Dataset {
         }
     }
 
+    /// The datasets that someone besides the owner can open, or could by accepting an invitation.
+    pub fn open_to_others() -> Condition {
+        !only_for_its_owner()
+    }
+
     /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`
     /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
@@ -213,15 +218,34 @@ impl Dataset {
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
+        Self::edited_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `editable_or_404` for a visitor who is known already.
+    pub async fn edited_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::edited_by(visitor)).await
     }
 
     pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::filled_by(&Visitor::of(auth).await?)).await
+        Self::filled_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `fillable_or_404` for a visitor who is known already.
+    pub async fn filled_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::filled_by(visitor)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::managed_by(&Visitor::of(auth).await?)).await
+    }
+
+    /// Holds the dataset until the transaction ends, and then checks the condition. Whoever deletes the
+    /// dataset or gives it to someone new waits until then. In one query, the check could still miss a new grant.
+    pub async fn locked_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        let held = Self::query().filter(Dataset::id.eq(id)).lock_for_update();
+        held.first().await?.ok_or_else(|| laravel::abort(404))?;
+
+        Self::matching_or_404(id, condition).await
     }
 
     async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
@@ -295,15 +319,16 @@ impl Project {
 }
 
 impl DatasetVersion {
-    /// The versions this visitor may open.
+    /// The versions this visitor may open. Until one is released, only those who may edit it learn that it exists.
     pub fn visible_to(visitor: &Visitor) -> Condition {
         DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
+            & (Self::shown() | DatasetVersion::dataset.exists_where(Dataset::edited_by(visitor)))
     }
 
-    /// The versions that pages and lists pick the newest of. It may be withdrawn: an older one does not take its
+    /// The released versions, which pages and lists pick the newest of. It may be withdrawn: an older one does not take its
     /// place, because it may have the same fault.
     pub fn shown() -> Condition {
-        DatasetVersion::status.eq(Status::Ready)
+        DatasetVersion::status.eq(Status::Ready) & DatasetVersion::released_at.is_not_null()
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

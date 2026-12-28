@@ -4,6 +4,7 @@ use std::time::Duration;
 use std::{fs, io};
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::job::{Failure, Tools};
 use crate::reader::photos::{COPIES, Contents, Copied, FOLDER, ORIGINAL, Unpacked};
@@ -59,7 +60,9 @@ fn damaged() -> Failure {
 pub fn plan(tools: &Tools) -> Result<u64, Failure> {
     let contents: Contents = tools.read_or(damaged, &[LIST_PHOTOS, SOURCE])?;
     if contents.photos == 0 {
-        return Err(Failure::refused("This archive holds no JPEG photos"));
+        return Err(Failure::refused(
+            "This archive holds no JPEG photos. Zip the photos themselves, as .jpg files, and upload that zip",
+        ));
     }
     if contents.photos > MOST_PHOTOS {
         return Err(Failure::refused(format!(
@@ -110,15 +113,45 @@ pub fn convert(tools: &Tools) -> Result<Meta, Failure> {
     })
 }
 
-/// Only once the last sandbox has ended, because each could put a link in the place of any file or
-/// folder in `work/`, also of another photo.
 fn check_files(tools: &Tools, photos: &[Photo]) -> io::Result<()> {
+    check_folders(
+        tools,
+        photos.iter().filter_map(|photo| {
+            let has_copies = matches!(photo.outcome, Outcome::Copied(_));
+            Some(Expected {
+                folder: photo.folder.as_deref()?,
+                has_original: true,
+                has_copies,
+            })
+        }),
+    )
+}
+
+/// The files that the folder of a photo should hold.
+pub struct Expected<'a> {
+    pub folder: &'a str,
+    pub has_original: bool,
+    pub has_copies: bool,
+}
+
+/// Makes sure that these files are there.
+///
+/// Only once the last sandbox has ended, because each could put a link in the place of any file or folder in `work/`,
+/// also of another photo.
+pub fn check_folders<'a>(tools: &Tools, folders: impl Iterator<Item = Expected<'a>>) -> io::Result<()> {
     let is_folder = |name: &str| Ok::<_, io::Error>(fs::symlink_metadata(tools.work().join(name))?.is_dir());
     let mut is_plain = is_folder(FOLDER)?;
-    for photo in photos {
-        let Some(folder) = &photo.folder else { continue };
-        is_plain &= is_folder(folder)? && tools.has_output(&format!("{folder}/{ORIGINAL}"))?;
-        if matches!(photo.outcome, Outcome::Copied(_)) {
+    for Expected {
+        folder,
+        has_original,
+        has_copies,
+    } in folders
+    {
+        is_plain &= is_folder(folder)?;
+        if has_original {
+            is_plain &= tools.has_output(&format!("{folder}/{ORIGINAL}"))?;
+        }
+        if has_copies {
             for (copy, ..) in COPIES {
                 is_plain &= tools.has_output(&format!("{folder}/{copy}.jpg"))?;
             }
@@ -131,16 +164,23 @@ fn check_files(tools: &Tools, photos: &[Photo]) -> io::Result<()> {
     }
 }
 
-/// Each photo has a sandbox of its own, so that one which crashes or stalls the reader does not stop
-/// the others.
 fn clean(tools: &Tools, folder: &str) -> Result<Outcome, Failure> {
+    Ok(match read_one(tools, &[CLEAN_PHOTO, folder])? {
+        Ok(copied) => Outcome::Copied(copied),
+        Err(reason) => Outcome::Failed { reason },
+    })
+}
+
+/// Runs a reader on one photo. The inner error says why this photo cannot be used.
+///
+/// Each photo has a sandbox of its own, so that one which crashes or stalls the reader does not stop the others.
+pub fn read_one<T: DeserializeOwned>(tools: &Tools, args: &[&str]) -> Result<Result<T, String>, Failure> {
     let unreadable = || Failure::refused("This photo is damaged");
-    let copied = tools.within(TIME_PER_PHOTO, || tools.read_or(unreadable, &[CLEAN_PHOTO, folder]));
-    match copied {
-        Ok(copied) => Ok(Outcome::Copied(copied)),
+    match tools.within(TIME_PER_PHOTO, || tools.read_or(unreadable, args)) {
+        Ok(found) => Ok(Ok(found)),
         // The whole job has run out of time, not this photo.
         Err(failure) if tools.is_out_of_time() => Err(failure),
-        Err(Failure::Refused(reason)) => Ok(Outcome::Failed { reason }),
+        Err(Failure::Refused(reason)) => Ok(Err(reason)),
         Err(failure) => Err(failure),
     }
 }
