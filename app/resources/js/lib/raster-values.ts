@@ -2,6 +2,7 @@
 
 import type { LngLat, Map, Popup } from 'maplibre-gl';
 
+import { t } from '@/lib/i18n';
 import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import { openPopup, popupContent } from '@/lib/popup';
 import type { Style } from '@/lib/style';
@@ -84,7 +85,7 @@ async function valuesAt(
             return 'Too many questions in a short time. Try again in a minute.';
         }
         if (response.status === 403) {
-            return `${NEEDS_TWO_STEP}. Open this page again to set it up.`;
+            return `${t(NEEDS_TWO_STEP)}. ${t('Open this page again to set it up.')}`;
         }
         if (response.ok) {
             return (await response.json()) as Values;
