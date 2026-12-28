@@ -1,5 +1,6 @@
 use laravel::auth::social::Provider;
-use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken, TwoFactorCredentials};
+use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
@@ -20,6 +21,9 @@ pub struct User {
     pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    /// Set once the person has confirmed their authenticator app. Then every sign-in asks for a code.
+    #[serde(skip)]
+    pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
     /// May open the administration screens. Only a command on the server sets it.
     #[default]
     pub is_admin: bool,

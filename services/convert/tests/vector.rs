@@ -73,6 +73,16 @@ fn europe_is_moved_to_the_web_map() {
 }
 
 #[test]
+fn every_point_of_a_small_layer_shows_when_zoomed_out() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&data("europe.gpkg"));
+    assert_eq!(attempt.meta()["layers"][1]["source"]["rows"], 48);
+    let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
+    let places = tile.iter().find(|layer| layer.0 == "places").unwrap();
+    assert_eq!(places.1.len(), 48);
+}
+
+#[test]
 fn a_few_shapes_far_apart_stay_where_they_are() {
     let converter = Converter::start();
     let attempt = converter.convert(&fixture("stations.gpkg"));

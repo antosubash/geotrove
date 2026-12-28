@@ -151,6 +151,22 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of ['/catalog', '/tokens', '/imports/zenodo']) {
         await fits(page, path);
     }
+    // On a phone the catalog opens its map and its filters on request, and the list can be searched.
+    await page.goto('/catalog');
+    const map = page.getByRole('region', { name: 'Map of dataset outlines' });
+    await expect(map).toHaveCount(0);
+    await expect(page.getByLabel('Data from')).toBeHidden();
+    await page.getByRole('button', { name: 'Show map' }).click();
+    await expect(map).toBeVisible();
+    await page.getByRole('button', { name: 'Filters' }).click();
+    await expect(page.getByLabel('Data from')).toBeVisible();
+
+    await page.goto('/datasets');
+    const found = page.getByRole('link', { name: /Snow_depth/ });
+    await page.getByLabel('Search your datasets').fill('no such title');
+    await expect(found).toHaveCount(0);
+    await page.getByLabel('Search your datasets').fill('snow_DEPTH');
+    await expect(found).toBeVisible();
     for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.

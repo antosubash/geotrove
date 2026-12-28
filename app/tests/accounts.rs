@@ -1,11 +1,12 @@
 use app::http::handlers::auth::{sessions, verifications};
 use app::http::handlers::datasets;
 use app::models::User;
+use app::settings;
 use laravel::auth::{ResetPasswordEmail, VerificationEmail};
-use laravel::db;
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::{db, feature};
 
 #[laravel::test]
 async fn the_health_route_answers(app: Application) {
@@ -19,6 +20,7 @@ async fn the_welcome_page_renders(app: Application) {
 
 #[laravel::test]
 async fn a_new_account_must_confirm_its_email_first(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let mail = mail::fake();
 
     app.post("/register")
@@ -97,6 +99,7 @@ async fn an_expired_link_leads_back_to_the_notice(app: Application) -> laravel::
 
 #[laravel::test]
 async fn an_address_has_one_account_however_it_is_typed(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     create!(User::factory() { email: "ada@example.org" }).await?;
 
     app.post("/register")
@@ -212,6 +215,7 @@ async fn the_shared_user_holds_no_secrets(app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn losing_a_race_for_an_address_reads_like_any_taken_address(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     User::factory().create().await?;
     // A test runs in one transaction, so two requests cannot race here. This index makes the insert
     // fail in the same way: the form is fine, but the database refuses a second user.
@@ -265,7 +269,8 @@ mod behind_a_web_server_with_https {
 }
 
 #[laravel::test]
-async fn a_name_that_cannot_be_stored_is_refused_politely(app: Application) {
+async fn a_name_that_cannot_be_stored_is_refused_politely(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     app.post("/register")
         .form([
             ("name", "Ada\0Lovelace"),
@@ -276,4 +281,6 @@ async fn a_name_that_cannot_be_stored_is_refused_politely(app: Application) {
         .await
         .assert_invalid(&["name"])
         .assert_guest();
+
+    Ok(())
 }

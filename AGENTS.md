@@ -16,9 +16,11 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Accounts and access rules work.
 - Staff can sign in with an institute account.
 - People change their name, email address and password on a page.
+- People with a password can turn on two-step sign-in, with an authenticator app and recovery codes.
 - An owner can upload a file on the dataset page, and continue after an interruption.
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
+- The rows of a vector file can be looked through on a page of their own.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
 - Uploaded files are converted for the map.
@@ -32,6 +34,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Datasets and projects can also be opened to all staff.
 - The owner of a dataset can set a day on which it becomes public.
 - Administrators disable accounts and see storage use and failed conversions, but no private data.
+- Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 
 ## Layout
@@ -42,7 +45,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
 | `crates/tables/` | Answers questions about attribute tables; knows nothing about users or Laravel |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
-| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and makes clean copies of photos, with no network, one sandbox per job |
+| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and finds and covers faces and number plates in photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
 | `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
@@ -69,6 +72,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A pull request that adds an environment variable says why the value cannot change after the start.
 - The type of a setting refuses a value that cannot work, so that it is never stored.
 - A setting that holds a secret is stored encrypted and never shown again.
+- Administrators change a setting on their page only if `settings::is_open_to_administrators` names it. Never add one that could open private data, such as where email goes or how people sign in.
 
 **Data**
 
@@ -131,6 +135,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
+| `bash tests/e2e/cover.sh` | root | find and cover faces and number plates in the running system |
 | `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
 | `bash tests/e2e/large/run.sh large-files` | root | put those files through a running system of its own and measure it; needs Node |

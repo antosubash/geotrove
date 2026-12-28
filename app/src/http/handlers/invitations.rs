@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, MustVerifyEmail};
+use laravel::auth::{Auth, MustVerifyEmail, TwoFactorRequired};
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::http::handlers::auth::two_step_challenges;
 use crate::http::handlers::datasets;
 use crate::http::handlers::grants::NewGrant;
 use crate::mail::Inviter;
@@ -137,7 +138,12 @@ pub async fn accept(auth: Auth<User>, request: Request) -> laravel::Result<Redir
         }
         Step::LogIn => {
             let form = request.validate::<ExistingAccount>().await?;
-            auth.attempt(&invitation.email, &form.password).await?;
+            if let Err(error) = auth.attempt(&invitation.email, &form.password).await {
+                if error.downcast_ref::<TwoFactorRequired>().is_some() {
+                    two_step_challenges::return_to_invitation(request.session()?, &token)?;
+                }
+                return Err(error);
+            }
             None
         }
         Step::Accept => None,

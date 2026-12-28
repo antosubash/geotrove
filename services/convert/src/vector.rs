@@ -477,6 +477,9 @@ fn make_tiles(tools: &Tools, options: &[&str], inputs: &[String]) -> Result<i32,
     args.push("--no-tiny-polygon-reduction-at-maximum-zoom");
     // Nothing uses the samples of all values, which can be long.
     args.push("--no-tile-stats");
+    // Without this, points are thinned at every zoom level below the last, so that a few hundred of them look like
+    // nothing. A tile that is too large still loses the densest ones.
+    args.push("--drop-rate=1");
     args.extend(options);
     for input in inputs {
         args.extend(["-L", input]);

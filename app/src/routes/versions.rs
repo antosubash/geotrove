@@ -1,7 +1,7 @@
 use laravel::http::middleware::CacheHeaders;
 use laravel::prelude::*;
 
-use crate::http::handlers::{downloads, releases, styles, tiles, withdrawals};
+use crate::http::handlers::{downloads, releases, rows, styles, tiles, withdrawals};
 use crate::http::middleware::{limit_guest_downloads, limit_guest_tiles};
 
 pub fn routes(route: &mut Router) {
@@ -18,6 +18,8 @@ pub fn routes(route: &mut Router) {
     route.post("/versions/{version}/release", releases::store);
     route.post("/versions/{version}/withdraw", withdrawals::store);
     route.delete("/versions/{version}/withdraw", withdrawals::destroy);
+
+    route.get("/versions/{version}/rows", rows::index);
 
     route.get("/versions/{version}/style", styles::edit);
     route.put("/versions/{version}/style", styles::update);

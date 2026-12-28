@@ -24,7 +24,7 @@ use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 pub const QUESTION_SECONDS: NonZeroU32 = NonZeroU32::new(20).unwrap();
 pub const QUESTIONS_PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).unwrap();
 
-/// What `settings:list` says about each setting.
+/// What `settings:list` and the page of the administrators say about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
         "microsoft_client_secret" => "The secret of the client in microsoft_sign_in",
@@ -43,13 +43,13 @@ pub fn describe(name: &str) -> Option<&'static str> {
              wanted name and staff_claim. Works once openid_client_secret is set too. The README has examples. \
              Not set: no such button"
         }
-        "mail_password" => "The password of the user name in mail_server",
+        "mail_password" => "The password for the user name of the mail server",
         "mail_server" => {
             "Where email goes: host and from (the sender's address), and if needed port, encryption (starttls, tls or \
              none) and username. Not set: emails, with their secret links, are only written to the log"
         }
         "open_registration" => {
-            "Whether anyone may create an account (true), or only people with an invitation or an institute account (false)"
+            "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
         "conversion_space" => {
@@ -65,8 +65,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",
         "questions_per_minute" => {
-            "How many questions about the data of datasets each token may ask in a minute. People without a token \
-             count by their network address"
+            "How many questions about the data of datasets each token or account may ask in a minute, also by looking \
+             through a table. Guests count by their network address"
         }
         _ => return None,
     })
@@ -78,6 +78,22 @@ pub fn is_secret(name: &str) -> bool {
         name,
         "mail_password" | "microsoft_client_secret" | "google_client_secret" | "openid_client_secret"
     )
+}
+
+/// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
+/// where email goes gets the links that reset passwords, and could open private data with them.
+pub fn is_open_to_administrators(name: &str) -> bool {
+    matches!(name, "open_registration" | "upload_limit" | "conversion_space")
+}
+
+/// The value as people may see it, or nothing if it is not set.
+pub fn shown(setting: &AnyFlag, value: &Value) -> Option<String> {
+    match value {
+        // How Laravel stores the absence of a value.
+        Value::Bool(false) if setting.is_rich() => None,
+        _ if is_secret(setting.name()) => Some("set, not shown".to_owned()),
+        value => Some(value.to_string()),
+    }
 }
 
 /// Checks and stores a value that someone typed. If it does not fit, the old one stays, and the error has the status 422
@@ -108,7 +124,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
 
 #[flag]
 pub fn open_registration() -> bool {
-    true
+    false
 }
 
 #[flag]

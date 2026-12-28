@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
@@ -8,13 +10,14 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Status, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
+use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::tiles::Tiles;
 use crate::services::{map, openness, projects, versions};
@@ -75,6 +78,7 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
+    let mut states = states(&datasets, user.id).await?;
 
     let datasets: Vec<_> = datasets
         .iter()
@@ -84,11 +88,51 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
                 "title": dataset.title,
                 "owner": dataset.owner.name,
                 "is_owner": dataset.owner_id == user.id,
+                "state": states.remove(&dataset.id),
             })
         })
         .collect();
 
     Ok(inertia::render("datasets/index", props! { datasets }))
+}
+
+/// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
+/// page, only the owner learns of an upload or a conversion, and everyone with access that a file is withdrawn.
+async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid, &'static str>> {
+    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let versions = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.is_in(ids))
+        .order_by(DatasetVersion::number.asc())
+        .get()
+        .await?;
+    let owned: HashSet<_> = datasets
+        .iter()
+        .filter(|dataset| dataset.owner_id == user)
+        .map(|dataset| dataset.id)
+        .collect();
+    // The newest of each dataset comes last, and so stays.
+    let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
+    let ready: HashMap<_, _> = versions
+        .iter()
+        // As `DatasetVersion::shown`: what is not released is nothing to tell about.
+        .filter(|version| version.status == Status::Ready && version.released_at.is_some())
+        .map(|version| (version.dataset_id, version))
+        .collect();
+
+    Ok(datasets
+        .iter()
+        .filter_map(|dataset| {
+            let unfinished = newest.get(&dataset.id).filter(|_| owned.contains(&dataset.id));
+            let state = match unfinished.map(|version| &version.status) {
+                Some(Status::Importing) => "importing",
+                Some(Status::Uploading) => "uploading",
+                Some(Status::Converting) => "converting",
+                Some(Status::Failed) => "failed",
+                Some(Status::Ready) | None => ready.get(&dataset.id)?.withdrawn_at.map(|_| "withdrawn")?,
+            };
+            Some((dataset.id, state))
+        })
+        .collect())
 }
 
 pub async fn create(_user: Authenticated<User>) -> laravel::Result<Page> {
@@ -285,6 +329,8 @@ async fn page_of(
             "id": version.id,
             "name": version.original_name,
             "size": readable_size(version.size_bytes.unsigned_abs()),
+            // Rasters have none, nor do files from before tables were kept.
+            "has_table": questions::layers(&version).is_ok(),
         })
     });
 

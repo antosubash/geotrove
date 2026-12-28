@@ -51,11 +51,7 @@ async fn asked<T: DeserializeOwned>(
     request: &Request,
 ) -> laravel::Result<(DatasetVersion, T)> {
     let version = DatasetVersion::served_or_refused(auth, id).await?;
-    let asker = match auth.token().await? {
-        Some(token) => format!("token:{}", token.id),
-        None => format!("network:{}", request.ip_network()),
-    };
-    questions::count(&asker).await?;
+    questions::count_from(auth, request).await?;
 
     // Not `request.json()`, which trims texts: a filter may look for one that starts with a space.
     let body = request.content().or_abort(400)?;

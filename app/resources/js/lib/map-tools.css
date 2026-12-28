@@ -1,0 +1,52 @@
+.maplibregl-map .maplibregl-ctrl-group button.map-whole {
+    /* Not `background`, which would also take away the colour under the mouse. */
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='none' stroke='%23333' stroke-width='2'%3E%3Cpath d='M7 12V7h5M17 7h5v5M22 17v5h-5M12 22H7v-5'/%3E%3Crect x='11.5' y='11.5' width='6' height='6'/%3E%3C/svg%3E");
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+@media (forced-colors: active) {
+    .maplibregl-map .maplibregl-ctrl-group button.map-whole {
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='none' stroke='%23fff' stroke-width='2'%3E%3Cpath d='M7 12V7h5M17 7h5v5M22 17v5h-5M12 22H7v-5'/%3E%3Crect x='11.5' y='11.5' width='6' height='6'/%3E%3C/svg%3E");
+    }
+}
+
+@media (forced-colors: active) and (prefers-color-scheme: light) {
+    .maplibregl-map .maplibregl-ctrl-group button.map-whole {
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M7 12V7h5M17 7h5v5M22 17v5h-5M12 22H7v-5'/%3E%3Crect x='11.5' y='11.5' width='6' height='6'/%3E%3C/svg%3E");
+    }
+}
+
+.map-coordinates {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: rgb(255 255 255 / 0.85);
+    color: #27272a;
+    font-variant-numeric: tabular-nums;
+}
+
+/* A cross where the middle of the map is. It takes no clicks or touches. */
+.map-middle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.25rem;
+    height: 1.25rem;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    background:
+        linear-gradient(#18181b 0 0) center / 100% 2px no-repeat,
+        linear-gradient(#18181b 0 0) center / 2px 100% no-repeat;
+}
+
+.map-middle[hidden] {
+    display: none;
+}
+
+/* MapLibre's buttons are small for a finger. Only on a map with these tools: this stylesheet stays loaded. */
+@media (pointer: coarse) {
+    .maplibregl-map:has(button.map-whole) .maplibregl-ctrl-group button {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+}
