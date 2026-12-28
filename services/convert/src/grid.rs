@@ -12,6 +12,7 @@ const TILE_PIXELS: f64 = 256.0;
 const LAST_ZOOM: f64 = 24.0;
 
 /// The map tiles that a raster touches, at the zoom level nearest to its own detail.
+#[derive(Clone)]
 pub struct Grid {
     pub zoom: u32,
     /// Columns from the west and rows from the north, each up to but without the second number.

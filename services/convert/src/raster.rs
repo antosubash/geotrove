@@ -12,6 +12,7 @@ use crate::job::{Failure, Tools};
 pub const OUTPUT: &str = "raster.tif";
 
 const DAMAGED: &str = "This file is damaged or is not a GeoTIFF";
+pub const NOTHING_TO_SHOW: &str = "This file has nothing to show on a map";
 
 /// The source with only the bands that the map draws.
 pub const PICKED: &str = "picked.vrt";
@@ -143,7 +144,7 @@ fn pixel_type(gdal_name: &str) -> Result<PixelType, Failure> {
 /// How the output tells empty pixels from data. Conversion adds empty pixels at the edges, so
 /// every output needs a way.
 #[derive(Clone, Copy)]
-enum EmptyPixels {
+pub enum EmptyPixels {
     AsInSource,
     NotANumber,
     NewAlphaBand,
@@ -186,13 +187,13 @@ pub struct Plan {
 
 /// What the original says about itself, which the map copy no longer shows.
 #[derive(Clone, Serialize)]
-struct Source {
-    crs: String,
-    bands: usize,
-    width: u64,
-    height: u64,
+pub struct Source {
+    pub crs: String,
+    pub bands: usize,
+    pub width: u64,
+    pub height: u64,
     /// Across and down, in the units of `crs`.
-    pixel_size: [f64; 2],
+    pub pixel_size: [f64; 2],
 }
 
 pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
@@ -203,9 +204,7 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
     let system = system
         .filter(|system| system.is_on_earth())
         .ok_or_else(|| Failure::refused("This file has no coordinate system"))?;
-    let [_, across_x, down_x, _, across_y, down_y] = source
-        .geo_transform
-        .ok_or_else(|| Failure::refused("This file does not say where on the map it belongs"))?;
+    let described = Source::of(&source, system, source.bands.len())?;
     let empty_pixels = EmptyPixels::choose(&source.bands, pixels.range);
 
     let kept = kept_bands(&source.bands);
@@ -229,14 +228,23 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
         bytes: grid.pixels().saturating_mul(bands).saturating_mul(pixels.bytes),
         grid,
         empty_pixels,
-        source: Source {
+        source: described,
+    })
+}
+
+impl Source {
+    fn of(source: &Info, system: &CoordinateSystem, bands: usize) -> Result<Self, Failure> {
+        let [_, across_x, down_x, _, across_y, down_y] = source
+            .geo_transform
+            .ok_or_else(|| Failure::refused("This file does not say where on the map it belongs"))?;
+        Ok(Self {
             crs: system.name(),
-            bands: source.bands.len(),
+            bands,
             width: source.size[0],
             height: source.size[1],
             pixel_size: [across_x.hypot(across_y), down_x.hypot(down_y)],
-        },
-    })
+        })
+    }
 }
 
 /// The numbers of the bands that the map draws. The others would only make tiles slower.
@@ -253,31 +261,75 @@ fn kept_bands(bands: &[Band]) -> Vec<String> {
 
 #[derive(Serialize)]
 pub struct Meta {
-    bands: usize,
-    dtype: &'static str,
+    pub bands: usize,
+    pub dtype: &'static str,
     /// As GDAL writes it: a number, or a text such as "NaN".
-    nodata: Option<Value>,
-    alpha: bool,
-    min: f64,
-    max: f64,
-    minzoom: u32,
-    maxzoom: u32,
-    bounds: [f64; 4],
-    source: Source,
+    pub nodata: Option<Value>,
+    pub alpha: bool,
+    pub min: f64,
+    pub max: f64,
+    pub minzoom: u32,
+    pub maxzoom: u32,
+    pub bounds: [f64; 4],
+    pub source: Source,
 }
 
 pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
-    let ([west, south, east, north], pixel) = plan.grid.in_metres();
-    let mut warp = vec!["-of", "VRT", "-t_srs", "EPSG:3857", "-r", "near"];
+    warp(tools, &plan.grid, plan.empty_pixels)?;
+    write_map(tools, &plan.grid, OUTPUT)?;
+
+    let output = info(tools, &[OUTPUT])?;
+    let mut values = sample(tools, OUTPUT, &output)?;
+    let range = match percentiles(&mut values) {
+        Some(range) => range,
+        None => full_range(tools, OUTPUT)?.ok_or_else(|| Failure::refused(NOTHING_TO_SHOW))?,
+    };
+    describe(&output, &plan.grid, plan.source.clone(), range)
+}
+
+/// What the app is told about a map that was made from the given source.
+pub fn meta(tools: &Tools, map: &str, grid: &Grid, source: &Info, range: (f64, f64)) -> Result<Meta, Failure> {
+    let system = source
+        .coordinate_system
+        .as_ref()
+        .ok_or_else(|| Failure::refused(DAMAGED))?;
+    let source = Source::of(source, system, source.bands.len())?;
+    describe(&info(tools, &[map])?, grid, source, range)
+}
+
+fn describe(output: &Info, grid: &Grid, source: Source, (min, max): (f64, f64)) -> Result<Meta, Failure> {
+    let first = output.bands.first().ok_or_else(|| Failure::refused(DAMAGED))?;
+    Ok(Meta {
+        bands: output.bands.len(),
+        dtype: pixel_type(&first.pixel_type)?.name,
+        nodata: first.no_data_value.clone(),
+        alpha: output.bands.iter().any(Band::is_alpha),
+        min,
+        max,
+        minzoom: grid.zoom.saturating_sub(first.overviews.len() as u32),
+        maxzoom: grid.zoom,
+        bounds: grid.bounds,
+        source,
+    })
+}
+
+/// Sets up `warped.vrt`, which shows `picked.vrt` on the grid of the web map.
+pub fn warp(tools: &Tools, grid: &Grid, empty_pixels: EmptyPixels) -> Result<(), Failure> {
+    let ([west, south, east, north], pixel) = grid.in_metres();
+    let mut warp = vec!["-overwrite", "-of", "VRT", "-t_srs", "EPSG:3857", "-r", "near"];
     warp.extend(["-te", &west, &south, &east, &north, "-tr", &pixel, &pixel]);
     warp.extend(["-wo", "NUM_THREADS=ALL_CPUS"]);
-    warp.extend(plan.empty_pixels.options());
+    warp.extend(empty_pixels.options());
     warp.extend([PICKED, "warped.vrt"]);
     if tools.run("gdalwarp", &warp)?.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
+    Ok(())
+}
 
-    let zoom = format!("ZOOM_LEVEL={}", plan.grid.zoom);
+/// Writes what `warped.vrt` shows as a Cloud-Optimized GeoTIFF.
+pub fn write_map(tools: &Tools, grid: &Grid, output: &str) -> Result<(), Failure> {
+    let zoom = format!("ZOOM_LEVEL={}", grid.zoom);
     let mut args = vec!["-of", "COG"];
     for option in [
         "TILING_SCHEME=GoogleMapsCompatible",
@@ -298,31 +350,17 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     for tag in TEXT_TAGS {
         args.extend(["-mo", tag]);
     }
-    args.extend(["warped.vrt", OUTPUT]);
+    args.extend(["warped.vrt", output]);
     if tools.run("gdal_translate", &args)?.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
-
-    let output = info(tools, &[OUTPUT])?;
-    let first = output.bands.first().ok_or_else(|| Failure::refused(DAMAGED))?;
-    let (min, max) = value_range(tools, &output, first)?;
-    Ok(Meta {
-        bands: output.bands.len(),
-        dtype: pixel_type(&first.pixel_type)?.name,
-        nodata: first.no_data_value.clone(),
-        alpha: output.bands.iter().any(Band::is_alpha),
-        min,
-        max,
-        minzoom: plan.grid.zoom.saturating_sub(first.overviews.len() as u32),
-        maxzoom: plan.grid.zoom,
-        bounds: plan.grid.bounds,
-        source: plan.source.clone(),
-    })
+    Ok(())
 }
 
-/// The 2nd and 98th percentiles of the first band.
-fn value_range(tools: &Tools, output: &Info, first: &Band) -> Result<(f64, f64), Failure> {
+/// Values of the first band of a map that hold data, from an overview that is small enough.
+fn sample(tools: &Tools, map: &str, output: &Info) -> Result<Vec<f64>, Failure> {
     const SAMPLE: &str = "sample";
+    let first = output.bands.first().ok_or_else(|| Failure::refused(DAMAGED))?;
     // GDAL makes a mask from an alpha band only if the pixels are 8 or 16-bit whole numbers.
     let alpha = output.bands.iter().position(Band::is_alpha);
     let counts = alpha.map_or_else(|| "mask".to_owned(), |band| (band + 1).to_string());
@@ -337,7 +375,7 @@ fn value_range(tools: &Tools, output: &Info, first: &Band) -> Result<(f64, f64),
     };
     let mut args = vec!["-of", "ENVI", "-ot", "Float64", "-b", "1", "-b", &counts];
     args.extend(["-co", "INTERLEAVE=BSQ", "-ovr"]);
-    args.extend([level.as_str(), OUTPUT, SAMPLE]);
+    args.extend([level.as_str(), map, SAMPLE]);
     if tools.run("gdal_translate", &args)?.code != 0 {
         return Err(io::Error::other("cannot read back the output").into());
     }
@@ -351,32 +389,33 @@ fn value_range(tools: &Tools, output: &Info, first: &Band) -> Result<(f64, f64),
     let sample = fs::read(sample)?;
     let (numbers, _) = sample.as_chunks::<8>();
     let (values, counts) = numbers.split_at(numbers.len() / 2);
-    let mut values: Vec<f64> = values
+    Ok(values
         .iter()
         .zip(counts)
         .filter(|(_, counts)| f64::from_ne_bytes(**counts) != 0.0)
         .map(|(value, _)| f64::from_ne_bytes(*value))
         .filter(|value| value.is_finite())
-        .collect();
-    if values.is_empty() {
-        return full_range(tools);
-    }
-    let mut percentile = |part: f64| {
-        let position = ((values.len() - 1) as f64 * part).round() as usize;
-        *values.select_nth_unstable_by(position, f64::total_cmp).1
-    };
-    Ok((percentile(0.02), percentile(0.98)))
+        .collect())
 }
 
-/// Reads every pixel, because the overview has missed the few that hold data.
-fn full_range(tools: &Tools) -> Result<(f64, f64), Failure> {
-    let output = info(tools, &["-stats", OUTPUT])?;
+/// The 2nd and 98th percentiles. Nothing if there are no values.
+pub fn percentiles(values: &mut [f64]) -> Option<(f64, f64)> {
+    let last = values.len().checked_sub(1)?;
+    let mut percentile = |part: f64| {
+        let position = (last as f64 * part).round() as usize;
+        *values.select_nth_unstable_by(position, f64::total_cmp).1
+    };
+    Some((percentile(0.02), percentile(0.98)))
+}
+
+/// Reads every pixel, because the overview has missed the few that hold data. Nothing if none does.
+fn full_range(tools: &Tools, map: &str) -> Result<Option<(f64, f64)>, Failure> {
+    let output = info(tools, &["-stats", map])?;
     let is_blank = |band: &Band| band.is_alpha() && band.maximum == Some(0.0);
     let first = output.bands.first();
-    first
+    Ok(first
         .filter(|_| !output.bands.iter().any(is_blank))
-        .and_then(|band| band.minimum.zip(band.maximum))
-        .ok_or_else(|| Failure::refused("This file has nothing to show on a map"))
+        .and_then(|band| band.minimum.zip(band.maximum)))
 }
 
 pub fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {

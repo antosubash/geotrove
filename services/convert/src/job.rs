@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{cover, images, raster, table, vector};
+use crate::{cover, images, netcdf, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -108,11 +108,20 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
     fs::create_dir(tools.work().join("tmp"))?;
 
     let mut tables = 0;
-    let (meta, output) = match order.kind {
+    let (meta, outputs) = match order.kind {
+        Kind::Raster if order.format == Some(Format::Netcdf) => {
+            let plan = netcdf::plan(&tools)?;
+            tools.wait_for_space(plan.bytes)?;
+            let outputs = plan.outputs();
+            (to_value(netcdf::convert(&tools, plan)?)?, outputs)
+        }
         Kind::Raster => {
             let plan = raster::plan(&tools)?;
             tools.wait_for_space(plan.bytes)?;
-            (to_value(raster::convert(&tools, &plan)?)?, raster::OUTPUT)
+            (
+                to_value(raster::convert(&tools, &plan)?)?,
+                vec![raster::OUTPUT.to_owned()],
+            )
         }
         Kind::Vector => {
             let plan = vector::plan(&tools, order.format.unwrap_or(Format::Gpkg))?;
@@ -120,7 +129,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             let meta = vector::convert(&tools, &plan)?;
             vector::write_tables(&tools, &plan, &meta)?;
             tables = meta.layers();
-            (to_value(meta)?, vector::OUTPUT)
+            (to_value(meta)?, vec![vector::OUTPUT.to_owned()])
         }
         Kind::Images => {
             tools.wait_for_space(images::plan(&tools)?)?;
@@ -131,7 +140,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             return Ok(to_value(cover::convert(&tools, &order.photos)?)?);
         }
     };
-    for output in (0..tables).map(table::name).chain([output.to_owned()]) {
+    for output in (0..tables).map(table::name).chain(outputs) {
         if !tools.has_output(&output)? {
             return Err(io::Error::other("the output is not a plain file").into());
         }

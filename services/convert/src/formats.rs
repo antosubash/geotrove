@@ -44,6 +44,7 @@ pub enum Format {
     Geojson,
     Csv,
     Parquet,
+    Netcdf,
 }
 
 impl Format {
@@ -55,6 +56,7 @@ impl Format {
             Self::Geojson => "GeoJSON file",
             Self::Csv => "CSV file",
             Self::Parquet => "GeoParquet file",
+            Self::Netcdf => "NetCDF file",
         };
         Failure::refused(format!("This file is damaged or is not a {name}"))
     }
@@ -68,6 +70,7 @@ impl Format {
             Self::Geojson => "source.geojson",
             Self::Csv => "source.csv",
             Self::Parquet => "source.parquet",
+            Self::Netcdf => "source.nc",
         }
     }
 
@@ -92,6 +95,7 @@ impl Format {
                 "DATE_AS_STRING=YES",
             ],
             Self::Csv | Self::Parquet => TABLE_OPTIONS,
+            Self::Netcdf => &["-if", "netCDF"],
         }
     }
 }
@@ -110,7 +114,7 @@ pub fn find(tools: &Tools, format: Format) -> Result<Found, Failure> {
     // What a compressed file unpacks to, as far as that is believable.
     let unpacked = |claimed: u64| claimed.clamp(size, size.saturating_mul(MOST_EXPANSION));
     let (bytes, inputs) = match format {
-        Format::Geotiff => return Err(std::io::Error::other("a GeoTIFF is no vector file").into()),
+        Format::Geotiff | Format::Netcdf => return Err(std::io::Error::other("a raster is no vector file").into()),
         Format::Gpkg | Format::Geojson => (size.saturating_mul(5), vector::inputs(tools, format, &source, &[])?),
         Format::Shapefile => {
             let archive: Archive = tools.read(format, &[reader::SHAPEFILES, &source])?;
