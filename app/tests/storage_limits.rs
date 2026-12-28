@@ -23,7 +23,8 @@ async fn limit_to(app: &Application, bytes: u64) {
 
 async fn announce(app: &Application, owner: &User, dataset: &Dataset, name: &str, size: u64) -> TestResponse {
     app.post(format!("/datasets/{}/versions", dataset.id))
-        .json(json!({ "name": name, "size": size }))
+        // A dataset with a released version asks for the note.
+        .json(json!({ "name": name, "size": size, "change_note": "New measurements" }))
         .acting_as(owner)
         .await
 }
