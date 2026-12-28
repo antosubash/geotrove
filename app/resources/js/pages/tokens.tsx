@@ -165,13 +165,7 @@ function NewToken() {
             {secret && (
                 <div className="flex flex-col gap-3">
                     {/* Without the field, whose "Copied" would have the whole block read out again. */}
-                    <div role="status">
-                        <Callout
-                            variant="success"
-                            heading="Copy the token now"
-                            text="You cannot see it again after you leave this page."
-                        />
-                    </div>
+                    <Status message="Copy the token now" text="You cannot see it again after you leave this page." />
                     <CopyField label="Token" value={secret} />
                 </div>
             )}

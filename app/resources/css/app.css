@@ -79,7 +79,7 @@
     color: var(--color-zinc-300);
 }
 
-/* Flux's grey for text is too faint on the tinted ground of a warning or a failure. */
+/* Flux's grey for plain text is too faint on the tinted ground of a callout, such as a warning or a failure. */
 html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
     color: var(--color-zinc-600);
 }
