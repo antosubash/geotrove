@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
@@ -50,5 +51,5 @@ pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
 pub async fn destroy(user: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
     proposals::decline(&user, id).await?;
 
-    Ok(redirect!(index).with("status", "Declined. Nothing has changed."))
+    Ok(redirect!(index).with("status", lang::get!("Declined. Nothing has changed.")))
 }

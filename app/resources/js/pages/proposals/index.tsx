@@ -4,6 +4,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import Status from '@/components/Status';
 import Plain from '@/components/Plain';
 import AppLayout from '@/layouts/AppLayout';
+import { formats, t } from '@/lib/i18n';
 import { type Kind, kindNames } from '@/lib/proposal';
 
 interface Props {
@@ -15,23 +16,24 @@ export default function Index({ proposals }: Props) {
 
     return (
         <AppLayout>
-            <Head title="To confirm" />
+            <Head title={t('To confirm')} />
 
             <div className="flex max-w-3xl flex-col gap-6">
                 <Status message={status} />
 
                 <div>
                     <Heading size="xl" level={1}>
-                        To confirm
+                        {t('To confirm')}
                     </Heading>
                     <Text className="mt-2">
-                        Your AI assistants have proposed these changes. Nothing happens until you confirm one. Each
-                        waits for a day.
+                        {t(
+                            'Your AI assistants have proposed these changes. Nothing happens until you confirm one. Each waits for a day.',
+                        )}
                     </Text>
                 </div>
 
                 {proposals.length === 0 ? (
-                    <Text>Nothing waits for you.</Text>
+                    <Text>{t('Nothing waits for you.')}</Text>
                 ) : (
                     <ul className="flex flex-col gap-3">
                         {proposals.map((proposal) => (
@@ -43,11 +45,11 @@ export default function Index({ proposals }: Props) {
                                                 <Plain>{proposal.title}</Plain>
                                             </Heading>
                                             <Badge size="sm" className="shrink-0">
-                                                {kindNames[proposal.kind]}
+                                                {t(kindNames[proposal.kind])}
                                             </Badge>
                                         </div>
                                         <Text>
-                                            {new Date(proposal.created_at).toLocaleString(undefined, {
+                                            {new Date(proposal.created_at).toLocaleString(formats(), {
                                                 dateStyle: 'medium',
                                                 timeStyle: 'short',
                                             })}
