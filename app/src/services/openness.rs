@@ -172,7 +172,8 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
     })
 }
 
-/// Why its owner cannot make the dataset public now, whatever its files hold. `change` refuses the same.
+/// Why its owner cannot make the dataset public now, whatever its files hold. `change` checks the project
+/// again.
 pub async fn unopenable(owner: &Visitor, dataset: &Dataset) -> laravel::Result<Option<&'static str>> {
     if dataset.agreed_now().0 == Some(AgreedAccess::Public) {
         return Ok(Some("You have agreed to make it public already."));

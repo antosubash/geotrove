@@ -7,6 +7,7 @@ import Plain from '@/components/Plain';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
+import type { ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
 
 type Details = Record<DetailName, string | null>;
@@ -25,8 +26,8 @@ type Change =
     | { kind: 'edit'; fields: { name: DetailName; before: string | null; after: string | null }[] }
     | { kind: 'share'; email: string; expires_at: string | null; now: Access }
     | { kind: 'stop_sharing'; email: string; now: Access }
-    | { kind: 'release'; version: OpenVersion; is_older: boolean }
-    | { kind: 'publish'; now: SeenBy; public_from: string | null; is_held_by_project: boolean }
+    | { kind: 'release'; now: SeenBy; version: OpenVersion; is_older: boolean }
+    | { kind: 'publish'; now: SeenBy; public_from: string | null; project: ProjectAccess | null }
     | { kind: 'delete'; versions: number; people: number; groups: number };
 
 interface Proposal {
@@ -75,7 +76,10 @@ export default function Show({ proposal, seen }: Props) {
     function confirm(event: FormEvent) {
         event.preventDefault();
         form.transform((data) => ({ ...data, seen }));
-        form.post(`/proposals/${proposal.id}/confirm`);
+        form.post(`/proposals/${proposal.id}/confirm`, {
+            // The dataset may have changed, and then everything has to be read again.
+            onError: () => form.setData({ confirmation: '', confirmed: false }),
+        });
     }
 
     return (
@@ -154,6 +158,16 @@ export default function Show({ proposal, seen }: Props) {
 
 const KEPT = 'What they may do through a group, a project or a level that you agreed to stays as it is.';
 
+/** Who sees a dataset once its owner makes it public, by what its project allows. */
+const opened: Record<ProjectAccess, string> = {
+    private:
+        'Nobody new for now, because its project is private. Everyone can see and download it as soon as the project is public.',
+    shared: 'The members of its project can see and download it at once, and everyone as soon as the project is public.',
+    internal:
+        'All staff and the members of its project can see and download it at once, and everyone as soon as the project is public.',
+    public: 'Everyone can see and download it, also people without an account, and AI assistants.',
+};
+
 function WhatChanges({ change }: { change: Change }) {
     switch (change.kind) {
         case 'edit':
@@ -199,6 +213,7 @@ function WhatChanges({ change }: { change: Change }) {
                         {change.is_older && ' The newer version stays the one that people see first.'}
                     </Text>
                     <dl className="flex flex-col gap-2">
+                        <Value label="Dataset">{seenByTexts[change.now]}</Value>
                         <Value label="Version">{String(change.version.number)}</Value>
                         <Value label="File">{`${change.version.name} · ${change.version.size}`}</Value>
                         {change.version.change_note && <Value label="Changed">{change.version.change_note}</Value>}
@@ -213,12 +228,10 @@ function WhatChanges({ change }: { change: Change }) {
             return (
                 <dl className="flex flex-col gap-2">
                     <Value label="Now">
-                        {`${seenByTexts[change.now]}${change.public_from ? ` It becomes public on ${day(change.public_from)}${change.is_held_by_project ? ', if its project is public by then' : ''}.` : ''}`}
+                        {`${seenByTexts[change.now]}${change.public_from ? ` It becomes public on ${day(change.public_from)}${change.project && change.project !== 'public' ? ', if its project is public by then' : ''}.` : ''}`}
                     </Value>
                     <Value label="Afterwards">
-                        {change.is_held_by_project
-                            ? 'Everyone can see and download it as soon as its project is public. Until then, only those the project is open to.'
-                            : 'Everyone can see and download it, also people without an account, and AI assistants. Copies that they download stay with them.'}
+                        {`${opened[change.project ?? 'public']} The people you share it with keep their access. Copies that are downloaded stay with those who have them.`}
                     </Value>
                 </dl>
             );

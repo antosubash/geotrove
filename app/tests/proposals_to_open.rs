@@ -77,6 +77,7 @@ async fn the_owner_reads_what_a_version_holds_before_others_get_it(app: Applicat
     let change = &page["proposal"]["change"];
     assert_eq!(change["kind"], "release");
     assert_eq!(change["is_older"], false);
+    assert_eq!(change["now"], "nobody");
     assert_eq!(change["version"]["number"], 2);
     assert_eq!(change["version"]["change_note"], "Two cities more");
     assert_eq!(change["version"]["layers"][0]["name"], "places", "{change}");
@@ -148,7 +149,7 @@ async fn a_dataset_is_public_only_after_the_owner_checked_the_list(app: Applicat
     assert_eq!(shown["change"]["kind"], "publish");
     assert_eq!(shown["change"]["now"], "nobody");
     assert_eq!(shown["change"]["public_from"], json!(on));
-    assert_eq!(shown["change"]["is_held_by_project"], false);
+    assert_eq!(shown["change"]["project"], json!(null));
     assert_eq!(shown["opens"]["details"]["title"], scene.dataset.title);
     assert_eq!(shown["opens"]["opening"]["versions"][0]["layers"][0]["name"], "places");
 
@@ -230,7 +231,7 @@ async fn a_project_limits_who_sees_it(app: Application) -> laravel::Result<()> {
     member(&project, &scene.ada, app::models::Role::Contributor, None).await?;
     let page = scene.page(&url).await;
     assert_eq!(page["proposal"]["change"]["now"], "members");
-    assert_eq!(page["proposal"]["change"]["is_held_by_project"], true);
+    assert_eq!(page["proposal"]["change"]["project"], "shared");
     answered(&scene, &url, &page["seen"])
         .await
         .assert_redirect_to("/proposals");

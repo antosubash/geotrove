@@ -183,6 +183,8 @@ enum ShownChange {
         now: Access,
     },
     Release {
+        /// Who gets it, apart from the people that the dataset is shared with.
+        now: SeenBy,
         version: OpenVersion,
         /// A newer version is released already, and stays the one that people see first.
         is_older: bool,
@@ -192,8 +194,8 @@ enum ShownChange {
         now: SeenBy,
         /// The day on which it would have become public anyway.
         public_from: Option<Timestamp>,
-        /// Its project is not public, so not everyone will see it yet.
-        is_held_by_project: bool,
+        /// What its project lets others see at most, if it is in one.
+        project: Option<ProjectAccess>,
     },
     Delete {
         versions: u64,
@@ -276,6 +278,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             .map(str::to_owned);
             let newest = DatasetVersion::newest_shown(dataset.id).await?;
             let change = ShownChange::Release {
+                now: dataset.seen_by().await?,
                 version: contents,
                 is_older: newest.is_some_and(|newest| newest.number > version.number),
             };
@@ -294,7 +297,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             let change = ShownChange::Publish {
                 now: dataset.seen_by().await?,
                 public_from: dataset.agreed_now().1,
-                is_held_by_project: is_held_by_project(dataset).await?,
+                project: project_access(dataset).await?,
             };
             (change, Some(opens))
         }
@@ -336,12 +339,10 @@ fn reason(checked: laravel::Result<()>) -> laravel::Result<Option<String>> {
     }
 }
 
-async fn is_held_by_project(dataset: &Dataset) -> laravel::Result<bool> {
+async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
     Ok(match dataset.project_id {
-        Some(id) => Project::find(id)
-            .await?
-            .is_some_and(|project| project.access != ProjectAccess::Public),
-        None => false,
+        Some(id) => Project::find(id).await?.map(|project| project.access),
+        None => None,
     })
 }
 
@@ -377,10 +378,7 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
             invitation.accepted_at
         ])
     });
-    let project = match dataset.project_id {
-        Some(id) => Project::find(id).await?.map(|project| project.access),
-        None => None,
-    };
+    let project = project_access(dataset).await?;
 
     Ok(json!({
         "details": Settled::of(dataset),
@@ -553,10 +551,10 @@ async fn make(
             let opening = openness::opening(dataset).await?;
             let wish = Wish::for_everyone(dataset, &opening, answer.confirmed);
             openness::change(visitor, dataset.id, wish).await?;
-            if is_held_by_project(dataset).await? {
-                format!("“{}” becomes public as soon as its project is.", dataset.title)
-            } else {
+            if dataset.seen_by().await? == SeenBy::Everyone {
                 format!("“{}” is public now.", dataset.title)
+            } else {
+                format!("“{}” becomes public as soon as its project is.", dataset.title)
             }
         }
         Change::Delete => {

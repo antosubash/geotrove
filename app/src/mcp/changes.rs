@@ -219,8 +219,8 @@ impl Geotrove {
 
     #[tool(
         title = "Release a version",
-        description = "Shows a file that was uploaded to everyone who can open its dataset. Only a corrected file needs \
-            this. It works at once if nobody but the person you work for can find or open the dataset, now or from a day \
+        description = "Shows a file that was uploaded to everyone who can open its dataset. A corrected file needs \
+            this, and a first one that you uploaded if others could open the dataset before it was ready. It works at once if nobody but the person you work for can find or open the dataset, now or from a day \
             that is already set, and then gives the version. Otherwise it only proposes it, and gives a `proposal_id`.",
         annotations(
             read_only_hint = false,
