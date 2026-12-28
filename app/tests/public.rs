@@ -8,7 +8,7 @@ use app::models::{AccessLog, Action, AgreedAccess, Attachment, Dataset, DatasetV
 use app::services::deletions;
 use app::settings;
 use laravel::feature;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use support::levels::open;
@@ -156,6 +156,76 @@ async fn a_running_download_ends_with_the_staff_date(app: Application) -> larave
     assert!(DatasetVersion::still_served(&staff, version.id).await.is_err());
 
     Ok(())
+}
+
+#[laravel::test]
+async fn a_shared_link_names_only_what_guests_can_open(app: Application) -> laravel::Result<()> {
+    let mut people = people().await?;
+    let mut version = support::version_of(&people.dataset).await?;
+    let dataset = &mut people.dataset;
+    update!(dataset {
+        title: "Forests of <b>Styria</b>",
+        description: format!("Tree cover\nin \"2020\". {}", "More. ".repeat(100)),
+    })
+    .await?;
+    let url = format!("/datasets/{}", people.dataset.id);
+    let default = app.get("/login").await;
+    let default = tag(&default, "og:description");
+    // The owner can open the page also when guests cannot.
+    let shown = async || app.get(&url).acting_as(&people.owner).await;
+
+    let closed = shown().await;
+    closed.assert_ok();
+    assert_eq!(tag(&closed, "og:title"), laravel::config().app.name);
+    assert_eq!(tag(&closed, "og:description"), default);
+
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    let numbered = format!("{url}/versions/{}", version.number);
+    for page in [shown().await, app.get(&url).await, app.get(&numbered).await] {
+        page.assert_ok();
+        assert!(
+            tag(&page, "og:title").contains("Forests of &lt;b&gt;Styria"),
+            "{}",
+            tag(&page, "og:title")
+        );
+        let description = tag(&page, "og:description");
+        assert!(
+            description.starts_with("Tree cover in &quot;2020&quot;. More."),
+            "{description}"
+        );
+        assert!(description.len() < 250, "{description}");
+    }
+
+    // It counts from the next request on.
+    for lower in [AgreedAccess::Internal, AgreedAccess::Shared] {
+        open(&people, Some(lower), None).await?;
+        let closed = shown().await;
+        closed.assert_ok();
+        assert_eq!(tag(&closed, "og:title"), laravel::config().app.name);
+        assert_eq!(tag(&closed, "og:description"), default);
+    }
+    open(&people, Some(AgreedAccess::Public), None).await?;
+
+    update!(version {
+        withdrawn_at: Some(laravel::now()),
+        withdrawn_reason: Some("Wrong"),
+    })
+    .await?;
+    let withdrawn = app.get(&url).await;
+    withdrawn.assert_ok();
+    assert_eq!(tag(&withdrawn, "og:title"), laravel::config().app.name);
+    assert_eq!(tag(&withdrawn, "og:description"), default);
+
+    Ok(())
+}
+
+/// The content of a tag for shared links, as it stands in the page.
+fn tag(page: &TestResponse, name: &str) -> String {
+    let page = page.text();
+    let (_, rest) = page
+        .split_once(&format!("property=\"{name}\" content=\""))
+        .unwrap_or_else(|| panic!("no {name}: {page}"));
+    rest.split_once('"').expect("an end").0.to_owned()
 }
 
 fn per_minute(limit: u32) -> NonZeroU32 {
