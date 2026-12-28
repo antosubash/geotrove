@@ -41,6 +41,11 @@ jobs:
           [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Give a version such as 0.1.0"; exit 1; }
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "Only main can be published"; exit 1; }
       - uses: actions/checkout@v7
+      # The help page shows the version of the crate, which must be the one that is published.
+      - name: Check that the app carries that version
+        if: env.PUBLISH == 'true'
+        run: |
+          grep -qx "version = \"$VERSION\"" app/Cargo.toml || { echo "Set version = \"$VERSION\" in app/Cargo.toml and Cargo.lock first"; exit 1; }
       - name: Build the images
         run: |
           COMPOSE_FILE=docker-compose.yml APP_KEY=x DB_PASSWORD=x STORAGE_SECRET_KEY=x docker compose build

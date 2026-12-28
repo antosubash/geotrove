@@ -7,6 +7,7 @@ type Change = { by: string } & (
     | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
     | { kind: 'group_renamed'; group: string; before: string }
     | { kind: 'group_deleted'; group: string }
+    | { kind: 'owner_changed'; from: string; from_email: string; to: string; to_email: string }
 );
 
 /** The group that lets someone in, and who added them to it. */
@@ -17,7 +18,7 @@ interface ThroughGroup {
 }
 
 interface Line {
-    action: 'download' | 'open' | 'group_change';
+    action: 'download' | 'open' | 'group_change' | 'owner_change';
     name: string | null;
     guest: boolean;
     version: number | null;
@@ -50,8 +51,8 @@ export default function Log({ dataset, entries }: Props) {
 
                 <Text>
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Of your own use, only downloads are listed. When an administrator changes a group that
-                    the dataset is open to, that is listed too.
+                    assistant. Of your own use, only downloads are listed. When an administrator gives the dataset to a
+                    new owner, or changes a group that it is open to, that is listed too.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -125,6 +126,8 @@ function changed(details: Change): string {
             return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
         case 'group_deleted':
             return `Administrator: deleted the group “${details.group}”`;
+        case 'owner_changed':
+            return `Administrator: moved the dataset from ${details.from} (${details.from_email}) to ${details.to} (${details.to_email})`;
     }
 }
 

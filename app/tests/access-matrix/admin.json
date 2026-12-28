@@ -79,6 +79,18 @@
         "right": "administer",
         "answer": "302 /"
     },
+    "GET /admin/datasets": {
+        "right": "administer",
+        "answer": 200
+    },
+    "PATCH /admin/datasets/{dataset}/owner": {
+        "right": "administer",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": "302 /",
+        "deleted": "302 / with errors"
+    },
     "PUT /admin/accounts/{user}/storage-limit": {
         "right": "administer",
         "send": {

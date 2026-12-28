@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::admin::{self, accounts, conversions, groups, settings, storage};
+use crate::http::handlers::admin::{self, accounts, conversions, datasets, groups, settings, storage};
 use crate::http::middleware::administrators_only;
 
 pub fn routes(route: &mut Router) {
@@ -11,6 +11,8 @@ pub fn routes(route: &mut Router) {
         route.post("/accounts/{user}/disabled", accounts::disable);
         route.delete("/accounts/{user}/disabled", accounts::enable);
         route.put("/accounts/{user}/storage-limit", accounts::limit_storage);
+        route.get("/datasets", datasets::index);
+        route.patch("/datasets/{dataset}/owner", datasets::change_owner);
         route.get("/groups", groups::index);
         route.post("/groups", groups::store);
         route.get("/groups/{group}", groups::show);

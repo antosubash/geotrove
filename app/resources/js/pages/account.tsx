@@ -233,6 +233,7 @@ function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: b
                     {owned.datasets > 0 && <Link href="/datasets">{counted(owned.datasets, 'dataset')}</Link>}
                     {owned.datasets > 0 && owned.projects > 0 && ' and '}
                     {owned.projects > 0 && <Link href="/projects">{counted(owned.projects, 'project')}</Link>} first.
+                    {owned.datasets > 0 && ' An administrator can also give a dataset to someone else.'}
                 </Text>
             ) : (
                 <Modal

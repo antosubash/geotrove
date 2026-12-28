@@ -24,6 +24,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - A dataset page copies its own address with one button.
+- People mark datasets as favourites and find them again in their list of datasets.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
@@ -48,12 +49,14 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A dataset can be shared with a group, and a group can be in a project.
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
+- Administrators give a dataset to a new owner on a page, without seeing what is in it; both owners get an email.
 - Administrators change the settings that cannot open private data on a page.
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
 - A privacy page says which personal data the system stores, below a text that administrators write.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 - A program covers the faces and number plates that it finds in those photos.
 - Administrators are warned by email and on their screens when something breaks.
+- A help page says what the platform is, whom to ask and which version runs.
 
 ## Layout
 
@@ -78,7 +81,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, one without the right for the action, or one whose owner must first set up two-step sign-in may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
+- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
 - Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.

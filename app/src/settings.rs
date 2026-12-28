@@ -75,6 +75,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
              set it up, and their access tokens wait until they have. People who have only \
              an institute account and no password here are not asked"
         }
+        "help_contact" => {
+            "Whom to ask for help, as the help page says it, such as a sentence with an email address. Not set: the page \
+             only links to the guide"
+        }
         "upload_limit" => "The largest file people may upload. Stored in bytes",
         "storage_limit" => {
             "How much each person may store, map copies included. Stored in bytes. Administrators can give single \
@@ -233,6 +237,36 @@ pub fn open_registration() -> bool {
 #[flag]
 pub fn require_two_step() -> bool {
     false
+}
+
+#[flag]
+pub fn help_contact() -> Option<HelpContact> {
+    None
+}
+
+/// The institute's own words on whom to ask. The page shows them as text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct HelpContact(String);
+
+impl HelpContact {
+    const LONGEST: usize = 500;
+
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for HelpContact {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        match text.trim() {
+            "" => Err("give a text".to_owned()),
+            text if text.chars().count() > Self::LONGEST => Err(format!("give at most {} characters", Self::LONGEST)),
+            text => Ok(Self(text.to_owned())),
+        }
+    }
 }
 
 #[flag]

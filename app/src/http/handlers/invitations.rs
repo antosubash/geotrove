@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::http::handlers::auth::two_step_challenges;
 use crate::http::handlers::datasets;
 use crate::http::handlers::grants::NewGrant;
-use crate::mail::Inviter;
+use crate::mail::Contact;
 use crate::models::{Dataset, Invitation, User};
 use crate::policies::Visitor;
 use crate::services::invitations::{self, Details, Offer};
@@ -95,7 +95,7 @@ pub async fn show(auth: Auth<User>, Query(Link { token }): Query<Link>) -> larav
     let invitation = invitations::open_or_404(&token).await?;
     let step = Step::of(&auth, &invitation).await?;
     let inviter = match invitation.invited_by {
-        Some(id) => User::find(id).await?.as_ref().map(Inviter::from),
+        Some(id) => User::find(id).await?.as_ref().map(Contact::from),
         None => None,
     };
 

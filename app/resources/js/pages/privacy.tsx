@@ -65,6 +65,7 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             Whether you are an administrator, whether your account is disabled, and a storage limit of
                             your own.
                         </Fact>
+                        <Fact>Which datasets you marked as favourites. Other people do not see that.</Fact>
                         <Fact>
                             Your access tokens, with their names and when each was last used. The token itself only as a
                             hash.
@@ -107,7 +108,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             Administrators see your name, your email address, your groups, when you last logged in, how
                             much you store and which of your files could not be converted, without the names of files or
-                            datasets.
+                            datasets. An administrator can open a private dataset for one hour if they give a reason,
+                            but not a collection of photos. The owner gets their name, email address and reason by
+                            email.
                         </Fact>
                         <Fact>Whoever runs the server can reach everything that is stored on it.</Fact>
                     </Part>
@@ -122,6 +125,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             the names and email addresses of the administrator and of whoever was added or removed, as
                             they were then. If you get in through such a group, your lines name the administrator who
                             added you.
+                        </Fact>
+                        <Fact>
+                            When an administrator opens a private dataset, its log keeps their name, email address and
+                            reason, and what they open and download.
                         </Fact>
                         <Fact>
                             When an administrator gives a dataset to a new owner, its log keeps the names and email
@@ -168,11 +175,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             the account, your tokens and all access that you were given.
                         </Fact>
                         <Fact>
-                            These stay: the lines of the access log, without your name, except those about groups and
-                            new owners, which keep names and email addresses as they were. If you were an administrator,
-                            your name and email address also stay with the people you added to groups, and with their
-                            lines in the log. An email to you that could not be sent, and an invitation to an earlier
-                            address of yours, can stay too.
+                            These stay: the lines of the access log, without your name, except those about groups, new
+                            owners and administrators who gave a reason, which keep names and email addresses as they
+                            were. If you were an administrator, your name and email address also stay with the people
+                            you added to groups, and with their lines in the log. An email to you that could not be
+                            sent, and an invitation to an earlier address of yours, can stay too.
                         </Fact>
                         <Fact>
                             Backups can still hold what was removed. The institute decides how long it keeps them.
