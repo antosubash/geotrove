@@ -74,5 +74,12 @@
     "DELETE /admin/groups/{group}/members/{user}": {
         "right": "administer",
         "answer": "302 /"
+    },
+    "PUT /admin/accounts/{user}/storage-limit": {
+        "right": "administer",
+        "send": {
+            "gigabytes": 5
+        },
+        "answer": "302 /"
     }
 }

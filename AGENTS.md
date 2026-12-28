@@ -35,7 +35,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner of a dataset can set a day on which it becomes public.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
 - A dataset can be shared with a group, and a group can be in a project.
-- Administrators disable accounts and see storage use and failed conversions, but no private data.
+- Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.

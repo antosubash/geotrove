@@ -105,6 +105,16 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.setViewportSize({ width: 360, height: 740 });
         const path = new URL(shared[0]!.url).pathname;
         await fits(page, path);
+        // The long parts open on request, so that the file and the map are near the top.
+        await expect(page.getByLabel('Email address')).toBeHidden();
+        await page.getByRole('button', { name: 'Share with people' }).click();
+        await expect(page.getByLabel('Email address')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Delete the dataset' })).toBeHidden();
+        await page.getByRole('button', { name: 'Withdraw or delete' }).click();
+        await page.getByRole('button', { name: 'Delete the dataset' }).click();
+        await expect(page.getByLabel('Type delete to confirm')).toBeVisible();
+        // While the dialog is open, nothing behind it can be found.
+        await page.getByRole('button', { name: 'Cancel' }).click();
         const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
         await fits(page, style!);
         await fits(page, `${path}/versions/1`);

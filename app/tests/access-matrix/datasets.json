@@ -41,7 +41,7 @@
     "DELETE /datasets/{dataset}": {
         "right": "manage",
         "send": {
-            "title": "Snow depth"
+            "confirmation": "delete"
         },
         "answer": "302 /datasets"
     },

@@ -200,6 +200,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `PUT /admin/accounts/{user}/storage-limit` | administrators | #143 |
 | `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
 | `GET` and `PATCH /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137 |
 | `GET`, `POST` and `DELETE /account/two-step`, `POST /account/two-step/confirm`, `POST /account/two-step/recovery-codes` | the same, once they have just confirmed their password | #140 |
@@ -478,7 +479,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 - being an administrator opens no dataset and adds nothing to lists or the catalog
 - a disabled account cannot sign in, its sessions and remembered sign-ins end at once, and it counts as a guest; people it shared with keep their access
 - an administrator cannot disable themselves
-- storage adds up originals, map copies, tables and attachments, for each account and in total
+- storage adds up originals, map copies, tables, photos and attachments, for each account and in total
 - the settings page changes only the settings that cannot open private data, and never shows a secret
 
 **Done when** only administrators reach the screens.
@@ -511,7 +512,7 @@ The index covers title, description and keywords with PostgreSQL's `simple` lang
 
 **Withdrawing** hides a ready version and can be undone. Its files do not change. If it is the newest shown version, people who see the dataset find the notice, the date and the reason on its page. The version before it does not take its place, because it may have the same fault. Tiles and downloads answer 410 to them, and still work for those who may edit.
 
-**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version was deleted. The owner types the title to confirm.
+**Deleting** is final. One transaction removes the rows and writes `dataset_deletions`. The job then removes everything under `originals/{ver}/`, `derived/{ver}/` and `attachments/{ver}/`, and an hourly command repeats it until `files_deleted_at` is set. That happens two hours after the deletion at the earliest, because a request that began before it may still store something. A worker that is converting looks every 5 seconds whether its version was deleted. The owner types `delete` to confirm.
 
 Whatever adds a row for a dataset turns the error for a dataset deleted a moment before into a 404, with `deletions::gone_is_404`. New files of a version go into one of the three folders above, or `deletions::FOLDERS` has to name theirs.
 
