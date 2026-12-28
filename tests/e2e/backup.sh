@@ -111,6 +111,8 @@ converted() {
 
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 docker compose up -d --build --wait
+# It would replace the copies of the photo while this script looks at them.
+docker compose stop photo-worker >/dev/null
 
 docker compose exec -T app geotrove settings:set open_registration true
 join owner
@@ -331,7 +333,7 @@ cp -p "$backup"/{database.dump,database.sha256,deleted.txt} "$work/older"
 files_of() { storage lsf --recursive --files-only storage:geotrove | grep -F "/$1/" || true; }
 check "the dataset has files before it is deleted" test -n "$(files_of "$removed")"
 check "the owner deletes a dataset" expect 302 owner DELETE "/datasets/$removed_dataset" "${json[@]}" \
-    -d '{"title":"Removed"}'
+    -d '{"confirmation":"delete"}'
 files_are_gone() {
     for _ in $(seq 30); do
         [ -n "$(files_of "$removed")" ] || return 0
@@ -361,7 +363,7 @@ check "an older dump with the newer list passes its check" bash scripts/restore.
 
 refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && grep -q "$1" "$work/restore.log"; }
 check "restoring is refused while the system runs" refuses 'still running'
-docker compose stop app worker convert-worker import-worker scheduler >/dev/null
+docker compose stop app worker convert-worker import-worker photo-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
 sql 'TRUNCATE users, datasets, dataset_versions, images, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other

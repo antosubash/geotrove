@@ -14,7 +14,9 @@ use crate::models::User;
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
-use crate::services::{accounts, conversions, deletions, images, imports, invitations, proposals, uploads, warnings};
+use crate::services::{
+    accounts, conversions, covering, deletions, images, imports, invitations, proposals, uploads, warnings,
+};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -47,7 +49,7 @@ pub async fn clean_proposals(console: &mut Console) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Send lost imports and conversions again, and remove what conversions left on the scratch disk.
+/// Send lost imports, conversions and photos to cover again, and remove what these left behind.
 #[command("conversions:clean")]
 pub async fn clean_conversions(
     scratch: Inject<Scratch>,
@@ -60,8 +62,11 @@ pub async fn clean_conversions(
     imports::remove_leftovers(&files).await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
     images::clean_up(None).await?;
+    let covering = covering::send_again().await?;
+    covering::remove_replaced(&files).await?;
     console.success(format!(
-        "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}."
+        "Imports sent again: {imports}. Conversions sent again: {sent}, cleaned up: {removed}. Collections of photos sent \
+         again: {covering}."
     ));
 
     Ok(())

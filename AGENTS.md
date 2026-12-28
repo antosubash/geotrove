@@ -43,6 +43,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
+- A program covers the faces and number plates that it finds in those photos.
 - Administrators are warned by email and on their screens when something breaks.
 
 ## Layout

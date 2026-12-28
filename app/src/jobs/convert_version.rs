@@ -6,20 +6,18 @@ use laravel::container::Inject;
 use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
-use laravel::stream::StreamExt;
 use laravel::time::Timestamp;
 use laravel::{db, task};
-use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use tokio::io::AsyncWriteExt;
 
+use crate::jobs::CoverPhotos;
 use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
+use crate::services::converter::{self, Ended};
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 use crate::services::uploads::kind_of;
-use crate::services::{deletions, hex, versions};
+use crate::services::{deletions, versions};
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.convert";
@@ -39,18 +37,6 @@ enum Outcome {
     Done,
     /// Try again in this many minutes, because of something that is nobody's fault.
     Later(i64),
-}
-
-#[derive(Deserialize)]
-struct Size {
-    bytes: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Answer {
-    Converted { meta: Value },
-    Refused { reason: String },
 }
 
 // Plain `tries` would count each wait for disk space. The lock ends by itself, so a job that was lost can be sent again.
@@ -90,10 +76,8 @@ impl ConvertVersion {
             return Ok(());
         }
 
-        let attempt = scratch::Attempt {
-            version_id: version.id,
-            id: laravel::str::uuid7(),
-        };
+        let kind = version.kind;
+        let attempt = scratch::Attempt::of(version.id);
         // Space for converting is only known after an earlier attempt.
         let bytes = version.size_bytes.saturating_add(version.convert_bytes.unwrap_or(0));
         let space = scratch.reserve(attempt, bytes).await?;
@@ -118,6 +102,12 @@ impl ConvertVersion {
 
         match outcome {
             _ if is_taken_over => tracing::warn!(version = %attempt.version_id, "another worker has taken over"),
+            Ok(Outcome::Done) if kind == Kind::Images => {
+                // Not before this attempt has ended, because the new job ends all others. If it gets lost, the hourly
+                // clean-up sends it again.
+                let version_id = attempt.version_id;
+                CoverPhotos { version_id }.dispatch().await?;
+            }
             Ok(Outcome::Done) => {}
             Ok(Outcome::Later(delay)) => job.release(delay.minutes()),
             Err(error) if error.is::<Refused>() => job.fail(error),
@@ -208,42 +198,22 @@ async fn convert(
     if let Some(format) = format {
         order["format"] = json!(format);
     }
-    scratch.write(attempt, "job.json", &order.to_string())?;
-
-    // A converter that is not there says nothing about the file.
-    if !scratch
-        .wait_for(attempt, &["work", "stopped"], laravel::now().plus(5.minutes()).into())
-        .await
-    {
-        return Ok(Outcome::Later(1));
-    }
-    let too_long = || refused("This file takes too long to convert");
-    if !scratch.wait_for(attempt, &["size.json", "stopped"], end).await {
-        return Err(too_long());
-    }
-    if let Some(Size { bytes }) = scratch.read(attempt, "size.json")? {
-        // The result and the temporary files together needed up to 1.73 times the announced size.
-        let needed = i64::try_from(bytes.saturating_mul(2)).unwrap_or(i64::MAX);
-        let id = version.id;
+    let id = version.id;
+    let announced = async |needed: i64| {
         db::query!("UPDATE dataset_versions SET convert_bytes = {needed} WHERE id = {id} AND status = 'converting'")
             .update()
             .await?;
-        let bytes = version.size_bytes.saturating_add(needed);
-        let space = scratch.reserve_more(attempt, bytes).await?;
-        if !has_space(&version, space).await? {
+        Ok(())
+    };
+    let meta = match converter::run(scratch, attempt, &order, version.size_bytes, end, announced).await? {
+        Ended::Converted(meta) => meta,
+        Ended::Refused(reason) => return Err(refused(reason)),
+        Ended::TooLong => return Err(refused("This file takes too long to convert")),
+        Ended::Absent => return Ok(Outcome::Later(1)),
+        Ended::NoSpace(space) => {
+            has_space(&version, space).await?;
             return Ok(Outcome::Later(10));
         }
-        scratch.write(attempt, "go", "")?;
-    }
-
-    // After `stopped`, nothing changes the output any more.
-    if !scratch.wait_for(attempt, &["stopped"], end).await {
-        return Err(too_long());
-    }
-    let meta = match scratch.read(attempt, "result.json")? {
-        Some(Answer::Converted { meta }) => meta,
-        Some(Answer::Refused { reason }) => return Err(refused(reason)),
-        None => return Err(laravel::Error::msg("the converter stopped without a result")),
     };
     if version.kind == Kind::Images {
         return Ok(match images::import(&version, attempt, meta, files, scratch).await? {
@@ -267,18 +237,11 @@ async fn fetch(
 ) -> laravel::Result<()> {
     let folder = scratch.folder(attempt).join("source");
     fs::create_dir_all(&folder)?;
-    let mut file = tokio::fs::File::create(folder.join(format!("source.{extension}"))).await?;
+    let size = version.size_bytes.unsigned_abs();
+    let copy = folder.join(format!("source.{extension}"));
+    let checksum = files.fetch_file(&version.original_key, size, &copy).await?;
 
-    let mut hash = Sha256::new();
-    let mut original = pin!(files.read_whole(&version.original_key, version.size_bytes.unsigned_abs()));
-    while let Some(chunk) = original.next().await {
-        let chunk = chunk?;
-        hash.update(&chunk);
-        file.write_all(&chunk).await?;
-    }
-    file.flush().await?;
-
-    let (id, checksum) = (version.id, hex(hash.finalize()));
+    let id = version.id;
     db::query!("UPDATE dataset_versions SET checksum = {checksum} WHERE id = {id} AND status = 'converting'")
         .update()
         .await?;

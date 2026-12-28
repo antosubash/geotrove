@@ -58,7 +58,9 @@ impl Photo {
             (Some(folder), Some(checksum)) => {
                 let is_sum =
                     checksum.len() == 64 && checksum.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-                is_sum && self.has_plain_files(work, folder)
+                let copies = ImageSize::ALL.iter().filter(|_| self.reason.is_none());
+                let names = iter::once("original.jpg").chain(copies.map(|size| size.file_name()));
+                is_sum && has_plain_files(work, folder, names)
             }
             (None, None) => self.reason.is_some(),
             _ => false,
@@ -66,25 +68,24 @@ impl Photo {
 
         is_text && is_reason && is_place && is_stored && self.direction.is_none_or(f64::is_finite)
     }
+}
 
-    /// The converter checks this too. But what opened the photo may have been taken over by it, and a link could
-    /// lead to anything that this worker can read.
-    fn has_plain_files(&self, work: &Path, folder: &str) -> bool {
-        let Some(number) = folder.strip_prefix("photos/") else {
-            return false;
-        };
-        if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
-            return false;
-        }
-        let kind = |path: &Path| fs::symlink_metadata(path).map(|about| about.file_type());
-        let is_folder = |path: &Path| kind(path).is_ok_and(|kind| kind.is_dir());
-        let is_file = |name: &str| kind(&work.join(folder).join(name)).is_ok_and(|kind| kind.is_file());
-
-        is_folder(&work.join("photos"))
-            && is_folder(&work.join(folder))
-            && is_file("original.jpg")
-            && (self.reason.is_some() || ImageSize::ALL.iter().all(|size| is_file(size.file_name())))
+/// Whether a folder that the converter names is one, and holds these files.
+///
+/// The converter checks this too. But what opened the photo may have been taken over by it, and a link could lead to
+/// anything that this worker can read.
+pub fn has_plain_files<'a>(work: &Path, folder: &str, names: impl IntoIterator<Item = &'a str>) -> bool {
+    let Some(number) = folder.strip_prefix("photos/") else {
+        return false;
+    };
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
     }
+    let kind = |path: &Path| fs::symlink_metadata(path).map(|about| about.file_type());
+    let is_folder = |path: &Path| kind(path).is_ok_and(|kind| kind.is_dir());
+    let is_file = |name: &str| kind(&work.join(folder).join(name)).is_ok_and(|kind| kind.is_file());
+
+    is_folder(&work.join("photos")) && is_folder(&work.join(folder)) && names.into_iter().all(is_file)
 }
 
 /// Stores the photos one by one, and with that ends the conversion. It may be stopped at any point and run again.
@@ -180,7 +181,7 @@ pub async fn must_wait(version: &DatasetVersion) -> laravel::Result<bool> {
 /// Under it, `Scratch::is_current` stays true until a new worker gets the lock and sees what this one did.
 ///
 /// Returns nothing for a version that was deleted.
-async fn lock_status(version_id: Uuid) -> laravel::Result<Option<Status>> {
+pub async fn lock_status(version_id: Uuid) -> laravel::Result<Option<Status>> {
     let version = DatasetVersion::query()
         .filter(DatasetVersion::id.eq(version_id))
         .lock_for_update()
@@ -280,7 +281,7 @@ async fn store(photo: &Stored<'_>, version_id: Uuid, files: &LargeFiles) -> lara
         .update()
         .await?;
         if let Some(run_id) = run_id.filter(|_| updated > 0) {
-            // Nothing has looked for faces and number plates yet.
+            // Without models, because nothing has looked for faces and number plates yet. `CoverPhotos` does.
             db::query!(
                 "INSERT INTO image_runs (id, image_id, models, areas, unsure, created_at)
                  VALUES ({run_id}, {id}, '[]', '[]', '[]', {now})"
