@@ -58,6 +58,13 @@ async fn a_person_logs_in_creates_lists_shows_edits_and_logs_out() -> laravel::R
             (&"Snow height".into(), &"CC BY 4.0".into())
         );
 
+        // As in `geotrove list | head`: nobody reads the output any more.
+        let mut unread = machine.command(&["list"]).spawn()?;
+        drop(unread.stdout.take());
+        let unread = unread.wait_with_output().await?;
+        let said = String::from_utf8_lossy(&unread.stderr).into_owned();
+        assert!(unread.status.success() && said.is_empty(), "{said}");
+
         machine.run(&["logout"]).await?.ok();
         assert!(!machine.path("config/geotrove/login.json").exists());
         machine.run(&["list"]).await?.failed("login");

@@ -1,7 +1,28 @@
 //! Titles, names and messages come from other people. Printed as they are, they could move the
 //! cursor, rename the window or turn a line around.
 
+use std::fmt::Arguments;
+use std::io::{ErrorKind, Write, stdout};
+
 use serde_json::Value;
+
+/// `println!` that does not panic when nobody reads any more, as with `geotrove list | head`.
+macro_rules! say {
+    ($($line:tt)*) => {
+        crate::text::line(format_args!($($line)*))
+    };
+}
+pub(crate) use say;
+
+/// Writes a line of results. The command goes on if the pipe is closed; any other failure ends it.
+pub fn line(text: Arguments) {
+    if let Err(error) = writeln!(stdout(), "{text}")
+        && error.kind() != ErrorKind::BrokenPipe
+    {
+        eprintln!("geotrove: cannot write the result: {error}");
+        std::process::exit(1);
+    }
+}
 
 /// Text to print on one line.
 pub fn clean(text: &str) -> String {
