@@ -136,7 +136,7 @@ async fn an_administrator_says_whom_to_ask(app: Application) -> laravel::Result<
         .assert_redirect();
     let page = app.get("/help").await.text();
     assert!(page.contains("Write to us.\\nOr visit room 12."), "{page}");
-    change(&app, "help_contact", Some("A bell\u{7}"))
+    change(&app, "help_contact", Some(&"a".repeat(501)))
         .await?
         .assert_unprocessable();
 

@@ -100,7 +100,7 @@ Until you do, each email is written to `docker compose logs worker` instead. Any
 
 ## Say whom to ask
 
-The help page links to the user guide. An administrator can also say there whom to ask at your institute, on the settings page. On the server:
+The help page links to the user guide. To also say there whom to ask at your institute, an administrator fills in **Help contact** on the settings page. Or, on the server:
 
 ```sh
 docker compose exec app geotrove settings:set help_contact 'Write to data@example.org.'
