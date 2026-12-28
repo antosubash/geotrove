@@ -2,7 +2,7 @@ import { Heading, Text } from '@fluxui-dev/react';
 
 import type { ReadyFile } from '@/components/DatasetFile';
 import { day } from '@/lib/day';
-import { systemName, type VectorFacts } from '@/lib/facts';
+import type { VectorFacts } from '@/lib/facts';
 
 const SHAPES = { point: 'Points', line: 'Lines', polygon: 'Areas', mixed: 'Mixed shapes' };
 
@@ -20,7 +20,7 @@ export default function FileFacts({ file }: { file: ReadyFile }) {
     if (raster) {
         const [across, down] = raster.pixel_size;
         rows.push(
-            ['Coordinate system', systemName(raster.crs)],
+            ['Coordinate system', raster.crs_name],
             ['Size in pixels', `${number(raster.width)} × ${number(raster.height)}`],
             ['Pixel size', `${number(across)} × ${number(down)}, in the units of the coordinate system`],
             ['Bands', number(raster.bands)],
@@ -54,8 +54,9 @@ function Layers({ facts }: { facts: VectorFacts }) {
 
     return (
         <>
-            {facts.layers.map((layer) => (
-                <div key={layer.name} className="flex flex-col gap-2">
+            {/* Long names are cut, so two may read the same. Their order does not change. */}
+            {facts.layers.map((layer, position) => (
+                <div key={position} className="flex flex-col gap-2">
                     {facts.layer_count > 1 && (
                         <Heading level={3} className="wrap-anywhere">
                             {layer.name}
@@ -65,7 +66,7 @@ function Layers({ facts }: { facts: VectorFacts }) {
                         rows={[
                             ['Shapes', SHAPES[layer.geometry]],
                             ['Rows', number(layer.rows)],
-                            ['Coordinate system', systemName(layer.crs)],
+                            ['Coordinate system', layer.crs_name],
                         ]}
                     />
                     {layer.column_count > 0 && (
@@ -74,8 +75,8 @@ function Layers({ facts }: { facts: VectorFacts }) {
                                 Columns ({number(layer.column_count)})
                             </summary>
                             <ul className="mt-2 flex flex-col gap-1">
-                                {layer.columns.map((column) => (
-                                    <li key={column.name} className="wrap-anywhere">
+                                {layer.columns.map((column, index) => (
+                                    <li key={index} className="wrap-anywhere">
                                         {column.name} · {column.type}
                                     </li>
                                 ))}

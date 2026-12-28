@@ -1,9 +1,10 @@
 /** What the server says about the contents of a file. */
 export interface RasterFacts {
-    crs: string;
+    /** A code such as `EPSG:3035`, or else what the system is called. */
+    crs_name: string;
     width: number;
     height: number;
-    /** Across and down, in the units of `crs`. */
+    /** Across and down, in the units of the coordinate system. */
     pixel_size: [number, number];
     bands: number;
 }
@@ -13,7 +14,7 @@ export interface VectorFacts {
     layers: {
         name: string;
         geometry: 'point' | 'line' | 'polygon' | 'mixed';
-        crs: string;
+        crs_name: string;
         rows: number;
         column_count: number;
         columns: { name: string; type: string }[];
@@ -21,15 +22,3 @@ export interface VectorFacts {
 }
 
 export type Facts = RasterFacts | VectorFacts;
-
-/**
- * A code such as `EPSG:3035` as it is. A system without one comes as its whole definition, as WKT or PROJJSON, which
- * may be cut short.
- */
-export function systemName(crs: string): string {
-    if (crs.startsWith('{')) {
-        return /"name"\s*:\s*"([^"]+)"/.exec(crs)?.[1] ?? 'Unnamed';
-    }
-
-    return /^[A-Z_0-9]+\["([^"]+)"/.exec(crs)?.[1] ?? crs;
-}
