@@ -1,6 +1,7 @@
-import { Button, Callout, Input, Link } from '@fluxui-dev/react';
+import { Button, Input, Link } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import AuthLayout from '@/layouts/AuthLayout';
 
 export default function ForgotPassword() {
@@ -18,7 +19,7 @@ export default function ForgotPassword() {
         >
             <Head title="Forgot password" />
 
-            {status && <Callout variant="success" heading={status} className="mb-6" />}
+            <Status message={status} className="mb-6" />
 
             <Form action="/forgot-password" method="post" className="flex flex-col gap-6">
                 <Input

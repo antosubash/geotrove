@@ -2,6 +2,7 @@ import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react'
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import Status from '@/components/Status';
 import type { Storage } from '@/components/StorageUse';
 import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import { forget, recall, remember, type RememberedUpload } from '@/lib/remembered-upload';
@@ -189,8 +190,12 @@ export default function UploadForm({
 
             {state.step === 'sending' && <Text role="status">Uploading: {state.percent}%</Text>}
             {state.step === 'cancelling' && <Text role="status">Cancelling the upload…</Text>}
-            {state.step === 'cancelled' && <Callout variant="success" heading="The upload was cancelled." />}
-            {state.step === 'done' && <Callout variant="success" heading="Your file has been uploaded." />}
+            <Status
+                message={
+                    (state.step === 'cancelled' && 'The upload was cancelled.') ||
+                    (state.step === 'done' && 'Your file has been uploaded.')
+                }
+            />
             {state.step === 'stopped' && (
                 <Callout variant="danger" heading={state.error.message}>
                     {state.error.reason === 'signed-out' && (

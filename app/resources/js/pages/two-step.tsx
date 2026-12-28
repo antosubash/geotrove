@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Link, Modal, Text } from '@fluxui-dev/
 import { Form, Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import Status from '@/components/Status';
 import CopyField from '@/components/CopyField';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -39,7 +40,7 @@ export default function TwoStep({ on, is_required, setup, codes_left, new_codes,
                         Two-step sign-in
                     </Heading>
                 </div>
-                {status && <Callout variant="success" heading={status} />}
+                <Status message={status} />
 
                 {is_required && (
                     <Callout

@@ -1,6 +1,7 @@
-import { Badge, Button, Callout, Card, Heading, Input, Text } from '@fluxui-dev/react';
+import { Badge, Button, Card, Heading, Input, Text } from '@fluxui-dev/react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 
+import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
 import { accessNames, type ProjectAccess } from '@/lib/project';
 
@@ -16,7 +17,7 @@ export default function Index({ projects }: Props) {
             <Head title="Projects" />
 
             <div className="flex max-w-3xl flex-col gap-6">
-                {status && <Callout variant="success" heading={status} />}
+                <Status message={status} />
 
                 <div>
                     <Heading size="xl" level={1}>
