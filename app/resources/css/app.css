@@ -79,6 +79,11 @@
     color: var(--color-zinc-300);
 }
 
+/* Flux's grey for text is too faint on the tinted ground of a warning or a failure. */
+html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
+    color: var(--color-zinc-600);
+}
+
 /* MapLibre's button to close a popup is too small for a finger. */
 .maplibregl-popup .maplibregl-popup-close-button {
     width: 2rem;
