@@ -14,6 +14,7 @@ use crate::policies::Visitor;
 use crate::services::checking::{self, Show};
 use crate::services::covering;
 use crate::services::large_files::LargeFiles;
+use crate::services::originals;
 
 /// Something else in the address counts as left out.
 #[laravel::query]
@@ -35,7 +36,7 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     Ok(inertia::render(
         "datasets/check",
         props! {
-            "dataset" => json!({ "id": dataset.id, "title": dataset.title }),
+            "dataset" => json!({ "id": dataset.id, "title": dataset.title, "keep_originals": dataset.keep_originals }),
             show,
             skip,
             "counts" => checking::counts(&visitor, &dataset).await?,
@@ -108,6 +109,24 @@ pub async fn destroy(
     checking::delete(&Visitor::of(&auth).await?, &image, &files).await?;
 
     Ok(Response::new(()).with_status(204))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Originals {
+    keep: bool,
+}
+
+/// Whether the originals of checked photos stay. No assistant can say that for the owner.
+pub async fn keep_originals(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    if dataset.kind != DatasetKind::Images {
+        return Err(laravel::abort(404));
+    }
+    let form = request.validate::<Originals>().await?;
+    originals::keep(&Visitor::of(&auth).await?, id, form.keep).await?;
+
+    Ok(redirect!(super::datasets::show, id))
 }
 
 async fn set_withheld(auth: &Auth<User>, id: Uuid, is_withheld: bool) -> laravel::Result<Response> {

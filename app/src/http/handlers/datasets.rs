@@ -26,7 +26,7 @@ use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{facts, groups, map, openness, projects, uploads, versions};
+use crate::services::{facts, groups, map, openness, originals, projects, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -491,6 +491,8 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
             "dataset" => details::shown(dataset, &owner),
             is_favourite,
             photos,
+            "keep_originals" => dataset.keep_originals,
+            "originals_ending" => originals::ending(dataset).await?,
             latest,
             storage,
             unfinished,

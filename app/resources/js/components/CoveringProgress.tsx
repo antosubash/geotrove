@@ -17,8 +17,7 @@ export default function CoveringProgress({ datasetId, photos }: { datasetId: str
                 <>
                     <Text>
                         A program has looked for faces and number plates in {countOf(covered)}, to cover them. It can
-                        miss some, so look at every photo yourself. The originals stay as they are, and only you can
-                        download them.
+                        miss some, so look at every photo yourself. Only you can download the originals.
                     </Text>
                     <Text variant="strong">
                         {toCheck > 0

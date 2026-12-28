@@ -25,7 +25,7 @@ The backup folder can hold files that the database of its dump does not know: of
 - The script makes the folder and its files readable by you alone, also a folder that was there before. Keep it that way.
 - Keep a copy on another machine, so that one failure does not take both. Encrypt it on the way and where it lies.
 - Treat access to a backup as access to every dataset in it.
-- **Removed data stays in a backup.** The files of a dataset or a photo that is deleted in Geotrove remain in the folder, also in older copies of it. To get rid of them, delete the folder and its copies, and make a new backup.
+- **Removed data stays in a backup.** The original of a photo that was checked 30 days ago, and the files of a dataset or a photo that is deleted in Geotrove remain in the folder, also in older copies of it. To get rid of them, delete the folder and its copies, and make a new backup.
 - **Closed accounts stay in a backup too.** An older one brings back the account with its password and its access. After a restore, ask the person to close it again.
 
 `.env` is not in the backup. Keep a copy of it apart from the backups, such as in a password manager. It holds the keys of the system. Secrets among the settings, such as the password for the mail server, are encrypted in the backup with `APP_KEY`. Restored with another `APP_KEY`, they have to be set again.
@@ -54,7 +54,7 @@ bash scripts/restore.sh --check /srv/geotrove-backup
 
 ## Restore
 
-A dataset or a photo that was deleted stays deleted, also if you restore a dump from before that. Each backup writes lists of everything ever deleted to `deletions.tsv` and `photo-deletions.tsv`, and restoring leaves out what is in them. **What was deleted after the last backup does come back,** because no list names it. If you know of such a dataset or photo, ask its owner to delete it again before others use the system.
+A dataset or a photo that was deleted stays deleted, also if you restore a dump from before that. Each backup writes lists of everything ever deleted to `deletions.tsv` and `photo-deletions.tsv`, and restoring leaves out what is in them. An owner who has chosen to keep the originals of their photos since that dump has to choose it again, and before the next full hour, when old originals are deleted. **What was deleted after the last backup does come back,** because no list names it. If you know of such a dataset or photo, ask its owner to delete it again before others use the system.
 
 Restoring needs an empty system. The script refuses one that runs or that already holds data, so it cannot replace a server that is in use.
 

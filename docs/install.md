@@ -90,7 +90,7 @@ Another web server works too, if it does what the [example](examples/Caddyfile) 
 
 Geotrove sends the links that confirm an address, reset a password and invite people. It also tells people about datasets that are shared with them, and owners about files that are ready or have failed. Set up your mail server as the [README](../README.md#try-it) says, and send a test.
 
-Until you do, each email is written to `docker compose logs worker` instead. Anyone who can read that log can use the links in it, and reads the names of private datasets and files.
+Until you do, each email is written to `docker compose logs worker` instead. Anyone who can read that log can use the links in it, and reads the names of private datasets and files. Originals of checked photos are not deleted either, because their owners have to be told before.
 
 ## Make the first administrator
 
