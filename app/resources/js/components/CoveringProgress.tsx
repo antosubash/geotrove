@@ -1,11 +1,11 @@
-import { Callout, Text } from '@fluxui-dev/react';
+import { Button, Callout, Text } from '@fluxui-dev/react';
 import { usePoll } from '@inertiajs/react';
 
 import { type Photos, photos as countOf } from '@/lib/photos';
 
 /** How far covering faces and number plates has come, and what the owner cannot rely on. */
-export default function CoveringProgress({ photos }: { photos: Photos }) {
-    const { waiting, covered } = photos;
+export default function CoveringProgress({ datasetId, photos }: { datasetId: string; photos: Photos }) {
+    const { waiting, covered, to_check: toCheck, unsure } = photos;
     if (waiting + covered === 0) {
         return null;
     }
@@ -14,11 +14,26 @@ export default function CoveringProgress({ photos }: { photos: Photos }) {
         <Callout heading={waiting > 0 ? 'Faces and number plates are being covered' : 'Faces and number plates'}>
             {waiting > 0 && <Waiting key={intervalOf(waiting)} waiting={waiting} total={waiting + covered} />}
             {covered > 0 && (
-                <Text>
-                    A program has looked for faces and number plates in {countOf(covered)}, to cover them. It can miss
-                    some, so look at every photo yourself. The originals stay as they are, and only you can download
-                    them.
-                </Text>
+                <>
+                    <Text>
+                        A program has looked for faces and number plates in {countOf(covered)}, to cover them. It can
+                        miss some, so look at every photo yourself. The originals stay as they are, and only you can
+                        download them.
+                    </Text>
+                    <Text variant="strong">
+                        {toCheck > 0
+                            ? `${countOf(toCheck)} still ${toCheck === 1 ? 'has' : 'have'} to be checked.`
+                            : 'No photo is left to check.'}
+                        {unsure > 0 && ` The program was unsure about ${unsure.toLocaleString()} of them.`}
+                    </Text>
+                    <Button
+                        href={`/datasets/${datasetId}/check`}
+                        variant={toCheck > 0 ? 'primary' : undefined}
+                        className="self-start"
+                    >
+                        {toCheck > 0 ? 'Check the photos' : 'Look at the checked photos'}
+                    </Button>
+                </>
             )}
         </Callout>
     );

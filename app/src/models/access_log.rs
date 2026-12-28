@@ -21,13 +21,17 @@ pub enum Action {
     OwnerChange,
     /// An administrator gave a reason and may see the dataset for one hour.
     AdminOpen,
+    /// Someone who checks a collection hid one of its photos.
+    Withhold,
+    /// They ended that.
+    ShowAgain,
 }
 
-/// What an administrator did, or how they let someone in. It holds names and no ids, because it must outlast what it
-/// names.
+/// What an administrator did, how they let someone in, or what someone decided about a photo. It holds names and no ids,
+/// because it must outlast what it names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::Json)]
 pub struct Details {
-    /// The name and address of the administrator as they were then.
+    /// The name and address of whoever did it, as they were then.
     pub by: String,
     #[serde(flatten)]
     pub deed: Deed,
@@ -63,6 +67,13 @@ pub enum Deed {
     Opened {
         reason: String,
     },
+    /// With the file name of the photo.
+    PhotoWithheld {
+        photo: String,
+    },
+    PhotoShownAgain {
+        photo: String,
+    },
     /// Of an opening or a download: the administrator added this person to a group that can open the dataset.
     ThroughGroup {
         group: String,
@@ -88,6 +99,8 @@ pub struct AccessLog {
     pub version_id: Option<Uuid>,
     /// Empty when it was the original.
     pub attachment_id: Option<Uuid>,
+    /// The photo of a collection that this is about. It may be gone since.
+    pub image_id: Option<Uuid>,
     pub action: Action,
     /// Where the download started: above 0 when it continues an earlier one or asks for a piece.
     pub bytes_from: Option<i64>,

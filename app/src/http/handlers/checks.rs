@@ -1,0 +1,74 @@
+//! Where the owner of a collection looks at each photo and says which may be shown.
+
+use laravel::auth::Auth;
+use laravel::http::Response;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde_json::json;
+
+use crate::models::{Dataset, DatasetKind, Image, User};
+use crate::policies::Visitor;
+use crate::services::checking::{self, Show};
+
+/// Something else in the address counts as left out.
+#[laravel::query]
+struct Wanted {
+    show: Option<Show>,
+    /// How many photos at the start of the list the person has stepped over.
+    skip: Option<u64>,
+}
+
+pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
+    let dataset = Dataset::managed_or_404(&auth, id).await?;
+    if dataset.kind != DatasetKind::Images {
+        return Err(laravel::abort(404));
+    }
+    let visitor = Visitor::of(&auth).await?;
+    let wanted = request.query::<Wanted>().await?;
+    let (show, skip) = (wanted.show.unwrap_or_default(), wanted.skip.unwrap_or(0));
+
+    Ok(inertia::render(
+        "datasets/check",
+        props! {
+            "dataset" => json!({ "id": dataset.id, "title": dataset.title }),
+            show,
+            skip,
+            "counts" => checking::counts(&visitor, &dataset).await?,
+            "photos" => checking::list(&visitor, &dataset, show, skip).await?,
+        },
+    ))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Check {
+    /// The run whose copy was on the screen.
+    #[validate(required)]
+    run: Option<Uuid>,
+}
+
+pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let image = Image::managed_or_404(&auth, id).await?;
+    let form = request.validate::<Check>().await?;
+    let run_id = form.run.ok_or_else(|| laravel::abort(422))?;
+    checking::check(&Visitor::of(&auth).await?, &image, run_id).await?;
+
+    Ok(Response::new(()).with_status(204))
+}
+
+pub async fn withhold(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    set_withheld(&auth, id, true).await
+}
+
+pub async fn show_again(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    set_withheld(&auth, id, false).await
+}
+
+async fn set_withheld(auth: &Auth<User>, id: Uuid, is_withheld: bool) -> laravel::Result<Response> {
+    let image = Image::managed_or_404(auth, id).await?;
+    checking::withhold(&Visitor::of(auth).await?, &image, is_withheld).await?;
+
+    Ok(Response::new(()).with_status(204))
+}

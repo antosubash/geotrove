@@ -139,6 +139,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             When an administrator gives a dataset to a new owner, its log keeps the names and email
                             addresses of all three. Both owners get an email that names the administrator.
                         </Fact>
+                        <Fact>
+                            When someone withholds a photo of a collection or shows it again, the log keeps their name
+                            and email address and the name of the file. Who checked a photo is stored too, but shown to
+                            nobody.
+                        </Fact>
                         <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
                     </Part>
                     <Part title="Your visits">
@@ -184,6 +189,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             owners and administrators who gave a reason, which keep names and email addresses as they
                             were. If you were an administrator, your name and email address also stay with the people
                             you added to groups, and with their lines in the log.
+                        </Fact>
+                        <Fact>
+                            The lines about withheld photos also keep the name and email address of whoever did it.
                         </Fact>
                         <Fact>
                             An email to you, or one that names you, that could not be sent is removed after the same

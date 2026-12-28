@@ -110,6 +110,8 @@ impl World {
                 Version::Images => {
                     let version = photos::archive_of(dataset).await?;
                     let image = photos::photo(&version, "walk.jpg", Some(photos::PLACE)).await?;
+                    let image = photos::cover(image, &json!([])).await?;
+                    values.insert("run", image.current_run_id.unwrap_or_default().to_string());
                     values.insert("image", image.id.to_string());
                     private.push(image.id.to_string());
                     (version, None)

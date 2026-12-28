@@ -26,8 +26,9 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
         await expect(page.getByText('It can miss some, so look at every photo yourself.')).toBeVisible();
         archive.remove();
         // The drawing holds a person under an umbrella and a car from the side.
+        await page.getByRole('link', { name: 'Check the photos' }).click();
         await expect(page.getByText('There is a person, but no face was found')).toBeVisible();
-        const address = await page.getByRole('link', { name: 'photo-001.jpg' }).getAttribute('href');
+        const address = await page.getByRole('link', { name: 'Open in full size' }).getAttribute('href');
         const plate = await page.evaluate(async (address) => {
             const photo = await createImageBitmap(await (await fetch(address!)).blob());
             const canvas = new OffscreenCanvas(photo.width, photo.height).getContext('2d')!;
@@ -36,6 +37,24 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
             return [...canvas.getImageData(photo.width * 0.43, photo.height * 0.763, 1, 1).data];
         }, address);
         expect(Math.max(...plate.slice(0, 3))).toBeLessThan(24);
+    });
+
+    await test.step('the owner checks the photo with a key, and withholds it', async () => {
+        const photo = page.getByRole('region', { name: 'Photo to check' });
+        await expect(photo.getByRole('img')).toHaveJSProperty('complete', true);
+        await accessible(page);
+        // A key that comes too soon is ignored, so that nobody approves a photo unseen.
+        await expect(async () => {
+            await photo.press('Enter', { timeout: 1000 });
+            await expect(page.getByText('There is no photo left to check.')).toBeVisible({ timeout: 1000 });
+        }).toPass();
+        await page.getByRole('link', { name: 'Checked 1' }).click();
+        // Until the next list is there, a key goes to the old one, which is at its end.
+        await expect(photo.getByRole('img')).toHaveJSProperty('complete', true);
+        await photo.press('w');
+        await expect(page.getByRole('link', { name: 'Withheld 1' })).toBeVisible();
+        await page.getByRole('link', { name: 'Back to the collection' }).click();
+        await expect(page.getByText('No photo is left to check.')).toBeVisible();
         await remove(page);
     });
 

@@ -22,5 +22,28 @@
         "right": "manage",
         "version": "images",
         "answer": 200
+    },
+    "GET /datasets/{dataset}/check": {
+        "right": "manage",
+        "version": "images",
+        "answer": 200
+    },
+    "POST /images/{image}/check": {
+        "right": "manage",
+        "version": "images",
+        "send": {
+            "run": "{run}"
+        },
+        "answer": 204
+    },
+    "POST /images/{image}/withhold": {
+        "right": "manage",
+        "version": "images",
+        "answer": 204
+    },
+    "DELETE /images/{image}/withhold": {
+        "right": "manage",
+        "version": "images",
+        "answer": 204
     }
 }

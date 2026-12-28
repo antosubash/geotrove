@@ -26,6 +26,10 @@ struct Line {
     attached: bool,
     /// Empty for an original, and once the attached file is gone.
     attachment: Option<String>,
+    /// Set when it was a photo of a collection.
+    pictured: bool,
+    /// The file name of the photo. Empty for anything else, and once the photo is gone.
+    photo: Option<String>,
     /// The latest of what the line stands for.
     at: Timestamp,
     /// How often, for a line that stands for several: the downloads of one day, or what guests did.
@@ -42,6 +46,7 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
         .left_join("users as u", col("u.id").eq(col("l.user_id")))
         .left_join("dataset_versions as v", col("v.id").eq(col("l.version_id")))
         .left_join("attachments as a", col("a.id").eq(col("l.attachment_id")))
+        .left_join("images as i", col("i.id").eq(col("l.image_id")))
         .select((
             col("l.action"),
             col("u.name"),
@@ -51,6 +56,8 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
             col("l.details"),
             db::raw!("l.attachment_id is not null").alias("attached"),
             col("a.name").alias("attachment"),
+            db::raw!("l.image_id is not null").alias("pictured"),
+            col("i.name").alias("photo"),
             db::raw!("max(l.created_at)").alias("at"),
             db::raw!("greatest(1, count(*) filter (where coalesce(l.bytes_from, 0) = 0))").alias("times"),
         ))
@@ -64,6 +71,8 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
             db::raw!("l.details"),
             db::raw!("l.attachment_id"),
             db::raw!("a.name"),
+            db::raw!("l.image_id"),
+            db::raw!("i.name"),
             db::raw!("case when l.user_id is null or l.action = 'download' then l.created_at::date end"),
             db::raw!("case when l.user_id is not null and l.action <> 'download' then l.id end"),
         ])

@@ -6,7 +6,7 @@ import CoveringProgress from '@/components/CoveringProgress';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest } from '@/components/DatasetFile';
 import Favourite from '@/components/Favourite';
-import { FailedPhotos, UnplacedPhotos, UnsurePhotos } from '@/components/PhotoLists';
+import { FailedPhotos, UnplacedPhotos } from '@/components/PhotoLists';
 import PhotoMap from '@/components/PhotoMap';
 import type { Storage } from '@/components/StorageUse';
 import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
@@ -56,7 +56,7 @@ export default function Collection({
                     <Text className="mt-2">Only you can see this collection. Sharing photos is not possible yet.</Text>
                 </div>
 
-                <CoveringProgress photos={photos} />
+                <CoveringProgress datasetId={dataset.id} photos={photos} />
                 {hasPhotos && (
                     <div className="flex flex-col gap-3">
                         <Text>{countOf(photos.placed)} on the map</Text>
@@ -69,7 +69,6 @@ export default function Collection({
                         />
                     </div>
                 )}
-                <UnsurePhotos list={photos.unsure} />
                 <UnplacedPhotos list={photos.unplaced} placing={placing?.id} onPlace={setPlacing} />
                 <FailedPhotos list={photos.failed} />
                 {latest?.status === 'ready' && leftOut(latest) && (

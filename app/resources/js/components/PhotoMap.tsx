@@ -289,6 +289,11 @@ function ChosenPhoto({
             </Link>
             <Text>{facts.join(' · ')}</Text>
             {photo.state === 'waiting' && <Text>Faces and number plates are not covered yet.</Text>}
+            {photo.withheld ? (
+                <Text>This photo is withheld.</Text>
+            ) : (
+                photo.state === 'cleaned' && <Text>Nobody has checked this photo yet.</Text>
+            )}
             <div className="flex flex-wrap items-center gap-3">
                 {photos.length > 1 && (
                     <>

@@ -86,6 +86,7 @@ pub async fn original(
             user_id: user_id,
             dataset_id: image.dataset_id,
             version_id: image.version_id,
+            image_id: image.id,
             action: Action::Download,
             bytes_from: 0,
             through: visitor.through().way(),
