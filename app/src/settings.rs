@@ -8,6 +8,7 @@
 mod brand;
 mod institute;
 mod mail;
+mod privacy;
 mod secret;
 
 use std::num::{NonZeroU32, NonZeroU64};
@@ -19,6 +20,7 @@ use serde_json::Value;
 pub use self::brand::{InstituteLogo, InstituteName};
 pub use self::institute::{Google, Institute, Microsoft, OPENID, OpenId, System};
 pub use self::mail::{Encryption, MailServer};
+pub use self::privacy::PrivacyNotice;
 pub use self::secret::Secret;
 use crate::services::institute_brand;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
@@ -38,6 +40,11 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "The logo of the institute that runs this system, for the same places as institute_name. A PNG or JPEG \
              picture in RGB colours that is easy to see on white, of at most 2 MB and 4,000 pixels on each side, uploaded on the administrators' settings page. Not set: only the \
              logo of Geotrove shows"
+        }
+        "privacy_notice" => {
+            "What your institute says about personal data: who is responsible, how to reach them, and how long you keep \
+             what. Plain text of up to 20,000 characters. It stands on the privacy page above what Geotrove itself \
+             stores. Not set: only the second part shows"
         }
         "microsoft_client_secret" => "The secret of the client in microsoft_sign_in",
         "microsoft_sign_in" => {
@@ -115,7 +122,7 @@ pub fn is_secret(name: &str) -> bool {
 /// about signing in too, but it opens nothing in either position.
 pub fn is_open_to_administrators(name: &str) -> bool {
     can_be_off(name)
-        || is_line_of_text(name)
+        || is_text(name)
         || is_picture(name)
         || matches!(
             name,
@@ -123,9 +130,14 @@ pub fn is_open_to_administrators(name: &str) -> bool {
         )
 }
 
-/// Whether it is any line of text, also one that looks like a number.
-pub fn is_line_of_text(name: &str) -> bool {
-    name == "institute_name"
+/// Whether it is any text, also one that looks like a number.
+pub fn is_text(name: &str) -> bool {
+    name == "institute_name" || has_many_lines(name)
+}
+
+/// Whether it is a text of many lines.
+pub fn has_many_lines(name: &str) -> bool {
+    name == "privacy_notice"
 }
 
 /// Whether it is a picture, which only a form can send.
@@ -166,7 +178,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
     }
     let value = if is_secret(setting.name()) {
         serde_json::to_value(Secret::new(text)?)?
-    } else if is_line_of_text(setting.name()) {
+    } else if is_text(setting.name()) {
         Value::from(text)
     } else {
         match serde_json::from_str(text) {
@@ -205,6 +217,11 @@ pub fn institute_name() -> Option<InstituteName> {
 
 #[flag]
 pub fn institute_logo() -> Option<InstituteLogo> {
+    None
+}
+
+#[flag]
+pub fn privacy_notice() -> Option<PrivacyNotice> {
     None
 }
 

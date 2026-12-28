@@ -137,5 +137,13 @@ async fn ask_secret(console: &mut Console) -> laravel::Result<String> {
 }
 
 fn shown(setting: &AnyFlag, value: &Value) -> String {
-    settings::shown(setting, value).unwrap_or_else(|| "not set".to_owned())
+    let Some(text) = settings::shown(setting, value) else {
+        return "not set".to_owned();
+    };
+
+    // A page of text would tear the table apart.
+    match text.split_once('\n') {
+        Some((first, _)) => format!("{first} …"),
+        None => text,
+    }
 }

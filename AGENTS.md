@@ -50,6 +50,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators change the settings that cannot open private data on a page.
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
+- A privacy page says which personal data the system stores, below a text that administrators write.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 - A program covers the faces and number plates that it finds in those photos.
 - Administrators are warned by email and on their screens when something breaks.
@@ -98,6 +99,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The setting `upload_limit` holds the largest file, 1 GB by default. Read it with `UploadLimit::current()`, never write the number elsewhere. It will rise to 300 GB, so no code holds a whole file in memory.
 - Uploaded files are hostile until checked. Only the converter opens them with GDAL. It has no network, and each job sees only its own files.
 - Never log a password, session, token or key. A link that holds a secret carries it in the query, never in the path.
+- `app/resources/js/pages/privacy.tsx` tells people which personal data is stored and who sees it. Whatever stores more, keeps it for another time or shows it to someone else changes that page in the same pull request.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
 
 ## Code

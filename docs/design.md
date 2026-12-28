@@ -175,7 +175,7 @@ Other rules:
 
 - Raster values shown on the map are compared with GDAL’s results for the same points.
 - Backups are restored on a test server on a schedule, not only taken.
-- Every download of non-public data is logged. For now, log entries are kept without a time limit, although they hold names.
+- Every download of non-public data is logged. For now, log entries are kept without a time limit, although they hold names. The privacy page tells people so, and the institute adds its own text there.
 
 ## Open decisions
 

@@ -196,6 +196,7 @@ For every situation and person, one more test compares the page with the catalog
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
+| `GET /privacy` | everyone, also guests | #139 |
 | `GET /versions/{version}/style`, `PUT` and `DELETE` on it | edit | #45 |
 | `GET /datasets/{dataset}/log` | manage | #48 |
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
