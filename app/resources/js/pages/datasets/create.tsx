@@ -2,6 +2,7 @@ import { Button, Checkbox, Heading, Input, Link, Radio, Text, Textarea } from '@
 import { Form, Head } from '@inertiajs/react';
 import { useState } from 'react';
 
+import LicenceField from '@/components/LicenceField';
 import PhotoLicence from '@/components/PhotoLicence';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -51,13 +52,7 @@ export default function Create({ photo_licences }: { photo_licences: string[] })
                             />
                         </>
                     ) : (
-                        <Input
-                            name="licence"
-                            label="Licence"
-                            description="Under which terms others may use the data, such as CC BY 4.0."
-                            maxLength={255}
-                            required
-                        />
+                        <LicenceField />
                     )}
 
                     <div className="flex gap-3">

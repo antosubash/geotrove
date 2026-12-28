@@ -32,12 +32,20 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             const { page } = owner;
             await page.goto('/datasets/create');
             await page.getByLabel('Title').fill(file.title);
-            await page.getByLabel('Licence').fill('CC BY 4.0');
+            await page.getByLabel('Licence').selectOption('CC BY 4.0');
             await page.getByRole('button', { name: 'Create dataset' }).click();
             await expect(page.getByRole('heading', { name: file.title })).toBeVisible();
 
             const tile = drawnTile(page, file.tiles);
             await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
+            // A cancelled upload leaves nothing behind, and the same file can go up at once.
+            const part = '**/versions/*/parts/*';
+            await page.route(part, () => {});
+            await page.getByRole('button', { name: 'Upload', exact: true }).click();
+            page.once('dialog', (dialog) => void dialog.accept());
+            await page.getByRole('button', { name: 'Cancel upload' }).click();
+            await expect(page.getByText('The upload was cancelled.')).toBeVisible();
+            await page.unroute(part);
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);
@@ -171,7 +179,10 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
 
     await page.goto('/datasets/create');
     await page.getByLabel('Title').fill(`Snow_depth_${'measured_every_winter_'.repeat(5)}`);
-    await page.getByLabel('Licence').fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
+    await page.getByLabel('Licence').selectOption('other');
+    await page
+        .getByLabel('Name of the licence')
+        .fill('Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International');
     await page.getByRole('button', { name: 'Create dataset' }).click();
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
     const dataset = new URL(page.url()).pathname;
