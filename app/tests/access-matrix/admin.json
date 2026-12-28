@@ -37,5 +37,42 @@
             "value": "2000000000"
         },
         "answer": "302 /"
+    },
+    "GET /admin/groups": {
+        "right": "administer",
+        "answer": 200
+    },
+    "POST /admin/groups": {
+        "right": "administer",
+        "send": {
+            "name": "Soil team"
+        },
+        "answer": "302 /admin/groups/{id}"
+    },
+    "GET /admin/groups/{group}": {
+        "right": "administer",
+        "answer": 200
+    },
+    "PATCH /admin/groups/{group}": {
+        "right": "administer",
+        "send": {
+            "name": "Soil team"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /admin/groups/{group}": {
+        "right": "administer",
+        "answer": "302 /admin/groups"
+    },
+    "POST /admin/groups/{group}/members": {
+        "right": "administer",
+        "send": {
+            "email": "{email}"
+        },
+        "answer": "302 /"
+    },
+    "DELETE /admin/groups/{group}/members/{user}": {
+        "right": "administer",
+        "answer": "302 /"
     }
 }

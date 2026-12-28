@@ -45,15 +45,8 @@ pub async fn index(auth: Auth<User>, Query(Search { search }): Query<Search>) ->
     Ok(inertia::render("admin/accounts", props! { search, users }))
 }
 
-/// The database counts up to what fits an i64, so the rest is not found either.
-async fn account_or_404(id: i64) -> laravel::Result<User> {
-    let id = u64::try_from(id).map_err(|_| laravel::abort(404))?;
-
-    User::find(id).await?.ok_or_else(|| laravel::abort(404))
-}
-
 pub async fn disable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
-    let user = account_or_404(id).await?;
+    let user = accounts::found_or_404(id).await?;
     let own_id = auth.id().await?;
     if own_id == Some(user.id) {
         return Err(laravel::abort_with(409, "You cannot disable your own account."));
@@ -66,7 +59,7 @@ pub async fn disable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Resu
 }
 
 pub async fn enable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
-    let user = account_or_404(id).await?;
+    let user = accounts::found_or_404(id).await?;
     accounts::enable(&user).await?;
     let own_id = auth.id().await?;
     tracing::info!(user.id = user.id, by = own_id, "account enabled");

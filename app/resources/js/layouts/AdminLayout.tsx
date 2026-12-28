@@ -7,6 +7,7 @@ import AppLayout from '@/layouts/AppLayout';
 const SCREENS = [
     ['Overview', '/admin'],
     ['Accounts', '/admin/accounts'],
+    ['Groups', '/admin/groups'],
     ['Storage', '/admin/storage'],
     ['Failed conversions', '/admin/conversions'],
     ['Settings', '/admin/settings'],
@@ -26,7 +27,7 @@ export default function AdminLayout({ title, children }: { title: string; childr
                 {/* Wraps, so that no screen, the current one included, is out of sight on a phone. */}
                 <Navbar aria-label="Administration" className="mt-2 mb-6 flex-wrap">
                     {SCREENS.map(([name, href]) => (
-                        <Navbar.Item key={href} href={href} current={url.split('?')[0] === href}>
+                        <Navbar.Item key={href} href={href} current={isCurrent(url, href)}>
                             {name}
                         </Navbar.Item>
                     ))}
@@ -38,4 +39,11 @@ export default function AdminLayout({ title, children }: { title: string; childr
             </div>
         </AppLayout>
     );
+}
+
+/** Also on the pages below a screen. */
+function isCurrent(url: string, href: string): boolean {
+    const path = url.split('?')[0];
+
+    return path === href || (href !== '/admin' && path.startsWith(`${href}/`));
 }

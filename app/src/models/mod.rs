@@ -13,7 +13,7 @@ mod style;
 mod user;
 mod zenodo_import;
 
-pub use access_log::{AccessLog, Action, Way};
+pub use access_log::{AccessLog, Action, Details, Way};
 pub use attachment::Attachment;
 pub use dataset::{AgreedAccess, Dataset, DatasetKind};
 pub use dataset_deletion::DatasetDeletion;

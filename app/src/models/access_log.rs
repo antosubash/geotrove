@@ -1,4 +1,5 @@
 use laravel::cache;
+use laravel::db;
 use laravel::model::{create, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -13,6 +14,18 @@ use crate::policies::Visitor;
 pub enum Action {
     Download,
     Open,
+    /// An administrator changed a group that gives access to the dataset.
+    GroupChange,
+}
+
+/// What a line says besides who, when and what. It holds names and no ids, because it must outlast what it names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::Json)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Details {
+    MemberAdded { group: String, person: String },
+    MemberRemoved { group: String, person: String },
+    GroupRenamed { group: String, before: String },
+    GroupDeleted { group: String },
 }
 
 /// The way in, without the token.
@@ -40,6 +53,8 @@ pub struct AccessLog {
     pub through: Way,
     /// The token of a script or an assistant. It may have ended since.
     pub token_id: Option<i64>,
+    /// Only for what administrators do.
+    pub details: Option<Details>,
     pub created_at: Timestamp,
 }
 

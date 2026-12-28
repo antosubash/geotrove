@@ -3,12 +3,19 @@ import { Head } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
 
+type Details =
+    | { kind: 'member_added' | 'member_removed'; group: string; person: string }
+    | { kind: 'group_renamed'; group: string; before: string }
+    | { kind: 'group_deleted'; group: string };
+
 interface Line {
-    action: 'download' | 'open';
+    action: 'download' | 'open' | 'group_change';
     name: string | null;
     guest: boolean;
     version: number | null;
     through: 'browser' | 'script' | 'assistant';
+    /** Set for what an administrator did. */
+    details: Details | null;
     attached: boolean;
     attachment: string | null;
     at: string;
@@ -35,7 +42,8 @@ export default function Log({ dataset, entries }: Props) {
 
                 <Text>
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Of your own use, only downloads are listed.
+                    assistant. Of your own use, only downloads are listed. When an administrator changes a group that
+                    the dataset is open to, that is listed too.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -83,6 +91,8 @@ function who(line: Line): string {
 }
 
 function what(line: Line): string {
+    if (line.details) return changed(line.details);
+
     const action = line.action === 'download' ? 'Downloaded' : 'Opened';
     const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
     const version = line.version === null ? '' : ` version ${line.version}`;
@@ -90,6 +100,19 @@ function what(line: Line): string {
     const times = line.times > 1 ? `, ${line.times} times` : '';
 
     return `${action}${file}${version}${way}${times}`;
+}
+
+function changed(details: Details): string {
+    switch (details.kind) {
+        case 'member_added':
+            return `Administrator: added ${details.person} to the group “${details.group}”`;
+        case 'member_removed':
+            return `Administrator: removed ${details.person} from the group “${details.group}”`;
+        case 'group_renamed':
+            return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
+        case 'group_deleted':
+            return `Administrator: deleted the group “${details.group}”`;
+    }
 }
 
 /** Guests are counted for a whole day in UTC, so their lines have no time. */

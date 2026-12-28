@@ -17,7 +17,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::levels::{arrange, hold_all_back};
-use super::{People, people, photos, raster, tile_at, user, vector};
+use super::{People, group_of, people, photos, raster, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -77,7 +77,10 @@ impl World {
             )
             .first_or_fail()
             .await?;
+        // Gives access to nothing.
+        let group = group_of(&[&people.colleague]).await?;
         let mut values = BTreeMap::from([
+            ("group", group.id.to_string()),
             ("project", people.project.id.to_string()),
             ("member", member.id.to_string()),
             ("invitation", invitation.id.to_string()),
@@ -307,7 +310,13 @@ pub fn answer(app: &Application, response: &TestResponse) -> Value {
         .unwrap_or(&location);
     let path: Vec<_> = path
         .split('/')
-        .map(|part| if part.parse::<Uuid>().is_ok() { "{id}" } else { part })
+        .map(|part| {
+            if part.parse::<Uuid>().is_ok() || part.parse::<u64>().is_ok() {
+                "{id}"
+            } else {
+                part
+            }
+        })
         .collect();
 
     let errors = if response.session("errors").is_some() {

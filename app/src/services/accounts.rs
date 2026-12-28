@@ -20,6 +20,13 @@ pub async fn confirmed(email: &str) -> laravel::Result<Option<User>> {
     Ok(user.filter(MustVerifyEmail::has_verified_email))
 }
 
+/// For the administration screens. The database counts up to what fits an i64, so the rest is not found either.
+pub async fn found_or_404(id: i64) -> laravel::Result<User> {
+    let id = u64::try_from(id).map_err(|_| laravel::abort(404))?;
+
+    User::find(id).await?.ok_or_else(|| laravel::abort(404))
+}
+
 /// Finds the account of a session, a remembered browser, a login form or a reset link.
 ///
 /// It never finds a disabled account, so such a person is a guest from their next request on.
