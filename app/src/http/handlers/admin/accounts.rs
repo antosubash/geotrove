@@ -55,15 +55,8 @@ pub async fn index(auth: Auth<User>, Query(Search { search }): Query<Search>) ->
     ))
 }
 
-/// The database counts up to what fits an i64, so the rest is not found either.
-async fn account_or_404(id: i64) -> laravel::Result<User> {
-    let id = u64::try_from(id).map_err(|_| laravel::abort(404))?;
-
-    User::find(id).await?.ok_or_else(|| laravel::abort(404))
-}
-
 pub async fn disable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
-    let user = account_or_404(id).await?;
+    let user = accounts::found_or_404(id).await?;
     let own_id = auth.id().await?;
     if own_id == Some(user.id) {
         return Err(laravel::abort_with(409, "You cannot disable your own account."));
@@ -76,7 +69,7 @@ pub async fn disable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Resu
 }
 
 pub async fn enable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
-    let user = account_or_404(id).await?;
+    let user = accounts::found_or_404(id).await?;
     accounts::enable(&user).await?;
     let own_id = auth.id().await?;
     tracing::info!(user.id = user.id, by = own_id, "account enabled");
@@ -99,7 +92,7 @@ pub async fn limit_storage(
     Params(id): Params<i64>,
     Valid(StorageLimit { gigabytes }): Valid<StorageLimit>,
 ) -> laravel::Result<Redirect> {
-    let mut user = account_or_404(id).await?;
+    let mut user = accounts::found_or_404(id).await?;
     let bytes = gigabytes.map(|gigabytes| (gigabytes * GIGABYTE).round() as i64);
     update!(user { storage_limit: bytes }).await?;
     let own_id = auth.id().await?;

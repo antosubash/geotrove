@@ -169,11 +169,13 @@ For every situation and person, one more test compares the page with the catalog
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
 | `project_members` | `user_id` becomes nullable; `group_id nullable`, with the same rules | #40 |
 | `groups`, `group_members` | `id, name unique, timestamps`; `group_id, user_id`, unique together | #40 |
+| `group_members` | `added_by nullable`, the name and address of the administrator who added them | #68 |
 | `users` | `staff_until timestamp nullable`, set by sign-in; `staff_by_hand_until timestamp nullable`, set by the command. Someone is staff while either lies ahead | #40 or #41 |
 | `users` | `password` becomes nullable; `provider nullable`, `provider_id nullable`, unique together | #41 |
 | `users` | `is_admin bool`, false by default; `disabled_at nullable`, `last_login_at nullable` | #49 |
 | `users` | `new_email nullable`, the address that waits to be confirmed. Until then `email` counts | #137 |
 | `users` | `two_factor nullable`, encrypted: the secret of the authenticator app and the unused recovery codes | #140 |
+| `users` | `wants_emails bool`, true by default: whether they are told about shared datasets and finished files | #148 |
 | `invitations` | `id uuid, dataset_id, email, token_hash unique, invited_by, access_until nullable, expires_at, accepted_at nullable, timestamps`, unique on dataset and email | #65 |
 | `access_logs` | `action` gains `open`; `user_id`, `version_id` and `bytes_from` become nullable | #48 or #29 |
 | `access_logs` | `action` gains `admin_open`, `group_change` and `owner_change`; `details jsonb nullable` holds the reason and names | #68 |
@@ -203,6 +205,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
 | `GET`, `PATCH` and `DELETE /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137, #138 |
 | `GET`, `POST` and `DELETE /account/two-step`, `POST /account/two-step/confirm`, `POST /account/two-step/recovery-codes` | the same, once they have just confirmed their password | #140 |
+| `PUT /account/emails` | signed in and verified, for their own account | #148 |
 | `GET` and `POST /confirm-password` | signed in | #140 |
 | `GET` and `POST /login/code` | guests who have given the right password | #140 |
 | `/admin/groups` and its members; `POST /admin/datasets/{dataset}/openings`; `PATCH /admin/datasets/{dataset}/owner` | administrators | #68 |
@@ -600,6 +603,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 - an administrator who loses the role loses the opening at once
 - a dataset can move to another verified account, but not to the administrator who moves it; the old owner loses access and gets an email, and the new owner sees who moved it in the log
 - administrators cannot add themselves to a group; adding anyone writes `group_change` with both names to the log of each dataset that the group reaches, where its owner sees it
+- when someone in a group opens or downloads a dataset, its log names the group and the administrator who added them, also if they joined before the group could open it
 - adding someone to a group shows how many datasets this opens, without naming them
 
 Two administrators, or one with a second account, can still work together. The record names them, but nothing stops them.

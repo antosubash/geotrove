@@ -46,6 +46,10 @@ pub struct User {
     /// How many bytes this person may store, if not the usual limit. Only an administrator sets it.
     #[serde(skip)]
     pub storage_limit: Option<i64>,
+    /// Whether they are told about shared datasets and finished files. What keeps the account safe is always sent.
+    #[serde(skip)]
+    #[default]
+    pub wants_emails: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -54,6 +58,11 @@ impl User {
     /// Whether the institute account is the only way in, so that the name and address come from there.
     pub fn signs_in_only_through_institute(&self) -> bool {
         self.provider_id.is_some() && self.password.is_none()
+    }
+
+    /// For a record of who did something. With the address, because anyone can take the name of somebody else.
+    pub fn name_and_address(&self) -> String {
+        format!("{} ({})", self.name, self.email)
     }
 
     /// Whether a password without a second step opens the account.

@@ -14,7 +14,7 @@ use laravel::{db, storage};
 use md5::{Digest, Md5};
 use tokio::sync::Mutex;
 
-use crate::jobs::{ConvertVersion, ImportZenodo, import_zenodo};
+use crate::jobs::{ConvertVersion, ImportZenodo, TellAboutFile, import_zenodo};
 use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
@@ -188,6 +188,7 @@ pub async fn give_up(files: &LargeFiles, version_id: Uuid, reason: Option<String
             failure_reason: reason,
         })
         .await?;
+        TellAboutFile { version_id }.dispatch().await?;
 
         Ok(Some(version))
     })

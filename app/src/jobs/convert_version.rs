@@ -10,7 +10,7 @@ use laravel::time::Timestamp;
 use laravel::{db, task};
 use serde_json::{Value, json};
 
-use crate::jobs::CoverPhotos;
+use crate::jobs::{CoverPhotos, TellAboutFile};
 use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
 use crate::services::converter::{self, Ended};
 use crate::services::images::{self, Imported};
@@ -120,12 +120,15 @@ impl ConvertVersion {
         // Without a reason, the page says that the server is to blame.
         let reason = error.downcast_ref::<Refused>().map(|Refused(reason)| reason.clone());
         let (id, now): (Uuid, Timestamp) = (self.version_id, laravel::now().into());
-        db::query!(
+        let failed = db::query!(
             "UPDATE dataset_versions SET status = 'failed', failure_reason = {reason}, updated_at = {now}
              WHERE id = {id} AND status = 'converting'"
         )
         .update()
         .await?;
+        if failed > 0 {
+            TellAboutFile { version_id: id }.dispatch().await?;
+        }
         // The hourly clean-up tries again.
         images::clean_up(Some(id)).await.unwrap_or_else(laravel::report);
 
@@ -300,7 +303,7 @@ async fn store(
     let now: Timestamp = laravel::now().into();
     db::transaction(async |_| {
         let released_at = versions::release_date(&version).await?;
-        db::query!(
+        let stored = db::query!(
             "UPDATE dataset_versions
              SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL,
                  updated_at = {now}, released_at = {released_at},
@@ -308,11 +311,14 @@ async fn store(
              WHERE id = {id} AND status = 'converting'"
         )
         .update()
-        .await
-    })
-    .await?;
+        .await?;
+        if stored > 0 {
+            TellAboutFile { version_id: id }.dispatch().await?;
+        }
 
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 fn refused(reason: impl Into<String>) -> laravel::Error {

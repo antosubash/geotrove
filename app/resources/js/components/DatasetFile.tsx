@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
+import type { Facts } from '@/lib/facts';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 
 export interface ReadyFile {
@@ -10,6 +11,9 @@ export interface ReadyFile {
     size: string;
     /** Its rows can be looked through. */
     has_table: boolean;
+    uploaded_at: string;
+    /** Missing while the file is not ready. */
+    facts: Facts | null;
 }
 
 /** The newest version, as those who may edit the dataset follow it. */

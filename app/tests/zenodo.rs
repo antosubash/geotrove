@@ -8,6 +8,7 @@ use std::net::TcpListener;
 use std::path::Path;
 
 use app::jobs::{ConvertVersion, ImportZenodo};
+use app::mail::FileFailedEmail;
 use app::models::{AccessLog, Attachment, Dataset, DatasetVersion, Kind, Status, User, ZenodoImport};
 use app::services::imports::remove_leftovers;
 use app::services::large_files::{LargeFiles, PART_SIZE};
@@ -16,7 +17,7 @@ use laravel::axum::body::Body;
 use laravel::http::client::{self, HttpFake, Request};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use laravel::{db, queue};
+use laravel::{db, mail, queue};
 use md5::{Digest, Md5};
 use serde_json::Value;
 use support::{comparable, grant, people, user};
@@ -476,6 +477,7 @@ async fn a_damaged_or_longer_file_ends_the_import_and_leaves_nothing(app: Applic
             .first_or_fail()
             .await?;
 
+        let mail = mail::fake();
         // Runs at once, and tells of the failure through its error.
         let _ = ImportZenodo { version_id: version.id }.dispatch().await;
 
@@ -483,6 +485,8 @@ async fn a_damaged_or_longer_file_ends_the_import_and_leaves_nothing(app: Applic
         assert_eq!(failed.status, Status::Failed);
         let told = failed.failure_reason.unwrap_or_default();
         assert!(told.contains(reason) && told.contains("read me?.txt"), "{told}");
+        let emails = mail.sent::<FileFailedEmail>();
+        assert_eq!((emails.len(), emails[0].mailable().is_import), (1, true));
         assert_nothing_stored(&app, &[&version.original_key, &attachment.key]).await?;
 
         // A worker that had lost its job may still store a file. The clean-up finds it.

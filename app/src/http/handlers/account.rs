@@ -25,6 +25,7 @@ pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {
         "account",
         props! {
             "new_email" => &user.new_email,
+            "wants_emails" => user.wants_emails,
             "two_step" => user.has_two_factor(),
             "only_through_institute" => user.signs_in_only_through_institute(),
             "owned" => accounts::owned_by(&user).await?,
@@ -49,6 +50,31 @@ pub async fn update(
     update!(user { name: form.name }).await?;
 
     Ok(Redirect::back().with("status", "Your name is changed."))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Emails {
+    #[validate(required)]
+    wanted: bool,
+}
+
+pub async fn update_emails(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<Emails>,
+) -> laravel::Result<Redirect> {
+    update!(user {
+        wants_emails: form.wanted
+    })
+    .await?;
+
+    Ok(Redirect::back().with(
+        "status",
+        match form.wanted {
+            true => "You get emails about your data.",
+            false => "You get no more emails about your data.",
+        },
+    ))
 }
 
 /// Someone who signs in only through the institute has no password, so the form refuses them.

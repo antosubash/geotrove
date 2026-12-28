@@ -1,0 +1,103 @@
+//! Emails about what happens to people's data. Each person can turn them off.
+//!
+//! They name datasets, and an email that waits in the queue is already written. So jobs wait instead, and look at the
+//! moment of sending whether the person still has access and still wants to know.
+
+use laravel::prelude::*;
+use laravel::str::Uuid;
+
+use crate::http::handlers::{account, datasets};
+use crate::mail::{DatasetSharedEmail, FileFailedEmail, FileReadyEmail, Inviter};
+use crate::models::{Dataset, DatasetVersion, Grant, Status, User, ZenodoImport};
+use crate::policies::Visitor;
+use crate::services::institute_brand;
+
+/// Someone who can be told, as the access rules see them. Nobody else gets such an email.
+async fn reader(user_id: u64) -> laravel::Result<Option<(User, Visitor)>> {
+    let visitor = Visitor::in_browser(User::find(user_id).await?);
+    let user = visitor.account().filter(|user| user.wants_emails).cloned();
+
+    Ok(user.map(|user| (user, visitor)))
+}
+
+pub async fn share(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
+    let Some((person, visitor)) = reader(user_id).await? else {
+        return Ok(());
+    };
+    let dataset = Dataset::query()
+        .with(Dataset::owner)
+        .filter(Dataset::id.eq(dataset_id) & Dataset::visible_to(&visitor))
+        .first()
+        .await?;
+    // A public dataset stays visible when it is no longer shared with them.
+    let grant = Grant::query()
+        .filter(Grant::dataset_id.eq(dataset_id) & Grant::user_id.eq(user_id) & Grant::active())
+        .first()
+        .await?;
+    let (Some(dataset), Some(grant)) = (dataset, grant) else {
+        return Ok(());
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&person)
+        .send(DatasetSharedEmail {
+            app: laravel::config().app.name.clone(),
+            owner: Inviter::from(&*dataset.owner),
+            title: dataset.title.clone(),
+            allows: grant.role.allows(),
+            url: route!(datasets::show, dataset.id)?,
+            account_url: route!(account::show)?,
+        })
+        .await?;
+
+    Ok(())
+}
+
+pub async fn file(version_id: Uuid) -> laravel::Result<()> {
+    let Some(version) = DatasetVersion::find(version_id).await? else {
+        return Ok(());
+    };
+    let Some(dataset) = Dataset::find(version.dataset_id).await? else {
+        return Ok(());
+    };
+    let Some((owner, _)) = reader(dataset.owner_id).await? else {
+        return Ok(());
+    };
+
+    let app = laravel::config().app.name.clone();
+    let url = route!(datasets::show, dataset.id)?;
+    let account_url = route!(account::show)?;
+    institute_brand::show_in_emails().await?;
+    let email = laravel::mail::to(&owner);
+    match version.status {
+        Status::Ready => {
+            email
+                .send(FileReadyEmail {
+                    app,
+                    file: version.original_name,
+                    title: dataset.title,
+                    waits_for_release: version.released_at.is_none() && version.withdrawn_at.is_none(),
+                    url,
+                    account_url,
+                })
+                .await?;
+        }
+        Status::Failed => {
+            email
+                .send(FileFailedEmail {
+                    app,
+                    file: version.original_name,
+                    title: dataset.title,
+                    // The row stays when an import fails, so it tells that from a failed conversion.
+                    is_import: ZenodoImport::find(version.id).await?.is_some(),
+                    reason: version.failure_reason,
+                    url,
+                    account_url,
+                })
+                .await?;
+        }
+        _ => {}
+    }
+
+    Ok(())
+}

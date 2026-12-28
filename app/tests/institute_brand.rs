@@ -236,13 +236,17 @@ fn whatever_sends_an_email_shows_the_institute_in_it() {
                 continue;
             }
             let code = fs::read_to_string(&path).expect("code");
-            if code.contains(".queue(") && code.contains("Email") || code.contains(".send_link(") {
+            // The test email of the server is plain text without a frame.
+            if path.ends_with("console/settings.rs") {
+                continue;
+            }
+            if code.contains("mail::to(") || code.contains(".send_link(") {
                 senders += 1;
                 assert!(code.contains("show_in_emails()"), "{}", path.display());
             }
         }
     }
-    assert!(senders >= 7, "only {senders} found");
+    assert!(senders >= 8, "only {senders} found");
 }
 
 async fn name(app: &Application, name: &str) -> laravel::Result<TestResponse> {

@@ -19,10 +19,12 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People close their own account, once they own no dataset or project any more.
 - People with a password can turn on two-step sign-in, with an authenticator app and recovery codes.
 - Administrators can require two-step sign-in of everyone who has a password.
+- People get an email when a dataset is shared with them, and owners when a file is ready or has failed; each can turn these off.
 - An owner can upload a file on the dataset page, and continue after an interruption.
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - A dataset page copies its own address with one button.
+- A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
 - A tap on a raster shows the value of each band there.
@@ -43,8 +45,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Datasets and projects can also be opened to all staff.
 - The owner of a dataset can set a day on which it becomes public.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
-- A dataset can be shared with a group, and a group can be in a project. Nobody can make or change groups on a page yet.
+- A dataset can be shared with a group, and a group can be in a project.
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
+- Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators change the settings that cannot open private data on a page.
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.

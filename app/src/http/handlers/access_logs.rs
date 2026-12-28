@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Action, Dataset, User, Way};
+use crate::models::{Action, Dataset, Details, User, Way};
 
 const PER_PAGE: u64 = 50;
 
@@ -21,6 +21,7 @@ struct Line {
     guest: bool,
     version: Option<i32>,
     through: Way,
+    details: Option<Details>,
     /// Set when it was a file that came with the original, not the original itself.
     attached: bool,
     /// Empty for an original, and once the attached file is gone.
@@ -35,7 +36,7 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
     let dataset = Dataset::managed_or_404(&auth, id).await?;
 
     // A day is a day in UTC. The pieces of one download share a line, and so does all that guests
-    // did; each visit of a person has its own. Only pieces that start a download are counted,
+    // did; each visit of a person and each change by an administrator has its own. Only pieces that start a download are counted,
     // but a day with nothing else still says 1.
     let entries = db::table("access_logs as l")
         .left_join("users as u", col("u.id").eq(col("l.user_id")))
@@ -47,6 +48,7 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
             db::raw!("l.user_id is null").alias("guest"),
             col("v.number").alias("version"),
             col("l.through"),
+            col("l.details"),
             db::raw!("l.attachment_id is not null").alias("attached"),
             col("a.name").alias("attachment"),
             db::raw!("max(l.created_at)").alias("at"),
@@ -59,10 +61,11 @@ pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Resul
             db::raw!("l.action"),
             db::raw!("v.number"),
             db::raw!("l.through"),
+            db::raw!("l.details"),
             db::raw!("l.attachment_id"),
             db::raw!("a.name"),
             db::raw!("case when l.user_id is null or l.action = 'download' then l.created_at::date end"),
-            db::raw!("case when l.user_id is not null and l.action = 'open' then l.id end"),
+            db::raw!("case when l.user_id is not null and l.action <> 'download' then l.id end"),
         ])
         .order_by(db::raw!("max(l.created_at)").desc())
         .order_by(db::raw!("max(l.id)").desc())
