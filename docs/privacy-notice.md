@@ -6,9 +6,9 @@ The page `/privacy` shows two parts. The upper one is your notice, from the sett
 
 ## Use it
 
-1. Copy the text below in the languages you need. The setting holds one text, so put several languages below each other. It may have 20,000 characters, and both samples together have about 11,000.
+1. Copy the text below in the languages you need. The setting holds one text, so put several languages below each other. It may have 20,000 characters, and both samples together have about 12,000.
 2. Replace everything in `[square brackets]`, and delete what does not apply. Where the brackets offer a choice, keep one.
-3. Compare it with what you really do: your mail server, the logs of your web server, your backups, and other systems that get the data.
+3. Compare every sentence with what you really do, above all those that begin with "We" or "Wir": your mail server, the logs of your web server, your backups, and other systems that get the data.
 4. Have it checked. Then delete its first line, which says that it is a sample.
 5. An administrator pastes it into **Privacy notice** on the settings page. Or, on the server:
 
@@ -22,10 +22,10 @@ These points need a decision of your own:
 
 - **Access log.** Geotrove deletes no lines from it by itself, and has no command for it. Lines also stay when a dataset is deleted.
 - **Failed emails and old invitations** go after 30 days, or after the days in the setting `leftovers_days`. If you change it, change the notice.
-- **Backups** still hold what was removed. [Backups](backups.md#protect-them) says how to get rid of it.
+- **Backups** keep removed files until you delete the backup folder and its copies and make a new one, as [Backups](backups.md#protect-them) says. Name a period only if you do that.
 - **Personal data inside uploaded files**, such as names in a table, or faces and number plates in photos. Those people do not read your notice when they are photographed, so ask what else you must tell them.
 
-When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits.
+When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits. That part is only in English, so the German sample sums it up and needs the closer look.
 
 ## English
 
@@ -63,9 +63,10 @@ You can open public datasets without an account. For an account we need a name a
 - [Name of the email provider], which delivers our emails.
 - [Name of the sign-in provider, such as our own sign-in system, Microsoft or Google], if you log in with an institute account.
 - [Others, or delete this line.]
-We do not sell your data.
-[We do not transfer data to countries outside the European Economic Area. / Data is transferred to (country), because (reason). It is protected by (adequacy decision, standard contractual clauses).]
-Everyone in the world can open what is public, including the name of its owner. If you connect an AI assistant to your account, the company that runs it receives what the assistant reads. You decide whether to do that.
+[We do not sell your data.]
+[We do not transfer data to countries outside the European Economic Area. / Data is transferred to (country), because (reason). It is protected by (adequacy decision, standard contractual clauses). You can get a copy from (address).]
+Everyone in the world can open what is public, and then also sees the name of its owner.
+When someone who can open a dataset uses an AI assistant, the company that runs the assistant receives what it reads. That can include your name and personal data in the files. The owner of a dataset decides whether assistants may read it. Public datasets are always open to them.
 
 6. How long we keep it
 - Your account: until you close it, or until [rule, such as 12 months after you leave the institute].
@@ -79,15 +80,17 @@ Everyone in the world can open what is public, including the name of its owner. 
 We only use cookies that are needed to log you in, to keep you logged in and to protect forms. We do not use advertising or tracking.
 
 8. Your rights
-You have the right to ask us which data we hold about you and to get a copy, to have wrong data corrected, to have data deleted, to have its use restricted, and to receive data that you gave us in a common format, each as far as the law provides for it.
-YOU CAN OBJECT, for reasons that arise from your situation, when we process your data for a task in the public interest or for a legitimate interest (Article 21 GDPR).
+You have the right to ask us which data we hold about you and to get a copy, to have wrong data corrected, to have data deleted, to have its use restricted, and to receive data that you gave us in a structured, commonly used and machine-readable format, each as far as the law provides for it.
 If we process data because you agreed to it, you can withdraw that at any time. What was done until then stays lawful.
 On your account page you can change your name and email address, unless they come from our own sign-in, and close your account. While you still own datasets or projects, write to us. For everything else, also write to us: [email address].
 If you recognise yourself, your home or your vehicle in a photo, or find your data in a dataset, write to us, with the address of the page.
 You can complain to a data protection authority, for example to the one responsible for us: [name, address, website].
 
-9. Automated decisions
-We make no decisions about you by automated means alone, and create no profiles. A program looks for faces and number plates in uploaded photos in order to cover them. It does not recognise who someone is, and it can miss some.
+9. YOUR RIGHT TO OBJECT
+When we process your data for a task in the public interest or for a legitimate interest, you can object at any time, for reasons that arise from your particular situation (Article 21 GDPR). Write to [email address].
+
+10. Automated decisions
+We make no decisions about you by automated means alone, and create no profiles. A program looks for faces and number plates in uploaded photos in order to cover them. It does not recognise who someone is, and it can miss some. The photo as the camera made it is kept beside the covered copy.
 ```
 
 ## Deutsch
@@ -121,14 +124,16 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 Öffentliche Datensätze können Sie ohne Konto öffnen. Für ein Konto brauchen wir einen Namen und eine E-Mail-Adresse. Ohne sie können wir Ihnen keines geben.
 
 5. Wer Ihre Daten erhält
-- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand etwas mit Ihnen teilt oder Sie etwas teilen oder jemandem schreiben, sieht die andere Person auch Ihre E-Mail-Adresse. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
-- Unsere Administratorinnen und Administratoren sowie [die Firma oder Abteilung, die den Server betreibt].
+- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand einen Datensatz oder ein Projekt mit Ihnen teilt, sieht diese Person Ihren Namen und Ihre E-Mail-Adresse. Wenn Sie einen Datensatz mit jemandem teilen, stehen in der E-Mail darüber Ihr Name und Ihre Adresse. Beides erhält auch, wem Sie über einen Datensatz schreiben. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
+- Unsere Administratorinnen und Administratoren. Sie können einen privaten Datensatz, der keine Fotosammlung ist, mit einer Begründung für eine Stunde öffnen. Wem er gehört, erfährt das per E-Mail.
+- [Die Firma oder Abteilung, die den Server betreibt].
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
 - [Name des Anmeldedienstes, etwa unser eigenes Anmeldesystem, Microsoft oder Google], wenn Sie sich mit einem Institutskonto anmelden.
 - [Weitere, oder diese Zeile löschen.]
-Wir verkaufen Ihre Daten nicht.
-[Wir übermitteln keine Daten in Länder außerhalb des Europäischen Wirtschaftsraums. / Daten werden nach (Land) übermittelt, weil (Grund). Sie sind geschützt durch (Angemessenheitsbeschluss, Standardvertragsklauseln).]
-Was öffentlich ist, kann jeder Mensch auf der Welt öffnen, auch den Namen der Eigentümerin oder des Eigentümers. Wenn Sie einen KI-Assistenten mit Ihrem Konto verbinden, erhält dessen Anbieter, was der Assistent liest. Ob Sie das tun, entscheiden Sie.
+[Wir verkaufen Ihre Daten nicht.]
+[Wir übermitteln keine Daten in Länder außerhalb des Europäischen Wirtschaftsraums. / Daten werden nach (Land) übermittelt, weil (Grund). Sie sind geschützt durch (Angemessenheitsbeschluss, Standardvertragsklauseln). Eine Kopie erhalten Sie bei (Adresse).]
+Was öffentlich ist, kann jeder Mensch auf der Welt öffnen und sieht dabei auch den Namen der Eigentümerin oder des Eigentümers.
+Wenn jemand, der einen Datensatz öffnen kann, einen KI-Assistenten nutzt, erhält dessen Anbieter, was der Assistent liest. Das können auch Ihr Name und personenbezogene Daten in den Dateien sein. Ob Assistenten einen Datensatz lesen dürfen, entscheidet die Person, der er gehört. Öffentliche Datensätze stehen ihnen immer offen.
 
 6. Wie lange wir sie aufbewahren
 - Ihr Konto: bis Sie es schließen oder bis [Regel, etwa 12 Monate nach Ihrem Ausscheiden].
@@ -142,13 +147,15 @@ Was öffentlich ist, kann jeder Mensch auf der Welt öffnen, auch den Namen der 
 Wir verwenden nur Cookies, die nötig sind, um Sie anzumelden, angemeldet zu halten und Formulare zu schützen. Werbung und Tracking gibt es bei uns nicht.
 
 8. Ihre Rechte
-Sie haben, soweit das Gesetz es vorsieht, das Recht auf Auskunft über Ihre Daten und auf eine Kopie, auf Berichtigung, auf Löschung, auf Einschränkung der Verarbeitung und auf Übertragung der Daten, die Sie uns gegeben haben, in einem gängigen Format.
-SIE KÖNNEN WIDERSPRECHEN, wenn wir Ihre Daten für eine Aufgabe im öffentlichen Interesse oder für ein berechtigtes Interesse verarbeiten, und zwar aus Gründen, die sich aus Ihrer besonderen Situation ergeben (Art. 21 DSGVO).
+Sie haben, soweit das Gesetz es vorsieht, das Recht auf Auskunft über Ihre Daten und auf eine Kopie, auf Berichtigung, auf Löschung, auf Einschränkung der Verarbeitung und auf Datenübertragbarkeit, also darauf, die Daten, die Sie uns gegeben haben, in einem strukturierten, gängigen und maschinenlesbaren Format zu erhalten.
 Wenn wir Daten verarbeiten, weil Sie eingewilligt haben, können Sie die Einwilligung jederzeit widerrufen. Was bis dahin geschah, bleibt rechtmäßig.
 Auf Ihrer Kontoseite ändern Sie Ihren Namen und Ihre E-Mail-Adresse, sofern sie nicht aus unserer eigenen Anmeldung stammen, und schließen Ihr Konto. Solange Ihnen noch Datensätze oder Projekte gehören, schreiben Sie uns. Auch für alles andere schreiben Sie uns: [E-Mail-Adresse].
 Wenn Sie sich, Ihr Zuhause oder Ihr Fahrzeug auf einem Foto erkennen oder Ihre Daten in einem Datensatz finden, schreiben Sie uns und nennen Sie die Adresse der Seite.
 Sie können sich bei einer Datenschutzbehörde beschweren, zum Beispiel bei der für uns zuständigen: [Name, Adresse, Website].
 
-9. Automatisierte Entscheidungen
-Wir treffen keine Entscheidungen über Sie, die allein auf automatisierter Verarbeitung beruhen, und erstellen keine Profile. Ein Programm sucht in hochgeladenen Fotos nach Gesichtern und Kennzeichen, um sie zu verdecken. Es erkennt nicht, wer jemand ist, und kann einzelne übersehen.
+9. IHR WIDERSPRUCHSRECHT
+Verarbeiten wir Ihre Daten für eine Aufgabe im öffentlichen Interesse oder für ein berechtigtes Interesse, können Sie jederzeit widersprechen, aus Gründen, die sich aus Ihrer besonderen Situation ergeben (Art. 21 DSGVO). Schreiben Sie an [E-Mail-Adresse].
+
+10. Automatisierte Entscheidungen
+Wir treffen keine Entscheidungen über Sie, die allein auf automatisierter Verarbeitung beruhen, und erstellen keine Profile. Ein Programm sucht in hochgeladenen Fotos nach Gesichtern und Kennzeichen, um sie zu verdecken. Es erkennt nicht, wer jemand ist, und kann einzelne übersehen. Das Foto, wie die Kamera es gemacht hat, bleibt daneben unverändert gespeichert.
 ```
