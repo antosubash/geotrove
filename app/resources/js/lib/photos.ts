@@ -46,6 +46,25 @@ export function boundsOf({ features }: PhotoPoints): [number, number, number, nu
     return bounds;
 }
 
+/** The photos inside what a map shows, whose longitudes can lie beyond 180 once it was moved around the world. */
+export function photosIn(
+    { features }: PhotoPoints,
+    [west, south, east, north]: [number, number, number, number],
+): Photo[] {
+    return (
+        features
+            .filter(({ geometry }) => {
+                const [longitude, latitude] = geometry.coordinates;
+                const eastOfTheLeftEdge = (((longitude - west) % 360) + 360) % 360;
+
+                return latitude >= south && latitude <= north && eastOfTheLeftEdge <= east - west;
+            })
+            .map((feature) => feature.properties)
+            // The server gives them in no order that a reader would know.
+            .sort((one, other) => one.name.localeCompare(other.name, undefined, { numeric: true }))
+    );
+}
+
 /** The camera's clock as it was, in whatever time zone that is. */
 export function takenAt(clock: string): string {
     // `Z` and `UTC` together keep the hours as they are.

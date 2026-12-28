@@ -44,6 +44,17 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
         await expect(opened.getByText('2 of 6 here')).toBeVisible();
     });
 
+    await test.step('a photo also opens without a pointer, from the list', async () => {
+        const opened = page.getByRole('region', { name: 'Photo', exact: true });
+        await opened.getByRole('button', { name: 'Close the photo' }).click();
+        await page.getByRole('button', { name: 'List the photos on this part of the map' }).press('Enter');
+        const listed = page.getByRole('button', { name: /^photo-\d+\.jpg/ }).first();
+        await listed.press('Enter');
+        await expect(opened).toBeFocused();
+        await opened.getByRole('button', { name: 'Close the photo' }).press('Enter');
+        await expect(listed).toBeFocused();
+    });
+
     await test.step('the owner places a photo that has no place', async () => {
         await page.getByRole('button', { name: 'Place photo-199.jpg on the map' }).click();
         await map.click();

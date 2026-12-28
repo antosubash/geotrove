@@ -3,6 +3,8 @@ import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 
 import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import PhotosInView from '@/components/PhotosInView';
+
 import { facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
@@ -21,6 +23,9 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
     const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
     const [chosen, setChosen] = useState<Photo[]>([]);
+    const [points, setPoints] = useState<PhotoPoints>();
+    // Where the keyboard goes back to when a photo that was opened from the list is closed.
+    const openedFrom = useRef<HTMLElement>(null);
     const [place, setPlace] = useState({ longitude: '', latitude: '' });
 
     // The map keeps the functions that it was made with.
@@ -48,12 +53,16 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
             if (left.signal.aborted || !element.current) {
                 return;
             }
+            setPoints(points);
             if (drawn) {
                 drawn.library.setPhotos(drawn.map, points);
                 return;
             }
             const map = library.createPhotoMap(element.current, points, {
-                onPhotos: setChosen,
+                onPhotos: (photos) => {
+                    openedFrom.current = null;
+                    setChosen(photos);
+                },
                 onPlace: (longitude, latitude) => {
                     if (isPlacing.current) setPlace({ longitude: String(longitude), latitude: String(latitude) });
 
@@ -178,7 +187,25 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                 </Form>
             )}
             {chosen.length > 0 && (
-                <ChosenPhoto key={chosen[0]!.id} photos={chosen} onClose={() => setChosen([])} onMove={onPlace} />
+                <ChosenPhoto
+                    key={chosen[0]!.id}
+                    photos={chosen}
+                    onClose={() => {
+                        setChosen([]);
+                        openedFrom.current?.focus();
+                    }}
+                    onMove={onPlace}
+                />
+            )}
+            {drawn && points && !placing && (
+                <PhotosInView
+                    map={drawn.map}
+                    points={points}
+                    onOpen={(photo) => {
+                        openedFrom.current = document.activeElement as HTMLElement;
+                        setChosen([photo]);
+                    }}
+                />
             )}
         </div>
     );
