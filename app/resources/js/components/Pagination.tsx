@@ -12,7 +12,7 @@ interface Props {
 /** Ours, because the one of Flux has English words that nobody can change. */
 export default function Pagination({ current, last, onPageChange, className = '' }: Props) {
     return (
-        <nav aria-label={t('Pages')} className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
+        <nav aria-label={t('Pages of results')} className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
             <Button size="sm" disabled={current <= 1} onClick={() => onPageChange(current - 1)}>
                 {t('Previous')}
             </Button>
