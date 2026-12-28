@@ -485,7 +485,7 @@ async fn a_crowd_with_very_many_doubts_is_covered() -> laravel::Result<()> {
         let doubts = db::query!("SELECT max(jsonb_array_length(unsure))::bigint FROM image_runs")
             .scalar::<i64>()
             .await?;
-        assert_eq!(doubts, Some(1000));
+        assert_eq!(doubts, Some(1500));
         Ok(())
     })
     .await

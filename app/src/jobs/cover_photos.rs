@@ -66,7 +66,8 @@ impl CoverPhotos {
             Covered::All | Covered::NotWanted => {}
             Covered::Some => {
                 // The queue takes the oldest job that is due, so without this the other collections would wait for all
-                // of this one. Each of them gets about as long as this turn took.
+                // of this one. Each of them gets about as long as this turn took. With a shorter
+                // delay, the first ones could be due again before the last ones had a turn.
                 let others = lost_jobs::queued(NAME).await?.len().saturating_sub(1);
                 let turn = start.elapsed().as_secs().max(1);
                 job.release(i64::try_from(turn * others as u64)?.seconds());

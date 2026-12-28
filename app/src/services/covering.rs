@@ -120,6 +120,8 @@ impl Photo {
         };
         match self {
             Self::Covered { folder, areas, unsure } => {
+                // A crowd can have several doubts for each face, and one of them may be a place that is not covered. So
+                // their number has no limit but the size of the answer.
                 areas.len() <= MOST_AREAS
                     && areas.iter().all(|area| is_inside(&area.edges))
                     && unsure.iter().all(|place| is_inside(&place.edges))
@@ -175,10 +177,13 @@ fn waits() -> db::Condition {
 }
 
 async fn try_alone(photos: &[Image]) -> laravel::Result<()> {
-    let ids: Vec<Uuid> = photos.iter().map(|photo| photo.id).collect();
-    db::query!("UPDATE images SET cover_tries = greatest(cover_tries, 1) WHERE id IN ({...ids})")
-        .update()
-        .await?;
+    // One row at a time, because whoever deletes the collection or changes its licence locks the rows in another order.
+    for photo in photos {
+        let id = photo.id;
+        db::query!("UPDATE images SET cover_tries = greatest(cover_tries, 1) WHERE id = {id}")
+            .update()
+            .await?;
+    }
 
     Ok(())
 }
@@ -290,8 +295,7 @@ async fn cover_within(
                     id: laravel::str::uuid7(),
                     models: &models,
                     areas: serde_json::to_value(areas)?,
-                    // Nobody looks at more in one photo, and a crowd can have several for each face.
-                    unsure: serde_json::to_value(&unsure[..unsure.len().min(MOST_AREAS)])?,
+                    unsure: serde_json::to_value(unsure)?,
                 };
                 if !store(image, &run, &work.join(folder), attempt, files, scratch).await? {
                     // Someone else has changed or deleted it. The others may still wait.
