@@ -121,7 +121,7 @@ Response times in milliseconds, median and 95th percentile. A download is the wh
 | Memory of PostgreSQL, MiB | 102 | 126 | 134 | 136 | 136 | 136 |
 | Memory of the storage, MiB | 383 | 486 | 496 | 540 | 586 | 639 |
 
-Requests a second count what ended within the 60 seconds. Memory is what the programs held by themselves, without the file cache and without the memory that PostgreSQL's processes share. With those, the kernel's records over the whole run were at most 802 MiB for the app, 258 MiB for PostgreSQL and 855 MiB for the storage. Runs differ: three runs with 200 people did 279 to 308 requests a second.
+Only one visit in the step with 10 people ended with a download, so its download time is that one, and it received less. Requests a second count what ended within the 60 seconds. Memory is what the programs held by themselves, without the file cache and without the memory that PostgreSQL's processes share. With those, the kernel's records over the whole run were at most 802 MiB for the app, 258 MiB for PostgreSQL and 855 MiB for the storage. Runs differ: three runs with 200 people did 279 to 308 requests a second.
 
 ### What limits first
 
