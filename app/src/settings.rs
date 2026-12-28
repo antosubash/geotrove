@@ -333,6 +333,7 @@ pub fn reports_per_day() -> Option<NonZeroU32> {
     NonZeroU32::new(20)
 }
 
+/// A person who moves a map asks for about 150 tiles a minute, so this lets some 40 of them share one address.
 #[flag]
 pub fn guest_reports_per_day() -> Option<NonZeroU32> {
     NonZeroU32::new(5)
@@ -340,7 +341,7 @@ pub fn guest_reports_per_day() -> Option<NonZeroU32> {
 
 #[flag]
 pub fn guest_tiles() -> Option<NonZeroU32> {
-    NonZeroU32::new(1200)
+    NonZeroU32::new(6000)
 }
 
 #[flag]

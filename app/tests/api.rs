@@ -286,7 +286,14 @@ async fn sharing_has_one_limit_for_all_tokens_and_the_page(app: Application) -> 
             assert_eq!(app.post(&url).token(token).json(&form).await.status(), 422);
         }
     }
-    assert_eq!(app.post(&url).token(&second).json(&form).await.status(), 429);
+    app.post(&url)
+        .token(&second)
+        .json(&form)
+        .await
+        .assert_status(429)
+        // The limit of the token, which has plenty left, must not hide this one.
+        .assert_header("x-ratelimit-limit", "20")
+        .assert_header("x-ratelimit-remaining", "0");
     let page = app
         .post(format!("/datasets/{id}/grants"))
         .json(&form)

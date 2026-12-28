@@ -10,7 +10,7 @@ use laravel::auth::Auth;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
+use laravel::rate_limit::Limit;
 use laravel::validation::{InvalidInput, ValidationError};
 use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -22,6 +22,7 @@ use crate::models::{DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::{Place, Tiles};
+use crate::services::turns::attempt_in_turn;
 use crate::settings;
 
 /// The argument with which the server's own program answers one question and ends. `geotrove_tables` says why that
@@ -106,7 +107,7 @@ pub async fn asker(auth: &Auth<User>, request: &Request) -> laravel::Result<Stri
 pub async fn count(asker: &str) -> laravel::Result<()> {
     let limit = feature::value(settings::questions_per_minute).await?;
     let limit = Limit::per_minute(limit.unwrap_or(settings::QUESTIONS_PER_MINUTE).get());
-    rate_limit::attempt(&format!("questions:{asker}"), limit).await??;
+    attempt_in_turn(&format!("questions:{asker}"), limit).await?;
 
     Ok(())
 }

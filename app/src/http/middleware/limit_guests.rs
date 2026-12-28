@@ -2,10 +2,11 @@ use std::num::NonZeroU32;
 
 use laravel::auth::Auth;
 use laravel::feature;
-use laravel::http::middleware::Throttle;
-use laravel::http::{Middleware, Next, Response, middleware};
+use laravel::http::{Next, Response, middleware};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 
+use super::count_in_turn::count_in_turn;
 use crate::models::User;
 use crate::policies::Visitor;
 use crate::settings;
@@ -66,11 +67,7 @@ async fn by_network(
     let Some(limit) = limit else {
         return Ok(next.run(request).await);
     };
-    let network = request.ip_network();
+    let key = format!("{bucket}:{}", request.ip_network());
 
-    Throttle::per_minute(limit.get())
-        .bucket(bucket)
-        .by(network)
-        .handle(request, next)
-        .await
+    count_in_turn(&key, Limit::per_minute(limit.get()), request, next).await
 }
