@@ -237,11 +237,12 @@ The checker sees the area outlined and the reason in words, most doubtful first.
 
 The owner checks, or someone the owner names as editor. Checkers see cleaned images only.
 
+- **Check** says that a covered copy may be shown. `POST /images/{image}/check` names the `run` that was on the screen, and gets 409 if another copy has replaced it, so nobody approves a copy that they have not seen. The page shows one photo at a time, 60 in a list: those with something uncovered first, then those with the most doubts. `GET /datasets/{dataset}/check` takes `show=open|checked|withheld` and `skip`, the number of photos stepped over.
 - **Withhold** hides an image from everyone but the owner and checkers at once, before or after sharing. It can be undone.
 - **Cover more** marks a missed face or plate by hand and covers it in the full clean copy, so it also works when the original is gone. In the same transaction, the image goes from `checked` back to `waiting`, so the old copy is refused to others at once, also if the new run fails.
 - **Delete** removes the image and its original for good. Only the owner can do this.
 
-The access log records who withheld or deleted what.
+The access log records who withheld or deleted what, and who ended that, as the actions `withhold` and `show_again`, with the file name of the photo.
 
 ## Reports
 

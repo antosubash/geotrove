@@ -36,6 +36,10 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
 
     // The keys work wherever the focus is inside the section, so it starts there, and stays when the buttons go.
     useEffect(() => section.current?.focus({ preventScroll: true }), [isAtEnd]);
+    // The whole photo has to be in view, or the buttons would lie over its lower part and nobody would notice.
+    useEffect(() => {
+        if (photo) section.current?.scrollIntoView({ block: 'start' });
+    }, [index, isLoaded]);
     useEffect(() => {
         for (const next of photos.slice(index + 1, index + 1 + AHEAD)) {
             new Image().src = addressOf(next, 'medium');
@@ -83,7 +87,7 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
             tabIndex={-1}
             aria-label="Photo to check"
             onKeyDown={onKeyDown}
-            className="flex flex-col gap-3 outline-none"
+            className="flex scroll-mt-2 flex-col gap-3 outline-none"
         >
             {problem && (
                 <Callout variant="danger" heading={`${given[problem.index]?.name}: your decision is not stored`}>
@@ -105,7 +109,7 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
             {photo && address ? (
                 <>
                     <div role="status">
-                        <Heading level={2} className="wrap-anywhere">
+                        <Heading level={2} className="line-clamp-2 wrap-anywhere">
                             {photo.name}
                         </Heading>
                         <Text size="sm">
@@ -130,7 +134,7 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
                                     setLoaded({ address, isBroken: false });
                                 }}
                                 onError={() => setLoaded({ address, isBroken: true })}
-                                className="block max-h-[55dvh] max-w-full"
+                                className="block max-h-[50dvh] max-w-full"
                             />
                             {isLoaded &&
                                 photo.unsure.map(({ edges: [left, top, right, bottom] }, place) => (
@@ -153,7 +157,7 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
                             This photo cannot be loaded, so it cannot be checked now. Reload the page to try again.
                         </Text>
                     )}
-                    <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-2 bg-zinc-50 px-2 py-3 lg:bg-white dark:bg-zinc-900 dark:lg:bg-zinc-800">
+                    <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-2 bg-white px-2 py-3 dark:bg-zinc-800">
                         <Button
                             icon={ChevronLeftIcon}
                             aria-label="Previous photo"
