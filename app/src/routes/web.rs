@@ -1,13 +1,17 @@
 use laravel::prelude::*;
 
 use super::{account, accounts, admin, datasets, images, projects, proposals, tokens, uploads, versions};
-use crate::http::handlers::{catalog, help, institute_logo, welcome};
+use crate::http::handlers::{catalog, help, institute_logo, privacy, welcome};
 use crate::http::middleware::require_two_step;
 use crate::services::institute_brand::LOGO;
 
 /// The routes of the pages, by feature. A new feature gets a file of its own and a line here.
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
+    // Also for those who must first set up two-step sign-in: it says what is stored about them already.
+    route
+        .get("/privacy", privacy::show)
+        .without_middleware::<require_two_step>();
     // Also for someone who has yet to set up two-step sign-in, and may need to ask how.
     route.get("/help", help::show).without_middleware::<require_two_step>();
     route.get(LOGO, institute_logo::show);

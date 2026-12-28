@@ -55,6 +55,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators open a private dataset for one hour with a reason, which its owner gets by email and sees in the access log.
 - Administrators change the settings that cannot open private data on a page.
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
+- A privacy page says which personal data the system stores, below a text that administrators write.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 - A program covers the faces and number plates that it finds in those photos.
 - Administrators are warned by email and on their screens when something breaks.
@@ -83,7 +84,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, one without the right for the action, or one whose owner must first set up two-step sign-in may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
+- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all. An administrator sees private data only through `openings::open`, which writes the reason to the log of its owner in the same transaction. Whatever they cannot open answers like a dataset that does not exist.
 - Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
@@ -104,6 +105,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The setting `upload_limit` holds the largest file, 1 GB by default. Read it with `UploadLimit::current()`, never write the number elsewhere. It will rise to 300 GB, so no code holds a whole file in memory.
 - Uploaded files are hostile until checked. Only the converter opens them with GDAL. It has no network, and each job sees only its own files.
 - Never log a password, session, token or key. A link that holds a secret carries it in the query, never in the path.
+- `app/resources/js/pages/privacy.tsx` tells people which personal data is stored and who sees it. Whatever stores more, keeps it for another time or shows it to someone else changes that page in the same pull request.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
 
 ## Code

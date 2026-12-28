@@ -39,6 +39,13 @@ export default function Help({ contact, version }: { contact: string | null; ver
                     </section>
                 )}
 
+                <section className="flex flex-col gap-2">
+                    <Heading level={2}>Your personal data</Heading>
+                    <Text>
+                        The <Link href="/privacy">privacy page</Link> says what is stored about you, and who sees it.
+                    </Text>
+                </section>
+
                 <Text size="sm">
                     Version {version}. <Link render={<a href={PROJECT} />}>Source code</Link>
                 </Text>

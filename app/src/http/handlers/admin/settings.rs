@@ -25,7 +25,8 @@ pub async fn index() -> laravel::Result<Page> {
             "can_be_off": settings::can_be_off(name),
             "is_size": settings::is_in_bytes(name),
             "is_switch": !setting.is_rich(),
-            "is_text": settings::is_line_of_text(name),
+            "is_text": settings::is_text(name),
+            "has_many_lines": settings::has_many_lines(name),
             "is_picture": settings::is_picture(name),
             "is_changeable": settings::is_open_to_administrators(name),
         }));
@@ -38,7 +39,8 @@ pub async fn index() -> laravel::Result<Page> {
 // `administrators_only` has already checked who asks.
 #[validate(authenticated)]
 pub struct Change {
-    #[validate(required, max_length(1000))]
+    // A little more than the longest text, whose own type says how long it may be.
+    #[validate(required, max_length(30_000))]
     value: String,
 }
 
@@ -58,9 +60,9 @@ pub async fn update(
     {
         invalid!(value => "Set up two-step sign-in for your own account first, so that you can still come here to turn this off.");
     }
-    // All of them are numbers, apart from the switches, a name and a logo.
+    // All of them are numbers, apart from the switches, the texts and a logo.
     let text = match value.parse::<u64>() {
-        _ if !setting.is_rich() || settings::is_line_of_text(&name) || settings::is_picture(&name) => value,
+        _ if !setting.is_rich() || settings::is_text(&name) || settings::is_picture(&name) => value,
         _ if value == "false" && settings::can_be_off(&name) => value,
         Ok(number @ 1..) => number.to_string(),
         // The page takes sizes in MB, GB or TB, so it says nothing about whole numbers for them.
