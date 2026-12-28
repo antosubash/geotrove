@@ -8,6 +8,7 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::auth::verifications;
 use crate::models::User;
+use crate::services::institute_brand;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -50,6 +51,7 @@ pub async fn store(
 
     auth.login(&user).await?;
 
+    institute_brand::show_in_emails().await?;
     verification.send_link(&user).await?;
 
     Ok(redirect!(verifications::create))

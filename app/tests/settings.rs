@@ -223,6 +223,8 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
             "conversion_space",
             "conversion_warning",
             "disk_warning",
+            "institute_logo",
+            "institute_name",
             "open_registration",
             "require_two_step",
             "storage_limit",

@@ -5,6 +5,7 @@
 //! default does not reach a system that is already in use. If a stored value no longer fits its type, Laravel goes
 //! back to the default. So when a type changes, convert the stored values in a migration.
 
+mod brand;
 mod institute;
 mod mail;
 mod secret;
@@ -15,9 +16,11 @@ use laravel::feature::{self, AnyFlag, flag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub use self::brand::{InstituteLogo, InstituteName};
 pub use self::institute::{Google, Institute, Microsoft, OPENID, OpenId, System};
 pub use self::mail::{Encryption, MailServer};
 pub use self::secret::Secret;
+use crate::services::institute_brand;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
 /// Also the limits while there is no value, because questions without a limit could keep the server busy for ever.
@@ -27,6 +30,15 @@ pub const QUESTIONS_PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).unwrap();
 /// What `settings:list` and the page of the administrators say about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
+        "institute_name" => {
+            "The name of the institute that runs this system. It stands below the logo of Geotrove, in the menu, on the \
+             start, sign-in and error pages, and in emails. Not set: only Geotrove shows"
+        }
+        "institute_logo" => {
+            "The logo of the institute that runs this system, for the same places as institute_name. A PNG or JPEG \
+             picture in RGB colours that is easy to see on white, of at most 2 MB and 4,000 pixels on each side, uploaded on the administrators' settings page. Not set: only the \
+             logo of Geotrove shows"
+        }
         "microsoft_client_secret" => "The secret of the client in microsoft_sign_in",
         "microsoft_sign_in" => {
             "Sign-in with Microsoft Entra ID: tenant, client_id, and if wanted name and staff_claim. \
@@ -103,10 +115,22 @@ pub fn is_secret(name: &str) -> bool {
 /// about signing in too, but it opens nothing in either position.
 pub fn is_open_to_administrators(name: &str) -> bool {
     can_be_off(name)
+        || is_line_of_text(name)
+        || is_picture(name)
         || matches!(
             name,
             "open_registration" | "require_two_step" | "upload_limit" | "storage_limit" | "conversion_space"
         )
+}
+
+/// Whether it is any line of text, also one that looks like a number.
+pub fn is_line_of_text(name: &str) -> bool {
+    name == "institute_name"
+}
+
+/// Whether it is a picture, which only a form can send.
+pub fn is_picture(name: &str) -> bool {
+    name == "institute_logo"
 }
 
 /// Whether it is a limit of a warning, which has a number or is off. Off is written as `false`.
@@ -125,6 +149,8 @@ pub fn shown(setting: &AnyFlag, value: &Value) -> Option<String> {
         // How Laravel stores the absence of a value.
         Value::Bool(false) if setting.is_rich() => None,
         _ if is_secret(setting.name()) => Some("set, not shown".to_owned()),
+        value if is_picture(setting.name()) => Some(format!("{} × {} pixels", value["width"], value["height"])),
+        Value::String(text) => Some(text.clone()),
         value => Some(value.to_string()),
     }
 }
@@ -132,8 +158,16 @@ pub fn shown(setting: &AnyFlag, value: &Value) -> Option<String> {
 /// Checks and stores a value that someone typed. If it does not fit, the old one stays, and the error has the status 422
 /// and a message for that person.
 pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
+    if is_picture(setting.name()) {
+        return Err(laravel::abort_with(
+            422,
+            "A picture is uploaded on the settings page of the administrators",
+        ));
+    }
     let value = if is_secret(setting.name()) {
         serde_json::to_value(Secret::new(text)?)?
+    } else if is_line_of_text(setting.name()) {
+        Value::from(text)
     } else {
         match serde_json::from_str(text) {
             Ok(value) => value,
@@ -153,6 +187,25 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
     } else {
         feature::activate_with(setting, value).await
     }
+}
+
+/// Gives a setting its default again.
+pub async fn reset(setting: &AnyFlag) -> laravel::Result<()> {
+    if is_picture(setting.name()) {
+        institute_brand::remove_logo().await
+    } else {
+        feature::forget(setting).await
+    }
+}
+
+#[flag]
+pub fn institute_name() -> Option<InstituteName> {
+    None
+}
+
+#[flag]
+pub fn institute_logo() -> Option<InstituteLogo> {
+    None
 }
 
 #[flag]

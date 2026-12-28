@@ -24,6 +24,7 @@ geotrove-tiles = { version = "0.1.0", path = "../crates/tiles" }
 http-body = "1"
 http-range-header = "0.4"
 html5ever = "0.40"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 laravel-rust = { version = "=0.7.0", features = ["database-postgres", "s3"] }
 lettre = { version = "0.11.27", default-features = false, features = [
     "serde",

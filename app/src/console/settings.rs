@@ -78,7 +78,7 @@ pub async fn reset(
     let Some(setting) = find(&name, console) else {
         return Ok(1);
     };
-    feature::forget(&setting).await?;
+    settings::reset(&setting).await?;
     let value = feature::value(&setting).await?;
     console.success(format!("{name} is {} again.", shown(&setting, &value)));
 
