@@ -185,7 +185,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 | --- | --- |
 | `GET /proposals` | lists what waits for the person. The menu shows how many |
 | `GET /proposals/{proposal}` | shows one |
-| `POST /proposals/{proposal}/confirm` with `seen`, and `title` for a deletion | makes the change |
+| `POST /proposals/{proposal}/confirm` with `seen`, and `confirmation` for a deletion | makes the change |
 | `DELETE /proposals/{proposal}` | declines it |
 
 - **The page of a proposal** names the token, the dataset and the change: the old and the new value of each detail, or what a deletion removes. For a share it shows the address, whether it has an account, and the end date of access now and afterwards. It says that an assistant proposed the change, and that the owner should confirm only what they asked for.
@@ -194,7 +194,7 @@ The checks of a change are those of its form on the page, so a proposal that cou
 - **`seen`** stands for the state of the dataset that the page showed: its details, its newest version whatever its status, its level, and who has access or is invited. If any of it has changed, nothing happens and the page opens again with a message.
 - **Confirming** is one transaction. It locks the invitations of the dataset, then the dataset, then the proposal, which is the order of accepting an invitation and of deleting. Then it checks access as the page for the same change does, compares `seen`, and runs the same code as that page. So nothing gets in between the look and the click, and two clicks make the change once. If the change fails, the proposal keeps waiting.
 - **Sharing** with an address without a confirmed account sends an invitation, as the owner's own page does.
-- **Deleting** asks the owner to type the title, as the dataset page does.
+- **Deleting** asks the owner to type `delete`, as the dataset page does.
 - **Someone else's proposal,** and one that no longer waits, is 404.
 
 **What the assistant gets.** A tool that proposes says so in fixed words and gives the `proposal_id` and the link for the person. `check_proposal` gives the state alone, never a reason. The proposal of a deleted dataset is gone, so confirming a deletion looks like one that does not exist. The error says that both are possible.

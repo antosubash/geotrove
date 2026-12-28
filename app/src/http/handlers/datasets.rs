@@ -190,17 +190,18 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
 #[validate(anyone)]
 pub struct Confirmation {
     #[validate(required)]
-    title: String,
+    confirmation: String,
 }
 
-/// Deletes a dataset for good, once the owner has typed its title.
+/// Deletes a dataset for good, once the owner has typed `delete`. A short word, because people also do this on a
+/// phone, where a long title is hard to type.
 pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Confirmation>().await?;
-    // A page shows several spaces as one, so nobody can know how many to type.
-    if !form.title.split_whitespace().eq(dataset.title.split_whitespace()) {
-        invalid!(title => "This is not the title of the dataset.");
+    // A phone starts a word with a capital and may add a space.
+    if !form.confirmation.trim().eq_ignore_ascii_case("delete") {
+        invalid!(confirmation => "Type the word delete to confirm.");
     }
 
     deletions::delete(&dataset).await?;
