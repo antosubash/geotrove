@@ -27,8 +27,8 @@ pub enum Action {
     ShowAgain,
 }
 
-/// What an administrator did, how they let someone in, or what someone decided about a photo. It holds names and no ids, because it must outlast what it
-/// names.
+/// What an administrator did, how they let someone in, or what someone decided about a photo. It holds names and no ids,
+/// because it must outlast what it names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::Json)]
 pub struct Details {
     /// The name and address of whoever did it, as they were then.
