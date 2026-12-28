@@ -19,6 +19,8 @@ export interface CheckedPhoto {
     taken_at: string | null;
     state: 'waiting' | 'cleaned' | 'checked' | 'deleted';
     withheld: boolean;
+    /** Hidden until someone decides about a report. */
+    reported: boolean;
     run: string;
     unsure: { edges: Edges; reason: Doubt }[];
 }

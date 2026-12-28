@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -6,7 +6,7 @@ use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::models::{Dataset, DatasetVersion};
+use crate::models::{Dataset, DatasetVersion, ImageReport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -87,6 +87,8 @@ pub struct Image {
     pub dataset: BelongsTo<Dataset>,
     #[belongs_to]
     pub version: BelongsTo<DatasetVersion>,
+    #[has_many]
+    pub reports: HasMany<ImageReport>,
 }
 
 impl Image {

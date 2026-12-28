@@ -1,0 +1,27 @@
+{
+    "GET /reports": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /images/{image}/reports": {
+        "right": "see",
+        "version": "images",
+        "send": {
+            "reason": "mistake",
+            "note": "This is not Vienna"
+        },
+        "answer": "302 /",
+        "withdrawn": 404
+    },
+    "POST /reports/{report}/decision": {
+        "right": "edit",
+        "version": "images",
+        "send": {
+            "decision": "keep",
+            "run": "{run}"
+        },
+        "answer": "302 /"
+    }
+}

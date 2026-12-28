@@ -109,6 +109,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
              day"
         }
+        "reports_per_day" => "How many photos each person may report in a row. The allowance fills up again over a day",
         "guest_tiles" => {
             "How many map tiles and photos of public datasets one network address may ask for in a minute without a \
              confirmed account"
@@ -321,6 +322,11 @@ pub fn conversion_space() -> Option<NonZeroU64> {
 #[flag]
 pub fn messages_per_day() -> Option<NonZeroU32> {
     NonZeroU32::new(10)
+}
+
+#[flag]
+pub fn reports_per_day() -> Option<NonZeroU32> {
+    NonZeroU32::new(20)
 }
 
 #[flag]

@@ -82,7 +82,7 @@ flowchart TB
 | `image_runs` | `id uuid, image_id, models jsonb, areas jsonb, unsure jsonb, checked_by nullable, checked_at nullable, created_at` |
 | `projects` | `id uuid, name, owner_id, access enum[private,shared,public], timestamps` |
 | `project_members` | `project_id, user_id, role enum[viewer,contributor], expires_at nullable`, unique on project and user |
-| `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, email nullable, reason, hides bool, area jsonb nullable, note, decision nullable, decided_by nullable, decided_at nullable, created_at` |
+| `image_reports` | `id uuid, dataset_id, image_id nullable, user_id nullable, reason enum[private,offensive,rights,mistake], hides bool, note nullable, decision enum[keep,withhold,corrected,deleted] nullable, kept_run_id nullable, decided_by nullable, decided_at nullable, created_at`. Still to come: `email nullable` with the reports of guests, and `area jsonb nullable` |
 
 `models` is a list such as `[{"name":"grounding-dino-base","version":"…"}]`, and is empty for the copies that were made before anything looked for faces. `areas` and `unsure` hold places with edges from 0 to 1 from the top left corner, always left, top, right and bottom. `areas` is `[{"edges":[0.1,0.2,0.3,0.4],"shows":"face"}]`, `"plate"`, or `"hand"` for what a person has marked. `unsure` has a `reason` in place of `shows`: `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face`, `cut_off_face` or `too_large`. Only a place that is `too_large` is not covered. They never hold a cut-out of a face.
 
@@ -165,7 +165,7 @@ flowchart TB
 | `GET /reports` | signed in and verified; lists only what the person checks, or all for an administrator | 5 |
 | `GET /reports/mine` | signed in and verified; own reports with reason and outcome, without the image | 5 |
 | `GET /reports/{report}/image` | checker or administrator; the cleaned image, never the original | 5 |
-| `POST /reports/{report}/decision` | checker; “delete” only by the owner. An administrator can choose “withhold” or “keep” only | 5 |
+| `POST /reports/{report}/decision` | checker; takes `decision` and `run`, the copy they looked at, and answers 409 if that is not the current one; “delete” only by the owner. An administrator can choose “withhold” or “keep” only | 5 |
 | `GET /public/images.geojson` | everyone, always as a guest | 6 |
 | `GET /public/images/{image}/{small\|medium\|full}` | everyone, always as a guest | 6 |
 
@@ -266,8 +266,9 @@ Everyone who can see an image can report it, on public images also guests. They 
 
 - **One screen shows all reported images,** with filters for project, reason, state and age. Checkers see those of their own collections, administrators see all. The log records when an administrator opens an image there that is not public.
 - **Decisions** are cover more, withhold, correct, keep, or delete, which only the owner can choose. A signed-in person sees the outcome in the list of their own reports. A guest who left an email address gets it by email.
-- **Against misuse,** reports are limited per person and network. Once a checker has kept an image, another report no longer hides it by itself.
-- **Privacy of the reporter:** besides the reporter, only checkers and administrators see the report. A guest's email address is optional and is deleted when the report is closed.
+- **Against misuse,** each person can send `reports_per_day` reports, and later each network. Once a checker has kept an image after a report that hides, another report no longer hides it by itself, until the image is covered anew.
+- **Each report is decided on its own.** An image stays hidden until the last one that hides it is decided. Deleting the image ends them all.
+- **Privacy of the reporter:** besides the reporter, only checkers and administrators see the report. They are not told who sent it. A guest's email address is optional and is deleted when the report is closed.
 
 ## The global address
 

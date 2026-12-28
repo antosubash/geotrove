@@ -28,6 +28,8 @@ declare module '@inertiajs/core' {
             registration_open: boolean;
             /** How many changes of AI assistants the person has to decide about. */
             proposals_waiting: number;
+            /** How many reports about photos the person has to decide about. */
+            reports_waiting: number;
             auth: { user: User | null };
             /** How many faults go on. Only administrators are told. */
             attention: number | null;

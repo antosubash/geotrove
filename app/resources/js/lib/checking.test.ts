@@ -8,6 +8,7 @@ const photo: CheckedPhoto = {
     taken_at: null,
     state: 'cleaned',
     withheld: false,
+    reported: false,
     run: 'r',
     unsure: [],
 };
