@@ -10,7 +10,9 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Status, User, ZenodoImport};
+use crate::models::{
+    AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Meta, Status, User, ZenodoImport,
+};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::deletions;
@@ -21,7 +23,7 @@ use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{groups, map, openness, projects, uploads, versions};
+use crate::services::{facts, groups, map, openness, projects, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -336,12 +338,16 @@ async fn page_of(
         })
         .collect();
     let file = ready.map(|version| {
+        // Nothing while the file is not ready, or if its facts cannot be read, which the map says.
+        let facts = Meta::of(&version).ok().map(|meta| facts::of(&meta));
         json!({
             "id": version.id,
             "name": version.original_name,
             "size": readable_size(version.size_bytes.unsigned_abs()),
             // Rasters have none, nor do files from before tables were kept.
             "has_table": questions::layers(&version).is_ok(),
+            "uploaded_at": version.created_at,
+            "facts": facts,
         })
     });
 

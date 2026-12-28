@@ -2,7 +2,7 @@
 
 mod support;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Status, User};
+use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Status, User};
 use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -128,6 +128,60 @@ async fn an_older_version_stays_available_when_the_newest_is_withdrawn(app: Appl
     let earlier = props(&app, colleague, &url_of(dataset, 1)).await;
     assert_eq!(earlier["file"]["id"], json!(first.id));
     assert_eq!(earlier["withdrawn"], Value::Null);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_tells_what_the_file_holds_to_those_who_get_it(app: Application) -> laravel::Result<()> {
+    let People {
+        dataset,
+        owner,
+        colleague,
+        ..
+    } = &people().await?;
+    let mut raster = version_of(dataset).await?;
+    let facts = json!({
+        "bands": 1, "dtype": "float32", "nodata": null, "alpha": false, "min": 1.0, "max": 2.0,
+        "minzoom": 0, "maxzoom": 8, "bounds": [16.0, 48.0, 17.0, 49.0],
+        "source": {"crs": "EPSG:3035", "bands": 1, "width": 400, "height": 300, "pixel_size": [25.0, 25.0]},
+    });
+    update!(raster { meta: facts }).await?;
+
+    let page = props(&app, colleague, &url_of(dataset, 1)).await;
+    assert!(page["file"]["uploaded_at"].is_string());
+    assert_eq!(page["file"]["facts"]["crs"], "EPSG:3035");
+    assert_eq!(page["file"]["facts"]["width"], 400);
+    assert_eq!(page["file"]["facts"]["height"], 300);
+    assert_eq!(page["file"]["facts"]["pixel_size"], json!([25.0, 25.0]));
+
+    let mut vector = version_of(dataset).await?;
+    let facts = json!({
+        "layers": [{
+            "name": "places", "geometry": "point", "fields": [],
+            "source": {"crs": "EPSG:4326", "rows": 48, "columns": [{"name": "people", "type": "Integer64"}]},
+        }],
+        "minzoom": 0, "maxzoom": 8, "bounds": [16.0, 48.0, 17.0, 49.0],
+    });
+    update!(vector {
+        kind: Kind::Vector,
+        meta: facts
+    })
+    .await?;
+
+    let page = props(&app, colleague, &url_of(dataset, 2)).await;
+    let layer = &page["file"]["facts"]["layers"][0];
+    assert_eq!((&layer["name"], &layer["rows"]), (&json!("places"), &json!(48)));
+    assert_eq!(layer["columns"], json!([{"name": "people", "type": "Integer64"}]));
+
+    // Column names are data of a withdrawn file, which only those who may edit still get.
+    update!(vector {
+        withdrawn_at: laravel::now()
+    })
+    .await?;
+    let text = ask(&app, colleague, &url_of(dataset, 2)).await.text();
+    assert!(!text.contains("Integer64"));
+    let own = props(&app, owner, &url_of(dataset, 2)).await;
+    assert_eq!(own["file"]["facts"]["layers"][0]["rows"], 48);
     Ok(())
 }
 

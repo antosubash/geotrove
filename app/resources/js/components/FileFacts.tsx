@@ -1,0 +1,95 @@
+import { Heading, Text } from '@fluxui-dev/react';
+
+import type { ReadyFile } from '@/components/DatasetFile';
+import { day } from '@/lib/day';
+import { systemName, type VectorFacts } from '@/lib/facts';
+
+const SHAPES = { point: 'Points', line: 'Lines', polygon: 'Areas', mixed: 'Mixed shapes' };
+
+const number = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 6 });
+
+/** What the file of the version on the page holds, as the converter found it. */
+export default function FileFacts({ file }: { file: ReadyFile }) {
+    const { facts } = file;
+    const raster = facts && 'width' in facts ? facts : null;
+
+    const rows: [string, string][] = [
+        ['Uploaded', day(file.uploaded_at)],
+        ['File size', file.size],
+    ];
+    if (raster) {
+        const [across, down] = raster.pixel_size;
+        rows.push(
+            ['Coordinate system', systemName(raster.crs)],
+            ['Size in pixels', `${number(raster.width)} × ${number(raster.height)}`],
+            ['Pixel size', `${number(across)} × ${number(down)}, in the units of the coordinate system`],
+            ['Bands', number(raster.bands)],
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-3">
+            <Heading level={2}>About the file</Heading>
+            <Rows rows={rows} />
+            {facts && 'layers' in facts && <Layers facts={facts} />}
+        </div>
+    );
+}
+
+function Rows({ rows }: { rows: [string, string][] }) {
+    return (
+        <dl className="grid gap-x-6 text-sm sm:grid-cols-[max-content_1fr] sm:gap-y-1">
+            {rows.map(([name, value]) => (
+                <div key={name} className="contents">
+                    <dt className="font-medium text-zinc-800 dark:text-white">{name}</dt>
+                    <dd className="mb-2 min-w-0 wrap-anywhere text-zinc-500 sm:mb-0 dark:text-white/70">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function Layers({ facts }: { facts: VectorFacts }) {
+    const more = facts.layer_count - facts.layers.length;
+
+    return (
+        <>
+            {facts.layers.map((layer) => (
+                <div key={layer.name} className="flex flex-col gap-2">
+                    {facts.layer_count > 1 && (
+                        <Heading level={3} className="wrap-anywhere">
+                            {layer.name}
+                        </Heading>
+                    )}
+                    <Rows
+                        rows={[
+                            ['Shapes', SHAPES[layer.geometry]],
+                            ['Rows', number(layer.rows)],
+                            ['Coordinate system', systemName(layer.crs)],
+                        ]}
+                    />
+                    {layer.column_count > 0 && (
+                        <details className="text-sm text-zinc-500 dark:text-white/70">
+                            <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
+                                Columns ({number(layer.column_count)})
+                            </summary>
+                            <ul className="mt-2 flex flex-col gap-1">
+                                {layer.columns.map((column) => (
+                                    <li key={column.name} className="wrap-anywhere">
+                                        {column.name} · {column.type}
+                                    </li>
+                                ))}
+                            </ul>
+                            {layer.column_count > layer.columns.length && (
+                                <Text className="mt-2">
+                                    And {number(layer.column_count - layer.columns.length)} more.
+                                </Text>
+                            )}
+                        </details>
+                    )}
+                </div>
+            ))}
+            {more > 0 && <Text>And {number(more)} more layers.</Text>}
+        </>
+    );
+}

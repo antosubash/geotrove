@@ -1,4 +1,4 @@
-//! What a file holds, as `get_dataset` tells it.
+//! What a file holds, as the dataset page and the MCP tool `get_dataset` tell it.
 
 use laravel::str::Str;
 use serde_json::{Value, json};

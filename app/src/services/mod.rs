@@ -7,6 +7,7 @@ pub mod covering;
 pub mod deletions;
 pub mod derived_files;
 pub mod details;
+pub mod facts;
 pub mod groups;
 pub mod images;
 pub mod imports;
