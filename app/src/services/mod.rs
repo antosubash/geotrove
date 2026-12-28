@@ -11,6 +11,7 @@ pub mod facts;
 pub mod groups;
 pub mod images;
 pub mod imports;
+pub mod institute_brand;
 pub mod invitations;
 pub mod large_files;
 pub mod lost_jobs;

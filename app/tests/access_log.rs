@@ -2,7 +2,7 @@
 
 mod support;
 
-use app::models::{AccessLog, Action, AgreedAccess, Dataset, User, Way};
+use app::models::{AccessLog, Action, AgreedAccess, Dataset, DatasetVersion, User, Way};
 use app::services::tokens::{self, Holder};
 use laravel::db;
 use laravel::model::{create, update};
@@ -12,8 +12,8 @@ use laravel::time::Timestamp;
 use serde_json::{Value, json};
 use support::levels::open;
 use support::mcp::{call, send};
-use support::raster::{elevation, raster_version};
-use support::{dataset_of, grant, people, user, version_of, version_with};
+use support::raster::{LATITUDE, LONGITUDE, ZOOM, elevation, raster_version};
+use support::{dataset_of, grant, people, tile_at, user, version_of, version_with};
 
 const ELEVATION: &str = "../tests/data/elevation-float32.tif";
 
@@ -466,6 +466,149 @@ async fn nothing_is_sent_if_the_log_cannot_be_written(app: Application) -> larav
         .await;
     assert_eq!(response.status(), 500);
     assert!(!response.text().contains("Snow depth"));
+
+    Ok(())
+}
+
+/// Whoever asks only for tiles, or for the state of a version, has seen the data too.
+#[laravel::test]
+async fn tiles_and_versions_are_written_once_an_hour_for_each_version(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let dataset = &people.dataset;
+    let first = raster_version(&app, dataset, &elevation().1).await?;
+    let second = raster_version(&app, dataset, &elevation().1).await?;
+    let (x, y) = tile_at(ZOOM, LONGITUDE, LATITUDE);
+    let tile = |version: &DatasetVersion, x: u32| format!("/versions/{}/raster/{ZOOM}/{x}/{y}", version.id);
+    let lines = async || -> laravel::Result<Vec<_>> {
+        let rows = AccessLog::query().order_by(AccessLog::id.asc()).get().await?;
+        Ok(rows
+            .iter()
+            .map(|row| (row.user_id, row.version_id, row.action))
+            .collect())
+    };
+    let line = |person: &User, version: &DatasetVersion| (Some(person.id), Some(version.id), Action::Open);
+
+    // What shows nothing, and what the owner does, is not written.
+    app.get(tile(&first, x)).acting_as(&people.owner).await.assert_ok();
+    app.get(tile(&first, x))
+        .acting_as(people.named("stranger"))
+        .await
+        .assert_not_found();
+    app.request(laravel::axum::http::Method::HEAD, tile(&first, x))
+        .acting_as(&people.colleague)
+        .await;
+    assert_eq!(lines().await?, []);
+
+    let (a, b, c) = tokio::join!(
+        app.get(tile(&first, x)).acting_as(&people.colleague),
+        app.get(tile(&first, x)).acting_as(&people.colleague),
+        app.get(tile(&first, x + 1)).acting_as(&people.colleague),
+    );
+    for answer in [a, b, c] {
+        assert!(answer.status().is_success(), "{}", answer.status());
+    }
+    let mut expected = vec![line(&people.colleague, &first)];
+    assert_eq!(lines().await?, expected);
+    app.get(tile(&second, x)).acting_as(&people.colleague).await.assert_ok();
+    expected.push(line(&people.colleague, &second));
+    assert_eq!(lines().await?, expected);
+    app.travel(61.minutes());
+    app.get(tile(&second, x)).acting_as(&people.colleague).await.assert_ok();
+    expected.push(line(&people.colleague, &second));
+    assert_eq!(lines().await?, expected);
+
+    // Only those who may edit can ask for the state of a version, and for the pages to change it.
+    let token = tokens::issue(&people.editor, "Script", Holder::Script, false, 30).await?;
+    for _ in 0..2 {
+        app.get(format!("/api/versions/{}", second.id))
+            .token(token.plain_text())
+            .await
+            .assert_ok();
+    }
+    expected.push(line(&people.editor, &second));
+    assert_eq!(lines().await?, expected);
+    app.get(format!("/versions/{}/style", second.id))
+        .acting_as(&people.editor)
+        .await
+        .assert_ok();
+    expected.push(line(&people.editor, &second));
+    // A page without a version adds nothing to a visit that is written already.
+    app.get(format!("/datasets/{}/edit", dataset.id))
+        .acting_as(&people.editor)
+        .await
+        .assert_ok();
+    assert_eq!(lines().await?, expected);
+    app.travel(61.minutes());
+    app.get(format!("/datasets/{}/edit", dataset.id))
+        .acting_as(&people.editor)
+        .await
+        .assert_ok();
+    expected.push((Some(people.editor.id), None, Action::Open));
+    assert_eq!(lines().await?, expected);
+
+    Ok(())
+}
+
+/// Their tiles only ever show public data, and there can be very many of them.
+#[laravel::test]
+async fn tiles_of_guests_are_not_written(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = raster_version(&app, &people.dataset, &elevation().1).await?;
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    let (x, y) = tile_at(ZOOM, LONGITUDE, LATITUDE);
+
+    app.get(format!("/versions/{}/raster/{ZOOM}/{x}/{y}", version.id))
+        .await
+        .assert_ok();
+    assert_eq!(count().await?, 0);
+
+    Ok(())
+}
+
+/// A map that stays open for over an hour asks for all its tiles at once.
+#[laravel::test]
+async fn many_tiles_at_once_write_one_line_and_all_come(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = raster_version(&app, &people.dataset, &elevation().1).await?;
+    let (x, y) = tile_at(ZOOM, LONGITUDE, LATITUDE);
+
+    let tiles = (0..40).map(|_| {
+        app.get(format!("/versions/{}/raster/{ZOOM}/{x}/{y}", version.id))
+            .acting_as(&people.colleague)
+            .into_future()
+    });
+    for tile in futures_util::future::join_all(tiles).await {
+        tile.assert_ok();
+    }
+    assert_eq!(count().await?, 1);
+
+    Ok(())
+}
+
+/// Changing nothing answers with all the details.
+#[laravel::test]
+async fn an_answer_to_a_change_is_a_reading_too(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = version_of(&people.dataset).await?;
+    let token = tokens::issue(&people.editor, "Script", Holder::Script, true, 30).await?;
+
+    app.patch(format!("/api/datasets/{}", people.dataset.id))
+        .token(token.plain_text())
+        .json(json!({}))
+        .await
+        .assert_ok();
+    let line = AccessLog::query().first_or_fail().await?;
+    assert_eq!(
+        (line.user_id, line.version_id, line.action),
+        (Some(people.editor.id), Some(version.id), Action::Open)
+    );
+
+    app.travel(61.minutes());
+    app.post(format!("/api/versions/{}/release", version.id))
+        .token(token.plain_text())
+        .await
+        .assert_ok();
+    assert_eq!(count().await?, 2);
 
     Ok(())
 }

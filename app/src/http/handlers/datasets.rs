@@ -175,8 +175,13 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel:
     Ok(redirect!(show, dataset.id))
 }
 
-pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let dataset = Dataset::editable_or_404(&auth, id).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        let visitor = Visitor::of(&auth).await?;
+        AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, None).await?;
+    }
 
     Ok(inertia::render(
         "datasets/edit",
@@ -240,9 +245,10 @@ pub async fn show(
         // Log who opens a collection as well, once anyone but its owner can.
         return collection(&auth, &dataset).await;
     }
+    let latest = followed(&auth, &dataset).await?;
     let newest = DatasetVersion::newest_shown(dataset.id).await?;
 
-    page_of(&auth, dataset, newest, &tiles, files, &request).await
+    page_of(&auth, dataset, latest, newest, &tiles, files, &request).await
 }
 
 /// The same page with the version of this number, whose address never changes.
@@ -254,19 +260,21 @@ pub async fn version(
     request: Request,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
+    let latest = followed(&auth, &dataset).await?;
     let version = versions::listed(dataset.id, &Visitor::of(&auth).await?)
         .filter(DatasetVersion::number.eq(number))
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    page_of(&auth, dataset, Some(version), &tiles, files, &request).await
+    page_of(&auth, dataset, latest, Some(version), &tiles, files, &request).await
 }
 
 /// The page of a dataset with one of the versions that this person may see.
 async fn page_of(
     auth: &Auth<User>,
     dataset: Dataset,
+    latest: Option<Value>,
     version: Option<DatasetVersion>,
     tiles: &Tiles,
     files: Inject<LargeFiles>,
@@ -374,8 +382,6 @@ async fn page_of(
         })
     });
 
-    // Only those who may upload follow an upload and its conversion, and learn why one failed.
-    let latest = if can_edit { latest(&dataset).await? } else { None };
     let unfinished = if can_edit {
         unfinished(&dataset).await?
     } else {
@@ -465,15 +471,12 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
     let visitor = Visitor::of(auth).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let is_favourite = is_favourite(&visitor, dataset).await?;
+    let latest = followed(auth, dataset).await?;
     let photos = collections::summary(&visitor, dataset).await?;
-    let (latest, storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
-        (
-            latest(dataset).await?,
-            Some(Allowance::of(&owner).await?.shown()),
-            unfinished(dataset).await?,
-        )
+    let (storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
+        (Some(Allowance::of(&owner).await?.shown()), unfinished(dataset).await?)
     } else {
-        (None, None, Vec::new())
+        (None, Vec::new())
     };
 
     Ok(inertia::render(
@@ -495,6 +498,18 @@ async fn is_favourite(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<O
     match visitor.account() {
         Some(user) => Favourite::is_marked(user.id, dataset.id).await.map(Some),
         None => Ok(None),
+    }
+}
+
+/// The newest version, for those who may upload: they follow its conversion, and learn why one failed.
+///
+/// Read this before the file or the photos. The page asks again until this says `ready`, so if the conversion ended
+/// between the two reads, it would stop with the content of a moment ago.
+async fn followed(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    if Visitor::of(auth).await?.can(DatasetPolicy::edit, dataset).await? {
+        latest(dataset).await
+    } else {
+        Ok(None)
     }
 }
 

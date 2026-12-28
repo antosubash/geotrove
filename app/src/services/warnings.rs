@@ -14,6 +14,7 @@ use crate::http::handlers::admin;
 use crate::mail::WarningEmail;
 use crate::models::{DatasetVersion, Status, User};
 use crate::policies::{AdminPolicy, Visitor};
+use crate::services::institute_brand;
 use crate::services::scratch::Scratch;
 use crate::settings;
 
@@ -271,6 +272,7 @@ async fn email(kind: &str, message: &str, is_over: bool) -> laravel::Result<bool
         true => format!("Over: {}", title(kind)),
         false => title(kind).to_owned(),
     };
+    institute_brand::show_in_emails().await?;
     for administrator in &administrators {
         laravel::mail::to(administrator.email.as_str())
             .queue(WarningEmail {

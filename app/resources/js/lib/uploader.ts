@@ -1,5 +1,7 @@
 /** Sends a file to the server in parts. An upload that stopped continues when `uploadFile` is called again. */
 
+import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
+
 const PARTS_AT_ONCE = 3;
 const RETRY_AFTER_SECONDS = [1, 2, 4, 8, 16];
 
@@ -14,9 +16,10 @@ export interface UploadLimit {
  * - `refused`: the server does not take this file
  * - `interrupted`: the connection or the server failed; the upload can be continued
  * - `signed-out`: the session has ended; the upload can be continued after signing in
+ * - `two-step`: this person must first set up two-step sign-in; the upload can be continued after that
  * - `ended`: the upload no longer exists
  */
-export type StopReason = 'refused' | 'interrupted' | 'signed-out' | 'ended';
+export type StopReason = 'refused' | 'interrupted' | 'signed-out' | 'two-step' | 'ended';
 
 export class UploadStopped extends Error {
     constructor(
@@ -136,8 +139,8 @@ async function send(url: string, init: RequestInit): Promise<Response> {
     }
 
     // A guest gets the same 404 as for a dataset that does not exist, or a 403 for an old token.
-    if ((response.status === 403 || response.status === 404) && (await isSignedOut())) {
-        throw new UploadStopped('signed-out', 'Your session has ended.');
+    if (response.status === 403 || response.status === 404) {
+        await stopIfKeptOut();
     }
     switch (response.status) {
         case 404:
@@ -158,9 +161,15 @@ function csrfToken(): string {
     return decodeURIComponent(cookie?.slice('XSRF-TOKEN='.length) ?? '');
 }
 
-/** The list of datasets sends guests to the sign-in page. */
-async function isSignedOut(): Promise<boolean> {
-    return (await fetchOrStop('/datasets', { redirect: 'manual' })).type === 'opaqueredirect';
+/** Everyone who can go on may open the list of datasets, so its answer tells why someone cannot. */
+async function stopIfKeptOut(): Promise<void> {
+    const { status } = await fetchOrStop('/datasets', { headers: { accept: 'application/json' } });
+    if (status === 401) {
+        throw new UploadStopped('signed-out', 'Your session has ended.');
+    }
+    if (status === 403) {
+        throw new UploadStopped('two-step', NEEDS_TWO_STEP);
+    }
 }
 
 async function fetchOrStop(url: string, init: RequestInit): Promise<Response> {

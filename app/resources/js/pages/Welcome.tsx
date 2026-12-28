@@ -2,6 +2,7 @@ import { Button, Heading, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
+import Institute from '@/components/Institute';
 import Mark from '@/components/Mark';
 
 export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
@@ -16,6 +17,7 @@ export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
                 <Heading size="2xl" level={1} className="wrap-anywhere">
                     {name}
                 </Heading>
+                <Institute className="max-w-sm items-center" />
                 <Text className="max-w-md">Keep, control and show public and private map data in one place.</Text>
 
                 <div className="flex flex-wrap justify-center gap-2">

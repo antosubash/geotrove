@@ -2,6 +2,8 @@
 
 mod support;
 
+use std::sync::{Arc, Mutex};
+
 use app::models::{AccessLog, Action, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Status, User};
 use app::policies::Visitor;
 use app::services::collections::{LICENCES, UNKNOWN_LICENCE};
@@ -11,7 +13,7 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::photos::{PLACE, archive_of, photo};
-use support::{assert_hidden, dataset_of, people, user, ways_to_ask};
+use support::{assert_hidden, dataset_of, people, user, version_of, ways_to_ask};
 
 async fn props(app: &Application, owner: &User, dataset: &Dataset) -> Value {
     let [.., open_page] = ways_to_ask(app).await;
@@ -317,5 +319,47 @@ async fn a_collection_does_not_open_to_assistants(app: Application) -> laravel::
         .await
         .assert_invalid(&["open"]);
     assert!(!Dataset::find_or_fail(dataset.id).await?.open_to_assistants);
+    Ok(())
+}
+
+/// Whatever is read last can be newer. With the photos of a moment ago and a version that is ready by now, the page would
+/// neither show the photos nor ask again. A test runs in one transaction, so it can only look at the order.
+#[laravel::test]
+async fn a_page_reads_whether_the_file_is_ready_before_what_it_holds(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let collection = dataset_of(&owner).await?;
+    photo(&archive_of(&collection).await?, "a.jpg", Some(PLACE)).await?;
+    let dataset = dataset_of(&owner).await?;
+    version_of(&dataset).await?;
+    let queries = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&queries);
+    db::listen(move |query| seen.lock().unwrap().push(query.sql.to_lowercase()));
+
+    let collection = format!("/datasets/{}", collection.id);
+    let page = format!("/datasets/{}", dataset.id);
+    let version = format!("{page}/versions/1");
+    for (address, table) in [
+        (collection, "images"),
+        (page, "dataset_versions"),
+        (version, "dataset_versions"),
+    ] {
+        queries.lock().unwrap().clear();
+        app.get(address).acting_as(&owner).await.assert_ok();
+
+        let queries = queries.lock().unwrap();
+        let position = |table: &str, asks_for_status: bool| {
+            queries.iter().position(|sql| {
+                sql.split_once(&format!(" from \"{table}\" where "))
+                    .is_some_and(|(_, conditions)| conditions.contains("\"status\"") == asks_for_status)
+            })
+        };
+        // The newest version whatever its state, and then only what is ready.
+        let (state, held) = (position("dataset_versions", false), position(table, true));
+        assert!(state.is_some() && held.is_some() && state < held, "{queries:#?}");
+        if table == "images" {
+            // The page also asks again while photos wait to be covered, so it counts those first.
+            assert!(queries[held.unwrap()].starts_with("select count(*)"), "{queries:#?}");
+        }
+    }
     Ok(())
 }

@@ -3,6 +3,7 @@ import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 
 import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
 import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
@@ -20,7 +21,7 @@ interface Props {
 export default function PhotoMap({ datasetId, revision, placing, onPlace }: Props) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
-    const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
+    const [problem, setProblem] = useState<'ended' | 'two-step' | 'failed' | null>(null);
     // `opening` counts, so that each opening starts anew, also of a photo that is open already.
     const [chosen, setChosen] = useState<{ photos: Photo[]; first: number; opening: number }>({
         photos: [],
@@ -48,10 +49,17 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
             const [library, response] = await Promise.all([
                 // Only pages with a map download the library.
                 import('@/lib/photo-map'),
-                fetch(`/datasets/${datasetId}/images.geojson`, { signal: left.signal }),
+                fetch(`/datasets/${datasetId}/images.geojson`, {
+                    headers: { accept: 'application/json' },
+                    signal: left.signal,
+                }),
             ]);
             if (response.status === 404) {
                 setProblem('ended');
+                return;
+            }
+            if (response.status === 403) {
+                setProblem('two-step');
                 return;
             }
             if (!response.ok) {
@@ -127,6 +135,9 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                 <Text>If you have been signed out instead, sign in and open this page again.</Text>
             </Callout>
         );
+    }
+    if (problem === 'two-step') {
+        return <NeedsTwoStep />;
     }
     if (problem === 'failed') {
         return <Callout variant="warning" heading="The map cannot be shown. Reload the page to try again." />;

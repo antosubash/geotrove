@@ -180,18 +180,21 @@ test('when one part fails for good, the others stop', async () => {
     expect(signals.every((signal) => signal.aborted)).toBe(true);
 });
 
-test.each([403, 404])('a %i after the session has ended asks to sign in, then the upload continues', async (status) => {
+// The first is what the upload gets, the second what the list of datasets then answers.
+test.each([
+    [403, 401, 'signed-out'],
+    [404, 401, 'signed-out'],
+    [403, 403, 'two-step'],
+])('a %i says why the person is kept out, then the upload continues', async (status, list, reason) => {
     let signedIn = false;
-    // A guest is sent to the sign-in page, which `fetch` reports like this.
-    const redirect = { type: 'opaqueredirect', ok: false, status: 0 } as Response;
     answer = (method, url) => {
         if (signedIn) return url.endsWith('/parts') ? parts(1) : undefined;
-        if (url === '/datasets') return redirect;
+        if (url === '/datasets') return fails(list);
         return url.endsWith('/parts') ? parts() : fails(status);
     };
 
     const error = await stopped(uploadFile(file(6), 'v1', PART));
-    expect(error.reason).toBe('signed-out');
+    expect(error.reason).toBe(reason);
 
     signedIn = true;
     calls = [];

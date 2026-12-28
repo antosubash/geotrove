@@ -1,9 +1,10 @@
 import { Badge, Button, Card, Field, Heading, Input, Select, Switch, Text } from '@fluxui-dev/react';
 import type { VisitOptions } from '@inertiajs/core';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { InstituteLogo } from '@/components/Institute';
 import AdminLayout from '@/layouts/AdminLayout';
 import { inUnit, toBytes, UNITS, type Unit } from '@/lib/byte-size';
 
@@ -13,6 +14,10 @@ interface Setting {
     /** Nothing when it is not set. Never a secret. */
     value: string | null;
     is_switch: boolean;
+    /** Any line of text instead of a number. */
+    is_text: boolean;
+    /** Sent as a file. */
+    is_picture: boolean;
     is_changeable: boolean;
     /** A warning, which has a limit or is off. */
     can_be_off: boolean;
@@ -37,7 +42,9 @@ export default function Settings({ settings }: { settings: Setting[] }) {
                             </div>
                             <Text className="mt-1">{setting.description}</Text>
                             <div className="mt-4">
-                                {setting.is_changeable ? (
+                                {setting.is_picture ? (
+                                    <Picture setting={setting} />
+                                ) : setting.is_changeable ? (
                                     <Change setting={setting} />
                                 ) : (
                                     <Text variant="strong" className="wrap-anywhere">
@@ -117,7 +124,7 @@ function Change({ setting }: { setting: Setting }) {
                 <Field error={error}>
                     <Input
                         aria-label={title(setting)}
-                        inputMode={setting.is_size ? 'decimal' : 'numeric'}
+                        inputMode={setting.is_text ? 'text' : setting.is_size ? 'decimal' : 'numeric'}
                         value={typed}
                         placeholder={setting.can_be_off ? 'Off' : 'Not set'}
                         onChange={(event) => setTyped(event.target.value)}
@@ -142,14 +149,71 @@ function Change({ setting }: { setting: Setting }) {
             <Button type="submit" variant="primary" disabled={typed.trim() === ''}>
                 Save
             </Button>
-            <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
-                Use the default
-            </Button>
+            {(!setting.is_text || setting.value !== null) && (
+                <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
+                    {setting.is_text ? 'Remove' : 'Use the default'}
+                </Button>
+            )}
             {setting.can_be_off && setting.value !== null && (
                 <Button variant="ghost" onClick={() => save('false')}>
                     Turn off
                 </Button>
             )}
         </form>
+    );
+}
+
+/** Laravel answers a much larger form with an error page, so this is said before it is sent. */
+const LARGEST_PICTURE = 2048 * 1024;
+
+function Picture({ setting }: { setting: Setting }) {
+    const { institute } = usePage().props;
+    const [error, setError] = useState<string>();
+    const [sending, setSending] = useState(false);
+    // A new control for each change, because the old one goes on naming its file.
+    const [changes, setChanges] = useState(0);
+    const address = `/admin/settings/${setting.name}`;
+
+    const options: VisitOptions = {
+        preserveScroll: true,
+        onStart: () => setSending(true),
+        onSuccess: () => {
+            setError(undefined);
+            setChanges((count) => count + 1);
+        },
+        onError: (errors) => setError(errors.value),
+        onFinish: () => setSending(false),
+    };
+
+    return (
+        <div className="flex max-w-xl flex-col items-start gap-3">
+            {institute?.logo && <InstituteLogo institute={institute} className="max-h-20 max-w-full" />}
+            <Field error={error} className="w-full">
+                <Input
+                    key={changes}
+                    type="file"
+                    aria-label={title(setting)}
+                    accept="image/png,image/jpeg"
+                    onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        // Chosen again after a mistake, the same file must count as a change.
+                        event.target.value = '';
+                        if (sending) return;
+                        if (file && file.size > LARGEST_PICTURE) {
+                            setError('This file is larger than 2 MB.');
+                        } else if (file) {
+                            router.post(address, { value: file }, options);
+                        }
+                    }}
+                />
+                <Field.Error />
+            </Field>
+            {sending && <Text role="status">Uploading…</Text>}
+            {setting.value !== null && (
+                <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>
+                    Remove
+                </Button>
+            )}
+        </div>
     );
 }
