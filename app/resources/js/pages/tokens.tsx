@@ -162,13 +162,16 @@ function NewToken() {
 
             {failure && <Callout variant="danger" heading={failure} />}
             {secret && (
-                <div role="status" className="flex flex-col gap-3">
-                    <Callout
-                        variant="success"
-                        heading="Copy the token now"
-                        text="You cannot see it again after you leave this page."
-                    />
-                    <CopyField key={secret} label="Token" value={secret} />
+                <div className="flex flex-col gap-3">
+                    {/* Without the field, whose "Copied" would have the whole block read out again. */}
+                    <div role="status">
+                        <Callout
+                            variant="success"
+                            heading="Copy the token now"
+                            text="You cannot see it again after you leave this page."
+                        />
+                    </div>
+                    <CopyField label="Token" value={secret} />
                 </div>
             )}
         </form>

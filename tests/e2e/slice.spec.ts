@@ -190,6 +190,21 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of ['/catalog', '/tokens', '/imports/zenodo']) {
         await fits(page, path);
     }
+    // A token is shown once, so its button may say "Copied" only when it was.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/tokens');
+    await page.getByRole('textbox', { name: 'Name' }).fill('phone');
+    await page.getByRole('button', { name: 'Create token' }).click();
+    const token = page.getByRole('textbox', { name: 'Token', exact: true });
+    const copy = page.getByRole('button', { name: 'Copy', exact: true });
+    await copy.click();
+    await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await token.inputValue());
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await copy.click();
+    await expect(page.getByText('did not copy it')).toBeVisible();
+    await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     // On a phone the catalog opens its map and its filters on request, and the list can be searched.
     await page.goto('/catalog');
     const map = page.getByRole('region', { name: 'Map of dataset outlines' });
