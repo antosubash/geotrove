@@ -8,6 +8,11 @@
         },
         "answer": "302 /datasets/{id}"
     },
+    "DELETE /images/{image}": {
+        "right": "manage",
+        "version": "images",
+        "answer": 204
+    },
     "GET /datasets/{dataset}/images.geojson": {
         "right": "manage",
         "version": "images",
@@ -28,11 +33,28 @@
         "version": "images",
         "answer": 200
     },
+    "PATCH /datasets/{dataset}/originals": {
+        "right": "manage",
+        "version": "images",
+        "send": {
+            "keep": true
+        },
+        "answer": "302 /datasets/{id}"
+    },
     "POST /images/{image}/check": {
         "right": "manage",
         "version": "images",
         "send": {
             "run": "{run}"
+        },
+        "answer": 204
+    },
+    "POST /images/{image}/areas": {
+        "right": "manage",
+        "version": "images",
+        "send": {
+            "run": "{run}",
+            "areas": [[0.1, 0.1, 0.2, 0.2]]
         },
         "answer": 204
     },

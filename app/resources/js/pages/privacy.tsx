@@ -91,7 +91,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             Each photo as the camera made it, also with faces and number plates, and a copy in which
                             those that were found are covered. The place, the time and the direction come from the
-                            photo. Its owner can change the place.
+                            photo. Its owner can change the place. Unless they choose to keep the originals, each one is
+                            deleted 30 days after its photo was checked.
                         </Fact>
                         <Fact>
                             A corrected file does not replace the one before. Deleting the dataset deletes all its
@@ -143,9 +144,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             addresses of all three. Both owners get an email that names the administrator.
                         </Fact>
                         <Fact>
-                            When someone withholds a photo of a collection or shows it again, the log keeps their name
-                            and email address and the name of the file. Who checked a photo is stored too, but shown to
-                            nobody.
+                            When someone withholds a photo of a collection, shows it again or deletes it, the log keeps
+                            their name and email address and the name of the file. Who checked a photo is stored too,
+                            but shown to nobody.
                         </Fact>
                         <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
                     </Part>
@@ -194,7 +195,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             you added to groups, and with their lines in the log.
                         </Fact>
                         <Fact>
-                            The lines about withheld photos also keep the name and email address of whoever did it.
+                            The lines about withheld or deleted photos also keep the name and email address of whoever
+                            did it.
                         </Fact>
                         <Fact>
                             An email to you, or one that names you, that could not be sent is removed after the same

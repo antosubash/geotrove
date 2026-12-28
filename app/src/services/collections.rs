@@ -124,6 +124,7 @@ async fn list(photos: Condition) -> laravel::Result<Value> {
 struct Placed {
     id: Uuid,
     name: String,
+    original_key: Option<String>,
     taken_at: Option<DateTime>,
     direction: Option<f64>,
     licence: Option<String>,
@@ -142,6 +143,7 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
         .select([
             "images.id",
             "images.name",
+            "images.original_key",
             "images.taken_at",
             "images.direction",
             "images.licence",
@@ -170,6 +172,7 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
                     "licence": photo.licence,
                     "state": photo.state,
                     "withheld": photo.withheld_at.is_some(),
+                    "original": photo.original_key.is_some(),
                     "run": photo.current_run_id,
                 },
             })

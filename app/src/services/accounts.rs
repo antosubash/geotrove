@@ -13,6 +13,7 @@ use laravel::model::update;
 use serde::Serialize;
 
 use crate::models::{Dataset, Invitation, Project, User};
+use crate::services::originals;
 use crate::settings;
 
 /// The account to give access to. An address that is not confirmed answers like an unknown one, so nobody learns who has
@@ -157,8 +158,7 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
                 "new_email": None::<String>,
             })
             .await?;
-
-        Ok(())
+        originals::forget_announcements_to(user).await
     })
     .await
 }

@@ -10,6 +10,8 @@ export interface Photo {
     licence: string | null;
     state: 'waiting' | 'cleaned' | 'checked';
     withheld: boolean;
+    /** Whether the original is still there. */
+    original: boolean;
     /** Which copies of the photo are shown. Covering makes new ones. */
     run: string | null;
 }

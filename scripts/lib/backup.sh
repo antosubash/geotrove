@@ -8,6 +8,7 @@
 #   deleted.txt       versions of the dump that were deleted before their files were copied
 #   deletions.tsv     everything ever deleted: dataset, version or `-` for the dataset itself, and time.
 #                     It may be newer than the dump. Folders of older versions of Geotrove have none.
+#   photo-deletions.tsv  the same for photos deleted one by one: photo, its version, and time
 
 tab=$'\t'
 
@@ -41,20 +42,27 @@ storage_list() {
         storage:geotrove </dev/null
 }
 
-# Prints what the list of deletions of the folder `$1` holds, or fails if a line is not in order.
+# Prints what a list of deletions of the folder `$1` holds, or fails if a line is not in order. The list is that of
+# datasets unless `$2` names another.
 deletions() {
-    [ -f "$1/deletions.tsv" ] || return 0
+    local list=$1/${2:-deletions.tsv}
+    [ -f "$list" ] || return 0
     awk -F '\t' '
         BEGIN { id = "^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+$" }
         NF != 3 || $1 !~ id || ($2 != "-" && $2 !~ id) || $3 !~ /^[0-9TZ:.+ -]+$/ { bad = 1; exit 1 }
         { print }
         END { exit bad }
-    ' "$1/deletions.tsv" || die "The list in $1/deletions.tsv is damaged."
+    ' "$list" || die "The list in $list is damaged."
 }
 
 # The versions in that list, one to a line.
 deleted_versions() {
     deletions "$1" | awk -F '\t' '$2 != "-" { print $2 }'
+}
+
+# The photos in the list of those that were deleted one by one, one to a line.
+deleted_photos() {
+    deletions "$1" photo-deletions.tsv | cut -f1
 }
 
 # Prints a line for each file that the versions in a dump need: version id, key and size, or `-`
@@ -129,20 +137,23 @@ restorable_versions() {
 }
 
 # Names each file that the dump in `$2` needs and the list `$3` of the folder `$1` does not have.
-# Returns 1 if there is one. Deleted versions need none, because a restore leaves them out.
+# Returns 1 if there is one. Deleted versions and photos need none, because a restore leaves them out.
 check_required() {
-    local folder=$1 required deleted
+    local folder=$1 required deleted photos
     # Callers test the result, which switches `set -e` off in here.
     required=$(required_files "$2") || return 1
     deleted=$(deleted_versions "$folder") || return 1
+    photos=$(deleted_photos "$folder") || return 1
     awk -F '\t' '
         FILENAME == ARGV[1] { deleted[$1] = 1; next }
-        FILENAME == ARGV[2] { size[$1] = $2; next }
-        $0 == "" || ($1 in deleted) { next }
+        FILENAME == ARGV[2] { photo[$1] = 1; next }
+        FILENAME == ARGV[3] { size[$1] = $2; next }
+        { split($2, parts, "/") }
+        $0 == "" || ($1 in deleted) || (parts[1] == "images" && parts[3] in photo) { next }
         !($2 in size) { print "missing: " $2; bad = 1; next }
         $3 != "-" && size[$2] != $3 { print "changed: " $2; bad = 1 }
         END { exit bad }
-    ' <(cat "$folder/${4:-deleted.txt}" - <<<"$deleted") "$3" - <<<"$required" >&2
+    ' <(cat "$folder/${4:-deleted.txt}" - <<<"$deleted") <(printf '%s\n' "$photos") "$3" - <<<"$required" >&2
 }
 
 # Fails, and names the files, unless the backup in `$1` is whole.

@@ -4,15 +4,15 @@ import { useRef, useState } from 'react';
 
 import PhotoCheck, { type Leaving } from '@/components/PhotoCheck';
 import AppLayout from '@/layouts/AppLayout';
-import { type CheckedPhoto, countsNow, groupOf, type Show } from '@/lib/checking';
+import { type CheckedPhoto, type Counts, countsNow, groupOf, type Show } from '@/lib/checking';
 import { photos as countOf } from '@/lib/photos';
 
 interface Props {
-    dataset: { id: string; title: string };
+    dataset: { id: string; title: string; keep_originals: boolean };
     show: Show;
     /** How many photos at the start of the list were stepped over. */
     skip: number;
-    counts: Record<Show | 'waiting', number>;
+    counts: Counts;
     photos: CheckedPhoto[];
 }
 
@@ -42,6 +42,12 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                         {dataset.title}. Look for faces, number plates and anything else that others must not see. The
                         most doubtful photos come first, with the doubtful places marked.
                     </Text>
+                    {!dataset.keep_originals && (
+                        <Text size="sm" className="mt-2">
+                            The original of a photo is deleted 30 days after you have checked it, unless you choose to
+                            keep the originals on the page of the collection.
+                        </Text>
+                    )}
                 </div>
                 <nav aria-label="Photos" className="flex flex-wrap gap-2">
                     {(Object.keys(TABS) as Show[]).map((tab) => (
@@ -63,10 +69,10 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                         </Button>
                     ))}
                 </nav>
-                {counts.waiting > 0 && (
+                {now.waiting > 0 && (
                     <Text size="sm">
-                        {countOf(counts.waiting)} still {counts.waiting === 1 ? 'waits' : 'wait'} to be covered, and can
-                        be checked after that.
+                        {countOf(now.waiting)} still {now.waiting === 1 ? 'waits' : 'wait'} to be covered, and can be
+                        checked after that.
                     </Text>
                 )}
 

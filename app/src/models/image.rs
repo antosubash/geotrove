@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::models::{Dataset, DatasetVersion};
 
@@ -58,7 +59,10 @@ pub struct Image {
     /// As the owner named the file. Only the owner sees it.
     pub name: String,
     pub checksum: Option<String>,
+    /// Empty once nobody can get the original any more.
     pub original_key: Option<String>,
+    /// When that was, until its file is removed too.
+    pub original_ended_at: Option<Timestamp>,
     /// The run whose copies are shown.
     pub current_run_id: Option<Uuid>,
     pub taken_at: Option<DateTime>,
@@ -72,6 +76,8 @@ pub struct Image {
     pub cover_tries: i32,
     /// Not before this time is it tried again.
     pub cover_after: Option<Timestamp>,
+    /// The places that a person has marked, until they are covered.
+    pub cover_areas: Option<Value>,
     pub failure_reason: Option<String>,
     pub withheld_at: Option<Timestamp>,
     pub created_at: Timestamp,

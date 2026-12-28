@@ -1,5 +1,5 @@
 //! What a person decides about single photos of a collection: whether the covered copy may be shown, and whether to
-//! withhold a photo that is or could be shown.
+//! withhold or delete a photo.
 //!
 //! Each decision holds the version's lock, as the worker that covers photos does, so neither can overlook what the
 //! other has just changed.
@@ -10,12 +10,17 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
+use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageState, User};
+use crate::jobs::{CoverPhotos, DeletePhotoFiles};
+use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageDeletion, ImageSize, ImageState, User};
 use crate::policies::Visitor;
+use crate::services::covering::{Edges, MOST_AREAS};
 use crate::services::images::lock_status;
+use crate::services::large_files::LargeFiles;
+use crate::services::originals;
 
 /// How many photos the page gets at once.
 const LISTED: u64 = 60;
@@ -121,10 +126,7 @@ pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::R
             return Ok(());
         }
         if image.state != ImageState::Cleaned || image.current_run_id != Some(run_id) {
-            return Err(laravel::abort_with(
-                409,
-                "This photo has changed since you opened it. Reload the page and look at it again.",
-            ));
+            return Err(has_changed());
         }
 
         let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
@@ -138,6 +140,55 @@ pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::R
         Ok(())
     })
     .await
+}
+
+/// Sends a photo back to be covered at these places too, or tries one again that failed. It waits from this moment on, so
+/// the old copy does not count as checked any more, whatever becomes of the new one.
+pub async fn cover_more(visitor: &Visitor, image: &Image, run_id: Uuid, areas: &[Edges]) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let (_, image) = held(visitor, image).await?;
+        if image.state == ImageState::Waiting || image.current_run_id != Some(run_id) {
+            return Err(has_changed());
+        }
+        if areas.is_empty() && image.state != ImageState::Failed {
+            invalid!(areas => "Mark at least one place to cover.");
+        }
+        // Those of an attempt that failed are still to be covered.
+        let mut marked: Vec<Edges> = match image.cover_areas {
+            Some(marked) => serde_json::from_value(marked)?,
+            None => Vec::new(),
+        };
+        marked.extend(areas);
+        if marked.len() > MOST_AREAS {
+            invalid!(areas => "This photo has too many places to cover. Withhold it instead.");
+        }
+
+        let marked = (!marked.is_empty()).then(|| json!(marked));
+        let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
+        db::query!(
+            "UPDATE images SET state = 'waiting', cover_areas = {marked}, cover_tries = 0, cover_after = NULL,
+                               failure_reason = NULL, updated_at = {now}
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        // A job that covers other photos of the version already takes this one too. If it has just ended, the hourly
+        // clean-up sends another.
+        CoverPhotos {
+            version_id: image.version_id,
+        }
+        .dispatch()
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
+fn has_changed() -> laravel::Error {
+    laravel::abort_with(
+        409,
+        "This photo has changed since you opened it. Reload the page and look at it again.",
+    )
 }
 
 /// Hides a photo from everyone but those who check it, or ends that. It works at any time, also while the photo waits
@@ -163,6 +214,66 @@ pub async fn withhold(visitor: &Visitor, image: &Image, is_withheld: bool) -> la
         record(visitor, checker, &image, action, deed).await
     })
     .await
+}
+
+/// Deletes a photo for good. The row goes at once, and with it all access. The files follow.
+pub async fn delete(visitor: &Visitor, image: &Image, files: &LargeFiles) -> laravel::Result<()> {
+    let (id, version_id) = (image.id, image.version_id);
+    // Before anything is locked, because the storage may be slow. If it does not answer, the photo goes all the same,
+    // and only counts for the owner's space. A copy that is replaced right now differs by next to nothing.
+    let (original, copies) = stored_bytes(image, files).await.unwrap_or_else(|error| {
+        laravel::report(error);
+        (0, 0)
+    });
+    db::transaction(async |_| {
+        let (owner, image) = held(visitor, image).await?;
+        create!(ImageDeletion {
+            image_id: id,
+            version_id: version_id,
+            deleted_at: laravel::now(),
+        })
+        .await?;
+        let (photo, has_original) = (image.name.clone(), image.original_key.is_some());
+        record(
+            visitor,
+            owner,
+            &image,
+            Action::DeletePhoto,
+            Deed::PhotoDeleted { photo },
+        )
+        .await?;
+        image.delete().await?;
+        // An original that has ended in the meantime was taken off then.
+        let bytes = copies + if has_original { original } else { 0 };
+        originals::count_less(version_id, bytes).await?;
+        Ok(())
+    })
+    .await?;
+
+    // The photo is gone already, so trouble here is not the owner's. The hourly command does it then.
+    let job = DeletePhotoFiles {
+        version_id,
+        image_id: id,
+    };
+    if let Err(error) = job.dispatch().await {
+        laravel::report(error);
+    }
+
+    Ok(())
+}
+
+/// What a photo adds to `derived_bytes`: its original, and the copies that are shown.
+async fn stored_bytes(image: &Image, files: &LargeFiles) -> laravel::Result<(i64, i64)> {
+    let size = async |key: String| -> laravel::Result<i64> { Ok(i64::try_from(files.size(&key).await?.unwrap_or(0))?) };
+    let original = size(Image::original_key_of(image.version_id, image.id)).await?;
+    let mut copies = 0;
+    if let Some(run_id) = image.current_run_id {
+        for copy in ImageSize::ALL {
+            copies += size(Image::copy_key(image.version_id, image.id, run_id, copy)).await?;
+        }
+    }
+
+    Ok((original, copies))
 }
 
 /// The photo as it is now, which stays so until the transaction ends, and who is asking.

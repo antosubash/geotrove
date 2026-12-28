@@ -107,6 +107,8 @@ converted() {
     return 1
 }
 
+. tests/e2e/backup-features.sh
+
 # --- A system with data ---------------------------------------------------------------------------
 
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
@@ -139,6 +141,7 @@ removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
 converted "$raster"
 converted "$vector"
 converted "$photos"
+cover_photos
 photo_id=$(sql "SELECT id FROM images WHERE version_id = '$photos'")
 photo_run=$(sql "SELECT current_run_id FROM images WHERE version_id = '$photos'")
 photo_files() {
@@ -154,6 +157,19 @@ unread_file=images/$photos/$unread/original.jpg
 storage rcat "storage:geotrove/$unread_file" <tests/data/images/brick-wall.jpg
 sql "INSERT INTO images (id, dataset_id, version_id, name, original_key, state, created_at, updated_at)
      VALUES ('$unread', '$photos_dataset', '$photos', 'unread.jpg', '$unread_file', 'failed', now(), now())" >/dev/null
+photo_bytes=$(sql "SELECT derived_bytes FROM dataset_versions WHERE id = '$photos'")
+# Two that are deleted: one after a backup, and one while a backup runs.
+single_photo() {
+    local id
+    id=$(sql "SELECT gen_random_uuid()")
+    storage rcat "storage:geotrove/images/$photos/$id/original.jpg" <tests/data/images/brick-wall.jpg
+    sql "INSERT INTO images (id, dataset_id, version_id, name, original_key, state, created_at, updated_at)
+         VALUES ('$id', '$photos_dataset', '$photos', '$1', 'images/$photos/$id/original.jpg', 'failed', now(), now())" >/dev/null
+    sql "UPDATE dataset_versions SET derived_bytes = derived_bytes + $(stat -c %s tests/data/images/brick-wall.jpg) WHERE id = '$photos'" >/dev/null
+    echo "$id"
+}
+removed_photo=$(single_photo removed.jpg)
+doomed_photo=$(single_photo doomed.jpg)
 converted "$removed"
 # What an import leaves: a ready version with a second file, and a failed one whose files are gone.
 attachment=attachments/$raster/legend/file
@@ -218,6 +234,8 @@ tile() { expect 200 owner GET "$1" && [ -s "$work/body" ] && cp "$work/body" "$2
 tile "$raster_tile" "$work/raster.tile"
 tile "$vector_tile" "$work/vector.tile"
 
+seed_features
+
 # --- Backups --------------------------------------------------------------------------------------
 
 # What the storage holds while an archive of photos is being converted.
@@ -247,7 +265,7 @@ check "only its owner can read the backup" private_folder
 check "the backup passes its check" bash scripts/restore.sh --check "$backup"
 check "a second backup into the same folder succeeds" bash scripts/backup.sh "$backup"
 
-# A dataset is deleted after the database was dumped and before its files are copied.
+# A dataset and a photo are deleted after the database was dumped and before their files are copied.
 doomed_dataset=$(dataset Doomed)
 doomed=$(upload "$doomed_dataset" tests/data/elevation-float32.tif)
 converted "$doomed"
@@ -258,13 +276,17 @@ cat >"$work/bin/docker" <<SHIM
 if [[ "\$*" == *" rclone lsf "* ]] && [ ! -e "$work/deleted" ]; then
     touch "$work/deleted"
     $real compose exec -T db psql -U geotrove -d geotrove -qc "DELETE FROM dataset_versions WHERE id = '$doomed'" </dev/null
+    $real compose exec -T db psql -U geotrove -d geotrove -qc "DELETE FROM images WHERE id = '$doomed_photo'" \
+        -c "INSERT INTO image_deletions (image_id, version_id, deleted_at) VALUES ('$doomed_photo', '$photos', now())" \
+        -c "UPDATE dataset_versions SET derived_bytes = derived_bytes - $(stat -c %s tests/data/images/brick-wall.jpg) WHERE id = '$photos'" </dev/null
+    $real compose run --rm --no-deps -T rclone deletefile "storage:geotrove/images/$photos/$doomed_photo/original.jpg" </dev/null
     $real compose run --rm --no-deps -T rclone deletefile "storage:geotrove/originals/$doomed/source.tif" </dev/null
     $real compose run --rm --no-deps -T rclone deletefile "storage:geotrove/derived/$doomed/raster.tif" </dev/null
 fi
 exec $real "\$@"
 SHIM
 chmod +x "$work/bin/docker"
-check "a dataset deleted while the backup runs does not make it fail" \
+check "a dataset and a photo deleted while the backup runs do not make it fail" \
     env PATH="$work/bin:$PATH" bash scripts/backup.sh "$work/with-deletion"
 check "the deletion happened" test -e "$work/deleted"
 check "that backup passes its check" bash scripts/restore.sh --check "$work/with-deletion"
@@ -326,7 +348,7 @@ check "a file that changed at the same size does not replace its copy" keeps_the
 # The file is back as it was, with a new time.
 check "a file with only a new time is backed up" bash scripts/backup.sh "$backup"
 
-# A dataset is deleted after a backup. Its old dump is then restored with the list of a newer backup.
+# A dataset and a photo are deleted after a backup. The old dump is then restored with the list of a newer backup.
 bash scripts/backup.sh "$backup" >/dev/null
 mkdir "$work/older"
 cp -p "$backup"/{database.dump,database.sha256,deleted.txt} "$work/older"
@@ -334,14 +356,17 @@ files_of() { storage lsf --recursive --files-only storage:geotrove | grep -F "/$
 check "the dataset has files before it is deleted" test -n "$(files_of "$removed")"
 check "the owner deletes a dataset" expect 302 owner DELETE "/datasets/$removed_dataset" "${json[@]}" \
     -d '{"confirmation":"delete"}'
+check "the photo has a file before it is deleted" test -n "$(files_of "$removed_photo")"
+check "the owner deletes a photo" expect 204 owner DELETE "/images/$removed_photo"
 files_are_gone() {
     for _ in $(seq 30); do
-        [ -n "$(files_of "$removed")" ] || return 0
+        [ -n "$(files_of "$1")" ] || return 0
         sleep 1
     done
     return 1
 }
-check "its files leave the storage" files_are_gone
+check "its files leave the storage" files_are_gone "$removed"
+check "the file of the photo leaves the storage" files_are_gone "$removed_photo"
 cat >"$work/bin/docker" <<SHIM
 #!/usr/bin/env bash
 [[ "\$*" != *to_regclass* ]] || { touch "$work/list-failed"; exit 1; }
@@ -365,7 +390,7 @@ refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && gre
 check "restoring is refused while the system runs" refuses 'still running'
 docker compose stop app worker convert-worker import-worker photo-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
-sql 'TRUNCATE users, datasets, dataset_versions, images, dataset_deletions, grants, access_logs, jobs CASCADE' >/dev/null
+sql 'TRUNCATE users, groups, institute_logo, datasets, dataset_versions, images, dataset_deletions, image_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
 check "restoring is refused when the storage holds other files" refuses 'storage already holds'
 
@@ -390,6 +415,8 @@ check "restoring into an empty system succeeds" bash scripts/restore.sh "$backup
 cat "$work/backup.log"
 check "the restore prints no password" no_secret_printed
 docker compose up -d --wait
+# As at the start: a job that waits from before the backup would replace the copies of the photo.
+docker compose stop photo-worker >/dev/null
 
 sign_in owner
 sign_in stranger
@@ -442,6 +469,17 @@ remembers_the_deletion() {
     [ "$(sql "SELECT count(*) FROM dataset_deletions WHERE dataset_id = '$removed_dataset'")" = 2 ]
 }
 check "the restored system remembers the deletion for its next backup" remembers_the_deletion
+check "the deleted photo stays deleted" expect 404 owner GET "/images/$removed_photo/original"
+check "its file stays deleted" test -z "$(files_of "$removed_photo")"
+remembers_the_photo() {
+    [ "$(sql "SELECT count(*) FROM image_deletions WHERE image_id = '$removed_photo'")" = 1 ] &&
+        [ -z "$(sql "SELECT id FROM images WHERE id = '$removed_photo'")" ]
+}
+check "the restored system remembers that deletion too" remembers_the_photo
+counts_what_is_there() {
+    [ "$(sql "SELECT derived_bytes FROM dataset_versions WHERE id = '$photos'")" = "$photo_bytes" ]
+}
+check "neither deleted photo counts for the owner's space" counts_what_is_there
 
 # The storage no longer knows the unfinished upload, and the usual clean-up removes what is left of it.
 unfinished_is_cleaned_up() {
@@ -450,5 +488,8 @@ unfinished_is_cleaned_up() {
         [ -z "$(sql "SELECT id FROM dataset_versions WHERE id = '$unfinished'")" ]
 }
 check "the unfinished upload is cleaned up later" unfinished_is_cleaned_up
+
+check_features
+check_another_app_key
 
 exit "$failed"

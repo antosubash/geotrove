@@ -43,6 +43,7 @@ flock -n 9 || {
 
 # Before hours of copying, because a damaged list stops the backup at the end.
 deletions "$folder" >/dev/null
+deletions "$folder" photo-deletions.tsv >/dev/null
 
 # The database first: every file of a version that it calls finished is stored by now. Without sessions
 # and access tokens, or a restore would bring back those that ended since.
@@ -103,7 +104,27 @@ while IFS=$tab read -r key size time; do
 done <"$work/stored"
 [ "$changed" = 0 ] || die "The backup failed: the files above must never change. The last backup is kept."
 
-# A file may be missing because its version was deleted after the dump. Any other is a fault.
+# What was deleted, for restoring this dump or an older one. Lines stay, also if the database no
+# longer has them. The table is missing in a system that is not updated yet.
+#
+# Names the list in the folder, the table, and two columns with ids.
+remember_deleted() {
+    local has_table
+    deletions "$folder" "$1" >"$work/deletions"
+    # On a line of its own, because `if` would take a query that fails for a missing table.
+    has_table=$(database_query geotrove "SELECT to_regclass('$2')")
+    if [ -n "$has_table" ]; then
+        database_query geotrove "SELECT concat_ws(E'\t', $3, coalesce($4::text, '-'), deleted_at) FROM $2" >>"$work/deletions"
+    fi
+    awk -F '\t' '!seen[$1 FS $2]++' "$work/deletions" >"$folder/$1.new"
+    mv "$folder/$1.new" "$folder/$1"
+}
+# After the files, so that everything that was deleted before its files were copied is named. Before the dump, so
+# that a dump is never newer than its lists.
+remember_deleted deletions.tsv dataset_deletions dataset_id version_id
+remember_deleted photo-deletions.tsv image_deletions image_id version_id
+
+# A file may be missing because its version or its photo was deleted after the dump. Any other is a fault.
 : >"$folder/deleted.txt.new"
 required=$(required_files "$folder/database.dump.new")
 while IFS=$tab read -r id key _; do
@@ -124,19 +145,6 @@ done <"$work/copied"
 awk -F '\t' 'FILENAME == ARGV[1] { replaced[$1] = 1; print; next } !($1 in replaced)' \
     "$work/copied" "$folder/files.tsv" >"$folder/files.tsv.new"
 mv "$folder/files.tsv.new" "$folder/files.tsv"
-
-# What was deleted, for restoring this dump or an older one. Lines stay, also if the database no
-# longer has them. The table is missing in a system that is not updated yet.
-deletions "$folder" >"$work/deletions"
-# On a line of its own, because `if` would take a query that fails for a missing table.
-has_list=$(database_query geotrove "SELECT to_regclass('dataset_deletions')")
-if [ -n "$has_list" ]; then
-    database_query geotrove "SELECT concat_ws(E'\t', dataset_id, coalesce(version_id::text, '-'), deleted_at)
-        FROM dataset_deletions" >>"$work/deletions"
-fi
-awk -F '\t' '!seen[$1 FS $2]++' "$work/deletions" >"$folder/deletions.tsv.new"
-# Before the dump, so that a dump is never newer than its list.
-mv "$folder/deletions.tsv.new" "$folder/deletions.tsv"
 
 (cd "$folder" && sha256sum database.dump.new | sed 's/\.new$//' >database.sha256.new)
 mv "$folder/database.dump.new" "$folder/database.dump"

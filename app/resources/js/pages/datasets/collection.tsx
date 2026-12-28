@@ -1,4 +1,4 @@
-import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Link, Separator, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -7,12 +7,14 @@ import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Latest } from '@/components/DatasetFile';
 import Favourite from '@/components/Favourite';
 import { FailedPhotos, UnplacedPhotos } from '@/components/PhotoLists';
+import KeepOriginals, { type OriginalsEnding } from '@/components/KeepOriginals';
 import PhotoMap from '@/components/PhotoMap';
 import type { Storage } from '@/components/StorageUse';
 import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
+import { day } from '@/lib/day';
 import { type Photos, photos as countOf } from '@/lib/photos';
 import type { UploadLimit } from '@/lib/uploader';
 
@@ -21,6 +23,8 @@ interface Props {
     is_favourite: boolean | null;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     photos: Photos;
+    keep_originals: boolean;
+    originals_ending: OriginalsEnding | null;
     latest: Latest | null;
     /** Only the owner is told these two. */
     storage: Storage | null;
@@ -33,6 +37,8 @@ export default function Collection({
     dataset,
     is_favourite,
     photos,
+    keep_originals,
+    originals_ending,
     latest,
     storage,
     unfinished,
@@ -56,6 +62,13 @@ export default function Collection({
                     <Text className="mt-2">Only you can see this collection. Sharing photos is not possible yet.</Text>
                 </div>
 
+                {originals_ending && !keep_originals && (
+                    <Callout variant="warning" heading={`Originals are deleted from ${day(originals_ending.from)}`}>
+                        <Text>
+                            Each one goes 30 days after its photo was checked. <Link href="#originals">Keep them</Link>
+                        </Text>
+                    </Callout>
+                )}
                 <CoveringProgress datasetId={dataset.id} photos={photos} />
                 {hasPhotos && (
                     <div className="flex flex-col gap-3">
@@ -106,6 +119,7 @@ export default function Collection({
                     <UnfinishedUploads uploads={unfinished} canContinue={false} />
                 )}
                 <Separator />
+                <KeepOriginals datasetId={dataset.id} isKept={keep_originals} ending={originals_ending} />
                 <WithdrawOrDelete dataset={dataset} />
             </div>
         </AppLayout>

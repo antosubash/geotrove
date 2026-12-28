@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AdminOpening, DatasetVersion, Grant, Invitation, Project, User};
+use crate::models::{AdminOpening, DatasetVersion, Grant, Image, Invitation, Project, User};
 
 /// What the owner of a dataset has agreed to. Each level opens more than the one before, and `None` opens nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Enum)]
@@ -38,6 +38,13 @@ pub struct Dataset {
     pub kind: DatasetKind,
     /// When the owner confirmed that they may upload the photos of this collection.
     pub rights_confirmed_at: Option<Timestamp>,
+    /// Whether the originals of checked photos stay. Otherwise `services/originals.rs` deletes them.
+    #[default]
+    pub keep_originals: bool,
+    /// When an email last told the owner that originals are about to go. It says so about photos checked before that.
+    pub originals_announced_at: Option<Timestamp>,
+    /// The owner whom it told. Someone who gets the collection later is told anew.
+    pub originals_announced_to: Option<i64>,
     pub title: String,
     pub description: String,
     pub licence: String,
@@ -77,6 +84,8 @@ pub struct Dataset {
     pub invitations: HasMany<Invitation>,
     #[has_many]
     pub openings: HasMany<AdminOpening>,
+    #[has_many]
+    pub images: HasMany<Image>,
 }
 
 impl Dataset {

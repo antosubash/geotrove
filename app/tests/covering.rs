@@ -5,18 +5,19 @@ mod support;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app::jobs::CoverPhotos;
 use app::models::{Dataset, DatasetVersion, Image, ImageSize, ImageState};
 use app::services::deletions;
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::{db, storage};
 use serde_json::Value;
 use support::converter::{Converter, fresh, give};
-use support::photos::{archive_of, photo};
+use support::photos::{archive_of, covered_photo, photo};
 use support::{dataset_of, user};
 
 const SIZES: [ImageSize; 3] = ImageSize::ALL;
@@ -513,6 +514,106 @@ async fn a_large_collection_lets_others_have_their_turn() -> laravel::Result<()>
             .await?;
         let left: Vec<_> = left.iter().map(|image| image.version_id).collect();
         assert_eq!(left, [large.id]);
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn marked_places_are_covered_without_another_search() -> laravel::Result<()> {
+    // Those that a person waits for come first, and not together with photos that take long to search.
+    let orders = Arc::new(Mutex::new(Vec::new()));
+    let log = orders.clone();
+    let converter = Converter::start(move |folder| {
+        let order = order(folder);
+        let find = order["photos"][0]["find"] == true;
+        log.lock().unwrap().push(order["photos"].clone());
+        let mut photo = covered(folder, 0);
+        if find {
+            return answer(folder, &[photo]);
+        }
+        photo.as_object_mut().unwrap().retain(|key, _| key == "folder");
+        give(folder, &json!({"ok": true, "meta": {"photos": [photo]}}))
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let (_, version) = collection().await?;
+        photo(&version, "a.jpg", None).await?;
+        let doubt = json!({"edges": [0.5, 0.5, 0.6, 0.6], "reason": "small_face"});
+        // This one is settled once a person has covered all of it.
+        let large = json!({"edges": [0.71, 0.71, 0.79, 0.79], "reason": "too_large"});
+        let mut marked = covered_photo(&version, "b.jpg", &json!([large, doubt])).await?;
+        let face = json!({"edges": [0.1, 0.1, 0.2, 0.2], "shows": "face"});
+        let run_id = marked.current_run_id;
+        let areas = json!([face]);
+        db::query!("UPDATE image_runs SET areas = {areas} WHERE id = {run_id}")
+            .update()
+            .await?;
+        let edges = json!([0.7, 0.7, 0.8, 0.8]);
+        update!(marked {
+            state: ImageState::Waiting,
+            original_key: None,
+            cover_areas: json!([edges])
+        })
+        .await?;
+        send(&version).await?;
+        work(&app).await;
+
+        assert_eq!(
+            *orders.lock().unwrap(),
+            [
+                json!([{"find": false, "areas": [edges]}]),
+                json!([{"find": true, "areas": []}])
+            ]
+        );
+        let after = Image::find_or_fail(marked.id).await?;
+        // It has to be checked again.
+        assert_eq!((after.state, after.cover_areas), (ImageState::Cleaned, None));
+        assert_eq!(shown(&marked, ImageSize::Full).await?, "covered full.jpg");
+        let run_id = after.current_run_id.unwrap();
+        let run = db::query!(
+            "SELECT models, areas, unsure, checked_at IS NULL AS unchecked FROM image_runs WHERE id = {run_id}"
+        )
+        .select_one()
+        .await?
+        .unwrap();
+        assert_eq!(run.try_get::<Value>("models")?[0]["name"], "a model");
+        assert_eq!(
+            run.try_get::<Value>("areas")?,
+            json!([face, {"edges": edges, "shows": "hand"}])
+        );
+        assert_eq!(run.try_get::<Value>("unsure")?, json!([doubt]));
+        assert!(run.try_get::<bool>("unchecked")?);
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_photo_whose_marked_places_cannot_be_covered_stays_unchecked() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| {
+        give(
+            folder,
+            &json!({"ok": true, "meta": {"photos": [{"reason": "It is damaged"}]}}),
+        )
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let (_, version) = collection().await?;
+        let mut image = covered_photo(&version, "a.jpg", &json!([])).await?;
+        let marked = json!([[0.7, 0.7, 0.8, 0.8]]);
+        update!(image {
+            state: ImageState::Waiting,
+            cover_areas: marked.clone()
+        })
+        .await?;
+        send(&version).await?;
+        work(&app).await;
+        let after = Image::find_or_fail(image.id).await?;
+        assert_eq!(
+            (after.state, after.current_run_id, after.cover_areas),
+            (ImageState::Failed, image.current_run_id, Some(marked))
+        );
         Ok(())
     })
     .await

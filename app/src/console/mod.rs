@@ -15,7 +15,8 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
 use crate::services::{
-    accounts, conversions, covering, deletions, images, imports, invitations, leftovers, proposals, uploads, warnings,
+    accounts, conversions, covering, deletions, images, imports, invitations, leftovers, originals, proposals, uploads,
+    warnings,
 };
 
 #[schedule::tasks]
@@ -184,11 +185,18 @@ async fn account(email: &str, gives: bool, console: &mut Console) -> laravel::Re
     Ok(Some(user))
 }
 
-/// Remove files of deleted datasets that are still in the storage.
+/// Remove files of deleted datasets and photos that are still in the storage, and originals of photos checked long ago.
 #[command("deletions:clean")]
 pub async fn clean_deletions(files: Inject<LargeFiles>, console: &mut Console) -> laravel::Result<()> {
     let done = deletions::clean(&files).await?;
-    console.success(format!("Deleted versions without any files left: {done}."));
+    let photos = deletions::clean_photos(&files).await?;
+    originals::announce().await?;
+    let originals = originals::end_old(&files).await?;
+    originals::remove_ended().await?;
+    console.success(format!(
+        "Deleted versions without any files left: {done}. Deleted photos: {photos}. Originals of checked photos that ended: \
+         {originals}."
+    ));
 
     Ok(())
 }

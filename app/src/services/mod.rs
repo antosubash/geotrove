@@ -24,6 +24,7 @@ pub mod map;
 pub mod notices;
 pub mod openings;
 pub mod openness;
+pub mod originals;
 pub mod owners;
 pub mod plain_text;
 pub mod projects;
