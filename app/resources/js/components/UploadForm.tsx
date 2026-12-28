@@ -2,6 +2,7 @@ import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react'
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { rich, t } from '@/lib/i18n';
 import Status from '@/components/Status';
 import type { Storage } from '@/components/StorageUse';
 import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
@@ -38,7 +39,9 @@ export default function UploadForm({
     storage,
     unfinished,
     isCorrection = false,
-    label = `Upload a ${isCorrection ? 'corrected ' : ''}GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file`,
+    label = isCorrection
+        ? t('Upload a corrected GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file')
+        : t('Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file'),
     accept = '.tif,.tiff,.gpkg,.zip,.geojson,.json,.csv,.parquet',
 }: Props) {
     const [file, setFile] = useState<File | null>(null);
@@ -59,7 +62,7 @@ export default function UploadForm({
     const isSending = state.step === 'sending';
     const isBusy = isSending || state.step === 'cancelling';
     // Leaving stops the upload, or the removal of a cancelled one, without a word otherwise.
-    useAskBeforeLeaving(isBusy, 'Your file is still uploading. Leave and stop the upload?');
+    useAskBeforeLeaving(isBusy, t('Your file is still uploading. Leave and stop the upload?'));
 
     const upload = async (file: File) => {
         setState({ step: 'sending', percent: 0 });
@@ -101,7 +104,7 @@ export default function UploadForm({
                 reportError(error);
                 setState({
                     step: 'stopped',
-                    error: new UploadStopped('interrupted', 'Something went wrong in your browser.'),
+                    error: new UploadStopped('interrupted', t('Something went wrong in your browser.')),
                 });
                 return;
             }
@@ -128,7 +131,7 @@ export default function UploadForm({
             const stopped =
                 error instanceof UploadStopped
                     ? error
-                    : new UploadStopped('interrupted', 'Something went wrong in your browser.');
+                    : new UploadStopped('interrupted', t('Something went wrong in your browser.'));
             // The file may have arrived in full before the request to remove it.
             if (stopped.reason === 'ended') forget(datasetId, file);
             setState({ step: 'stopped', error: stopped });
@@ -137,7 +140,7 @@ export default function UploadForm({
     };
 
     const cancel = () => {
-        if (!window.confirm('Cancel the upload? What has arrived is removed.')) return;
+        if (!window.confirm(t('Cancel the upload? What has arrived is removed.'))) return;
         if (isSending) {
             setState({ step: 'cancelling' });
             cancelling.current?.abort();
@@ -167,7 +170,19 @@ export default function UploadForm({
             <Input
                 type="file"
                 label={label}
-                description={`${isCorrection ? 'It becomes a new version, which others see once it is released. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}.${room(storage)} Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
+                description={[
+                    isCorrection &&
+                        t(
+                            'It becomes a new version, which others see once it is released. Earlier versions stay as they are.',
+                        ),
+                    t('At most :size.', { size: limit.max_size }),
+                    room(storage),
+                    t(
+                        'Keep this page open while it uploads. If the upload stops, choose the same file again to continue.',
+                    ),
+                ]
+                    .filter(Boolean)
+                    .join(' ')}
                 accept={accept}
                 disabled={isBusy}
                 onChange={(event) => {
@@ -178,8 +193,8 @@ export default function UploadForm({
 
             {isCorrection && file && !isAnnounced && state.step !== 'done' && (
                 <Textarea
-                    label="What has changed?"
-                    description="Everyone who can see the dataset reads this."
+                    label={t('What has changed?')}
+                    description={t('Everyone who can see the dataset reads this.')}
                     value={changeNote}
                     onChange={(event) => setChangeNote(event.target.value)}
                     maxLength={1000}
@@ -188,43 +203,53 @@ export default function UploadForm({
                 />
             )}
 
-            {state.step === 'sending' && <Text role="status">Uploading: {state.percent}%</Text>}
-            {state.step === 'cancelling' && <Text role="status">Cancelling the upload…</Text>}
+            {state.step === 'sending' && (
+                <Text role="status">{t('Uploading: :percent%', { percent: state.percent })}</Text>
+            )}
+            {state.step === 'cancelling' && <Text role="status">{t('Cancelling the upload…')}</Text>}
             <Status
                 message={
-                    (state.step === 'cancelled' && 'The upload was cancelled.') ||
-                    (state.step === 'done' && 'Your file has been uploaded.')
+                    (state.step === 'cancelled' && t('The upload was cancelled.')) ||
+                    (state.step === 'done' && t('Your file has been uploaded.'))
                 }
             />
             {state.step === 'stopped' && (
                 <Callout variant="danger" heading={state.error.message}>
                     {state.error.reason === 'signed-out' && (
                         <Text>
-                            <Link href="/login" target="_blank">
-                                Sign in
-                            </Link>{' '}
-                            in a new tab, then come back here.
+                            {rich(':link in a new tab, then come back here.', {
+                                link: (
+                                    <Link href="/login" target="_blank">
+                                        {t('Sign in')}
+                                    </Link>
+                                ),
+                            })}
                         </Text>
                     )}
                     {state.error.reason === 'two-step' && (
                         <Text>
-                            <Link href="/account/two-step" target="_blank">
-                                Set it up
-                            </Link>{' '}
-                            in a new tab, then come back here.
+                            {rich(':link in a new tab, then come back here.', {
+                                link: (
+                                    <Link href="/account/two-step" target="_blank">
+                                        {t('Set it up')}
+                                    </Link>
+                                ),
+                            })}
                         </Text>
                     )}
                 </Callout>
             )}
 
             <Button type="submit" variant="primary" disabled={!file || isBusy || state.step === 'done'}>
-                {canContinue ? 'Continue' : 'Upload'}
+                {canContinue ? t('Continue') : t('Upload')}
             </Button>
-            {(isSending || canContinue) && <Button onClick={cancel}>Cancel upload</Button>}
+            {(isSending || canContinue) && <Button onClick={cancel}>{t('Cancel upload')}</Button>}
         </form>
     );
 }
 
 function room(storage: Storage | null) {
-    return storage?.limit ? ` You have ${storage.left} of your ${storage.limit} of storage left.` : '';
+    return storage?.limit
+        ? t('You have :left of your :limit of storage left.', { left: storage.left ?? '', limit: storage.limit })
+        : '';
 }

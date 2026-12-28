@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { t } from '@/lib/i18n';
 import { forgetVersion } from '@/lib/remembered-upload';
 import { giveUpUpload, UploadStopped } from '@/lib/uploader';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
@@ -20,7 +21,7 @@ export default function GiveUpUpload({ versionId, name }: { versionId: string; n
         } catch (error) {
             // One that has ended in the meantime is gone, as wanted, or it has finished, which the page then shows.
             if (!(error instanceof UploadStopped && error.reason === 'ended')) {
-                setProblem(error instanceof UploadStopped ? error.message : 'Something went wrong in your browser.');
+                setProblem(error instanceof UploadStopped ? error.message : t('Something went wrong in your browser.'));
                 setIsRemoving(false);
                 return;
             }
@@ -37,29 +38,34 @@ export default function GiveUpUpload({ versionId, name }: { versionId: string; n
             open={isOpen}
             onOpenChange={setIsOpen}
             trigger={
-                <Button size="sm" aria-label={`Give up this upload of ${name}`}>
-                    Give up this upload
+                <Button size="sm" aria-label={t('Give up this upload of :name', { name })}>
+                    {t('Give up this upload')}
                 </Button>
             }
-            aria-label="Give up this upload"
+            aria-label={t('Give up this upload')}
             className="w-full max-w-lg"
         >
             <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2}>
-                        Give up this upload?
+                        {t('Give up this upload?')}
                     </Heading>
                     <Text className="wrap-anywhere">
-                        What has arrived of {name} is removed. If someone is still sending it, their upload stops.
+                        {t(
+                            'What has arrived of :name is removed. If someone is still sending it, their upload stops.',
+                            {
+                                name,
+                            },
+                        )}
                     </Text>
                 </div>
                 {problem && <Callout variant="danger" heading={problem} />}
                 <div className="flex flex-wrap justify-end gap-3">
                     <Modal.Close>
-                        <Button variant="ghost">Cancel</Button>
+                        <Button variant="ghost">{t('Cancel')}</Button>
                     </Modal.Close>
                     <Button variant="danger" disabled={isRemoving} onClick={() => void remove()}>
-                        Give it up
+                        {t('Give it up')}
                     </Button>
                 </div>
             </div>

@@ -12,6 +12,7 @@ use laravel::container::singleton;
 use laravel::http::client::reqwest::Url;
 use laravel::http::client::reqwest::redirect::Policy;
 use laravel::http::client::{self, Client, StreamedResponse};
+use laravel::lang;
 use laravel::stream::{Stream, StreamExt};
 use laravel::task;
 use reqwest_ssrf_guard::Acl;
@@ -38,11 +39,18 @@ pub enum Trouble {
     Refused(String),
     /// Worth another try later.
     #[error("{0}")]
-    Passing(&'static str),
+    Passing(String),
 }
 
-const UNREACHABLE: Trouble = Trouble::Passing("Zenodo cannot be reached right now. Try again in a few minutes.");
-const BUSY: Trouble = Trouble::Passing("Zenodo is busy right now. Try again in a few minutes.");
+fn unreachable_now() -> Trouble {
+    Trouble::Passing(lang::get!(
+        "Zenodo cannot be reached right now. Try again in a few minutes."
+    ))
+}
+
+fn busy() -> Trouble {
+    Trouble::Passing(lang::get!("Zenodo is busy right now. Try again in a few minutes."))
+}
 
 fn refused(reason: impl Into<String>) -> Trouble {
     Trouble::Refused(reason.into())
@@ -144,19 +152,19 @@ impl Zenodo {
         while let Some(chunk) = chunks.next().await {
             body.extend_from_slice(&chunk.map_err(unreachable)?);
             if body.len() > LONGEST_ANSWER {
-                return Err(refused("This record is too large to read."));
+                return Err(refused(lang::get!("This record is too large to read.")));
             }
         }
 
         let answer: Answer = serde_json::from_slice(&body).map_err(|error| {
             tracing::warn!(record = id, %error, "Zenodo's answer has another form than expected");
-            refused("Zenodo's answer could not be read.")
+            refused(lang::get!("Zenodo's answer could not be read."))
         })?;
         task::spawn_blocking(move || Record::from(answer))
             .await
             .map_err(|error| {
                 tracing::error!(record = id, %error, "reading a record failed");
-                refused("Zenodo's answer could not be read.")
+                refused(lang::get!("Zenodo's answer could not be read."))
             })?
     }
 
@@ -217,30 +225,34 @@ fn is_zenodo(url: &Url) -> bool {
 }
 
 fn elsewhere() -> Trouble {
-    refused("Zenodo leads to another address for this record, which is not allowed.")
+    refused(lang::get!(
+        "Zenodo leads to another address for this record, which is not allowed."
+    ))
 }
 
 fn unreachable(error: client::Error) -> Trouble {
     tracing::warn!(%error, "Zenodo cannot be reached");
-    UNREACHABLE
+    unreachable_now()
 }
 
 fn checked(answer: StreamedResponse) -> Result<StreamedResponse, Trouble> {
     match answer.status().as_u16() {
         200 | 206 => Ok(answer),
         401 | 403 => Err(restricted()),
-        404 => Err(refused("Zenodo has no public record or file with this address.")),
-        410 => Err(refused("This record was removed from Zenodo.")),
-        408 | 429 | 500.. => Err(BUSY),
+        404 => Err(refused(lang::get!(
+            "Zenodo has no public record or file with this address."
+        ))),
+        410 => Err(refused(lang::get!("This record was removed from Zenodo."))),
+        408 | 429 | 500.. => Err(busy()),
         status => {
             tracing::warn!(status, "Zenodo refuses a request");
-            Err(refused("Zenodo did not accept the request."))
+            Err(refused(lang::get!("Zenodo did not accept the request.")))
         }
     }
 }
 
 fn restricted() -> Trouble {
-    refused("The files of this record are not public on Zenodo.")
+    refused(lang::get!("The files of this record are not public on Zenodo."))
 }
 
 impl Record {
@@ -265,9 +277,9 @@ impl Record {
                         size: file.size,
                         checksum,
                     }),
-                    _ => Err(refused(
-                        "Zenodo gives no usable size and checksum for a file of this record.",
-                    )),
+                    _ => Err(refused(lang::get!(
+                        "Zenodo gives no usable size and checksum for a file of this record."
+                    ))),
                 }
             })
             .collect::<Result<_, _>>()?;

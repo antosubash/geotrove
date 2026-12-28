@@ -46,7 +46,7 @@ export async function startUpload(
     changeNote?: string,
 ): Promise<{ versionId: string; partSize: number }> {
     if (file.size > limit.max_bytes) {
-        throw new UploadStopped('refused', `Files can be at most ${limit.max_size}`);
+        throw new UploadStopped('refused', t('Files can be at most :size', { size: limit.max_size }));
     }
 
     // Not repeated by itself: if only the answer was lost, that would start a second upload.
@@ -146,14 +146,14 @@ async function send(url: string, init: RequestInit): Promise<Response> {
     }
     switch (response.status) {
         case 404:
-            throw new UploadStopped('ended', 'This upload no longer exists.');
+            throw new UploadStopped('ended', t('This upload no longer exists.'));
         case 409:
             throw new UploadStopped('ended', await messageOf(response));
         case 413:
         case 422:
             throw new UploadStopped('refused', await messageOf(response));
         default:
-            throw new UploadStopped('interrupted', 'The server could not take the file.');
+            throw new UploadStopped('interrupted', t('The server could not take the file.'));
     }
 }
 
@@ -161,7 +161,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
 async function stopIfKeptOut(): Promise<void> {
     const { status } = await fetchOrStop('/datasets', { headers: { accept: 'application/json' } });
     if (status === 401) {
-        throw new UploadStopped('signed-out', 'Your session has ended.');
+        throw new UploadStopped('signed-out', t('Your session has ended.'));
     }
     if (status === 403) {
         throw new UploadStopped('two-step', t(NEEDS_TWO_STEP));
@@ -172,7 +172,7 @@ async function fetchOrStop(url: string, init: RequestInit): Promise<Response> {
     try {
         return await fetch(url, init);
     } catch {
-        throw new UploadStopped('interrupted', 'The connection was lost.');
+        throw new UploadStopped('interrupted', t('The connection was lost.'));
     }
 }
 
@@ -181,12 +181,12 @@ async function jsonOf<T>(response: Response): Promise<T> {
     try {
         return (await response.json()) as T;
     } catch {
-        throw new UploadStopped('interrupted', 'The connection was lost.');
+        throw new UploadStopped('interrupted', t('The connection was lost.'));
     }
 }
 
 async function messageOf(response: Response): Promise<string> {
-    const fallback = 'The server refused the file.';
+    const fallback = t('The server refused the file.');
     try {
         const answer = (await response.json()) as { message?: string; errors?: Record<string, string[]> };
 

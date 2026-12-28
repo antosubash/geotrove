@@ -28,12 +28,10 @@ const WAITING: &[&str] = &[
     "src/http/handlers/checks.rs",
     "src/http/handlers/grants.rs",
     "src/http/handlers/images.rs",
-    "src/http/handlers/imports.rs",
     "src/http/handlers/projects.rs",
     "src/http/handlers/proposals.rs",
     "src/http/handlers/styles.rs",
     "src/http/handlers/tiles.rs",
-    "src/http/handlers/uploads.rs",
     "src/mail.rs",
     "src/policies/dataset.rs",
     "src/services/checking.rs",
@@ -45,7 +43,6 @@ const WAITING: &[&str] = &[
     "src/services/proposals.rs",
     "src/services/questions.rs",
     "src/services/styles.rs",
-    "src/services/uploads.rs",
     "src/validation.rs",
 ];
 

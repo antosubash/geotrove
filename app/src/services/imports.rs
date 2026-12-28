@@ -340,7 +340,9 @@ impl Fetch<'_> {
                 Ok(false) => return self.is_wanted().await,
                 Err(error) if laravel::Error::status(&error) != 400 => return Err(error),
                 Err(_) if number > stored + 1 => return Ok(true),
-                Err(_) => return Err(Trouble::Passing("The download from Zenodo keeps breaking off.").into()),
+                Err(_) => {
+                    return Err(Trouble::Passing("The download from Zenodo keeps breaking off.".to_owned()).into());
+                }
             }
         }
         // An error after the last byte does no harm: size and checksum are still to be checked.
