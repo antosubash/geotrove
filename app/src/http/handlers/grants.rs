@@ -5,6 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
+use crate::jobs::TellAboutShare;
 use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
 use crate::policies::Visitor;
 use crate::services::{accounts, deletions, groups, invitations};
@@ -97,7 +98,18 @@ pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Opti
     db::transaction(async |_| {
         // An open invitation would later set its own end date.
         invitations::close(dataset.id, &person.email).await?;
-        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.role, form.expires_at).await)
+        // Nobody needs an email when only the role or the end date changes.
+        let has_access = Grant::query()
+            .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(person.id) & Grant::active())
+            .exists()
+            .await?;
+        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.role, form.expires_at).await)?;
+        if !has_access {
+            let (dataset_id, user_id) = (dataset.id, person.id);
+            TellAboutShare { dataset_id, user_id }.dispatch().await?;
+        }
+
+        Ok(())
     })
     .await?;
 

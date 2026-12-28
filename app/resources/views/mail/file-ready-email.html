@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your file is ready</h1>
+    <p>“{{ file }}” in the dataset “{{ title }}” is ready.</p>
+    {% if waits_for_release %}
+        <p>Only people who may edit the dataset see it so far. Look at it, and then release it for the others.</p>
+    {% endif %}
+
+    {{ mail.button("Open the dataset", url) }}
+
+    <p>
+        You get this because you have an account on {{ app }}. You can turn off emails like this one on
+        <a href="{{ account_url }}">your account page</a>.
+    </p>
+{% endblock %}

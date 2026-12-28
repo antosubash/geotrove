@@ -1,5 +1,5 @@
-import { Button, Callout, Heading, Input, Link, Modal, Separator, Text } from '@fluxui-dev/react';
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Button, Callout, Heading, Input, Link, Modal, Separator, Switch, Text } from '@fluxui-dev/react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import AppLayout from '@/layouts/AppLayout';
@@ -7,12 +7,13 @@ import AppLayout from '@/layouts/AppLayout';
 interface Props {
     /** The address that waits to be confirmed. */
     new_email: string | null;
+    wants_emails: boolean;
     two_step: boolean;
     only_through_institute: boolean;
     owned: { datasets: number; projects: number };
 }
 
-export default function Account({ new_email, two_step, only_through_institute, owned }: Props) {
+export default function Account({ new_email, wants_emails, two_step, only_through_institute, owned }: Props) {
     const { status, errors, auth } = usePage().props;
     const user = auth.user;
     if (!user) {
@@ -43,6 +44,8 @@ export default function Account({ new_email, two_step, only_through_institute, o
                         <TwoStep on={two_step} />
                     </>
                 )}
+                <Separator />
+                <Emails wanted={wants_emails} />
                 <Separator />
                 <Close owned={owned} withPassword={!only_through_institute} />
             </div>
@@ -125,6 +128,23 @@ function Email({ email, newEmail }: { email: string; newEmail: string | null }) 
                 </Button>
             </Form>
         </div>
+    );
+}
+
+function Emails({ wanted }: { wanted: boolean }) {
+    return (
+        <section className="flex flex-col gap-6">
+            <Heading size="lg" level={2}>
+                Emails about your data
+            </Heading>
+            <Switch
+                align="start"
+                label="Send me emails about my data"
+                description="When someone shares a dataset with you, and when a file of yours is ready or could not be used. Emails that keep your account safe are always sent."
+                checked={wanted}
+                onCheckedChange={(on) => router.put('/account/emails', { wanted: on }, { preserveScroll: true })}
+            />
+        </section>
     );
 }
 

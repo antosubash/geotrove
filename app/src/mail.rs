@@ -66,3 +66,42 @@ pub struct AddressChangeEmail {
     pub app: String,
     pub new_email: String,
 }
+
+/// Tells someone that a dataset is shared with their account. `services::notices` checks that they may know its title.
+#[derive(Mailable)]
+#[mail(subject = "A dataset is shared with you")]
+pub struct DatasetSharedEmail {
+    pub app: String,
+    pub owner: Inviter,
+    pub title: String,
+    /// What they may do with it, as a word: see or edit.
+    pub allows: &'static str,
+    pub url: String,
+    pub account_url: String,
+}
+
+/// Tells the owner of a dataset that a file of theirs was converted.
+#[derive(Mailable)]
+#[mail(subject = "Your file is ready")]
+pub struct FileReadyEmail {
+    pub app: String,
+    pub file: String,
+    pub title: String,
+    pub waits_for_release: bool,
+    pub url: String,
+    pub account_url: String,
+}
+
+/// Tells the owner of a dataset that a file of theirs could not be imported or converted.
+#[derive(Mailable)]
+#[mail(subject = "Your file could not be used")]
+pub struct FileFailedEmail {
+    pub app: String,
+    pub file: String,
+    pub title: String,
+    pub is_import: bool,
+    /// Nothing if the server is to blame.
+    pub reason: Option<String>,
+    pub url: String,
+    pub account_url: String,
+}

@@ -110,7 +110,8 @@ async fn waiting_jobs_named(name: &str) -> laravel::Result<i64> {
 }
 
 async fn waiting_jobs() -> laravel::Result<i64> {
-    Ok(db::query!("SELECT count(*) FROM jobs").scalar().await?.unwrap_or(0))
+    let count = db::query!("SELECT count(*) FROM jobs WHERE queue = 'conversions'");
+    Ok(count.scalar().await?.unwrap_or(0))
 }
 
 #[laravel::test]
@@ -151,6 +152,8 @@ async fn a_conversion_makes_a_version_ready() -> laravel::Result<()> {
         send(&version).await?;
         work(&app).await;
         assert_eq!((fresh(&version).await?.status, converter.starts()), (Status::Ready, 1));
+        // The owner is told once.
+        assert_eq!(waiting_jobs_named("notices.file").await?, 1);
         Ok(())
     })
     .await
@@ -269,6 +272,7 @@ async fn the_owner_learns_why_a_file_was_refused() -> laravel::Result<()> {
         assert_eq!(latest["status"], "failed");
         assert_eq!(latest["reason"], "This file has no coordinate system");
         assert_eq!((converter.starts(), waiting_jobs().await?), (1, 0));
+        assert_eq!(waiting_jobs_named("notices.file").await?, 1);
         converter.assert_clean().await
     })
     .await

@@ -1,0 +1,22 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your file could not be used</h1>
+    <p>
+        “{{ file }}” in the dataset “{{ title }}” could not be
+        {% if is_import %}fetched from Zenodo{% else %}turned into a map{% endif %}.
+    </p>
+    {% if reason %}
+        <p>{{ reason }}</p>
+    {% else %}
+        <p>Something went wrong on the server. This was not your fault.</p>
+    {% endif %}
+
+    {{ mail.button("Open the dataset", url) }}
+
+    <p>
+        You get this because you have an account on {{ app }}. You can turn off emails like this one on
+        <a href="{{ account_url }}">your account page</a>.
+    </p>
+{% endblock %}
