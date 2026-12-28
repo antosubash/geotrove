@@ -14,7 +14,9 @@ pub mod world;
 use std::path::Path;
 use std::process::Command;
 
-use app::models::{Dataset, DatasetVersion, Grant, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User};
+use app::models::{
+    Dataset, DatasetVersion, Grant, Group, GroupMember, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
+};
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
 use laravel::axum::http::{Request, Response};
@@ -57,6 +59,51 @@ pub async fn grant(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>
     create!(Grant {
         dataset_id: dataset.id,
         user_id: user.id,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+/// A group with these people in it. Every name is another one.
+pub async fn group_of(people: &[&User]) -> laravel::Result<Group> {
+    let group = create!(Group {
+        name: format!("Group {}", laravel::str::uuid7()),
+    })
+    .await?;
+    for person in people {
+        join(&group, person).await?;
+    }
+
+    Ok(group)
+}
+
+pub async fn join(group: &Group, person: &User) -> laravel::Result<GroupMember> {
+    create!(GroupMember {
+        group_id: group.id,
+        user_id: person.id,
+    })
+    .await
+}
+
+pub async fn grant_group(dataset: &Dataset, group: &Group, expires_at: Option<Timestamp>) -> laravel::Result<Grant> {
+    create!(Grant {
+        dataset_id: dataset.id,
+        group_id: group.id,
+        expires_at: expires_at,
+    })
+    .await
+}
+
+pub async fn member_group(
+    project: &Project,
+    group: &Group,
+    role: Role,
+    expires_at: Option<Timestamp>,
+) -> laravel::Result<ProjectMember> {
+    create!(ProjectMember {
+        project_id: project.id,
+        group_id: group.id,
+        role: role,
         expires_at: expires_at,
     })
     .await
@@ -145,6 +192,8 @@ pub struct People {
     pub dataset: Dataset,
     pub owner: User,
     pub colleague: User,
+    /// Someone in a group that the dataset is shared with.
+    pub grouped: User,
     /// Those who get nothing as long as the dataset is held back.
     pub refused: Vec<(&'static str, Option<User>)>,
     /// The project of some of them. The dataset is not in it yet.
@@ -157,7 +206,11 @@ impl People {
         self.refused
             .iter()
             .map(|(who, person)| (*who, person.as_ref()))
-            .chain([("colleague", Some(&self.colleague)), ("owner", Some(&self.owner))])
+            .chain([
+                ("colleague through a group", Some(&self.grouped)),
+                ("colleague", Some(&self.colleague)),
+                ("owner", Some(&self.owner)),
+            ])
             .collect()
     }
 
@@ -186,6 +239,13 @@ pub async fn people() -> laravel::Result<People> {
     .await?;
     grant(&dataset, &disabled, None).await?;
 
+    // Whoever counts as a guest gets nothing through a group either. The former member is in another group now.
+    let (grouped, former_grouped) = (user().await?, user().await?);
+    let group = group_of(&[&grouped, &unverified, &disabled]).await?;
+    join(&group, &former_grouped).await?.delete().await?;
+    grant_group(&dataset, &group, None).await?;
+    group_of(&[&former_grouped]).await?;
+
     // Someone else's dataset, shared with someone else, which must not turn up anywhere.
     let mut decoy = dataset_of(&user().await?).await?;
     update!(decoy { title: DECOY }).await?;
@@ -197,6 +257,8 @@ pub async fn people() -> laravel::Result<People> {
     member(&project, &viewer, Role::Viewer, None).await?;
     member(&project, &contributor, Role::Contributor, in_days(1)).await?;
     member(&project, &former, Role::Contributor, in_days(-1)).await?;
+    let through_group = user().await?;
+    member_group(&project, &group_of(&[&through_group]).await?, Role::Viewer, None).await?;
     member(&project, &unverified, Role::Contributor, None).await?;
     member(&project, &disabled, Role::Contributor, None).await?;
     let other = project_of(&user().await?, ProjectAccess::Public).await?;
@@ -206,15 +268,18 @@ pub async fn people() -> laravel::Result<People> {
         dataset,
         owner,
         colleague,
+        grouped,
         project,
         refused: vec![
             ("guest", None),
             ("stranger", Some(user().await?)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
+            ("former group member", Some(former_grouped)),
             ("project owner", Some(project_owner)),
             ("project member", Some(viewer)),
             ("project contributor", Some(contributor)),
+            ("project member through a group", Some(through_group)),
             ("former project contributor", Some(former)),
             ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),

@@ -107,7 +107,7 @@ async fn a_dataset_is_shared_only_after_the_address_is_typed_again() -> laravel:
             .await?
             .ok();
         let grant: Grant = Grant::query().first().await?.expect("a grant");
-        assert_eq!(grant.user_id, ben.id);
+        assert_eq!(grant.user_id, Some(ben.id));
         assert!(grant.expires_at.is_some());
         let grants = machine.run(&["grants", &id]).await?.ok();
         assert!(grants.out.contains("ben@example.org"));

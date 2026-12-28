@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import Recipient from '@/components/Recipient';
 import { isOver, until } from '@/lib/access-end';
 import { day } from '@/lib/day';
 import { endOfDay, today } from '@/lib/end-of-day';
@@ -9,7 +10,8 @@ import { endOfDay, today } from '@/lib/end-of-day';
 export interface Grant {
     id: number;
     name: string;
-    email: string;
+    /** Empty for a group. */
+    email: string | null;
     expires_at: string | null;
 }
 
@@ -24,11 +26,13 @@ export interface Invitation {
 interface Props {
     datasetId: string;
     grants: Grant[];
+    /** The names of the groups that it can be shared with. */
+    groups: string[];
     invitations: Invitation[];
 }
 
 /** Who else can see the dataset. Only its owner is given this. */
-export default function Sharing({ datasetId, grants, invitations }: Props) {
+export default function Sharing({ datasetId, grants, groups, invitations }: Props) {
     const { status } = usePage().props;
     const url = `/datasets/${datasetId}/grants`;
     const invitationsUrl = `/datasets/${datasetId}/invitations`;
@@ -59,7 +63,7 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
                                 <Text variant="strong" className="wrap-anywhere">
                                     {grant.name}
                                 </Text>
-                                <Text className="wrap-anywhere">{grant.email}</Text>
+                                <Text className="wrap-anywhere">{grant.email ?? 'Group'}</Text>
                                 {grant.expires_at && <Text size="sm">{until(grant.expires_at)}</Text>}
                             </div>
                             <Form action={`${url}/${grant.id}`} method="delete" options={{ preserveScroll: true }}>
@@ -118,14 +122,12 @@ export default function Sharing({ datasetId, grants, invitations }: Props) {
                 transform={(data) => ({ ...data, expires_at: endOfDay(String(data.expires_at ?? '')) })}
                 className="flex flex-col gap-4"
             >
-                <Input
-                    name="email"
-                    type="email"
-                    label="Email address"
+                <Recipient
+                    groups={groups}
+                    label="Share with"
                     description="Someone without an account can be invited by email."
-                    required
-                    onChange={(event) => {
-                        setAddress(event.target.value);
+                    onAddress={(address) => {
+                        setAddress(address);
                         setIsInviting(false);
                     }}
                 />
