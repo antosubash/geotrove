@@ -243,7 +243,7 @@ fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(u
 
 /// Reads all rows without writing them, to know how much room the table needs.
 pub fn measure(source: &str) -> Result<Measure, Refusal> {
-    let (table, bytes) = walk(source, None)?;
+    let (table, bytes) = walk(source, None, false)?;
     Ok(Measure {
         rows: table.rows.try_into().map_err(damaged)?,
         columns: table.columns.len() as u64,
@@ -252,19 +252,19 @@ pub fn measure(source: &str) -> Result<Measure, Refusal> {
     })
 }
 
-pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
-    Ok(walk(source, Some(table))?.0)
+pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal> {
+    Ok(walk(source, Some(table), numbered)?.0)
 }
 
 /// Goes through the file, and gives what it holds and the size of its text.
-fn walk(source: &str, table: Option<&str>) -> Result<(Table, u64), Refusal> {
+fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64), Refusal> {
     let file = open(source)?;
     let geo = geo(&geo_text(&file)?)?;
     let (shapes, columns) = columns(&file, &geo)?;
     let shown: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
 
     let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();
-    let mut writer = Writer::create(table, &header)?;
+    let mut writer = Writer::numbered(table, &header, numbered)?;
     let most = std::fs::metadata(source)?
         .len()
         .saturating_mul(MOST_EXPANSION)
@@ -291,10 +291,10 @@ fn walk(source: &str, table: Option<&str>) -> Result<(Table, u64), Refusal> {
                 }
                 Wkb(wkb).to_wkt().map_err(damaged)?
             };
-            writer.row(
-                [shape.as_str()]
-                    .into_iter()
-                    .chain(values.iter().map(|column| column[row].as_str())),
+            writer.numbered_row(
+                rows as u64 + row as u64 + 1,
+                &shape,
+                values.iter().map(|column| column[row].as_str()),
             )?;
         }
         rows += i64::try_from(batch.num_rows()).map_err(damaged)?;

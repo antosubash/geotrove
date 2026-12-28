@@ -80,6 +80,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | --- | --- |
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
+| `crates/features/` | Finds the shapes of vector files by area; knows nothing about users or Laravel |
 | `crates/tables/` | Answers questions about attribute tables; knows nothing about users or Laravel |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs and finds and covers faces and number plates in photos, with no network, one sandbox per job |

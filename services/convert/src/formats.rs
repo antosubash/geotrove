@@ -137,7 +137,8 @@ pub fn find(tools: &Tools, format: Format) -> Result<Found, Failure> {
 /// Room for a table and its map. Short rows take far more on a map than in a file, and Parquet
 /// writes a repeated value only once, so this counts what was read and not what was uploaded.
 fn table_bytes(source: u64, table: &Measure) -> u64 {
-    let each_row = 100 + 20 * table.columns;
+    // Much of it is for the shapes that are searched by area, which GDAL writes twice over before they are sorted.
+    let each_row = 200 + 20 * table.columns;
     // Each tile names every column again. Points that lie far apart get a tile of their own at most
     // zoom levels.
     let tiles = table.rows.saturating_mul(15).min(MOST_TILES);
@@ -225,13 +226,15 @@ fn shapefiles(
 }
 
 /// Turns a CSV or GeoParquet upload into a table of text in `work/`, which GDAL reads.
-pub fn read_table(tools: &Tools, format: Format) -> Result<Vec<Input>, Failure> {
+pub fn read_table(tools: &Tools, format: Format, numbered: bool) -> Result<Vec<Input>, Failure> {
     let source = format!("/source/{}", format.source());
     let command = match format {
         Format::Csv => reader::CSV,
         _ => reader::PARQUET,
     };
-    let table: Table = tools.read(format, &[command, &source, reader::TABLE])?;
+    let mut args = vec![command, &source, reader::TABLE];
+    args.extend(numbered.then_some(reader::NUMBERED));
+    let table: Table = tools.read(format, &args)?;
     if table.rows <= table.skipped.unwrap_or(0) {
         return Ok(Vec::new());
     }

@@ -23,7 +23,7 @@ pub use admin_opening::AdminOpening;
 pub use attachment::Attachment;
 pub use dataset::{AgreedAccess, Dataset, DatasetKind};
 pub use dataset_deletion::DatasetDeletion;
-pub use dataset_version::{DatasetVersion, Kind, Status, table_name};
+pub use dataset_version::{DatasetVersion, Kind, Status, features_name, features_rows_name, table_name};
 pub use favourite::Favourite;
 pub use grant::{Grant, GrantRole};
 pub use group::{Group, GroupMember};

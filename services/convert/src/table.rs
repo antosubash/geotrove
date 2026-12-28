@@ -1,4 +1,4 @@
-//! The attribute table of each layer of a map, as GeoParquet.
+//! The attribute table of each layer of a map, as GeoParquet, and with it the shapes that can be searched by area.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -7,6 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::features;
 use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
 use crate::reader::{self, geoparquet::free_name};
@@ -16,7 +17,7 @@ use crate::vector::quoted;
 const MOST_COLUMNS: usize = 1998;
 
 /// The copy of a layer that our reader turns into the table, and what it needs to know about it.
-const COPY: &str = "table.gpkg";
+pub const COPY: &str = "table.gpkg";
 const SPEC: &str = "table.json";
 
 #[derive(Serialize, Deserialize)]
@@ -57,7 +58,8 @@ pub fn from_upload(tools: &Tools, format: Format, number: usize) -> Result<(), F
         Format::Csv => reader::CSV_TABLE,
         _ => reader::PARQUET_TABLE,
     };
-    tools.read(format, &[command, &source, &name(number)])
+    tools.read::<()>(format, &[command, &source, &name(number)])?;
+    features::from_upload(tools, format, number)
 }
 
 pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) -> Result<(), Failure> {
@@ -97,6 +99,7 @@ pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) ->
     let text = serde_json::to_vec(&spec).map_err(io::Error::from)?;
     write_new(&tools.work().join(SPEC), &text)?;
     tools.read::<()>(format, &[reader::GPKG_TABLE, COPY, SPEC, &name(number)])?;
+    features::from_copy(tools, format, &spec, number)?;
     fs::remove_file(tools.work().join(COPY))?;
     fs::remove_file(tools.work().join(SPEC))?;
     Ok(())

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{cover, images, raster, table, vector};
+use crate::{cover, features, images, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -131,7 +131,9 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             return Ok(to_value(cover::convert(&tools, &order.photos)?)?);
         }
     };
-    for output in (0..tables).map(table::name).chain([output.to_owned()]) {
+    let layers =
+        (0..tables).flat_map(|number| [table::name(number), features::name(number), features::rows_name(number)]);
+    for output in layers.chain([output.to_owned()]) {
         if !tools.has_output(&output)? {
             return Err(io::Error::other("the output is not a plain file").into());
         }

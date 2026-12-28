@@ -59,8 +59,8 @@ fn a_vector_file_is_read() {
     assert_eq!(meta.layers[0].fields[0].kind, FieldType::Number);
     assert_eq!(meta.layers[0].source.columns[1].kind, "Binary");
     assert_eq!((meta.complete_from, meta.layers[0].too_small), (Some(5), Some(2)));
-    // Versions that were converted earlier have no tables.
-    assert_eq!(meta.tables, 0);
+    // Versions that were converted earlier have no tables and no shapes to search.
+    assert_eq!((meta.tables, meta.features), (0, 0));
 
     let Ok(Meta::Vector(meta)) = Meta::read(Kind::Vector, &changed(vector(), "complete_from", Value::Null)) else {
         panic!("not a vector file");
