@@ -21,16 +21,12 @@ const WAITING: &[&str] = &[
     "resources/views/mail/originals-end-email.html",
     "resources/views/mail/turn-off.html",
     "resources/views/mail/warning-email.html",
-    "src/http/handlers/admin/accounts.rs",
-    "src/http/handlers/admin/datasets.rs",
-    "src/http/handlers/admin/groups.rs",
     "src/http/handlers/admin/settings.rs",
     "src/http/handlers/checks.rs",
     "src/http/handlers/images.rs",
     "src/http/handlers/tiles.rs",
     "src/mail.rs",
     "src/services/checking.rs",
-    "src/services/owners.rs",
     "src/services/questions.rs",
 ];
 

@@ -1,6 +1,7 @@
 import { Callout, Card, Heading, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 
+import { t } from '@/lib/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import { dayAndTime } from '@/lib/day';
 
@@ -23,19 +24,31 @@ interface Props {
 
 export default function Index({ accounts, stored, failed_this_week, warnings, checked_lately }: Props) {
     const figures = [
-        { href: '/admin/accounts', name: 'Accounts', value: accounts.all, note: `${accounts.disabled} disabled` },
-        { href: '/admin/storage', name: 'Storage used', value: stored, note: 'Originals and map copies' },
-        { href: '/admin/conversions', name: 'Failed conversions', value: failed_this_week, note: 'In the last 7 days' },
+        {
+            href: '/admin/accounts',
+            name: t('Accounts'),
+            value: accounts.all,
+            note: t(':count disabled', { count: accounts.disabled }),
+        },
+        { href: '/admin/storage', name: t('Storage used'), value: stored, note: t('Originals and map copies') },
+        {
+            href: '/admin/conversions',
+            name: t('Failed conversions'),
+            value: failed_this_week,
+            note: t('In the last 7 days'),
+        },
     ];
 
     return (
-        <AdminLayout title="Administration">
+        <AdminLayout title={t('Administration')}>
             {(warnings.length > 0 || !checked_lately) && (
-                <ul className="mb-6 grid gap-3" aria-label="Warnings">
+                <ul className="mb-6 grid gap-3" aria-label={t('Warnings')}>
                     {!checked_lately && (
                         <li>
-                            <Callout variant="warning" heading="The regular checks are not running">
-                                <Callout.Text>Warnings come from the scheduler. Make sure that it runs.</Callout.Text>
+                            <Callout variant="warning" heading={t('The regular checks are not running')}>
+                                <Callout.Text>
+                                    {t('Warnings come from the scheduler. Make sure that it runs.')}
+                                </Callout.Text>
                             </Callout>
                         </li>
                     )}
@@ -43,13 +56,16 @@ export default function Index({ accounts, stored, failed_this_week, warnings, ch
                         <li key={warning.kind}>
                             <Callout
                                 variant={warning.ended_at ? 'success' : 'warning'}
-                                heading={warning.ended_at ? `Over: ${warning.title}` : warning.title}
+                                heading={warning.ended_at ? t('Over: :title', { title: warning.title }) : warning.title}
                             >
                                 <Callout.Text>
                                     {warning.message}{' '}
                                     {warning.ended_at
-                                        ? `From ${dayAndTime(warning.since)} to ${dayAndTime(warning.ended_at)}.`
-                                        : `Since ${dayAndTime(warning.since)}.`}
+                                        ? t('From :from to :to.', {
+                                              from: dayAndTime(warning.since),
+                                              to: dayAndTime(warning.ended_at),
+                                          })
+                                        : t('Since :date.', { date: dayAndTime(warning.since) })}
                                 </Callout.Text>
                             </Callout>
                         </li>
@@ -74,8 +90,9 @@ export default function Index({ accounts, stored, failed_this_week, warnings, ch
                 ))}
             </ul>
             <Text className="mt-6">
-                These screens never show the titles or files of private datasets. Only their owners decide who sees
-                them.
+                {t(
+                    'These screens never show the titles or files of private datasets. Only their owners decide who sees them.',
+                )}
             </Text>
         </AdminLayout>
     );
