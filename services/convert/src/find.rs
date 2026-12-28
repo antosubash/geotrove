@@ -175,15 +175,17 @@ fn decide(found: &Found) -> Decision {
         doubt(vehicle, Reason::VehicleWithoutPlate);
     }
 
-    let too_large = |sights: &[Sight], limits: &Limits| {
-        let is_dropped = |sight: &&Sight| limits.is_found(sight) && limits.is_too_large(sight);
-        let dropped = sights.iter().filter(is_dropped).map(|sight| sight.area);
+    // One place for each kind, also when both models saw the same plate.
+    let too_large = |sights: &[(&[Sight], &Limits)]| {
+        let dropped = sights.iter().flat_map(|&(sights, limits)| {
+            let is_dropped = |sight: &&Sight| limits.is_found(sight) && limits.is_too_large(sight);
+            sights.iter().filter(is_dropped).map(|sight| sight.area)
+        });
         dropped.reduce(around)
     };
     let dropped = [
-        too_large(&found.faces, &FACE),
-        too_large(&found.plates, &PLATE),
-        too_large(&found.more_plates, &MORE_PLATE),
+        too_large(&[(&found.faces, &FACE)]),
+        too_large(&[(&found.plates, &PLATE), (&found.more_plates, &MORE_PLATE)]),
     ];
     for edges in dropped.into_iter().flatten() {
         doubt(edges, Reason::TooLarge);
@@ -353,9 +355,9 @@ mod tests {
         let found = Found {
             faces: vec![whole],
             plates: vec![whole],
+            more_plates: vec![sight(0.8, 0.0, 0.0, 0.9, 1.0)],
             people: vec![whole],
             vehicles: vec![whole],
-            ..Found::default()
         };
         assert!(decide(&found).areas.is_empty());
         assert_eq!(

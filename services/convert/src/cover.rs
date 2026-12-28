@@ -103,3 +103,14 @@ fn cover(tools: &Tools, order: &Order, photo: &str, folder: &str) -> Result<Resu
     let areas = serde_json::to_string(&areas).map_err(io::Error::from)?;
     Ok(read_one(tools, &[COVER_PHOTO, photo, &areas, folder])?.map(|()| found))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_order_with_a_misspelled_name_is_refused() {
+        assert!(serde_json::from_str::<Order>(r#"{"areas": [], "find": true}"#).is_ok());
+        assert!(serde_json::from_str::<Order>(r#"{"areas": [], "fnd": true}"#).is_err());
+    }
+}
