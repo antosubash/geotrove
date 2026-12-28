@@ -4,12 +4,9 @@
 {% block content %}
     {% if of_collection %}
         <h1>{{ __("A file in your collection is ready") }}</h1>
-    {% else %}
-        <h1>{{ __("A file in your dataset is ready") }}</h1>
-    {% endif %}
-    {% if of_collection %}
         <p>{{ __("“:file” in the collection “:title” is ready.", file=file, title=title) }}</p>
     {% else %}
+        <h1>{{ __("A file in your dataset is ready") }}</h1>
         <p>{{ __("“:file” in the dataset “:title” is ready.", file=file, title=title) }}</p>
     {% endif %}
     {% if waits_for_release %}

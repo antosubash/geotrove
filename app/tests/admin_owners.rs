@@ -336,3 +336,36 @@ async fn both_owners_of_a_moved_collection_read_that_it_is_one(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn both_owners_of_a_moved_collection_read_that_in_german(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (admin, mut old, mut next) = (administrator().await?, user().await?, user().await?);
+    update!(old {
+        locale: Some("de".to_owned())
+    })
+    .await?;
+    update!(next {
+        locale: Some("de".to_owned())
+    })
+    .await?;
+    let mut dataset = dataset_of(&old).await?;
+    update!(dataset {
+        kind: DatasetKind::Images,
+        public_from: in_days(30)
+    })
+    .await?;
+
+    hand_over(&app, &admin, &dataset, &next.email).await.assert_valid(&[]);
+
+    let (moved, received) = (
+        mail.queued::<DatasetMovedEmail>(),
+        mail.queued::<DatasetReceivedEmail>(),
+    );
+    let moved = moved[0].html().expect("a page");
+    assert!(moved.contains("Sie können die Sammlung nicht mehr ändern"), "{moved}");
+    let received = received[0].html().expect("a page");
+    assert!(received.contains("an dem die Sammlung öffentlich wird"), "{received}");
+
+    Ok(())
+}
