@@ -107,6 +107,8 @@ converted() {
     return 1
 }
 
+. tests/e2e/backup-features.sh
+
 # --- A system with data ---------------------------------------------------------------------------
 
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
@@ -139,6 +141,7 @@ removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
 converted "$raster"
 converted "$vector"
 converted "$photos"
+cover_photos
 photo_id=$(sql "SELECT id FROM images WHERE version_id = '$photos'")
 photo_run=$(sql "SELECT current_run_id FROM images WHERE version_id = '$photos'")
 photo_files() {
@@ -230,6 +233,8 @@ vector_tile=/versions/$vector/vector/0/0/0
 tile() { expect 200 owner GET "$1" && [ -s "$work/body" ] && cp "$work/body" "$2"; }
 tile "$raster_tile" "$work/raster.tile"
 tile "$vector_tile" "$work/vector.tile"
+
+seed_features
 
 # --- Backups --------------------------------------------------------------------------------------
 
@@ -385,7 +390,7 @@ refuses() { ! bash scripts/restore.sh "$backup" >"$work/restore.log" 2>&1 && gre
 check "restoring is refused while the system runs" refuses 'still running'
 docker compose stop app worker convert-worker import-worker photo-worker scheduler >/dev/null
 check "restoring is refused when the database holds data" refuses 'database already holds data'
-sql 'TRUNCATE users, datasets, dataset_versions, images, dataset_deletions, image_deletions, grants, access_logs, jobs CASCADE' >/dev/null
+sql 'TRUNCATE users, groups, institute_logo, datasets, dataset_versions, images, dataset_deletions, image_deletions, grants, access_logs, jobs CASCADE' >/dev/null
 printf 'other' | storage rcat storage:geotrove/other
 check "restoring is refused when the storage holds other files" refuses 'storage already holds'
 
@@ -410,6 +415,8 @@ check "restoring into an empty system succeeds" bash scripts/restore.sh "$backup
 cat "$work/backup.log"
 check "the restore prints no password" no_secret_printed
 docker compose up -d --wait
+# As at the start: a job that waits from before the backup would replace the copies of the photo.
+docker compose stop photo-worker >/dev/null
 
 sign_in owner
 sign_in stranger
@@ -481,5 +488,8 @@ unfinished_is_cleaned_up() {
         [ -z "$(sql "SELECT id FROM dataset_versions WHERE id = '$unfinished'")" ]
 }
 check "the unfinished upload is cleaned up later" unfinished_is_cleaned_up
+
+check_features
+check_another_app_key
 
 exit "$failed"

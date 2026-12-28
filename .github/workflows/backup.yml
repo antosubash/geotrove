@@ -8,7 +8,7 @@ on:
   pull_request:
     paths:
       - scripts/**
-      - tests/e2e/backup.sh
+      - tests/e2e/backup*.sh
       - docker-compose.yml
       - .github/workflows/backup.yml
 
