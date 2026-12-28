@@ -30,6 +30,7 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | catalog | Katalog |
 | check (photos) | prüfen |
 | collection (of photos) | Fotosammlung |
+| contributor | Mitwirkende |
 | cover (faces, number plates) | verdecken |
 | dataset | Datensatz |
 | download | herunterladen, Download |

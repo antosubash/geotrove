@@ -17,8 +17,6 @@ const WAITING: string[] = [
     'components/PhotoLists.tsx',
     'components/PhotoMap.tsx',
     'components/PhotosInView.tsx',
-    'components/ProjectMembers.tsx',
-    'components/ProjectSettings.tsx',
     'layouts/AdminLayout.tsx',
     'pages/admin/accounts.tsx',
     'pages/admin/conversions.tsx',
@@ -30,13 +28,8 @@ const WAITING: string[] = [
     'pages/admin/storage.tsx',
     'pages/datasets/check.tsx',
     'pages/datasets/collection.tsx',
-    'pages/datasets/project.tsx',
     'pages/help.tsx',
     'pages/privacy.tsx',
-    'pages/projects/index.tsx',
-    'pages/projects/show.tsx',
-    'pages/proposals/index.tsx',
-    'pages/proposals/show.tsx',
 ];
 
 /** Names that read the same in every language. */

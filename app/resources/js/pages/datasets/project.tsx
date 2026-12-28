@@ -9,6 +9,7 @@ import { day } from '@/lib/day';
 import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
 import { type Agreed, dateAfter, levels, needsConfirmation, offersDate, setsDate, STAYS } from '@/lib/openness';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
+import { rich, t } from '@/lib/i18n';
 
 interface Project {
     id: string;
@@ -38,7 +39,7 @@ export default function DatasetProject(props: Props) {
 
     return (
         <AppLayout>
-            <Head title={`Project and access of ${dataset.title}`} />
+            <Head title={t('Project and access of :title', { title: dataset.title })} />
             <ProjectForm
                 key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from}`}
                 {...props}
@@ -108,22 +109,24 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         <form onSubmit={submit} className="flex max-w-xl flex-col gap-6">
             <div>
                 <Heading size="xl" level={1}>
-                    Project and access
+                    {t('Project and access')}
                 </Heading>
                 <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
             </div>
             <Status message={status} />
 
             <Select
-                label="Project"
-                description="Others see at most what you agree to here, whatever the owner of the project does."
+                label={t('Project')}
+                description={t('Others see at most what you agree to here, whatever the owner of the project does.')}
                 value={data.project}
                 onValueChange={(next) => choose(String(next ?? ''))}
                 error={errors.project}
             >
-                <Select.Option value="">No project</Select.Option>
+                <Select.Option value="">{t('No project')}</Select.Option>
                 {now.project === STAYS && (
-                    <Select.Option value={STAYS}>{project?.name ?? 'A project that you cannot open now'}</Select.Option>
+                    <Select.Option value={STAYS}>
+                        {project?.name ?? t('A project that you cannot open now')}
+                    </Select.Option>
                 )}
                 {projects.map(({ id, name }) => (
                     <Select.Option key={id} value={id}>
@@ -133,27 +136,30 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
             </Select>
             {projects.length === 0 && (
                 <Text>
-                    You can add datasets to <Link href="/projects">your own projects</Link>, and to those where you are
-                    a contributor.
+                    {rich('You can add datasets to :projects, and to those where you are a contributor.', {
+                        projects: <Link href="/projects">{t('your own projects')}</Link>,
+                    })}
                 </Text>
             )}
 
             {data.project === '' && now.project !== '' && (
                 <Callout
-                    heading="The dataset will be held back"
-                    text="Members of the project will no longer see it, and neither will staff or the public. You can open it again afterwards."
+                    heading={t('The dataset will be held back')}
+                    text={t(
+                        'Members of the project will no longer see it, and neither will staff or the public. You can open it again afterwards.',
+                    )}
                 />
             )}
             {data.project === STAYS && (
                 <Callout
-                    heading="You cannot open it further in this project"
-                    text="You may not put datasets there now. You can still close this one or take it out."
+                    heading={t('You cannot open it further in this project')}
+                    text={t('You may not put datasets there now. You can still close this one or take it out.')}
                 />
             )}
 
             <Radio.Group
-                label="Who may see it"
-                description="The people you share the dataset with yourself always do."
+                label={t('Who may see it')}
+                description={t('The people you share the dataset with yourself always do.')}
                 value={data.agreed_access}
                 onValueChange={(next) =>
                     form.setData({
@@ -165,40 +171,51 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 }
                 error={errors.agreed_access}
             >
-                {offered.includes('') && <Radio value="" label="Nobody else" />}
+                {offered.includes('') && <Radio value="" label={t('Nobody else')} />}
                 {offered.includes('shared') && (
                     <Radio
                         value="shared"
-                        label="Members of the project"
+                        label={t('Members of the project')}
                         description={
-                            chosen?.access === 'private' ? 'Once its owner opens the project to them.' : undefined
+                            chosen?.access === 'private' ? t('Once its owner opens the project to them.') : undefined
                         }
                     />
                 )}
                 {offered.includes('internal') && (
                     <Radio
                         value="internal"
-                        label="All staff of the institute"
+                        label={t('All staff of the institute')}
                         description={
                             data.project !== '' && !chosen
                                 ? // This person can no longer see how far the project is open.
-                                  'As far as its project allows.'
+                                  t('As far as its project allows.')
                                 : isNarrowed && chosen?.access !== 'internal'
-                                  ? 'As soon as the project is open to staff. Until then, at most its members.'
-                                  : `${data.project !== '' ? 'And members of the project. ' : ''}${photos ? 'Their AI assistants get no photos.' : 'Their AI assistants can read it only if you let assistants read this dataset.'}`
+                                  ? t('As soon as the project is open to staff. Until then, at most its members.')
+                                  : [
+                                        data.project !== '' && t('And members of the project.'),
+                                        photos
+                                            ? t('Their AI assistants get no photos.')
+                                            : t(
+                                                  'Their AI assistants can read it only if you let assistants read this dataset.',
+                                              ),
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' ')
                         }
                     />
                 )}
                 {offered.includes('public') && (
                     <Radio
                         value="public"
-                        label="Everyone"
+                        label={t('Everyone')}
                         description={
                             isNarrowed
-                                ? 'As soon as the project is public. Until then, only those the project is open to.'
+                                ? t('As soon as the project is public. Until then, only those the project is open to.')
                                 : photos
-                                  ? 'Also people without an account. Copies that they save stay with them.'
-                                  : 'Also people without an account, and AI assistants. Copies that they download stay with them.'
+                                  ? t('Also people without an account. Copies that they save stay with them.')
+                                  : t(
+                                        'Also people without an account, and AI assistants. Copies that they download stay with them.',
+                                    )
                         }
                     />
                 )}
@@ -206,8 +223,8 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
             {isOnlyKept && dataset.public_from && (
                 <Checkbox
-                    label={`Make it public on ${day(dataset.public_from)}`}
-                    description="As far as its project allows. You can take this date away, but not change it."
+                    label={t('Make it public on :date', { date: day(dataset.public_from) })}
+                    description={t('As far as its project allows. You can take this date away, but not change it.')}
                     checked={data.public_from !== ''}
                     onCheckedChange={(kept) => form.setData('public_from', kept ? now.date : '')}
                     // Closing it further ends the date too.
@@ -218,12 +235,12 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
             {hasDate && (
                 <Input
                     type="date"
-                    label="Make it public on"
-                    badge="Optional"
+                    label={t('Make it public on')}
+                    badge={t('Optional')}
                     description={
                         isNarrowed
-                            ? 'It opens by itself when that day starts, but only as far as its project allows.'
-                            : 'Everyone can see it from the start of that day. It opens by itself.'
+                            ? t('It opens by itself when that day starts, but only as far as its project allows.')
+                            : t('Everyone can see it from the start of that day. It opens by itself.')
                     }
                     value={data.public_from}
                     // One that is stored may be today where this person is.
@@ -236,7 +253,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
             {photos && data.agreed_access === 'shared' && <PhotosThatOpen photos={photos} to="members" />}
             {asks &&
                 (blocked ? (
-                    <Callout variant="warning" heading="This cannot be opened yet" text={blocked} />
+                    <Callout variant="warning" heading={t('This cannot be opened yet')} text={blocked} />
                 ) : (
                     <>
                         {photos ? (
@@ -247,8 +264,12 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         <Checkbox
                             label={
                                 photos
-                                    ? `${toStaff ? 'All staff' : 'Everyone'} may see these photos, and each one that is checked later`
-                                    : `I have checked this list, and ${toStaff ? 'all staff' : 'everyone'} may see and download it`
+                                    ? toStaff
+                                        ? t('All staff may see these photos, and each one that is checked later')
+                                        : t('Everyone may see these photos, and each one that is checked later')
+                                    : toStaff
+                                      ? t('I have checked this list, and all staff may see and download it')
+                                      : t('I have checked this list, and everyone may see and download it')
                             }
                             checked={data.confirmed}
                             onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
@@ -263,10 +284,10 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     variant="primary"
                     disabled={form.processing || (asks && (blocked !== null || !data.confirmed))}
                 >
-                    Save
+                    {t('Save')}
                 </Button>
                 <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                    Back to the dataset
+                    {t('Back to the dataset')}
                 </Button>
             </div>
         </form>

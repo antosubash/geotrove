@@ -2,6 +2,7 @@
 //! reads each change on a page and decides in the browser.
 
 use laravel::auth::PersonalAccessToken;
+use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -257,7 +258,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             blocked = reason(after.check(dataset, &form))?.or_else(|| {
                 // This page could not say how many photos that opens.
                 let opens = after.changes_licence_of_photos(dataset);
-                opens.then(|| "Change the licence of a collection of photos on its own page.".to_owned())
+                opens.then(|| lang::get!("Change the licence of a collection of photos on its own page."))
             });
             let fields = differences(&Settled::of(dataset), &after)?;
             (ShownChange::Edit { fields }, None)
@@ -268,8 +269,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
-            blocked =
-                reason(to_see(&email, expires_at).check(user))?.or_else(|| opens.opening.unlisted.map(str::to_owned));
+            blocked = reason(to_see(&email, expires_at).check(user))?.or_else(|| opens.opening.unlisted.clone());
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
@@ -282,9 +282,9 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 .ok_or_else(|| laravel::abort(404))?;
             let contents = openness::contents(&version).await?;
             blocked = if version.released_at.is_some() {
-                Some("This version is released already.".to_owned())
+                Some(lang::get!("This version is released already."))
             } else {
-                versions::unreleasable(&version).or_else(|| contents.unread.then(|| openness::UNREAD.to_owned()))
+                versions::unreleasable(&version).or_else(|| contents.unread.then(openness::unread_reason))
             };
             let newest = DatasetVersion::newest_shown(dataset.id).await?;
             let change = ShownChange::Release {
@@ -302,9 +302,8 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             let owner = Visitor::in_browser(Some(user.clone()));
             blocked = openness::unopenable(&owner, dataset)
                 .await?
-                .or(opens.opening.blocked)
-                .or(opens.opening.blocked_for_everyone)
-                .map(str::to_owned);
+                .or(opens.opening.blocked.clone())
+                .or(opens.opening.blocked_for_everyone.clone());
             let change = ShownChange::Publish {
                 now: level_of(dataset).await?,
                 project: project_access(dataset).await?,
@@ -511,7 +510,7 @@ pub async fn confirm(visitor: &Visitor, id: Uuid, answer: Answer) -> laravel::Re
 
         let (shown, seen) = describe(user, &proposal, &dataset).await?;
         if seen != answer.seen {
-            invalid!(seen => "The dataset has changed in the meantime. Look at everything again before you decide.");
+            invalid!(seen => lang::get!("The dataset has changed in the meantime. Look at everything again before you decide."));
         }
         if let Some(reason) = shown.blocked {
             invalid!(seen => reason);
@@ -541,13 +540,13 @@ async fn make(
     Ok(match change {
         Change::Edit { details } => {
             details::save(visitor, dataset, serde_json::from_value(details)?).await?;
-            format!("“{}” has been changed.", dataset.title)
+            lang::get!("“:title” has been changed.", title = dataset.title)
         }
         Change::Share { email, expires_at } => {
             let form = to_see(&email, expires_at);
             form.check(owner)?;
             match grants::give_to(visitor, dataset, &form).await? {
-                Some(person) => format!("{} can now see “{}”.", person.name, dataset.title),
+                Some(person) => lang::get!(":name can now see “:title”.", name = person.name, title = dataset.title),
                 None => {
                     let offer = Offer {
                         dataset,
@@ -556,7 +555,7 @@ async fn make(
                         access_until: expires_at,
                     };
                     invitations::invite(&email, Some(offer)).await?;
-                    format!("We've sent an invitation to {email}.")
+                    lang::get!("We've sent an invitation to :email.", email = email)
                 }
             }
         }
@@ -565,9 +564,10 @@ async fn make(
                 Some(grant) => grants::take_back(visitor, dataset, i64::try_from(grant.id)?).await?,
                 None => invitations::close(dataset.id, &email).await?,
             }
-            format!(
-                "You do not share “{}” with {email} any more. Access through a group or a project stays.",
-                dataset.title
+            lang::get!(
+                "You do not share “:title” with :email any more. Access through a group or a project stays.",
+                title = dataset.title,
+                email = email
             )
         }
         Change::Release { version_id } => {
@@ -575,22 +575,29 @@ async fn make(
                 .await?
                 .ok_or_else(|| laravel::abort(404))?;
             let released = versions::release(visitor, &version).await?;
-            format!("Version {} of “{}” is released.", released.number, dataset.title)
+            lang::get!(
+                "Version :number of “:title” is released.",
+                number = released.number,
+                title = dataset.title
+            )
         }
         Change::Publish => {
             let opening = openness::opening(dataset).await?;
             let wish = Wish::for_everyone(dataset, &opening, answer.confirmed);
             openness::change(visitor, dataset.id, wish).await?;
             if dataset.seen_by().await? == SeenBy::Everyone {
-                format!("“{}” is public now.", dataset.title)
+                lang::get!("“:title” is public now.", title = dataset.title)
             } else {
-                format!("“{}” becomes public as soon as its project is.", dataset.title)
+                lang::get!(
+                    "“:title” becomes public as soon as its project is.",
+                    title = dataset.title
+                )
             }
         }
         Change::Delete => {
             deletions::confirm(answer.confirmation.as_deref().unwrap_or_default())?;
             deletions::delete(dataset).await?;
-            format!("“{}” has been deleted.", dataset.title)
+            lang::get!("“:title” has been deleted.", title = dataset.title)
         }
     })
 }

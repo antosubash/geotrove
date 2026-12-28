@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use laravel::db::{self, Condition};
+use laravel::lang;
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -49,12 +50,12 @@ impl Wish {
 #[derive(Serialize)]
 pub struct Opening {
     /// Why it cannot be opened that far now.
-    pub blocked: Option<&'static str>,
+    pub blocked: Option<String>,
     /// Why it can be opened to staff, but not to everyone.
-    pub blocked_for_everyone: Option<&'static str>,
+    pub blocked_for_everyone: Option<String>,
     /// Why the list cannot say what is in every file. Nobody else may be let in then either.
     #[serde(skip)]
-    pub unlisted: Option<&'static str>,
+    pub unlisted: Option<String>,
     pub versions: Vec<OpenVersion>,
     /// For a collection, which has no files to list.
     pub photos: Option<OpenPhotos>,
@@ -125,20 +126,24 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     let unread = versions.iter().any(|version| version.unread);
 
     let unlisted = if is_expecting {
-        Some("A file is still on its way. Wait until it is ready, so that you can see what is in it first.")
+        Some(lang::get!(
+            "A file is still on its way. Wait until it is ready, so that you can see what is in it first."
+        ))
     } else if unread {
-        Some(UNREAD)
+        Some(unread_reason())
     } else {
         None
     };
     let blocked = if unlisted.is_some() {
-        unlisted
+        unlisted.clone()
     } else if is_withdrawn {
-        Some("You have withdrawn the file. Make it available again first.")
+        Some(lang::get!(
+            "You have withdrawn the file. Make it available again first."
+        ))
     } else if versions.is_empty() && !others.is_empty() {
-        Some("The file waits for its release. Release it first.")
+        Some(lang::get!("The file waits for its release. Release it first."))
     } else if versions.is_empty() {
-        Some("There is no file yet that others could see.")
+        Some(lang::get!("There is no file yet that others could see."))
     } else {
         None
     };
@@ -169,8 +174,8 @@ async fn opening_of_photos(dataset: &Dataset) -> laravel::Result<Opening> {
 
     Ok(Opening {
         blocked: (photos.named == 0)
-            .then_some("No photo is checked and open to others yet. Check some, stop withholding them, or decide the reports about them first."),
-        blocked_for_everyone: (photos.everyone == 0).then_some(LICENCE),
+            .then(|| lang::get!("No photo is checked and open to others yet. Check some, stop withholding them, or decide the reports about them first.")),
+        blocked_for_everyone: (photos.everyone == 0).then(|| lang::get!("The licence of these photos does not let everyone use them. Choose another one with the details of the collection.")),
         unlisted: None,
         versions: Vec::new(),
         photos: Some(photos),
@@ -221,9 +226,9 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
 
 /// Why its owner cannot make the dataset public now, whatever its files hold. `change` checks the project
 /// again.
-pub async fn unopenable(owner: &Visitor, dataset: &Dataset) -> laravel::Result<Option<&'static str>> {
+pub async fn unopenable(owner: &Visitor, dataset: &Dataset) -> laravel::Result<Option<String>> {
     if dataset.agreed_now().0 == Some(AgreedAccess::Public) {
-        return Ok(Some("You have agreed to make it public already."));
+        return Ok(Some(lang::get!("You have agreed to make it public already.")));
     }
     let Some(project_id) = dataset.project_id else {
         return Ok(None);
@@ -233,20 +238,21 @@ pub async fn unopenable(owner: &Visitor, dataset: &Dataset) -> laravel::Result<O
         .exists()
         .await?;
 
-    Ok((!may_open)
-        .then_some("It is in a project where you may not put datasets now. Take it out of the project first."))
+    Ok((!may_open).then(|| {
+        lang::get!("It is in a project where you may not put datasets now. Take it out of the project first.")
+    }))
 }
 
 /// Nobody gets a file before its owner could see what is in it.
-pub const UNREAD: &str = "It is not known what is in the file, so it cannot be shown to you first.";
-
-const LICENCE: &str = "The licence of these photos does not let everyone use them. Choose another one with the details of the collection.";
+pub fn unread_reason() -> String {
+    lang::get!("It is not known what is in the file, so it cannot be shown to you first.")
+}
 
 /// Does what the owner asks for, or refuses it. Returns what to tell them.
 ///
 /// Opening a dataset further, or putting it into a project, needs the right to put datasets there. Without it the answer
 /// is the usual 404, which comes before every other reason, so that nobody learns whether a project exists.
-pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel::Result<&'static str> {
+pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel::Result<String> {
     db::transaction(async |_| {
         // The project before the dataset, as when a project is deleted, or two requests could wait for each other.
         let project = match wish.project.present().copied().flatten() {
@@ -281,17 +287,17 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
             return Err(laravel::abort(404));
         }
         if opens && wish.project.is_missing() {
-            invalid!(project => "Choose a project, or none, to open the dataset further.");
+            invalid!(project => lang::get!("Choose a project, or none, to open the dataset further."));
         }
         if project_id.is_none() && moves && (agreed.is_some() || public_from.is_some()) {
             // What was agreed for the project must not carry over: without one it could open to everyone.
-            invalid!(agreed_access => "A dataset that leaves its project is held back first. Open it again afterwards.");
+            invalid!(agreed_access => lang::get!("A dataset that leaves its project is held back first. Open it again afterwards."));
         }
         if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
-            invalid!(agreed_access => "Choose the project whose members should see it.");
+            invalid!(agreed_access => lang::get!("Choose the project whose members should see it."));
         }
         if sets_date && public_from <= Some(laravel::now().into()) {
-            invalid!(public_from => "Choose a date in the future.");
+            invalid!(public_from => lang::get!("Choose a date in the future."));
         }
         if sets_date || opens && agreed >= Some(AgreedAccess::Internal) {
             let opening = opening(&dataset).await?;
@@ -307,13 +313,13 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
             }
             if !wish.confirmed {
                 invalid!(confirmed => if to_everyone {
-                    "Confirm that everyone may see what is listed."
+                    lang::get!("Confirm that everyone may see what is listed.")
                 } else {
-                    "Confirm that all staff may see what is listed."
+                    lang::get!("Confirm that all staff may see what is listed.")
                 });
             }
             if wish.versions != opening.versions.iter().map(|version| version.id).collect() {
-                invalid!(confirmed => "The files have changed in the meantime. Look at the list again.");
+                invalid!(confirmed => lang::get!("The files have changed in the meantime. Look at the list again."));
             }
         }
 
@@ -325,9 +331,9 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         .await?;
 
         Ok(if moves && project_id.is_none() {
-            "The dataset has left its project and is held back. Only you and the people you share it with can see it."
+            lang::get!("The dataset has left its project and is held back. Only you and the people you share it with can see it.")
         } else {
-            "Saved."
+            lang::get!("Saved.")
         })
     })
     .await
