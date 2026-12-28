@@ -21,7 +21,7 @@ use crate::services::collections;
 use crate::services::covering::{Edges, MOST_AREAS};
 use crate::services::images::lock_status;
 use crate::services::large_files::LargeFiles;
-use crate::services::originals;
+use crate::services::{originals, reports};
 
 /// How many photos the page gets at once.
 const LISTED: u64 = 60;
@@ -78,6 +78,7 @@ struct Listed {
     taken_at: Option<DateTime>,
     state: ImageState,
     withheld_at: Option<Timestamp>,
+    reported: bool,
     current_run_id: Option<Uuid>,
     unsure: Value,
 }
@@ -97,6 +98,11 @@ pub async fn list(visitor: &Visitor, dataset: &Dataset, show: Show, skip: u64) -
             "images.current_run_id",
             "image_runs.unsure",
         ])
+        .add_select([db::raw!(
+            "EXISTS (SELECT 1 FROM image_reports WHERE image_reports.image_id = images.id
+                                                   AND image_reports.hides AND image_reports.decision IS NULL)"
+        )
+        .alias("reported")])
         .order_by(db::raw!("image_runs.unsure @> '[{{\"reason\": \"too_large\"}}]'").desc())
         .order_by(db::raw!("jsonb_array_length(image_runs.unsure)").desc())
         .order_by("images.name")
@@ -116,6 +122,7 @@ pub async fn list(visitor: &Visitor, dataset: &Dataset, show: Show, skip: u64) -
                 "taken_at": photo.taken_at,
                 "state": photo.state,
                 "withheld": photo.withheld_at.is_some(),
+                "reported": photo.reported,
                 "run": photo.current_run_id,
                 "unsure": photo.unsure,
             })
@@ -247,6 +254,7 @@ pub async fn delete(visitor: &Visitor, image: &Image, files: &LargeFiles) -> lar
             Deed::PhotoDeleted { photo },
         )
         .await?;
+        reports::close_for_deleted(&image, owner.id).await?;
         image.delete().await?;
         // An original that has ended in the meantime was taken off then.
         let bytes = copies + if has_original { original } else { 0 };

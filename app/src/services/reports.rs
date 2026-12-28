@@ -1,0 +1,238 @@
+//! What people say about photos that they can see, and what those who check the collection decide about it.
+
+use laravel::db::{self, Condition};
+use laravel::feature;
+use laravel::lang;
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::models::{Dataset, Image, ImageReport, Reason, User, Verdict};
+use crate::policies::Visitor;
+use crate::services::checking;
+use crate::services::images::lock_status;
+use crate::services::large_files::LargeFiles;
+use crate::settings;
+
+/// How many reports the page gets at once.
+const LISTED: u64 = 30;
+
+/// Stores a report. One about something private hides the photo from the same moment on, unless someone has looked at
+/// this copy after such a report before, and kept it.
+pub async fn report(visitor: &Visitor, image: &Image, reason: Reason, note: Option<&str>) -> laravel::Result<bool> {
+    let reporter = visitor.account().ok_or_else(|| laravel::abort(404))?;
+    let (image_id, user_id) = (image.id, reporter.id);
+
+    db::transaction(async |_| {
+        // Whoever decides, covers or deletes holds these too, so none can overlook this report, and two that are the
+        // same come one after the other.
+        Dataset::locked_or_404(image.dataset_id, Dataset::visible_to(visitor)).await?;
+        lock_status(image.version_id).await?;
+        let image = Image::query()
+            .filter(Image::id.eq(image_id) & Image::visible_to(visitor))
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let hides = reason.is_urgent() && !was_kept(&image).await?;
+        // One from before the photo was covered again may hide nothing, and must not stop one that does.
+        let is_same = ImageReport::image_id.eq(image_id)
+            & ImageReport::user_id.eq(user_id)
+            & ImageReport::reason.eq(reason)
+            & ImageReport::hides.eq(hides);
+        if ImageReport::query().filter(is_same & is_open()).exists().await? {
+            invalid!(reason => lang::get!("You have reported this already. Someone will look at it."));
+        }
+        if let Some(limit) = feature::value(settings::reports_per_day).await? {
+            let asked = rate_limit::attempt(&format!("reports:{user_id}"), Limit::per_day(limit.get())).await?;
+            if asked.is_err() {
+                invalid!(reason => lang::get!("You have reported many photos lately. Try again in a few hours."));
+            }
+        }
+        create!(ImageReport {
+            dataset_id: image.dataset_id,
+            image_id: image.id,
+            user_id: user_id,
+            reason: reason,
+            hides: hides,
+            note: note.map(str::to_owned),
+        })
+        .await?;
+        Ok(hides)
+    })
+    .await
+}
+
+/// Whether someone has kept the copy that is shown now after such a report. A newer copy shows something else.
+async fn was_kept(image: &Image) -> laravel::Result<bool> {
+    let Some(run) = image.current_run_id else {
+        return Ok(false);
+    };
+
+    ImageReport::query()
+        .filter(
+            ImageReport::image_id.eq(image.id)
+                & ImageReport::reason.is_in([Reason::Private, Reason::Offensive])
+                & ImageReport::kept_run_id.eq(run),
+        )
+        .exists()
+        .await
+}
+
+/// Nobody has decided yet.
+pub fn is_open() -> Condition {
+    ImageReport::decision.is_null()
+}
+
+/// The reports that wait for this person.
+fn waiting_for(visitor: &Visitor) -> Condition {
+    ImageReport::checked_by(visitor) & is_open() & ImageReport::image_id.is_not_null()
+}
+
+pub async fn count_waiting(visitor: &Visitor, dataset: Option<&Dataset>) -> laravel::Result<u64> {
+    let mut reports = waiting_for(visitor);
+    if let Some(dataset) = dataset {
+        reports &= ImageReport::dataset_id.eq(dataset.id);
+    }
+
+    ImageReport::query().filter(reports).count().await
+}
+
+/// The first reports that wait for this person: those that hide a photo, then those about rights, the oldest first.
+pub async fn list(visitor: &Visitor, dataset_id: Option<Uuid>) -> laravel::Result<Vec<Value>> {
+    let mut reports = waiting_for(visitor);
+    if let Some(id) = dataset_id {
+        reports &= ImageReport::dataset_id.eq(id);
+    }
+    let reports = ImageReport::query()
+        .with(ImageReport::dataset)
+        .with(ImageReport::image)
+        .filter(reports)
+        .order_by(ImageReport::hides.desc())
+        .order_by(db::raw!("reason = 'rights'").desc())
+        .order_by(ImageReport::created_at.asc())
+        .order_by(ImageReport::id.asc())
+        .limit(LISTED)
+        .get()
+        .await?;
+
+    Ok(reports
+        .iter()
+        .filter_map(|report| {
+            // Not one that was deleted a moment ago.
+            let image = report.image.as_ref()?;
+            let is_owner = visitor.account().is_some_and(|user| user.id == report.dataset.owner_id);
+            Some(json!({
+                "id": report.id,
+                "reason": report.reason,
+                "hides": report.hides,
+                "note": report.note,
+                "created_at": report.created_at,
+                "dataset": { "id": report.dataset.id, "title": report.dataset.title },
+                "is_owner": is_owner,
+                "photo": {
+                    "id": image.id,
+                    // Which can say who or what is on it.
+                    "name": is_owner.then_some(&image.name),
+                    "run": image.current_run_id,
+                    "taken_at": image.taken_at,
+                    "state": image.state,
+                    "withheld": image.withheld_at.is_some(),
+                },
+            }))
+        })
+        .collect())
+}
+
+/// What the form can ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    Keep,
+    Withhold,
+    Corrected,
+    Delete,
+}
+
+/// Ends a report, and does with the photo what was decided. A photo that is withheld stays so whatever is decided here.
+/// `run` names the copy that the person has looked at. If the photo was covered again since, they have to look at the
+/// new one before others may see it.
+pub async fn decide(
+    visitor: &Visitor,
+    report: &ImageReport,
+    choice: Choice,
+    run: Option<Uuid>,
+    files: &LargeFiles,
+) -> laravel::Result<()> {
+    let decider = visitor.account().ok_or_else(|| laravel::abort(404))?;
+    let image = match report.image_id {
+        Some(id) if report.decision.is_none() => Image::find(id).await?.ok_or_else(is_decided)?,
+        _ => return Err(is_decided()),
+    };
+    let verdict = match choice {
+        Choice::Keep => Verdict::Keep,
+        Choice::Withhold => Verdict::Withhold,
+        Choice::Corrected => Verdict::Corrected,
+        Choice::Delete => {
+            let owned = Dataset::id.eq(report.dataset_id) & Dataset::managed_by(visitor);
+            if !Dataset::query().filter(owned).exists().await? {
+                invalid!(decision => lang::get!("Only the owner can delete a photo. Withhold it instead."));
+            }
+            // This ends all open reports about it.
+            return checking::delete(visitor, &image, files).await;
+        }
+    };
+
+    db::transaction(async |_| {
+        Dataset::locked_or_404(report.dataset_id, Dataset::edited_by(visitor)).await?;
+        if verdict == Verdict::Withhold {
+            checking::withhold(visitor, &image, true).await?;
+        } else {
+            lock_status(image.version_id).await?;
+            let now = Image::find(image.id).await?.ok_or_else(is_decided)?;
+            if now.current_run_id != run {
+                return Err(is_decided());
+            }
+        }
+        let still_open = ImageReport::query().filter(ImageReport::id.eq(report.id) & is_open());
+        let ended = update!(still_open {
+            decision: verdict,
+            kept_run_id: run.filter(|_| verdict == Verdict::Keep),
+            decided_by: decider.id,
+            decided_at: laravel::now(),
+        })
+        .await?;
+        if ended == 0 {
+            return Err(is_decided());
+        }
+        Ok(())
+    })
+    .await
+}
+
+fn is_decided() -> laravel::Error {
+    laravel::abort_with(
+        409,
+        lang::get!("Someone else has decided about this report or covered the photo again. Reload the page."),
+    )
+}
+
+/// Ends the reports about a photo that is being deleted. The rows stay, without the photo.
+pub async fn close_for_deleted(image: &Image, decider_id: u64) -> laravel::Result<()> {
+    update!(ImageReport::query().filter(ImageReport::image_id.eq(image.id) & is_open()) {
+        decision: Verdict::Deleted,
+        decided_by: decider_id,
+        decided_at: laravel::now(),
+    })
+    .await?;
+
+    Ok(())
+}
+
+/// Whether the page offers this person to report photos. Those who check them have other ways.
+pub fn is_offered_to(person: Option<&User>, can_edit: bool) -> bool {
+    person.is_some() && !can_edit
+}

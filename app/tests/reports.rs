@@ -1,0 +1,352 @@
+//! Reports about photos: who sends them, what they hide, and who decides about them.
+
+mod support;
+
+use std::num::NonZeroU32;
+
+use app::models::{AccessLog, Action, AgreedAccess, Image, ImageReport, ImageSize, ImageState, User, Verdict};
+use app::settings;
+use laravel::db;
+use laravel::feature;
+use laravel::model::update;
+use laravel::queue;
+use laravel::storage;
+use laravel::str::Uuid;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::levels::open;
+use support::photos::{PLACE, archive_of, cover, photo};
+use support::{People, administrator, dataset_of, people, user};
+
+/// A checked photo of the dataset of these people.
+async fn checked_photo(people: &People) -> laravel::Result<Image> {
+    let version = archive_of(&people.dataset).await?;
+    let mut image = cover(photo(&version, "secret.jpg", Some(PLACE)).await?, &json!([])).await?;
+    update!(image {
+        state: ImageState::Checked
+    })
+    .await?;
+
+    Ok(image)
+}
+
+async fn report(app: &Application, image: &Image, person: &User, reason: &str) -> TestResponse {
+    app.post(format!("/images/{}/reports", image.id))
+        .json(json!({"reason": reason, "note": "Behind the tree"}))
+        .acting_as(person)
+        .await
+}
+
+async fn decide(app: &Application, report: &ImageReport, person: &User, decision: &str) -> TestResponse {
+    let image = Image::find(report.image_id.expect("a photo")).await;
+    let run = image.expect("a query").and_then(|image| image.current_run_id);
+    decide_about(app, report, person, decision, run).await
+}
+
+async fn decide_about(
+    app: &Application,
+    report: &ImageReport,
+    person: &User,
+    decision: &str,
+    run: Option<Uuid>,
+) -> TestResponse {
+    app.post(format!("/reports/{}/decision", report.id))
+        .json(json!({ "decision": decision, "run": run }))
+        .acting_as(person)
+        .await
+}
+
+async fn sees(app: &Application, image: &Image, person: Option<&User>) -> bool {
+    let mut answers = Vec::new();
+    for size in ["small", "full"] {
+        let request = app.get(format!("/images/{}/{size}", image.id));
+        let answer = match person {
+            Some(person) => request.acting_as(person).await,
+            None => request.await,
+        };
+        answers.push(answer.status() == 200);
+    }
+    let map = app.get(format!("/datasets/{}/images.geojson", image.dataset_id));
+    let map = match person {
+        Some(person) => map.acting_as(person).await,
+        None => map.await,
+    };
+    answers.push(map.assert_ok().text().contains(&image.id.to_string()));
+    answers.dedup();
+    assert_eq!(answers.len(), 1, "the photo, its thumbnail and the map agree");
+
+    answers[0]
+}
+
+/// The newest first.
+async fn reports() -> laravel::Result<Vec<ImageReport>> {
+    ImageReport::query()
+        .order_by(ImageReport::created_at.desc())
+        .order_by(ImageReport::id.desc())
+        .get()
+        .await
+}
+
+async fn page(app: &Application, person: &User) -> Value {
+    page_at(app, "/reports", person).await
+}
+
+async fn page_at(app: &Application, address: &str, person: &User) -> Value {
+    let page = app
+        .get(address)
+        .header("x-inertia", "true")
+        .header("accept", "application/json")
+        .acting_as(person)
+        .await;
+
+    page.assert_ok().json()["props"].clone()
+}
+
+#[laravel::test]
+async fn what_is_private_is_hidden_until_someone_decides(app: Application) -> laravel::Result<()> {
+    for (reason, hides) in [
+        ("private", true),
+        ("offensive", true),
+        ("rights", false),
+        ("mistake", false),
+    ] {
+        let people = people().await?;
+        let image = checked_photo(&people).await?;
+        open(&people, Some(AgreedAccess::Public), None).await?;
+        assert!(sees(&app, &image, None).await);
+
+        report(&app, &image, &people.colleague, reason).await.assert_redirect();
+
+        assert_eq!(sees(&app, &image, None).await, !hides, "{reason}");
+        assert_eq!(sees(&app, &image, Some(&people.colleague)).await, !hides, "{reason}");
+        for checker in [&people.owner, &people.editor] {
+            assert!(sees(&app, &image, Some(checker)).await, "{reason}");
+        }
+
+        decide(&app, &reports().await?[0], &people.editor, "keep")
+            .await
+            .assert_redirect();
+        assert!(sees(&app, &image, None).await, "{reason}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_photo_stays_hidden_until_every_such_report_is_decided(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "offensive").await;
+    // Someone who still sees it: the editor, who can report it too.
+    report(&app, &image, &people.editor, "private").await;
+
+    let [second, first] = <[ImageReport; 2]>::try_from(reports().await?).expect("two reports");
+    decide(&app, &first, &people.owner, "keep").await;
+    assert!(!sees(&app, &image, Some(&people.colleague)).await);
+    decide(&app, &second, &people.owner, "corrected").await;
+    assert!(sees(&app, &image, Some(&people.colleague)).await);
+    Ok(())
+}
+
+#[laravel::test]
+async fn deciding_withholds_but_never_ends_that(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "mistake").await;
+    report(&app, &image, &people.colleague, "private").await;
+    let [private, mistake] = <[ImageReport; 2]>::try_from(reports().await?).expect("two reports");
+
+    decide(&app, &private, &people.editor, "withhold")
+        .await
+        .assert_redirect();
+    let written = AccessLog::query().filter(AccessLog::action.eq(Action::Withhold));
+    assert_eq!(written.count().await?, 1);
+    decide(&app, &mistake, &people.editor, "keep").await.assert_redirect();
+
+    assert!(Image::find_or_fail(image.id).await?.withheld_at.is_some());
+    assert!(!sees(&app, &image, Some(&people.colleague)).await);
+    let decided = ImageReport::find_or_fail(private.id).await?;
+    assert_eq!(
+        (decided.decision, decided.decided_by),
+        (Some(Verdict::Withhold), Some(people.editor.id))
+    );
+    // Nobody decides twice, and a late decision changes nothing.
+    decide(&app, &private, &people.owner, "keep").await.assert_status(409);
+    let decided = ImageReport::find_or_fail(private.id).await?;
+    assert_eq!(decided.decision, Some(Verdict::Withhold));
+    Ok(())
+}
+
+/// Otherwise anyone could take a photo away again and again. Something that was covered anew has to be looked at anew.
+#[laravel::test]
+async fn a_photo_that_was_kept_is_not_hidden_again(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "private").await;
+    app.travel(1.minutes());
+    decide(&app, &reports().await?[0], &people.owner, "keep").await;
+
+    app.travel(1.minutes());
+    // The person is not told that it is hidden.
+    report(&app, &image, &people.colleague, "private")
+        .await
+        .assert_session_has("status", "The people who check this collection will look at it.");
+    assert!(sees(&app, &image, Some(&people.colleague)).await);
+    assert_eq!(page(&app, &people.owner).await["waiting"], 1);
+
+    // Not by itself either, once the photo is covered anew: the open one was about the copy before.
+    app.travel(1.minutes());
+    cover_again(&image).await?;
+    assert!(sees(&app, &image, Some(&people.colleague)).await);
+    report(&app, &image, &people.colleague, "private")
+        .await
+        .assert_session_has("status", "Others do not see the photo until someone has looked at it.");
+    assert!(!sees(&app, &image, Some(&people.colleague)).await);
+    report(&app, &image, &people.editor, "private").await.assert_redirect();
+    Ok(())
+}
+
+/// Gives the photo a new copy, which someone has checked.
+async fn cover_again(image: &Image) -> laravel::Result<()> {
+    let (id, run) = (image.id, laravel::str::uuid7());
+    db::query!("INSERT INTO image_runs (id, image_id, models, areas, unsure, created_at) VALUES ({run}, {id}, '[]', '[]', '[]', now())")
+        .insert()
+        .await?;
+    for size in ImageSize::ALL {
+        let key = Image::copy_key(image.version_id, id, run, size);
+        storage::disk("s3")?.put(&key, size.file_name()).await?;
+    }
+    db::query!("UPDATE images SET current_run_id = {run}, state = 'checked' WHERE id = {id}")
+        .update()
+        .await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn nobody_keeps_a_copy_that_they_have_not_seen(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "private").await;
+    let reported = &reports().await?[0];
+    cover_again(&image).await?;
+
+    for decision in ["keep", "corrected"] {
+        for run in [image.current_run_id, None] {
+            decide_about(&app, reported, &people.editor, decision, run)
+                .await
+                .assert_status(409);
+        }
+    }
+    assert!(!sees(&app, &image, Some(&people.colleague)).await);
+    decide(&app, reported, &people.editor, "keep").await.assert_redirect();
+    assert!(sees(&app, &image, Some(&people.colleague)).await);
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_someone_who_sees_a_photo_reports_it(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let mut image = checked_photo(&people).await?;
+    let stranger = user().await?;
+    report(&app, &image, &stranger, "private").await.assert_not_found();
+    // Whatever is wrong with the form.
+    report(&app, &image, &stranger, "nonsense").await.assert_not_found();
+    report(&app, &image, &people.colleague, "nonsense")
+        .await
+        .assert_invalid(&["reason"]);
+
+    // A guest gets the answer of everyone who sees it, and nothing is stored.
+    open(&people, Some(AgreedAccess::Public), None).await?;
+    app.post(format!("/images/{}/reports", image.id))
+        .json(json!({"reason": "private"}))
+        .await
+        .assert_redirect();
+    assert!(reports().await?.is_empty());
+
+    update!(image {
+        withheld_at: laravel::now()
+    })
+    .await?;
+    report(&app, &image, &people.colleague, "private")
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn reports_are_for_those_who_check_the_collection(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "private").await;
+    let stranger = user().await?;
+    let other = dataset_of(&stranger).await?;
+    let reported = &reports().await?[0];
+
+    for person in [&people.colleague, &stranger, &administrator().await?] {
+        let page = page(&app, person).await;
+        assert_eq!((&page["waiting"], &page["reports"]), (&json!(0), &json!([])));
+        assert_eq!(page["reports_waiting"], 0);
+        decide(&app, reported, person, "keep").await.assert_not_found();
+    }
+    for (person, name) in [(&people.owner, json!("secret.jpg")), (&people.editor, Value::Null)] {
+        let page = page(&app, person).await;
+        assert_eq!(page["reports_waiting"], 1);
+        assert_eq!(page["reports"][0]["note"], "Behind the tree");
+        assert_eq!(page["reports"][0]["photo"]["name"], name);
+        // Who sent it stays between them and the system.
+        let text = page["reports"].to_string();
+        assert!(!text.contains(&people.colleague.name) && !text.contains(&people.colleague.email));
+    }
+    // The address names a collection that this person does not check: they learn nothing about it.
+    let page = page_at(&app, &format!("/reports?dataset={}", other.id), &people.owner).await;
+    assert_eq!((&page["dataset"], &page["waiting"]), (&Value::Null, &json!(1)));
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_reported_photo_keeps_the_report(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "private").await;
+    report(&app, &image, &people.editor, "offensive").await;
+    let first = &reports().await?[0];
+
+    // An editor decides about reports, but only the owner deletes.
+    decide(&app, first, &people.editor, "delete")
+        .await
+        .assert_invalid(&["decision"]);
+    decide(&app, first, &people.owner, "delete").await.assert_redirect();
+
+    assert!(Image::find(image.id).await?.is_none());
+    for report in reports().await? {
+        assert_eq!((report.image_id, report.decision), (None, Some(Verdict::Deleted)));
+        assert_eq!(report.decided_by, Some(people.owner.id));
+    }
+    assert_eq!(page(&app, &people.owner).await["waiting"], 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn nobody_reports_without_end(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "mistake")
+        .await
+        .assert_redirect();
+    // The same again is no news.
+    report(&app, &image, &people.colleague, "mistake")
+        .await
+        .assert_invalid(&["reason"]);
+
+    feature::activate_with(settings::reports_per_day, NonZeroU32::new(2).expect("two")).await?;
+    report(&app, &image, &people.colleague, "rights")
+        .await
+        .assert_redirect();
+    report(&app, &image, &people.colleague, "private")
+        .await
+        .assert_invalid(&["reason"]);
+    assert!(sees(&app, &image, Some(&people.colleague)).await);
+    Ok(())
+}

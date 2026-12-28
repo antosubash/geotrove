@@ -63,6 +63,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A collection of photos is shared and opened like a dataset; others see only its checked photos, and never an original.
 - The owner marks what the program has missed in a photo, and it is covered too.
 - The owner deletes single photos for good.
+- People report photos that they can see. A report about something private hides the photo until the owner or an editor has decided.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.

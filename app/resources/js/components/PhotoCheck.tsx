@@ -354,6 +354,12 @@ export default function PhotoCheck({ ref, photos, onChange, canDelete, end }: Pr
                     {photo.state === 'waiting' && (
                         <Text>This photo waits to be covered. Then it comes back to be checked.</Text>
                     )}
+                    {photo.reported && canDecide && (
+                        <Text>
+                            Someone has reported this photo, so others do not see it.{' '}
+                            <Link href="/reports">Decide about the report</Link>
+                        </Text>
+                    )}
                     {photo.withheld && canDecide && (
                         <Text>
                             This photo is withheld.

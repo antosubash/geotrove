@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use super::{account, accounts, admin, datasets, images, projects, proposals, tokens, uploads, versions};
+use super::{account, accounts, admin, datasets, images, projects, proposals, reports, tokens, uploads, versions};
 use crate::http::handlers::{catalog, help, institute_logo, language, privacy, welcome};
 use crate::http::middleware::require_two_step;
 use crate::services::institute_brand::LOGO;
@@ -30,6 +30,7 @@ pub fn routes(route: &mut Router) {
     proposals::routes(route);
     datasets::routes(route);
     images::routes(route);
+    reports::routes(route);
     projects::routes(route);
     uploads::routes(route);
     versions::routes(route);

@@ -1,5 +1,7 @@
 /** What the server says about the photos of a collection. */
 
+import { formats } from '@/lib/i18n';
+
 export interface Photo {
     id: string;
     name: string;
@@ -119,7 +121,7 @@ export function takenAt(clock: string): string {
 
     return Number.isNaN(moment.getTime())
         ? clock
-        : moment.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+        : moment.toLocaleString(formats(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 }
 
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];

@@ -84,7 +84,8 @@ async fn the_most_doubtful_photos_come_first(app: Application) -> laravel::Resul
         first["photos"][0],
         json!({
             "id": uncovered.id, "run": uncovered.current_run_id, "name": "wall.jpg", "state": "cleaned",
-            "withheld": false, "taken_at": "2024-05-31T14:03:09",
+            "withheld": false,
+            "reported": false, "taken_at": "2024-05-31T14:03:09",
             "unsure": [{"edges": [0.1, 0.1, 0.2, 0.2], "reason": "too_large"}],
         })
     );

@@ -29,6 +29,9 @@ interface Props {
     is_favourite: boolean | null;
     /** Whether this person can send the owner a message. */
     can_contact: boolean;
+    can_report: boolean;
+    /** How many reports about photos this person has to decide about here. */
+    reports: number;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
     can_edit: boolean;
@@ -60,6 +63,8 @@ export default function Collection({
     can_edit,
     is_favourite,
     can_contact,
+    can_report,
+    reports,
     photos,
     keep_originals,
     originals_ending,
@@ -105,6 +110,17 @@ export default function Collection({
                         </Text>
                     </Callout>
                 )}
+                {reports > 0 && (
+                    <Callout
+                        variant="warning"
+                        heading={`${reports.toLocaleString()} ${reports === 1 ? 'report waits' : 'reports wait'} for you`}
+                    >
+                        <Text>
+                            Other people have reported photos of this collection. Some of these photos may be hidden
+                            until you decide. <Link href={`/reports?dataset=${dataset.id}`}>See the reports</Link>
+                        </Text>
+                    </Callout>
+                )}
                 {can_edit && <CoveringProgress datasetId={dataset.id} photos={photos} isOwner={is_owner} />}
                 {!hasPhotos && !is_owner && (
                     <Text>
@@ -123,6 +139,7 @@ export default function Collection({
                             placing={placing}
                             onPlace={setPlacing}
                             canEdit={can_edit}
+                            canReport={can_report}
                             isOwner={is_owner}
                         />
                     </div>
@@ -131,6 +148,7 @@ export default function Collection({
                     list={photos.unplaced}
                     placing={placing?.id}
                     onPlace={can_edit ? setPlacing : undefined}
+                    canReport={can_report}
                 />
                 <FailedPhotos list={photos.failed} />
                 {latest?.status === 'ready' && leftOut(latest) && (

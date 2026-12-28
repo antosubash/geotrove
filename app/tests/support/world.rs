@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use app::models::{Attachment, DatasetVersion, Grant, ImageState, Invitation, ProjectMember, User};
+use app::models::{
+    Attachment, DatasetVersion, Grant, ImageReport, ImageState, Invitation, ProjectMember, Reason, User,
+};
 use app::settings;
 use laravel::axum::http::{Method, header};
 use laravel::feature;
@@ -116,6 +118,15 @@ impl World {
                         state: ImageState::Checked
                     })
                     .await?;
+                    let report = create!(ImageReport {
+                        dataset_id: dataset.id,
+                        image_id: image.id,
+                        reason: Reason::Mistake,
+                        hides: false,
+                    })
+                    .await?;
+                    values.insert("report", report.id.to_string());
+                    private.push(report.id.to_string());
                     values.insert("run", image.current_run_id.unwrap_or_default().to_string());
                     values.insert("image", image.id.to_string());
                     private.push(image.id.to_string());

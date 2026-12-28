@@ -149,6 +149,11 @@ SELECT to_regclass('images') IS NOT NULL AS has_photos \gset
         FROM freed WHERE freed.version_id = dataset_versions.id AND derived_bytes IS NOT NULL;
     DELETE FROM images WHERE id IN (SELECT image_id FROM deleted);
 \endif
+SELECT to_regclass('image_reports') IS NOT NULL AS has_reports \gset
+\if :has_reports
+    -- Only a deleted photo leaves its reports without one.
+    UPDATE image_reports SET decision = 'deleted', decided_at = now() WHERE image_id IS NULL AND decision IS NULL;
+\endif
 SELECT to_regclass('image_deletions') IS NOT NULL AS has_list \gset
 \if :has_list
     INSERT INTO image_deletions (image_id, version_id, deleted_at)

@@ -102,6 +102,13 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             A corrected file does not replace the one before. Deleting the dataset deletes all its
                             files.
                         </Fact>
+                        <Fact>
+                            What you report about a photo, with the time and that it was you. The owner and the editors
+                            of the collection read the report, but do not see who sent it. It stays until the collection
+                            is deleted, without your name once you close your account. Who decided about it is stored
+                            too. The owner sees that in the access log if the photo was withheld or deleted, and nobody
+                            sees it otherwise.
+                        </Fact>
                         <Fact>What an AI assistant wants to change or share in your name, for about 30 days.</Fact>
                     </Part>
                     <Part title="Who sees your name">
