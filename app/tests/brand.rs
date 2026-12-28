@@ -85,12 +85,13 @@ async fn emails_show_the_mark_and_the_name(app: Application) -> laravel::Result<
         .await
         .assert_redirect();
 
+    let name = laravel::config().app.name.as_str();
     let mark = format!("src=\"{}/mail-mark.png\"", laravel::config().app.url);
     let check = |html: Option<&str>, text: Option<&str>| {
         let (html, text) = (html.expect("a body"), text.expect("a plain text body"));
         assert!(html.contains(&mark), "{html}");
-        assert!(html.contains(">Geotrove</span>"), "{html}");
-        assert!(text.contains("Geotrove"), "{text}");
+        assert!(html.contains(&format!(">{name}</span>")), "{html}");
+        assert!(text.contains(name), "{text}");
         assert!(!text.contains("mail-mark"), "{text}");
     };
     let invitation = &mail.queued::<InvitationEmail>()[0];
