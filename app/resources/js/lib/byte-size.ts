@@ -16,7 +16,9 @@ export function inUnit(bytes: string | null): { number: string; unit: Unit } {
 
 /** What the server stores. Text that is no number goes as it is, and the server says what is wrong with it. */
 export function toBytes(number: string, unit: Unit): string {
-    const value = Number(number.trim().replace(',', '.'));
+    const typed = number.trim();
+    // Digits with one decimal mark. A comma before three digits could also part thousands.
+    const isPlain = /^\d+([.,]\d+)?$/.test(typed) && !/^[1-9]\d{0,2},\d{3}$/.test(typed);
 
-    return number.trim() === '' || !Number.isFinite(value) ? number : String(Math.round(value * UNITS[unit]));
+    return isPlain ? String(Math.round(Number(typed.replace(',', '.')) * UNITS[unit])) : number;
 }

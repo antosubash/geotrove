@@ -23,6 +23,10 @@ describe('byte sizes', () => {
 
     it('sends on what is no number, so that the server says what is wrong', () => {
         expect(toBytes('soon', 'GB')).toBe('soon');
+        expect(toBytes('0x10', 'GB')).toBe('0x10');
+        expect(toBytes('1e3', 'TB')).toBe('1e3');
+        // Fifteen hundred to some, one and a half to others: too much hangs on it to guess.
+        expect(toBytes('1,500', 'MB')).toBe('1,500');
         expect(toBytes('0', 'GB')).toBe('0');
     });
 });
