@@ -63,6 +63,8 @@ pub struct OpenVersion {
     name: String,
     size: String,
     change_note: Option<String>,
+    /// An AI assistant sent at least a part of the file.
+    from_assistant: bool,
     /// Others get it only once its owner makes it available again, which then asks nothing.
     withdrawn: bool,
     /// It is not known what is in the file.
@@ -165,6 +167,7 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
         name: version.original_name.clone(),
         size: readable_size(version.size_bytes.unsigned_abs()),
         change_note: version.change_note.clone(),
+        from_assistant: version.needs_release,
         withdrawn: version.withdrawn_at.is_some(),
         unread,
         layers,
