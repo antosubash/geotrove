@@ -5,7 +5,7 @@ import type { FormEvent } from 'react';
 import WhatOpens, { type Opening } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { type Agreed, levels, needsConfirmation, STAYS } from '@/lib/openness';
-import type { ProjectAccess } from '@/lib/project';
+import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 
 interface Project {
     id: string;
@@ -14,7 +14,7 @@ interface Project {
 }
 
 interface Props {
-    dataset: { id: string; title: string; agreed_access: 'shared' | 'public' | null; is_in_project: boolean };
+    dataset: { id: string; title: string; agreed_access: AgreedAccess | null; is_in_project: boolean };
     /** Its project, if the owner of the dataset may still open that. */
     project: Project | null;
     /** Those that they may put it into. */
@@ -29,7 +29,7 @@ export default function DatasetProject(props: Props) {
 
     return (
         <AppLayout>
-            <Head title={`Project and public access of ${dataset.title}`} />
+            <Head title={`Project and access of ${dataset.title}`} />
             <ProjectForm key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access}`} {...props} />
         </AppLayout>
     );
@@ -47,6 +47,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
     const offered = levels(data.project, now);
     const chosen = projects.find(({ id }) => id === data.project) ?? (data.project === STAYS ? project : null);
+    const toStaff = data.agreed_access === 'internal';
     const asks = needsConfirmation(data.project, data.agreed_access, now);
 
     function choose(next: string) {
@@ -74,7 +75,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         <form onSubmit={submit} className="flex max-w-xl flex-col gap-6">
             <div>
                 <Heading size="xl" level={1}>
-                    Project and public access
+                    Project and access
                 </Heading>
                 <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
             </div>
@@ -107,7 +108,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
             {data.project === '' && now.project !== '' && (
                 <Callout
                     heading="The dataset will be held back"
-                    text="Members of the project will no longer see it, and it will not be public. You can open it again afterwards."
+                    text="Members of the project will no longer see it, and neither will staff or the public. You can open it again afterwards."
                 />
             )}
             {data.project === STAYS && (
@@ -134,13 +135,26 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         }
                     />
                 )}
+                {offered.includes('internal') && (
+                    <Radio
+                        value="internal"
+                        label="All staff of the institute"
+                        description={
+                            chosen && chosen.access !== 'internal' && chosen.access !== 'public'
+                                ? 'As soon as the project is open to staff. Until then, at most its members.'
+                                : chosen
+                                  ? 'And members of the project.'
+                                  : undefined
+                        }
+                    />
+                )}
                 {offered.includes('public') && (
                     <Radio
                         value="public"
                         label="Everyone"
                         description={
                             chosen && chosen.access !== 'public'
-                                ? 'As soon as the project is public. Until then, only its members.'
+                                ? 'As soon as the project is public. Until then, only those the project is open to.'
                                 : 'Also people without an account, and AI assistants. Copies that they download stay with them.'
                         }
                     />
@@ -149,12 +163,12 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
             {asks &&
                 (opening.blocked ? (
-                    <Callout variant="warning" heading="This cannot be public yet" text={opening.blocked} />
+                    <Callout variant="warning" heading="This cannot be opened yet" text={opening.blocked} />
                 ) : (
                     <>
-                        <WhatOpens versions={opening.versions} />
+                        <WhatOpens versions={opening.versions} to={toStaff ? 'staff' : 'everyone'} />
                         <Checkbox
-                            label="I have checked this list, and everyone may see and download it"
+                            label={`I have checked this list, and ${toStaff ? 'all staff' : 'everyone'} may see and download it`}
                             checked={data.confirmed}
                             onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
                             error={errors.confirmed}

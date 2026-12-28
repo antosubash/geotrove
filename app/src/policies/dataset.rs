@@ -97,12 +97,29 @@ fn by_project(visitor: &Visitor) -> Condition {
     }
 }
 
-/// The dataset is open to everyone, also without an account: its owner agreed to that, and its project, if it has one,
-/// allows it.
-fn by_level() -> Condition {
+/// The owner agreed to one of these levels, and the project of the dataset, if it has one, allows one of its own.
+fn opened_to<const A: usize, const P: usize>(agreed: [AgreedAccess; A], allowed: [ProjectAccess; P]) -> Condition {
     can_be_shared()
-        & Dataset::agreed_access.eq(AgreedAccess::Public)
-        & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.eq(ProjectAccess::Public)))
+        & Dataset::agreed_access.is_in(agreed)
+        & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.is_in(allowed)))
+}
+
+/// The dataset is open to everyone, also without an account.
+fn by_level() -> Condition {
+    opened_to([AgreedAccess::Public], [ProjectAccess::Public])
+}
+
+/// The dataset is open to all staff, whoever they are.
+fn open_to_staff() -> Condition {
+    opened_to(
+        [AgreedAccess::Internal, AgreedAccess::Public],
+        [ProjectAccess::Internal, ProjectAccess::Public],
+    )
+}
+
+/// The dataset is open to all staff, and the visitor is one of them.
+fn by_staff(visitor: &Visitor) -> Condition {
+    if visitor.is_staff() { open_to_staff() } else { nothing() }
 }
 
 /// What an assistant reads goes to the company that runs it, so the owner has to allow that, unless everyone can read
@@ -144,6 +161,10 @@ pub enum SeenBy {
     Nobody,
     /// The members and the owner of its project.
     Members,
+    /// All staff.
+    Staff,
+    /// All staff, and those of its project.
+    StaffAndMembers,
     Everyone,
 }
 
@@ -152,7 +173,7 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition {
         if_open_to(
             visitor,
-            by_ownership(visitor) | by_grant(visitor) | by_project(visitor) | by_level(),
+            by_ownership(visitor) | by_grant(visitor) | by_project(visitor) | by_staff(visitor) | by_level(),
         )
     }
 
@@ -195,7 +216,12 @@ impl Dataset {
 
     /// For the page of its owner. It leaves out people without a verified account, who are never members.
     pub async fn seen_by(&self) -> laravel::Result<SeenBy> {
-        for (condition, seen_by) in [(by_level(), SeenBy::Everyone), (open_to_members(), SeenBy::Members)] {
+        for (condition, seen_by) in [
+            (by_level(), SeenBy::Everyone),
+            (open_to_staff() & open_to_members(), SeenBy::StaffAndMembers),
+            (open_to_staff(), SeenBy::Staff),
+            (open_to_members(), SeenBy::Members),
+        ] {
             if Self::query()
                 .filter(Dataset::id.eq(self.id) & condition)
                 .exists()
@@ -265,8 +291,19 @@ impl Project {
         let public = Project::access.eq(ProjectAccess::Public);
 
         match visitor.through() {
-            Through::Browser | Through::Script(_) => public | Self::belonging_to(visitor),
+            Through::Browser | Through::Script(_) => {
+                public | Self::open_to_staff(visitor) | Self::belonging_to(visitor)
+            }
             Through::Assistant(_) => public,
+        }
+    }
+
+    /// The project is open to all staff, and the visitor is one of them.
+    fn open_to_staff(visitor: &Visitor) -> Condition {
+        if visitor.is_staff() {
+            Project::access.eq(ProjectAccess::Internal)
+        } else {
+            Project::id.is_in(Vec::<Uuid>::new())
         }
     }
 

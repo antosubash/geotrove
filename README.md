@@ -79,6 +79,8 @@ A button is there once both settings of its system are set, without a restart. I
 
 **Who is staff** depends only on `staff_claim`, never on the email address. It names a claim and its value, such as `roles=staff`. Give that claim to employees only, because such systems often hold guests and partners too. Nobody may be able to change it in their own profile. A claim may be a text, a list, a number, or true or false. Being staff lasts 30 days, and each sign-in through the institute renews or ends it.
 
+Staff can find and open every dataset that its owner opened to all staff. For a person who cannot sign in through the institute, an administrator can say on the server how many days they count as staff, at most 366: `docker compose exec app geotrove accounts:staff them@example.org --days 90`. With `--days 0`, that ends at once. A sign-in through the institute does not change it.
+
 **Do not replace a system later** without planning for it. Accounts are linked by the ids of the system they came from. Once it is off, its people can no longer sign in through the institute, also not through another system. If the `openid_sign_in` addresses point to another system that gives out the same ids, a person there opens the account of someone else. Reset `openid_sign_in` before such a change, so that the secret of one system never goes to the other.
 
 **Microsoft Entra ID**

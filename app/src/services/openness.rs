@@ -21,17 +21,17 @@ pub struct Wish {
     project: Sometimes<Option<Uuid>>,
     /// Empty or left out, the dataset is held back.
     agreed_access: Option<AgreedAccess>,
-    /// Going public needs these two: the versions that the owner was shown, and that they agree to open them.
+    /// Opening it to all staff or to everyone needs these two: the versions that the owner was shown, and that they agree to open them.
     #[serde(default)]
     versions: BTreeSet<Uuid>,
     #[serde(default)]
     confirmed: bool,
 }
 
-/// What everyone would get if the dataset were public.
+/// What everyone would get if the dataset were public, and all staff if it were open to them.
 #[derive(Serialize)]
 pub struct Opening {
-    /// Why it cannot be made public now.
+    /// Why it cannot be opened that far now.
     pub blocked: Option<&'static str>,
     pub versions: Vec<OpenVersion>,
 }
@@ -179,13 +179,16 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
             invalid!(agreed_access => "Choose the project whose members should see it.");
         }
-        if opens && agreed == Some(AgreedAccess::Public) {
+        if let Some(agreed) = agreed.filter(|agreed| opens && *agreed >= AgreedAccess::Internal) {
             let opening = opening(&dataset).await?;
             if let Some(reason) = opening.blocked {
                 invalid!(agreed_access => reason);
             }
             if !wish.confirmed {
-                invalid!(confirmed => "Confirm that everyone may see what is listed.");
+                invalid!(confirmed => match agreed {
+                    AgreedAccess::Public => "Confirm that everyone may see what is listed.",
+                    _ => "Confirm that all staff may see what is listed.",
+                });
             }
             if wish.versions != opening.versions.iter().map(|version| version.id).collect() {
                 invalid!(confirmed => "The files have changed in the meantime. Look at the list again.");

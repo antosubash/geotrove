@@ -29,6 +29,9 @@ pub enum Version {
 /// Someone with an open invitation to the dataset. Only its owner learns about them.
 pub const INVITED: &str = "invited@example.org";
 
+/// An id that nothing has. The same each time, so that a test need not ask for it again.
+const MISSING: &str = "01890000-0000-7000-8000-000000000000";
+
 /// One dataset with everyone around it, and what the names in an address stand for.
 pub struct World {
     pub people: People,
@@ -163,10 +166,9 @@ impl World {
     /// The address on this dataset, and the same one with each name in turn standing for something
     /// that does not exist.
     pub fn addresses(&self, uri: &str) -> Vec<String> {
-        let missing = laravel::str::uuid7().to_string();
         let mut addresses = vec![self.fill(uri)];
         for name in uri.split('/').filter(|part| part.starts_with('{')) {
-            for other in [&missing, "999999999", "not-an-id"] {
+            for other in [MISSING, "999999999", "not-an-id"] {
                 addresses.push(self.fill(&uri.replace(name, other)));
             }
         }

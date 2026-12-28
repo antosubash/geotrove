@@ -98,7 +98,7 @@ impl Visitor {
 // app/src/policies/dataset.rs
 // For a dataset that is loaded already: visitor.can(DatasetPolicy::manage, &dataset), also view and edit.
 impl Dataset {
-    pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_level | by_opening
+    pub fn visible_to(visitor: &Visitor) -> Condition;   // by_ownership | by_grant | by_project | by_staff | by_level | by_opening
     pub fn edited_by(visitor: &Visitor) -> Condition;    // by_ownership | by_editor_grant
     pub fn managed_by(visitor: &Visitor) -> Condition;   // by_ownership
     /// For uploads: edited_by, or created by this assistant. It does not mean that they may see it.
@@ -557,7 +557,7 @@ The page opens the newest shown version, or one chosen by number, and lists the 
 
 **Files:** migrations, `app/src/policies/dataset.rs`, models `Group` and `Grant`, handlers `grants` and `projects`, `Sharing.tsx`, `app/tests/levels.rs`
 
-- **Internal** opens a dataset, or the page of a project, to staff. `accounts:staff {email} --days {n}` sets `staff_by_hand_until`, so this task does not wait for #41.
+- **Internal** opens a dataset, or the page of a project, to staff. Choosing it asks for the same confirmation as going public, because nobody knows all staff by name. `accounts:staff {email} --days {n}` sets `staff_by_hand_until`, so this task does not wait for #41.
 - **From a date:** once `public_from` has passed, the owner's level counts as public. A project still narrows it. Only the owner sees the date. Choosing it asks for the same confirmation as going public.
 - **Groups:** a grant or a project membership names a person or a group. Staff can share with every group, others only with groups they belong to. #68 adds the page to manage them; until then, tests make them.
 - **Editors** get the edit right. Until now, every grant was a viewer's. If #45, #48 or #23 is merged later than this task, it adds its own test as an editor.

@@ -13,6 +13,7 @@ import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
 import { offersUpload } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
+import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
 
 interface Props {
@@ -31,7 +32,7 @@ interface Props {
     /** Only the owner is told. */
     seen_by: SeenBy | null;
     /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
-    agreed_access: 'shared' | 'public' | null;
+    agreed_access: AgreedAccess | null;
     file: ReadyFile | null;
     /** Set when the newest file was taken back. Only those who may edit the dataset are then given it. */
     withdrawn: Withdrawal | null;
