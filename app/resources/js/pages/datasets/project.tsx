@@ -1,10 +1,11 @@
-import { Button, Callout, Checkbox, Heading, Link, Radio, Select, Text } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Heading, Input, Link, Radio, Select, Text } from '@fluxui-dev/react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import WhatOpens, { type Opening } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
-import { type Agreed, levels, needsConfirmation, STAYS } from '@/lib/openness';
+import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
+import { type Agreed, levels, needsConfirmation, offersDate, setsDate, STAYS } from '@/lib/openness';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 
 interface Project {
@@ -14,7 +15,13 @@ interface Project {
 }
 
 interface Props {
-    dataset: { id: string; title: string; agreed_access: AgreedAccess | null; is_in_project: boolean };
+    dataset: {
+        id: string;
+        title: string;
+        agreed_access: AgreedAccess | null;
+        public_from: string | null;
+        is_in_project: boolean;
+    };
     /** Its project, if the owner of the dataset may still open that. */
     project: Project | null;
     /** Those that they may put it into. */
@@ -30,7 +37,10 @@ export default function DatasetProject(props: Props) {
     return (
         <AppLayout>
             <Head title={`Project and access of ${dataset.title}`} />
-            <ProjectForm key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access}`} {...props} />
+            <ProjectForm
+                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from}`}
+                {...props}
+            />
         </AppLayout>
     );
 }
@@ -40,21 +50,35 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
     const now = {
         project: !dataset.is_in_project ? '' : may_open_further && project ? project.id : STAYS,
         agreed: dataset.agreed_access ?? ('' as const),
+        date: dateField(dataset.public_from),
         mayOpenFurther: may_open_further,
     };
-    const form = useForm({ project: now.project, agreed_access: now.agreed as Agreed, confirmed: false });
+    const form = useForm({
+        project: now.project,
+        agreed_access: now.agreed as Agreed,
+        public_from: now.date,
+        confirmed: false,
+    });
     const { data, errors } = form;
 
     const offered = levels(data.project, now);
     const chosen = projects.find(({ id }) => id === data.project) ?? (data.project === STAYS ? project : null);
-    const toStaff = data.agreed_access === 'internal';
-    const asks = needsConfirmation(data.project, data.agreed_access, now);
+    const hasDate = offersDate(data.project, data.agreed_access, now);
+    const date = hasDate ? data.public_from : '';
+    const isDated = setsDate(data.project, data.agreed_access, date, now);
+    const toStaff = data.agreed_access === 'internal' && !isDated;
+    const asks = needsConfirmation(data.project, data.agreed_access, date, now);
 
     function choose(next: string) {
         const allowed = levels(next, now);
         // What was agreed for one project says nothing about another.
         const agreed = next === now.project ? now.agreed : '';
-        form.setData({ project: next, agreed_access: allowed.includes(agreed) ? agreed : '', confirmed: false });
+        form.setData({
+            project: next,
+            agreed_access: allowed.includes(agreed) ? agreed : '',
+            public_from: next === now.project ? now.date : '',
+            confirmed: false,
+        });
     }
 
     function submit(event: FormEvent) {
@@ -62,6 +86,8 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         form.transform(({ project: wanted, agreed_access, confirmed }) => ({
             ...(wanted === STAYS ? {} : { project: wanted }),
             agreed_access,
+            // The moment that is stored, if the day is the same: elsewhere, that day may start at another moment.
+            public_from: date === now.date && date ? dataset.public_from : startOfDay(date),
             ...(asks ? { confirmed, versions: opening.versions.map(({ id }) => id) } : {}),
         }));
         form.patch(`/datasets/${dataset.id}/project`, {
@@ -158,6 +184,23 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     />
                 )}
             </Radio.Group>
+
+            {hasDate && (
+                <Input
+                    type="date"
+                    label="Make it public on"
+                    badge="Optional"
+                    description={
+                        chosen && chosen.access !== 'public'
+                            ? 'It opens by itself when that day starts, but only as far as its project allows.'
+                            : 'Everyone can see and download it from the start of that day. It opens by itself.'
+                    }
+                    value={data.public_from}
+                    min={tomorrow()}
+                    onChange={(event) => form.setData({ ...data, public_from: event.target.value, confirmed: false })}
+                    error={errors.public_from}
+                />
+            )}
 
             {asks &&
                 (opening.blocked ? (

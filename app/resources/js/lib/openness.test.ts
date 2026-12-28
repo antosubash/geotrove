@@ -1,29 +1,49 @@
 import { expect, test } from 'vite-plus/test';
 
-import { levels, needsConfirmation, STAYS } from './openness';
+import { levels, needsConfirmation, offersDate, setsDate, STAYS } from './openness';
 
 test('a dataset without a project has no members to open it to', () => {
-    expect(levels('', { project: '', agreed: '', mayOpenFurther: true })).toEqual(['', 'internal', 'public']);
+    expect(levels('', { project: '', agreed: '', date: '', mayOpenFurther: true })).toEqual(['', 'internal', 'public']);
 });
 
 test('a dataset that leaves its project is held back', () => {
-    expect(levels('', { project: 'a', agreed: 'public', mayOpenFurther: true })).toEqual(['']);
+    expect(levels('', { project: 'a', agreed: 'public', date: '', mayOpenFurther: true })).toEqual(['']);
 });
 
 test('someone who may not put datasets into the project any more can only close it further', () => {
-    const now = { project: STAYS, agreed: 'shared', mayOpenFurther: false } as const;
+    const now = { project: STAYS, agreed: 'shared', date: '', mayOpenFurther: false } as const;
     expect(levels(STAYS, now)).toEqual(['', 'shared']);
     expect(levels('b', now)).toEqual(['', 'shared', 'internal', 'public']);
 });
 
 test('opening to all staff or to everyone is confirmed, also when the project changes, but not again', () => {
-    const now = { project: 'a', agreed: 'public', mayOpenFurther: true } as const;
-    expect(needsConfirmation('a', 'public', now)).toBe(false);
-    expect(needsConfirmation('b', 'public', now)).toBe(true);
-    expect(needsConfirmation('b', 'shared', now)).toBe(false);
-    expect(needsConfirmation('a', 'public', { ...now, agreed: 'shared' })).toBe(true);
-    expect(needsConfirmation('a', 'internal', now)).toBe(false);
-    expect(needsConfirmation('b', 'internal', now)).toBe(true);
-    expect(needsConfirmation('a', 'internal', { ...now, agreed: 'shared' })).toBe(true);
-    expect(needsConfirmation('a', 'public', { ...now, agreed: 'internal' })).toBe(true);
+    const now = { project: 'a', agreed: 'public', date: '', mayOpenFurther: true } as const;
+    expect(needsConfirmation('a', 'public', '', now)).toBe(false);
+    expect(needsConfirmation('b', 'public', '', now)).toBe(true);
+    expect(needsConfirmation('b', 'shared', '', now)).toBe(false);
+    expect(needsConfirmation('a', 'public', '', { ...now, agreed: 'shared' })).toBe(true);
+    expect(needsConfirmation('a', 'internal', '', now)).toBe(false);
+    expect(needsConfirmation('b', 'internal', '', now)).toBe(true);
+    expect(needsConfirmation('a', 'internal', '', { ...now, agreed: 'shared' })).toBe(true);
+    expect(needsConfirmation('a', 'public', '', { ...now, agreed: 'internal' })).toBe(true);
+});
+
+test('a new date is confirmed, and so is an old one once the dataset is closed further or moves', () => {
+    const now = { project: 'a', agreed: 'internal', date: '2027-03-05', mayOpenFurther: true } as const;
+    expect(needsConfirmation('a', 'internal', '2027-03-05', now)).toBe(false);
+    expect(needsConfirmation('a', 'internal', '', now)).toBe(false);
+    expect(needsConfirmation('a', 'internal', '2027-03-06', now)).toBe(true);
+    expect(needsConfirmation('a', 'shared', '2027-03-05', now)).toBe(true);
+    expect(needsConfirmation('b', '', '2027-03-05', now)).toBe(true);
+    expect(setsDate('a', 'public', '2027-03-06', now)).toBe(false);
+});
+
+test('a date is offered where the owner may open the dataset further', () => {
+    const now = { project: 'a', agreed: 'shared', date: '', mayOpenFurther: true } as const;
+    expect(offersDate('a', 'shared', now)).toBe(true);
+    expect(offersDate('a', 'public', now)).toBe(false);
+    expect(offersDate('', '', now)).toBe(false);
+    expect(offersDate('a', 'shared', { ...now, mayOpenFurther: false })).toBe(false);
+    // To take it away.
+    expect(offersDate('a', 'shared', { ...now, mayOpenFurther: false, date: '2027-03-05' })).toBe(true);
 });

@@ -1,5 +1,6 @@
 import { Button, Heading, Text } from '@fluxui-dev/react';
 
+import { day } from '@/lib/day';
 import type { AgreedAccess } from '@/lib/project';
 
 export type SeenBy = 'nobody' | 'members' | 'staff' | 'staff_and_members' | 'everyone';
@@ -8,6 +9,8 @@ interface Props {
     datasetId: string;
     seenBy: SeenBy;
     agreed: AgreedAccess | null;
+    /** When it becomes public by itself, if that lies ahead. */
+    publicFrom: string | null;
 }
 
 const texts: Record<SeenBy, string> = {
@@ -19,7 +22,7 @@ const texts: Record<SeenBy, string> = {
 };
 
 /** Who sees the dataset without the owner naming them. Only its owner is given this. */
-export default function Openness({ datasetId, seenBy, agreed }: Props) {
+export default function Openness({ datasetId, seenBy, agreed, publicFrom }: Props) {
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
@@ -34,6 +37,12 @@ export default function Openness({ datasetId, seenBy, agreed }: Props) {
             )}
             {agreed === 'shared' && seenBy === 'nobody' && (
                 <Text>You agreed to show it to the members of its project. They see it once the project is open.</Text>
+            )}
+            {publicFrom && (
+                <Text>
+                    It becomes public by itself on {day(publicFrom)}, unless its project keeps it closed. Only you see
+                    this date.
+                </Text>
             )}
             <Button href={`/datasets/${datasetId}/project`} className="self-start">
                 Change

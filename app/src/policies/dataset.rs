@@ -94,17 +94,23 @@ fn by_project(visitor: &Visitor) -> Condition {
             let belongs = Project::owner_id.eq(user.id) | by_membership(user);
 
             can_be_shared()
-                & Dataset::agreed_access.is_not_null()
+                & agreed_to([AgreedAccess::Shared, AgreedAccess::Internal, AgreedAccess::Public])
                 & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
         }
         None => nothing(),
     }
 }
 
+/// The owner agreed to one of these levels, which must include `Public`, or the day has come on which they wanted the
+/// dataset to be public. No job runs then: each request compares the date with the clock.
+fn agreed_to<const N: usize>(levels: [AgreedAccess; N]) -> Condition {
+    Dataset::agreed_access.is_in(levels) | Dataset::public_from.le(laravel::now())
+}
+
 /// The owner agreed to one of these levels, and the project of the dataset, if it has one, allows one of its own.
 fn opened_to<const A: usize, const P: usize>(agreed: [AgreedAccess; A], allowed: [ProjectAccess; P]) -> Condition {
     can_be_shared()
-        & Dataset::agreed_access.is_in(agreed)
+        & agreed_to(agreed)
         & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.is_in(allowed)))
 }
 
@@ -136,10 +142,11 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
 }
 
 /// Nobody but the owner can open the dataset, or could by accepting an invitation, or once someone else changes its
-/// project.
+/// project, or on the day that it becomes public.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()
+        & Dataset::public_from.is_null()
 }
 
 /// The visitor is the assistant that created the dataset. It may finish the upload although the
@@ -154,7 +161,7 @@ fn by_creation(visitor: &Visitor) -> Condition {
 /// The dataset is in a project that is open to its members, and its owner agreed to that.
 fn open_to_members() -> Condition {
     can_be_shared()
-        & Dataset::agreed_access.is_not_null()
+        & agreed_to([AgreedAccess::Shared, AgreedAccess::Internal, AgreedAccess::Public])
         & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
 }
 

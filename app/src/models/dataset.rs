@@ -57,6 +57,9 @@ pub struct Dataset {
     pub project_id: Option<Uuid>,
     /// Empty while it is held back. Empty it whenever the dataset leaves its project.
     pub agreed_access: Option<AgreedAccess>,
+    /// From this moment on it counts as if its owner had agreed to make it public. Empty it whenever the dataset is closed
+    /// further or leaves its project, or an old date would open it later.
+    pub public_from: Option<Timestamp>,
     /// The token that created it, if a program did.
     pub created_through: Option<i64>,
     pub created_at: Timestamp,
@@ -72,4 +75,14 @@ pub struct Dataset {
     pub grants: HasMany<Grant>,
     #[has_many]
     pub invitations: HasMany<Invitation>,
+}
+
+impl Dataset {
+    /// What the owner has agreed to as of now, and the moment it becomes public, if that still lies ahead.
+    pub fn agreed_now(&self) -> (Option<AgreedAccess>, Option<Timestamp>) {
+        match self.public_from {
+            Some(moment) if moment <= laravel::now().into() => (Some(AgreedAccess::Public), None),
+            moment => (self.agreed_access, moment),
+        }
+    }
 }

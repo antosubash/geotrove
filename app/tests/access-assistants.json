@@ -190,5 +190,37 @@
         "former staff": "none",
         "colleague": "none",
         "owner": "none"
+    },
+    "public from tomorrow": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "project owner": "none",
+        "project member": "none",
+        "project contributor": "none",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "staff": "none",
+        "former staff": "none",
+        "colleague": "none",
+        "owner": "none"
+    },
+    "open to assistants, public from tomorrow": {
+        "stranger": "none",
+        "unverified account": "none",
+        "colleague with an expired grant": "none",
+        "project owner": "none",
+        "project member": "none",
+        "project contributor": "none",
+        "former project contributor": "none",
+        "member of another project": "none",
+        "disabled account with a grant": "none",
+        "administrator": "none",
+        "staff": "none",
+        "former staff": "none",
+        "colleague": "none",
+        "owner": "see"
     }
 }

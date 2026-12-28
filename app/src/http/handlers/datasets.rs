@@ -296,6 +296,7 @@ async fn page_of(
         Some(project_id) => projects::named(&visitor, project_id).await?,
         None => None,
     };
+    let (agreed_access, public_from) = dataset.agreed_now();
     let seen_by = if is_owner { Some(dataset.seen_by().await?) } else { None };
 
     let mut shown = details::shown(&dataset, &owner);
@@ -308,7 +309,8 @@ async fn page_of(
             is_owner,
             project,
             seen_by,
-            "agreed_access" => dataset.agreed_access.filter(|_| is_owner),
+            "agreed_access" => agreed_access.filter(|_| is_owner),
+            "public_from" => public_from.filter(|_| is_owner),
             file,
             withdrawn,
             attachments,
