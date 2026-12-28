@@ -204,6 +204,12 @@ async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::R
         ("conversion_space", "0", number),
         ("storage_limit", "0", number),
         ("upload_limit", "9000000000000", &too_large),
+        ("leftovers_days", "0", "Enter a whole number above 0."),
+        (
+            "leftovers_days",
+            "3651",
+            "This value does not work: give a number of days from 1 to 3650.",
+        ),
     ] {
         change(&app, name, Some(value))
             .await?
@@ -245,6 +251,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
             "help_contact",
             "institute_logo",
             "institute_name",
+            "leftovers_days",
             "open_registration",
             "privacy_notice",
             "require_two_step",

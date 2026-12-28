@@ -16,6 +16,7 @@ pub mod imports;
 pub mod institute_brand;
 pub mod invitations;
 pub mod large_files;
+pub mod leftovers;
 pub mod lost_jobs;
 pub mod map;
 pub mod notices;
