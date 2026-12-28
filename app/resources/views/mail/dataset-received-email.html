@@ -2,14 +2,30 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>{{ __("You own a dataset now") }}</h1>
-    <p>{{ __(":admin (:email), an administrator of :app, has given you the dataset “:title”. Whoever could open it before still can. Look at who that is, and change it if you like.", admin=admin.name, email=admin.email, app=app, title=title) }}</p>
+    {% if of_collection %}
+        <h1>{{ __("You own a collection now") }}</h1>
+    {% else %}
+        <h1>{{ __("You own a dataset now") }}</h1>
+    {% endif %}
+    {% if of_collection %}
+        <p>{{ __(":admin (:email), an administrator of :app, has given you the collection “:title”. Whoever could open it before still can. Look at who that is, and change it if you like.", admin=admin.name, email=admin.email, app=app, title=title) }}</p>
+    {% else %}
+        <p>{{ __(":admin (:email), an administrator of :app, has given you the dataset “:title”. Whoever could open it before still can. Look at who that is, and change it if you like.", admin=admin.name, email=admin.email, app=app, title=title) }}</p>
+    {% endif %}
     {% if date_ended %}
         <p>{{ __("The owner before you had set a day on which it becomes public. That day no longer counts. Set one again if you want it.") }}</p>
     {% endif %}
     {% if narrowed %}
-        <p>{{ __("The owner before you had agreed to open it to more people than its project does now. That no longer counts. If the project opens further, the dataset stays as it is until you agree.") }}</p>
+        {% if of_collection %}
+            <p>{{ __("The owner before you had agreed to open it to more people than its project does now. That no longer counts. If the project opens further, the collection stays as it is until you agree.") }}</p>
+        {% else %}
+            <p>{{ __("The owner before you had agreed to open it to more people than its project does now. That no longer counts. If the project opens further, the dataset stays as it is until you agree.") }}</p>
+        {% endif %}
     {% endif %}
     
-    {{ mail.button(__("Open the dataset"), url) }}
+    {% if of_collection %}
+        {{ mail.button(__("Open the collection"), url) }}
+    {% else %}
+        {{ mail.button(__("Open the dataset"), url) }}
+    {% endif %}
 {% endblock %}

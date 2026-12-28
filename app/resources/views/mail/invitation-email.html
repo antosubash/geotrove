@@ -4,7 +4,7 @@
 {% block content %}
     <h1>{{ __("You are invited to :app", app=app) }}</h1>
     {% if inviter %}
-        <p>{{ __(":name (:email) wants to share a dataset with you on :app.", name=inviter.name, email=inviter.email, app=app) }}</p>
+        <p>{{ __(":name (:email) wants to share data with you on :app.", name=inviter.name, email=inviter.email, app=app) }}</p>
     {% else %}
         <p>{{ __("You can create an account on :app.", app=app) }}</p>
     {% endif %}

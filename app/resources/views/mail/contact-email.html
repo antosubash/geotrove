@@ -9,7 +9,11 @@
         <p>{{ line }}</p>
     {% endfor %}
     
-    {{ mail.button(__("Open the dataset"), url) }}
+    {% if of_collection %}
+        {{ mail.button(__("Open the collection"), url) }}
+    {% else %}
+        {{ mail.button(__("Open the dataset"), url) }}
+    {% endif %}
     
     <p>{{ __("To answer, reply to this email. Your answer goes to :email and shows them your address.", email=reply_to) }}</p>
 {% endblock %}

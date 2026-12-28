@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::datasets;
 use crate::mail::ContactEmail;
-use crate::models::{Dataset, User};
+use crate::models::{Dataset, DatasetKind, User};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
@@ -46,6 +46,7 @@ pub async fn send(dataset: &Dataset, sender: &User, message: &str) -> laravel::R
         .locale(language::of_reader(Some(&owner)).await?)
         .queue(ContactEmail {
             app: laravel::config().app.name.clone(),
+            of_collection: dataset.kind == DatasetKind::Images,
             // It becomes part of the subject, where a line break is an error. Titles from imports can have one.
             title: dataset.title.replace(char::is_control, " "),
             name: sender.name.clone(),

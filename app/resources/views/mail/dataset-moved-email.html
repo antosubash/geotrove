@@ -1,7 +1,15 @@
 {% extends "laravel::mail.message" %}
 
 {% block content %}
-    <h1>{{ __("Your dataset has a new owner") }}</h1>
-    <p>{{ __(":admin (:admin_email), an administrator of :app, has given your dataset “:title” to :owner (:owner_email).", admin=admin.name, admin_email=admin.email, app=app, title=title, owner=owner.name, owner_email=owner.email) }}</p>
+    {% if of_collection %}
+        <h1>{{ __("Your collection has a new owner") }}</h1>
+    {% else %}
+        <h1>{{ __("Your dataset has a new owner") }}</h1>
+    {% endif %}
+    {% if of_collection %}
+        <p>{{ __(":admin (:admin_email), an administrator of :app, has given your collection “:title” to :owner (:owner_email).", admin=admin.name, admin_email=admin.email, app=app, title=title, owner=owner.name, owner_email=owner.email) }}</p>
+    {% else %}
+        <p>{{ __(":admin (:admin_email), an administrator of :app, has given your dataset “:title” to :owner (:owner_email).", admin=admin.name, admin_email=admin.email, app=app, title=title, owner=owner.name, owner_email=owner.email) }}</p>
+    {% endif %}
     <p>{{ __("You cannot change it any more, and you can open it only if it is open to you in another way. If you did not expect this, ask the administrator, or the people who run :app.", app=app) }}</p>
 {% endblock %}
