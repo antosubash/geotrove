@@ -16,6 +16,7 @@ use crate::models::{Dataset, DatasetVersion, Grant, ImageReport, Status, User, Z
 use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
+use crate::services::reasons;
 use crate::services::reports;
 
 /// Someone who can be told, as the access rules see them. Nobody else gets such an email.
@@ -75,7 +76,8 @@ pub async fn file(version_id: Uuid) -> laravel::Result<()> {
     let url = route!(datasets::show, dataset.id)?;
     let account_url = route!(account::show)?;
     institute_brand::show_in_emails().await?;
-    let email = laravel::mail::to(&owner).locale(language::of_reader(Some(&owner)).await?);
+    let reader = language::of_reader(Some(&owner)).await?;
+    let email = laravel::mail::to(&owner).locale(reader);
     match version.status {
         Status::Ready => {
             email
@@ -97,7 +99,9 @@ pub async fn file(version_id: Uuid) -> laravel::Result<()> {
                     title: dataset.title,
                     // The row stays when an import fails, so it tells that from a failed conversion.
                     is_import: ZenodoImport::find(version.id).await?.is_some(),
-                    reason: version.failure_reason,
+                    reason: version
+                        .failure_reason
+                        .map(|reason| language::in_language_of(reader, || reasons::in_readers_language(&reason))),
                     url,
                     account_url,
                 })

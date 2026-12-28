@@ -5,6 +5,7 @@ use serde_json::json;
 
 use super::PER_PAGE;
 use crate::models::Status;
+use crate::services::reasons;
 use crate::services::sizes::readable_size;
 
 #[derive(FromRow)]
@@ -44,7 +45,10 @@ pub async fn index() -> laravel::Result<Page> {
                 "owner": failure.owner,
                 "email": failure.email,
                 "size": readable_size(failure.size_bytes.unsigned_abs()),
-                "reason": failure.failure_reason.filter(|_| !failure.imported),
+                "reason": failure
+                    .failure_reason
+                    .filter(|_| !failure.imported)
+                    .map(|reason| reasons::in_readers_language(&reason)),
                 "imported": failure.imported,
                 "failed_at": failure.failed_at,
             })

@@ -144,15 +144,16 @@ pub async fn tell(dataset_id: Uuid) -> laravel::Result<()> {
         .await?;
     // A day early, because the owner may be in another time zone.
     let from = now.plus((NOTICE_DAYS - 1).days());
+    let reader = language::of_reader(Some(&dataset.owner)).await?;
     institute_brand::show_in_emails().await?;
     laravel::mail::to(&*dataset.owner)
-        .locale(language::of_reader(Some(&dataset.owner)).await?)
+        .locale(reader)
         .send(OriginalsEndEmail {
             app: laravel::config().app.name.clone(),
             title: dataset.title.clone(),
             photos,
             kept_days: KEPT_DAYS,
-            from: from.strftime("%-d %B %Y").to_string(),
+            from: language::in_language_of(reader, || language::written_day(from)),
             url: format!("{}#originals", route!(datasets::show, dataset_id)?),
         })
         .await?;

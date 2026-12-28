@@ -2,16 +2,14 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>A message about {{ title }}</h1>
-    <p>{{ name }} ({{ reply_to }}) writes to you on {{ app }}. The platform has not checked what follows.</p>
-
+    <h1>{{ __("A message about :title", title=title) }}</h1>
+    <p>{{ __(":name (:email) writes to you on :app. The platform has not checked what follows.", name=name, email=reply_to, app=app) }}</p>
+    
     {% for line in lines %}
         <p>{{ line }}</p>
     {% endfor %}
-
-    {{ mail.button("Open the dataset", url) }}
-
-    <p>
-        To answer, reply to this email. Your answer goes to {{ reply_to }} and shows them your address.
-    </p>
+    
+    {{ mail.button(__("Open the dataset"), url) }}
+    
+    <p>{{ __("To answer, reply to this email. Your answer goes to :email and shows them your address.", email=reply_to) }}</p>
 {% endblock %}

@@ -305,18 +305,23 @@ async fn email(kind: &str, message: &str, is_over: bool) -> laravel::Result<bool
             administrators.push(user);
         }
     }
-    let subject = match is_over {
-        true => format!("Over: {}", title(kind)),
-        false => title(kind).to_owned(),
-    };
     institute_brand::show_in_emails().await?;
     for administrator in &administrators {
+        let reader = language::of_reader(Some(administrator)).await?;
+        let (subject, message) = language::in_language_of(reader, || {
+            let title = lang::get!(title(kind));
+            let subject = match is_over {
+                true => lang::get!("Over: :title", title = title),
+                false => title,
+            };
+            (subject, in_readers_language(message))
+        });
         laravel::mail::to(administrator.email.as_str())
-            .locale(language::of_reader(Some(administrator)).await?)
+            .locale(reader)
             .queue(WarningEmail {
                 app: laravel::config().app.name.clone(),
-                subject: subject.clone(),
-                message: message.to_owned(),
+                subject,
+                message,
                 url: route!(admin::show)?,
             })
             .await?;

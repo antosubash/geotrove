@@ -1,8 +1,10 @@
 //! The languages of the pages and emails. English is written in the code, and `lang/` holds the others.
 
 use laravel::feature;
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::models::User;
@@ -72,4 +74,39 @@ pub async fn of_reader(reader: Option<&User>) -> laravel::Result<&'static str> {
         Some(language) => Ok(language.code()),
         None => Ok(of_the_institute().await?.code()),
     }
+}
+
+/// Builds texts in the reader's language that an email gets as they are, and goes back to the language of the caller.
+pub fn in_language_of<T>(reader: &str, write: impl FnOnce() -> T) -> T {
+    let before = lang::locale();
+    lang::set_locale(reader);
+    let written = write();
+    lang::set_locale(&before);
+
+    written
+}
+
+/// A day with the name of its month, such as `5 December 2026`, in the current language.
+pub fn written_day(day: Timestamp) -> String {
+    let month = match day.strftime("%m").to_string().as_str() {
+        "01" => lang::get!("January"),
+        "02" => lang::get!("February"),
+        "03" => lang::get!("March"),
+        "04" => lang::get!("April"),
+        "05" => lang::get!("May"),
+        "06" => lang::get!("June"),
+        "07" => lang::get!("July"),
+        "08" => lang::get!("August"),
+        "09" => lang::get!("September"),
+        "10" => lang::get!("October"),
+        "11" => lang::get!("November"),
+        _ => lang::get!("December"),
+    };
+
+    lang::get!(
+        ":day :month :year",
+        day = day.strftime("%-d"),
+        month = month,
+        year = day.strftime("%Y")
+    )
 }
