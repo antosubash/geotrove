@@ -1,5 +1,7 @@
 //! What a collection of photos shows, and what its owner changes in it.
 
+use std::collections::BTreeSet;
+
 use laravel::db::{self, Condition};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -45,9 +47,10 @@ pub fn licence_of_photos(licence: &str) -> Option<&str> {
     LICENCES.contains(&licence).then_some(licence)
 }
 
-/// How many photos are on the map, and lists of those that cannot be there.
+/// How many photos are on the map, lists of those that cannot be there, and how far covering faces has come.
 pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Value> {
     let usable = || shown(visitor, dataset) & Image::state.ne(ImageState::Failed);
+    let covered = || shown(visitor, dataset) & Image::state.is_in([ImageState::Cleaned, ImageState::Checked]);
 
     let changed_at: Option<Timestamp> = Image::query()
         .filter(shown(visitor, dataset))
@@ -60,7 +63,52 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
         "placed": Image::query().filter(usable() & is_placed()).count().await?,
         "unplaced": list(usable() & !is_placed()).await?,
         "failed": list(shown(visitor, dataset) & Image::state.eq(ImageState::Failed)).await?,
+        "waiting": Image::query()
+            .filter(shown(visitor, dataset) & Image::state.eq(ImageState::Waiting))
+            .count()
+            .await?,
+        "covered": Image::query().filter(covered()).count().await?,
+        "unsure": unsure(covered()).await?,
     }))
+}
+
+/// The covered photos that a person should look at first, with the most doubtful ones on top.
+async fn unsure(covered: Condition) -> laravel::Result<Value> {
+    let is_unsure: Condition = db::raw!(
+        "EXISTS (SELECT 1 FROM image_runs WHERE image_runs.id = images.current_run_id
+                                            AND jsonb_array_length(image_runs.unsure) > 0)"
+    )
+    .into();
+    let photos = covered & is_unsure;
+    let count = Image::query().filter(photos.clone()).count().await?;
+    let first: Vec<Unsure> = db::table("images")
+        .filter(photos)
+        .join("image_runs", db::raw!("image_runs.id = images.current_run_id"))
+        .select(["images.id", "images.name", "images.current_run_id", "image_runs.unsure"])
+        .order_by(db::raw!("jsonb_array_length(image_runs.unsure)").desc())
+        .order_by("images.name")
+        .order_by("images.id")
+        .limit(LISTED)
+        .get()
+        .await?;
+    let first: Vec<_> = first
+        .into_iter()
+        .map(|photo| {
+            let places = photo.unsure.as_array().into_iter().flatten();
+            let reasons: BTreeSet<_> = places.filter_map(|place| place["reason"].as_str()).collect();
+            json!({ "id": photo.id, "name": photo.name, "run": photo.current_run_id, "reasons": reasons })
+        })
+        .collect();
+
+    Ok(json!({ "count": count, "photos": first }))
+}
+
+#[derive(db::FromRow)]
+struct Unsure {
+    id: Uuid,
+    name: String,
+    current_run_id: Option<Uuid>,
+    unsure: Value,
 }
 
 fn shown(visitor: &Visitor, dataset: &Dataset) -> Condition {
@@ -88,6 +136,7 @@ async fn list(photos: Condition) -> laravel::Result<Value> {
             json!({
                 "id": image.id,
                 "name": image.name,
+                "run": image.current_run_id,
                 "taken_at": image.taken_at,
                 "reason": image.failure_reason,
             })
@@ -104,6 +153,8 @@ struct Placed {
     taken_at: Option<DateTime>,
     direction: Option<f64>,
     licence: Option<String>,
+    state: ImageState,
+    current_run_id: Option<Uuid>,
     longitude: f64,
     latitude: f64,
 }
@@ -119,6 +170,8 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
             "images.taken_at",
             "images.direction",
             "images.licence",
+            "images.state",
+            "images.current_run_id",
         ])
         .add_select([
             db::raw!("ST_X(images.position)").alias("longitude"),
@@ -139,6 +192,8 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
                     "taken_at": photo.taken_at,
                     "direction": photo.direction,
                     "licence": photo.licence,
+                    "state": photo.state,
+                    "run": photo.current_run_id,
                 },
             })
         })

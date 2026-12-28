@@ -3,7 +3,7 @@ import { ChevronDownIcon, ChevronUpIcon } from '@fluxui-dev/react/icons';
 import type { Map } from 'maplibre-gl';
 import { useEffect, useId, useState, type RefObject } from 'react';
 
-import { photos as countOf, photosIn, takenAt, type Photo, type PhotoPoints } from '@/lib/photos';
+import { addressOf, photos as countOf, photosIn, takenAt, type Photo, type PhotoPoints } from '@/lib/photos';
 
 /** A longer list is of no use to read through. */
 const LISTED = 60;
@@ -69,7 +69,7 @@ export default function PhotosInView({
                                     onClick={() => onOpen(listed, index)}
                                 >
                                     <img
-                                        src={`/images/${photo.id}/small`}
+                                        src={addressOf(photo, 'small')}
                                         alt=""
                                         loading="lazy"
                                         className="size-16 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-800"

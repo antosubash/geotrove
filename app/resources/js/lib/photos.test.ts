@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { boundsOf, facing, photos, photosIn, takenAt, type PhotoPoints } from '@/lib/photos';
+import { addressOf, boundsOf, doubts, facing, photos, photosIn, takenAt, type PhotoPoints } from '@/lib/photos';
 
 const at = (...places: [number, number][]): PhotoPoints => ({
     type: 'FeatureCollection',
     features: places.map((coordinates, index) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates },
-        properties: { id: String(index), name: 'a.jpg', taken_at: null, direction: null, licence: null },
+        properties: {
+            id: String(index),
+            name: 'a.jpg',
+            taken_at: null,
+            direction: null,
+            licence: null,
+            state: 'cleaned',
+            run: null,
+        },
     })),
 });
 
@@ -40,6 +48,15 @@ describe('photos', () => {
             'photo-2.jpg',
             'photo-10.jpg',
         ]);
+    });
+
+    it('says why a photo is doubtful', () => {
+        expect(doubts(['small_face', 'cut_off_face'])).toBe('A face is very small; a face is cut off at the edge.');
+        expect(doubts([])).toBe('');
+    });
+
+    it('gives new copies a new address', () => {
+        expect(addressOf({ id: 'a', run: 'b' }, 'small')).toBe('/images/a/small?run=b');
     });
 
     it('names the direction', () => {
