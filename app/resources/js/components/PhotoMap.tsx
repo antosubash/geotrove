@@ -4,6 +4,7 @@ import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import PhotosInView from '@/components/PhotosInView';
+import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
@@ -20,7 +21,7 @@ interface Props {
 export default function PhotoMap({ datasetId, revision, placing, onPlace }: Props) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
-    const [problem, setProblem] = useState<'ended' | 'failed' | null>(null);
+    const [problem, setProblem] = useState<'ended' | 'two-step' | 'failed' | null>(null);
     // `opening` counts, so that each opening starts anew, also of a photo that is open already.
     const [chosen, setChosen] = useState<{ photos: Photo[]; first: number; opening: number }>({
         photos: [],
@@ -48,10 +49,17 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
             const [library, response] = await Promise.all([
                 // Only pages with a map download the library.
                 import('@/lib/photo-map'),
-                fetch(`/datasets/${datasetId}/images.geojson`, { signal: left.signal }),
+                fetch(`/datasets/${datasetId}/images.geojson`, {
+                    headers: { accept: 'application/json' },
+                    signal: left.signal,
+                }),
             ]);
             if (response.status === 404) {
                 setProblem('ended');
+                return;
+            }
+            if (response.status === 403) {
+                setProblem('two-step');
                 return;
             }
             if (!response.ok) {
@@ -125,6 +133,13 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
         return (
             <Callout variant="danger" heading="Your access to these photos has ended">
                 <Text>If you have been signed out instead, sign in and open this page again.</Text>
+            </Callout>
+        );
+    }
+    if (problem === 'two-step') {
+        return (
+            <Callout variant="warning" heading={NEEDS_TWO_STEP}>
+                <Text>Open this page again to set it up.</Text>
             </Callout>
         );
     }

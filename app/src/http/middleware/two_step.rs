@@ -1,5 +1,5 @@
 use laravel::auth::Auth;
-use laravel::http::{Next, Response, middleware};
+use laravel::http::{Method, Next, Response, middleware};
 use laravel::prelude::*;
 
 use crate::http::handlers::two_step;
@@ -25,6 +25,16 @@ pub async fn require_two_step(auth: Auth<User>, request: Request, next: Next) ->
             403,
             "This system requires two-step sign-in. Log in with a browser and set it up, then this works again.",
         ));
+    }
+
+    // A page asks for HTML. The pictures and tiles of a page that is still open do not.
+    let is_page = request.method() == Method::GET && request.acceptable_types().iter().any(|kind| kind == "text/html");
+    if is_page {
+        // Not the framework's own place for this: asking for the password again would overwrite it.
+        request.session()?.put(
+            two_step::WANTED_PAGE,
+            request.uri().path_and_query().map(ToString::to_string),
+        );
     }
 
     Ok(redirect!(two_step::show).into_response())

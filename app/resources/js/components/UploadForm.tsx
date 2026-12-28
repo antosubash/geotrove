@@ -201,6 +201,14 @@ export default function UploadForm({
                             in a new tab, then come back here.
                         </Text>
                     )}
+                    {state.error.reason === 'two-step' && (
+                        <Text>
+                            <Link href="/account/two-step" target="_blank">
+                                Set it up
+                            </Link>{' '}
+                            in a new tab, then come back here.
+                        </Text>
+                    )}
                 </Callout>
             )}
 

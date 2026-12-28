@@ -13,6 +13,10 @@ use crate::services::accounts;
 /// Set until a page has shown the new recovery codes. No later page shows them.
 const NEW_CODES: &str = "new_recovery_codes";
 
+/// The path of the page that `require_two_step` led away from. It is offered beside the new recovery codes, because
+/// going there at once would leave them unread.
+pub const WANTED_PAGE: &str = "wanted_page";
+
 pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session: Session) -> laravel::Result<Page> {
     // A very long address does not fit into a QR code. The key works without it.
     let setup = two_step
@@ -20,6 +24,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
         .map(|setup| json!({ "qr_code": setup.qr_code_svg().ok(), "key": setup.secret(), "url": setup.otpauth_url() }));
     let codes = user.two_factor.as_ref().map(|credentials| credentials.recovery_codes());
     let new_codes = codes.filter(|_| session.pull::<bool>(NEW_CODES).is_some());
+    let wanted_page = new_codes.and_then(|_| session.pull::<String>(WANTED_PAGE));
 
     Ok(inertia::render(
         "two-step",
@@ -29,6 +34,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
             setup,
             "codes_left" => codes.map(<[String]>::len),
             new_codes,
+            wanted_page,
         },
     )
     .encrypt_history(true))
