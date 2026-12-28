@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::jobs::TellAboutShare;
-use crate::models::{Dataset, Grant, GrantRole, User};
+use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
 use crate::policies::Visitor;
 use crate::services::{accounts, groups, invitations};
 use crate::validation::Storable;
@@ -55,9 +55,11 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let (name, role) = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
 
-    let status = match role {
-        GrantRole::Viewer => lang::get!(":name can now see this dataset.", name = name),
-        GrantRole::Editor => lang::get!(":name can now edit this dataset.", name = name),
+    let status = match (role, dataset.kind) {
+        (GrantRole::Viewer, DatasetKind::Data) => lang::get!(":name can now see this dataset.", name = name),
+        (GrantRole::Editor, DatasetKind::Data) => lang::get!(":name can now edit this dataset.", name = name),
+        (GrantRole::Viewer, DatasetKind::Images) => lang::get!(":name can now see this collection.", name = name),
+        (GrantRole::Editor, DatasetKind::Images) => lang::get!(":name can now edit this collection.", name = name),
     };
 
     Ok(Redirect::back().with("status", status))

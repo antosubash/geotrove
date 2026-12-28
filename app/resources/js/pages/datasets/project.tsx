@@ -159,7 +159,11 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
             <Radio.Group
                 label={t('Who may see it')}
-                description={t('The people you share the dataset with yourself always do.')}
+                description={
+                    photos
+                        ? t('The people you share the collection with yourself always do.')
+                        : t('The people you share the dataset with yourself always do.')
+                }
                 value={data.agreed_access}
                 onValueChange={(next) =>
                     form.setData({

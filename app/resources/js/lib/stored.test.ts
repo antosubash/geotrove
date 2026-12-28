@@ -11,8 +11,12 @@ afterEach(() => useTable('en', {}));
 describe('in German', () => {
     it('writes a day without moving it, whatever the time zone is', () => {
         useTable('de', {});
+        const zone = process.env.TZ;
+        // West of Greenwich, midnight in UTC is still the day before.
+        process.env.TZ = 'America/New_York';
 
         expect(calendarDay('2026-12-28')).toBe('28.12.2026');
+        process.env.TZ = zone;
     });
 
     it('writes coordinates with a decimal comma', () => {

@@ -47,7 +47,7 @@ interface Line {
 }
 
 interface Props {
-    dataset: { id: string; title: string };
+    dataset: { id: string; title: string; is_collection: boolean };
     entries: { data: Line[]; prev_page_url: string | null; next_page_url: string | null };
 }
 
@@ -65,9 +65,13 @@ export default function Log({ dataset, entries }: Props) {
                 </div>
 
                 <Text>
-                    {t(
-                        'Who opened the dataset or downloaded its file, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at.',
-                    )}
+                    {dataset.is_collection
+                        ? t(
+                              'Who opened the collection or downloaded its files, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator gives the collection to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at.',
+                          )
+                        : t(
+                              'Who opened the dataset or downloaded its file, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at.',
+                          )}
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -85,11 +89,11 @@ export default function Log({ dataset, entries }: Props) {
                                     <Table.Cell variant="strong" className="whitespace-normal wrap-anywhere">
                                         {who(line)}
                                         <Text size="sm" className="sm:hidden">
-                                            {what(line)} · {when(line)}
+                                            {what(line, dataset.is_collection)} · {when(line)}
                                         </Text>
                                     </Table.Cell>
                                     <Table.Cell className="whitespace-normal wrap-anywhere max-sm:hidden">
-                                        {what(line)}
+                                        {what(line, dataset.is_collection)}
                                     </Table.Cell>
                                     <Table.Cell className="whitespace-normal max-sm:hidden">{when(line)}</Table.Cell>
                                 </Table.Row>
@@ -102,7 +106,7 @@ export default function Log({ dataset, entries }: Props) {
                     {entries.prev_page_url && <Button href={entries.prev_page_url}>{t('Newer')}</Button>}
                     {entries.next_page_url && <Button href={entries.next_page_url}>{t('Older')}</Button>}
                     <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                        {t('Back to the dataset')}
+                        {dataset.is_collection ? t('Back to the collection') : t('Back to the dataset')}
                     </Button>
                 </div>
             </div>
@@ -117,8 +121,8 @@ function who(line: Line): string {
     return line.name ?? t('A deleted account');
 }
 
-function what(line: Line): string {
-    if (line.details && line.details.kind !== 'through_group') return changed(line.details);
+function what(line: Line, isCollection: boolean): string {
+    if (line.details && line.details.kind !== 'through_group') return changed(line.details, isCollection);
 
     const action = line.action === 'download' ? t('Downloaded') : t('Opened');
     const version = line.version === null ? '' : t('version :number', { number: line.version });
@@ -138,7 +142,7 @@ function what(line: Line): string {
     return `${what}${way}${times}${group}`;
 }
 
-function changed(details: Change): string {
+function changed(details: Change, isCollection: boolean): string {
     switch (details.kind) {
         case 'member_added':
             return t('Administrator: added :person (:email) to the group “:group”', details);
@@ -149,7 +153,9 @@ function changed(details: Change): string {
         case 'group_deleted':
             return t('Administrator: deleted the group “:group”', details);
         case 'owner_changed':
-            return t('Administrator: moved the dataset from :from (:from_email) to :to (:to_email)', details);
+            return isCollection
+                ? t('Administrator: moved the collection from :from (:from_email) to :to (:to_email)', details)
+                : t('Administrator: moved the dataset from :from (:from_email) to :to (:to_email)', details);
         case 'opened':
             return t('Administrator: opened the dataset for one hour. Reason: :reason', details);
         case 'photo_withheld':

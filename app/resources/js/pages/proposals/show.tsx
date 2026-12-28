@@ -7,6 +7,7 @@ import Plain from '@/components/Plain';
 import { msg, rich, t, tc } from '@/lib/i18n';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
+import { authorName } from '@/lib/stored';
 import { calendarDay, day } from '@/lib/day';
 import { licenceName } from '@/lib/licence';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
@@ -284,6 +285,7 @@ function WhatChanges({ change, isCollection }: { change: Change; isCollection: b
 function readable(name: DetailName, value: string | null): string | null {
     if (value === null) return null;
     if (name === 'licence') return licenceName(value);
+    if (name === 'authors') return value.split('\n').map(authorName).join('\n');
 
     return name === 'covers_from' || name === 'covers_to' ? calendarDay(value) : value;
 }

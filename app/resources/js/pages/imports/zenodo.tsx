@@ -1,7 +1,6 @@
 import { Badge, Button, Callout, Card, Heading, Input, Link, Radio, Text } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
-import { authorName } from '@/lib/stored';
 import { t } from '@/lib/i18n';
 import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
@@ -86,7 +85,7 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                 <Heading level={2} size="lg" className="wrap-anywhere">
                     {record.title}
                 </Heading>
-                <Text className="mt-1 wrap-anywhere">{record.authors.map(authorName).join('; ')}</Text>
+                <Text className="mt-1 wrap-anywhere">{record.authors.join('; ')}</Text>
                 <Text className="mt-1 wrap-anywhere">
                     {record.licence ?? t('No licence given')} · <Link href={record.url}>{record.url}</Link>
                 </Text>

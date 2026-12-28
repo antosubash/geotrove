@@ -12,7 +12,7 @@ const WAITING: &[&str] = &[];
 const KEYS: &[&str] = &["lang::get!(", ".message(", ".reject(", "label = ", "subject = ", "__("];
 
 /// Places where a text goes to a person as it is written.
-const WRITTEN: &[&str] = &["=> ", "with(\"status\", ", "abort(404, ", "abort(403, ", "abort(409, "];
+const WRITTEN: &[&str] = &["=> ", "with(\"status\", "];
 
 /// The text in quotes that `code` starts with, as the program reads it.
 fn literal(code: &str) -> Option<String> {
@@ -43,12 +43,16 @@ fn after<'a>(code: &'a str, markers: &'a [&str]) -> impl Iterator<Item = String>
         .filter_map(literal)
 }
 
-/// The messages of `abort_with(`, which rustfmt puts on a line of their own.
+/// The messages of `abort(` and `abort_with(`, which rustfmt may put on lines of their own.
 fn aborts(code: &str) -> impl Iterator<Item = String> {
-    code.match_indices("abort_with(").filter_map(|(at, marker)| {
-        let (_, message) = code[at + marker.len()..].split_once(',')?;
-        let message = message.trim_start();
-        literal(message.strip_prefix("format!(").unwrap_or(message))
+    ["abort(", "abort_with("].into_iter().flat_map(move |marker| {
+        code.match_indices(marker).filter_map(move |(at, _)| {
+            let (status, message) = code[at + marker.len()..].split_once(',')?;
+            // `abort(404)` has no message, and its comma belongs to what follows.
+            status.trim().parse::<u16>().ok()?;
+            let message = message.trim_start();
+            literal(message.strip_prefix("format!(").unwrap_or(message))
+        })
     })
 }
 
