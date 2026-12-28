@@ -13,6 +13,7 @@ use crate::http::handlers::datasets;
 use crate::mail::HeldBackEmail;
 use crate::models::{AgreedAccess, Dataset, Project};
 use crate::policies::Visitor;
+use crate::services::institute_brand;
 
 /// A project as pages name it, if the visitor may open it.
 pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>> {
@@ -52,6 +53,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
         })
         .await?;
 
+        institute_brand::show_in_emails().await?;
         // One email for each owner. Whoever deletes the project knows already.
         let mut titles: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for dataset in &datasets {

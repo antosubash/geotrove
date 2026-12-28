@@ -11,7 +11,9 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Status, User, ZenodoImport};
+use crate::models::{
+    AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Meta, Status, User, ZenodoImport,
+};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::deletions;
@@ -22,7 +24,7 @@ use crate::services::questions;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{groups, map, openness, projects, uploads, versions};
+use crate::services::{facts, groups, map, openness, projects, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -156,8 +158,13 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<NewDataset>) -> laravel:
     Ok(redirect!(show, dataset.id))
 }
 
-pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let dataset = Dataset::editable_or_404(&auth, id).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        let visitor = Visitor::of(&auth).await?;
+        AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, None).await?;
+    }
 
     Ok(inertia::render(
         "datasets/edit",
@@ -340,12 +347,16 @@ async fn page_of(
         })
         .collect();
     let file = ready.map(|version| {
+        // Nothing while the file is not ready, or if its facts cannot be read, which the map says.
+        let facts = Meta::of(&version).ok().map(|meta| facts::of(&meta));
         json!({
             "id": version.id,
             "name": version.original_name,
             "size": readable_size(version.size_bytes.unsigned_abs()),
             // Rasters have none, nor do files from before tables were kept.
             "has_table": questions::layers(&version).is_ok(),
+            "uploaded_at": version.created_at,
+            "facts": facts,
         })
     });
 

@@ -24,6 +24,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - A dataset page copies its own address with one button.
+- A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
 - A tap on a raster shows the value of each band there.
@@ -48,6 +49,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators change the settings that cannot open private data on a page.
+- An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 - A program covers the faces and number plates that it finds in those photos.
 - The owner checks those photos one after the other, and withholds single ones.

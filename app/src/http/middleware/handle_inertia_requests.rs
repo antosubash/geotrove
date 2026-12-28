@@ -6,6 +6,7 @@ use serde_json::json;
 
 use crate::models::User;
 use crate::policies::{AdminPolicy, Visitor};
+use crate::services::institute_brand::InstituteBrand;
 use crate::services::{proposals, warnings};
 use crate::settings;
 
@@ -37,6 +38,8 @@ impl inertia::Middleware for HandleInertiaRequests {
                     None => Ok(0),
                 }
             }),
+            // The institute that runs this system, if it has given a name or a logo.
+            institute => inertia::lazy(InstituteBrand::current),
             name => laravel::config().app.name.clone(),
             registration_open => feature::active(settings::open_registration).await?,
             auth => json!({ "user": user }),

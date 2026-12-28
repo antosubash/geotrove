@@ -14,6 +14,7 @@ import {
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import Institute from '@/components/Institute';
 import Mark from '@/components/Mark';
 
 /** A page of the project, not of this app: a plain link, which Inertia does not follow. */
@@ -38,6 +39,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     />
                     <Sidebar.Collapse className="in-data-flux-sidebar-on-desktop:not-in-data-flux-sidebar-collapsed-desktop:-mr-2" />
                 </Sidebar.Header>
+                <Institute className="items-start px-3 in-data-flux-sidebar-collapsed-desktop:hidden" />
 
                 <Sidebar.Nav>
                     {user && (

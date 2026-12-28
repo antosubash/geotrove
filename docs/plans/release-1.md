@@ -458,7 +458,7 @@ Makes the [shared names](#shared-names) without changing any answer. `edited_by`
 
 **Tests**
 
-- opening the page writes `open`, once an hour for each person and dataset; reads of the details with a token count the same way, for each token; the owner's own visits are not written
+- opening the page writes `open`, once an hour for each person and version; so do the tiles of a map, the pages to edit the details and the style, and the table; reads of the details or the state of a version with a token count the same way, for each token; the owner's own visits are not written, nor are the tiles of guests, who are counted once an hour for each dataset
 - the owner sees name, action, version and time, newest first, 50 to a page; the pieces of one download on one day are one line
 - guests appear as a daily number, without address; it counts one visit an hour for each network address, or for each token, so people who share one count together
 - the entries of a person whose account is gone stay, without a name

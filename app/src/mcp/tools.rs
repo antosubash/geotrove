@@ -15,10 +15,11 @@ use rmcp::{ErrorData, tool, tool_router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Geotrove, facts};
+use super::Geotrove;
 use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Kind, Meta};
 use crate::services::catalog::{self, Asked};
 use crate::services::details::{self, Described};
+use crate::services::facts;
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
 use crate::services::tiles::Tiles;

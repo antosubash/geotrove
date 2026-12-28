@@ -21,6 +21,7 @@ pub fn routes(route: &mut Router) {
         route.get("/storage", storage::index);
         route.get("/conversions", conversions::index);
         route.get("/settings", settings::index);
+        route.post("/settings/institute_logo", settings::store_logo);
         route.patch("/settings/{name}", settings::update);
         route.delete("/settings/{name}", settings::destroy);
     });

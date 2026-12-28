@@ -10,6 +10,7 @@ use crate::http::handlers::{account, datasets};
 use crate::mail::{DatasetSharedEmail, FileFailedEmail, FileReadyEmail, Inviter};
 use crate::models::{Dataset, DatasetVersion, Grant, Status, User, ZenodoImport};
 use crate::policies::Visitor;
+use crate::services::institute_brand;
 
 /// Someone who can be told, as the access rules see them. Nobody else gets such an email.
 async fn reader(user_id: u64) -> laravel::Result<Option<(User, Visitor)>> {
@@ -37,6 +38,7 @@ pub async fn share(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
         return Ok(());
     };
 
+    institute_brand::show_in_emails().await?;
     laravel::mail::to(&person)
         .send(DatasetSharedEmail {
             app: laravel::config().app.name.clone(),
@@ -65,6 +67,7 @@ pub async fn file(version_id: Uuid) -> laravel::Result<()> {
     let app = laravel::config().app.name.clone();
     let url = route!(datasets::show, dataset.id)?;
     let account_url = route!(account::show)?;
+    institute_brand::show_in_emails().await?;
     let email = laravel::mail::to(&owner);
     match version.status {
         Status::Ready => {
