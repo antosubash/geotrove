@@ -4,10 +4,11 @@ import type { FormEvent, ReactNode } from 'react';
 
 import { type SeenBy, whoSees } from '@/components/Openness';
 import Plain from '@/components/Plain';
-import { t } from '@/lib/i18n';
+import { msg, rich, t, tc } from '@/lib/i18n';
 import WhatOpens, { Contents, type Opening, type OpenVersion, WHOLE_FILE } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
+import { licenceName } from '@/lib/licence';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
 
@@ -56,21 +57,21 @@ interface Props {
 }
 
 const questions: Record<Change['kind'], string> = {
-    edit: 'Change these details?',
-    share: 'Share this dataset?',
-    stop_sharing: 'Stop sharing this dataset?',
-    release: 'Release this version?',
-    publish: 'Make this dataset public?',
-    delete: 'Delete this dataset?',
+    edit: msg('Change these details?'),
+    share: msg('Share this dataset?'),
+    stop_sharing: msg('Stop sharing this dataset?'),
+    release: msg('Release this version?'),
+    publish: msg('Make this dataset public?'),
+    delete: msg('Delete this dataset?'),
 };
 
 const answers: Record<Change['kind'], string> = {
-    edit: 'Change them',
-    share: 'Share it',
-    stop_sharing: 'Stop sharing',
-    release: 'Release it',
-    publish: 'Make it public',
-    delete: 'Delete for good',
+    edit: msg('Change them'),
+    share: msg('Share it'),
+    stop_sharing: msg('Stop sharing'),
+    release: msg('Release it'),
+    publish: msg('Make it public'),
+    delete: msg('Delete for good'),
 };
 
 export default function Show({ proposal, seen }: Props) {
@@ -92,22 +93,24 @@ export default function Show({ proposal, seen }: Props) {
 
     return (
         <AppLayout>
-            <Head title={questions[change.kind]} />
+            <Head title={t(questions[change.kind])} />
 
             <form onSubmit={confirm} className="flex max-w-xl flex-col gap-6">
                 <div>
                     <Heading size="xl" level={1}>
-                        {questions[change.kind]}
+                        {t(questions[change.kind])}
                     </Heading>
                     <Text className="mt-2">
                         <Plain>{dataset.title}</Plain>
                     </Text>
                 </div>
                 {refusal && <Callout variant="danger" heading={refusal} />}
-                <Callout heading="An AI assistant proposed this">
+                <Callout heading={t('An AI assistant proposed this')}>
                     <Callout.Text>
-                        It used your token “<Plain>{proposal.token}</Plain>”. Text in a dataset can mislead an
-                        assistant, so confirm only what you asked for.
+                        {rich(
+                            'It used your token “:token”. Text in a dataset can mislead an assistant, so confirm only what you asked for.',
+                            { token: <Plain>{proposal.token}</Plain> },
+                        )}
                     </Callout.Text>
                 </Callout>
 
@@ -120,7 +123,7 @@ export default function Show({ proposal, seen }: Props) {
                 )}
                 {isPublic && !blocked && (
                     <Checkbox
-                        label="I have checked this list, and everyone may see and download it"
+                        label={t('I have checked this list, and everyone may see and download it')}
                         checked={form.data.confirmed}
                         onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
                         error={form.errors.confirmed}
@@ -129,7 +132,7 @@ export default function Show({ proposal, seen }: Props) {
                 {change.kind === 'delete' && (
                     <Input
                         name="confirmation"
-                        label="Type delete to confirm"
+                        label={t('Type delete to confirm')}
                         autoComplete="off"
                         autoCapitalize="none"
                         required
@@ -138,7 +141,7 @@ export default function Show({ proposal, seen }: Props) {
                         error={form.errors.confirmation}
                     />
                 )}
-                {blocked && <Callout variant="warning" heading="You cannot confirm this now" text={blocked} />}
+                {blocked && <Callout variant="warning" heading={t('You cannot confirm this now')} text={blocked} />}
 
                 <div className="flex flex-wrap gap-3">
                     <Button
@@ -146,17 +149,17 @@ export default function Show({ proposal, seen }: Props) {
                         variant={change.kind === 'delete' ? 'danger' : 'primary'}
                         disabled={form.processing || blocked !== null || (isPublic && !form.data.confirmed)}
                     >
-                        {answers[change.kind]}
+                        {t(answers[change.kind])}
                     </Button>
                     <Button
                         type="button"
                         disabled={form.processing}
                         onClick={() => form.delete(`/proposals/${proposal.id}`)}
                     >
-                        Decline
+                        {t('Decline')}
                     </Button>
                     <Button href={`/datasets/${dataset.id}`} variant="ghost">
-                        Open the dataset
+                        {t('Open the dataset')}
                     </Button>
                 </div>
             </form>
@@ -164,16 +167,20 @@ export default function Show({ proposal, seen }: Props) {
     );
 }
 
-const KEPT = 'What they may do through a group, a project or a level that you agreed to stays as it is.';
+const KEPT = msg('What they may do through a group, a project or a level that you agreed to stays as it is.');
 
 /** Who sees a dataset once its owner makes it public, by what its project allows. */
 const opened: Record<ProjectAccess, string> = {
-    private:
+    private: msg(
         'Nobody new for now, because its project is private. Everyone can see and download it as soon as the project is public.',
-    shared: 'The members of its project can see and download it at once, and everyone as soon as the project is public.',
-    internal:
+    ),
+    shared: msg(
+        'The members of its project can see and download it at once, and everyone as soon as the project is public.',
+    ),
+    internal: msg(
         'All staff and the members of its project can see and download it at once, and everyone as soon as the project is public.',
-    public: 'Everyone can see and download it, also people without an account, and AI assistants.',
+    ),
+    public: msg('Everyone can see and download it, also people without an account, and AI assistants.'),
 };
 
 function WhatChanges({ change }: { change: Change }) {
@@ -183,10 +190,10 @@ function WhatChanges({ change }: { change: Change }) {
                 <div className="flex flex-col gap-6">
                     {change.fields.map(({ name, before, after }) => (
                         <section key={name} className="flex flex-col gap-2">
-                            <Heading level={2}>{detailNames[name]}</Heading>
+                            <Heading level={2}>{t(detailNames[name])}</Heading>
                             <dl className="flex flex-col gap-2">
-                                <Value label="Now">{before}</Value>
-                                <Value label="Afterwards">{after}</Value>
+                                <Value label={t('Now')}>{readable(name, before)}</Value>
+                                <Value label={t('Afterwards')}>{readable(name, after)}</Value>
                             </dl>
                         </section>
                     ))}
@@ -195,61 +202,73 @@ function WhatChanges({ change }: { change: Change }) {
         case 'share':
             return (
                 <dl className="flex flex-col gap-2">
-                    <Value label="With">{change.email}</Value>
-                    <Value label="Now">{accessNow(change.now)}</Value>
-                    <Value label="Afterwards">
-                        {`${change.now.has_account ? 'Can see it, but not change it' : 'Gets an invitation by email. After accepting it, they can see it, but not change it'}${
-                            change.expires_at ? `, until ${day(change.expires_at)}` : ', without an end date'
-                        }. ${KEPT}`}
+                    <Value label={t('With')}>{change.email}</Value>
+                    <Value label={t('Now')}>{accessNow(change.now)}</Value>
+                    <Value label={t('Afterwards')}>
+                        {`${sharedAfterwards(change.now.has_account, change.expires_at)} ${t(KEPT)}`}
                     </Value>
                 </dl>
             );
         case 'stop_sharing':
             return (
                 <dl className="flex flex-col gap-2">
-                    <Value label="With">{change.email}</Value>
-                    <Value label="Now">{accessNow(change.now)}</Value>
-                    <Value label="Afterwards">{`You do not share it with them personally. ${KEPT}`}</Value>
+                    <Value label={t('With')}>{change.email}</Value>
+                    <Value label={t('Now')}>{accessNow(change.now)}</Value>
+                    <Value
+                        label={t('Afterwards')}
+                    >{`${t('You do not share it with them personally.')} ${t(KEPT)}`}</Value>
                 </dl>
             );
         case 'release':
             return (
                 <section className="flex flex-col gap-4">
                     <Text>
-                        Everyone who can see the dataset can then open and download this. You can withdraw it later, but
-                        copies that people have downloaded stay with them.
-                        {change.is_older && ' The newer version stays the one that people see first.'}
+                        {t('Everyone who can see the dataset can then open and download this.')}{' '}
+                        {t('You can withdraw it later, but copies that people have downloaded stay with them.')}
+                        {change.is_older && ` ${t('The newer version stays the one that people see first.')}`}
                     </Text>
                     <dl className="flex flex-col gap-2">
-                        <Value label="Dataset">{levelNow(change.now)}</Value>
-                        <Value label="Version">{String(change.version.number)}</Value>
-                        <Value label="File">{`${change.version.name} · ${change.version.size}`}</Value>
-                        {change.version.change_note && <Value label="Changed">{change.version.change_note}</Value>}
+                        <Value label={t('Dataset')}>{levelNow(change.now)}</Value>
+                        <Value label={t('Version')}>{String(change.version.number)}</Value>
+                        <Value label={t('File')}>{`${change.version.name} · ${change.version.size}`}</Value>
+                        {change.version.change_note && <Value label={t('Changed')}>{change.version.change_note}</Value>}
                     </dl>
                     <div className="flex flex-col gap-2">
                         <Contents version={change.version} />
-                        <Text>The download is the file as it was uploaded. {t(WHOLE_FILE)}</Text>
+                        <Text>
+                            {t('The download is the file as it was uploaded.')} {t(WHOLE_FILE)}
+                        </Text>
                     </div>
                 </section>
             );
         case 'publish':
             return (
                 <dl className="flex flex-col gap-2">
-                    <Value label="Now">{levelNow(change.now)}</Value>
-                    <Value label="Afterwards">
-                        {`${opened[change.project ?? 'public']} The people you share it with keep their access. Copies that are downloaded stay with those who have them.`}
+                    <Value label={t('Now')}>{levelNow(change.now)}</Value>
+                    <Value label={t('Afterwards')}>
+                        {`${t(opened[change.project ?? 'public'])} ${t(
+                            'The people you share it with keep their access. Copies that are downloaded stay with those who have them.',
+                        )}`}
                     </Value>
                 </dl>
             );
         case 'delete':
             return (
                 <Text>
-                    This removes the page, the map and every file of the dataset, for you and everyone else.{' '}
-                    <strong>It cannot be undone.</strong> It has {count(change.versions, 'version')}, and you share it
-                    with {count(change.people, 'person', 'people')} and {count(change.groups, 'group')}.
+                    {t('This removes the page, the map and every file of the dataset, for you and everyone else.')}{' '}
+                    <strong>{t('It cannot be undone.')}</strong>{' '}
+                    {t('It has :versions, and you share it with :people and :groups.', {
+                        versions: tc(change.versions, ':count version', ':count versions'),
+                        people: tc(change.people, ':count person', ':count people'),
+                        groups: tc(change.groups, ':count group', ':count groups'),
+                    })}
                 </Text>
             );
     }
+}
+
+function readable(name: DetailName, value: string | null): string | null {
+    return name === 'licence' && value !== null ? licenceName(value) : value;
 }
 
 function levelNow({ seen_by, agreed_access, public_from }: Level): string {
@@ -257,20 +276,33 @@ function levelNow({ seen_by, agreed_access, public_from }: Level): string {
 }
 
 function accessNow({ has_account, role, until, invited_as }: Access): string {
+    if (role === 'editor') {
+        return until
+            ? t('Can see and change it, until :date', { date: day(until) })
+            : t('Can see and change it, without an end date');
+    }
     if (role) {
-        const can = role === 'editor' ? 'Can see and change it' : 'Can see it, but not change it';
-
-        return until ? `${can}, until ${day(until)}` : `${can}, without an end date`;
+        return until
+            ? t('Can see it, but not change it, until :date', { date: day(until) })
+            : t('Can see it, but not change it, without an end date');
     }
     if (invited_as) {
-        return `Invited to ${invited_as === 'editor' ? 'see and change it' : 'see it'}, and has not answered yet`;
+        return invited_as === 'editor'
+            ? t('Invited to see and change it, and has not answered yet')
+            : t('Invited to see it, and has not answered yet');
     }
 
-    return has_account ? 'You do not share it with them personally' : 'Has no account, and is not invited';
+    return has_account ? t('You do not share it with them personally') : t('Has no account, and is not invited');
 }
 
-function count(number: number, one: string, many = `${one}s`): string {
-    return `${number} ${number === 1 ? one : many}`;
+/** What a share would give. */
+function sharedAfterwards(hasAccount: boolean, expiresAt: string | null): string {
+    const what = hasAccount
+        ? t('Can see it, but not change it')
+        : t('Gets an invitation by email. After accepting it, they can see it, but not change it');
+    const how = expiresAt ? t('until :date', { date: day(expiresAt) }) : t('without an end date');
+
+    return `${what}, ${how}.`;
 }
 
 /** All details, because the assistant may have changed any of them on its own. */
@@ -279,11 +311,11 @@ function Everything({ details }: { details: Details }) {
 
     return (
         <section className="flex flex-col gap-2">
-            <Heading level={2}>The details that they will see</Heading>
+            <Heading level={2}>{t('The details that they will see')}</Heading>
             <dl className="flex flex-col gap-2">
                 {filled.map(([name, label]) => (
-                    <Value key={name} label={label}>
-                        {details[name as DetailName]}
+                    <Value key={name} label={t(label)}>
+                        {readable(name as DetailName, details[name as DetailName])}
                     </Value>
                 ))}
             </dl>
@@ -296,7 +328,7 @@ function Value({ label, children }: { label: string; children: string | null }):
         <div className="grid gap-x-4 text-sm sm:grid-cols-[6rem_1fr]">
             <dt className="text-zinc-500 dark:text-white/70">{label}</dt>
             <dd className="min-w-0 text-zinc-800 dark:text-white">
-                {children ? <Plain>{children}</Plain> : 'Nothing'}
+                {children ? <Plain>{children}</Plain> : t('Nothing')}
             </dd>
         </div>
     );

@@ -30,8 +30,6 @@ const WAITING: string[] = [
     'pages/datasets/collection.tsx',
     'pages/help.tsx',
     'pages/privacy.tsx',
-    'pages/proposals/index.tsx',
-    'pages/proposals/show.tsx',
 ];
 
 /** Names that read the same in every language. */
