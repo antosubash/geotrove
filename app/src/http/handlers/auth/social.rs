@@ -16,6 +16,7 @@ use laravel::validation::{InvalidInput, Validate, ValidationError};
 use crate::http::handlers::auth::{sessions, verifications};
 use crate::http::handlers::datasets;
 use crate::models::User;
+use crate::services::institute_brand;
 use crate::social::SignIn;
 use crate::validation::Storable;
 
@@ -87,6 +88,7 @@ pub async fn callback(
         return Ok(Redirect::intended(datasets::index, ()));
     }
     if is_new {
+        institute_brand::show_in_emails().await?;
         verification.send_link(&user).await?;
     }
 

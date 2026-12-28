@@ -10,10 +10,18 @@ export interface User {
     updated_at: string;
 }
 
+/** The institute that runs this system, as it shows itself beside Geotrove. */
+export interface InstituteBrand {
+    name: string | null;
+    logo: { url: string; width: number; height: number } | null;
+}
+
 declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            /** Nothing if it has given neither a name nor a logo. */
+            institute: InstituteBrand | null;
             /** Whether people can create an account without an invitation. */
             registration_open: boolean;
             /** How many changes of AI assistants the person has to decide about. */

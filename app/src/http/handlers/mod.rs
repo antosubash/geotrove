@@ -11,6 +11,7 @@ pub mod downloads;
 pub mod grants;
 pub mod images;
 pub mod imports;
+pub mod institute_logo;
 pub mod invitations;
 pub mod projects;
 pub mod proposals;
