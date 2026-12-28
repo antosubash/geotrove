@@ -42,8 +42,11 @@ pub struct OpenVersion {
     number: i32,
     name: String,
     size: String,
+    change_note: Option<String>,
     /// Others get it only once its owner makes it available again, which then asks nothing.
     withdrawn: bool,
+    /// It is not known what is in the file.
+    unread: bool,
     /// Of a vector file, with every column. Empty for a raster.
     layers: Vec<OpenLayer>,
     attachments: Vec<OpenAttachment>,
@@ -75,42 +78,10 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     let is_withdrawn = released.first().is_some_and(|newest| newest.withdrawn_at.is_some());
 
     let mut versions = Vec::new();
-    let mut unread = false;
     for version in released {
-        let layers = match Meta::of(version) {
-            Ok(Meta::Vector(vector)) => vector
-                .layers
-                .into_iter()
-                .map(|layer| OpenLayer {
-                    name: layer.name,
-                    columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
-                })
-                .collect(),
-            Ok(Meta::Raster(_)) => Vec::new(),
-            Err(error) => {
-                laravel::report(error);
-                unread = true;
-                Vec::new()
-            }
-        };
-        let attachments = imports::attachments_of(version.id)
-            .await?
-            .into_iter()
-            .map(|attachment| OpenAttachment {
-                size: readable_size(attachment.size_bytes.unsigned_abs()),
-                name: attachment.name,
-            })
-            .collect();
-        versions.push(OpenVersion {
-            id: version.id,
-            number: version.number,
-            name: version.original_name.clone(),
-            size: readable_size(version.size_bytes.unsigned_abs()),
-            withdrawn: version.withdrawn_at.is_some(),
-            layers,
-            attachments,
-        });
+        versions.push(contents(version).await?);
     }
+    let unread = versions.iter().any(|version| version.unread);
 
     let blocked = if dataset.kind == DatasetKind::Images {
         Some(PHOTOS)
@@ -129,6 +100,47 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     };
 
     Ok(Opening { blocked, versions })
+}
+
+/// What others get with a version, for the person who decides whether they do.
+pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> {
+    let mut unread = false;
+    let layers = match Meta::of(version) {
+        Ok(Meta::Vector(vector)) => vector
+            .layers
+            .into_iter()
+            .map(|layer| OpenLayer {
+                name: layer.name,
+                columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
+            })
+            .collect(),
+        Ok(Meta::Raster(_)) => Vec::new(),
+        Err(error) => {
+            laravel::report(error);
+            unread = true;
+            Vec::new()
+        }
+    };
+    let attachments = imports::attachments_of(version.id)
+        .await?
+        .into_iter()
+        .map(|attachment| OpenAttachment {
+            size: readable_size(attachment.size_bytes.unsigned_abs()),
+            name: attachment.name,
+        })
+        .collect();
+
+    Ok(OpenVersion {
+        id: version.id,
+        number: version.number,
+        name: version.original_name.clone(),
+        size: readable_size(version.size_bytes.unsigned_abs()),
+        change_note: version.change_note.clone(),
+        withdrawn: version.withdrawn_at.is_some(),
+        unread,
+        layers,
+        attachments,
+    })
 }
 
 const PHOTOS: &str = "Photo collections cannot be shared yet.";

@@ -71,6 +71,35 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await seeMap(colleague.page, tile);
         });
     }
+
+    await test.step('the owner corrects a file, and the colleague sees it once it is released', async () => {
+        const { page } = owner;
+        const { url, tiles } = shared[0]!;
+        await page.goto(url);
+        await page.getByLabel('Upload a corrected').setInputFiles(`${root}tests/data/${files[0]!.name}`);
+        await page.getByLabel('What has changed?').fill('The heights were in feet');
+        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+        // The page asks again by itself until the file is converted.
+        await page.getByRole('link', { name: 'Check and release version 2' }).click({ timeout: 3 * 60_000 });
+        await expect(page).toHaveURL(`${url}/versions/2`);
+
+        await colleague.page.goto(url);
+        await expect(colleague.page.getByRole('heading', { name: 'Version 1', exact: true })).toBeVisible();
+        await expect(colleague.page.getByText('Version 2')).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Release', exact: true }).click();
+        await page.getByRole('button', { name: 'Release version 2' }).click();
+        await expect(page.getByText(/\(Version 2\)\. .*\/versions\/2$/)).toBeVisible();
+
+        const tile = drawnTile(colleague.page, tiles);
+        await colleague.page.goto(url);
+        await seeMap(colleague.page, tile);
+        await expect(colleague.page.getByText('The heights were in feet').first()).toBeVisible();
+        await colleague.page.getByRole('link', { name: 'Version 1', exact: true }).click();
+        await expect(colleague.page.getByText(/\(Version 1\)\. .*\/versions\/1$/)).toBeVisible();
+        await expect(colleague.page.getByRole('link', { name: 'Download' })).toBeVisible();
+    });
+
     await test.step('a shared dataset, its access log and its style page fit a phone', async () => {
         const { page } = owner;
         await page.setViewportSize({ width: 360, height: 740 });
@@ -78,6 +107,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(page, path);
         const style = await page.getByRole('link', { name: 'Edit map style' }).getAttribute('href');
         await fits(page, style!);
+        await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
     });
@@ -130,4 +160,26 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
             await expect(tab).toBeInViewport({ ratio: 1 });
         }
     }
+
+    // Leaving in the middle of an upload would stop it, so the page asks first.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(dataset);
+    // Parts that never arrive keep the upload running.
+    await page.route('**/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
+    await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(page.getByText(/^Uploading/)).toBeVisible();
+    const asked = page.waitForEvent('dialog');
+    const leaving = page.getByRole('link', { name: 'Catalog' }).first().click();
+    const question = await asked;
+    expect(question.message()).toContain('still uploading');
+    await question.dismiss();
+    await leaving;
+    expect(new URL(page.url()).pathname).toBe(dataset);
+    // Back on a phone or in the browser asks too.
+    const askedAgain = page.waitForEvent('dialog');
+    await page.evaluate(() => window.history.back());
+    await (await askedAgain).dismiss();
+    await expect(page).toHaveURL(new RegExp(`${dataset}$`));
+    await expect(page.getByText(/^Uploading/)).toBeVisible();
 });

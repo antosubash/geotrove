@@ -60,7 +60,9 @@ fn damaged() -> Failure {
 pub fn plan(tools: &Tools) -> Result<u64, Failure> {
     let contents: Contents = tools.read_or(damaged, &[LIST_PHOTOS, SOURCE])?;
     if contents.photos == 0 {
-        return Err(Failure::refused("This archive holds no JPEG photos"));
+        return Err(Failure::refused(
+            "This archive holds no JPEG photos. Zip the photos themselves, as .jpg files, and upload that zip",
+        ));
     }
     if contents.photos > MOST_PHOTOS {
         return Err(Failure::refused(format!(
