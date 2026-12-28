@@ -26,7 +26,7 @@ The rest of this plan is a proposal. The names, routes and tables under [Shared 
 | Detection trial | **Done,** see [Trial results](#trial-results) | – |
 | **Done:** [1. Private collections](#task-1-private-collections) ([#28](https://github.com/antosubash/geotrove/issues/28)) | Archive upload, removal of hidden file data, map for the owner | Tasks 4, 8 and 9 of the thin slice |
 | [2. Projects](#task-2-projects) ([#29](https://github.com/antosubash/geotrove/issues/29)) | Project permissions, first for ordinary datasets, and the public level | Task 9 of the thin slice, and withdrawing a dataset ([#27](https://github.com/antosubash/geotrove/issues/27)) |
-| [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1 |
+| **Done:** [3. Cleaning](#task-3-cleaning) ([#30](https://github.com/antosubash/geotrove/issues/30)) | Covering faces and plates, unsure flags | Task 1 |
 | [4. Checking](#task-4-checking) ([#31](https://github.com/antosubash/geotrove/issues/31)) | Checking screen, withholding, deleting; opens sharing of collections | Task 3 |
 | [5. Reports](#task-5-reports) ([#32](https://github.com/antosubash/geotrove/issues/32)) | Reports by signed-in people, the reports screen | Tasks 2 and 4 |
 | [6. Public address](#task-6-public-address) ([#33](https://github.com/antosubash/geotrove/issues/33)) | The public list, reports by guests | Tasks 2, 4 and 5 |
@@ -227,10 +227,11 @@ A face that the model misses entirely has no score, so the score alone is not en
 
 - something has a low score; it is covered anyway
 - a person or vehicle is found, but no face or plate on it
-- faces are very small, blurred or cut off at the edge
+- faces are very small or cut off at the edge
+- something that may be a face or a plate is too large to be covered
 - later: a second model, or the same one on an enlarged copy, finds something else
 
-The checker sees the area outlined and the reason in words, most doubtful first. Each decision is kept, to learn which reasons are useful. In the first trial these flags missed most photos with an uncovered plate. They have not been tried with the chosen models. So they set the order of the check and do not replace it.
+The checker sees the area outlined and the reason in words, most doubtful first. Each decision is kept, to learn which reasons are useful. In the [measurement](#what-the-converter-misses) they caught every photo with something uncovered, but there were only four, and half of all photos had a flag. So they set the order of the check and do not replace it.
 
 ### Checking and removing
 
@@ -373,9 +374,9 @@ Decided on 27 December 2026. All three say Apache 2.0 on their model cards.
 | Plates | [OWLv2 base ensemble](https://huggingface.co/google/owlv2-base-patch16-ensemble) | the words “license plate”, score 0.08 and up |
 | Plates | [RT-DETRv2 plate model](https://huggingface.co/justjuu/rtdetr-v2-license-plate-detection) | score 0.7 and up |
 
-A plate is covered when either plate model finds it. A face box over 60% of the photo is dropped, and a plate box over 30%. Each box grows by a tenth on every side.
+A plate is covered when either plate model finds it. A face box over 60% of the photo is dropped unless its score is at least 0.5, and a plate box over 30%. The photo then gets a flag. Each box grows by a tenth on every side.
 
-Models should run from Rust, for example with [ort](https://crates.io/crates/ort). This is not tried yet. If it fails, a small Python program inside the sandbox is the fallback, an exception like GDAL. Do not use [Ultralytics YOLO](https://pypi.org/project/ultralytics/): its AGPL 3.0 does not fit this project.
+The converter runs them from Rust with [ort](https://crates.io/crates/ort). Do not use [Ultralytics YOLO](https://pypi.org/project/ultralytics/): its AGPL 3.0 does not fit this project.
 
 ## Trial results
 
@@ -401,7 +402,21 @@ Tested on 27 December 2026 with 200 [Open Images](https://storage.googleapis.com
 - It takes about 10 seconds a photo on 4 processor cores. A set of small models took 1.3, but found only 93% of faces and 80% of plates.
 - Running every model together adds little and hides much more of each photo.
 - The terms of the photos the models were trained on are not checked.
-- Not tested: a DETR plate model, whose classes have no names, running the models from Rust, street view, large photos, and [EgoBlur](https://pypi.org/project/egoblur/), whose model files need an email address and agreement to a licence.
+- Not tested: a DETR plate model, whose classes have no names, street view, large photos, and [EgoBlur](https://pypi.org/project/egoblur/), whose model files need an email address and agreement to a licence.
+
+### What the converter misses
+
+Measured on 28 December 2026 with the converter itself, on the same 200 photos. Something counts as found when at least half of its marked area is covered.
+
+| | Marked | Found | Missed |
+| --- | --- | --- | --- |
+| Faces | 181 | 177 | 4, or 2% |
+| Plates | 135 | 133 | 2, or 1% |
+
+- The missed ones are in four photos, and all four have a flag to look at them. So do 110 of the 200 photos.
+- Half of these photos helped to choose the models and limits, and all of them the flags. So expect somewhat more misses on other photos.
+- The marks are not complete. Faces and plates that nobody marked are not counted.
+- A photo takes about 16 seconds on 4 processor cores.
 
 ## What the first version must not forget
 
