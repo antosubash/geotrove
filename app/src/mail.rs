@@ -140,3 +140,18 @@ pub struct FileFailedEmail {
     pub url: String,
     pub account_url: String,
 }
+
+/// What someone who sees a dataset writes to its owner. Replies go to the writer, so that the platform never has to
+/// tell them the owner's address.
+#[derive(Mailable)]
+#[mail(subject = "{app}: a message about {title}")]
+pub struct ContactEmail {
+    pub app: String,
+    pub title: String,
+    pub name: String,
+    #[mail(reply_to)]
+    pub reply_to: String,
+    /// The message, line by line, because a mail shows no line breaks of its own.
+    pub lines: Vec<String>,
+    pub url: String,
+}

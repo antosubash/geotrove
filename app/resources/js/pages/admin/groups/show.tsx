@@ -2,6 +2,7 @@ import { Badge, Button, Heading, Input, Modal, Table, Text } from '@fluxui-dev/r
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
 import { datasets } from '@/lib/counted';
@@ -43,10 +44,10 @@ export default function Show({ group, members, reaches }: Props) {
                 {members.total === 0 ? (
                     <Text>Nobody is in this group.</Text>
                 ) : (
-                    <Table paginate={members}>
+                    <Table ref={scrollsByKeyboard} paginate={members}>
                         <Table.Columns>
                             <Table.Column>Person</Table.Column>
-                            <Table.Column align="end">
+                            <Table.Column align="end" className="relative">
                                 <span className="sr-only">Action</span>
                             </Table.Column>
                         </Table.Columns>

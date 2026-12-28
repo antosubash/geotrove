@@ -16,6 +16,7 @@ use crate::models::{
 };
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
+use crate::services::contact;
 use crate::services::deletions;
 use crate::services::details::{self, Details};
 use crate::services::imports;
@@ -321,6 +322,7 @@ async fn page_of(
         .collect();
 
     let is_favourite = is_favourite(&visitor, &dataset).await?;
+    let can_contact = !is_owner && visitor.account().is_some() && contact::reachable_owner(&dataset).await?.is_some();
 
     let versions = versions::listed(dataset.id, &visitor).get().await?;
     let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
@@ -412,6 +414,7 @@ async fn page_of(
             is_owner,
             can_edit,
             is_favourite,
+            can_contact,
             project,
             seen_by,
             "agreed_access" => agreed_access.filter(|_| is_owner),

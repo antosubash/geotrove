@@ -51,6 +51,7 @@ Do this when a change adds a page or changes what one shows, also through a shar
 - Look in the light and the dark theme, at least at phone and desktop width.
 - Use data that strains the page: a long title, a long file name without spaces, an empty list, a long list, a refused form and, where it applies, work that is slow or has failed.
 - Go through the whole task, not only the page: how a person gets there, does it and gets back.
+- Add a new page to the pages that `tests/e2e/slice.spec.ts` passes to `fits`, which also checks its accessibility.
 - Take screenshots at phone and desktop width and look at each one. Do not commit them.
 - Say in the review summary which pages, widths and themes you looked at. If you could not run the app, say that instead.
 
