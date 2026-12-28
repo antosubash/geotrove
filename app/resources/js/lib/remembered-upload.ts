@@ -42,3 +42,18 @@ export function forget(datasetId: string, file: File): void {
         // Nothing was stored.
     }
 }
+
+/** Forgets an upload that was given up, whichever file it was for. */
+export function forgetVersion(versionId: string): void {
+    for (const [key, upload] of openUploads) {
+        if (upload.versionId === versionId) openUploads.delete(key);
+    }
+    try {
+        const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '');
+        for (const key of keys.filter((key) => key.startsWith('upload:'))) {
+            if (localStorage.getItem(key)?.includes(versionId)) localStorage.removeItem(key);
+        }
+    } catch {
+        // Nothing was stored.
+    }
+}

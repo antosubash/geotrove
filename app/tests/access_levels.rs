@@ -126,7 +126,7 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                 .get()
                 .await?;
             let listed = match who {
-                "owner" | "colleague" | "colleague through a group" => right >= Right::See,
+                "owner" | "editor" | "colleague" | "colleague through a group" => right >= Right::See,
                 "project owner" | "project member" | "project contributor" | "project member through a group" => {
                     right >= Right::See && !by_level_only
                 }

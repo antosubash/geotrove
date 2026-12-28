@@ -1,4 +1,4 @@
-import { Button, Callout, Heading, Input, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -7,11 +7,14 @@ import { isOver, until } from '@/lib/access-end';
 import { day } from '@/lib/day';
 import { endOfDay, today } from '@/lib/end-of-day';
 
+type Role = 'viewer' | 'editor';
+
 export interface Grant {
     id: number;
     name: string;
     /** Empty for a group. */
     email: string | null;
+    role: Role;
     expires_at: string | null;
 }
 
@@ -19,6 +22,7 @@ export interface Grant {
 export interface Invitation {
     id: string;
     email: string;
+    role: Role;
     access_until: string | null;
     expires_at: string;
 }
@@ -64,7 +68,10 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
                                     {grant.name}
                                 </Text>
                                 <Text className="wrap-anywhere">{grant.email ?? 'Group'}</Text>
-                                {grant.expires_at && <Text size="sm">{until(grant.expires_at)}</Text>}
+                                <Text size="sm">
+                                    {roles[grant.role]}
+                                    {grant.expires_at && ` · ${until(grant.expires_at)}`}
+                                </Text>
                             </div>
                             <Form action={`${url}/${grant.id}`} method="delete" options={{ preserveScroll: true }}>
                                 <Button type="submit" size="sm" aria-label={`Remove access for ${grant.name}`}>
@@ -86,6 +93,7 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
                                     <Text variant="strong" className="wrap-anywhere">
                                         {invitation.email}
                                     </Text>
+                                    <Text size="sm">{roles[invitation.role]}</Text>
                                     <Text size="sm">{linkUntil(invitation.expires_at)}</Text>
                                     {invitation.access_until && (
                                         <Text size="sm">Access until {day(invitation.access_until)}</Text>
@@ -125,12 +133,20 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
                 <Recipient
                     groups={groups}
                     label="Share with"
-                    description="Someone without an account can be invited by email."
+                    description="Someone without an account can be invited by email. To change a role or a date, share with the same person again."
                     onAddress={(address) => {
                         setAddress(address);
                         setIsInviting(false);
                     }}
                 />
+                <Radio.Group name="role" label="Role" defaultValue="viewer">
+                    <Radio value="viewer" label="Viewer" description="Sees and downloads the dataset." />
+                    <Radio
+                        value="editor"
+                        label="Editor"
+                        description="Can also change its details and map style, and upload and release files. What an editor releases, everyone who sees the dataset gets."
+                    />
+                </Radio.Group>
                 <Input
                     name="expires_at"
                     type="date"
@@ -151,6 +167,8 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
         </section>
     );
 }
+
+const roles: Record<Role, string> = { viewer: 'Viewer', editor: 'Editor' };
 
 function linkUntil(expiresAt: string): string {
     return isOver(expiresAt)

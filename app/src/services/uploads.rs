@@ -120,7 +120,9 @@ pub async fn parts(files: &LargeFiles, version: &DatasetVersion) -> laravel::Res
 }
 
 /// Joins the parts and sends the file to be converted. Every step may be repeated after a lost answer.
-pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
+///
+/// `by` is whoever asks, and nobody for the clean-up. Joining takes a while, so their right counts again at the end.
+pub async fn complete(files: &LargeFiles, by: Option<&Visitor>, version: &DatasetVersion) -> laravel::Result<()> {
     refuse_import(version)?;
     if version.status == Status::Uploading && !is_stored(files, version).await? {
         let joined = join(files, version).await;
@@ -130,8 +132,13 @@ pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::
         }
     }
 
+    // Their account or token may have ended too.
+    let by = match by {
+        Some(visitor) => Some(visitor.reload().await?),
+        None => None,
+    };
     let status = db::transaction(async |_| {
-        let Some(mut version) = locked(version.id).await? else {
+        let Some(mut version) = locked_for(by.as_ref(), version).await? else {
             return Ok(None);
         };
         if version.status == Status::Uploading {
@@ -159,11 +166,12 @@ pub async fn complete(files: &LargeFiles, version: &DatasetVersion) -> laravel::
     Ok(())
 }
 
-/// Removes an unfinished upload with everything that has arrived. Returns false if it had finished.
-pub async fn give_up(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<bool> {
+/// Removes an unfinished upload with everything that has arrived. Returns false if it had finished. `by` is as for
+/// `complete`.
+pub async fn give_up(files: &LargeFiles, by: Option<&Visitor>, version: &DatasetVersion) -> laravel::Result<bool> {
     db::transaction(async |_| {
         // The lock makes `complete` wait, so it cannot send a file on that is being removed.
-        let Some(version) = locked(version.id)
+        let Some(version) = locked_for(by, version)
             .await?
             .filter(|version| version.status == Status::Uploading)
         else {
@@ -208,12 +216,13 @@ async fn give_up_if_abandoned(
         return Ok(false);
     }
     if parts.is_none() && is_stored(files, version).await? {
-        // The whole file arrived and only the last step was lost.
-        complete(files, version).await?;
+        // The whole file arrived and only the last step was lost. Or whoever sent it lost their right meanwhile: every
+        // part came while they had it, and the owner could have given the upload up since.
+        complete(files, None, version).await?;
         return Ok(false);
     }
 
-    give_up(files, version).await
+    give_up(files, None, version).await
 }
 
 async fn join(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
@@ -243,6 +252,24 @@ async fn open_parts(files: &LargeFiles, version: &DatasetVersion) -> laravel::Re
 
 async fn is_stored(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<bool> {
     Ok(files.size(&version.original_key).await? == Some(size_of(version)))
+}
+
+/// Holds the version, if it still exists, once whoever asks may still upload to its dataset.
+async fn locked_for(by: Option<&Visitor>, version: &DatasetVersion) -> laravel::Result<Option<DatasetVersion>> {
+    // The dataset comes first, as everywhere, or two transactions could wait for each other.
+    let allowed = match by {
+        Some(visitor) => Dataset::locked_or_404(version.dataset_id, Dataset::filled_by(visitor))
+            .await
+            .map(drop),
+        None => Ok(()),
+    };
+    let version = locked(version.id).await?;
+    // Without a version there is nothing left to protect, and the caller may have to clean up.
+    if version.is_some() {
+        allowed?;
+    }
+
+    Ok(version)
 }
 
 pub(super) async fn locked(id: Uuid) -> laravel::Result<Option<DatasetVersion>> {

@@ -15,7 +15,8 @@ use std::path::Path;
 use std::process::Command;
 
 use app::models::{
-    Dataset, DatasetVersion, Grant, Group, GroupMember, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
+    Dataset, DatasetVersion, Grant, GrantRole, Group, GroupMember, Kind, Project, ProjectAccess, ProjectMember, Role,
+    Status, User,
 };
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
@@ -81,6 +82,17 @@ pub async fn join(group: &Group, person: &User) -> laravel::Result<GroupMember> 
     create!(GroupMember {
         group_id: group.id,
         user_id: person.id,
+    })
+    .await
+}
+
+/// A grant that also lets the person change the dataset.
+pub async fn editor(dataset: &Dataset, user: &User, expires_at: Option<Timestamp>) -> laravel::Result<Grant> {
+    create!(Grant {
+        dataset_id: dataset.id,
+        user_id: user.id,
+        role: GrantRole::Editor,
+        expires_at: expires_at,
     })
     .await
 }
@@ -194,6 +206,7 @@ pub struct People {
     pub colleague: User,
     /// Someone in a group that the dataset is shared with.
     pub grouped: User,
+    pub editor: User,
     /// Those who get nothing as long as the dataset is held back.
     pub refused: Vec<(&'static str, Option<User>)>,
     /// The project of some of them. The dataset is not in it yet.
@@ -209,16 +222,21 @@ impl People {
             .chain([
                 ("colleague through a group", Some(&self.grouped)),
                 ("colleague", Some(&self.colleague)),
+                ("editor", Some(&self.editor)),
                 ("owner", Some(&self.owner)),
             ])
             .collect()
     }
 
-    pub fn named(&self, name: &str) -> &User {
+    /// Nobody for a guest, who has no account.
+    pub fn find(&self, name: &str) -> Option<&User> {
         self.everyone()
             .into_iter()
             .find_map(|(who, person)| person.filter(|_| who == name))
-            .expect("one of the people")
+    }
+
+    pub fn named(&self, name: &str) -> &User {
+        self.find(name).expect("one of the people")
     }
 }
 
@@ -230,14 +248,18 @@ pub async fn people() -> laravel::Result<People> {
     let unverified = create!(User::factory().unverified() { staff_until: in_days(1) }).await?;
     grant(&dataset, &colleague, None).await?;
     grant(&dataset, &expired, in_days(-1)).await?;
-    grant(&dataset, &unverified, None).await?;
+    editor(&dataset, &unverified, None).await?;
     let mut disabled = user().await?;
     update!(disabled {
         disabled_at: laravel::now(),
         staff_by_hand_until: in_days(1),
     })
     .await?;
-    grant(&dataset, &disabled, None).await?;
+    editor(&dataset, &disabled, None).await?;
+
+    let (editing, former_editor) = (user().await?, user().await?);
+    editor(&dataset, &editing, None).await?;
+    editor(&dataset, &former_editor, in_days(-1)).await?;
 
     // Whoever counts as a guest gets nothing through a group either. The former member is in another group now.
     let (grouped, former_grouped) = (user().await?, user().await?);
@@ -269,12 +291,14 @@ pub async fn people() -> laravel::Result<People> {
         owner,
         colleague,
         grouped,
+        editor: editing,
         project,
         refused: vec![
             ("guest", None),
             ("stranger", Some(user().await?)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
+            ("expired editor", Some(former_editor)),
             ("former group member", Some(former_grouped)),
             ("project owner", Some(project_owner)),
             ("project member", Some(viewer)),
