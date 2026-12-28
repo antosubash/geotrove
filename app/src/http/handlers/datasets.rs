@@ -476,7 +476,7 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request) -> 
             can_edit,
             is_favourite,
             can_contact,
-            "can_report" => reports::is_offered_to(visitor.account(), can_edit),
+            "report_form" => reports::form(&visitor, can_edit).await?,
             reports,
             photos,
             "keep_originals" => is_owner.then_some(dataset.keep_originals),

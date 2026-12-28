@@ -80,7 +80,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
              an institute account and no password here are not asked"
         }
         "help_contact" => {
-            "Whom to ask for help, as the help page says it, such as a sentence with an email address, of up to 500 \
+            "Whom to ask for help, as the help page and the form that reports a photo say it, such as a sentence with an email address, of up to 500 \
              characters. Not set: the page only links to the guide"
         }
         "upload_limit" => "The largest file people may upload. Stored in bytes",
@@ -110,6 +110,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
              day"
         }
         "reports_per_day" => "How many photos each person may report in a row. The allowance fills up again over a day",
+        "guest_reports_per_day" => {
+            "How many photos one network address may report in a row without a confirmed account. The allowance fills up \
+             again over a day"
+        }
         "guest_tiles" => {
             "How many map tiles and photos of public datasets one network address may ask for in a minute without a \
              confirmed account. The photos of the public list count for everyone"
@@ -327,6 +331,11 @@ pub fn messages_per_day() -> Option<NonZeroU32> {
 #[flag]
 pub fn reports_per_day() -> Option<NonZeroU32> {
     NonZeroU32::new(20)
+}
+
+#[flag]
+pub fn guest_reports_per_day() -> Option<NonZeroU32> {
+    NonZeroU32::new(5)
 }
 
 #[flag]

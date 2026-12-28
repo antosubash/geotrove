@@ -48,8 +48,10 @@ use std::fs;
 
 use app::models::{Dataset, User};
 use app::services::tokens::{self, Holder};
+use app::settings;
 use laravel::auth::MustVerifyEmail;
 use laravel::axum::http::Method;
+use laravel::feature;
 use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
@@ -453,6 +455,8 @@ fn without_account(answer: Vec<String>) -> Vec<String> {
 async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
     // Nothing converts here.
     let _queue = queue::fake();
+    // It is for a day, and all guests here share a network. A minute between two requests fills up the other limits.
+    feature::deactivate(settings::guest_reports_per_day).await?;
     let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();

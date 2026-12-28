@@ -178,8 +178,8 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             Your network address, and the email address that you type to log in, are also remembered for
-                            up to a few hours. This limits how much one visitor can ask for, and counts a visit to a
-                            public dataset once.
+                            up to a day. This limits how much one visitor can ask for, and counts a visit to a public
+                            dataset once.
                         </Fact>
                         <Fact>
                             Cookies keep you logged in and protect the forms. With “Remember me”, one of them stays for
@@ -187,6 +187,18 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             The pages have no advertising and no tracking, and load nothing from other websites.
+                        </Fact>
+                    </Part>
+                    <Part title="Reports without an account">
+                        <Fact>
+                            When you report a photo without an account: what you write, the time, and your email address
+                            with your language if you leave one. Those who decide about the report read what you write,
+                            but do not see your address.
+                        </Fact>
+                        <Fact>
+                            Your address is removed from the report as soon as someone has decided, and we send you one
+                            email about that. Until then it stays, or until the collection is deleted. If that email
+                            cannot be sent, it is kept with the address for some time, like other failed emails.
                         </Fact>
                     </Part>
                     <Part title="What leaves the system">

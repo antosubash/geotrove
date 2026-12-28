@@ -7,7 +7,11 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::http::handlers::{account, datasets};
-use crate::mail::{Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail, PhotoReportedEmail, ReportsWaitEmail};
+use crate::jobs::TellReporter;
+use crate::mail::{
+    Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail, PhotoReportedEmail, ReportOutcomeEmail,
+    ReportsWaitEmail,
+};
 use crate::models::{Dataset, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
@@ -132,6 +136,23 @@ pub async fn report(report_id: Uuid, user_id: u64) -> laravel::Result<()> {
         .await?;
 
     reports::mark_told(&person, &[report_id]).await
+}
+
+/// What became of a report by someone without an account.
+pub async fn outcome(told: TellReporter) -> laravel::Result<()> {
+    let is_public = Dataset::id.eq(told.dataset_id) & Dataset::visible_to(&Visitor::in_browser(None));
+    let dataset = Dataset::query().filter(is_public).first().await?;
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(told.email.as_str())
+        .locale(told.language.code())
+        .send(ReportOutcomeEmail {
+            title: dataset.map(|dataset| dataset.title),
+            verdict: told.verdict,
+        })
+        .await?;
+
+    Ok(())
 }
 
 /// Counts all that wait for this person, also those that they have been told about.

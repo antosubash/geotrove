@@ -43,6 +43,10 @@ pub struct ImageReport {
     pub image_id: Option<Uuid>,
     /// Who reported it. Those who decide are not told.
     pub user_id: Option<u64>,
+    /// Of someone without an account who wants to know what becomes of it, until it is decided. Nobody is shown it.
+    pub email: Option<String>,
+    /// Of the email about that.
+    pub language: Option<String>,
     pub reason: Reason,
     /// Whether the photo is hidden from others until someone has decided.
     pub hides: bool,

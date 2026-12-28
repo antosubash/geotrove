@@ -12,6 +12,16 @@ export const reasonNames: Record<Reason, string> = {
 
 export const reasons = Object.keys(reasonNames) as Reason[];
 
+/** What the form for a report needs to know. */
+export interface ReportForm {
+    /** Without a confirmed account, nobody finds the outcome on a page. */
+    as_guest: boolean;
+    /** Whether they can leave an address to get it by email. */
+    asks_email: boolean;
+    /** Whom else to ask, in the institute's words. */
+    contact: string | null;
+}
+
 /** What those who check a collection made of a report. */
 export type Decided = 'keep' | 'withhold' | 'corrected' | 'deleted';
 
