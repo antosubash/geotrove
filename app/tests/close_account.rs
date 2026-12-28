@@ -161,7 +161,7 @@ async fn someone_from_the_institute_confirms_with_their_address(app: Application
     Ok(())
 }
 
-/// Something may reach the account while the form is sent.
+/// Someone may create a dataset in another tab while the form is open.
 #[laravel::test]
 async fn a_refused_closing_changes_nothing(_app: Application) -> laravel::Result<()> {
     let person = user().await?;

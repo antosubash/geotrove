@@ -241,6 +241,7 @@ function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: b
                                 name="current_password"
                                 type="password"
                                 label="Current password"
+                                description="If you don’t know it, log out and choose “Forgot password?”."
                                 autoComplete="current-password"
                                 viewable
                                 required

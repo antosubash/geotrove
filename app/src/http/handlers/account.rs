@@ -8,11 +8,10 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::{InvalidInput, invalid};
-use serde_json::json;
 
 use crate::http::handlers::auth::sessions;
 use crate::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
-use crate::models::{Dataset, Project, User};
+use crate::models::{Invitation, User};
 use crate::services::{accounts, hex_sha256};
 use crate::validation::Storable;
 
@@ -22,17 +21,13 @@ const MINUTES: i64 = 60;
 const TAKEN: &str = "The email has already been taken.";
 
 pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {
-    // While there are any, the account cannot be closed.
-    let datasets = Dataset::query().filter(Dataset::owner_id.eq(user.id)).count().await?;
-    let projects = Project::query().filter(Project::owner_id.eq(user.id)).count().await?;
-
     Ok(inertia::render(
         "account",
         props! {
             "new_email" => &user.new_email,
             "two_step" => user.has_two_factor(),
             "only_through_institute" => user.signs_in_only_through_institute(),
-            "owned" => json!({ "datasets": datasets, "projects": projects }),
+            "owned" => accounts::owned_by(&user).await?,
         },
     ))
 }
@@ -148,7 +143,15 @@ pub async fn confirm_email(
         Ok(0) => Ok(refused(
             "That link has expired or is not valid. Enter the new address again.",
         )),
-        Ok(_) => Ok(redirect!(show).with("status", "Your email address is changed.")),
+        Ok(_) => {
+            // Nothing needs them any more, and they would keep the old address.
+            Invitation::query()
+                .filter(Invitation::email.eq(&user.email) & Invitation::accepted_at.is_not_null())
+                .delete()
+                .await?;
+
+            Ok(redirect!(show).with("status", "Your email address is changed."))
+        }
         Err(error) if db::is_unique_violation(&error) => Ok(refused(TAKEN)),
         Err(error) => Err(error),
     }
