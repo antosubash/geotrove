@@ -1,18 +1,21 @@
 //! The tools that answer questions about the values in a dataset.
 
 use geotrove_tables::{Question, RowsAsked, SummaryAsked};
+use laravel::container::Inject;
 use laravel::validation::InvalidInput;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::schemars::{self, JsonSchema};
 use rmcp::{ErrorData, tool, tool_router};
 use serde::Deserialize;
+use serde_json::Value;
 
 use super::Geotrove;
 use super::tools::{NOT_FOUND, One, finish};
-use crate::models::AccessLog;
+use crate::models::{AccessLog, DatasetVersion};
 use crate::services::large_files::LargeFiles;
 use crate::services::questions::{self, Questions};
+use crate::services::tiles::Place;
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +33,14 @@ struct AboutSummary {
     dataset_id: String,
     #[serde(default)]
     question: SummaryAsked,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct AboutPlace {
+    /// The `id` of a dataset, as `find_datasets` gives it.
+    dataset_id: String,
+    place: Place,
 }
 
 #[tool_router(router = question_router, vis = "pub(super)")]
@@ -59,6 +70,19 @@ impl Geotrove {
     async fn summarise_rows(&self, Parameters(asked): Parameters<AboutSummary>) -> Result<CallToolResult, ErrorData> {
         finish(self.summary(asked).await, NOT_FOUND)
     }
+
+    #[tool(
+        title = "Read values",
+        description = "Gives the value of each band of a raster dataset at one place, except for an alpha band, which only \
+            says where data is. `inside` is false outside the \
+            raster, and a value is null where there is no data. The values are those of the map, which may lie up to \
+            a pixel beside those of the file. Of a file with more than four `bands`, only those that the map draws \
+            are given: the first, or the first three if they are colours. Not for vector data or photos.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn read_values(&self, Parameters(asked): Parameters<AboutPlace>) -> Result<CallToolResult, ErrorData> {
+        finish(self.values(asked).await, NOT_FOUND)
+    }
 }
 
 impl Geotrove {
@@ -71,16 +95,32 @@ impl Geotrove {
     }
 
     async fn answer(&self, dataset_id: String, question: Question) -> laravel::Result<CallToolResult> {
+        self.answered(dataset_id, async |files, version| {
+            let questions = laravel::resolve::<Questions>().await?;
+            questions.answer(files, version, question).await
+        })
+        .await
+    }
+
+    async fn values(&self, asked: AboutPlace) -> laravel::Result<CallToolResult> {
+        self.answered(asked.dataset_id, async |files, version| {
+            questions::values(files, version, asked.place).await
+        })
+        .await
+    }
+
+    /// Asks once access is checked and the question counted. Then the owner can see that someone read the data.
+    async fn answered(
+        &self,
+        dataset_id: String,
+        ask: impl AsyncFnOnce(Inject<LargeFiles>, &DatasetVersion) -> laravel::Result<Value>,
+    ) -> laravel::Result<CallToolResult> {
         let dataset = self.dataset(&One { dataset_id }).await?;
         let version = self.version(&dataset).await?;
         let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
         questions::count(&format!("token:{token}")).await?;
         let files = laravel::resolve::<LargeFiles>().await?;
-        let answer = laravel::resolve::<Questions>()
-            .await?
-            .answer(files, &version, question)
-            .await
-            .map_err(with_place)?;
+        let answer = ask(files, &version).await.map_err(with_place)?;
         AccessLog::opened(&self.visitor, None, &dataset, Some(version.id)).await?;
 
         Ok(CallToolResult::structured(answer))

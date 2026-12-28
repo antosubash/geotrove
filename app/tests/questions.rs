@@ -231,3 +231,70 @@ async fn an_administrator_can_limit_questions(app: Application) -> laravel::Resu
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_raster_gives_its_value_at_a_place(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let mut dataset = dataset_of(&ada).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    let (_dir, file) = raster::elevation();
+    let version = raster::raster_version(&app, &dataset, &file).await?;
+    let (script, assistant) = (
+        token(&ada, Holder::Script).await?,
+        token(&ada, Holder::Assistant).await?,
+    );
+    let ask = async |place: Value| {
+        let address = format!("/api/versions/{}/values", version.id);
+        let answer = app.post(address).token(&script).json(&place).await;
+        let same = call(
+            &app,
+            &assistant,
+            "read_values",
+            json!({ "dataset_id": dataset.id, "place": place }),
+        )
+        .await;
+        (answer, same)
+    };
+
+    let (answer, same) = ask(json!({ "longitude": raster::LONGITUDE, "latitude": raster::LATITUDE })).await;
+    answer.assert_ok();
+    let answer: Value = answer.json();
+    assert_eq!(same["structuredContent"], answer);
+    let place = format!("{} {}", raster::LONGITUDE, raster::LATITUDE);
+    let out = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "echo \"$1\" | gdallocationinfo -valonly -wgs84 \"$2\"",
+            "sh",
+            &place,
+        ])
+        .arg(&file)
+        .output()?;
+    let gdal: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().expect("a number");
+    let value = answer["values"][0].as_f64().expect("a value");
+    assert!((value - gdal).abs() < 0.001, "{value} is not {gdal}");
+    assert_eq!((&answer["inside"], &answer["bands"]), (&json!(true), &json!(1)));
+
+    let (answer, _) = ask(json!({ "longitude": -100.0, "latitude": 0.0 })).await;
+    let answer: Value = answer.json();
+    assert_eq!(answer, json!({ "inside": false, "values": [], "bands": 1 }));
+
+    let (answer, same) = ask(json!({ "longitude": 181.0, "latitude": 0.0 })).await;
+    assert_eq!(answer.status(), 422);
+    assert!(answer.json()["errors"]["longitude"].is_array());
+    let said = same["content"][0]["text"].as_str();
+    assert!(said.is_some_and(|text| text.starts_with("longitude: ")), "{same}");
+
+    let (_, rows) = cities(&app, &ada).await?;
+    let refused = app
+        .post(format!("/api/versions/{}/values", rows.id))
+        .token(&script)
+        .json(json!({ "longitude": 0.0, "latitude": 0.0 }))
+        .await;
+    assert_eq!(refused.status(), 422);
+
+    Ok(())
+}

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_tiff::decoder::DecoderRegistry;
 use async_tiff::tags::PlanarConfiguration;
-use async_tiff::{Array, Tile, TileByteRange, TypedArray};
+use async_tiff::{Array, ImageFileDirectory, Tile, TileByteRange, TypedArray};
 
 use super::{Class, Cog, Level, RasterError, Shading};
 use crate::grid::{TILE, degrees, tile_exists, world_position};
@@ -141,6 +141,15 @@ fn sources(start: f64, scale: f64, size: u32) -> Vec<Option<u32>> {
         .collect()
 }
 
+/// Whether the file has this block. Blocks without any data are left out.
+pub(super) fn is_stored(image: &ImageFileDirectory, (x, y): (usize, usize)) -> bool {
+    match image.tile_byte_range(x, y) {
+        Some(TileByteRange::Chunky(range)) => !range.is_empty(),
+        Some(TileByteRange::Planar(ranges)) => ranges.iter().all(|range| !range.is_empty()),
+        None => false,
+    }
+}
+
 /// Fetches the blocks that the window touches, all at once, and picks its pixels out of them.
 pub async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Window, RasterError> {
     let image = cog.image(level)?;
@@ -159,15 +168,11 @@ pub async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Wi
     if across.len() * down.len() > MAX_BLOCKS {
         return Err(RasterError::Unsupported("it has no overview small enough"));
     }
-    // Blocks without any data are left out of the file, and stay empty here.
+    // The others stay empty here.
     let stored: Vec<(usize, usize)> = down
         .iter()
         .flat_map(|&y| across.iter().map(move |&x| (x, y)))
-        .filter(|&(x, y)| match image.tile_byte_range(x, y) {
-            Some(TileByteRange::Chunky(range)) => !range.is_empty(),
-            Some(TileByteRange::Planar(ranges)) => ranges.iter().all(|range| !range.is_empty()),
-            None => false,
-        })
+        .filter(|&place| is_stored(image, place))
         .collect();
     let blocks = image.fetch_tiles(&stored, &cog.reader).await?;
 
@@ -178,7 +183,7 @@ pub async fn read_window(cog: &Cog, level: usize, win: PixelWindow) -> Result<Wi
         planar: image.planar_configuration() == PlanarConfiguration::Planar,
         bands: cog.bands.clone(),
         alpha_band: cog.alpha_band,
-        nodata: cog.nodata,
+        nodata: [false, true].map(|single| cog.nodata(single)),
         palette: cog.palette.clone(),
         // The one rule for what is drawn as it is, which pages also ask to offer their controls.
         colours: cog.bands.len() == 3 && cog.shading() == Shading::Fixed,
@@ -194,7 +199,8 @@ struct Sampler {
     planar: bool,
     bands: Vec<usize>,
     alpha_band: Option<usize>,
-    nodata: Option<f64>,
+    /// For most rasters, and for one of 32-bit decimals.
+    nodata: [Option<f64>; 2],
     palette: Option<Arc<[u16]>>,
     colours: bool,
 }
@@ -217,10 +223,7 @@ impl Sampler {
             if needed.is_none_or(|&band| band >= pixels.bands) {
                 return Err(RasterError::Unsupported("a block has too few bands"));
             }
-            // GDAL writes the no-data value as text. A 32-bit raster holds it rounded.
-            let nodata = self
-                .nodata
-                .map(|value| if single { f64::from(value as f32) } else { value });
+            let nodata = self.nodata[usize::from(single)];
 
             for (row, source_row) in self.rows.iter().enumerate() {
                 let Some(source_row) = source_row.filter(|r| r / self.block.1 == at.1) else {
@@ -266,16 +269,16 @@ impl Sampler {
 }
 
 /// A decoded block, whichever way its bands are laid out.
-struct Pixels<'a> {
+pub(super) struct Pixels<'a> {
     data: &'a TypedArray,
     width: usize,
     height: usize,
-    bands: usize,
+    pub(super) bands: usize,
     planar: bool,
 }
 
 impl<'a> Pixels<'a> {
-    fn new(array: &'a Array, planar: bool) -> Result<Self, RasterError> {
+    pub(super) fn new(array: &'a Array, planar: bool) -> Result<Self, RasterError> {
         let [a, b, c] = array.shape();
         let (bands, height, width) = if planar { (a, b, c) } else { (c, a, b) };
         Ok(Self {
@@ -287,7 +290,7 @@ impl<'a> Pixels<'a> {
         })
     }
 
-    fn get(&self, band: usize, (x, y): (usize, usize)) -> Result<f64, RasterError> {
+    pub(super) fn get(&self, band: usize, (x, y): (usize, usize)) -> Result<f64, RasterError> {
         let short = RasterError::Unsupported("a block is too small");
         if x >= self.width || y >= self.height {
             return Err(short);
