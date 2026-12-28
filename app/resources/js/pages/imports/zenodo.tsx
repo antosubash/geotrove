@@ -1,6 +1,7 @@
 import { Badge, Button, Callout, Card, Heading, Input, Link, Radio, Text } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
+import { t } from '@/lib/i18n';
 import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -30,19 +31,23 @@ interface Props {
     max_size: string;
 }
 
+/** An address reads the same in every language. */
+const ADDRESS_OF_A_RECORD = 'https://zenodo.org/records/…';
+
 export default function Zenodo({ typed, record, error, no_room, storage, max_size }: Props) {
     return (
         <AppLayout>
-            <Head title="Import from Zenodo" />
+            <Head title={t('Import from Zenodo')} />
 
             <div className="flex max-w-xl flex-col gap-6">
                 <div>
                     <Heading size="xl" level={1}>
-                        Import from Zenodo
+                        {t('Import from Zenodo')}
                     </Heading>
                     <Text className="mt-2">
-                        This copies a public record with its details and files. Only you can see the dataset until you
-                        share it.
+                        {t(
+                            'This copies a public record with its details and files. Only you can see the dataset until you share it.',
+                        )}
                     </Text>
                     <Text className="mt-2">
                         <StorageUse storage={storage} />
@@ -52,13 +57,13 @@ export default function Zenodo({ typed, record, error, no_room, storage, max_siz
                 <Form action="/imports/zenodo" method="get" disableWhileProcessing className="flex flex-col gap-4">
                     <Input
                         name="record"
-                        label="Address or DOI of the record"
-                        placeholder="https://zenodo.org/records/…"
+                        label={t('Address or DOI of the record')}
+                        placeholder={ADDRESS_OF_A_RECORD}
                         defaultValue={typed ?? ''}
                         required
                     />
                     <Button type="submit" variant={record ? 'outline' : 'primary'} className="self-start">
-                        Find record
+                        {t('Find record')}
                     </Button>
                 </Form>
 
@@ -82,15 +87,17 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                 </Heading>
                 <Text className="mt-1 wrap-anywhere">{record.authors.join('; ')}</Text>
                 <Text className="mt-1 wrap-anywhere">
-                    {record.licence ?? 'No licence given'} · <Link href={record.url}>{record.url}</Link>
+                    {record.licence ?? t('No licence given')} · <Link href={record.url}>{record.url}</Link>
                 </Text>
             </div>
 
             {maps.length === 0 ? (
-                <Callout variant="warning" heading="This record has no file for a map">
+                <Callout variant="warning" heading={t('This record has no file for a map')}>
                     <Text>
-                        An import needs a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file of at
-                        most {maxSize}.
+                        {t(
+                            'An import needs a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file of at most :size.',
+                            { size: maxSize },
+                        )}
                     </Text>
                 </Callout>
             ) : (
@@ -105,8 +112,8 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                         <>
                             <Radio.Group
                                 name="file"
-                                label="File for the map"
-                                description="All other files up to the size limit become attachments."
+                                label={t('File for the map')}
+                                description={t('All other files up to the size limit become attachments.')}
                                 defaultValue={maps[0].name}
                             >
                                 {maps.map((file) => (
@@ -114,13 +121,13 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                                 ))}
                             </Radio.Group>
 
-                            <Files heading="Attachments" files={attachments} />
-                            <Files heading={`Not imported, larger than ${maxSize}`} files={tooLarge} />
+                            <Files heading={t('Attachments')} files={attachments} />
+                            <Files heading={t('Not imported, larger than :size', { size: maxSize })} files={tooLarge} />
 
                             {(noRoom ?? errors.file) && <Callout variant="danger" heading={noRoom ?? errors.file} />}
                             {errors.record && <Callout variant="danger" heading={errors.record} />}
                             <Button type="submit" variant="primary" disabled={noRoom !== null} className="self-start">
-                                Import
+                                {t('Import')}
                             </Button>
                         </>
                     )}

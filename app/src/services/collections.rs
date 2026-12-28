@@ -2,6 +2,7 @@
 
 use laravel::auth::Authorizable;
 use laravel::db::{self, Condition};
+use laravel::lang;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
@@ -45,7 +46,19 @@ pub fn is_choice(licence: &str) -> bool {
 
 /// For any other licence. It names them all, because a program does not see the list on the page.
 pub fn refusal() -> String {
-    format!("Choose a licence from the list: {}.", choices().join(", "))
+    lang::get!(
+        "Choose a licence from the list: :choices.",
+        choices = choices().into_iter().map(named).collect::<Vec<_>>().join(", ")
+    )
+}
+
+/// A choice as the reader's list names it. The two that are words are translated, the stored value is not.
+fn named(choice: &str) -> String {
+    match choice {
+        RESERVED => lang::get!("All rights reserved"),
+        UNKNOWN_LICENCE => lang::get!("Unknown or not the same for all photos"),
+        licence => licence.to_owned(),
+    }
 }
 
 /// The licence of each photo in a collection that has this one.

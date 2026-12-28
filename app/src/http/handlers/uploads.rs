@@ -2,6 +2,7 @@ use laravel::auth::Auth;
 use laravel::axum::body::Body;
 use laravel::axum::http::{HeaderMap, header};
 use laravel::http::NoContent;
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -45,22 +46,24 @@ pub async fn store(
             .iter()
             .any(|ending| form.name.to_ascii_lowercase().ends_with(ending));
         invalid!(name => match dataset.kind {
-            DatasetKind::Data if photo => "This is a photo. To add photos, create a new dataset and choose Photos".to_owned(),
-            DatasetKind::Data => format!("This kind of file does not work here. Upload a {}", uploads::DATA_FILES),
-            DatasetKind::Images if photo => "Put your photos in a zip archive and upload that".to_owned(),
-            DatasetKind::Images => "Upload a zip archive of JPEG photos".to_owned(),
+            DatasetKind::Data if photo => lang::get!("This is a photo. To add photos, create a new dataset and choose Photos"),
+            DatasetKind::Data => lang::get!(
+                "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+            ),
+            DatasetKind::Images if photo => lang::get!("Put your photos in a zip archive and upload that"),
+            DatasetKind::Images => lang::get!("Upload a zip archive of JPEG photos"),
         });
     };
     if form.size == 0 {
-        invalid!(size => "This file is empty");
+        invalid!(size => lang::get!("This file is empty"));
     }
     let limit = UploadLimit::current().await?.bytes();
     if form.size > limit {
-        invalid!(size => format!("Files can be at most {}", readable_size(limit)));
+        invalid!(size => lang::get!("Files can be at most :size", size = readable_size(limit)));
     }
 
     if form.change_note.is_none() && versions::needs_note(&dataset).await? {
-        invalid!(change_note => "Say what has changed since the last version.");
+        invalid!(change_note => lang::get!("Say what has changed since the last version."));
     }
 
     let file = Announced {
@@ -120,7 +123,7 @@ pub async fn update(
     if size > expected {
         return Err(laravel::abort_with(
             413,
-            "This part is larger than the file has room for.",
+            lang::get!("This part is larger than the file has room for."),
         ));
     }
 
