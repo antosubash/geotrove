@@ -6,7 +6,6 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::User;
-use crate::services::sizes::readable_size;
 use crate::settings;
 
 pub async fn index() -> laravel::Result<Page> {
@@ -21,8 +20,8 @@ pub async fn index() -> laravel::Result<Page> {
             "name": name,
             "description": settings::describe(name),
             "value": settings::shown(&setting, &value),
-            "size": value.as_u64().filter(|_| settings::is_in_bytes(name)).map(readable_size),
             "can_be_off": settings::can_be_off(name),
+            "is_size": settings::is_in_bytes(name),
             "is_switch": !setting.is_rich(),
             "is_changeable": settings::is_open_to_administrators(name),
         }));
@@ -60,9 +59,8 @@ pub async fn update(
         _ if !setting.is_rich() => value,
         _ if value == "false" && settings::can_be_off(&name) => value,
         Ok(number @ 1..) => number.to_string(),
-        _ if settings::is_in_bytes(&name) => {
-            invalid!(value => "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB.")
-        }
+        // The page takes sizes in MB, GB or TB, so it says nothing about whole numbers for them.
+        _ if settings::is_in_bytes(&name) => invalid!(value => "Enter a number above 0."),
         _ => invalid!(value => "Enter a whole number above 0."),
     };
 
