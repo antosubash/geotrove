@@ -143,8 +143,9 @@ impl Geotrove {
         description = "Says how to add a file to a dataset. This changes nothing, and no file goes through this server. \
             Give `page` to the person you work for, who can upload the file there. If you can run commands, `command` \
             uploads it with the `geotrove` program. It is missing if others could see the file before the person you \
-            work for releases it: then only the person can upload. Put the path of the file in place of FILE, and what has changed since the last version in place \
-            of NOTE. A file that needs a note is shown to others only once someone releases it.",
+            work for releases it: then only the person can upload. Put the path of the file in place of FILE, and what \
+            has changed since the last version in place of NOTE. A file that needs a note is shown to others only once \
+            someone releases it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn prepare_upload(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {

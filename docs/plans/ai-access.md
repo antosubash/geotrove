@@ -129,12 +129,12 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 
 ## Step 4: MCP, changes
 
-An assistant changes at once what only the owner can find or open. Everything else it can only propose, and the owner decides in the browser.
+An assistant changes at once what only the owner can find or open. Everything else it can only propose, and the owner decides in the browser. A file is the exception: it may upload one, which waits for its release.
 
 | Tool | Takes | Does |
 | --- | --- | --- |
 | `create_dataset` | `title`, `licence`, `description` | Creates a dataset, private to the person. Not a photo collection, for which a person has to confirm the rights |
-| `prepare_upload` | `dataset_id` | Changes nothing. Gives the link to the page where the person uploads, and the `geotrove upload` command if the assistant may upload itself |
+| `prepare_upload` | `dataset_id` | Changes nothing. Gives the link to the page where the person uploads, and the `geotrove upload` command if others cannot see the file before its release |
 | `edit_dataset` | `dataset_id` and the details of `PATCH /api/datasets/{dataset}` | Changes them at once if only the owner can find or open the dataset, now or from a set date. Otherwise proposes it |
 | `share_dataset` | `dataset_id`, `email`, `expires_at` | Proposes it |
 | `stop_sharing_dataset` | `dataset_id`, `email` | Proposes it, also for an open invitation |

@@ -117,7 +117,7 @@ What an assistant reads goes to the company that runs it. So a token for an AI a
 
 - It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
 - It changes a dataset on its own only while nobody but you can open it, its project could not open it to others either, and no day is set on which it becomes public.
-- It can also upload a file to your other datasets, as long as nobody but you may edit them. The file waits until you release it. Until then, the assistant only learns the status of the upload.
+- It can also upload a file to your other datasets that it sees, as long as nobody but you may edit them or is invited to, but no photos to a collection. The file waits until you release it, and only someone whom you make an editor meanwhile sees it before. Until then, the assistant only learns the status of the upload.
 - It never shares or deletes anything on its own, and never learns who has access.
 - It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
 

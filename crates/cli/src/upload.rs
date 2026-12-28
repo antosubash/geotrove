@@ -351,7 +351,7 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
                 mention_release(&status);
                 return Ok(None);
             }
-            Some("failed") => return Ok(Some(field(&status, "failure_reason"))),
+            Some("failed") => return Ok(Some(why_it_failed(&status))),
             _ => {}
         }
         pause = (pause * 2).min(10);
@@ -359,13 +359,54 @@ async fn converted(api: &Api, version: &str) -> anyhow::Result<Option<String>> {
     }
 }
 
-/// Says so when nobody else gets a version yet that is ready. An assistant that may not read the dataset is not told
-/// whether it is released.
+/// An assistant is not told the reason if it may not see the version.
+fn why_it_failed(version: &Value) -> String {
+    match version.get("failure_reason") {
+        Some(_) => field(version, "failure_reason"),
+        None => "the owner sees the reason on the page of the dataset".to_owned(),
+    }
+}
+
+/// Says so when nobody else gets a version yet that is ready, or may not get it yet.
 pub fn mention_release(version: &Value) {
-    if version["status"] == "ready" && version.get("released_at").is_some_and(Value::is_null) {
-        say!(
+    if let Some(line) = release_line(version) {
+        say!("{line}");
+    }
+}
+
+fn release_line(version: &Value) -> Option<String> {
+    if version["status"] != "ready" {
+        return None;
+    }
+    match version.get("released_at") {
+        Some(Value::Null) => Some(format!(
             "Not released yet. Others get it after: geotrove release {}",
             field(version, "id")
-        );
+        )),
+        Some(_) => None,
+        // An assistant that may not see the version is not told, and must not say that others have it.
+        None => Some("It may wait for its release. The owner sees that on the page of the dataset.".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn what_the_server_keeps_back_is_not_passed_over() {
+        let hidden = json!({ "id": "1", "status": "ready" });
+        assert!(release_line(&hidden).is_some_and(|line| line.contains("may wait")));
+        let waits = json!({ "id": "1", "status": "ready", "released_at": null });
+        assert!(release_line(&waits).is_some_and(|line| line.contains("geotrove release 1")));
+        let released = json!({ "id": "1", "status": "ready", "released_at": "2027-01-31T00:00:00Z" });
+        assert_eq!(release_line(&released), None);
+        assert_eq!(release_line(&json!({ "id": "1", "status": "converting" })), None);
+
+        assert!(why_it_failed(&json!({ "status": "failed" })).contains("the owner sees"));
+        let told = json!({ "status": "failed", "failure_reason": "It is damaged." });
+        assert_eq!(why_it_failed(&told), "It is damaged.");
     }
 }
