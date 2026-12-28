@@ -86,7 +86,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </Sidebar>
 
-            <Header role="banner" className="bg-white lg:hidden dark:bg-zinc-800">
+            <Header className="bg-white lg:hidden dark:bg-zinc-800">
                 <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
                 <Brand
                     href={home}

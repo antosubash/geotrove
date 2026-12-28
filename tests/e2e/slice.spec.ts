@@ -229,7 +229,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await expect(found).toHaveCount(0);
     await page.getByLabel('Search your datasets').fill('snow_DEPTH');
     await expect(found).toBeVisible();
-    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings']) {
+    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings', '/admin/groups']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.
         const tabs = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
@@ -242,6 +242,9 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     // Leaving in the middle of an upload would stop it, so the page asks first.
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(dataset);
+    // Only a wide screen shows the menu beside the page.
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    await accessible(page);
     // Parts that never arrive keep the upload running.
     await page.route('**/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
     await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);

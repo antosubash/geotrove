@@ -41,6 +41,8 @@
     /* The same for the words of amber badges, and for white words on red buttons. */
     --color-amber-700: oklch(47.3% 0.137 46.201);
     --color-red-500: oklch(57.7% 0.245 27.325);
+    /* One step on, so that such a button still changes under the pointer. */
+    --color-red-600: oklch(50.5% 0.213 27.518);
 
     --color-accent: var(--color-ink);
     --color-accent-content: var(--color-ink);
@@ -52,6 +54,7 @@
         --color-accent: var(--color-gold);
         --color-accent-content: var(--color-gold);
         --color-accent-foreground: var(--color-night);
+        /* Flux writes the words of amber badges in this. */
         --color-amber-200: oklch(98.7% 0.022 95.277);
     }
 }
