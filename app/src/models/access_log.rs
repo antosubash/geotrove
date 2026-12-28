@@ -19,6 +19,8 @@ pub enum Action {
     GroupChange,
     /// An administrator gave the dataset to a new owner.
     OwnerChange,
+    /// An administrator gave a reason and may see the dataset for one hour.
+    AdminOpen,
 }
 
 /// What an administrator did, or how they let someone in. It holds names and no ids, because it must outlast what it
@@ -57,6 +59,9 @@ pub enum Deed {
         from_email: String,
         to: String,
         to_email: String,
+    },
+    Opened {
+        reason: String,
     },
     /// Of an opening or a download: the administrator added this person to a group that can open the dataset.
     ThroughGroup {

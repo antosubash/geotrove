@@ -79,6 +79,17 @@ pub struct DatasetMovedEmail {
 }
 
 #[derive(Mailable)]
+#[mail(subject = "An administrator opened your dataset")]
+pub struct DatasetOpenedEmail {
+    pub app: String,
+    pub title: String,
+    pub admin: Contact,
+    pub reason: String,
+    /// The access log.
+    pub url: String,
+}
+
+#[derive(Mailable)]
 #[mail(subject = "You own a dataset now")]
 pub struct DatasetReceivedEmail {
     pub app: String,

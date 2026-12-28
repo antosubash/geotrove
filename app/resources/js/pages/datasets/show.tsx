@@ -51,6 +51,8 @@ interface Props {
     /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
     agreed_access: AgreedAccess | null;
     public_from: string | null;
+    /** For an administrator who gave a reason to see the dataset: when their hour ends. */
+    opened_until: string | null;
     file: ReadyFile | null;
     /** The newest released one, or the one that the address names. */
     version: ShownVersion | null;
@@ -82,6 +84,7 @@ export default function Show({
     seen_by,
     agreed_access,
     public_from,
+    opened_until,
     file,
     version,
     versions,
@@ -126,6 +129,14 @@ export default function Show({
                     )}
                 </div>
 
+                {opened_until && (
+                    <Callout
+                        variant="warning"
+                        heading={`Open to you as an administrator until ${new Date(opened_until).toLocaleTimeString(undefined, { timeStyle: 'short' })}`}
+                    >
+                        <Text>Its owner knows your name and reason, and sees what you open and download.</Text>
+                    </Callout>
+                )}
                 {isOlder && version && newestReleased && (
                     <Callout heading={`This is version ${version.number}. There is a newer one.`}>
                         <Text>

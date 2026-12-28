@@ -52,6 +52,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.
 - Administrators make groups and choose who is in them on a page; the owners of the datasets that a group can open see each change in the access log.
 - Administrators give a dataset to a new owner on a page, without seeing what is in it; both owners get an email.
+- Administrators open a private dataset for one hour with a reason, which its owner gets by email and sees in the access log.
 - Administrators change the settings that cannot open private data on a page.
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
@@ -84,7 +85,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
 - While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
-- The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all.
+- The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all. An administrator sees private data only through `openings::open`, which writes the reason to the log of its owner in the same transaction. Whatever they cannot open answers like a dataset that does not exist.
 - Every new route goes into a file in `app/tests/access-matrix/` in the same pull request, the one of its feature, with the right it needs and its answer. `app/tests/access_matrix.rs` says how, and fails if a route is missing. Every tool of the MCP server goes into `app/tests/access-tools.json` in the same way. `app/tests/access-levels.json` says which right each person has to a dataset, `app/tests/access-projects.json` which to a project, and `app/tests/access-assistants.json` which right their AI assistant has. Only a change to who may see, edit or manage changes those files, and they are written by hand from the plans.
 - Only the Laravel app publishes a port.
 

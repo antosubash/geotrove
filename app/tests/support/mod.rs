@@ -309,6 +309,7 @@ pub async fn people() -> laravel::Result<People> {
             ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),
             ("administrator", Some(administrator().await?)),
+            ("another administrator", Some(administrator().await?)),
             ("staff", Some(staff(in_days(1), None).await?)),
             ("former staff", Some(staff(in_days(-1), in_days(-2)).await?)),
         ],

@@ -91,6 +91,14 @@
         "answer": "302 /",
         "deleted": "302 / with errors"
     },
+    "POST /admin/datasets/{dataset}/openings": {
+        "right": "administer",
+        "send": {
+            "reason": "Someone reported a fault in it."
+        },
+        "answer": "302 /datasets/{id}",
+        "deleted": "302 / with errors"
+    },
     "PUT /admin/accounts/{user}/storage-limit": {
         "right": "administer",
         "send": {

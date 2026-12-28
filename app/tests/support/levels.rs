@@ -6,9 +6,10 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
+use app::models::{AdminOpening, AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
 use app::services::deletions;
-use laravel::model::update;
+use laravel::model::{create, update};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Deserialize;
 
@@ -58,6 +59,9 @@ pub const WITHDRAWN: &str = "version withdrawn";
 /// The situation in which only those who may edit learn that the version exists.
 pub const UNRELEASED: &str = "newest version not released";
 
+/// The situation in which one administrator has said why they must see the dataset.
+pub const OPENED: &str = "opened by an administrator";
+
 /// The situation in which nobody has a right any more.
 pub const DELETED: &str = "dataset deleted";
 
@@ -91,9 +95,25 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
             let versions = DatasetVersion::query().filter(waits);
             update!(versions { released_at: None }).await?;
         }
+        // Longer than the app gives, because the matrix lets minutes pass between two people.
+        OPENED => open_as_administrator(people, 24).await?,
+        "opening by an administrator over" => open_as_administrator(people, -1).await?,
         DELETED => deletions::delete(dataset).await?,
         other => panic!("say in `arrange` in app/tests/support/levels.rs how a dataset gets into: {other}"),
     }
+
+    Ok(())
+}
+
+/// Gives the administrator, and not the other one, an opening that ends in so many hours.
+pub async fn open_as_administrator(people: &People, hours: i64) -> laravel::Result<()> {
+    create!(AdminOpening {
+        user_id: people.named("administrator").id,
+        dataset_id: people.dataset.id,
+        reason: "To test it",
+        expires_at: laravel::now().plus(hours.hours()),
+    })
+    .await?;
 
     Ok(())
 }
@@ -106,6 +126,7 @@ pub async fn hold_all_back() -> laravel::Result<()> {
         public_from: None::<Timestamp>,
     })
     .await?;
+    AdminOpening::query().delete().await?;
 
     Ok(())
 }
