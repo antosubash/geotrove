@@ -1,6 +1,6 @@
 import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeSlashIcon } from '@fluxui-dev/react/icons';
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import { after, type CheckedPhoto, type Decision, decide, groupOf } from '@/lib/checking';
 import { addressOf, doubts, photos as countOf, takenAt } from '@/lib/photos';
@@ -12,15 +12,23 @@ const LEAST_LOOK_MS = 400;
 /** How many photos are loaded ahead, so that the next one is there at once. */
 const AHEAD = 3;
 
+/** Goes on once every decision is stored. If one could not be, it stays, or does what `otherwise` says. */
+type Leave = (go: () => void, otherwise?: () => void) => void;
+
+export interface Leaving {
+    leave: Leave;
+}
+
 interface Props {
+    ref?: Ref<Leaving>;
     photos: CheckedPhoto[];
     onChange: (change: (photos: CheckedPhoto[]) => CheckedPhoto[]) => void;
-    /** What comes after the last photo. `leave` goes on once everything is stored, and stays if something could not be. */
-    end: (leave: (go: () => void) => void) => React.ReactNode;
+    /** What comes after the last photo. */
+    end: (leave: Leave) => React.ReactNode;
 }
 
 /** Shows one photo after the other. A decision leads to the next one at once, and is stored meanwhile. */
-export default function PhotoCheck({ photos, onChange, end }: Props) {
+export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
     const [index, setIndex] = useState(0);
     // Each stays until the person settles it. Otherwise they would believe that a photo is withheld when it is not.
     const [problems, setProblems] = useState<{ id: string; name: string; text: string }[]>([]);
@@ -54,12 +62,16 @@ export default function PhotoCheck({ photos, onChange, end }: Props) {
     }, [photos, index]);
 
     const dismiss = (id: string) => setProblems((before) => before.filter((problem) => problem.id !== id));
-    const leave = async (go: () => void) => {
+    const leave: Leave = async (go, otherwise) => {
         const stored = await Promise.all(storing.current.values());
-        if (stored.includes(false) || problems.length > 0) return;
+        if (stored.includes(false) || problems.length > 0) {
+            otherwise?.();
+            return;
+        }
         stopAsking();
         go();
     };
+    useImperativeHandle(ref, () => ({ leave }));
 
     const make = (decision: Decision) => {
         if (!photo || storing.current.has(photo.id)) return;
@@ -234,7 +246,7 @@ export default function PhotoCheck({ photos, onChange, end }: Props) {
                     </div>
                 </>
             ) : (
-                end((go) => void leave(go))
+                end(leave)
             )}
         </section>
     );

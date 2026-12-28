@@ -1,8 +1,8 @@
 import { Button, Heading, Text } from '@fluxui-dev/react';
 import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import PhotoCheck from '@/components/PhotoCheck';
+import PhotoCheck, { type Leaving } from '@/components/PhotoCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { type CheckedPhoto, countsNow, groupOf, type Show } from '@/lib/checking';
 import { photos as countOf } from '@/lib/photos';
@@ -20,6 +20,7 @@ const TABS: Record<Show, string> = { open: 'To check', checked: 'Checked', withh
 
 export default function Check({ dataset, show, skip, counts, photos: given }: Props) {
     const [photos, setPhotos] = useState(given);
+    const check = useRef<Leaving>(null);
     const now = countsNow(counts, given, photos);
     const addressOf = (show: Show, skip = 0) =>
         `/datasets/${dataset.id}/check?${new URLSearchParams({ show, skip: String(skip) })}`;
@@ -50,6 +51,13 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                             variant={tab === show ? 'filled' : 'ghost'}
                             aria-current={tab === show ? 'page' : undefined}
                             href={addressOf(tab)}
+                            onClick={(event: React.MouseEvent) => {
+                                if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+                                // Without a wait, the list would lack what is only just being stored.
+                                event.preventDefault();
+                                const go = () => router.visit(addressOf(tab));
+                                check.current?.leave(go, go);
+                            }}
                         >
                             {TABS[tab]} {now[tab].toLocaleString()}
                         </Button>
@@ -63,6 +71,7 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                 )}
 
                 <PhotoCheck
+                    ref={check}
                     photos={photos}
                     onChange={setPhotos}
                     end={(leave) => (
