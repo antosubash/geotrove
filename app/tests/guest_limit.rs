@@ -3,6 +3,7 @@ mod support;
 
 use std::num::NonZeroU32;
 
+use app::services::questions;
 use app::services::tokens::Holder;
 use app::settings;
 use futures_util::future::join_all;
@@ -41,5 +42,16 @@ async fn many_requests_with_one_token_at_once_are_all_counted(app: Application) 
     let answers = join_all((0..500).map(|_| ask())).await;
 
     assert!(answers.iter().all(|status| *status == 200), "{answers:?}");
+    Ok(())
+}
+
+/// Questions about rows and values have a limit that administrators can raise far above 100.
+#[laravel::test(app = counting_in_the_database)]
+async fn many_questions_at_once_are_all_counted(_app: Application) -> laravel::Result<()> {
+    feature::activate_with(settings::questions_per_minute, NonZeroU32::new(1_000).expect("some")).await?;
+
+    for counted in join_all((0..500).map(|_| questions::count("account:1"))).await {
+        counted?;
+    }
     Ok(())
 }
