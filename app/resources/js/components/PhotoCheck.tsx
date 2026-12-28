@@ -42,7 +42,7 @@ export default function PhotoCheck({ photos, onChange, end }: Props) {
     // The keys work wherever the focus is inside the section, so it starts there, and comes back when a button goes.
     useEffect(() => {
         if (!section.current?.contains(document.activeElement)) section.current?.focus({ preventScroll: true });
-    }, [isAtEnd, index, photo]);
+    }, [isAtEnd, index, photo, problems]);
     // The whole photo has to be in view, or the buttons would lie over its lower part and nobody would notice.
     useEffect(() => {
         if (photo) section.current?.scrollIntoView({ block: 'start' });
@@ -129,7 +129,7 @@ export default function PhotoCheck({ photos, onChange, end }: Props) {
                                 </Button>
                             )}
                             <Button size="sm" variant="ghost" onClick={() => dismiss(id)}>
-                                Leave it undecided
+                                Leave it as it is
                             </Button>
                         </div>
                     </Callout>
@@ -163,7 +163,7 @@ export default function PhotoCheck({ photos, onChange, end }: Props) {
                                     setLoaded({ address, isBroken: false });
                                 }}
                                 onError={() => setLoaded({ address, isBroken: true })}
-                                className="block max-h-[50dvh] max-w-full"
+                                className={`block max-w-full ${problems.length > 0 ? 'max-h-[40dvh]' : 'max-h-[50dvh]'}`}
                             />
                             {isLoaded &&
                                 photo.unsure.map(({ edges: [left, top, right, bottom] }, place) => (
