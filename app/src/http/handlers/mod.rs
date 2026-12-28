@@ -9,6 +9,7 @@ pub mod dataset_projects;
 pub mod datasets;
 pub mod downloads;
 pub mod grants;
+pub mod help;
 pub mod images;
 pub mod imports;
 pub mod institute_logo;
