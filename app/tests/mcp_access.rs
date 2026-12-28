@@ -4,9 +4,10 @@
 //! assistant needs, as `access-assistants.json` gives it to each person's:
 //!
 //! - `see` for a tool about a dataset. Everyone else gets the answer for a dataset that does not exist.
-//! - `edit` for a tool that changes a dataset, or helps to.
+//! - `propose` for a tool that changes a dataset, helps to, or asks its owner to.
 //! - `none` for a tool that takes no dataset. Its answer may name only datasets that the assistant may see.
 //!
+//! `unknown` is true if `send` names something that nobody has made, so that everyone gets an error.
 //! `write` is true for a tool that needs a token which may make changes, of a confirmed account. Any other gets the same answer for every
 //! dataset. `upload` is true for a tool that the assistant may also use for a dataset that it created.
 //!
@@ -37,6 +38,8 @@ const TOOLS: &str = include_str!("access-tools.json");
 #[serde(deny_unknown_fields)]
 struct Tool {
     right: Right,
+    #[serde(default)]
+    unknown: bool,
     #[serde(default)]
     write: bool,
     #[serde(default)]
@@ -122,7 +125,7 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
                         assert_eq!(refused.status(), 401, "{name} {case}");
                         continue;
                     }
-                    let refused = tool.write && (!may_write || !person.has_verified_email());
+                    let refused = tool.unknown || tool.write && (!may_write || !person.has_verified_email());
                     if refused && tool.right == Right::None {
                         let refused = call(&app, secret, &name, filled(&world, &tool.send)).await;
                         assert_eq!(refused["isError"], true, "{name} {case}: {refused}");

@@ -10,7 +10,7 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, invalid};
 use percent_encoding::percent_decode_str;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, DatasetKind, DatasetVersion, User};
@@ -130,59 +130,100 @@ pub async fn save(visitor: &Visitor, dataset: &mut Dataset, form: Details) -> la
 }
 
 async fn save_locked(dataset: &mut Dataset, form: Details) -> laravel::Result<()> {
-    // Not a rule on the field: `after_or_equal` also refuses an end date when there is no start.
-    let covers_from = form.covers_from.present().copied().unwrap_or(dataset.covers_from);
-    let covers_to = form.covers_to.present().copied().unwrap_or(dataset.covers_to);
-    if let (Some(from), Some(to)) = (covers_from, covers_to)
-        && to < from
-    {
-        invalid!(covers_to => "The data cannot end before it starts.");
-    }
-
-    let is_collection = dataset.kind == DatasetKind::Images;
-    if is_collection
-        && form
-            .licence
-            .present()
-            .is_some_and(|licence| !collections::is_choice(licence))
-    {
-        invalid!(licence => collections::refusal());
-    }
-    // What was not sent stays as it is.
-    let text = |sent: &Sometimes<Option<Entries>>, now: &str| match sent.present() {
-        Some(sent) => sent.clone().unwrap_or_default().0,
-        None => now.to_owned(),
-    };
-    let words = text(&form.keywords, &dataset.keywords);
-    let authors = text(&form.authors, &dataset.authors);
-    let description = match form.description.present() {
-        Some(sent) => sent.clone().unwrap_or_default(),
-        None => dataset.description.clone(),
-    };
-    let source_doi = match form.source_doi.present() {
-        Some(sent) => sent.as_deref().map(|typed| doi(typed).into_owned()),
-        None => dataset.source_doi.clone(),
-    };
-
-    let licence = form.licence.present().unwrap_or(&dataset.licence).clone();
-    if is_collection && dataset.licence != licence {
-        collections::change_licence(dataset.id, &dataset.licence, &licence).await?;
+    let new = Settled::after(dataset, &form);
+    new.check(dataset, &form)?;
+    if dataset.kind == DatasetKind::Images && dataset.licence != new.licence {
+        collections::change_licence(dataset.id, &dataset.licence, &new.licence).await?;
     }
 
     update!(dataset {
-        title: form.title.present().unwrap_or(&dataset.title).clone(),
-        description: description,
-        licence: licence,
-        keywords: keywords(&words).join("\n"),
-        authors: entries(&authors).join("\n"),
-        covers_from: covers_from,
-        covers_to: covers_to,
-        source_url: form.source_url.present().unwrap_or(&dataset.source_url).clone(),
-        source_doi: source_doi,
+        title: new.title,
+        description: new.description,
+        licence: new.licence,
+        keywords: new.keywords,
+        authors: new.authors,
+        covers_from: new.covers_from,
+        covers_to: new.covers_to,
+        source_url: new.source_url,
+        source_doi: new.source_doi,
     })
     .await?;
 
     Ok(())
+}
+
+/// All the details that people can edit, as they are stored.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Settled {
+    title: String,
+    description: String,
+    licence: String,
+    keywords: String,
+    authors: String,
+    covers_from: Option<Date>,
+    covers_to: Option<Date>,
+    source_url: Option<String>,
+    source_doi: Option<String>,
+}
+
+impl Settled {
+    pub fn of(dataset: &Dataset) -> Self {
+        Self {
+            title: dataset.title.clone(),
+            description: dataset.description.clone(),
+            licence: dataset.licence.clone(),
+            keywords: dataset.keywords.clone(),
+            authors: dataset.authors.clone(),
+            covers_from: dataset.covers_from,
+            covers_to: dataset.covers_to,
+            source_url: dataset.source_url.clone(),
+            source_doi: dataset.source_doi.clone(),
+        }
+    }
+
+    /// What the details would be with the form. What was not sent stays as it is.
+    pub fn after(dataset: &Dataset, form: &Details) -> Self {
+        let text = |sent: &Sometimes<Option<Entries>>, now: &str| match sent.present() {
+            Some(sent) => sent.clone().unwrap_or_default().0,
+            None => now.to_owned(),
+        };
+
+        Self {
+            title: form.title.present().unwrap_or(&dataset.title).clone(),
+            description: match form.description.present() {
+                Some(sent) => sent.clone().unwrap_or_default(),
+                None => dataset.description.clone(),
+            },
+            licence: form.licence.present().unwrap_or(&dataset.licence).clone(),
+            keywords: keywords(&text(&form.keywords, &dataset.keywords)).join("\n"),
+            authors: entries(&text(&form.authors, &dataset.authors)).join("\n"),
+            covers_from: form.covers_from.present().copied().unwrap_or(dataset.covers_from),
+            covers_to: form.covers_to.present().copied().unwrap_or(dataset.covers_to),
+            source_url: form.source_url.present().unwrap_or(&dataset.source_url).clone(),
+            source_doi: match form.source_doi.present() {
+                Some(sent) => sent.as_deref().map(|typed| doi(typed).into_owned()),
+                None => dataset.source_doi.clone(),
+            },
+        }
+    }
+
+    /// What depends on the dataset. `self` is what it would be with the form.
+    pub fn check(&self, dataset: &Dataset, form: &Details) -> laravel::Result<()> {
+        // Not a rule on the field: `after_or_equal` also refuses an end date when there is no start.
+        if let (Some(from), Some(to)) = (self.covers_from, self.covers_to)
+            && to < from
+        {
+            invalid!(covers_to => "The data cannot end before it starts.");
+        }
+        if dataset.kind == DatasetKind::Images
+            && form.licence.present().is_some()
+            && !collections::is_choice(&self.licence)
+        {
+            invalid!(licence => collections::refusal());
+        }
+
+        Ok(())
+    }
 }
 
 /// The lines that say something, without the spaces around them.

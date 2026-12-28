@@ -10,6 +10,8 @@ use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
 use moka::future::Cache;
 use moka::policy::EvictionPolicy;
+use rmcp::schemars::{self, JsonSchema};
+use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 use crate::models::DatasetVersion;
@@ -32,6 +34,16 @@ pub struct Colouring {
     pub range: bool,
     pub ramp: bool,
     pub classes: bool,
+}
+
+/// A place on the map, in degrees.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    /// From -180 to 180, positive to the east of Greenwich.
+    pub longitude: f64,
+    /// From -90 to 90, positive to the north of the equator.
+    pub latitude: f64,
 }
 
 pub struct Tiles {
@@ -133,6 +145,20 @@ impl Tiles {
     ) -> laravel::Result<Option<Preview>> {
         self.draw(files, version, move |cog| async move {
             geotrove_tiles::preview(&cog, bounds, &style).await
+        })
+        .await
+    }
+
+    /// The value of each band at a place, or `None` outside the raster. The map-ready copy of a raster with more than
+    /// four bands has only those that the map draws.
+    pub async fn values(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        Place { longitude, latitude }: Place,
+    ) -> laravel::Result<Option<Vec<Option<f64>>>> {
+        self.draw(files, version, move |cog| async move {
+            geotrove_tiles::values_at(&cog, longitude, latitude).await
         })
         .await
     }

@@ -44,6 +44,21 @@ pub async fn summary(
     Ok(Json(answer))
 }
 
+/// The values of a raster at one place.
+pub async fn values(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let (version, place) = asked(&auth, id, &request).await?;
+
+    let answer = questions::values(files, &version, place).await?;
+    log(&auth, &version, &request).await?;
+
+    Ok(Json(answer))
+}
+
 /// Checks access before the question, or a wrong question would get another answer than 404.
 async fn asked<T: DeserializeOwned>(
     auth: &Auth<User>,

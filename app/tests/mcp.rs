@@ -109,8 +109,10 @@ async fn pages_of_other_sites_cannot_ask(app: Application) -> laravel::Result<()
 #[laravel::test]
 async fn every_tool_says_whether_it_changes_something(app: Application) -> laravel::Result<()> {
     for tool in tools(&app, &assistant(&user().await?).await?).await {
-        let changes = ["create_dataset", "edit_dataset"].contains(&tool["name"].as_str().expect("a name"));
-        assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{tool}");
+        let reads = ["find_", "get_", "preview_", "prepare_", "check_", "read_", "summarise_"];
+        let name = tool["name"].as_str().expect("a name");
+        let reads = reads.iter().any(|start| name.starts_with(start));
+        assert_eq!(tool["annotations"]["readOnlyHint"], reads, "{tool}");
         assert!(
             tool["description"].as_str().is_some_and(|text| !text.is_empty()),
             "{tool}"
