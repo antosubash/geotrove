@@ -1,11 +1,13 @@
-import { Badge, Button, Callout, Heading, Input, Pagination, Select, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Heading, Input, Select, Text } from '@fluxui-dev/react';
 import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon, MapIcon } from '@fluxui-dev/react/icons';
 import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import CatalogMap from '@/components/CatalogMap';
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
+import Pagination from '@/components/Pagination';
 import AppLayout from '@/layouts/AppLayout';
+import { t, tc } from '@/lib/i18n';
 import { useWide } from '@/lib/use-wide';
 
 interface Filters {
@@ -63,11 +65,11 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
 
     return (
         <AppLayout>
-            <Head title="Catalog" />
+            <Head title={t('Catalog')} />
 
             <div className="max-w-3xl">
                 <Heading size="xl" level={1}>
-                    Catalog
+                    {t('Catalog')}
                 </Heading>
 
                 {Object.keys(errors).length > 0 && (
@@ -84,8 +86,8 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                     <Input
                         type="search"
                         name="q"
-                        aria-label="Search for words"
-                        placeholder="Search datasets"
+                        aria-label={t('Search for words')}
+                        placeholder={t('Search datasets')}
                         defaultValue={filters.q}
                         maxLength={200}
                     />
@@ -94,16 +96,16 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                         className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${withFilters ? '' : 'max-sm:hidden'}`}
                     >
                         <div className="col-span-2 sm:col-span-1">
-                            <Select name="kind" label="Type" defaultValue={filters.kind}>
-                                <Select.Option value="">Any</Select.Option>
-                                <Select.Option value="raster">Raster</Select.Option>
-                                <Select.Option value="vector">Vector</Select.Option>
-                                <Select.Option value="images">Photos</Select.Option>
+                            <Select name="kind" label={t('Type')} defaultValue={filters.kind}>
+                                <Select.Option value="">{t('Any')}</Select.Option>
+                                <Select.Option value="raster">{t('Raster')}</Select.Option>
+                                <Select.Option value="vector">{t('Vector')}</Select.Option>
+                                <Select.Option value="images">{t('Photos')}</Select.Option>
                             </Select>
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                            <Select name="licence" label="Licence" defaultValue={filters.licence}>
-                                <Select.Option value="">Any</Select.Option>
+                            <Select name="licence" label={t('Licence')} defaultValue={filters.licence}>
+                                <Select.Option value="">{t('Any')}</Select.Option>
                                 {offered.map((licence) => (
                                     <Select.Option key={licence} value={licence}>
                                         {licence}
@@ -114,7 +116,7 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                         <div className="col-span-2 sm:col-span-1">
                             <Input
                                 name="keyword"
-                                label="Keyword"
+                                label={t('Keyword')}
                                 list="catalog-keywords"
                                 defaultValue={filters.keyword}
                                 maxLength={255}
@@ -126,14 +128,14 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                                 ))}
                             </datalist>
                         </div>
-                        <Input type="date" name="from" label="Data from" defaultValue={filters.from} />
-                        <Input type="date" name="to" label="Data to" defaultValue={filters.to} />
+                        <Input type="date" name="from" label={t('Data from')} defaultValue={filters.from} />
+                        <Input type="date" name="to" label={t('Data to')} defaultValue={filters.to} />
                     </div>
                     {filters.bbox && <input type="hidden" name="bbox" value={filters.bbox} />}
                     {sort && <input type="hidden" name="sort" value={sort} />}
                     <div className="flex flex-wrap items-center gap-3">
                         <Button type="submit" variant="primary" icon={MagnifyingGlassIcon}>
-                            Search
+                            {t('Search')}
                         </Button>
                         <Button
                             className="sm:hidden"
@@ -142,14 +144,14 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                             aria-controls="catalog-filters"
                             onClick={() => setAsked(!asked)}
                         >
-                            {narrowing > 0 ? `Filters (${narrowing})` : 'Filters'}
+                            {narrowing > 0 ? t('Filters (:count)', { count: narrowing }) : t('Filters')}
                         </Button>
                         {filtered && (
                             <Button href="/catalog" variant="ghost">
-                                Clear filters
+                                {t('Clear filters')}
                             </Button>
                         )}
-                        {filters.bbox && <Badge>In the chosen map area</Badge>}
+                        {filters.bbox && <Badge>{t('In the chosen map area')}</Badge>}
                     </div>
                 </Form>
 
@@ -162,15 +164,15 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                     />
                 ) : (
                     <Button className="mt-4" icon={MapIcon} onClick={() => setMapAsked(true)}>
-                        Show map
+                        {t('Show map')}
                     </Button>
                 )}
 
                 <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-                    <Text role="status">{results.total === 1 ? '1 dataset' : `${results.total} datasets`}</Text>
+                    <Text role="status">{tc(results.total, ':count dataset', ':count datasets')}</Text>
                     <div className="w-44">
                         <Select
-                            aria-label="Order"
+                            aria-label={t('Order')}
                             // Without words the newest come first anyway.
                             value={!filters.q && order.chosen === 'newest' ? '' : order.chosen}
                             onValueChange={(chosen) => {
@@ -183,10 +185,10 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                                 );
                             }}
                         >
-                            <Select.Option value="">{filters.q ? 'Best match' : 'Newest first'}</Select.Option>
-                            {filters.q && <Select.Option value="newest">Newest first</Select.Option>}
-                            <Select.Option value="oldest">Oldest first</Select.Option>
-                            <Select.Option value="title">Title A to Z</Select.Option>
+                            <Select.Option value="">{filters.q ? t('Best match') : t('Newest first')}</Select.Option>
+                            {filters.q && <Select.Option value="newest">{t('Newest first')}</Select.Option>}
+                            <Select.Option value="oldest">{t('Oldest first')}</Select.Option>
+                            <Select.Option value="title">{t('Title A to Z')}</Select.Option>
                         </Select>
                     </div>
                 </div>
@@ -194,12 +196,12 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                 {results.total === 0 ? (
                     <Text className="mt-2">
                         {filtered
-                            ? 'Nothing matches. Try other words or fewer filters.'
+                            ? t('Nothing matches. Try other words or fewer filters.')
                             : auth.user?.email_verified_at
-                              ? 'There are no datasets for you here yet.'
+                              ? t('There are no datasets for you here yet.')
                               : auth.user
-                                ? 'Confirm your email address to see your datasets.'
-                                : 'Log in to see the datasets that are yours or shared with you.'}
+                                ? t('Confirm your email address to see your datasets.')
+                                : t('Log in to see the datasets that are yours or shared with you.')}
                     </Text>
                 ) : (
                     <DatasetList datasets={results.data} className="mt-3" />
@@ -208,7 +210,8 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                 {results.last_page > 1 && (
                     <Pagination
                         className="mt-6"
-                        paginator={results}
+                        current={results.current_page}
+                        last={results.last_page}
                         onPageChange={(page) => router.get('/catalog', { ...filters, page }, { preserveScroll: false })}
                     />
                 )}

@@ -3,7 +3,7 @@
 import { type GeoJSONSourceSpecification, Map } from 'maplibre-gl';
 
 import { areaOf, boundsOfArea } from '@/lib/map-area';
-import { keepNorthUp, overOutline, PLAIN_MAP } from '@/lib/outline-map';
+import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
 
 export interface Outlines {
     type: 'FeatureCollection';
@@ -54,7 +54,7 @@ export function createCatalogMap(
         // A searched area stays in view, so that searching it again finds the same.
         bounds: area ? boundsOfArea(area) : boundsOf(outlines),
         fitBoundsOptions: area ? {} : { padding: 24, maxZoom: 6 },
-        ...PLAIN_MAP,
+        ...plainMap(),
     });
     keepNorthUp(map);
 

@@ -5,6 +5,7 @@ use laravel::axum::http::Method;
 use laravel::container::Inject;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -233,7 +234,10 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
     deletions::confirm(&form.confirmation)?;
     deletions::delete(&dataset).await?;
 
-    Ok(redirect!(index).with("status", format!("“{}” has been deleted.", dataset.title)))
+    Ok(redirect!(index).with(
+        "status",
+        lang::get!("“:title” has been deleted.", title = dataset.title),
+    ))
 }
 
 pub async fn show(

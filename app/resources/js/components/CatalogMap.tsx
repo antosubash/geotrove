@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
+import { t } from '@/lib/i18n';
 import type { Found } from '@/lib/catalog-map';
 
 type Drawn = ReturnType<typeof import('@/lib/catalog-map').createCatalogMap>;
@@ -67,7 +68,7 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
         );
     }
     if (failed) {
-        return <Callout variant="warning" heading="The map cannot be shown" className="mt-6" />;
+        return <Callout variant="warning" heading={t('The map cannot be shown')} className="mt-6" />;
     }
 
     return (
@@ -75,19 +76,19 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
             <div
                 ref={element}
                 role="region"
-                aria-label="Map of dataset outlines"
+                aria-label={t('Map of dataset outlines')}
                 className="h-[40dvh] min-h-64 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
             />
             <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm" disabled={!drawn} onClick={() => drawn && onArea(drawn.area())}>
-                    Search this map area
+                    {t('Search this map area')}
                 </Button>
                 {shown && shown.outlines === 500 && shown.total > 500 && (
-                    <Text>The map shows at most 500 outlines. Narrow the search to see others.</Text>
+                    <Text>{t('The map shows at most 500 outlines. Narrow the search to see others.')}</Text>
                 )}
             </div>
             {picked.length > 0 && (
-                <ul className="flex flex-col gap-1" aria-label="Datasets at this place">
+                <ul className="flex flex-col gap-1" aria-label={t('Datasets at this place')}>
                     {picked.map((dataset) => (
                         <li key={dataset.id}>
                             <Link href={`/datasets/${dataset.id}`} className="underline wrap-anywhere">
