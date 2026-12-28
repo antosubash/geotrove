@@ -124,7 +124,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
 
 #[flag]
 pub fn open_registration() -> bool {
-    true
+    false
 }
 
 #[flag]

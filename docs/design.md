@@ -40,6 +40,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 - A dataset can switch to public on a set date, for example when a paper appears.
 - People who cannot find a dataset get “not found”, never “no permission”, so its existence stays hidden.
 - Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.
+- Only invited people and institute staff get an account, unless an administrator opens registration to everyone.
 - Administrators manage accounts and groups, and see no private data by default. They can open a dataset for one hour with a reason. The log records it, and the owner sees it.
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
   - **Withdrawing can be undone** and changes no file. The page says when and why to those who could already see it. No older version takes its place, because it may have the same fault, but each one keeps its own page. The owner still gets the file.

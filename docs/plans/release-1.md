@@ -247,7 +247,7 @@ An owner who shares with an address that has no verified account is offered to i
 
 The page shows who invites, but nothing of the dataset. The address is fixed. Opening the link proves that the person reads that mailbox, so the new account is verified.
 
-Anyone may register by default. With the setting `open_registration` at `false`, `/register` answers 404, and `accounts:invite {email}` on the server invites the first person, without a dataset. For that, `dataset_id` and `invited_by` may be empty.
+Only invited people may register by default, and `/register` answers 404. `accounts:invite {email}` on the server invites the first person, without a dataset. An administrator opens registration to everyone with the setting `open_registration`. For that, `dataset_id` and `invited_by` may be empty.
 
 **Tests**
 
@@ -627,7 +627,6 @@ None of these holds up the first tasks.
 | --- | --- | --- |
 | Institute servers or a cloud provider? | #56, and where backups go | backups to a folder |
 | Who does the outside security review? | #56 | public and sample data only |
-| May anyone register, or only invited people and staff? | opening the platform to others | anyone, as today |
 
 The others in [#60](https://github.com/antosubash/geotrove/issues/60) do not touch this release.
 

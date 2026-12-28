@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
+use app::settings;
 use laravel::axum::http::{Method, header};
+use laravel::feature;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -52,6 +54,8 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         hold_all_back().await?;
+        // Otherwise the registration routes answer nobody.
+        feature::activate(settings::open_registration).await?;
         let people = people().await?;
         let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;

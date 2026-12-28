@@ -16,21 +16,21 @@ fn stored() -> Application {
 
 #[laravel::test(app = stored)]
 async fn a_change_takes_effect_without_a_restart(app: Application) {
-    app.get("/register").await.assert_ok();
-    app.command("settings:set open_registration false")
+    app.get("/register").await.assert_not_found();
+    app.command("settings:set open_registration true")
         .await
         .assert_successful()
-        .assert_error_output_contains("open_registration is now false.");
-    app.get("/register").await.assert_not_found();
+        .assert_error_output_contains("open_registration is now true.");
+    app.get("/register").await.assert_ok();
     app.get("/login")
         .await
         .assert_inertia()
-        .equals("registration_open", false);
+        .equals("registration_open", true);
 
-    app.command("settings:set open_registration true")
+    app.command("settings:set open_registration false")
         .await
         .assert_successful();
-    app.get("/register").await.assert_ok();
+    app.get("/register").await.assert_not_found();
 }
 
 #[laravel::test(app = stored)]
@@ -58,6 +58,7 @@ async fn a_setting_can_go_back_to_its_default(app: Application) {
 
 #[laravel::test(app = stored)]
 async fn a_value_that_cannot_work_is_refused(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let most = 10_000 * PART_SIZE;
     app.command(&format!("settings:set upload_limit {most}"))
         .await
@@ -105,10 +106,9 @@ async fn reset(app: &Application, name: &str) -> laravel::Result<TestResponse> {
 
 #[laravel::test(app = stored)]
 async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> laravel::Result<()> {
-    change(&app, "open_registration", Some("false"))
-        .await?
-        .assert_redirect();
     app.get("/register").await.assert_not_found();
+    change(&app, "open_registration", Some("true")).await?.assert_redirect();
+    app.get("/register").await.assert_ok();
 
     for (value, shown) in [(Some("2000"), "2000"), (Some("+0050"), "50"), (None, "1000000000")] {
         match value {
@@ -129,6 +129,7 @@ async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> lar
 
 #[laravel::test(app = stored)]
 async fn the_page_says_why_a_value_does_not_work(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let number = "Enter a whole number of bytes above 0, such as 1000000000 for 1 GB.";
     let too_large = format!(
         "This value does not work: give a number of bytes from 1 to {}.",
