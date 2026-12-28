@@ -178,7 +178,7 @@ async fn the_assistant_that_created_a_dataset_cannot_read_it(app: Application) -
             for private in &world.private[1..] {
                 assert!(!allowed.to_string().contains(private), "{name}: {allowed}");
             }
-            Grant::give(dataset.id, world.people.named("colleague").id, None).await?;
+            Grant::give(dataset.id, world.people.named("colleague").id, GrantRole::Viewer, None).await?;
             assert_hidden(&app, &world, creator.plain_text(), &name, &tool, "after sharing").await;
         } else {
             assert_hidden(&app, &world, creator.plain_text(), &name, &tool, "its creator").await;

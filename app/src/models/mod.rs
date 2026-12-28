@@ -18,7 +18,7 @@ pub use attachment::Attachment;
 pub use dataset::{AgreedAccess, Dataset, DatasetKind};
 pub use dataset_deletion::DatasetDeletion;
 pub use dataset_version::{DatasetVersion, Kind, Status, table_name};
-pub use grant::Grant;
+pub use grant::{Grant, GrantRole};
 pub use group::{Group, GroupMember};
 pub use image::{Image, ImageSize, ImageState};
 pub use invitation::Invitation;

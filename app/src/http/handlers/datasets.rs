@@ -281,6 +281,7 @@ async fn page_of(
             json!({
                 "id": invitation.id,
                 "email": invitation.email,
+                "role": invitation.role,
                 "access_until": invitation.access_until,
                 "expires_at": invitation.expires_at,
             })
@@ -313,7 +314,7 @@ async fn page_of(
         _ => None,
     };
     let map = match &ready {
-        Some(version) => map::of(tiles, files, version, is_owner).await.map(|drawn| drawn.map),
+        Some(version) => map::of(tiles, files, version, can_edit).await.map(|drawn| drawn.map),
         None => None,
     };
     let attachments = match &ready {
@@ -340,8 +341,8 @@ async fn page_of(
         })
     });
 
-    // Only the owner follows an upload and its conversion, and learns why one failed.
-    let latest = if is_owner { latest(&dataset).await? } else { None };
+    // Only those who may upload follow an upload and its conversion, and learn why one failed.
+    let latest = if can_edit { latest(&dataset).await? } else { None };
 
     // Its name only for those who may open its page.
     let project = match dataset.project_id {
@@ -359,6 +360,7 @@ async fn page_of(
         props! {
             "dataset" => shown,
             is_owner,
+            can_edit,
             project,
             seen_by,
             "agreed_access" => agreed_access.filter(|_| is_owner),

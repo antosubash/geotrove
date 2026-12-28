@@ -3,6 +3,7 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -16,12 +17,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "held back, shared with nobody": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -35,12 +38,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "open to assistants": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -54,12 +59,14 @@
         "former staff": "none",
         "colleague through a group": "see",
         "colleague": "see",
+        "editor": "see",
         "owner": "see"
     },
     "open to assistants, shared with nobody": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -73,12 +80,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "edit"
     },
     "open to assistants, someone is invited": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -92,12 +101,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "see"
     },
     "open to assistants, private project may open it later": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -111,12 +122,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "see"
     },
     "open to assistants, project members see it": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "see",
         "project member": "see",
@@ -130,12 +143,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "see"
     },
     "project members see it": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -149,12 +164,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "public": {
         "stranger": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
+        "expired editor": "see",
         "former group member": "see",
         "project owner": "see",
         "project member": "see",
@@ -168,12 +185,14 @@
         "former staff": "see",
         "colleague through a group": "see",
         "colleague": "see",
+        "editor": "see",
         "owner": "see"
     },
     "public, but only project members see it": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -187,12 +206,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "open to assistants, staff see it": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -206,12 +227,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "see"
     },
     "staff see it": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -225,12 +248,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "public from tomorrow": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -244,12 +269,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "open to assistants, public from tomorrow": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -263,12 +290,14 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "see"
     },
     "public since yesterday": {
         "stranger": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
+        "expired editor": "see",
         "former group member": "see",
         "project owner": "see",
         "project member": "see",
@@ -282,12 +311,14 @@
         "former staff": "see",
         "colleague through a group": "see",
         "colleague": "see",
+        "editor": "see",
         "owner": "see"
     },
     "public since yesterday, but only project members see it": {
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "none",
         "project member": "none",
@@ -301,6 +332,7 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     }
 }

@@ -232,6 +232,7 @@ async fn nobody_but_the_owner_can_share_or_stop_sharing(app: Application) -> lar
         .collect();
     refused.push(("colleague", Some(&people.colleague)));
     refused.push(("colleague through a group", Some(&people.grouped)));
+    refused.push(("editor", Some(&people.editor)));
 
     for (who, person) in refused {
         // A wrong form must not answer differently either.
@@ -324,7 +325,7 @@ async fn only_the_owner_learns_who_has_access(app: Application) -> laravel::Resu
         .acting_as(&people.owner)
         .await
         .assert_inertia()
-        .has_count("grants", 5);
+        .has_count("grants", 7);
     let page = app.get(&url).acting_as(&people.colleague).await;
     page.assert_inertia().has_count("grants", 0).equals("is_owner", false);
     assert!(!page.text().contains(&people.owner.email));

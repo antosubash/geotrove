@@ -2,7 +2,7 @@ mod support;
 
 use app::http::handlers::datasets;
 use app::mail::InvitationEmail;
-use app::models::{Dataset, Grant, Invitation, User};
+use app::models::{Dataset, Grant, GrantRole, Invitation, User};
 use app::settings;
 use laravel::auth::social::Provider;
 use laravel::mail::{self, MailFake};
@@ -772,6 +772,34 @@ async fn an_invitation_does_not_open_a_disabled_account(app: Application) -> lar
     assert_eq!(Grant::query().count().await?, 0);
     // The invitation still works once the account is enabled.
     app.get(&link).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invited_person_gets_the_role_of_the_newest_invitation(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let owner = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    for (role, email, expected) in [
+        ("editor", PARTNER, GrantRole::Editor),
+        ("viewer", "other@example.org", GrantRole::Viewer),
+    ] {
+        for role in ["viewer", "editor", role] {
+            app.post(format!("/datasets/{}/invitations", dataset.id))
+                .form([("email", email), ("role", role)])
+                .acting_as(&owner)
+                .await
+                .assert_valid(&[]);
+        }
+        join(&app, &newest_link(&mail)).await.assert_redirect();
+        let person = account(email).await?.expect("an account");
+        let given = Grant::query()
+            .filter(Grant::user_id.eq(person.id))
+            .first_or_fail()
+            .await?;
+        assert_eq!(given.role, expected, "{email}");
+    }
 
     Ok(())
 }

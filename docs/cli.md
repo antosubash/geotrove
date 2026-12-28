@@ -29,6 +29,7 @@ geotrove release VERSION
 geotrove download DATASET --to snow.tif
 geotrove edit DATASET --description "Measured every winter."
 geotrove share DATASET ben@example.org --until 2027-01-31
+geotrove share DATASET ben@example.org --editor
 geotrove grants DATASET
 geotrove unshare DATASET ben@example.org
 ```

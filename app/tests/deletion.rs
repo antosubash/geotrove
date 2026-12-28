@@ -5,7 +5,9 @@ mod support;
 use std::path::Path;
 
 use app::jobs::ImportZenodo;
-use app::models::{AccessLog, Dataset, DatasetDeletion, DatasetKind, DatasetVersion, Grant, Invitation, Status, User};
+use app::models::{
+    AccessLog, Dataset, DatasetDeletion, DatasetKind, DatasetVersion, Grant, GrantRole, Invitation, Status, User,
+};
 use app::policies::Visitor;
 use app::services::large_files::LargeFiles;
 use app::services::{deletions, invitations, uploads};
@@ -81,6 +83,7 @@ async fn deleting_leaves_no_file_and_no_answer(app: Application) -> laravel::Res
         Some(invitations::Offer {
             dataset,
             owner,
+            role: GrantRole::Viewer,
             access_until: None,
         }),
     )
@@ -326,11 +329,12 @@ async fn nothing_can_be_added_to_a_deleted_dataset(app: Application) -> laravel:
     };
     let upload = uploads::start(&files, &Visitor::in_browser(Some(owner.clone())), &dataset, file, kind).await;
     assert_eq!(upload.unwrap_err().status(), 404);
-    let grant = deletions::gone_is_404(Grant::give(dataset.id, user().await?.id, None).await);
+    let grant = deletions::gone_is_404(Grant::give(dataset.id, user().await?.id, GrantRole::Viewer, None).await);
     assert_eq!(grant.unwrap_err().status(), 404);
     let offer = invitations::Offer {
         dataset: &dataset,
         owner: &owner,
+        role: GrantRole::Viewer,
         access_until: None,
     };
     let invited = invitations::invite("partner@example.org", Some(offer)).await;

@@ -83,6 +83,9 @@ enum Command {
         /// The last day of the access, such as 2027-01-31.
         #[arg(long)]
         until: Option<jiff::civil::Date>,
+        /// Let them also change the dataset, and upload and release files.
+        #[arg(long)]
+        editor: bool,
     },
     /// End someone's access, after you type the address again.
     Unshare { dataset: String, email: String },
@@ -125,7 +128,12 @@ async fn run(command: Command) -> anyhow::Result<()> {
         Command::Release { version } => commands::release(&version).await,
         Command::Download { dataset, to, force } => download::run(&dataset, to, force).await,
         Command::Grants { dataset, json } => commands::grants(&dataset, json).await,
-        Command::Share { dataset, email, until } => commands::share(&dataset, &email, until).await,
+        Command::Share {
+            dataset,
+            email,
+            until,
+            editor,
+        } => commands::share(&dataset, &email, until, editor).await,
         Command::Unshare { dataset, email } => commands::unshare(&dataset, &email).await,
     }
 }
