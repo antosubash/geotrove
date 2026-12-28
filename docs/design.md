@@ -55,6 +55,7 @@ What an outside assistant reads goes to the company that runs it. So a person's 
 - **Owners decide.** An assistant can read public datasets, and others only if the owner has turned on “AI assistants may read this”. The setting always starts off, and only the owner can change it, in the browser. Otherwise the assistant gets “not found”.
 - **An assistant may read, upload and edit on its own.** Sharing, publishing and deleting wait until the person confirms them in the browser, because text inside a dataset can hold instructions meant to trick an assistant. So does any change to a dataset that others can find or open, now or from a set date, since it could carry private data to them.
 - **Every token and connection has limits.** It is read-only or read-and-write, has an end date, and can be ended at once.
+- **Questions, not a query language.** Assistants and scripts can filter, sort and sum up the rows of a vector file. They pick from fixed lists, so a question cannot reach another file or the network. Settings limit how many there are and how long each may take.
 - **AI features inside the app are off by default.** The institute picks the provider, or runs a model on its own server. An outside provider gets only what an outside assistant could read.
 
 The platform cannot always tell a person from an agent. Everything that comes through MCP counts as an assistant, and so does a token marked “for an AI assistant”. An agent that uses the command line with an ordinary token, or controls the person's own browser, looks like that person.

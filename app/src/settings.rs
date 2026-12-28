@@ -20,6 +20,10 @@ pub use self::mail::{Encryption, MailServer};
 pub use self::secret::Secret;
 use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
+/// Also the limits while there is no value, because questions without a limit could keep the server busy for ever.
+pub const QUESTION_SECONDS: NonZeroU32 = NonZeroU32::new(20).unwrap();
+pub const QUESTIONS_PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).unwrap();
+
 /// What `settings:list` says about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -58,6 +62,11 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "guest_downloads" => {
             "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
              a confirmed account"
+        }
+        "question_seconds" => "How long the answer to a question about the data of one dataset may take, in seconds",
+        "questions_per_minute" => {
+            "How many questions about the data of datasets each token may ask in a minute. People without a token \
+             count by their network address"
         }
         _ => return None,
     })
@@ -120,6 +129,16 @@ pub fn guest_tiles() -> Option<NonZeroU32> {
 #[flag]
 pub fn guest_downloads() -> Option<NonZeroU32> {
     NonZeroU32::new(60)
+}
+
+#[flag]
+pub fn question_seconds() -> Option<NonZeroU32> {
+    Some(QUESTION_SECONDS)
+}
+
+#[flag]
+pub fn questions_per_minute() -> Option<NonZeroU32> {
+    Some(QUESTIONS_PER_MINUTE)
 }
 
 #[flag]

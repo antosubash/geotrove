@@ -2097,9 +2097,11 @@ dependencies = [
 name = "geotrove"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
  "async-trait",
  "base64",
  "futures-util",
+ "geotrove-tables",
  "geotrove-tiles",
  "html5ever",
  "http-body",
@@ -2110,6 +2112,7 @@ dependencies = [
  "mimalloc",
  "moka",
  "object_store",
+ "parquet",
  "percent-encoding",
  "reqwest-ssrf-guard",
  "rmcp",
@@ -2173,6 +2176,23 @@ dependencies = [
  "zip",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "geotrove-tables"
+version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "arrow-cast",
+ "arrow-schema",
+ "bytes",
+ "parquet",
+ "rustix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
