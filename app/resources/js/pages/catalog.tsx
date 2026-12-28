@@ -9,6 +9,7 @@ import Pagination from '@/components/Pagination';
 import AppLayout from '@/layouts/AppLayout';
 import { t, tc } from '@/lib/i18n';
 import { useWide } from '@/lib/use-wide';
+import { licenceName } from '@/lib/licence';
 
 interface Filters {
     q: string;
@@ -108,7 +109,7 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                                 <Select.Option value="">{t('Any')}</Select.Option>
                                 {offered.map((licence) => (
                                     <Select.Option key={licence} value={licence}>
-                                        {licence}
+                                        {licenceName(licence)}
                                     </Select.Option>
                                 ))}
                             </Select>
