@@ -133,6 +133,10 @@ impl World {
                 of_version.push(attachment.id.to_string());
             }
             of_version.extend([version.id.to_string(), version.original_name.clone()]);
+            values.extend([
+                ("longitude", raster::LONGITUDE.to_string()),
+                ("latitude", raster::LATITUDE.to_string()),
+            ]);
             if let Some((z, (x, y))) = tile {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
             }

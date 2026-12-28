@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import {
-    applyStyle,
-    createDatasetMap,
-    datasetStyle,
-    hideLayers,
-    popupContent,
-    setLook,
-    type MapVersion,
-} from './dataset-map';
+import { applyStyle, createDatasetMap, datasetStyle, hideLayers, setLook, type MapVersion } from './dataset-map';
 
 type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
 
@@ -37,6 +29,9 @@ vi.mock('maplibre-gl', () => ({
         }
         addControl() {}
         style: any;
+        getCanvas() {
+            return { addEventListener() {} };
+        }
         setStyle(style: any) {
             this.style = style;
             this.tiles = style.sources.data.tiles;
@@ -288,25 +283,5 @@ describe('hideLayers', () => {
         } as never);
 
         expect([...new Set(drawn(seen.style))]).toEqual(['countries']);
-    });
-});
-
-describe('popupContent', () => {
-    it('shows markup in a name or a value as plain text', () => {
-        const element = () => ({ children: [] as unknown[], className: '', textContent: '', append: vi.fn() });
-        const made: ReturnType<typeof element>[] = [];
-        vi.stubGlobal('document', {
-            createElement: () => {
-                made.push(element());
-                return made.at(-1);
-            },
-        });
-        const markup = '<img src=x onerror=alert(1)>';
-
-        popupContent([markup, 'missing'], { [markup]: markup });
-
-        // `textContent` only, so nothing is read as HTML.
-        expect(made.map((one) => one.textContent)).toEqual(['', markup, markup, 'missing', '–']);
-        expect(made.some((one) => 'innerHTML' in one)).toBe(false);
     });
 });
