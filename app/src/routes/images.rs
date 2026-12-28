@@ -12,4 +12,5 @@ pub fn routes(route: &mut Router) {
     route.get("/images/{image}/original", images::original);
     route.get("/images/{image}/{size}", images::show);
     route.patch("/images/{image}", images::update);
+    route.delete("/images/{image}", checks::destroy);
 }

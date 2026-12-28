@@ -67,18 +67,20 @@ awk -F '\t' '
 # a failed import, and under images/ only what `required_files` names, which leaves out every photo of a version
 # that is not ready.
 deleted=$(deletions "$folder")
+photos=$(deletions "$folder" photo-deletions.tsv)
 required=$(required_files "$folder/database.dump")
 versions=$(restorable_versions "$folder/database.dump")
 files=$(awk -F '\t' '
     FILENAME == ARGV[1] { deleted[$1] = 1; next }
     FILENAME == ARGV[2] { named[$2] = 1; next }
-    FILENAME == ARGV[3] { known[$1] = 1; next }
+    FILENAME == ARGV[3] { photo[$1] = 1; next }
+    FILENAME == ARGV[4] { known[$1] = 1; next }
     { split($1, parts, "/") }
     parts[2] in deleted { next }
-    parts[1] == "images" && !($1 in named) { next }
+    parts[1] == "images" && (!($1 in named) || parts[3] in photo) { next }
     (parts[1] == "originals" || parts[1] == "derived" || parts[1] == "attachments") && !(parts[2] in known) { next }
     { print $1 }
-' <(deleted_versions "$folder") <(printf '%s\n' "$required") - "$folder/files.tsv" <<<"$versions")
+' <(deleted_versions "$folder") <(printf '%s\n' "$required") <(deleted_photos "$folder") - "$folder/files.tsv" <<<"$versions")
 
 # The files first, so that the database never names one that is not there.
 if [ -n "$files" ]; then
@@ -112,6 +114,46 @@ SELECT to_regclass('dataset_deletions') IS NOT NULL AS has_list \gset
             SELECT FROM dataset_deletions AS known
             WHERE known.dataset_id = deleted.dataset_id AND known.version_id IS NOT DISTINCT FROM deleted.version_id
         );
+\endif
+SQL
+    } | docker compose exec -T db psql -U geotrove -d geotrove_restore -v ON_ERROR_STOP=1 -X -q --single-transaction
+fi
+if [ -n "$photos" ]; then
+    # What each version of the dump holds less without them, for the space that its owner uses. A photo
+    # that was deleted before any backup had copied it has no size here, and goes on counting.
+    freed=$(awk -F '\t' '
+        FILENAME == ARGV[1] { photo[$1] = 1; next }
+        FILENAME == ARGV[2] { named[$2] = 1; next }
+        { split($1, parts, "/") }
+        parts[1] == "images" && ($1 in named) && parts[3] in photo { bytes[parts[2]] += $2 }
+        END { for (version in bytes) printf "%s\t%.0f\n", version, bytes[version] }
+    ' <(printf '%s\n' "$photos") <(printf '%s\n' "$required") "$folder/files.tsv")
+    {
+        cat <<'SQL'
+CREATE TEMP TABLE deleted (image_id uuid, version_id uuid, deleted_at timestamptz);
+COPY deleted FROM STDIN;
+SQL
+        printf '%s\n\\.\n' "$photos"
+        cat <<'SQL'
+CREATE TEMP TABLE freed (version_id uuid, bytes bigint);
+COPY freed FROM STDIN;
+SQL
+        [ -z "$freed" ] || printf '%s\n' "$freed"
+        printf '\\.\n'
+        cat <<'SQL'
+-- A dump from before there were photos has none of these tables.
+SELECT to_regclass('images') IS NOT NULL AS has_photos \gset
+\if :has_photos
+    -- An archive that nobody has measured has no number, and counts as a whole.
+    UPDATE dataset_versions SET derived_bytes = greatest(derived_bytes - freed.bytes, 0)
+        FROM freed WHERE freed.version_id = dataset_versions.id AND derived_bytes IS NOT NULL;
+    DELETE FROM images WHERE id IN (SELECT image_id FROM deleted);
+\endif
+SELECT to_regclass('image_deletions') IS NOT NULL AS has_list \gset
+\if :has_list
+    INSERT INTO image_deletions (image_id, version_id, deleted_at)
+        SELECT image_id, version_id, deleted_at FROM deleted
+        WHERE NOT EXISTS (SELECT FROM image_deletions AS known WHERE known.image_id = deleted.image_id);
 \endif
 SQL
     } | docker compose exec -T db psql -U geotrove -d geotrove_restore -v ON_ERROR_STOP=1 -X -q --single-transaction

@@ -78,6 +78,7 @@ flowchart TB
 | `access_logs` | gains `image_id nullable`; `user_id`, `version_id` and `bytes_from` become nullable; `action` gains the actions on images |
 | `grants` | gains `role enum[viewer,editor]`, viewer by default |
 | `images` | `id uuid, dataset_id, version_id, name, checksum, original_key nullable, current_run_id nullable, taken_at nullable, position geometry(Point,4326) nullable, direction nullable, licence nullable, credit nullable, source_url nullable, state enum[waiting,cleaned,checked,failed], failure_reason nullable, cover_tries, cover_after nullable, cover_areas jsonb nullable, withheld_at nullable, timestamps`, unique on dataset and checksum |
+| `image_deletions` | `image_id, version_id, deleted_at, files_deleted_at nullable`, without foreign keys, for photos deleted one by one |
 | `image_runs` | `id uuid, image_id, models jsonb, areas jsonb, unsure jsonb, checked_by nullable, checked_at nullable, created_at` |
 | `projects` | `id uuid, name, owner_id, access enum[private,shared,public], timestamps` |
 | `project_members` | `project_id, user_id, role enum[viewer,contributor], expires_at nullable`, unique on project and user |
@@ -92,7 +93,7 @@ flowchart TB
 
 **An archive is a version** of kind `images`, so it uses the upload routes and the statuses of the thin slice. The archive is stored as `originals/{ver}/source.photos.zip`. Unpacking and decoding happen in the image service, never in the worker, which has the storage's keys. The worker then stores the results and deletes the archive, because it holds every original. `GET /versions/{version}/download` answers 404 for this kind, to the owner too. The archive of a failed version is deleted as well, with whatever photos were stored of it; the hourly `conversions:clean` tries again if the storage did not answer. Two archives of one collection are stored one after the other, because the second must know which photos the first one added. `meta` of a ready version is `{"photos": 200, "duplicates": 1, "skipped": 2}`, where `photos` counts the new ones, and `duplicates` also those that the collection had already. A photo that could not be read counts as there too, so uploading the same file again does not try it again.
 
-**A backup** holds the originals and copies of the photos of every ready version, but no archive.
+**A backup** holds the originals and copies of the photos of every ready version, but no archive. Its list of deleted photos keeps a restore from bringing them back.
 
 **The image service is the converter.** A job for it has `{"kind":"images"}` in `job.json` and the archive as `source/source.zip`; the other files are those of [Task 4 of the thin slice](thin-slice.md#task-4-conversion). `size.json` holds 3 times what the photos unpack to, because a copy of a strongly compressed photo is larger than the photo. `meta` in `result.json` is:
 
@@ -240,9 +241,9 @@ The owner checks, or someone the owner names as editor. Checkers see cleaned ima
 - **Check** says that a covered copy may be shown. `POST /images/{image}/check` names the `run` that was on the screen, and gets 409 if another copy has replaced it, so nobody approves a copy that they have not seen. The page shows one photo at a time, 60 in a list: those with something uncovered first, then those with the most doubts. `GET /datasets/{dataset}/check` takes `show=open|checked|withheld` and `skip`, the number of photos stepped over.
 - **Withhold** hides an image from everyone but the owner and checkers at once, before or after sharing. It can be undone.
 - **Cover more** marks a missed face or plate by hand and covers it in the full clean copy, so it also works when the original is gone. In the same transaction, the image goes from `checked` back to `waiting`, so the old copy is refused to others at once, also if the new run fails. `POST /images/{image}/areas` takes the `run` that was on the screen and up to 100 `areas`, each as left, top, right and bottom. They stay in `images.cover_areas` until a run has covered them. The models do not look again, so the new run names those that have looked before, and it comes before photos that still wait for the models. A doubt that lies wholly inside a marked place is settled and leaves `unsure`. Without `areas`, the same address tries a photo again that has failed.
-- **Delete** removes the image and its original for good. Only the owner can do this.
+- **Delete** removes the image and its original for good. Only the owner can do this, and confirms it in a dialog. The row goes at once, with a line in `image_deletions`. A job then removes the files, and the hourly `deletions:clean` repeats that for two hours, because a worker may still store copies. Uploading the same photo again adds it as a new one.
 
-The access log records who withheld or deleted what, and who ended that, as the actions `withhold` and `show_again`, with the file name of the photo.
+The access log records who withheld or deleted what, and who ended that, as the actions `withhold`, `show_again` and `delete_photo`, with the file name of the photo.
 
 ## Reports
 

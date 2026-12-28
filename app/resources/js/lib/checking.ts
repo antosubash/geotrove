@@ -7,21 +7,24 @@ import type { Edges } from '@/lib/places';
 
 export type Show = 'open' | 'checked' | 'withheld';
 
-/** Where a photo is. One that waits is in no list until it is covered. */
-export type Group = Show | 'waiting';
+/** Where a photo is. One that waits is in no list until it is covered, and one that is deleted is in none any more. */
+export type Group = Show | 'waiting' | 'deleted';
+
+/** How many there are. Nobody counts those that are deleted. */
+export type Counts = Record<Exclude<Group, 'deleted'>, number>;
 
 export interface CheckedPhoto {
     id: string;
     name: string;
     taken_at: string | null;
-    state: 'waiting' | 'cleaned' | 'checked';
+    state: 'waiting' | 'cleaned' | 'checked' | 'deleted';
     withheld: boolean;
     run: string;
     unsure: { edges: Edges; reason: Doubt }[];
 }
 
 /** Places are to be covered too. */
-export type Decision = 'check' | 'withhold' | 'show again' | Edges[];
+export type Decision = 'check' | 'withhold' | 'show again' | 'delete' | Edges[];
 
 /** The photo once the decision is stored. */
 export function after(photo: CheckedPhoto, decision: Decision): CheckedPhoto {
@@ -33,37 +36,39 @@ export function after(photo: CheckedPhoto, decision: Decision): CheckedPhoto {
             return { ...photo, withheld: true };
         case 'show again':
             return { ...photo, withheld: false };
+        case 'delete':
+            return { ...photo, state: 'deleted' };
     }
 }
 
 export function groupOf(photo: CheckedPhoto): Group {
-    if (photo.state === 'waiting') return 'waiting';
+    if (photo.state === 'waiting' || photo.state === 'deleted') return photo.state;
     if (photo.withheld) return 'withheld';
 
     return photo.state === 'checked' ? 'checked' : 'open';
 }
 
 /** The numbers of the server, with what has been decided since it gave them. */
-export function countsNow(
-    counts: Record<Group, number>,
-    before: CheckedPhoto[],
-    now: CheckedPhoto[],
-): Record<Group, number> {
-    const result = { ...counts };
+export function countsNow(counts: Counts, before: CheckedPhoto[], now: CheckedPhoto[]): Counts {
+    const result = { ...counts, deleted: 0 };
     before.forEach((photo, index) => {
         result[groupOf(photo)] -= 1;
         result[groupOf(now[index]!)] += 1;
     });
 
-    return result;
+    const { deleted: _, ...left } = result;
+
+    return left;
 }
 
 function requestOf(run: string, decision: Decision): [action: string, init: RequestInit] {
     if (typeof decision !== 'string')
-        return ['areas', { method: 'POST', body: JSON.stringify({ run, areas: decision }) }];
-    if (decision === 'check') return ['check', { method: 'POST', body: JSON.stringify({ run }) }];
+        return ['/areas', { method: 'POST', body: JSON.stringify({ run, areas: decision }) }];
+    if (decision === 'check') return ['/check', { method: 'POST', body: JSON.stringify({ run }) }];
 
-    return ['withhold', { method: decision === 'withhold' ? 'POST' : 'DELETE' }];
+    if (decision === 'delete') return ['', { method: 'DELETE' }];
+
+    return ['/withhold', { method: decision === 'withhold' ? 'POST' : 'DELETE' }];
 }
 
 export class NotStored extends Error {}
@@ -77,7 +82,7 @@ export async function decide(photo: { id: string; run: string }, decision: Decis
     let response: Response;
     try {
         // It goes on when the person leaves the page right after the last photo.
-        response = await fetch(`/images/${photo.id}/${action}`, { ...init, headers, keepalive: true });
+        response = await fetch(`/images/${photo.id}${action}`, { ...init, headers, keepalive: true });
     } catch {
         throw new NotStored('The connection was lost.');
     }

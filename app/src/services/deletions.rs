@@ -1,5 +1,5 @@
 //! Deletes datasets for good. The rows go at once, and with them all access. The files follow, and
-//! `dataset_deletions` remembers which.
+//! `dataset_deletions` remembers which. Single photos go the same way, with `image_deletions`.
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 
 use crate::jobs::DeleteFiles;
-use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Invitation};
+use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Image, ImageDeletion, Invitation};
 use crate::services::large_files::LargeFiles;
 
 /// The folders in the storage that hold a folder for each version.
@@ -123,6 +123,44 @@ pub async fn clean(files: &LargeFiles) -> laravel::Result<usize> {
         };
         // Trouble with one must not keep the others.
         if let Err(error) = remove_files(files, version_id).await {
+            laravel::report(error);
+        } else if deletion.deleted_at < settled {
+            update!(deletion {
+                files_deleted_at: laravel::now()
+            })
+            .await?;
+            done += 1;
+        }
+    }
+
+    Ok(done)
+}
+
+/// Removes the files of a photo, if it was deleted.
+pub async fn remove_files_of_photo(files: &LargeFiles, version_id: Uuid, image_id: Uuid) -> laravel::Result<()> {
+    let is_deleted = ImageDeletion::query()
+        .filter(ImageDeletion::image_id.eq(image_id) & ImageDeletion::version_id.eq(version_id))
+        .exists()
+        .await?;
+    if is_deleted {
+        files.remove_folder(&Image::folder(version_id, image_id)).await?;
+    }
+
+    Ok(())
+}
+
+/// The same as `clean`, for photos that were deleted one by one.
+pub async fn clean_photos(files: &LargeFiles) -> laravel::Result<usize> {
+    let deletions = ImageDeletion::query()
+        .filter(ImageDeletion::files_deleted_at.is_null())
+        .get()
+        .await?;
+    let settled = laravel::now().minus(LATEST_WRITE_HOURS.hours()).into();
+
+    let mut done = 0;
+    for mut deletion in deletions {
+        let folder = Image::folder(deletion.version_id, deletion.image_id);
+        if let Err(error) = files.remove_folder(&folder).await {
             laravel::report(error);
         } else if deletion.deleted_at < settled {
             update!(deletion {
