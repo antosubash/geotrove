@@ -31,6 +31,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
 - Datasets and projects can also be opened to all staff.
 - Administrators disable accounts and see storage use and failed conversions, but no private data.
+- Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
 
 ## Layout
@@ -68,6 +69,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A pull request that adds an environment variable says why the value cannot change after the start.
 - The type of a setting refuses a value that cannot work, so that it is never stored.
 - A setting that holds a secret is stored encrypted and never shown again.
+- Administrators change a setting on their page only if `settings::is_open_to_administrators` names it. Never add one that could open private data, such as where email goes or how people sign in.
 
 **Data**
 

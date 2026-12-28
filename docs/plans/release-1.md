@@ -198,6 +198,7 @@ For every situation and person, one more test compares the page with the catalog
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |
 | `GET /admin`, `/admin/accounts`, `/admin/storage`, `/admin/conversions`; `POST` and `DELETE /admin/accounts/{user}/disabled` | administrators | #49 |
+| `GET /admin/settings`, `PATCH` and `DELETE /admin/settings/{name}` | administrators | #95 |
 | `GET` and `PATCH /account`, `PUT` and `DELETE /account/email`, `GET /account/email/confirm`, `PUT /account/password` | signed in and verified, for their own account | #137 |
 | `/admin/groups` and its members; `POST /admin/datasets/{dataset}/openings`; `PATCH /admin/datasets/{dataset}/owner` | administrators | #68 |
 
@@ -473,6 +474,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 - a disabled account cannot sign in, its sessions and remembered sign-ins end at once, and it counts as a guest; people it shared with keep their access
 - an administrator cannot disable themselves
 - storage adds up originals, map copies, tables and attachments, for each account and in total
+- the settings page changes only the settings that cannot open private data, and never shows a secret
 
 **Done when** only administrators reach the screens.
 

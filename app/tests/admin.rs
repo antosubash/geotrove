@@ -13,7 +13,13 @@ use laravel::testing::prelude::*;
 use support::assistants::token;
 use support::{administrator, comparable, dataset_of, in_days, people, staff, user, version_of, ways_to_ask};
 
-const PAGES: [&str; 4] = ["/admin", "/admin/accounts", "/admin/storage", "/admin/conversions"];
+const PAGES: [&str; 5] = [
+    "/admin",
+    "/admin/accounts",
+    "/admin/storage",
+    "/admin/conversions",
+    "/admin/settings",
+];
 
 /// Signs in with the form, as a browser does. `acting_as` would skip the checks of the session.
 async fn sign_in(app: &Application, person: &User, remember: bool) -> TestResponse {

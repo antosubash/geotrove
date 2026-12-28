@@ -5,6 +5,7 @@
 
 pub mod accounts;
 pub mod conversions;
+pub mod settings;
 pub mod storage;
 
 use laravel::inertia::{self, Page, props};

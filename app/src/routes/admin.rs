@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::admin::{self, accounts, conversions, storage};
+use crate::http::handlers::admin::{self, accounts, conversions, settings, storage};
 use crate::http::middleware::administrators_only;
 
 pub fn routes(route: &mut Router) {
@@ -12,5 +12,8 @@ pub fn routes(route: &mut Router) {
         route.delete("/accounts/{user}/disabled", accounts::enable);
         route.get("/storage", storage::index);
         route.get("/conversions", conversions::index);
+        route.get("/settings", settings::index);
+        route.patch("/settings/{name}", settings::update);
+        route.delete("/settings/{name}", settings::destroy);
     });
 }
