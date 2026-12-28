@@ -35,11 +35,12 @@ const MORE_PLATE: Limits = Limits { least: 0.7, ..PLATE };
 /// How much wider and higher an area gets on each side, as a share of its own size.
 const MARGIN: f64 = 0.1;
 
-/// Below these, what is covered may be something else.
-const SURE_FACE: f64 = 0.35;
-const SURE_PLATE: f64 = 0.2;
+/// Below these, what is covered may be something else. They and the limits below were set by looking at what they flag in
+/// the photos of the trial. OWLv2 gives most people and vehicles a low score.
+const SURE_FACE: f64 = 0.3;
+const SURE_PLATE: f64 = 0.15;
 const PERSON: f64 = 0.15;
-const VEHICLE: f64 = 0.3;
+const VEHICLE: f64 = 0.35;
 /// The share of the photo's height from which a person or vehicle can show a face or a plate that someone could read.
 const NEAR: f64 = 0.1;
 /// Where one face is this small, others nearby are easily missed.
@@ -385,7 +386,7 @@ mod tests {
             faces: vec![sight],
             ..Found::default()
         };
-        assert_eq!(reasons(&face(sight(0.3, 0.4, 0.4, 0.5, 0.5))), [Reason::LowScore]);
+        assert_eq!(reasons(&face(sight(0.29, 0.4, 0.4, 0.5, 0.5))), [Reason::LowScore]);
         assert_eq!(reasons(&face(sight(0.9, 0.0, 0.4, 0.1, 0.5))), [Reason::CutOffFace]);
         assert_eq!(reasons(&face(sight(0.9, 0.9, 0.9, 0.95, 1.0))), [Reason::CutOffFace]);
         assert_eq!(reasons(&face(sight(0.9, 0.4, 0.4, 0.41, 0.42))), [Reason::SmallFace]);
