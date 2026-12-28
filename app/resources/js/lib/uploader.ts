@@ -1,6 +1,7 @@
 /** Sends a file to the server in parts. An upload that stopped continues when `uploadFile` is called again. */
 
 import { csrfToken } from '@/lib/csrf';
+import { t } from '@/lib/i18n';
 import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 
 const PARTS_AT_ONCE = 3;
@@ -163,7 +164,7 @@ async function stopIfKeptOut(): Promise<void> {
         throw new UploadStopped('signed-out', 'Your session has ended.');
     }
     if (status === 403) {
-        throw new UploadStopped('two-step', NEEDS_TWO_STEP);
+        throw new UploadStopped('two-step', t(NEEDS_TWO_STEP));
     }
 }
 

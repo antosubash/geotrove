@@ -1,6 +1,7 @@
 import { Input } from '@fluxui-dev/react';
 
 import CopyButton from '@/components/CopyButton';
+import { t } from '@/lib/i18n';
 
 /**
  * A value to take somewhere else, such as a token, with a button that copies it. The button that Flux puts into a field
@@ -19,9 +20,9 @@ export default function CopyField({ label, value }: { label: string; value: stri
             <div className="flex flex-wrap items-center gap-3">
                 <CopyButton
                     value={() => value}
-                    label="Copy"
-                    done="Copied"
-                    refused="Your browser did not copy it. Copy it from here."
+                    label={t('Copy')}
+                    done={t('Copied')}
+                    refused={t('Your browser did not copy it. Copy it from here.')}
                 />
             </div>
         </div>
