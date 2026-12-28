@@ -204,10 +204,12 @@ async fn owners_see_who_joined_a_group_that_reaches_their_dataset(app: Applicati
 
     add(&app, &admin, &group, &person.email).await.assert_valid(&[]);
 
-    let line = json!({ "kind": "member_added", "group": group.name, "person": person.name });
+    let line = json!({
+        "by": admin.name, "kind": "member_added", "group": group.name, "person": person.name, "email": person.email,
+    });
     let seen = changes(&app, &owner, &granted).await;
     assert_eq!(seen.len(), 1);
-    assert_eq!((&seen[0]["name"], &seen[0]["details"]), (&json!(admin.name), &line));
+    assert_eq!(seen[0]["details"], line);
     for (dataset, expected) in in_projects {
         let seen = changes(&app, &owner, &dataset).await;
         assert_eq!(seen.len(), usize::from(expected));
@@ -242,9 +244,12 @@ async fn owners_see_every_other_change_of_the_group(app: Application) -> laravel
     assert_eq!(
         seen,
         [
-            json!({ "kind": "group_deleted", "group": "Water" }),
-            json!({ "kind": "group_renamed", "group": "Water", "before": group.name }),
-            json!({ "kind": "member_removed", "group": group.name, "person": person.name }),
+            json!({ "by": admin.name, "kind": "group_deleted", "group": "Water" }),
+            json!({ "by": admin.name, "kind": "group_renamed", "group": "Water", "before": group.name }),
+            json!({
+                "by": admin.name, "kind": "member_removed", "group": group.name, "person": person.name,
+                "email": person.email,
+            }),
         ]
     );
 
@@ -270,6 +275,71 @@ async fn each_change_has_a_line_of_its_own_in_the_log(app: Application) -> larav
         .get()
         .await?;
     assert!(rows.iter().all(|row| row.user_id == Some(admin.id)));
+
+    Ok(())
+}
+
+/// Someone may have joined before the group could open anything, when there was no log to write that to.
+#[laravel::test]
+async fn owners_see_who_is_in_the_groups_and_who_added_them(app: Application) -> laravel::Result<()> {
+    let (admin, owner, person) = (administrator().await?, user().await?, user().await?);
+    let early = group_of(&[]).await?;
+    add(&app, &admin, &early, &person.email).await.assert_valid(&[]);
+    let (through_project, ended) = (group_of(&[&owner]).await?, group_of(&[&person]).await?);
+    let project = project_of(&owner, ProjectAccess::Shared).await?;
+    let mut dataset = dataset_of(&owner).await?;
+    grant_group(&dataset, &early, None).await?;
+    grant_group(&dataset, &ended, in_days(-1)).await?;
+    member_group(&project, &through_project, Role::Viewer, None).await?;
+    let id = dataset.id;
+    let groups = async || {
+        let page = app.get(format!("/datasets/{id}/log")).acting_as(&owner).await;
+        page.assert_inertia().page().props["groups"].clone()
+    };
+
+    let shown = groups().await;
+    assert_eq!(shown.as_array().map(Vec::len), Some(1), "{shown}");
+    assert_eq!(shown[0]["name"], early.name.as_str());
+    let member = &shown[0]["members"][0];
+    assert_eq!(
+        (&member["name"], &member["email"]),
+        (&json!(person.name), &json!(person.email))
+    );
+    assert_eq!(member["added_by"], admin.name.as_str());
+    assert!(member["added_at"].is_string());
+
+    update!(dataset {
+        project_id: project.id,
+        agreed_access: AgreedAccess::Shared,
+    })
+    .await?;
+    let names: Vec<_> = groups()
+        .await
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|group| group["name"].clone())
+        .collect();
+    assert_eq!(names, [json!(early.name), json!(through_project.name)]);
+
+    Ok(())
+}
+
+/// The record must not change when the administrator does, or closes their account.
+#[laravel::test]
+async fn the_record_keeps_the_name_of_an_administrator_who_is_gone(app: Application) -> laravel::Result<()> {
+    let (admin, owner, person) = (administrator().await?, user().await?, user().await?);
+    let group = group_of(&[]).await?;
+    let dataset = dataset_of(&owner).await?;
+    grant_group(&dataset, &group, None).await?;
+    add(&app, &admin, &group, &person.email).await.assert_valid(&[]);
+    User::query().filter(User::id.eq(admin.id)).delete().await?;
+
+    let seen = changes(&app, &owner, &dataset).await;
+    assert_eq!(seen[0]["details"]["by"], admin.name.as_str());
+    let page = app.get(format!("/datasets/{}/log", dataset.id)).acting_as(&owner).await;
+    page.assert_inertia()
+        .equals("groups.0.members.0.added_by", admin.name.as_str());
 
     Ok(())
 }

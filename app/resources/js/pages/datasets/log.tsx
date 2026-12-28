@@ -1,12 +1,20 @@
 import { Button, Heading, Table, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 
+import Person from '@/components/Person';
 import AppLayout from '@/layouts/AppLayout';
+import { day } from '@/lib/day';
 
-type Details =
-    | { kind: 'member_added' | 'member_removed'; group: string; person: string }
+type Details = { by: string } & (
+    | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
     | { kind: 'group_renamed'; group: string; before: string }
-    | { kind: 'group_deleted'; group: string };
+    | { kind: 'group_deleted'; group: string }
+);
+
+interface Group {
+    name: string;
+    members: { name: string; email: string; added_by: string | null; added_at: string }[];
+}
 
 interface Line {
     action: 'download' | 'open' | 'group_change';
@@ -25,9 +33,11 @@ interface Line {
 interface Props {
     dataset: { id: string; title: string };
     entries: { data: Line[]; prev_page_url: string | null; next_page_url: string | null };
+    /** Those that can open the dataset now. */
+    groups: Group[];
 }
 
-export default function Log({ dataset, entries }: Props) {
+export default function Log({ dataset, entries, groups }: Props) {
     return (
         <AppLayout>
             <Head title={`Access log of ${dataset.title}`} />
@@ -64,7 +74,9 @@ export default function Log({ dataset, entries }: Props) {
                                             {what(line)} · {when(line)}
                                         </Text>
                                     </Table.Cell>
-                                    <Table.Cell className="whitespace-normal max-sm:hidden">{what(line)}</Table.Cell>
+                                    <Table.Cell className="whitespace-normal wrap-anywhere max-sm:hidden">
+                                        {what(line)}
+                                    </Table.Cell>
                                     <Table.Cell className="whitespace-normal max-sm:hidden">{when(line)}</Table.Cell>
                                 </Table.Row>
                             ))}
@@ -79,13 +91,53 @@ export default function Log({ dataset, entries }: Props) {
                         Back to the dataset
                     </Button>
                 </div>
+
+                {groups.length > 0 && <Groups groups={groups} />}
             </div>
         </AppLayout>
     );
 }
 
+function Groups({ groups }: { groups: Group[] }) {
+    return (
+        <section className="flex flex-col gap-4">
+            <div>
+                <Heading size="lg" level={2}>
+                    People in groups
+                </Heading>
+                <Text className="mt-2">
+                    Everyone who can open the dataset through a group now. Administrators choose who is in a group.
+                </Text>
+            </div>
+            {groups.map((group) => (
+                <div key={group.name}>
+                    <Heading level={3} className="wrap-anywhere">
+                        {group.name}
+                    </Heading>
+                    {group.members.length === 0 ? (
+                        <Text className="mt-2">Nobody is in this group.</Text>
+                    ) : (
+                        <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-700">
+                            {group.members.map((member) => (
+                                <li key={member.email} className="py-3">
+                                    <Person name={member.name} email={member.email} />
+                                    <Text size="sm" className="wrap-anywhere">
+                                        {member.added_by ? `Added by ${member.added_by} on ` : 'Since '}
+                                        {day(member.added_at)}
+                                    </Text>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            ))}
+        </section>
+    );
+}
+
 function who(line: Line): string {
     if (line.guest) return 'Guests';
+    if (line.details) return line.details.by;
 
     return line.name ?? 'A deleted account';
 }
@@ -105,9 +157,9 @@ function what(line: Line): string {
 function changed(details: Details): string {
     switch (details.kind) {
         case 'member_added':
-            return `Administrator: added ${details.person} to the group “${details.group}”`;
+            return `Administrator: added ${details.person} (${details.email}) to the group “${details.group}”`;
         case 'member_removed':
-            return `Administrator: removed ${details.person} from the group “${details.group}”`;
+            return `Administrator: removed ${details.person} (${details.email}) from the group “${details.group}”`;
         case 'group_renamed':
             return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
         case 'group_deleted':

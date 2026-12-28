@@ -16,7 +16,7 @@ interface Member {
 
 interface Props {
     group: { id: number; name: string };
-    members: PaginationProps['paginator'] & { data: Member[] };
+    members: PaginationProps['paginator'] & { data: Member[]; total: number };
     /** How many datasets the group can open. */
     reaches: number;
 }
@@ -35,11 +35,12 @@ export default function Show({ group, members, reaches }: Props) {
                         {reaches === 0
                             ? 'No dataset is open to this group yet.'
                             : `${datasets(reaches)} ${reaches === 1 ? 'is' : 'are'} open to this group.`}{' '}
-                        The owners of the datasets see every change you make here, with your name.
+                        The owner of a dataset that is open to the group sees who is in it, and which administrator
+                        added them.
                     </Text>
                 </div>
 
-                {members.data.length === 0 ? (
+                {members.total === 0 ? (
                     <Text>Nobody is in this group.</Text>
                 ) : (
                     <Table paginate={members}>

@@ -3,8 +3,9 @@
 use laravel::db;
 use laravel::model::{create, row, update};
 use laravel::validation::invalid;
+use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Action, Dataset, Details, Group, GroupMember, User, Way};
+use crate::models::{AccessLog, Action, Change, Dataset, Details, Grant, Group, GroupMember, ProjectMember, User, Way};
 use crate::policies::Visitor;
 
 /// What someone reads who names a group that does not exist, or one that they may not share with.
@@ -45,16 +46,21 @@ pub fn gone_is_refused<T>(stored: laravel::Result<T>) -> laravel::Result<T> {
 
 const NAME_TAKEN: &str = "There is a group with this name already.";
 
-/// Lets nobody else change the group, or give it access, until the transaction ends. So the record of a change misses no
-/// dataset that the group gets at the same time.
+/// Lets nobody else change the group, or share something new with it, until the transaction ends. So the record of a change
+/// misses no dataset that is shared at the same time.
 async fn held_or_404(id: u64) -> laravel::Result<Group> {
     let group = Group::query().filter(Group::id.eq(id)).lock_for_update();
 
     group.first().await?.ok_or_else(|| laravel::abort(404))
 }
 
-/// Writes a change to the log of every dataset that the group can open at this moment, where its owner sees it.
-async fn record(admin: &User, group: &Group, change: Details) -> laravel::Result<()> {
+/// Writes a change to the log of every dataset that the group can open at this moment, where its owner sees it. Who
+/// joined before that is in `reaching`.
+async fn record(admin: &User, group: &Group, change: Change) -> laravel::Result<()> {
+    let details = Details {
+        by: admin.name.clone(),
+        change,
+    };
     let datasets = Dataset::query()
         .filter(Dataset::reached_by(group))
         .pluck(Dataset::id)
@@ -67,7 +73,7 @@ async fn record(admin: &User, group: &Group, change: Details) -> laravel::Result
                 dataset_id: *dataset_id,
                 action: Action::GroupChange,
                 through: Way::Browser,
-                details: change.clone(),
+                details: details.clone(),
             })
         });
         AccessLog::insert(lines).await?;
@@ -105,7 +111,7 @@ pub async fn rename(admin: &User, id: u64, name: &str) -> laravel::Result<()> {
         if group.name == name {
             return Ok(());
         }
-        let change = Details::GroupRenamed {
+        let change = Change::GroupRenamed {
             group: name.clone(),
             before: group.name.clone(),
         };
@@ -121,7 +127,7 @@ pub async fn rename(admin: &User, id: u64, name: &str) -> laravel::Result<()> {
 pub async fn delete(admin: &User, id: u64) -> laravel::Result<()> {
     db::transaction(async |_| {
         let group = held_or_404(id).await?;
-        let change = Details::GroupDeleted {
+        let change = Change::GroupDeleted {
             group: group.name.clone(),
         };
         // Afterwards the group reaches nothing any more.
@@ -148,11 +154,13 @@ pub async fn add(admin: &User, id: u64, person: &User) -> laravel::Result<()> {
         create!(GroupMember {
             group_id: id,
             user_id: person.id,
+            added_by: admin.name.clone(),
         })
         .await?;
-        let change = Details::MemberAdded {
+        let change = Change::MemberAdded {
             group: group.name.clone(),
             person: person.name.clone(),
+            email: person.email.clone(),
         };
         record(admin, &group, change).await
     })
@@ -169,11 +177,60 @@ pub async fn remove(admin: &User, id: u64, person: &User) -> laravel::Result<()>
         if removed == 0 {
             return Err(laravel::abort(404));
         }
-        let change = Details::MemberRemoved {
+        let change = Change::MemberRemoved {
             group: group.name.clone(),
             person: person.name.clone(),
+            email: person.email.clone(),
         };
         record(admin, &group, change).await
     })
     .await
+}
+
+/// The groups that can open a dataset at this moment, with everyone in them and who added them. For the owner of the
+/// dataset: someone may have joined long before the group could open it, when no log was there to write that to.
+pub async fn reaching(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
+    let shared = Grant::dataset_id.eq(dataset.id) & Grant::group_id.is_not_null();
+    let mut ids: Vec<_> = Grant::query().filter(shared).pluck(Grant::group_id).await?;
+    if let Some(project_id) = dataset.project_id {
+        let members = ProjectMember::project_id.eq(project_id) & ProjectMember::group_id.is_not_null();
+        ids.extend(
+            ProjectMember::query()
+                .filter(members)
+                .pluck(ProjectMember::group_id)
+                .await?,
+        );
+    }
+    let candidates = Group::query()
+        .filter(Group::id.is_in(ids.into_iter().flatten().collect::<Vec<_>>()))
+        .order_by(Group::name.asc())
+        .get()
+        .await?;
+
+    let mut groups = Vec::new();
+    for group in candidates {
+        let reached = Dataset::id.eq(dataset.id) & Dataset::reached_by(&group);
+        if !Dataset::query().filter(reached).exists().await? {
+            continue;
+        }
+        let members: Vec<_> = GroupMember::query()
+            .with(GroupMember::user)
+            .filter(GroupMember::group_id.eq(group.id))
+            .order_by(GroupMember::id.asc())
+            .get()
+            .await?
+            .iter()
+            .map(|member| {
+                json!({
+                    "name": member.user.name,
+                    "email": member.user.email,
+                    "added_by": member.added_by,
+                    "added_at": member.created_at,
+                })
+            })
+            .collect();
+        groups.push(json!({ "name": group.name, "members": members }));
+    }
+
+    Ok(groups)
 }

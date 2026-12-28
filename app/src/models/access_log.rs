@@ -18,14 +18,36 @@ pub enum Action {
     GroupChange,
 }
 
-/// What a line says besides who, when and what. It holds names and no ids, because it must outlast what it names.
+/// What an administrator did. It holds names and no ids, because it must outlast what it names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::Json)]
+pub struct Details {
+    /// The name of the administrator as it was then.
+    pub by: String,
+    #[serde(flatten)]
+    pub change: Change,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Details {
-    MemberAdded { group: String, person: String },
-    MemberRemoved { group: String, person: String },
-    GroupRenamed { group: String, before: String },
-    GroupDeleted { group: String },
+pub enum Change {
+    /// With the address, because anyone can choose the name of somebody else.
+    MemberAdded {
+        group: String,
+        person: String,
+        email: String,
+    },
+    MemberRemoved {
+        group: String,
+        person: String,
+        email: String,
+    },
+    GroupRenamed {
+        group: String,
+        before: String,
+    },
+    GroupDeleted {
+        group: String,
+    },
 }
 
 /// The way in, without the token.
