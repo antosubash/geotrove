@@ -52,6 +52,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
         }
         "upload_limit" => "The largest file people may upload, in bytes",
+        "storage_limit" => {
+            "How many bytes each person may store, map copies included. Administrators can give single accounts \
+             another limit. Not set: no limit"
+        }
         "disk_warning" => {
             "Warn administrators when less than this many percent of the disk are free (1 to 99). false: never"
         }
@@ -92,7 +96,11 @@ pub fn is_secret(name: &str) -> bool {
 /// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
 /// where email goes gets the links that reset passwords, and could open private data with them.
 pub fn is_open_to_administrators(name: &str) -> bool {
-    can_be_off(name) || matches!(name, "open_registration" | "upload_limit" | "conversion_space")
+    can_be_off(name)
+        || matches!(
+            name,
+            "open_registration" | "upload_limit" | "storage_limit" | "conversion_space"
+        )
 }
 
 /// Whether it is a limit of a warning, which has a number or is off. Off is written as `false`.
@@ -102,7 +110,7 @@ pub fn can_be_off(name: &str) -> bool {
 
 /// Whether its number is one of bytes.
 pub fn is_in_bytes(name: &str) -> bool {
-    matches!(name, "upload_limit" | "conversion_space")
+    matches!(name, "upload_limit" | "storage_limit" | "conversion_space")
 }
 
 /// The value as people may see it, or nothing if it is not set.
@@ -149,6 +157,11 @@ pub fn open_registration() -> bool {
 #[flag]
 pub fn upload_limit() -> Option<UploadLimit> {
     Some(UploadLimit::default())
+}
+
+#[flag]
+pub fn storage_limit() -> Option<NonZeroU64> {
+    None
 }
 
 #[flag]

@@ -14,6 +14,11 @@ pub fn tile_exists(z: u8, x: u32, y: u32) -> bool {
     z <= MAX_ZOOM && x < (1 << z) && y < (1 << z)
 }
 
+/// Whether the web map reaches this place.
+pub(crate) fn on_the_map(longitude: f64, latitude: f64) -> bool {
+    longitude.abs() <= 180.0 && latitude.abs() <= degrees(0.0, 0.0).1
+}
+
 /// Where a place lies on the web map, from 0 to 1 across and down. The map ends near 85 degrees north and south.
 pub(crate) fn world_position(longitude: f64, latitude: f64) -> (f64, f64) {
     let across = (longitude + 180.0) / 360.0;

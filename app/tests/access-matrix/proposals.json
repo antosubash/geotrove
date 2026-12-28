@@ -1,0 +1,29 @@
+{
+    "GET /proposals": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "GET /proposals/{proposal}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404,
+        "public": true
+    },
+    "POST /proposals/{proposal}/confirm": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404,
+        "public": true
+    },
+    "DELETE /proposals/{proposal}": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 404,
+        "public": true
+    }
+}

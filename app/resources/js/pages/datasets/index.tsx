@@ -2,6 +2,7 @@ import { Badge, Button, Callout, Card, Heading, Input, Text } from '@fluxui-dev/
 import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
 import { Head, Link, usePage, useRemember } from '@inertiajs/react';
 
+import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
 
 /** What is wrong or still going on with a dataset's file, in the words and colour of its badge. */
@@ -24,9 +25,10 @@ interface Props {
         is_owner: boolean;
         state: keyof typeof STATES | null;
     }[];
+    storage: Storage;
 }
 
-export default function Index({ datasets }: Props) {
+export default function Index({ datasets, storage }: Props) {
     const { status } = usePage().props;
     // Kept, so that Back from a dataset returns to what was searched for.
     const [words, setWords] = useRemember('', 'datasets-words');
@@ -50,6 +52,10 @@ export default function Index({ datasets }: Props) {
                         New dataset
                     </Button>
                 </div>
+
+                <Text className="mt-2">
+                    <StorageUse storage={storage} />
+                </Text>
 
                 {datasets.length === 0 ? (
                     <Text className="mt-4">

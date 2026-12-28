@@ -23,6 +23,7 @@ pub fn routes(route: &mut Router) {
                 // They change nothing. A question does not fit in an address, and may hold what logs should not keep.
                 route.post("/versions/{version}/rows", questions::rows);
                 route.post("/versions/{version}/summary", questions::summary);
+                route.post("/versions/{version}/values", questions::values);
                 route
                     .get("/versions/{version}/download", downloads::show)
                     .middleware(limit_guest_downloads);

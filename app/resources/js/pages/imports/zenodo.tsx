@@ -1,6 +1,7 @@
 import { Badge, Button, Callout, Card, Heading, Input, Link, Radio, Text } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
+import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
 
 interface RecordFile {
@@ -23,10 +24,13 @@ interface Props {
     typed: string | null;
     record: ZenodoRecord | null;
     error: string | null;
+    /** Why the files of the record do not fit into the person's storage, if they do not. */
+    no_room: string | null;
+    storage: Storage;
     max_size: string;
 }
 
-export default function Zenodo({ typed, record, error, max_size }: Props) {
+export default function Zenodo({ typed, record, error, no_room, storage, max_size }: Props) {
     return (
         <AppLayout>
             <Head title="Import from Zenodo" />
@@ -39,6 +43,9 @@ export default function Zenodo({ typed, record, error, max_size }: Props) {
                     <Text className="mt-2">
                         This copies a public record with its details and files. Only you can see the dataset until you
                         share it.
+                    </Text>
+                    <Text className="mt-2">
+                        <StorageUse storage={storage} />
                     </Text>
                 </div>
 
@@ -56,13 +63,13 @@ export default function Zenodo({ typed, record, error, max_size }: Props) {
                 </Form>
 
                 {error && <Callout variant="danger" heading={error} />}
-                {record && <Found key={record.id} record={record} maxSize={max_size} />}
+                {record && <Found key={record.id} record={record} maxSize={max_size} noRoom={no_room} />}
             </div>
         </AppLayout>
     );
 }
 
-function Found({ record, maxSize }: { record: ZenodoRecord; maxSize: string }) {
+function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: string; noRoom: string | null }) {
     const maps = record.files.filter((file) => file.use === 'map');
     const attachments = record.files.filter((file) => file.use === 'attachment');
     const tooLarge = record.files.filter((file) => file.use === 'too_large');
@@ -110,8 +117,9 @@ function Found({ record, maxSize }: { record: ZenodoRecord; maxSize: string }) {
                             <Files heading="Attachments" files={attachments} />
                             <Files heading={`Not imported, larger than ${maxSize}`} files={tooLarge} />
 
+                            {(noRoom ?? errors.file) && <Callout variant="danger" heading={noRoom ?? errors.file} />}
                             {errors.record && <Callout variant="danger" heading={errors.record} />}
-                            <Button type="submit" variant="primary" className="self-start">
+                            <Button type="submit" variant="primary" disabled={noRoom !== null} className="self-start">
                                 Import
                             </Button>
                         </>

@@ -17,6 +17,7 @@ pub mod map;
 pub mod openness;
 pub mod plain_text;
 pub mod projects;
+pub mod proposals;
 pub mod questions;
 pub mod scratch;
 pub mod sizes;

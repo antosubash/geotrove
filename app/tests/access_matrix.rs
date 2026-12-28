@@ -18,7 +18,8 @@
 //! was refused. More fields are optional:
 //!
 //! - `public` is true if a name in braces in the address says nothing about a dataset. All other such
-//!   addresses hide what the name stands for, so they need a right.
+//!   addresses hide what the name stands for, so they need a right. It is also true for a proposal of an assistant,
+//!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is.
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant may use to finish the upload of a dataset that it
 //!   created, before the owner lets assistants read it.
