@@ -8,6 +8,7 @@ use laravel::session::Session;
 use serde_json::json;
 
 use crate::models::User;
+use crate::services::accounts;
 
 /// Set until a page has shown the new recovery codes. No later page shows them.
 const NEW_CODES: &str = "new_recovery_codes";
@@ -24,6 +25,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
         "two-step",
         props! {
             "on" => user.has_two_factor(),
+            "is_required" => accounts::must_set_up_two_step(&user).await?,
             setup,
             "codes_left" => codes.map(<[String]>::len),
             new_codes,

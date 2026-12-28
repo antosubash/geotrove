@@ -158,6 +158,7 @@ async fn refused(response: Response) -> Refused {
         .collect();
     let message = match (status.as_u16(), answer["message"].as_str()) {
         (401, _) => "the server refused the token: it is unknown or has ended".to_owned(),
+        (403, Some(reason)) if !reason.is_empty() => format!("this token may not do that: {reason}"),
         (403, _) => "this token may not do that".to_owned(),
         (404, _) => "there is no such thing, or you may not do this with it".to_owned(),
         _ if !fields.is_empty() => fields.join(" "),

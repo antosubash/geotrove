@@ -47,7 +47,7 @@ The owner sees in the access log that you read the details or downloaded the fil
 | --- | --- |
 | 400 | The request is broken, for example because a part broke off. Send it again. |
 | 401 | The token is unknown, or it has ended. Creating a dataset without a token also gets this. |
-| 403 | The token may not do this, whatever the dataset. An account without a confirmed address gets this when it creates a dataset. |
+| 403 | The token may not do this, whatever the dataset. Or the system requires two-step sign-in and you have not set it up, as `message` then says. The same token works again once you have. An account without a confirmed address gets this when it creates a dataset. |
 | 404 | There is no such dataset, or you may not do this with it. The answer is the same, so that nobody can find out about hidden data. |
 | 409 | Not in this state. `message` says why: the file is not ready yet, the version is withdrawn and cannot be released, parts are missing or have the wrong size, the upload has already finished, or it has ended and has to start again. |
 | 410 | The version has been withdrawn. |

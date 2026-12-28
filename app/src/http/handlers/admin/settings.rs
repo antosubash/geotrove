@@ -45,6 +45,16 @@ pub async fn update(
     Valid(Change { value }): Valid<Change>,
 ) -> laravel::Result<Redirect> {
     let setting = changeable(&name)?;
+    // Whoever turns it on is not stopped by it, so an administrator is left who can turn it off again.
+    if name == "require_two_step"
+        && value.trim() == "true"
+        && auth
+            .user()
+            .await?
+            .is_some_and(|user| user.signs_in_with_password_alone())
+    {
+        invalid!(value => "Set up two-step sign-in for your own account first, so that you can still come here to turn this off.");
+    }
     // All of them are numbers, apart from the switches.
     let text = match value.parse::<u64>() {
         _ if !setting.is_rich() => value,

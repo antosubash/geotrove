@@ -23,8 +23,8 @@ export default function Settings({ settings }: { settings: Setting[] }) {
     return (
         <AdminLayout title="Settings">
             <Text>
-                A change takes effect at once, without a restart. Settings that decide where email goes or how people
-                sign in can only be changed on the server, because they could open private data.
+                A change takes effect at once, without a restart. Settings that decide where email goes or how the
+                institute signs people in can only be changed on the server, because they could open private data.
             </Text>
             <ul className="mt-6 flex flex-col gap-4">
                 {settings.map((setting) => (

@@ -7,6 +7,7 @@ use crate::http::handlers::auth::{
     confirmations, password_reset_links, password_resets, registrations, sessions, social, two_step_challenges,
     verifications,
 };
+use crate::http::middleware::require_two_step;
 use crate::settings;
 
 pub fn routes(route: &mut Router) {
@@ -39,20 +40,24 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(6).bucket("password-reset"));
     });
 
-    route.middleware(Authenticate).group(|route| {
-        route.post("/logout", sessions::destroy);
+    // Setting up two-step sign-in needs these: a confirmed address, the password, and a way out for those who forgot it.
+    route
+        .middleware(Authenticate)
+        .without_middleware::<require_two_step>()
+        .group(|route| {
+            route.post("/logout", sessions::destroy);
 
-        route.get("/confirm-password", confirmations::create);
-        route
-            .post("/confirm-password", confirmations::store)
-            .middleware(Throttle::per_minute(6).bucket("account-password"));
+            route.get("/confirm-password", confirmations::create);
+            route
+                .post("/confirm-password", confirmations::store)
+                .middleware(Throttle::per_minute(6).bucket("account-password"));
 
-        route.get("/verify-email", verifications::create);
-        route
-            .post("/verify-email", verifications::store)
-            .middleware(Throttle::per_minute(6).bucket("verification-resend"));
-        route
-            .get("/verify-email/{id}/{hash}", verifications::show)
-            .middleware(Throttle::per_minute(6).bucket("verification-verify"));
-    });
+            route.get("/verify-email", verifications::create);
+            route
+                .post("/verify-email", verifications::store)
+                .middleware(Throttle::per_minute(6).bucket("verification-resend"));
+            route
+                .get("/verify-email/{id}/{hash}", verifications::show)
+                .middleware(Throttle::per_minute(6).bucket("verification-verify"));
+        });
 }
