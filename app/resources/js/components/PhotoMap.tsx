@@ -3,7 +3,7 @@ import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 
 import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
+import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
 
@@ -50,6 +50,9 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
             }
             if (drawn) {
                 drawn.library.setPhotos(drawn.map, points);
+                // The one that is open may have been covered or changed as well.
+                const fresh = new Map(points.features.map(({ properties }) => [properties.id, properties]));
+                setChosen((photos) => photos.map((photo) => fresh.get(photo.id) ?? photo));
                 return;
             }
             const map = library.createPhotoMap(element.current, points, {
@@ -116,7 +119,8 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
                     <Callout heading="Tap the map where this photo was taken">
                         <div className="flex items-center gap-4">
                             <img
-                                src={`/images/${placing.id}/small`}
+                                // It may be covered while this is open.
+                                src={addressOf({ id: placing.id, run: revision }, 'small')}
                                 alt=""
                                 className="h-24 rounded-md bg-zinc-100 dark:bg-zinc-800"
                             />
@@ -199,7 +203,6 @@ function ChosenPhoto({
     useEffect(() => section.current?.focus(), []);
     const [index, setIndex] = useState(0);
     const photo = photos[index]!;
-    const url = `/images/${photo.id}`;
     const facts = [
         photo.taken_at && takenAt(photo.taken_at),
         typeof photo.direction === 'number' && `Facing ${facing(photo.direction)}`,
@@ -219,16 +222,17 @@ function ChosenPhoto({
                 </Heading>
                 <Button size="sm" variant="ghost" icon={XMarkIcon} aria-label="Close the photo" onClick={onClose} />
             </div>
-            <Link href={`${url}/full`} target="_blank" className="block">
+            <Link href={addressOf(photo, 'full')} target="_blank" className="block">
                 {/* A fresh element, so that the last photo does not stand under this name while this one loads. */}
                 <img
-                    key={photo.id}
-                    src={`${url}/medium`}
+                    key={`${photo.id}-${photo.run}`}
+                    src={addressOf(photo, 'medium')}
                     alt={photo.name}
                     className="max-h-[70dvh] min-h-40 w-full rounded-lg bg-zinc-100 object-contain dark:bg-zinc-800"
                 />
             </Link>
             <Text>{facts.join(' · ')}</Text>
+            {photo.state === 'waiting' && <Text>Faces and number plates are not covered yet.</Text>}
             <div className="flex flex-wrap items-center gap-3">
                 {photos.length > 1 && (
                     <>
@@ -250,7 +254,7 @@ function ChosenPhoto({
                     </>
                 )}
                 {/* A plain link: the browser saves the file, which Inertia cannot. */}
-                <Button href={`${url}/original`} render={<a />} icon={ArrowDownTrayIcon}>
+                <Button href={`/images/${photo.id}/original`} render={<a />} icon={ArrowDownTrayIcon}>
                     Download original
                 </Button>
                 <Button onClick={() => onMove(photo)}>Move on the map</Button>

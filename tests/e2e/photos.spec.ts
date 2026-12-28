@@ -1,4 +1,4 @@
-// A collection of photos in a browser: upload an archive, see it on a map, and refuse everyone else.
+// A collection of photos in a browser: upload an archive, cover what must not be seen, see it on a map, and refuse everyone else.
 import { expect, type Page, test } from '@playwright/test';
 
 import { account, root } from './accounts.ts';
@@ -17,6 +17,26 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
     const owner = await account(browser, 'photographer');
     const stranger = await account(browser, 'curious');
     const { page } = owner;
+
+    // Before the 200 photos, which would keep the models busy.
+    await test.step('a number plate in a photo gets covered', async () => {
+        const archive = archiveOf(`${root}tests/data/images/drawn-street.jpg`, [centre]);
+        await upload(page, 'Old town', archive.path);
+        await expect(page.getByText('It can miss some, so look at every photo yourself.')).toBeVisible();
+        archive.remove();
+        // The drawing holds a person under an umbrella and a car from the side.
+        await expect(page.getByText('There is a person, but no face was found')).toBeVisible();
+        const address = await page.getByRole('link', { name: 'photo-001.jpg' }).getAttribute('href');
+        const plate = await page.evaluate(async (address) => {
+            const photo = await createImageBitmap(await (await fetch(address!)).blob());
+            const canvas = new OffscreenCanvas(photo.width, photo.height).getContext('2d')!;
+            canvas.drawImage(photo, 0, 0);
+
+            return [...canvas.getImageData(photo.width * 0.43, photo.height * 0.763, 1, 1).data];
+        }, address);
+        expect(Math.max(...plate.slice(0, 3))).toBeLessThan(24);
+        await remove(page);
+    });
 
     await test.step('the owner uploads an archive', async () => {
         const archive = archiveOf(`${root}tests/data/images/numbered-doors.jpg`, places);
@@ -64,10 +84,7 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
 
     // Which also spares the models the rest of the photos.
     await test.step('the owner deletes the photos', async () => {
-        await page.getByRole('button', { name: 'Delete the dataset' }).click();
-        await page.getByLabel('Type delete to confirm').fill('delete');
-        await page.getByRole('button', { name: 'Delete for good' }).click();
-        await expect(page).not.toHaveURL(/\/datasets\/[0-9a-f-]{36}/);
+        await remove(page);
     });
 });
 
@@ -82,4 +99,11 @@ async function upload(page: Page, title: string, archive: string) {
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await page.getByLabel('Upload a zip archive of JPEG photos').setInputFiles(archive);
     await page.getByRole('button', { name: 'Upload', exact: true }).click();
+}
+
+async function remove(page: Page) {
+    await page.getByRole('button', { name: 'Delete the dataset' }).click();
+    await page.getByLabel('Type delete to confirm').fill('delete');
+    await page.getByRole('button', { name: 'Delete for good' }).click();
+    await expect(page).not.toHaveURL(/\/datasets\/[0-9a-f-]{36}/);
 }

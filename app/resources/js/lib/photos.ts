@@ -8,6 +8,9 @@ export interface Photo {
     /** Degrees from north. */
     direction: number | null;
     licence: string | null;
+    state: 'waiting' | 'cleaned' | 'checked';
+    /** Which copies of the photo are shown. Covering makes new ones. */
+    run: string | null;
 }
 
 export interface PhotoPoints {
@@ -18,7 +21,21 @@ export interface PhotoPoints {
 /** Some photos of a longer list. */
 export interface PhotoList {
     count: number;
-    photos: { id: string; name: string; taken_at: string | null; reason: string | null }[];
+    photos: { id: string; name: string; run: string | null; taken_at: string | null; reason: string | null }[];
+}
+
+/** Why a person should look at a covered photo first. */
+export type Doubt =
+    | 'low_score'
+    | 'person_without_face'
+    | 'vehicle_without_plate'
+    | 'small_face'
+    | 'cut_off_face'
+    | 'too_large';
+
+export interface UnsureList {
+    count: number;
+    photos: { id: string; name: string; run: string | null; reasons: Doubt[] }[];
 }
 
 export interface Photos {
@@ -27,6 +44,31 @@ export interface Photos {
     placed: number;
     unplaced: PhotoList;
     failed: PhotoList;
+    /** How many still show faces and number plates, and in how many a program has covered those it found. */
+    waiting: number;
+    covered: number;
+    unsure: UnsureList;
+}
+
+const DOUBTS: Record<Doubt, string> = {
+    low_score: 'something is covered that may be neither a face nor a number plate',
+    person_without_face: 'there is a person, but no face was found',
+    vehicle_without_plate: 'there is a vehicle, but no number plate was found',
+    small_face: 'a face is very small',
+    cut_off_face: 'a face is cut off at the edge',
+    too_large: 'something that may be a face or a number plate fills much of the photo and is not covered',
+};
+
+/** The reasons as one sentence. */
+export function doubts(reasons: Doubt[]): string {
+    const text = reasons.map((reason) => DOUBTS[reason]).join('; ');
+
+    return text && `${text[0]!.toUpperCase()}${text.slice(1)}.`;
+}
+
+/** Where a copy of a photo is. It changes with the copies, or an open page would go on showing an uncovered one. */
+export function addressOf({ id, run }: { id: string; run: string | null }, size: 'small' | 'medium' | 'full'): string {
+    return `/images/${id}/${size}?${new URLSearchParams({ run: run ?? '' })}`;
 }
 
 /** West, south, east and north, or `null` without any photo. */
