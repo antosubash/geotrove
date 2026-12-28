@@ -4,6 +4,7 @@ import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
 import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
 import { day } from '@/lib/day';
@@ -50,12 +51,12 @@ export default function Accounts({ search, usual_limit, users }: Props) {
             {users.data.length === 0 ? (
                 <Text>No account matches.</Text>
             ) : (
-                <Table paginate={users}>
+                <Table ref={scrollsByKeyboard} paginate={users}>
                     <Table.Columns>
                         <Table.Column>Account</Table.Column>
                         <Table.Column className="max-sm:hidden">Last sign-in</Table.Column>
                         <Table.Column className="max-sm:hidden">Storage</Table.Column>
-                        <Table.Column align="end">
+                        <Table.Column align="end" className="relative">
                             <span className="sr-only">Action</span>
                         </Table.Column>
                     </Table.Columns>

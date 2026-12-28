@@ -1,6 +1,7 @@
 import { Table, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 
+import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
 import { dayAndTime } from '@/lib/day';
@@ -24,7 +25,7 @@ export default function Conversions({ failures }: Props) {
             {failures.data.length === 0 ? (
                 <Text>No conversion has failed.</Text>
             ) : (
-                <Table paginate={failures}>
+                <Table ref={scrollsByKeyboard} paginate={failures}>
                     <Table.Columns>
                         <Table.Column>Owner and reason</Table.Column>
                         <Table.Column align="end" className="max-sm:hidden">

@@ -12,7 +12,7 @@ interface Props {
 
 export default function AuthLayout({ title, description, footer, children }: Props) {
     return (
-        <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-zinc-50 p-6 dark:bg-zinc-900">
+        <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-zinc-50 p-6 dark:bg-zinc-900">
             <StartLink />
 
             <div className="w-full max-w-sm">
@@ -34,6 +34,6 @@ export default function AuthLayout({ title, description, footer, children }: Pro
                     </Link>
                 </Text>
             </div>
-        </div>
+        </main>
     );
 }
