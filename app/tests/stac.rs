@@ -288,6 +288,15 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
     .await;
     assert_eq!(titles(&answer), ["Fiji"]);
 
+    for extra in [
+        json!({ "type": "Point", "Coordinates": "x", "coordinates": [178, -17] }),
+        json!({ "type": "Point", "Coordinates": [900, 900], "coordinates": [178, -17] }),
+        json!({ "type": "Point", "coordinates": [178, -17], "crs": { "type": "name", "properties": { "name": "EPSG:3857" } } }),
+    ] {
+        let answer = post(&app, Some(&script), json!({ "intersects": extra })).await;
+        assert_eq!(titles(&answer), ["Fiji"], "{extra}");
+    }
+
     for wrong in [
         "bbox=1,2,3",
         "bbox=1,2,3,x",
@@ -300,6 +309,10 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
         "limit=0",
         "limit=many",
         "token=nonsense",
+        "token=0000-01-01T00:00:00Z~01a2bf04-fae1-7f39-bc7b-53149182cced",
+        "datetime=0000-01-01T00:00:00Z",
+        "datetime=../0000-06-01T00:00:00Z",
+        "datetime=0000-01-01T00:00:00%2B01:00/..",
         "intersects=nonsense",
         "bbox=1,2,3,4&intersects=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B1%2C2%5D%7D",
     ] {
@@ -312,6 +325,11 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
         json!({ "ids": "one" }),
         json!({ "limit": -1 }),
         json!({ "datetime": 2001 }),
+        json!({ "datetime": "0000-01-01T00:00:00Z" }),
+        // A ring that crosses itself, which would be costly to repair.
+        json!({ "intersects": { "type": "Polygon", "coordinates": [[[1, 1], [2, 2], [2, 1], [1, 2], [1, 1]]] } }),
+        // PostGIS reads keys without regard to case, so only the checked ones may reach it.
+        json!({ "intersects": { "type": "Polygon", "Coordinates": [[[1, 1], [2, 1], [2, 2], [1, 1]]] } }),
         json!({ "intersects": { "type": "Polygon", "coordinates": [[[1, 1], [2, 2]]] } }),
         json!({ "intersects": { "type": "Point", "coordinates": [500, 2] } }),
         json!({ "intersects": { "type": "Circle", "coordinates": [1, 2] } }),
@@ -450,6 +468,26 @@ async fn answers_follow_the_schemas(app: Application) -> laravel::Result<()> {
             .expect("an address")
             .ends_with(&format!("/datasets/{}", full.id))
     );
+
+    for (licence, spdx) in [
+        ("CC BY 3.0", "CC-BY-3.0"),
+        ("CC BY-NC-ND 2.5", "CC-BY-NC-ND-2.5"),
+        ("CC BY me", "other"),
+    ] {
+        update!(bare {
+            licence: licence,
+            source_doi: Some("10.1/x".to_owned())
+        })
+        .await?;
+        let item = get(&app, Some(&script), &format!("{ITEMS}/{}", bare.id)).await;
+        assert_eq!(item["properties"]["license"], spdx);
+        assert_eq!(item["properties"].get("sci:doi"), None);
+        valid("item", &item);
+    }
+    update!(bare {
+        licence: "Ask me first."
+    })
+    .await?;
 
     let item = get(&app, Some(&script), &format!("{ITEMS}/{}", bare.id)).await;
     assert_eq!(item["geometry"], Value::Null);

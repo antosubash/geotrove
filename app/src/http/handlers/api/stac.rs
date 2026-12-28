@@ -197,7 +197,10 @@ async fn found(auth: &Auth<User>, mut sent: Map<String, Value>, path: &str, post
         Ok(search) => search,
         Err(wrong) => return Ok(refused(wrong)),
     };
-    let page = stac::page(&Visitor::of(auth).await?, &search).await?;
+    let page = match stac::page(&Visitor::of(auth).await?, &search).await? {
+        Ok(page) => page,
+        Err(wrong) => return Ok(refused(wrong)),
+    };
 
     let own = address(path);
     // The address of this page, which a search by `POST` has none of.

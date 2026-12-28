@@ -30,15 +30,6 @@ const MAX_POSITIONS: usize = 10_000;
 const FILE_EXTENSION: &str = "https://stac-extensions.github.io/file/v2.1.0/schema.json";
 const SCIENTIFIC_EXTENSION: &str = "https://stac-extensions.github.io/scientific/v1.0.0/schema.json";
 
-/// The licences that the form offers, by their SPDX names.
-const LICENCES: [(&str, &str); 5] = [
-    ("CC0 1.0", "CC0-1.0"),
-    ("CC BY 4.0", "CC-BY-4.0"),
-    ("CC BY-SA 4.0", "CC-BY-SA-4.0"),
-    ("CC BY-NC 4.0", "CC-BY-NC-4.0"),
-    ("ODbL 1.0", "ODbL-1.0"),
-];
-
 /// What is wrong with a search, in words for whoever wrote it. In English, as all of the API.
 pub type Wrong = String;
 
@@ -98,7 +89,11 @@ pub fn search(sent: &Map<String, Value>) -> Result<Search, Wrong> {
             value
                 .as_str()
                 .and_then(|token| token.split_once('~'))
-                .and_then(|(created, id)| Some((created.parse().ok()?, id.parse().ok()?)))
+                .and_then(|(created, id)| {
+                    let created: Timestamp = created.parse().ok()?;
+                    stored_day(created)?;
+                    Some((created, id.parse().ok()?))
+                })
                 .ok_or_else(|| "This page does not exist. Start the search again.".to_owned())
         })
         .transpose()?;
@@ -164,9 +159,14 @@ fn interval(value: &Value) -> Result<(Option<Date>, Option<Date>), Wrong> {
     if (from.is_none() && to.is_none()) || matches!((from, to), (Some(from), Some(to)) if to < from) {
         return Err(wrong());
     }
-    let day = |time: Timestamp| time.to_zoned_datetime(TimeZone::UTC).date();
+    let day = |time: Timestamp| stored_day(time).ok_or_else(wrong);
 
-    Ok((from.map(day), to.map(day)))
+    Ok((from.map(day).transpose()?, to.map(day).transpose()?))
+}
+
+/// The day in UTC, unless it is before year 1, which the parser accepts and PostgreSQL does not.
+fn stored_day(time: Timestamp) -> Option<Date> {
+    Some(time.to_zoned_datetime(TimeZone::UTC).date()).filter(|date| date.year() >= 1)
 }
 
 /// The parser also takes forms of ISO 8601 that RFC 3339 does not have, such as `+0100` and a comma before fractions.
@@ -194,14 +194,27 @@ fn shape(value: &Value) -> Result<String, Wrong> {
     };
     let mut left = MAX_POSITIONS;
 
-    if geometry(value, &mut left, 0) {
-        Ok(value.to_string())
-    } else {
-        Err(wrong())
-    }
+    geometry(value, &mut left, 0)
+        .map(|geometry| geometry.to_string())
+        .ok_or_else(wrong)
 }
 
-fn geometry(value: &Value, left: &mut usize, depth: u8) -> bool {
+/// A copy with only what was checked. PostGIS reads keys without regard to case, and takes the first that fits, so
+/// anything else that was sent could reach it in place of what was checked.
+fn geometry(value: &Value, left: &mut usize, depth: u8) -> Option<Value> {
+    let kind = value["type"].as_str()?;
+    if kind == "GeometryCollection" {
+        let geometries = value["geometries"]
+            .as_array()
+            .filter(|list| depth == 0 && !list.is_empty())?;
+        let geometries: Vec<_> = geometries
+            .iter()
+            .map(|part| geometry(part, left, depth + 1))
+            .collect::<Option<_>>()?;
+
+        return Some(json!({ "type": kind, "geometries": geometries }));
+    }
+
     let coordinates = &value["coordinates"];
     let mut line = |value: &Value, at_least: usize| {
         value.as_array().is_some_and(|line| {
@@ -213,20 +226,19 @@ fn geometry(value: &Value, left: &mut usize, depth: u8) -> bool {
             .as_array()
             .is_some_and(|list| !list.is_empty() && list.iter().all(check))
     };
-    match value["type"].as_str() {
-        Some("Point") => position_of(coordinates, left).is_some(),
-        Some("MultiPoint") => line(coordinates, 1),
-        Some("LineString") => line(coordinates, 2),
-        Some("MultiLineString") => each(coordinates, &mut |part| line(part, 2)),
-        Some("Polygon") => each(coordinates, &mut |ring| closed(ring) && line(ring, 4)),
-        Some("MultiPolygon") => each(coordinates, &mut |polygon| {
+    let checked = match kind {
+        "Point" => position_of(coordinates, left).is_some(),
+        "MultiPoint" => line(coordinates, 1),
+        "LineString" => line(coordinates, 2),
+        "MultiLineString" => each(coordinates, &mut |part| line(part, 2)),
+        "Polygon" => each(coordinates, &mut |ring| closed(ring) && line(ring, 4)),
+        "MultiPolygon" => each(coordinates, &mut |polygon| {
             each(polygon, &mut |ring| closed(ring) && line(ring, 4))
         }),
-        Some("GeometryCollection") if depth == 0 => {
-            each(&value["geometries"], &mut |part| geometry(part, left, depth + 1))
-        }
         _ => false,
-    }
+    };
+
+    checked.then(|| json!({ "type": kind, "coordinates": coordinates }))
 }
 
 fn closed(ring: &Value) -> bool {
@@ -262,7 +274,7 @@ fn matching(visitor: &Visitor, search: &Search) -> Builder<Dataset> {
     if let Some(shape) = &search.shape {
         let shape = shape.as_str();
         query = query.filter(catalog::newest_where(
-            db::raw!("ST_Intersects(footprint, ST_MakeValid(ST_GeomFromGeoJSON({shape})))").into(),
+            db::raw!("ST_Intersects(footprint, ST_GeomFromGeoJSON({shape}))").into(),
         ));
     }
     if search.from.is_some() || search.to.is_some() {
@@ -302,7 +314,17 @@ pub struct Page {
     pub next: Option<String>,
 }
 
-pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Page> {
+pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<Page, Wrong>> {
+    // Such a shape can only be searched with after repairing it, which can take a small one minutes and gigabytes.
+    if let Some(shape) = &search.shape {
+        let shape = shape.as_str();
+        let valid = db::query!("SELECT ST_IsValid(ST_GeomFromGeoJSON({shape}))")
+            .scalar::<bool>()
+            .await?;
+        if valid != Some(true) {
+            return Ok(Err("The shape crosses or overlaps itself.".to_owned()));
+        }
+    }
     let matched = matching(visitor, search).count().await?;
     let mut query = matching(visitor, search);
     if let Some((created, id)) = search.after {
@@ -323,11 +345,11 @@ pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Page> {
         .filter(|_| more)
         .map(|last| format!("{}~{}", last.created_at, last.id));
 
-    Ok(Page {
+    Ok(Ok(Page {
         items: items(&datasets).await?,
         matched,
         next,
-    })
+    }))
 }
 
 /// The item of one dataset and the id of its version, if the visitor gets one.
@@ -419,13 +441,7 @@ fn described(dataset: &Dataset, version: &DatasetVersion, outline: Option<&Outli
 
     let mut properties = json!({
         "title": dataset.title,
-        "license": LICENCES
-            .iter()
-            .find(|(name, _)| *name == dataset.licence)
-            .map_or_else(
-                || if LICENCES.iter().any(|(_, spdx)| *spdx == dataset.licence) { dataset.licence.as_str() } else { "other" },
-                |(_, spdx)| spdx,
-            ),
+        "license": spdx(&dataset.licence),
         // As the owner wrote it, because most licences have no SPDX name.
         "geotrove:licence": dataset.licence,
         "datetime": null,
@@ -442,9 +458,15 @@ fn described(dataset: &Dataset, version: &DatasetVersion, outline: Option<&Outli
         properties["keywords"] = keywords.into();
     }
     let mut extensions = vec![FILE_EXTENSION];
-    if let Some(doi) = &dataset.source_doi {
+    // The extension asks for four characters after `10.`, which a few stored ones do not have.
+    let doi = dataset.source_doi.as_deref().filter(|doi| {
+        doi.strip_prefix("10.")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(registrant, _)| registrant.len() >= 4)
+    });
+    if let Some(doi) = doi {
         extensions.push(SCIENTIFIC_EXTENSION);
-        properties["sci:doi"] = doi.as_str().into();
+        properties["sci:doi"] = doi.into();
     }
 
     let mut asset = json!({
@@ -493,6 +515,27 @@ fn described(dataset: &Dataset, version: &DatasetVersion, outline: Option<&Outli
     }
 
     Ok(item)
+}
+
+/// The SPDX name, for the licences that the form offers and those that an import from Zenodo writes.
+fn spdx(licence: &str) -> String {
+    let creative_commons = licence.strip_prefix("CC ").or_else(|| licence.strip_prefix("CC-"));
+    let named = creative_commons.is_some_and(|rest| {
+        let mut parts = rest.split([' ', '-']);
+        let version = parts.next_back().unwrap_or_default();
+        matches!(version, "1.0" | "2.0" | "2.5" | "3.0" | "4.0")
+            && matches!(
+                parts.collect::<Vec<_>>()[..],
+                ["BY"] | ["BY", "SA" | "NC" | "ND"] | ["BY", "NC", "SA" | "ND"]
+            )
+    });
+
+    match licence {
+        "CC0 1.0" | "CC0-1.0" => "CC0-1.0".to_owned(),
+        "ODbL 1.0" | "ODbL-1.0" => "ODbL-1.0".to_owned(),
+        _ if named => licence.replace(' ', "-"),
+        _ => "other".to_owned(),
+    }
 }
 
 fn media_type(name: &str) -> &'static str {
