@@ -2,6 +2,7 @@ import { Button, Callout, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import NeedsTwoStep from '@/components/NeedsTwoStep';
 import type { Found } from '@/lib/catalog-map';
 
 type Drawn = ReturnType<typeof import('@/lib/catalog-map').createCatalogMap>;
@@ -10,7 +11,7 @@ type Drawn = ReturnType<typeof import('@/lib/catalog-map').createCatalogMap>;
 export default function CatalogMap({ query, onArea }: { query: string; onArea: (bbox: string) => void }) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<Drawn>();
-    const [failed, setFailed] = useState(false);
+    const [failed, setFailed] = useState<'two-step' | 'other' | null>(null);
     const [picked, setPicked] = useState<Found[]>([]);
     const [shown, setShown] = useState<{ outlines: number; total: number }>();
 
@@ -25,6 +26,10 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
                     signal: left.signal,
                 }),
             ]);
+            if (response.status === 403) {
+                setFailed('two-step');
+                return;
+            }
             if (!response.ok) {
                 throw new Error(`The outlines could not be loaded: ${response.status}`);
             }
@@ -44,7 +49,7 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
         open().catch((error: unknown) => {
             if (!left.signal.aborted) {
                 reportError(error);
-                setFailed(true);
+                setFailed('other');
             }
         });
 
@@ -54,6 +59,13 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
         };
     }, [query]);
 
+    if (failed === 'two-step') {
+        return (
+            <div className="mt-6">
+                <NeedsTwoStep />
+            </div>
+        );
+    }
     if (failed) {
         return <Callout variant="warning" heading="The map cannot be shown" className="mt-6" />;
     }

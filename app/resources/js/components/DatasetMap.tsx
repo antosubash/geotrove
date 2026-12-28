@@ -2,7 +2,8 @@ import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
-import type { Look, MapVersion, Ramp } from '@/lib/dataset-map';
+import NeedsTwoStep from '@/components/NeedsTwoStep';
+import type { Ended, Look, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
 import { missingShapes } from '@/lib/missing-shapes';
 import type { Style } from '@/lib/style';
@@ -34,7 +35,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
     const style = editing ? preview : version.style;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createDatasetMap']>> }>();
-    const [problem, setProblem] = useState<'ended' | 'withdrawn' | 'failed' | null>(null);
+    const [problem, setProblem] = useState<Ended | 'failed' | null>(null);
     const [zoom, setZoom] = useState<number>();
     // Kept here, so that a choice made while the map still loads is not lost.
     const [chosen, setChosen] = useState<Look>();
@@ -53,9 +54,9 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
             }
             let removed = false;
             const map = await library.createDatasetMap(element.current, opened.current, {
-                onEnded: (isWithdrawn) => {
+                onEnded: (reason) => {
                     removed = true;
-                    setProblem(isWithdrawn ? 'withdrawn' : 'ended');
+                    setProblem(reason);
                 },
             });
             remove = () => {
@@ -108,6 +109,9 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                 <Text>Open this page again to see when and why.</Text>
             </Callout>
         );
+    }
+    if (problem === 'two-step') {
+        return <NeedsTwoStep />;
     }
     if (problem === 'failed') {
         return <Callout variant="warning" heading="The map cannot be shown in this browser" />;
