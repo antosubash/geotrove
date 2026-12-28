@@ -17,6 +17,8 @@ interface Props {
 export default function Fold({ label, open = false, children }: Props) {
     const [asked, setAsked] = useState(false);
     const id = useId();
+    // What was open stays open when the reason for it ends, or what it says about that would vanish.
+    if (open && !asked) setAsked(true);
 
     return (
         <div className="flex flex-col gap-4">

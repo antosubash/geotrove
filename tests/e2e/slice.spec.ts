@@ -38,6 +38,14 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
 
             const tile = drawnTile(page, file.tiles);
             await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
+            // A cancelled upload leaves nothing behind, and the same file can go up at once.
+            const part = '**/versions/*/parts/*';
+            await page.route(part, () => {});
+            await page.getByRole('button', { name: 'Upload', exact: true }).click();
+            page.once('dialog', (dialog) => void dialog.accept());
+            await page.getByRole('button', { name: 'Cancel upload' }).click();
+            await expect(page.getByText('The upload was cancelled.')).toBeVisible();
+            await page.unroute(part);
             await page.getByRole('button', { name: 'Upload', exact: true }).click();
             // The page asks again by itself until the file is converted.
             const drawn = await seeMap(page, tile);
