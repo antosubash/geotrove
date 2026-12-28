@@ -1,5 +1,6 @@
 use laravel::auth::{Auth, MustVerifyEmail};
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -59,13 +60,19 @@ pub async fn disable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Resu
     let user = accounts::found_or_404(id).await?;
     let own_id = auth.id().await?;
     if own_id == Some(user.id) {
-        return Err(laravel::abort_with(409, "You cannot disable your own account."));
+        return Err(laravel::abort_with(
+            409,
+            lang::get!("You cannot disable your own account."),
+        ));
     }
 
     accounts::disable(&user).await?;
     tracing::info!(user.id = user.id, by = own_id, "account disabled");
 
-    Ok(Redirect::back().with("status", format!("The account of {} is disabled.", user.name)))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!("The account of :name is disabled.", name = user.name),
+    ))
 }
 
 pub async fn enable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
@@ -74,7 +81,7 @@ pub async fn enable(auth: Auth<User>, Params(id): Params<i64>) -> laravel::Resul
     let own_id = auth.id().await?;
     tracing::info!(user.id = user.id, by = own_id, "account enabled");
 
-    Ok(Redirect::back().with("status", format!("{} can sign in again.", user.name)))
+    Ok(Redirect::back().with("status", lang::get!(":name can sign in again.", name = user.name)))
 }
 
 #[laravel::input]
@@ -98,5 +105,8 @@ pub async fn limit_storage(
     let own_id = auth.id().await?;
     tracing::info!(user.id = user.id, by = own_id, bytes, "storage limit changed");
 
-    Ok(Redirect::back().with("status", format!("The storage limit of {} is saved.", user.name)))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!("The storage limit of :name is saved.", name = user.name),
+    ))
 }

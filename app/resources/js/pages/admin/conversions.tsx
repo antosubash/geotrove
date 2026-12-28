@@ -1,6 +1,7 @@
 import { Table, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 
+import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -21,17 +22,17 @@ interface Props {
 
 export default function Conversions({ failures }: Props) {
     return (
-        <AdminLayout title="Failed conversions">
+        <AdminLayout title={t('Failed conversions')}>
             {failures.data.length === 0 ? (
-                <Text>No conversion has failed.</Text>
+                <Text>{t('No conversion has failed.')}</Text>
             ) : (
                 <Table ref={scrollsByKeyboard} paginate={failures}>
                     <Table.Columns>
-                        <Table.Column>Owner and reason</Table.Column>
+                        <Table.Column>{t('Owner and reason')}</Table.Column>
                         <Table.Column align="end" className="max-sm:hidden">
-                            File size
+                            {t('File size')}
                         </Table.Column>
-                        <Table.Column className="max-sm:hidden">Failed</Table.Column>
+                        <Table.Column className="max-sm:hidden">{t('Failed')}</Table.Column>
                     </Table.Columns>
                     <Table.Rows>
                         {failures.data.map((failure, index) => (
@@ -59,8 +60,8 @@ export default function Conversions({ failures }: Props) {
 
 function reason({ reason, imported }: Failure) {
     if (imported) {
-        return 'The import from Zenodo failed. Only the owner sees why, because the reason can name a file.';
+        return t('The import from Zenodo failed. Only the owner sees why, because the reason can name a file.');
     }
 
-    return reason ?? 'Something went wrong on the server. Its log says more.';
+    return reason ?? t('Something went wrong on the server. Its log says more.');
 }

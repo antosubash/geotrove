@@ -1,6 +1,7 @@
 //! Groups of people. An administrator learns how many datasets a group can open, and never which.
 
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
@@ -42,7 +43,7 @@ pub async fn store(Valid(form): Valid<Name>) -> laravel::Result<Redirect> {
 
     Ok(redirect!(show, group.id).with(
         "status",
-        format!("The group “{}” is there. Add people to it.", group.name),
+        lang::get!("The group “:name” is there. Add people to it.", name = group.name),
     ))
 }
 
@@ -83,14 +84,17 @@ pub async fn update(
     let group = group_or_404(id).await?;
     groups::rename(&admin, group.id, &form.name).await?;
 
-    Ok(Redirect::back().with("status", "Saved."))
+    Ok(Redirect::back().with("status", lang::get!("Saved.")))
 }
 
 pub async fn destroy(admin: Authenticated<User>, Params(id): Params<i64>) -> laravel::Result<Redirect> {
     let group = group_or_404(id).await?;
     groups::delete(&admin, group.id).await?;
 
-    Ok(redirect!(index).with("status", format!("The group “{}” has been deleted.", group.name)))
+    Ok(redirect!(index).with(
+        "status",
+        lang::get!("The group “:name” has been deleted.", name = group.name),
+    ))
 }
 
 pub async fn add_member(
@@ -100,11 +104,11 @@ pub async fn add_member(
 ) -> laravel::Result<Redirect> {
     let group = group_or_404(id).await?;
     let Some(person) = accounts::confirmed(&form.email).await? else {
-        invalid!(email => "Nobody has confirmed an account with this address yet.");
+        invalid!(email => lang::get!("Nobody has confirmed an account with this address yet."));
     };
     groups::add(&admin, group.id, &person).await?;
 
-    Ok(Redirect::back().with("status", format!("{} is now in this group.", person.name)))
+    Ok(Redirect::back().with("status", lang::get!(":name is now in this group.", name = person.name)))
 }
 
 pub async fn remove_member(
@@ -115,7 +119,10 @@ pub async fn remove_member(
     let person = accounts::found_or_404(person).await?;
     groups::remove(&admin, group.id, &person).await?;
 
-    Ok(Redirect::back().with("status", format!("{} is no longer in this group.", person.name)))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!(":name is no longer in this group.", name = person.name),
+    ))
 }
 
 /// The database counts up to what fits an i64, so the rest is not found either.

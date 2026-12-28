@@ -2,6 +2,7 @@
 //! is or what is in it.
 
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -31,15 +32,15 @@ pub async fn change_owner(
 ) -> laravel::Result<Redirect> {
     let found = accounts::confirmed(&form.email).await?;
     let Some(person) = found.filter(|person| person.disabled_at.is_none()) else {
-        invalid!(email => "Nobody has a confirmed and working account with this address.");
+        invalid!(email => lang::get!("Nobody has a confirmed and working account with this address."));
     };
     owners::hand_over(&admin, id, &person).await?;
 
     Ok(Redirect::back().with(
         "status",
-        format!(
-            "The dataset belongs to {} now. The old and the new owner get an email.",
-            person.name
+        lang::get!(
+            "The dataset belongs to :name now. The old and the new owner get an email.",
+            name = person.name
         ),
     ))
 }

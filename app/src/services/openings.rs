@@ -1,6 +1,7 @@
 //! Opens private data to an administrator for one hour, in front of its owner.
 
 use laravel::db;
+use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -14,15 +15,12 @@ use crate::services::language;
 
 const HOURS: i64 = 1;
 
-/// The same for whatever cannot be opened: nothing is written down then, so the answer must not tell anything either.
-const NOT_OPENED: &str = "There is no dataset at this address that you can open.";
-
 /// The owner sees the reason in the log and gets it by email. The opening and that line are stored at once, so nobody gets in
 /// without it.
 pub async fn open(admin: &User, dataset_id: Uuid, reason: &str) -> laravel::Result<()> {
     db::transaction(async |_| {
         let dataset = match Dataset::locked_or_404(dataset_id, Dataset::openable_by(admin)).await {
-            Err(error) if error.status() == 404 => invalid!(opening => NOT_OPENED),
+            Err(error) if error.status() == 404 => invalid!(opening => not_opened()),
             found => found?,
         };
         let owner = User::find_or_fail(dataset.owner_id).await?;
@@ -66,4 +64,9 @@ pub async fn open(admin: &User, dataset_id: Uuid, reason: &str) -> laravel::Resu
     tracing::info!(dataset.id = %dataset_id, by = admin.id, "dataset opened by an administrator");
 
     Ok(())
+}
+
+/// The same for whatever cannot be opened: nothing is written down then, so the answer must not tell anything either.
+fn not_opened() -> String {
+    lang::get!("There is no dataset at this address that you can open.")
 }

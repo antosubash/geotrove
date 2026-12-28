@@ -2,18 +2,19 @@ import { Heading, Navbar } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { msg, t } from '@/lib/i18n';
 import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
 
 const SCREENS = [
-    ['Overview', '/admin'],
-    ['Accounts', '/admin/accounts'],
-    ['Datasets', '/admin/datasets'],
-    ['Groups', '/admin/groups'],
-    ['Reports', '/admin/reports'],
-    ['Storage', '/admin/storage'],
-    ['Failed conversions', '/admin/conversions'],
-    ['Settings', '/admin/settings'],
+    [msg('Overview'), '/admin'],
+    [msg('Accounts'), '/admin/accounts'],
+    [msg('Datasets'), '/admin/datasets'],
+    [msg('Groups'), '/admin/groups'],
+    [msg('Reports'), '/admin/reports'],
+    [msg('Storage'), '/admin/storage'],
+    [msg('Failed conversions'), '/admin/conversions'],
+    [msg('Settings'), '/admin/settings'],
 ];
 
 export default function AdminLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -25,13 +26,13 @@ export default function AdminLayout({ title, children }: { title: string; childr
 
             <div className="max-w-5xl">
                 <Heading size="xl" level={1}>
-                    Administration
+                    {t('Administration')}
                 </Heading>
                 {/* Wraps, so that no screen, the current one included, is out of sight on a phone. */}
-                <Navbar aria-label="Administration" className="mt-2 mb-6 flex-wrap gap-y-4">
+                <Navbar aria-label={t('Administration')} className="mt-2 mb-6 flex-wrap gap-y-4">
                     {SCREENS.map(([name, href]) => (
                         <Navbar.Item key={href} href={href} current={isCurrent(url, href)}>
-                            {name}
+                            {t(name)}
                         </Navbar.Item>
                     ))}
                 </Navbar>
