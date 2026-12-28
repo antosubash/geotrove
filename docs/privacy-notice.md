@@ -8,7 +8,7 @@ The page `/privacy` shows two parts. The upper one is your notice, from the sett
 
 1. Copy the text below in the languages you need. The setting holds one text, so put several languages below each other. It may have 20,000 characters, and both samples together have about 12,000.
 2. Replace everything in `[square brackets]`, and delete what does not apply. Where the brackets offer a choice, keep one.
-3. Compare every sentence with what you really do, above all those that begin with "We" or "Wir": your mail server, the logs of your web server, your backups, and other systems that get the data.
+3. Compare every sentence, above all those that begin with "We" or "Wir", with what you really do. Think of your mail server, the logs of your web server, your backups and other systems that get the data.
 4. Have it checked. Then delete its first line, which says that it is a sample.
 5. An administrator pastes it into **Privacy notice** on the settings page. Or, on the server:
 
@@ -25,7 +25,7 @@ These points need a decision of your own:
 - **Backups** keep removed files until you delete the backup folder and its copies and make a new one, as [Backups](backups.md#protect-them) says. Name a period only if you do that.
 - **Personal data inside uploaded files**, such as names in a table, or faces and number plates in photos. Those people do not read your notice when they are photographed, so ask what else you must tell them.
 
-When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits. That part is only in English, so the German sample sums it up and needs the closer look.
+When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits. That part is only in English, so check the German sample with extra care, because it sums that part up.
 
 ## English
 
@@ -124,7 +124,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 Öffentliche Datensätze können Sie ohne Konto öffnen. Für ein Konto brauchen wir einen Namen und eine E-Mail-Adresse. Ohne sie können wir Ihnen keines geben.
 
 5. Wer Ihre Daten erhält
-- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand einen Datensatz oder ein Projekt mit Ihnen teilt, sieht diese Person Ihren Namen und Ihre E-Mail-Adresse. Wenn Sie einen Datensatz mit jemandem teilen, stehen in der E-Mail darüber Ihr Name und Ihre Adresse. Beides erhält auch, wem Sie über einen Datensatz schreiben. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
+- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand einen Datensatz oder ein Projekt mit Ihnen teilt, sieht diese Person Ihren Namen und Ihre E-Mail-Adresse. Wenn Sie einen Datensatz mit jemandem teilen, stehen in der E-Mail darüber Ihr Name und Ihre Adresse. Wenn Sie der Person, der ein Datensatz gehört, darüber schreiben, erhält sie beides. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
 - Unsere Administratorinnen und Administratoren. Sie können einen privaten Datensatz, der keine Fotosammlung ist, mit einer Begründung für eine Stunde öffnen. Wem er gehört, erfährt das per E-Mail.
 - [Die Firma oder Abteilung, die den Server betreibt].
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
