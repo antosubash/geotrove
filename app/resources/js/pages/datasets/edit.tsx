@@ -1,6 +1,7 @@
 import { Button, Heading, Input, Textarea } from '@fluxui-dev/react';
 import { Form, Head } from '@inertiajs/react';
 
+import LicenceField from '@/components/LicenceField';
 import PhotoLicence from '@/components/PhotoLicence';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -46,14 +47,7 @@ export default function Edit({ dataset, photo_licences }: Props) {
                     {photo_licences ? (
                         <PhotoLicence choices={photo_licences} defaultValue={dataset.licence} />
                     ) : (
-                        <Input
-                            name="licence"
-                            label="Licence"
-                            description="Under which terms others may use the data, such as CC BY 4.0."
-                            defaultValue={dataset.licence}
-                            maxLength={255}
-                            required
-                        />
+                        <LicenceField defaultValue={dataset.licence} />
                     )}
                     <Textarea
                         name="keywords"
