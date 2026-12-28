@@ -4,12 +4,17 @@ import { Head } from '@inertiajs/react';
 import StartLink from '@/components/StartLink';
 import { msg, t } from '@/lib/i18n';
 
-// What Laravel says when a page gives no words of its own. Listed, so that the check finds their German texts.
+// Laravel shows the usual name of each status, and its own words only for a 403. Listed, so that the check finds
+// their German texts.
 export const STANDARD_MESSAGES = [
     msg('Forbidden'),
+    msg('This action is unauthorized.'),
     msg('Not Found'),
-    msg('CSRF token mismatch.'),
-    msg('Your two-factor settings changed. Please try again.'),
+    msg('Method Not Allowed'),
+    msg('Conflict'),
+    msg('Gone'),
+    msg('Content Too Large'),
+    msg('Unprocessable Content'),
     msg('Too Many Requests'),
     msg('Server Error'),
     msg('Service Unavailable'),

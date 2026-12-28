@@ -3,6 +3,7 @@ import { Head, usePage } from '@inertiajs/react';
 
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Institute from '@/components/Institute';
+import LanguageSwitch from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
 import { t } from '@/lib/i18n';
 
@@ -60,6 +61,7 @@ export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
             <Link href="/privacy" variant="subtle" className="inline-block py-1 text-sm">
                 {t('Privacy')}
             </Link>
+            <LanguageSwitch className="max-w-40" />
         </main>
     );
 }
