@@ -80,9 +80,9 @@ pub struct DatasetSharedEmail {
     pub account_url: String,
 }
 
-/// Tells the owner of a dataset that a file of theirs was converted.
+/// Tells the owner of a dataset that a file in it was converted.
 #[derive(Mailable)]
-#[mail(subject = "Your file is ready")]
+#[mail(subject = "A file in your dataset is ready")]
 pub struct FileReadyEmail {
     pub app: String,
     pub file: String,
@@ -92,9 +92,9 @@ pub struct FileReadyEmail {
     pub account_url: String,
 }
 
-/// Tells the owner of a dataset that a file of theirs could not be imported or converted.
+/// Tells the owner of a dataset that a file in it could not be imported or converted.
 #[derive(Mailable)]
-#[mail(subject = "Your file could not be used")]
+#[mail(subject = "A file in your dataset could not be used")]
 pub struct FileFailedEmail {
     pub app: String,
     pub file: String,

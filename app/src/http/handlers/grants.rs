@@ -98,6 +98,12 @@ pub async fn give_to(dataset: &Dataset, form: &NewGrant) -> laravel::Result<Opti
     db::transaction(async |_| {
         // An open invitation would later set its own end date.
         invitations::close(dataset.id, &person.email).await?;
+        // Otherwise two requests at once would both find no access, and send an email each.
+        Dataset::query()
+            .filter(Dataset::id.eq(dataset.id))
+            .lock_for_update()
+            .first()
+            .await?;
         // Nobody needs an email when only the role or the end date changes.
         let has_access = Grant::query()
             .filter(Grant::dataset_id.eq(dataset.id) & Grant::user_id.eq(person.id) & Grant::active())

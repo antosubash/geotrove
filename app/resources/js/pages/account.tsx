@@ -140,7 +140,7 @@ function Emails({ wanted }: { wanted: boolean }) {
             <Switch
                 align="start"
                 label="Send me emails about my data"
-                description="When someone shares a dataset with you, and when a file of yours is ready or could not be used. Emails that keep your account safe are always sent."
+                description="When someone shares a dataset with you directly, and when a file in a dataset of yours is ready or could not be used. Emails that keep your account safe are always sent."
                 checked={wanted}
                 onCheckedChange={(on) => router.put('/account/emails', { wanted: on }, { preserveScroll: true })}
             />
