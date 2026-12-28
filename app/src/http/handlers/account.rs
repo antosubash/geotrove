@@ -156,29 +156,33 @@ pub async fn confirm_email(
         ));
     };
 
-    // One statement, which changes nothing if the person has cancelled or chosen another address since.
-    let changed = User::query()
-        .filter(User::id.eq(user.id) & User::new_email.eq(new_email))
-        .update_values(values! {
-            "email": new_email,
-            "email_verified_at": laravel::now(),
-            "new_email": None::<String>,
-        })
-        .await;
+    let changed = db::transaction(async |_| {
+        // Invitations before the account, in the same order as when one is accepted.
+        let invitations = Invitation::query().filter(Invitation::email.eq(&user.email));
+        invitations.clone().lock_for_update().get().await?;
+        // One statement, which changes nothing if the person has cancelled or chosen another address since.
+        let changed = User::query()
+            .filter(User::id.eq(user.id) & User::new_email.eq(new_email))
+            .update_values(values! {
+                "email": new_email,
+                "email_verified_at": laravel::now(),
+                "new_email": None::<String>,
+            })
+            .await?;
+        if changed > 0 {
+            // They would keep the old address. Open ones go too: they are for an address that the person gave up.
+            invitations.delete().await?;
+        }
+
+        Ok(changed)
+    })
+    .await;
 
     match changed {
         Ok(0) => Ok(refused(
             "That link has expired or is not valid. Enter the new address again.",
         )),
-        Ok(_) => {
-            // They would keep the old address. An open one goes too: it is for an address that the person gave up.
-            Invitation::query()
-                .filter(Invitation::email.eq(&user.email))
-                .delete()
-                .await?;
-
-            Ok(redirect!(show).with("status", "Your email address is changed."))
-        }
+        Ok(_) => Ok(redirect!(show).with("status", "Your email address is changed.")),
         Err(error) if db::is_unique_violation(&error) => Ok(refused(TAKEN)),
         Err(error) => Err(error),
     }

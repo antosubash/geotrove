@@ -186,8 +186,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             you added to groups, and with their lines in the log.
                         </Fact>
                         <Fact>
-                            An email to you that could not be sent is removed after the same time as an old invitation.
-                            Invitations to an address go at once when you change that address or close your account.
+                            An email to you, or one that names you, that could not be sent is removed after the same
+                            time as an old invitation. Invitations to an address go at once when you change that address
+                            or close your account.
                         </Fact>
                         <Fact>
                             Backups can still hold what was removed. The institute decides how long it keeps them.

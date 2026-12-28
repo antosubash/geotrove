@@ -85,7 +85,7 @@ services:
       storage: { condition: service_healthy }
 
   # Starts the regular clean-up of unfinished uploads, lost imports and
-  # conversions, and files of deleted datasets.
+  # conversions, files of deleted datasets, failed emails and old invitations.
   scheduler:
     <<: *app
     command: geotrove schedule:work
