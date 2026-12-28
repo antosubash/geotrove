@@ -51,19 +51,24 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "open_registration" => {
             "Whether anyone may create an account. If not, only people with an invitation or an institute account can"
         }
+        "require_two_step" => {
+            "Whether everyone who logs in with a password must use two-step sign-in. People without it can then only \
+             set it up, and their access tokens wait until they have. People who have only \
+             an institute account and no password here are not asked"
+        }
         "upload_limit" => "The largest file people may upload, in bytes",
         "storage_limit" => {
             "How many bytes each person may store, map copies included. Administrators can give single accounts \
              another limit. Not set: no limit"
         }
         "disk_warning" => {
-            "Warn administrators when less than this many percent of the disk are free (1 to 99). false: never"
+            "Warn administrators when less than this many percent of the disk are free (1 to 99). Off (false): never"
         }
         "backup_warning" => {
-            "Warn administrators when no backup has finished for this many hours. false: only when a backup fails"
+            "Warn administrators when no backup has finished for this many hours. Off (false): only when a backup fails"
         }
         "conversion_warning" => {
-            "Warn administrators when a conversion has not ended after this many hours. false: never"
+            "Warn administrators when a conversion has not ended after this many hours. Off (false): never"
         }
         "conversion_space" => {
             "How many bytes conversions may take on the disk together; a file needs several times its own size. \
@@ -94,12 +99,13 @@ pub fn is_secret(name: &str) -> bool {
 }
 
 /// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
-/// where email goes gets the links that reset passwords, and could open private data with them.
+/// where email goes gets the links that reset passwords, and could open private data with them. `require_two_step` is
+/// about signing in too, but it opens nothing in either position.
 pub fn is_open_to_administrators(name: &str) -> bool {
     can_be_off(name)
         || matches!(
             name,
-            "open_registration" | "upload_limit" | "storage_limit" | "conversion_space"
+            "open_registration" | "require_two_step" | "upload_limit" | "storage_limit" | "conversion_space"
         )
 }
 
@@ -151,6 +157,11 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
 
 #[flag]
 pub fn open_registration() -> bool {
+    false
+}
+
+#[flag]
+pub fn require_two_step() -> bool {
     false
 }
 

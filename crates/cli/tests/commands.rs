@@ -3,6 +3,8 @@ mod support;
 
 use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status};
 use app::services::tokens::{self, Holder};
+use app::settings;
+use laravel::feature;
 use laravel::model::update;
 use serde_json::Value;
 use support::{Machine, application, person, script_token, serve};
@@ -287,6 +289,23 @@ async fn an_assistant_that_may_not_read_the_dataset_is_told_nothing_of_a_release
 
         let status = machine.run(&["status", &version.id.to_string()]).await?.ok();
         assert_eq!(status.out, "ready\n");
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn someone_who_must_set_up_two_step_sign_in_is_told_so() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let token = script_token(&person("ada@example.org").await?).await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], &token).await?.ok();
+
+        feature::activate(settings::require_two_step).await?;
+        machine.run(&["list"]).await?.failed("requires two-step sign-in");
 
         Ok(())
     })

@@ -8,6 +8,7 @@ use laravel::session::Session;
 use serde_json::json;
 
 use crate::models::User;
+use crate::services::accounts;
 
 /// Set until a page has shown the new recovery codes. No later page shows them.
 const NEW_CODES: &str = "new_recovery_codes";
@@ -16,7 +17,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
     // A very long address does not fit into a QR code. The key works without it.
     let setup = two_step
         .pending()?
-        .map(|setup| json!({ "qr_code": setup.qr_code_svg().ok(), "key": setup.secret() }));
+        .map(|setup| json!({ "qr_code": setup.qr_code_svg().ok(), "key": setup.secret(), "url": setup.otpauth_url() }));
     let codes = user.two_factor.as_ref().map(|credentials| credentials.recovery_codes());
     let new_codes = codes.filter(|_| session.pull::<bool>(NEW_CODES).is_some());
 
@@ -24,6 +25,7 @@ pub async fn show(user: Authenticated<User>, two_step: TwoFactor<User>, session:
         "two-step",
         props! {
             "on" => user.has_two_factor(),
+            "is_required" => accounts::must_set_up_two_step(&user).await?,
             setup,
             "codes_left" => codes.map(<[String]>::len),
             new_codes,

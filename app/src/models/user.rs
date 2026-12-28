@@ -1,5 +1,5 @@
 use laravel::auth::social::Provider;
-use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken, TwoFactorCredentials};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken, TwoFactorAuthenticatable, TwoFactorCredentials};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
@@ -59,6 +59,11 @@ impl User {
     /// For a record of who did something. With the address, because anyone can take the name of somebody else.
     pub fn name_and_address(&self) -> String {
         format!("{} ({})", self.name, self.email)
+    }
+
+    /// Whether a password without a second step opens the account.
+    pub fn signs_in_with_password_alone(&self) -> bool {
+        self.password.is_some() && !self.has_two_factor()
     }
 
     /// Until when the person is staff, or was.

@@ -17,7 +17,7 @@ use laravel::http::{IntoResponse, Response};
 use laravel::prelude::*;
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, Implementation, ListToolsResult, PaginatedRequestParams,
+    CallToolRequestParams, CallToolResponse, Icon, Implementation, ListToolsResult, PaginatedRequestParams,
     ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
@@ -45,6 +45,8 @@ struct Geotrove {
     may_write: bool,
     /// The tools run in a task of their own, which would not know the application.
     context: Context,
+    /// Made beforehand for the same reason: its addresses come from the application.
+    details: Implementation,
 }
 
 pub async fn serve(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
@@ -57,6 +59,7 @@ pub async fn serve(auth: Auth<User>, request: Request) -> laravel::Result<Respon
         visitor,
         may_write,
         context,
+        details: details(),
     };
 
     let config = StreamableHttpServerConfig::default()
@@ -77,10 +80,28 @@ pub async fn serve(auth: Auth<User>, request: Request) -> laravel::Result<Respon
     Ok(service.handle(request.into_http()).await.into_response())
 }
 
+/// What a program shows for the connection.
+fn details() -> Implementation {
+    // Not `url::to`, which takes the host that the visitor names in the request.
+    let home = &laravel::config().app.url;
+
+    Implementation::new("geotrove", env!("CARGO_PKG_VERSION"))
+        .with_title("Geotrove")
+        .with_website_url(home)
+        .with_icons(vec![
+            Icon::new(format!("{home}/favicon.svg"))
+                .with_mime_type("image/svg+xml")
+                .with_sizes(vec!["any".into()]),
+            Icon::new(format!("{home}/apple-touch-icon.png"))
+                .with_mime_type("image/png")
+                .with_sizes(vec!["180x180".into()]),
+        ])
+}
+
 impl ServerHandler for Geotrove {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("geotrove", env!("CARGO_PKG_VERSION")).with_title("Geotrove"))
+            .with_server_info(self.details.clone())
             .with_instructions(INSTRUCTIONS)
     }
 

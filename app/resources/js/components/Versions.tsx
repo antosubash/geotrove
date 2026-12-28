@@ -1,5 +1,6 @@
 import { Badge, Heading, Link, Text } from '@fluxui-dev/react';
 
+import CopyButton from '@/components/CopyButton';
 import { day } from '@/lib/day';
 import type { ShownVersion, Version } from '@/lib/version';
 
@@ -19,6 +20,14 @@ export function AboutVersion({ version, citation }: { version: ShownVersion; cit
                         How to cite
                     </Heading>
                     <Text className="wrap-anywhere select-all">{citation}</Text>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <CopyButton
+                            value={() => citation}
+                            label="Copy citation"
+                            done="Citation copied"
+                            refused="Your browser did not copy it. Copy the citation from here."
+                        />
+                    </div>
                 </>
             )}
             {version.checksum && (

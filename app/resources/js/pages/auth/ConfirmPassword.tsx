@@ -3,15 +3,34 @@ import { Form, Head } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
 
-export default function ConfirmPassword() {
+interface Props {
+    /** They can open no other page before they have set up two-step sign-in. */
+    sets_up_two_step: boolean;
+}
+
+export default function ConfirmPassword({ sets_up_two_step }: Props) {
+    const logOut = (
+        <Link href="/logout" method="post">
+            Log out
+        </Link>
+    );
+
     return (
         <AuthLayout
             title="Confirm your password"
-            description="Enter your password again before you continue"
+            description={
+                sets_up_two_step
+                    ? 'You need two-step sign-in here. Enter your password again to set it up.'
+                    : 'Enter your password again before you continue'
+            }
             footer={
                 <>
-                    Don’t know it? Log out and choose “Forgot password?”, or go back to{' '}
-                    <Link href="/account">your account</Link>
+                    Don’t know it? {logOut} and choose “Forgot password?”
+                    {!sets_up_two_step && (
+                        <>
+                            , or go back to <Link href="/account">your account</Link>
+                        </>
+                    )}
                 </>
             }
         >

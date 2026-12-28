@@ -93,7 +93,10 @@ async fn people_turn_it_on_with_a_first_code(app: Application) -> laravel::Resul
         .component("two-step")
         .equals("on", false)
         .has("setup.key")
-        .has("setup.qr_code");
+        .has("setup.qr_code")
+        .has("setup.url");
+    // The link opens the authenticator app on a phone, which cannot scan its own screen.
+    page(&app, &person, Some(&setup)).await.assert_see("otpauth:");
     let confirm = async |code: String| {
         app.post("/account/two-step/confirm")
             .acting_as(&person)

@@ -8,17 +8,21 @@ interface Setup {
     /** An SVG, or nothing if the address is too long for one. */
     qr_code: string | null;
     key: string;
+    /** Opens an authenticator app on this device with the key filled in. */
+    url: string;
 }
 
 interface Props {
     on: boolean;
+    /** Whether this person can open no other page before they turn it on. */
+    is_required: boolean;
     setup: Setup | null;
     codes_left: number | null;
     /** Only right after they were made. */
     new_codes: string[] | null;
 }
 
-export default function TwoStep({ on, setup, codes_left, new_codes }: Props) {
+export default function TwoStep({ on, is_required, setup, codes_left, new_codes }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -33,6 +37,14 @@ export default function TwoStep({ on, setup, codes_left, new_codes }: Props) {
                     </Heading>
                 </div>
                 {status && <Callout variant="success" heading={status} />}
+
+                {is_required && (
+                    <Callout
+                        variant="warning"
+                        heading="You need two-step sign-in here"
+                        text="Set it up to go on. Until then you can open no other page, and your access tokens do not work."
+                    />
+                )}
 
                 {on ? (
                     <>
@@ -69,8 +81,10 @@ function Confirm({ setup }: { setup: Setup }) {
         <div className="flex flex-col gap-6">
             <Text>
                 {setup.qr_code
-                    ? 'Scan this picture with your authenticator app. On the same phone, or if that does not work, enter the key in the app instead.'
+                    ? 'Scan this picture with your authenticator app, or type the key into the app.'
                     : 'Enter this key in your authenticator app.'}
+                {/* A phone or tablet cannot scan its own screen. */}
+                <span className="pointer-fine:hidden"> If the app is on this device, use the button instead.</span>
             </Text>
             {setup.qr_code && (
                 <img
@@ -79,6 +93,9 @@ function Confirm({ setup }: { setup: Setup }) {
                     className="size-48 rounded-lg bg-white"
                 />
             )}
+            <Button render={<a href={setup.url} />} className="self-start pointer-fine:hidden">
+                Open in your authenticator app
+            </Button>
             <Input label="Key" value={setup.key} className="font-mono" readOnly copyable />
 
             <Form action="/account/two-step/confirm" method="post" resetOnError className="flex flex-col gap-6">

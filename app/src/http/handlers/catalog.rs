@@ -35,17 +35,23 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
         .with_query_string();
     let shown = shown_for(&visitor, results.items()).await?;
     let results = results.map(|dataset| card(&dataset, &shown));
+    let choices = catalog::choices(&visitor).await?;
 
     Ok(inertia::render(
         "catalog",
         props! {
             results,
+            "licences" => choices.licences,
+            "keywords" => choices.keywords,
             "filters" => json!({
                 "q": asked.q,
                 "bbox": asked.bbox,
                 "from": asked.from,
                 "to": asked.to,
                 "kind": asked.kind,
+                "keyword": asked.keyword,
+                "licence": asked.licence,
+                "sort": asked.sort,
             }),
         },
     )
