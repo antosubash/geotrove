@@ -3,16 +3,13 @@
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::{db, storage};
+use laravel::{db, lang, storage};
 
 use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::policies::Visitor;
 use crate::services::large_files::{self, LargeFiles, Part};
 use crate::services::storage_use;
-
-/// The files a dataset of data takes, for messages.
-pub const DATA_FILES: &str = "GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file";
 
 /// The kind of data and the file extension to store it under, or `None` for a file that such a dataset does not take.
 pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)> {
@@ -246,7 +243,7 @@ async fn join(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<(
     if !is_complete {
         return Err(laravel::abort_with(
             409,
-            "Parts of the file are missing or have the wrong size.",
+            lang::get!("Parts of the file are missing or have the wrong size."),
         ));
     }
 
@@ -311,16 +308,16 @@ pub async fn too_late(files: &LargeFiles, version: &DatasetVersion) -> laravel::
 /// The server fetches this file itself, so nobody uploads it.
 pub fn refuse_import(version: &DatasetVersion) -> laravel::Result<()> {
     if version.status == Status::Importing {
-        return Err(laravel::abort_with(409, "This file is being imported."));
+        return Err(laravel::abort_with(409, lang::get!("This file is being imported.")));
     }
 
     Ok(())
 }
 
 pub fn finished() -> laravel::Error {
-    laravel::abort_with(409, "This upload has already finished.")
+    laravel::abort_with(409, lang::get!("This upload has already finished."))
 }
 
 fn lost() -> laravel::Error {
-    laravel::abort_with(409, "This upload has ended. Start it again.")
+    laravel::abort_with(409, lang::get!("This upload has ended. Start it again."))
 }

@@ -7,9 +7,9 @@ use std::collections::HashMap;
 use std::num::NonZeroU64;
 
 use laravel::db::{self, Builder, Expr, FromRow, IntoExpr, col};
-use laravel::feature;
 use laravel::pagination::Paginator;
 use laravel::validation::InvalidInput;
+use laravel::{feature, lang};
 use serde_json::{Value, json};
 
 use crate::models::{Status, User};
@@ -65,8 +65,6 @@ pub async fn of_accounts(ids: Vec<u64>) -> laravel::Result<HashMap<u64, StorageU
     Ok(owners.iter().map(|owner| (owner.owner_id, owner.used())).collect())
 }
 
-const NO_ROOM_FOR_EDITORS: &str = "The owner of this dataset has no room for this file. Ask them to make some.";
-
 /// What one person may store, and what is taken already.
 #[derive(Clone, Copy, Debug)]
 pub struct Allowance {
@@ -102,12 +100,11 @@ impl Allowance {
         let (limit, left) = (self.limit?, self.left()?);
         let missing = bytes.checked_sub(left).filter(|missing| *missing > 0)?;
 
-        Some(format!(
-            "This is {} more than you have room for. Of your {} of storage, {} is left. \
-             Unfinished uploads and imports count too. Give up an upload on the page of its dataset.",
-            readable_size(missing),
-            readable_size(limit),
-            readable_size(left),
+        Some(lang::get!(
+            "This is :missing more than you have room for. Of your :limit of storage, :left is left. Unfinished uploads and imports count too. Give up an upload on the page of its dataset.",
+            missing = readable_size(missing),
+            limit = readable_size(limit),
+            left = readable_size(left),
         ))
     }
 
@@ -151,7 +148,7 @@ pub async fn make_room(owner_id: u64, by: Option<&User>, bytes: u64, field: &str
             if is_owner {
                 reason
             } else {
-                NO_ROOM_FOR_EDITORS.to_owned()
+                lang::get!("The owner of this dataset has no room for this file. Ask them to make some.")
             },
         );
         return Err(errors.into());

@@ -1,4 +1,5 @@
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
@@ -7,7 +8,6 @@ use crate::models::User;
 use crate::services::imports::{self, Use};
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
-use crate::services::uploads;
 use crate::services::zenodo::{self, Record, Zenodo};
 use crate::settings::UploadLimit;
 
@@ -26,7 +26,9 @@ pub async fn create(
     let limit = UploadLimit::current().await?.bytes();
     let found = match typed.as_deref().map(zenodo::record_id) {
         None => Ok(None),
-        Some(None) => Err("Enter the address or DOI of a record, such as 10.5281/zenodo.7254221.".to_owned()),
+        Some(None) => Err(lang::get!(
+            "Enter the address or DOI of a record, such as 10.5281/zenodo.7254221."
+        )),
         Some(Some(id)) => zenodo.record(id).await.map(Some).map_err(|trouble| trouble.to_string()),
     };
     let storage = Allowance::of(&user).await?;
@@ -117,12 +119,14 @@ pub async fn store(
     };
     // Laravel removes the spaces around a value.
     let Some(map) = record.files.iter().find(|file| file.name.trim() == form.file) else {
-        invalid!(file => "This record has no such file.");
+        invalid!(file => lang::get!("This record has no such file."));
     };
     let kind = match Use::of(map, limit) {
         Use::Map(kind, extension) => (kind, extension),
-        Use::TooLarge => invalid!(file => format!("Files can be at most {}", readable_size(limit))),
-        Use::Attachment => invalid!(file => format!("Choose a {}", uploads::DATA_FILES)),
+        Use::TooLarge => invalid!(file => lang::get!("Files can be at most :size", size = readable_size(limit))),
+        Use::Attachment => {
+            invalid!(file => lang::get!("Choose a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"))
+        }
     };
     let others: Vec<_> = record
         .files
