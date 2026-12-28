@@ -4,6 +4,7 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "manage",
         "project member": "none",
@@ -17,6 +18,7 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "shared project": {
@@ -24,6 +26,7 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "manage",
         "project member": "see",
@@ -37,6 +40,7 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "internal project": {
@@ -44,6 +48,7 @@
         "stranger": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
+        "expired editor": "none",
         "former group member": "none",
         "project owner": "manage",
         "project member": "see",
@@ -57,6 +62,7 @@
         "former staff": "none",
         "colleague through a group": "none",
         "colleague": "none",
+        "editor": "none",
         "owner": "none"
     },
     "public project": {
@@ -64,6 +70,7 @@
         "stranger": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
+        "expired editor": "see",
         "former group member": "see",
         "project owner": "manage",
         "project member": "see",
@@ -77,6 +84,7 @@
         "former staff": "see",
         "colleague through a group": "see",
         "colleague": "see",
+        "editor": "see",
         "owner": "see"
     }
 }

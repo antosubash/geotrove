@@ -16,7 +16,7 @@ import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import Withdrawn, { type Withdrawal } from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
 import { citation } from '@/lib/cite';
-import { offersUpload } from '@/lib/offers-upload';
+import { offersUpload, unfinished } from '@/lib/offers-upload';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
@@ -33,6 +33,7 @@ interface Props {
         open_to_assistants: boolean | null;
     } & Details;
     is_owner: boolean;
+    can_edit: boolean;
     /** Only for those who may open its page. */
     project: { id: string; name: string } | null;
     /** Only the owner is told. */
@@ -60,6 +61,7 @@ interface Props {
 export default function Show({
     dataset,
     is_owner,
+    can_edit,
     project,
     seen_by,
     agreed_access,
@@ -78,7 +80,7 @@ export default function Show({
     invitations,
 }: Props) {
     const { name: platform } = usePage().props;
-    const canUpload = is_owner && offersUpload(latest?.status);
+    const canUpload = can_edit && offersUpload(latest?.status);
     const newestReleased = versions.find((version) => version.released_at);
     const isOlder = !!version && !!newestReleased && version.number < newestReleased.number;
     // An older one that was never released is not worth a notice: a newer one took its place.
@@ -120,7 +122,9 @@ export default function Show({
                         </Text>
                     </Callout>
                 )}
-                {version && to_release && <ReleaseVersion version={version} contents={to_release} isOlder={isOlder} />}
+                {version && to_release && (
+                    <ReleaseVersion version={version} contents={to_release} isOlder={isOlder} canWithdraw={is_owner} />
+                )}
 
                 {version && withdrawn && (
                     <Withdrawn withdrawal={withdrawn} number={version.number} versionId={file?.id} canUndo={is_owner} />
@@ -133,10 +137,10 @@ export default function Show({
                     canUpload={canUpload}
                 />
                 {map && <DatasetMap key={map.version_id} version={map} />}
-                {(file?.has_table || (map && is_owner)) && (
+                {(file?.has_table || (map && can_edit)) && (
                     <div className="flex flex-wrap gap-3">
                         {file?.has_table && <Button href={`/versions/${file.id}/rows`}>Look at the table</Button>}
-                        {map && is_owner && <Button href={`/versions/${map.version_id}/style`}>Edit map style</Button>}
+                        {map && can_edit && <Button href={`/versions/${map.version_id}/style`}>Edit map style</Button>}
                     </div>
                 )}
 
@@ -144,7 +148,7 @@ export default function Show({
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
                 )}
 
-                {is_owner && (
+                {can_edit && (
                     <Button href={`/datasets/${dataset.id}/edit`} className="self-start">
                         Edit details
                     </Button>
@@ -171,7 +175,7 @@ export default function Show({
                         <UploadForm
                             datasetId={dataset.id}
                             limit={upload_limit}
-                            unfinished={latest?.status === 'uploading' ? latest.name : undefined}
+                            unfinished={unfinished(latest)}
                             isCorrection={newestReleased !== undefined}
                         />
                     </Fold>

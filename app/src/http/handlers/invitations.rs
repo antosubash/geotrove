@@ -27,6 +27,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let offer = Offer {
         dataset: &dataset,
         owner: &owner,
+        role: form.role,
         access_until: form.expires_at,
     };
     invitations::invite(&email, Some(offer)).await?;

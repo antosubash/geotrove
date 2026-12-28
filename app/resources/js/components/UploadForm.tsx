@@ -2,6 +2,7 @@ import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react'
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import GiveUpUpload from '@/components/GiveUpUpload';
 import { beforeBack } from '@/lib/back-button';
 import { leavesPage } from '@/lib/leaves-page';
 import { forget, recall, remember } from '@/lib/remembered-upload';
@@ -11,8 +12,8 @@ import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 interface Props {
     datasetId: string;
     limit: UploadLimit;
-    /** The name of a file whose upload the server still waits for. */
-    unfinished?: string;
+    /** The file whose upload the server still waits for. */
+    unfinished?: { id: string; name: string };
     /** People already have a version, so the next one needs a note on what has changed, and waits for its release. */
     isCorrection?: boolean;
     /** Which files it takes. */
@@ -124,15 +125,17 @@ export default function UploadForm({
             {unfinished && state.step === 'choosing' && !file && (
                 <Callout variant="warning" heading="An upload is not finished">
                     <Text className="wrap-anywhere">
-                        To continue with {unfinished}, choose the same file below, in the browser you started it in.
+                        To continue with {unfinished.name}, choose the same file below, in the browser that it was
+                        started in.
                     </Text>
+                    <GiveUpUpload versionId={unfinished.id} name={unfinished.name} />
                 </Callout>
             )}
 
             <Input
                 type="file"
                 label={label}
-                description={`${isCorrection ? 'It becomes a new version, which others see once you release it. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
+                description={`${isCorrection ? 'It becomes a new version, which others see once it is released. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
                 accept={accept}
                 disabled={isSending}
                 onChange={(event) => {

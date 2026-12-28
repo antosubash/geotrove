@@ -3,6 +3,8 @@ use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+use crate::models::GrantRole;
+
 /// Asks the reader of one mailbox to join, and gives them access to a dataset if it names one.
 #[model]
 pub struct Invitation {
@@ -13,6 +15,9 @@ pub struct Invitation {
     #[serde(skip)]
     pub token_hash: String,
     pub invited_by: Option<u64>,
+    /// What they may do with the dataset.
+    #[default]
+    pub role: GrantRole,
     /// When the access to the dataset ends.
     pub access_until: Option<Timestamp>,
     /// When the link stops working.

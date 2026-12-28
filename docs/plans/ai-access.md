@@ -95,7 +95,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 | `release <version>` | gives a later version to everyone who can open the dataset |
 | `download <dataset>` | fetches the original of the newest released version; `--to` names the file |
 | `grants <dataset>` | who it is shared with |
-| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
+| `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this. `--editor` lets the person also change the dataset |
 
 `list`, `show`, `status` and `grants` also print JSON with `--json`.
 

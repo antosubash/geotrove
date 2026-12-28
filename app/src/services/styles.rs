@@ -1,15 +1,18 @@
-//! Saved styles: how one is checked against a file, stored and found again. Nothing here checks access.
+//! Saved styles: how one is checked against a file, stored and found again. Only `save` and `forget`
+//! check access.
 
 use std::collections::HashSet;
 
 use geotrove_tiles::Ramp;
+use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::meta::{FieldType, Layer, RasterMeta};
-use crate::models::{Class, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
+use crate::models::{Class, Dataset, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
+use crate::policies::Visitor;
 use crate::services::deletions;
 use crate::services::tiles::Colouring;
 use crate::validation::Storable;
@@ -376,29 +379,38 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
     }
 }
 
-/// Stores a checked style. One statement, so that saving twice at once does not fail.
-pub async fn save(version: Uuid, style: &Style, by: u64) -> laravel::Result<()> {
+/// Stores a checked style. The right to edit counts at this moment: checking a style can take a while.
+pub async fn save(visitor: &Visitor, version: &DatasetVersion, style: &Style, by: u64) -> laravel::Result<()> {
     let style = serde_json::to_value(style)?;
-    let saved = VersionStyle::upsert(
-        [laravel::model::row!(VersionStyle {
-            version_id: version,
-            style: style,
-            updated_by: by,
-        })],
-        [VersionStyle::version_id],
-        (VersionStyle::style, VersionStyle::updated_by),
-    )
+    let saved = db::transaction(async |_| {
+        Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(visitor)).await?;
+        // One statement, so that saving twice at once does not fail.
+        VersionStyle::upsert(
+            [laravel::model::row!(VersionStyle {
+                version_id: version.id,
+                style: style,
+                updated_by: by,
+            })],
+            [VersionStyle::version_id],
+            (VersionStyle::style, VersionStyle::updated_by),
+        )
+        .await
+    })
     .await;
     deletions::gone_is_404(saved)?;
 
     Ok(())
 }
 
-pub async fn forget(version: Uuid) -> laravel::Result<()> {
-    VersionStyle::query()
-        .filter(VersionStyle::version_id.eq(version))
-        .delete()
-        .await?;
+pub async fn forget(visitor: &Visitor, version: &DatasetVersion) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(visitor)).await?;
+        VersionStyle::query()
+            .filter(VersionStyle::version_id.eq(version.id))
+            .delete()
+            .await
+    })
+    .await?;
 
     Ok(())
 }

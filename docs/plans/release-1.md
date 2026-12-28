@@ -185,7 +185,7 @@ For every situation and person, one more test compares the page with the catalog
 
 | Route | Who | Task |
 | --- | --- | --- |
-| `GET /datasets/{dataset}/edit`, `PATCH /datasets/{dataset}` | edit (manage until #40) | #64 |
+| `GET /datasets/{dataset}/edit`, `PATCH /datasets/{dataset}` | edit | #64 |
 | `POST /datasets/{dataset}/invitations`, `DELETE /datasets/{dataset}/invitations/{invitation}` | manage | #65 |
 | `GET /invitations?token=…`, `POST /invitations` with the token in the form | whoever has the link | #65 |
 | `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback` | guests | #41 |
@@ -194,7 +194,7 @@ For every situation and person, one more test compares the page with the catalog
 | `POST /versions/{version}/release` | edit | #43 |
 | `GET /datasets/{dataset}/versions/{number}` | see the version | #43 |
 | `GET /catalog`, `GET /catalog/outlines` | everyone, also guests; holds only what they see | #44 |
-| `GET /versions/{version}/style`, `PUT` and `DELETE` on it | edit (manage until #40) | #45 |
+| `GET /versions/{version}/style`, `PUT` and `DELETE` on it | edit | #45 |
 | `GET /datasets/{dataset}/log` | manage | #48 |
 | `GET /imports/zenodo`, `POST /imports/zenodo` | signed in and verified | #50 |
 | `GET /attachments/{attachment}/download` | see the version | #50 |

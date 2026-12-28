@@ -13,8 +13,8 @@ use serde::Serialize;
 
 use super::{Through, Visitor};
 use crate::models::{
-    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Group, Image, Invitation, Kind, Project,
-    ProjectAccess, ProjectMember, Role, Status, User,
+    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Group, Image, Invitation, Kind,
+    Project, ProjectAccess, ProjectMember, Role, Status, User,
 };
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
@@ -70,13 +70,26 @@ fn can_be_shared() -> Condition {
     Dataset::kind.eq(DatasetKind::Data)
 }
 
-/// The dataset is shared with the visitor or a group of theirs, and the end date has not passed.
+/// The grant names the person or a group of theirs, and the end date has not passed.
+fn active_grant(user: &User) -> Condition {
+    let theirs = Grant::user_id.eq(user.id) | Grant::group.exists_where(Group::with_member(user));
+
+    theirs & Grant::active()
+}
+
+/// The dataset is shared with the visitor or a group of theirs.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
-        Some(user) => {
-            let theirs = Grant::user_id.eq(user.id) | Grant::group.exists_where(Group::with_member(user));
+        Some(user) => can_be_shared() & Dataset::grants.exists_where(active_grant(user)),
+        None => nothing(),
+    }
+}
 
-            can_be_shared() & Dataset::grants.exists_where(theirs & Grant::active())
+/// The dataset is shared with the visitor or a group of theirs as an editor.
+fn by_editor_grant(visitor: &Visitor) -> Condition {
+    match visitor.account() {
+        Some(user) => {
+            can_be_shared() & Dataset::grants.exists_where(active_grant(user) & Grant::role.eq(GrantRole::Editor))
         }
         None => nothing(),
     }
@@ -198,13 +211,11 @@ impl Dataset {
 
     /// The datasets whose details and files this visitor may change.
     pub fn edited_by(visitor: &Visitor) -> Condition {
-        let owned = if_open_to(visitor, by_ownership(visitor));
-
         match visitor.through() {
-            Through::Browser | Through::Script(_) => owned,
+            Through::Browser | Through::Script(_) => by_ownership(visitor) | by_editor_grant(visitor),
             // Text in one dataset could trick an assistant into copying private data to another that
             // more people see. The owner makes such a change in the browser.
-            Through::Assistant(_) => owned & only_for_its_owner(),
+            Through::Assistant(_) => if_open_to(visitor, by_ownership(visitor)) & only_for_its_owner(),
         }
     }
 

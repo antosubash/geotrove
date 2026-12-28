@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
-use crate::models::{Dataset, DatasetKind, Grant, User};
+use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
 use crate::policies::Visitor;
 use crate::services::{accounts, deletions, groups, invitations};
 use crate::validation::Storable;
@@ -19,6 +19,9 @@ pub struct NewGrant {
     /// The name of a group, instead of the address of a person.
     #[validate(max_length(255), Storable)]
     pub group: Option<String>,
+    /// Left out, they may only see it, also if they could change it before.
+    #[serde(default)]
+    pub role: GrantRole,
     /// The moment access ends. A form that asks for a date must send the end of that day where the owner is.
     pub expires_at: Option<Timestamp>,
 }
@@ -46,23 +49,23 @@ impl NewGrant {
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let dataset = Dataset::managed_or_404(&auth, id).await?;
-    let name = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
+    let (name, role) = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
 
-    Ok(Redirect::back().with("status", format!("{name} can now see this dataset.")))
+    Ok(Redirect::back().with("status", format!("{name} can now {} this dataset.", role.allows())))
 }
 
-/// Shares a dataset with the person or the group that the form names, and returns their name. The caller has made sure
+/// Shares a dataset with the person or the group that the form names, and returns their name and role. The caller has made sure
 /// that the visitor may.
-pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<String> {
+pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<(String, GrantRole)> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let form = NewGrant::from(request, dataset, &owner).await?;
 
     let Some(email) = &form.email else {
         // The rules of the form ask for one of the two.
         let group = groups::chosen(visitor, form.group.as_deref()).await?;
-        groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.expires_at).await)?;
+        groups::gone_is_refused(Grant::give_group(dataset.id, group.id, form.role, form.expires_at).await)?;
 
-        return Ok(group.name);
+        return Ok((group.name, form.role));
     };
 
     let Some(person) = accounts::confirmed(email).await? else {
@@ -75,11 +78,11 @@ pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> la
     db::transaction(async |_| {
         // An open invitation would later set its own end date.
         invitations::close(dataset.id, &person.email).await?;
-        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.expires_at).await)
+        deletions::gone_is_404(Grant::give(dataset.id, person.id, form.role, form.expires_at).await)
     })
     .await?;
 
-    Ok(person.name)
+    Ok((person.name, form.role))
 }
 
 pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>) -> laravel::Result<Redirect> {
