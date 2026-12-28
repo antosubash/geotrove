@@ -19,6 +19,7 @@ use crate::models::{Dataset, Grant, GrantRole, Invitation, User};
 use crate::policies::Visitor;
 use crate::services::hex_sha256;
 use crate::services::institute_brand;
+use crate::services::language;
 
 /// How many days a link works.
 const DAYS: i64 = 14;
@@ -86,6 +87,7 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
 
         institute_brand::show_in_emails().await?;
         laravel::mail::to(email)
+            .locale(language::of_reader(None).await?)
             .queue(InvitationEmail {
                 app: laravel::config().app.name.clone(),
                 inviter: offer.as_ref().map(|offer| Contact::from(offer.owner)),

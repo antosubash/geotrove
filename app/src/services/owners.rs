@@ -11,6 +11,7 @@ use crate::http::handlers::datasets;
 use crate::mail::{Contact, DatasetMovedEmail, DatasetReceivedEmail};
 use crate::models::{AccessLog, Action, Dataset, Deed, Details, Grant, Invitation, Project, Proposal, User, Way};
 use crate::services::institute_brand;
+use crate::services::language;
 
 /// The same for a dataset that does not exist as for one that this person owns already: nothing is written down when
 /// nothing moves, so the answer must not tell an administrator who owns it.
@@ -82,6 +83,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
         // Also to someone whose account is disabled, or nobody would hear of it.
         institute_brand::show_in_emails().await?;
         laravel::mail::to(&old.email)
+            .locale(language::of_reader(Some(&old)).await?)
             .queue(DatasetMovedEmail {
                 app: app.clone(),
                 title: dataset.title.clone(),
@@ -91,6 +93,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
             .await?;
         institute_brand::show_in_emails().await?;
         laravel::mail::to(&next.email)
+            .locale(language::of_reader(Some(next)).await?)
             .queue(DatasetReceivedEmail {
                 app,
                 title: dataset.title.clone(),

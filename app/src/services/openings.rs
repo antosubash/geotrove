@@ -10,6 +10,7 @@ use crate::http::handlers::access_logs;
 use crate::mail::{Contact, DatasetOpenedEmail};
 use crate::models::{AccessLog, Action, AdminOpening, Dataset, Deed, Details, User, Way};
 use crate::services::institute_brand;
+use crate::services::language;
 
 const HOURS: i64 = 1;
 
@@ -51,6 +52,7 @@ pub async fn open(admin: &User, dataset_id: Uuid, reason: &str) -> laravel::Resu
         // The log alone would not do: whoever gets the dataset next sees it instead of this owner.
         institute_brand::show_in_emails().await?;
         laravel::mail::to(&owner.email)
+            .locale(language::of_reader(Some(&owner)).await?)
             .queue(DatasetOpenedEmail {
                 app: laravel::config().app.name.clone(),
                 title: dataset.title.clone(),

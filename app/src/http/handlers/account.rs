@@ -12,6 +12,7 @@ use laravel::validation::{InvalidInput, invalid};
 use crate::http::handlers::auth::sessions;
 use crate::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
 use crate::models::{Invitation, User};
+use crate::services::language;
 use crate::services::{accounts, hex_sha256, institute_brand};
 use crate::validation::Storable;
 
@@ -107,12 +108,14 @@ pub async fn update_email(user: Authenticated<User>, Valid(form): Valid<NewEmail
         }
         institute_brand::show_in_emails().await?;
         laravel::mail::to(&user)
+            .locale(language::of_reader(Some(&user)).await?)
             .queue(AddressChangeEmail {
                 app: app.clone(),
                 new_email: form.email.clone(),
             })
             .await?;
         laravel::mail::to(&form.email)
+            .locale(language::of_reader(Some(&user)).await?)
             .queue(ConfirmNewAddressEmail {
                 app,
                 url,

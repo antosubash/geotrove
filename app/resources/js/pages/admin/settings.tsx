@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { InstituteLogo } from '@/components/Institute';
+import { LANGUAGES } from '@/components/LanguageSwitch';
 import AdminLayout from '@/layouts/AdminLayout';
 import { inUnit, toBytes, UNITS, type Unit } from '@/lib/byte-size';
 
@@ -124,7 +125,7 @@ function Change({ setting }: { setting: Setting }) {
             >
                 {setting.choices.map((choice) => (
                     <Select.Option key={choice} value={choice}>
-                        {new Intl.DisplayNames([choice], { type: 'language' }).of(choice)}
+                        {LANGUAGES[choice as keyof typeof LANGUAGES] ?? choice}
                     </Select.Option>
                 ))}
             </Select>

@@ -132,6 +132,61 @@ fn words_of(template: &str) -> String {
         .join(" ")
 }
 
+/// Whether an email is sent without saying in which language.
+fn emails_in_no_language(code: &str) -> usize {
+    code.match_indices("mail::to(")
+        .filter(|(at, _)| {
+            let statement = code[*at..].split(';').next().unwrap_or_default();
+            !statement.contains(".locale(")
+        })
+        .count()
+}
+
+/// The names of the fields that a form checks, as a message writes them.
+fn fields_of(code: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    for input in code.split("#[laravel::input]").skip(1) {
+        let body = input.split("\n}").next().unwrap_or_default();
+        let mut label_given = false;
+        for line in body.lines().map(str::trim) {
+            label_given |= line.contains("label = ");
+            if !body.contains("#[validate(") || line.starts_with(['#', '/']) || line.contains("struct ") {
+                continue;
+            }
+            if let Some((name, _)) = line.split_once(": ") {
+                let name = name.trim_start_matches("pub ");
+                if !label_given && name.chars().all(|letter| letter.is_ascii_lowercase() || letter == '_') {
+                    fields.push(name.replace('_', " "));
+                }
+                label_given = false;
+            }
+        }
+    }
+
+    fields
+}
+
+#[test]
+fn every_field_that_a_message_can_name_is_translated() -> std::io::Result<()> {
+    let german = german();
+    let mut all = Vec::new();
+    files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all)?;
+    // Only the API and the assistants send those, in English.
+    all.retain(|path| !path.to_string_lossy().contains("/api/") && !path.to_string_lossy().contains("/mcp/"));
+
+    let mut missing = BTreeSet::new();
+    for path in all {
+        missing.extend(
+            fields_of(&fs::read_to_string(path)?)
+                .into_iter()
+                .filter(|field| !german.contains_key(field)),
+        );
+    }
+
+    assert_eq!(missing, BTreeSet::new());
+    Ok(())
+}
+
 fn has_words(text: &str) -> bool {
     text.split(|letter: char| !letter.is_alphabetic())
         .any(|word| word.len() > 1)
@@ -209,7 +264,13 @@ fn every_text_of_the_server_is_translated_apart_from_the_files_that_wait() -> st
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        let found = problems(&path, &fs::read_to_string(&path)?, &german);
+        let code = fs::read_to_string(&path)?;
+        // Also in a file that waits: the language of an email does not wait for its words. The command that tries the
+        // mail server has no reader.
+        if name != "src/console/settings.rs" && emails_in_no_language(&code) > 0 {
+            wrong.push(format!("{name}: an email has no language, see `language::of_reader`"));
+        }
+        let found = problems(&path, &code, &german);
         if found.is_empty() {
             continue;
         }

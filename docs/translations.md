@@ -9,7 +9,7 @@ The pages and emails are written in English. `app/lang/` holds the other languag
 - On the pages, use `t`, `tc`, `rich` and `msg` from `resources/js/lib/i18n.tsx`. Keep a sentence in one text, with `:name` for what changes, so that another language can order it.
 - Dates and numbers follow `formats()`.
 - A person's choice counts, then the institute's setting `default_language`. The API, the command line and the MCP server stay in English.
-- An email is in its recipient's language, not in that of whoever caused it.
+- An email is in its recipient's language, not in that of whoever caused it: send it with `.locale(language::of_reader(…))`. A test checks that.
 - Names, titles and other things that people wrote are never translated.
 
 A test fails on a new text that cannot be translated or has no German text: `app/tests/translations.rs` for the server, `app/resources/js/lib/translations.test.ts` for the pages. Both list the files that still wait to be translated. Only take files off those lists. The tests see the usual places, not every string, so look at the page in German too.

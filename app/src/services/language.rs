@@ -53,8 +53,23 @@ pub async fn of_request(request: &Request) -> laravel::Result<Language> {
 
     match on_account.or(in_browser) {
         Some(language) => Ok(language),
-        None => Ok(feature::value(settings::default_language)
-            .await?
-            .unwrap_or(Language::En)),
+        None => of_the_institute().await,
+    }
+}
+
+async fn of_the_institute() -> laravel::Result<Language> {
+    Ok(feature::value(settings::default_language)
+        .await?
+        .unwrap_or(Language::En))
+}
+
+/// The language of an email: its reader's, not that of whoever caused it. Nobody, for an address without an account.
+pub async fn of_reader(reader: Option<&User>) -> laravel::Result<&'static str> {
+    match reader
+        .and_then(|user| user.locale.as_deref())
+        .and_then(Language::from_code)
+    {
+        Some(language) => Ok(language.code()),
+        None => Ok(of_the_institute().await?.code()),
     }
 }

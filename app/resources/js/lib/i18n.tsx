@@ -17,7 +17,15 @@ export function useTable(of: string, texts: Table) {
 
 /** Reads the texts of a language before the first page is drawn. */
 export async function loadLanguage(of: string) {
-    useTable(of, of === 'de' ? ((await import('../../../lang/de.json')).default as Table) : {});
+    let texts: Table = {};
+    if (of === 'de') {
+        try {
+            texts = (await import('../../../lang/de.json')).default as Table;
+        } catch {
+            // Without its texts a page reads in English, which is better than no page.
+        }
+    }
+    useTable(of, texts);
 }
 
 export function currentLanguage() {
