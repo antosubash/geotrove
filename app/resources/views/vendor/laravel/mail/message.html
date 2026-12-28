@@ -1,0 +1,17 @@
+{#- The frame of every email, also of those that Laravel writes. A copy of Laravel's own, with the mark in the header. -#}
+{% extends "laravel::mail.layout" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block header %}
+<tr>
+<td class="header" style="padding: 0 0 40px;">
+<a href="{{ app_url }}" style="color: #1b2a41; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none;">
+{#- The name stays text, because many mail programs block pictures. The empty alt keeps it from being said twice. -#}
+<img src="{{ app_url }}/mail-mark.png" alt="" width="32" height="32" style="display: inline-block; width: 32px; height: 32px; margin-right: 10px; border: 0; vertical-align: middle;">
+{#- -#}
+<span style="vertical-align: middle;">{{ app_name }}</span></a>
+</td>
+</tr>
+{% endblock %}
+
+{% block footer %}{% call mail.footer() %}&copy; {{ app_name }}. {{ __("All rights reserved.") }}{% endcall %}{% endblock %}

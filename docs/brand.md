@@ -18,7 +18,9 @@ The mark is a G on a grid of four by four map cells. The gold cell inside is the
 - Do not round, tilt, outline or recolour it, and do not move the gold cell.
 - Write the name “Geotrove” in text, with one capital letter.
 
-The icons in `app/public` are for browser tabs and phones. `favicon.svg` changes with the light or dark setting of the browser. The other two show the mark on Night, because they cannot change.
+The icons in `app/public` are for browser tabs and phones. `favicon.svg` changes with the light or dark setting of the browser. The others show the mark on Night, because they cannot change: `favicon.ico`, `apple-touch-icon.png`, and `mail-mark.png` for emails, where many programs show no SVG. The programs of AI assistants get `favicon.svg` and `apple-touch-icon.png` for their list of connections.
+
+`link-preview.png` is what a chat or a social network shows for a link to Geotrove. It is 1280 by 640 pixels, the size that GitHub asks for. When it changes, also upload it in the settings of the repository, under General, Social preview.
 
 ## Colours
 
