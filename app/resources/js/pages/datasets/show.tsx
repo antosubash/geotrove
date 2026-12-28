@@ -2,6 +2,7 @@ import { Button, Callout, Heading, Link, Separator, Text } from '@fluxui-dev/rea
 import { Head, usePage } from '@inertiajs/react';
 
 import AssistantAccess from '@/components/AssistantAccess';
+import CopyLink from '@/components/CopyLink';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
@@ -148,11 +149,11 @@ export default function Show({
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
                 )}
 
-                {can_edit && (
-                    <Button href={`/datasets/${dataset.id}/edit`} className="self-start">
-                        Edit details
-                    </Button>
-                )}
+                <div className="flex flex-wrap gap-3">
+                    {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
+                    {/* Last, so that what it says after copying moves nothing. */}
+                    <CopyLink path={`/datasets/${dataset.id}`} />
+                </div>
 
                 {/* With no version there is at most a line or two, which needs no folding. */}
                 {version ? (
