@@ -71,8 +71,10 @@ function Confirm({ setup }: { setup: Setup }) {
         <div className="flex flex-col gap-6">
             <Text>
                 {setup.qr_code
-                    ? 'Scan this picture with your authenticator app. If the app is on this phone, use the button below it instead. You can also type the key into the app.'
+                    ? 'Scan this picture with your authenticator app, or type the key into the app.'
                     : 'Enter this key in your authenticator app.'}
+                {/* A phone or tablet cannot scan its own screen. */}
+                <span className="pointer-fine:hidden"> If the app is on this device, use the button instead.</span>
             </Text>
             {setup.qr_code && (
                 <img
@@ -81,8 +83,7 @@ function Confirm({ setup }: { setup: Setup }) {
                     className="size-48 rounded-lg bg-white"
                 />
             )}
-            {/* A phone cannot scan its own screen. */}
-            <Button render={<a href={setup.url} />} className="self-start sm:hidden">
+            <Button render={<a href={setup.url} />} className="self-start pointer-fine:hidden">
                 Open in your authenticator app
             </Button>
             <Input label="Key" value={setup.key} className="font-mono" readOnly copyable />
