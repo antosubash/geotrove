@@ -9,4 +9,5 @@ set -euo pipefail
 folder=$(realpath "${1:?Give the folder that make.sh filled}")
 cd "$(dirname "$0")/../../.."
 
-exec node --experimental-transform-types --disable-warning=ExperimentalWarning tests/e2e/large/run.mjs "$folder"
+exec node --experimental-transform-types --disable-warning=ExperimentalWarning \
+    --import ./tests/e2e/large/app-paths.mjs tests/e2e/large/run.mjs "$folder"

@@ -81,3 +81,60 @@ Measured on 27 December 2026 with 1.5 million points and six columns. The tables
 | CSV | 187 MB | 937 MB | 714 MB | 246 MB |
 | GeoPackage | 305 MB | 1.5 GB | 587 MB | 380 MB |
 | Zipped Shapefile | 74 MB | 2.7 GB | 593 MB | 380 MB |
+
+## Many people at once, 28 December 2026
+
+People browse the catalog, look at maps and download, all at once, on a system with 2,002 public datasets. No request failed with up to 400 people. With 100 people, 95% of every kind of page and tile came within 0.6 s. With 200 people, pages took about 2 s and tiles up to 4 s. With 400, pages took up to 6 s and tiles 9 s, and the run stopped there.
+
+To repeat it, on a system of its own, never on one that others use (it adds accounts and public datasets that stay):
+
+```sh
+bash tests/e2e/large/make.sh 0.1
+echo 'TRUSTED_PROXIES=*' >>.env
+docker compose up -d --build --wait
+bash tests/e2e/large/load.sh large-files
+```
+
+### What one person does
+
+A visit opens the catalog, half the time with a search word, and its outlines. It then opens one of two datasets with a map, asks for 12 tiles, 6 at once, pauses, and asks for 12 more. One visit in ten ends with a download of the whole file, 96 or 98 MB. Pauses last 1 to 5 seconds. Three in ten people are signed in, each to their own account. Guests each seem to have their own address. Each step lasts 60 seconds, plus the time to finish what was started.
+
+The two datasets with files are a 98 MB float32 raster and a 96 MB GeoPackage of polygons. The other 2,000 are copies of their rows, so that the catalog has many to search.
+
+### Numbers
+
+Response times in milliseconds, median and 95th percentile. A download is the whole file.
+
+| People | 10 | 25 | 50 | 100 | 200 | 400 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Requests a second | 26 | 65 | 129 | 245 | 281 | 280 |
+| Received, MB a second | 25 | 51 | 84 | 152 | 177 | 151 |
+| Failed requests | 0 | 0 | 0 | 0 | 0 | 0 |
+| Catalog | 14 / 94 | 15 / 68 | 18 / 116 | 49 / 368 | 524 / 1,110 | 2,081 / 3,398 |
+| Outlines | 18 / 45 | 16 / 78 | 21 / 176 | 56 / 267 | 423 / 707 | 1,201 / 1,992 |
+| Dataset page | 11 / 32 | 10 / 40 | 13 / 51 | 51 / 239 | 1,043 / 2,080 | 4,348 / 5,713 |
+| Raster tile | 21 / 40 | 21 / 53 | 28 / 109 | 103 / 589 | 1,145 / 3,640 | 3,230 / 8,765 |
+| Vector tile | 21 / 63 | 21 / 75 | 27 / 99 | 72 / 263 | 702 / 2,940 | 2,770 / 8,600 |
+| Download | 265 / 343 | 262 / 493 | 276 / 532 | 493 / 965 | 1,165 / 2,260 | 3,169 / 4,573 |
+| Processor, all 4 cores | 14% | 25% | 44% | 76% | 82% | 87% |
+| Memory of the app, MiB | 271 | 283 | 373 | 492 | 693 | 769 |
+| Memory of PostgreSQL, MiB | 104 | 124 | 135 | 133 | 134 | 137 |
+| Memory of the storage, MiB | 409 | 497 | 532 | 567 | 667 | 660 |
+
+Memory is what the programs held, without the file cache. With it, the kernel's record was at most 960 MiB for the app. Runs differ by about a fifth: three runs with 200 people did 257 to 307 requests a second.
+
+### What limits first
+
+- **The processor.** Requests a second stop growing at about 100 to 200 people, with the 4 cores 82% to 87% busy. The load itself used 0.6 of them.
+- **Database connections**, for pages. The app has 10. With 40, the median dataset page with 200 people took 0.1 to 0.2 s instead of 1.7 s, but raster tiles took longer, and there were only about 10% more requests. See [#286](https://github.com/antosubash/geotrove/issues/286).
+- **Guests who share an address**, before either, if they do. About eight of them at work use up the 1,200 tiles a minute that one address may ask for. See [#287](https://github.com/antosubash/geotrove/issues/287).
+
+### What these numbers do not tell
+
+- There was no real server. It ran on a cloud machine with 4 virtual cores (Intel Xeon, 2.3 GHz), 16 GB of memory and a virtual disk, with release builds of `main` at a8e8f31.
+- The load ran on the same machine, and took processor time from the system.
+- There was no network, no web server in front and no HTTPS. Real downloads are slower, and each holds its connection much longer.
+- Browsers also load scripts and styles, and keep tiles that they have seen. The load does neither.
+- The maps are of two small files. A catalog of copies is not a real catalog.
+- Nobody uploaded, and no file was converted, while people looked. A conversion also needs the processor.
+- A step of 60 seconds does not show what happens over hours.
