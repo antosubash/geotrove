@@ -1,4 +1,5 @@
 use laravel::container::Inject;
+use laravel::lang;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::Uuid;
 
@@ -32,6 +33,7 @@ impl ImportZenodo {
     }
 
     pub async fn handle(self, job: &Attempt, zenodo: Inject<Zenodo>, files: Inject<LargeFiles>) -> laravel::Result<()> {
+        in_english();
         let result = imports::run(&zenodo, &files, self.version_id).await;
         if deletions::is_deleted(self.version_id).await? {
             // This worker may have stored something after all files of the version were removed.
@@ -48,9 +50,16 @@ impl ImportZenodo {
     }
 
     async fn failed(self, error: &laravel::Error, files: Inject<LargeFiles>) -> laravel::Result<()> {
+        in_english();
         // Without a reason, the page says that the server is to blame.
         let reason = error.downcast_ref::<Trouble>().map(ToString::to_string);
 
         imports::give_up(&files, self.version_id, reason).await
     }
+}
+
+/// A job takes the language of the request that sent it. The reason of a failure is stored, and others read it, also
+/// through the API.
+fn in_english() {
+    lang::set_locale("en");
 }

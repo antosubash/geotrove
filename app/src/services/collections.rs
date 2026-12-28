@@ -48,8 +48,17 @@ pub fn is_choice(licence: &str) -> bool {
 pub fn refusal() -> String {
     lang::get!(
         "Choose a licence from the list: :choices.",
-        choices = choices().join(", ")
+        choices = choices().into_iter().map(named).collect::<Vec<_>>().join(", ")
     )
+}
+
+/// A choice as the reader's list names it. The two that are words are translated, the stored value is not.
+fn named(choice: &str) -> String {
+    match choice {
+        RESERVED => lang::get!("All rights reserved"),
+        UNKNOWN_LICENCE => lang::get!("Unknown or not the same for all photos"),
+        licence => licence.to_owned(),
+    }
 }
 
 /// The licence of each photo in a collection that has this one.
