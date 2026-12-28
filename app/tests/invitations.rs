@@ -280,6 +280,7 @@ async fn an_unverified_account_loses_its_link_to_an_institute_account(app: Appli
 /// Anyone could have registered the address, so nothing of that account may survive.
 #[laravel::test]
 async fn an_unverified_account_is_taken_from_whoever_registered_it(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     let mail = mail::fake();
     app.post("/register")
         .form([
@@ -688,17 +689,19 @@ async fn sharing_and_removing_access_close_an_open_invitation(app: Application) 
 }
 
 #[laravel::test]
-async fn anyone_may_register_by_default(app: Application) {
+async fn anyone_may_register_once_it_is_open(app: Application) -> laravel::Result<()> {
+    feature::activate(settings::open_registration).await?;
     app.get("/register").await.assert_ok();
     app.get("/login")
         .await
         .assert_inertia()
         .equals("registration_open", true);
+
+    Ok(())
 }
 
 #[laravel::test]
-async fn registration_can_be_limited_to_invited_people(app: Application) -> laravel::Result<()> {
-    feature::deactivate(settings::open_registration).await?;
+async fn only_invited_people_may_register_by_default(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
     app.get("/register").await.assert_not_found();
     app.post("/register")
@@ -726,7 +729,6 @@ async fn registration_can_be_limited_to_invited_people(app: Application) -> lara
 
 #[laravel::test]
 async fn the_first_person_is_invited_on_the_server(app: Application) -> laravel::Result<()> {
-    feature::deactivate(settings::open_registration).await?;
     let mail = mail::fake();
     app.command("accounts:invite First@Example.org")
         .await

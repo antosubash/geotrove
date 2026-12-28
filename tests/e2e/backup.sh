@@ -112,6 +112,7 @@ converted() {
 docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 docker compose up -d --build --wait
 
+docker compose exec -T app geotrove settings:set open_registration true
 join owner
 join stranger
 sign_in owner
