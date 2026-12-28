@@ -7,7 +7,11 @@ export interface Storage {
 }
 
 export default function StorageUse({ storage: { used, limit, left } }: { storage: Storage }) {
-    return limit === null
-        ? `You use ${used} of storage.`
-        : `You use ${used} of your ${limit} of storage, so ${left} is left. Unfinished uploads and imports count too.`;
+    const use =
+        limit === null
+            ? `You use ${used} of storage.`
+            : `You use ${used} of your ${limit} of storage, so ${left} is left.`;
+
+    // Else the number looks wrong beside the files one can see.
+    return `${use} Unfinished uploads and imports count too.`;
 }

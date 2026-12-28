@@ -1,6 +1,6 @@
-import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 
-import { type PhotoList, photos, takenAt } from '@/lib/photos';
+import { addressOf, doubts, type PhotoList, photos, takenAt, type UnsureList } from '@/lib/photos';
 
 interface UnplacedProps {
     list: PhotoList;
@@ -27,7 +27,7 @@ export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
                 {list.photos.map((photo) => (
                     <li key={photo.id} className="flex items-center gap-4 py-3">
                         <img
-                            src={`/images/${photo.id}/small`}
+                            src={addressOf(photo, 'small')}
                             alt=""
                             loading="lazy"
                             className="size-16 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-800"
@@ -53,14 +53,52 @@ export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
     );
 }
 
-/** The photos that could not be read, with the reason of each. */
+/** The covered photos to look at first, with the reasons of each. */
+export function UnsurePhotos({ list }: { list: UnsureList }) {
+    if (list.count === 0) {
+        return null;
+    }
+
+    return (
+        <section className="flex flex-col gap-3">
+            <Heading size="lg" level={2}>
+                Look at these first
+            </Heading>
+            <Text>
+                The program was unsure about {photos(list.count)}. It can also miss a face or a number plate without a
+                sign of doubt.
+                {list.count > list.photos.length && ` Here are the first ${list.photos.length}.`}
+            </Text>
+            <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
+                {list.photos.map((photo) => (
+                    <li key={photo.id} className="flex items-center gap-4 py-3">
+                        <img
+                            src={addressOf(photo, 'small')}
+                            alt=""
+                            loading="lazy"
+                            className="size-16 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-800"
+                        />
+                        <div className="min-w-0 grow">
+                            <Link href={addressOf(photo, 'full')} target="_blank" className="wrap-anywhere">
+                                {photo.name}
+                            </Link>
+                            <Text size="sm">{doubts(photo.reasons)}</Text>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+/** The photos that could not be read or covered, with the reason of each. */
 export function FailedPhotos({ list }: { list: PhotoList }) {
     if (list.count === 0) {
         return null;
     }
 
     return (
-        <Callout variant="warning" heading={`${photos(list.count)} could not be read`}>
+        <Callout variant="warning" heading={`${photos(list.count)} could not be used`}>
             <ul className="flex flex-col gap-1">
                 {list.photos.map((photo) => (
                     <li key={photo.id}>

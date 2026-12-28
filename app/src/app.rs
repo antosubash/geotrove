@@ -1,6 +1,6 @@
 use laravel::auth::social::Provider;
 use laravel::foundation::ApplicationBuilder;
-use laravel::head::{Head, Icon, ImageType, Media};
+use laravel::head::{Head, Icon, ImageType, Media, OgImage, OgType, TwitterCard};
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia};
 
@@ -36,9 +36,21 @@ pub fn configure() -> ApplicationBuilder {
                 .routes(routes::mcp::routes)
                 .health("/up");
         })
-        .with_head(|head, _| {
+        .with_head(|head, config| {
             head.defaults(
                 Head::new()
+                    // What a chat or a social network shows for a link. The same on every page, so that it
+                    // does not tell whether a hidden dataset exists. No canonical address: the paths are private.
+                    .description("Keep, control and show public and private map data in one place.")
+                    .og_type(OgType::Website)
+                    .og_site_name(&config.app.name)
+                    // From `APP_URL`, not from the host that a visitor names in the request.
+                    .og_image(
+                        OgImage::new(format!("{}/link-preview.png", config.app.url))
+                            .alt("The Geotrove logo")
+                            .size(1280, 640),
+                    )
+                    .twitter_card(TwitterCard::SummaryLargeImage)
                     // Older browsers take the .ico. One size, not all it holds, steers the others to the .svg.
                     .icon(Icon::new("/favicon.ico").sizes("48x48"))
                     .icon(Icon::new("/favicon.svg").mime(ImageType::Svg))
