@@ -45,7 +45,7 @@ jobs:
       - name: Check that the app carries that version
         if: env.PUBLISH == 'true'
         run: |
-          grep -qx "version = \"$VERSION\"" app/Cargo.toml || { echo "Set version = \"$VERSION\" in app/Cargo.toml first"; exit 1; }
+          grep -qx "version = \"$VERSION\"" app/Cargo.toml || { echo "Set version = \"$VERSION\" in app/Cargo.toml and Cargo.lock first"; exit 1; }
       - name: Build the images
         run: |
           COMPOSE_FILE=docker-compose.yml APP_KEY=x DB_PASSWORD=x STORAGE_SECRET_KEY=x docker compose build
