@@ -143,7 +143,7 @@ A dataset can belong to a project and has numbered versions. The project can nar
 
 Release 1 has six screens:
 
-- **Catalog:** search by word, place, time and type, with a map of dataset outlines.
+- **Catalog:** search by word, place, time, type, keyword and licence, in a chosen order, with a map of dataset outlines.
 - **Dataset page:** a large map first, then description, citation, files and versions.
 - **Upload:** drop a file, watch the conversion, complete the details.
 - **Style editor:** colours, value range, labels and popups, saved as the default view.
