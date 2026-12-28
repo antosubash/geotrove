@@ -225,6 +225,14 @@ async fn people_come_back_to_where_they_were_going(app: Application) -> laravel:
         .acting_as(&person)
         .await;
     led_away.assert_redirect_to_route(two_step::show, ());
+    // Another tab that waits for its file to be converted.
+    let led_away = app
+        .get("/datasets")
+        .header("accept", "text/html")
+        .header("x-inertia-partial-data", "version")
+        .acting_as(&person)
+        .with_cookies_from(&led_away)
+        .await;
     // A picture on a page that is still open is not where someone was going.
     let browser = app
         .get("/images/1/small")
@@ -251,8 +259,24 @@ async fn people_come_back_to_where_they_were_going(app: Application) -> laravel:
     shown
         .assert_inertia()
         .has("new_codes")
-        .equals("wanted_page", "/catalog?q=snow");
+        .equals("wanted_page", laravel::url::to("/catalog?q=snow"));
     show(&shown).await?.assert_inertia().equals("wanted_page", ());
+
+    Ok(())
+}
+
+/// A browser takes a link to `//example.org` for one to another site.
+#[laravel::test]
+async fn a_crafted_address_leads_to_no_other_site(app: Application) -> laravel::Result<()> {
+    require().await?;
+    let led_away = app
+        .get("http://localhost//example.org/login")
+        .header("accept", "text/html")
+        .acting_as(&user().await?)
+        .await;
+    led_away.assert_redirect_to_route(two_step::show, ());
+    let wanted = led_away.session(two_step::WANTED_PAGE).and_then(|page| page.as_str());
+    assert_eq!(wanted, Some("http://localhost//example.org/login"));
 
     Ok(())
 }

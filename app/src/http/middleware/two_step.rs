@@ -30,11 +30,14 @@ pub async fn require_two_step(auth: Auth<User>, request: Request, next: Next) ->
     // A page asks for HTML. The pictures and tiles of a page that is still open do not.
     let is_page = request.method() == Method::GET && request.acceptable_types().iter().any(|kind| kind == "text/html");
     if is_page {
-        // Not the framework's own place for this: asking for the password again would overwrite it.
-        request.session()?.put(
-            two_step::WANTED_PAGE,
-            request.uri().path_and_query().map(ToString::to_string),
-        );
+        let session = request.session()?;
+        // A page that asks for news by itself, such as while a file converts, does not take the place of another.
+        let is_partial = request.header("x-inertia-partial-data").is_some();
+        if !(is_partial && session.has(two_step::WANTED_PAGE)) {
+            // Not the framework's own place for this: asking for the password again would overwrite it. It is the full
+            // address, because a path such as `//example.org` alone would lead to another site.
+            session.put(two_step::WANTED_PAGE, request.full_url());
+        }
     }
 
     Ok(redirect!(two_step::show).into_response())

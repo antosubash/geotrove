@@ -13,7 +13,7 @@ use crate::services::accounts;
 /// Set until a page has shown the new recovery codes. No later page shows them.
 const NEW_CODES: &str = "new_recovery_codes";
 
-/// The path of the page that `require_two_step` led away from. It is offered beside the new recovery codes, because
+/// The address of the page that `require_two_step` led away from. It is offered beside the new recovery codes, because
 /// going there at once would leave them unread.
 pub const WANTED_PAGE: &str = "wanted_page";
 

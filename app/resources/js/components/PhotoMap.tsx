@@ -3,8 +3,8 @@ import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 
 import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
-import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import { addressOf, facing, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
@@ -137,11 +137,7 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace }: Prop
         );
     }
     if (problem === 'two-step') {
-        return (
-            <Callout variant="warning" heading={NEEDS_TWO_STEP}>
-                <Text>Open this page again to set it up.</Text>
-            </Callout>
-        );
+        return <NeedsTwoStep />;
     }
     if (problem === 'failed') {
         return <Callout variant="warning" heading="The map cannot be shown. Reload the page to try again." />;

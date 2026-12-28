@@ -2,10 +2,10 @@ import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
+import NeedsTwoStep from '@/components/NeedsTwoStep';
 import type { Ended, Look, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
 import { missingShapes } from '@/lib/missing-shapes';
-import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import type { Style } from '@/lib/style';
 
 type Loaded = typeof import('@/lib/dataset-map');
@@ -111,11 +111,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
         );
     }
     if (problem === 'two-step') {
-        return (
-            <Callout variant="warning" heading={NEEDS_TWO_STEP}>
-                <Text>Open this page again to set it up.</Text>
-            </Callout>
-        );
+        return <NeedsTwoStep />;
     }
     if (problem === 'failed') {
         return <Callout variant="warning" heading="The map cannot be shown in this browser" />;

@@ -70,6 +70,14 @@ describe('showValues', () => {
         expect(asked.mock.calls[0][0]).toBe('/versions/v1/values/15.5/48.25');
     });
 
+    it('says when two-step sign-in must be set up first', async () => {
+        const box = { setAttribute() {}, textContent: '' };
+        vi.stubGlobal('document', { createElement: () => box });
+        asked.mockResolvedValueOnce({ ...answer, ok: false, status: 403 });
+        fakeMap().click(1);
+        await vi.waitFor(() => expect(box.textContent).toContain('two-step sign-in'));
+    });
+
     it('asks with Enter about the middle, and with no other key', () => {
         const map = fakeMap();
         map.press('a');
