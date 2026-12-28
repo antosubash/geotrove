@@ -123,6 +123,10 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             they were then. If you get in through such a group, your lines name the administrator who
                             added you.
                         </Fact>
+                        <Fact>
+                            When an administrator gives a dataset to a new owner, its log keeps the names and email
+                            addresses of all three. Both owners get an email that names the administrator.
+                        </Fact>
                         <Fact>The software deletes no lines from this log by itself, however old they are.</Fact>
                     </Part>
                     <Part title="Your visits">
@@ -164,11 +168,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             the account, your tokens and all access that you were given.
                         </Fact>
                         <Fact>
-                            These stay: the lines of the access log, without your name, except those about groups, which
-                            keep names and email addresses as they were. If you were an administrator, your name and
-                            email address also stay with the people you added to groups, and with their lines in the
-                            log. An email to you that could not be sent, and an invitation to an earlier address of
-                            yours, can stay too.
+                            These stay: the lines of the access log, without your name, except those about groups and
+                            new owners, which keep names and email addresses as they were. If you were an administrator,
+                            your name and email address also stay with the people you added to groups, and with their
+                            lines in the log. An email to you that could not be sent, and an invitation to an earlier
+                            address of yours, can stay too.
                         </Fact>
                         <Fact>
                             Backups can still hold what was removed. The institute decides how long it keeps them.
