@@ -71,6 +71,22 @@
             "email": "{email}"
         }
     },
+    "publish_dataset": {
+        "right": "propose",
+        "version": "raster",
+        "write": true,
+        "send": {
+            "dataset_id": "{dataset}"
+        }
+    },
+    "release_version": {
+        "right": "propose",
+        "version": "raster",
+        "write": true,
+        "send": {
+            "version_id": "{version}"
+        }
+    },
     "read_rows": {
         "right": "see",
         "version": "vector",
