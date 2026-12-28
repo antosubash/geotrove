@@ -1,7 +1,6 @@
 import { Badge, Button, Callout, Card, Heading, Input, Text } from '@fluxui-dev/react';
 import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
-import { Head, Link, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, Link, usePage, useRemember } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
 
@@ -29,8 +28,9 @@ interface Props {
 
 export default function Index({ datasets }: Props) {
     const { status } = usePage().props;
-    const [words, setWords] = useState('');
-    const [count, setCount] = useState(PART);
+    // Kept, so that Back from a dataset returns to what was searched for.
+    const [words, setWords] = useRemember('', 'datasets-words');
+    const [count, setCount] = useRemember(PART, 'datasets-count');
 
     const wanted = words.trim().toLocaleLowerCase();
     const found = datasets.filter((dataset) => dataset.title.toLocaleLowerCase().includes(wanted));

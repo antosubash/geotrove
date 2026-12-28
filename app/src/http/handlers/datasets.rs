@@ -113,7 +113,8 @@ async fn states(datasets: &[Dataset], user: u64) -> laravel::Result<HashMap<Uuid
     let newest: HashMap<_, _> = versions.iter().map(|version| (version.dataset_id, version)).collect();
     let ready: HashMap<_, _> = versions
         .iter()
-        .filter(|version| version.status == Status::Ready)
+        // As `DatasetVersion::shown`: what is not released is nothing to tell about.
+        .filter(|version| version.status == Status::Ready && version.released_at.is_some())
         .map(|version| (version.dataset_id, version))
         .collect();
 

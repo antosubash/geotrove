@@ -95,6 +95,18 @@ async fn the_list_says_what_is_wrong_with_a_file_and_only_the_owner_learns_of_wo
     assert_eq!(state(&owner).await, Some(json!("withdrawn")));
     assert_eq!(state(&colleague).await, Some(json!("withdrawn")));
 
+    // A corrected file that nobody has released takes no part in what others learn.
+    let mut held = version(&dataset, 3, Status::Ready, "c.tif").await?;
+    update!(held { released_at: None }).await?;
+    assert_eq!(state(&colleague).await, Some(json!("withdrawn")));
+    update!(ready { withdrawn_at: None }).await?;
+    update!(held {
+        withdrawn_at: Some(laravel::now())
+    })
+    .await?;
+    assert_eq!(state(&owner).await, Some(json!(null)));
+    assert_eq!(state(&colleague).await, Some(json!(null)));
+
     Ok(())
 }
 
