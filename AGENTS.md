@@ -57,9 +57,10 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - An institute shows its own name and logo below those of Geotrove, on pages and in emails, once administrators set them.
 - A privacy page says which personal data the system stores, below a text that administrators write.
 - Failed emails and ended invitations are removed after a time that administrators can change.
-- An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
+- An owner can also upload an archive of photos and sees them on a map.
 - A program covers the faces and number plates that it finds in those photos.
-- The owner checks those photos one after the other, and withholds single ones.
+- The owner checks those photos one after the other, or lets an editor do it, and withholds single ones.
+- A collection of photos is shared and opened like a dataset; others see only its checked photos, and never an original.
 - The owner marks what the program has missed in a photo, and it is covered too.
 - The owner deletes single photos for good.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.

@@ -1,9 +1,7 @@
 //! How owners put a dataset into a project, take it out, and choose who may see it.
 mod support;
 
-use app::models::{
-    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Project, ProjectAccess, Role, Status,
-};
+use app::models::{AgreedAccess, Attachment, Dataset, DatasetVersion, Project, ProjectAccess, Role, Status};
 use app::models::{ProjectMember, User};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -461,29 +459,15 @@ async fn an_older_withdrawn_version_is_on_the_list(app: Application) -> laravel:
 }
 
 #[laravel::test]
-async fn members_need_a_project_and_photos_stay_closed(app: Application) -> laravel::Result<()> {
-    let (people, version) = ready(&app).await?;
+async fn members_need_a_project(app: Application) -> laravel::Result<()> {
+    let (people, _) = ready(&app).await?;
     set(&app, &people, json!({ "project": null, "agreed_access": "shared" }))
         .await
         .assert_invalid(&["agreed_access"]);
     set(&app, &people, json!({ "agreed_access": "everyone" }))
         .await
         .assert_invalid(&["agreed_access"]);
-
-    let mut dataset = people.dataset.clone();
-    update!(dataset {
-        kind: DatasetKind::Images
-    })
-    .await?;
-    for wish in [
-        json!({ "project": people.project.id }),
-        json!({ "project": people.project.id, "agreed_access": "shared" }),
-        json!({ "project": null, "agreed_access": "public", "confirmed": true, "versions": [version.id] }),
-    ] {
-        let response = set(&app, &people, wish).await;
-        assert_eq!(response.status(), 422);
-    }
-    assert_is(&people, None, None, "photos").await?;
+    assert_is(&people, None, None, "refused").await?;
 
     Ok(())
 }

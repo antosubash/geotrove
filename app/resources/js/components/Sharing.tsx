@@ -34,10 +34,11 @@ interface Props {
     /** The names of the groups that it can be shared with. */
     groups: string[];
     invitations: Invitation[];
+    isCollection?: boolean;
 }
 
 /** Who else can see the dataset. Only its owner is given this. */
-export default function Sharing({ datasetId, grants, groups, invitations }: Props) {
+export default function Sharing({ datasetId, grants, groups, invitations, isCollection }: Props) {
     const { status } = usePage().props;
     const url = `/datasets/${datasetId}/grants`;
     const invitationsUrl = `/datasets/${datasetId}/invitations`;
@@ -59,7 +60,7 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
             <Status message={status} />
 
             {grants.length === 0 ? (
-                <Text>You have not shared this dataset with anyone yourself.</Text>
+                <Text>You have not shared this {isCollection ? 'collection' : 'dataset'} with anyone yourself.</Text>
             ) : (
                 <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
                     {grants.map((grant) => (
@@ -141,11 +142,23 @@ export default function Sharing({ datasetId, grants, groups, invitations }: Prop
                     }}
                 />
                 <Radio.Group name="role" label="Role" defaultValue="viewer">
-                    <Radio value="viewer" label="Viewer" description="Sees and downloads the dataset." />
+                    <Radio
+                        value="viewer"
+                        label="Viewer"
+                        description={
+                            isCollection
+                                ? 'Sees the photos that are checked, without their file names.'
+                                : 'Sees and downloads the dataset.'
+                        }
+                    />
                     <Radio
                         value="editor"
                         label="Editor"
-                        description="Can also change its details and map style, and upload and release files. What an editor releases, everyone who sees the dataset gets."
+                        description={
+                            isCollection
+                                ? 'Can also check, cover, withhold and place photos, add more, and change the details. A photo that an editor has checked is open to everyone who sees the collection.'
+                                : 'Can also change its details and map style, and upload and release files. What an editor releases, everyone who sees the dataset gets.'
+                        }
                     />
                 </Radio.Group>
                 <Input

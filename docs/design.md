@@ -126,7 +126,7 @@ Map copies can roughly double storage, so budget for twice the size of the origi
 
 ## Image collections
 
-A dataset can also be a collection of images, such as photos from a survey or Flickr. Others see only copies in which faces, number plates and hidden file data are removed, and which a person has checked. Everyone who can see an image can report it. One public address shows all public images on any map.
+A dataset can also be a collection of images, such as photos from a survey or Flickr. Others see only copies in which faces, number plates and hidden file data are removed, and which a person has checked, the owner or an editor. In a public collection, everyone sees only photos with a licence that lets others use them. Everyone who can see an image can report it. One public address shows all public images on any map.
 
 Two rules differ from other datasets. A collection can lose an image when someone objects, and originals are deleted 30 days after the check unless the owner keeps them. The [build plan](plans/image-collections.md) has the steps.
 

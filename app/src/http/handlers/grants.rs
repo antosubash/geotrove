@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::jobs::TellAboutShare;
-use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
+use crate::models::{Dataset, Grant, GrantRole, User};
 use crate::policies::Visitor;
 use crate::services::{accounts, groups, invitations};
 use crate::validation::Storable;
@@ -29,19 +29,15 @@ pub struct NewGrant {
 
 impl NewGrant {
     /// The checked form, for a dataset of `owner`.
-    pub async fn from(request: &Request, dataset: &Dataset, owner: &User) -> laravel::Result<Self> {
+    pub async fn from(request: &Request, owner: &User) -> laravel::Result<Self> {
         let form = request.validate::<Self>().await?;
-        form.check(dataset, owner)?;
+        form.check(owner)?;
 
         Ok(form)
     }
 
-    /// What depends on the dataset and on the time.
-    pub fn check(&self, dataset: &Dataset, owner: &User) -> laravel::Result<()> {
-        if dataset.kind == DatasetKind::Images {
-            invalid!(email => "Photo collections cannot be shared yet.");
-        }
-
+    /// What depends on the owner of the dataset and on the time.
+    pub fn check(&self, owner: &User) -> laravel::Result<()> {
         if self.expires_at.is_some_and(|end| end <= laravel::now().into()) {
             invalid!(expires_at => "Choose a date in the future.");
         }
@@ -65,7 +61,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 /// that the visitor may, before the form was read. Someone else may own the dataset since, so this checks again.
 pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> laravel::Result<(String, GrantRole)> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
-    let form = NewGrant::from(request, dataset, &owner).await?;
+    let form = NewGrant::from(request, &owner).await?;
 
     if form.email.is_none() {
         // The rules of the form ask for one of the two.

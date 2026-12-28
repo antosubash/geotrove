@@ -24,9 +24,9 @@
 //! - `upload` is true for the routes that an assistant needs only the right to upload for, or to have created the
 //!   dataset, before the owner lets assistants read it.
 //! - `version` is what `{version}` stands for: an `uploading`, `raster` or `vector` one. With
-//!   `images` the dataset is a collection, and `{image}` is a photo in it.
+//!   `images` the dataset is a collection, which no administrator can open, and `{image}` is a checked photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
-//!   differs from `answer`. While it is not released, they get 404 on every route with a `version`.
+//!   differs from `answer`. While it is not released, they get 404 on every route with a `version` but `images`.
 //! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
@@ -55,7 +55,7 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{DELETED, Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
+use support::levels::{DELETED, OPENED, Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -161,7 +161,9 @@ impl Route {
     }
 
     fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
-        if situation == UNRELEASED && has == Right::See && self.version().is_some() {
+        // An archive of photos never waits.
+        let waits = self.version().is_some_and(|version| version != Version::Images);
+        if situation == UNRELEASED && has == Right::See && waits {
             return json!(404);
         }
         if let Some((
@@ -473,7 +475,12 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             let person = world.people.find(who);
             let addresses = world.addresses(uri);
             let address = &addresses[0];
-            let right = rights[who];
+            let right = if situation == OPENED && who == "administrator" && route.version() == Some(Version::Images) {
+                // Nobody opens a collection by giving a reason.
+                Right::None
+            } else {
+                rights[who]
+            };
             let to_project = project_levels[project_in(situation)][who];
             let body = body_of(&world, route);
             let has = if route.guarded_project().is_some() {

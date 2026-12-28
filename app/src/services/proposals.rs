@@ -254,7 +254,11 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
         Change::Edit { details } => {
             let form: Details = serde_json::from_value(details)?;
             let after = Settled::after(dataset, &form);
-            blocked = reason(after.check(dataset, &form))?;
+            blocked = reason(after.check(dataset, &form))?.or_else(|| {
+                // This page could not say how many photos that opens.
+                let opens = after.changes_licence_of_photos(dataset);
+                opens.then(|| "Change the licence of a collection of photos on its own page.".to_owned())
+            });
             let fields = differences(&Settled::of(dataset), &after)?;
             (ShownChange::Edit { fields }, None)
         }
@@ -264,8 +268,8 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
-            blocked = reason(to_see(&email, expires_at).check(dataset, user))?
-                .or_else(|| opens.opening.unlisted.map(str::to_owned));
+            blocked =
+                reason(to_see(&email, expires_at).check(user))?.or_else(|| opens.opening.unlisted.map(str::to_owned));
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
@@ -300,6 +304,7 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             blocked = openness::unopenable(&owner, dataset)
                 .await?
                 .or(opens.opening.blocked)
+                .or(opens.opening.blocked_for_everyone)
                 .map(str::to_owned);
             let change = ShownChange::Publish {
                 now: level_of(dataset).await?,
@@ -541,7 +546,7 @@ async fn make(
         }
         Change::Share { email, expires_at } => {
             let form = to_see(&email, expires_at);
-            form.check(dataset, owner)?;
+            form.check(owner)?;
             match grants::give_to(visitor, dataset, &form).await? {
                 Some(person) => format!("{} can now see “{}”.", person.name, dataset.title),
                 None => {

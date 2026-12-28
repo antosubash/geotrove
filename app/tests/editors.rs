@@ -1,7 +1,7 @@
 //! What someone may do whom the owner of a dataset made an editor. `access_matrix.rs` tries every route.
 mod support;
 
-use app::models::{Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Status, Style, User, VersionStyle};
+use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status, Style, User, VersionStyle};
 use app::policies::Visitor;
 use app::services::large_files::LargeFiles;
 use app::services::styles;
@@ -325,21 +325,6 @@ async fn access_that_ends_during_a_request_no_longer_counts(app: Application) ->
     uploads::complete(&files, Some(&owner), &upload).await?;
     let left = DatasetVersion::find_or_fail(upload.id).await?;
     assert_eq!(left.status, Status::Converting);
-
-    Ok(())
-}
-
-/// Until faces are covered and someone has checked them.
-#[laravel::test]
-async fn photos_have_no_editors(app: Application) -> laravel::Result<()> {
-    let (owner, person) = (user().await?, user().await?);
-    let mut dataset = dataset_of(&owner).await?;
-    laravel::model::update!(dataset {
-        kind: DatasetKind::Images
-    })
-    .await?;
-    editor(&dataset, &person, None).await?;
-    assert!(!edits(&app, &person, &dataset).await);
 
     Ok(())
 }

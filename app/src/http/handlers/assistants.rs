@@ -21,8 +21,8 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let form = request.validate::<Setting>().await?;
     if form.open && dataset.kind == DatasetKind::Images {
-        // Nobody but the owner gets to photos before their faces are covered.
-        invalid!(open => "Assistants cannot read collections of photos yet.");
+        // No assistant gets a photo, so there is nothing to allow.
+        invalid!(open => "Assistants cannot read collections of photos.");
     }
 
     let visitor = Visitor::of(&auth).await?;

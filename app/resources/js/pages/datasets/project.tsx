@@ -3,7 +3,7 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import Status from '@/components/Status';
-import WhatOpens, { type Opening } from '@/components/WhatOpens';
+import WhatOpens, { type Opening, PhotosThatOpen } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
@@ -73,6 +73,8 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
     const isDated = setsDate(data.project, data.agreed_access, date, now);
     const toStaff = data.agreed_access === 'internal' && !isDated;
     const asks = needsConfirmation(data.project, data.agreed_access, date, now);
+    const { photos } = opening;
+    const blocked = opening.blocked ?? (toStaff ? null : opening.blocked_for_everyone);
 
     function choose(next: string) {
         const allowed = levels(next, now);
@@ -183,7 +185,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                                   'As far as its project allows.'
                                 : isNarrowed && chosen?.access !== 'internal'
                                   ? 'As soon as the project is open to staff. Until then, at most its members.'
-                                  : `${data.project !== '' ? 'And members of the project. ' : ''}Their AI assistants can read it only if you let assistants read this dataset.`
+                                  : `${data.project !== '' ? 'And members of the project. ' : ''}${photos ? 'Their AI assistants get no photos.' : 'Their AI assistants can read it only if you let assistants read this dataset.'}`
                         }
                     />
                 )}
@@ -194,7 +196,9 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                         description={
                             isNarrowed
                                 ? 'As soon as the project is public. Until then, only those the project is open to.'
-                                : 'Also people without an account, and AI assistants. Copies that they download stay with them.'
+                                : photos
+                                  ? 'Also people without an account. Copies that they save stay with them.'
+                                  : 'Also people without an account, and AI assistants. Copies that they download stay with them.'
                         }
                     />
                 )}
@@ -219,7 +223,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     description={
                         isNarrowed
                             ? 'It opens by itself when that day starts, but only as far as its project allows.'
-                            : 'Everyone can see and download it from the start of that day. It opens by itself.'
+                            : 'Everyone can see it from the start of that day. It opens by itself.'
                     }
                     value={data.public_from}
                     // One that is stored may be today where this person is.
@@ -229,14 +233,23 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 />
             )}
 
+            {photos && data.agreed_access === 'shared' && <PhotosThatOpen photos={photos} to="members" />}
             {asks &&
-                (opening.blocked ? (
-                    <Callout variant="warning" heading="This cannot be opened yet" text={opening.blocked} />
+                (blocked ? (
+                    <Callout variant="warning" heading="This cannot be opened yet" text={blocked} />
                 ) : (
                     <>
-                        <WhatOpens versions={opening.versions} to={toStaff ? 'staff' : 'everyone'} />
+                        {photos ? (
+                            <PhotosThatOpen photos={photos} to={toStaff ? 'staff' : 'everyone'} />
+                        ) : (
+                            <WhatOpens versions={opening.versions} to={toStaff ? 'staff' : 'everyone'} />
+                        )}
                         <Checkbox
-                            label={`I have checked this list, and ${toStaff ? 'all staff' : 'everyone'} may see and download it`}
+                            label={
+                                photos
+                                    ? `${toStaff ? 'All staff' : 'Everyone'} may see these photos, and each one that is checked later`
+                                    : `I have checked this list, and ${toStaff ? 'all staff' : 'everyone'} may see and download it`
+                            }
                             checked={data.confirmed}
                             onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
                             error={errors.confirmed}
@@ -248,7 +261,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 <Button
                     type="submit"
                     variant="primary"
-                    disabled={form.processing || (asks && (opening.blocked !== null || !data.confirmed))}
+                    disabled={form.processing || (asks && (blocked !== null || !data.confirmed))}
                 >
                     Save
                 </Button>

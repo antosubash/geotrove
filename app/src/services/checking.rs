@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::jobs::{CoverPhotos, DeletePhotoFiles};
 use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageDeletion, ImageSize, ImageState, User};
 use crate::policies::Visitor;
+use crate::services::collections;
 use crate::services::covering::{Edges, MOST_AREAS};
 use crate::services::images::lock_status;
 use crate::services::large_files::LargeFiles;
@@ -63,7 +64,10 @@ pub async fn counts(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Val
         "open": count(Show::Open.condition()).await?,
         "checked": count(Show::Checked.condition()).await?,
         "withheld": count(Show::Withheld.condition()).await?,
-        "waiting": count(Image::state.eq(ImageState::Waiting)).await?,
+        "waiting": Image::query()
+            .filter(Image::dataset_id.eq(dataset.id) & Image::waiting_for(visitor))
+            .count()
+            .await?,
     }))
 }
 
@@ -80,6 +84,7 @@ struct Listed {
 
 /// The next photos, the most doubtful first: those with something that is not covered, then those with the most doubts.
 pub async fn list(visitor: &Visitor, dataset: &Dataset, show: Show, skip: u64) -> laravel::Result<Vec<Value>> {
+    let names = collections::shows_names(visitor, dataset).await?;
     let photos: Vec<Listed> = db::table("images")
         .filter(within(visitor, dataset) & show.condition())
         .join("image_runs", db::raw!("image_runs.id = images.current_run_id"))
@@ -107,7 +112,7 @@ pub async fn list(visitor: &Visitor, dataset: &Dataset, show: Show, skip: u64) -
         .map(|photo| {
             json!({
                 "id": photo.id,
-                "name": photo.name,
+                "name": names.then_some(photo.name),
                 "taken_at": photo.taken_at,
                 "state": photo.state,
                 "withheld": photo.withheld_at.is_some(),
@@ -121,7 +126,7 @@ pub async fn list(visitor: &Visitor, dataset: &Dataset, show: Show, skip: u64) -
 /// Says that the copies of this run may be shown. A check never counts for copies that this person has not seen.
 pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::Result<()> {
     db::transaction(async |_| {
-        let (checker, image) = held(visitor, image).await?;
+        let (checker, image) = held(image, visitor, Dataset::edited_by(visitor)).await?;
         if image.state == ImageState::Checked && image.current_run_id == Some(run_id) {
             return Ok(());
         }
@@ -146,7 +151,7 @@ pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::R
 /// the old copy does not count as checked any more, whatever becomes of the new one.
 pub async fn cover_more(visitor: &Visitor, image: &Image, run_id: Uuid, areas: &[Edges]) -> laravel::Result<()> {
     db::transaction(async |_| {
-        let (_, image) = held(visitor, image).await?;
+        let (_, image) = held(image, visitor, Dataset::edited_by(visitor)).await?;
         if image.state == ImageState::Waiting || image.current_run_id != Some(run_id) {
             return Err(has_changed());
         }
@@ -195,7 +200,7 @@ fn has_changed() -> laravel::Error {
 /// to be covered. Doing it twice changes and records nothing.
 pub async fn withhold(visitor: &Visitor, image: &Image, is_withheld: bool) -> laravel::Result<()> {
     db::transaction(async |_| {
-        let (checker, mut image) = held(visitor, image).await?;
+        let (checker, mut image) = held(image, visitor, Dataset::edited_by(visitor)).await?;
         if image.withheld_at.is_some() == is_withheld {
             return Ok(());
         }
@@ -226,7 +231,7 @@ pub async fn delete(visitor: &Visitor, image: &Image, files: &LargeFiles) -> lar
         (0, 0)
     });
     db::transaction(async |_| {
-        let (owner, image) = held(visitor, image).await?;
+        let (owner, image) = held(image, visitor, Dataset::managed_by(visitor)).await?;
         create!(ImageDeletion {
             image_id: id,
             version_id: version_id,
@@ -277,10 +282,10 @@ async fn stored_bytes(image: &Image, files: &LargeFiles) -> laravel::Result<(i64
 }
 
 /// The photo as it is now, which stays so until the transaction ends, and who is asking.
-async fn held<'a>(visitor: &'a Visitor, image: &Image) -> laravel::Result<(&'a User, Image)> {
+async fn held<'a>(image: &Image, visitor: &'a Visitor, allowed: Condition) -> laravel::Result<(&'a User, Image)> {
     let gone = || laravel::abort(404);
     let checker = visitor.account().ok_or_else(gone)?;
-    Dataset::locked_or_404(image.dataset_id, Dataset::managed_by(visitor)).await?;
+    Dataset::locked_or_404(image.dataset_id, allowed).await?;
     lock_status(image.version_id).await?.ok_or_else(gone)?;
 
     Ok((checker, Image::find(image.id).await?.ok_or_else(gone)?))

@@ -2,9 +2,7 @@
 
 mod support;
 
-use app::models::{
-    AccessLog, Action, AgreedAccess, Dataset, DatasetKind, Grant, Group, GroupMember, ProjectAccess, Role, User,
-};
+use app::models::{AccessLog, Action, AgreedAccess, Dataset, Grant, Group, GroupMember, ProjectAccess, Role, User};
 use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -167,19 +165,9 @@ async fn owners_see_who_joined_a_group_that_reaches_their_dataset(app: Applicati
 
     let granted = dataset_of(&owner).await?;
     grant_group(&granted, &group, in_days(1)).await?;
-    let (ended, other, photos) = (
-        dataset_of(&owner).await?,
-        dataset_of(&owner).await?,
-        dataset_of(&owner).await?,
-    );
+    let (ended, other) = (dataset_of(&owner).await?, dataset_of(&owner).await?);
     grant_group(&ended, &group, in_days(-1)).await?;
     grant_group(&other, &group_of(&[]).await?, None).await?;
-    let mut photos = photos;
-    update!(photos {
-        kind: DatasetKind::Images
-    })
-    .await?;
-    grant_group(&photos, &group, None).await?;
 
     let mut in_projects = Vec::new();
     for (access, agreed, until, expected) in [
@@ -217,7 +205,7 @@ async fn owners_see_who_joined_a_group_that_reaches_their_dataset(app: Applicati
         let seen = changes(&app, &owner, &dataset).await;
         assert_eq!(seen.len(), usize::from(expected));
     }
-    for dataset in [&ended, &other, &photos] {
+    for dataset in [&ended, &other] {
         assert!(changes(&app, &owner, dataset).await.is_empty());
     }
 

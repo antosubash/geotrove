@@ -26,12 +26,17 @@ pub struct Place {
     latitude: f64,
 }
 
-pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+pub async fn index(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     if dataset.kind != DatasetKind::Images {
         return Err(laravel::abort(404));
     }
-    let photos = collections::on_the_map(&Visitor::of(&auth).await?, &dataset).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let photos = collections::on_the_map(&visitor, &dataset).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        AccessLog::shown_photo(&visitor, dataset.id).await?;
+    }
 
     Ok(Response::new(Json(photos))
         .with_header(header::CONTENT_TYPE, "application/geo+json")
@@ -49,6 +54,11 @@ pub async fn show(
     let (Some(run_id), Some(size)) = (image.current_run_id, ImageSize::named(&size)) else {
         return Err(laravel::abort(404));
     };
+
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        AccessLog::shown_photo(&Visitor::of(&auth).await?, image.dataset_id).await?;
+    }
 
     // A run never changes its copies. Cleaning again makes a new one.
     let etag = format!("\"{run_id}-{}\"", size.file_name());
@@ -102,7 +112,7 @@ pub async fn original(
 
 pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let image = Image::managed_or_404(&auth, id).await?;
+    let image = Image::checkable_or_404(&auth, id).await?;
     let place = request.validate::<Place>().await?;
     // Cameras without a fix write this, and the converter counts it as no place too.
     if place.longitude == 0.0 && place.latitude == 0.0 {

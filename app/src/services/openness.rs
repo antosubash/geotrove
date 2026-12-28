@@ -2,14 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
-use crate::models::{AgreedAccess, Dataset, DatasetKind, DatasetVersion, Meta, Project, Status};
+use crate::models::{AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Meta, Project, Status};
 use crate::policies::Visitor;
 use crate::services::imports;
 use crate::services::sizes::readable_size;
@@ -50,10 +50,26 @@ impl Wish {
 pub struct Opening {
     /// Why it cannot be opened that far now.
     pub blocked: Option<&'static str>,
+    /// Why it can be opened to staff, but not to everyone.
+    pub blocked_for_everyone: Option<&'static str>,
     /// Why the list cannot say what is in every file. Nobody else may be let in then either.
     #[serde(skip)]
     pub unlisted: Option<&'static str>,
     pub versions: Vec<OpenVersion>,
+    /// For a collection, which has no files to list.
+    pub photos: Option<OpenPhotos>,
+}
+
+/// How many photos of a collection others would get.
+#[derive(Serialize)]
+pub struct OpenPhotos {
+    /// All staff and the members of its project.
+    named: u64,
+    /// Everyone, which depends on the licence.
+    everyone: u64,
+    /// The same two, of those that nobody has checked yet. They open as soon as someone has.
+    unchecked: u64,
+    unchecked_for_everyone: u64,
 }
 
 #[derive(Serialize)]
@@ -89,6 +105,9 @@ struct OpenAttachment {
 /// Lists every file that would open, also of older versions: whoever sees a dataset can download them all. A version
 /// that waits for its release does not open: releasing it is a step of its own.
 pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
+    if dataset.kind == DatasetKind::Images {
+        return opening_of_photos(dataset).await;
+    }
     let all = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.ne(Status::Failed))
         .order_by(DatasetVersion::number.desc())
@@ -112,9 +131,7 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
     } else {
         None
     };
-    let blocked = if dataset.kind == DatasetKind::Images {
-        Some(PHOTOS)
-    } else if unlisted.is_some() {
+    let blocked = if unlisted.is_some() {
         unlisted
     } else if is_withdrawn {
         Some("You have withdrawn the file. Make it available again first.")
@@ -128,8 +145,35 @@ pub async fn opening(dataset: &Dataset) -> laravel::Result<Opening> {
 
     Ok(Opening {
         blocked,
+        blocked_for_everyone: None,
         unlisted,
         versions,
+        photos: None,
+    })
+}
+
+async fn opening_of_photos(dataset: &Dataset) -> laravel::Result<Opening> {
+    let count = async |photos: Condition| {
+        Image::query()
+            .filter(Image::dataset_id.eq(dataset.id) & photos)
+            .count()
+            .await
+    };
+    let unchecked = || Image::state.is_in([ImageState::Waiting, ImageState::Cleaned]) & Image::opens_once_checked();
+    let photos = OpenPhotos {
+        named: count(Image::open_to_named()).await?,
+        everyone: count(Image::open_to_everyone()).await?,
+        unchecked: count(unchecked()).await?,
+        unchecked_for_everyone: count(unchecked() & Image::has_open_licence()).await?,
+    };
+
+    Ok(Opening {
+        blocked: (photos.named == 0)
+            .then_some("No photo is checked and open to others yet. Check some, or stop withholding them, first."),
+        blocked_for_everyone: (photos.everyone == 0).then_some(LICENCE),
+        unlisted: None,
+        versions: Vec::new(),
+        photos: Some(photos),
     })
 }
 
@@ -196,7 +240,7 @@ pub async fn unopenable(owner: &Visitor, dataset: &Dataset) -> laravel::Result<O
 /// Nobody gets a file before its owner could see what is in it.
 pub const UNREAD: &str = "It is not known what is in the file, so it cannot be shown to you first.";
 
-const PHOTOS: &str = "Photo collections cannot be shared yet.";
+const LICENCE: &str = "The licence of these photos does not let everyone use them. Choose another one with the details of the collection.";
 
 /// Does what the owner asks for, or refuses it. Returns what to tell them.
 ///
@@ -239,9 +283,6 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         if opens && wish.project.is_missing() {
             invalid!(project => "Choose a project, or none, to open the dataset further.");
         }
-        if dataset.kind == DatasetKind::Images && (agreed.is_some() || public_from.is_some() || project_id.is_some()) {
-            invalid!(agreed_access => PHOTOS);
-        }
         if project_id.is_none() && moves && (agreed.is_some() || public_from.is_some()) {
             // What was agreed for the project must not carry over: without one it could open to everyone.
             invalid!(agreed_access => "A dataset that leaves its project is held back first. Open it again afterwards.");
@@ -254,14 +295,18 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         }
         if sets_date || opens && agreed >= Some(AgreedAccess::Internal) {
             let opening = opening(&dataset).await?;
-            if let Some(reason) = opening.blocked {
+            let to_everyone = sets_date || agreed == Some(AgreedAccess::Public);
+            let blocked = opening
+                .blocked
+                .or(opening.blocked_for_everyone.filter(|_| to_everyone));
+            if let Some(reason) = blocked {
                 if sets_date {
                     invalid!(public_from => reason);
                 }
                 invalid!(agreed_access => reason);
             }
             if !wish.confirmed {
-                invalid!(confirmed => if sets_date || agreed == Some(AgreedAccess::Public) {
+                invalid!(confirmed => if to_everyone {
                     "Confirm that everyone may see what is listed."
                 } else {
                     "Confirm that all staff may see what is listed."
