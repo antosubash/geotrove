@@ -335,12 +335,16 @@ async fn a_page_reads_whether_the_file_is_ready_before_what_it_holds(app: Applic
     let seen = Arc::clone(&queries);
     db::listen(move |query| seen.lock().unwrap().push(query.sql.to_lowercase()));
 
-    for (dataset, table) in [(collection, "images"), (dataset, "dataset_versions")] {
+    let collection = format!("/datasets/{}", collection.id);
+    let page = format!("/datasets/{}", dataset.id);
+    let version = format!("{page}/versions/1");
+    for (address, table) in [
+        (collection, "images"),
+        (page, "dataset_versions"),
+        (version, "dataset_versions"),
+    ] {
         queries.lock().unwrap().clear();
-        app.get(format!("/datasets/{}", dataset.id))
-            .acting_as(&owner)
-            .await
-            .assert_ok();
+        app.get(address).acting_as(&owner).await.assert_ok();
 
         let queries = queries.lock().unwrap();
         let position = |table: &str, asks_for_status: bool| {
@@ -352,6 +356,10 @@ async fn a_page_reads_whether_the_file_is_ready_before_what_it_holds(app: Applic
         // The newest version whatever its state, and then only what is ready.
         let (state, held) = (position("dataset_versions", false), position(table, true));
         assert!(state.is_some() && held.is_some() && state < held, "{queries:#?}");
+        if table == "images" {
+            // The page also asks again while photos wait to be covered, so it counts those first.
+            assert!(queries[held.unwrap()].starts_with("select count(*)"), "{queries:#?}");
+        }
     }
     Ok(())
 }
