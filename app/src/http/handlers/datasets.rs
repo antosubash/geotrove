@@ -12,7 +12,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::{
-    AccessLog, Dataset, DatasetKind, DatasetVersion, Grant, Invitation, Meta, Status, User, ZenodoImport,
+    AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Grant, Invitation, Meta, Status, User, ZenodoImport,
 };
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
@@ -83,24 +83,41 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
         .order_by(Dataset::created_at.desc())
         .get()
         .await?;
-    let mut states = states(&datasets, &visitor).await?;
+    // Only what the person may see now, so that a mark says nothing about a dataset that has closed since.
+    let favourites = Dataset::query()
+        .with(Dataset::owner)
+        .filter(Dataset::id.is_in(Favourite::datasets_of(user.id).await?))
+        .filter(Dataset::visible_to(&visitor))
+        .order_by(Dataset::created_at.desc())
+        .get()
+        .await?;
 
-    let datasets: Vec<_> = datasets
+    let datasets = listed_datasets(&datasets, &visitor, user.id).await?;
+    let favourites = listed_datasets(&favourites, &visitor, user.id).await?;
+
+    let storage = Allowance::of(&user).await?.shown();
+
+    Ok(inertia::render(
+        "datasets/index",
+        props! { datasets, favourites, storage },
+    ))
+}
+
+async fn listed_datasets(datasets: &[Dataset], visitor: &Visitor, user_id: u64) -> laravel::Result<Vec<Value>> {
+    let mut states = states(datasets, visitor).await?;
+
+    Ok(datasets
         .iter()
         .map(|dataset| {
             json!({
                 "id": dataset.id,
                 "title": dataset.title,
                 "owner": dataset.owner.name,
-                "is_owner": dataset.owner_id == user.id,
+                "is_owner": dataset.owner_id == user_id,
                 "state": states.remove(&dataset.id),
             })
         })
-        .collect();
-
-    let storage = Allowance::of(&user).await?.shown();
-
-    Ok(inertia::render("datasets/index", props! { datasets, storage }))
+        .collect())
 }
 
 /// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
@@ -295,6 +312,11 @@ async fn page_of(
         })
         .collect();
 
+    let is_favourite = match visitor.account() {
+        Some(user) => Some(Favourite::is_marked(user.id, dataset.id).await?),
+        None => None,
+    };
+
     let versions = versions::listed(dataset.id, &visitor).get().await?;
     let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
     let shown_version = match &version {
@@ -386,6 +408,7 @@ async fn page_of(
             "dataset" => shown,
             is_owner,
             can_edit,
+            is_favourite,
             project,
             seen_by,
             "agreed_access" => agreed_access.filter(|_| is_owner),

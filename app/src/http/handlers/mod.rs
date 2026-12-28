@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod dataset_projects;
 pub mod datasets;
 pub mod downloads;
+pub mod favourites;
 pub mod grants;
 pub mod images;
 pub mod imports;

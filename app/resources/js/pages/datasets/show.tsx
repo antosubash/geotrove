@@ -6,6 +6,7 @@ import CopyLink from '@/components/CopyLink';
 import DatasetDetails, { type Details } from '@/components/DatasetDetails';
 import DatasetFile, { type Attachment, type Latest, type ReadyFile } from '@/components/DatasetFile';
 import DatasetMap from '@/components/DatasetMap';
+import Favourite from '@/components/Favourite';
 import FileFacts from '@/components/FileFacts';
 import Fold from '@/components/Fold';
 import Openness, { type SeenBy } from '@/components/Openness';
@@ -38,6 +39,8 @@ interface Props {
     } & Details;
     is_owner: boolean;
     can_edit: boolean;
+    /** Nothing for those who keep no favourites, such as guests. */
+    is_favourite: boolean | null;
     /** Only for those who may open its page. */
     project: { id: string; name: string } | null;
     /** Only the owner is told. */
@@ -70,6 +73,7 @@ export default function Show({
     dataset,
     is_owner,
     can_edit,
+    is_favourite,
     project,
     seen_by,
     agreed_access,
@@ -163,6 +167,7 @@ export default function Show({
 
                 <div className="flex flex-wrap gap-3">
                     {can_edit && <Button href={`/datasets/${dataset.id}/edit`}>Edit details</Button>}
+                    {is_favourite !== null && <Favourite datasetId={dataset.id} marked={is_favourite} />}
                     {/* Last, so that what it says after copying moves nothing. */}
                     <CopyLink path={url.split('?')[0]!} />
                 </div>
