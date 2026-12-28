@@ -47,6 +47,11 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await page.getByRole('button', { name: 'Share', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Remove access for colleague' })).toBeVisible();
             shared.push({ url: page.url(), tile: drawn, tiles: file.tiles });
+
+            await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.getByRole('button', { name: 'Copy link' }).click();
+            await expect(page.getByText('Link copied')).toBeVisible();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
         });
     }
 
