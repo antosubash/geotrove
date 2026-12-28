@@ -1,6 +1,8 @@
 import { Button, Input, Text } from '@fluxui-dev/react';
 import { useState } from 'react';
 
+import { copyText } from '@/lib/copy';
+
 interface Props {
     /** What is copied, asked for at the click. */
     value: () => string;
@@ -18,13 +20,7 @@ export default function CopyButton({ value, label, done, refused }: Props) {
         const text = value();
         setText(text);
         setCopied(null);
-        try {
-            // Browsers give no clipboard to a page served without TLS, and may refuse one that has it.
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-        } catch {
-            setCopied(false);
-        }
+        setCopied(await copyText(text));
     };
 
     return (
