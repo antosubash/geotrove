@@ -1,12 +1,15 @@
+use std::collections::HashMap;
+
 use laravel::auth::Auth;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::validation::ValidationError;
 use serde_json::{Value, json};
 
 use crate::models::{Dataset, User};
 use crate::policies::Visitor;
-use crate::services::catalog::{self, Asked};
+use crate::services::catalog::{self, Asked, Shown};
 
 /// A page of the list.
 const PER_PAGE: u64 = 20;
@@ -30,19 +33,8 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
         .paginate(PER_PAGE)
         .await?
         .with_query_string();
-    let ids: Vec<_> = results.items().iter().map(|dataset| dataset.id).collect();
-    let shown = catalog::shown(&visitor, &ids).await?;
-    let results = results.map(|dataset| {
-        json!({
-            "id": dataset.id,
-            "title": dataset.title,
-            "excerpt": excerpt(&dataset.description),
-            "owner": dataset.owner.name,
-            "kind": shown.get(&dataset.id).map(|version| &version.kind),
-            "covers_from": dataset.covers_from,
-            "covers_to": dataset.covers_to,
-        })
-    });
+    let shown = shown_for(&visitor, results.items()).await?;
+    let results = results.map(|dataset| card(&dataset, &shown));
 
     Ok(inertia::render(
         "catalog",
@@ -75,8 +67,7 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
         .limit(OUTLINES)
         .get()
         .await?;
-    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
-    let shown = catalog::shown(&visitor, &ids).await?;
+    let shown = shown_for(&visitor, &datasets).await?;
 
     let features: Vec<_> = datasets
         .iter()
@@ -93,6 +84,25 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
     Ok(Json(
         json!({ "type": "FeatureCollection", "features": features, "total": total }),
     ))
+}
+
+/// The versions that `card` takes the kind from.
+pub async fn shown_for(visitor: &Visitor, datasets: &[Dataset]) -> laravel::Result<HashMap<Uuid, Shown>> {
+    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    catalog::shown(visitor, &ids).await
+}
+
+/// A dataset in a list, as `DatasetList` on the pages takes it. Its owner must be loaded.
+pub fn card(dataset: &Dataset, shown: &HashMap<Uuid, Shown>) -> Value {
+    json!({
+        "id": dataset.id,
+        "title": dataset.title,
+        "excerpt": excerpt(&dataset.description),
+        "owner": dataset.owner.name,
+        "kind": shown.get(&dataset.id).map(|version| &version.kind),
+        "covers_from": dataset.covers_from,
+        "covers_to": dataset.covers_to,
+    })
 }
 
 /// A box without an area, such as that of a single point, would be a broken polygon.

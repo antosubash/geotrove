@@ -299,7 +299,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 **Tests**
 
 - `countries.shp.zip`, `rivers.geojson`, `places.parquet` and `weather-stations.csv` become maps with 177, 13, 243 and 238 shapes
-- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile"; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
+- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile" and what to zip; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
 - a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"
@@ -307,7 +307,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 - a truncated file, and one renamed from another format, fail with "This file is damaged or is not a …", naming the format
 - a zip that grows without end stops at the limits of the job
 - memory does not grow with the number of rows, shown with a generated CSV and a small memory limit, and tried by hand with GeoJSON, GeoParquet and CSV of 500 MB
-- the app refuses other names, such as `sea-surface-temperature.nc`, with "Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+- the app refuses other names, such as `sea-surface-temperature.nc`, with "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
 
 **Done when** each format can be uploaded and seen on a map.
 
@@ -540,7 +540,7 @@ This task changes the rule in `AGENTS.md` that only verified accounts can open d
 
 `POST /versions/{version}/release` has a twin in the API, with the scope `write`. An assistant can use it only while nobody but the owner can find the dataset.
 
-The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors, and the source's DOI if there is one.
+The page opens the newest shown version, or one chosen by number, and lists the others. A version that is not released is 404 for everyone who may not edit, also while it is uploading or converting. This replaces the 409 of the thin slice for them. The citation is `{authors} ({year}). {title} (Version {number}). {platform}. {address}`, with the owner's name if there are no authors. If the source has a DOI, `Source: https://doi.org/…` follows. It does not replace the address, because it leads to the original and not to a corrected version.
 
 **Tests**
 

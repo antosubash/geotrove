@@ -55,5 +55,10 @@
             "agreed_access": null
         },
         "answer": "302 /datasets/{id}/project"
+    },
+    "GET /datasets/{dataset}/versions/{number}": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200
     }
 }
