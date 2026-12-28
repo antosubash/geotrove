@@ -19,6 +19,15 @@ impl From<&User> for Inviter {
     }
 }
 
+/// Tells the owner of datasets that their project is gone, and that nobody sees them through it any more.
+#[derive(Mailable)]
+#[mail(subject = "Your datasets are held back")]
+pub struct HeldBackEmail {
+    pub app: String,
+    pub titles: Vec<String>,
+    pub url: String,
+}
+
 /// Says nothing about the dataset, because an address can be mistyped.
 #[derive(Mailable)]
 #[mail(subject = "You are invited to {app}")]

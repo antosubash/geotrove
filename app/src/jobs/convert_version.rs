@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::PathBuf;
 use std::pin::pin;
 
 use laravel::container::Inject;
@@ -10,14 +11,15 @@ use laravel::time::Timestamp;
 use laravel::{db, task};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status};
-use crate::services::deletions;
+use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 use crate::services::uploads::kind_of;
+use crate::services::{deletions, hex, versions};
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.convert";
@@ -255,7 +257,7 @@ async fn convert(
     Ok(Outcome::Done)
 }
 
-/// Copies the original to the converter.
+/// Copies the original to the converter, and keeps its checksum.
 async fn fetch(
     version: &DatasetVersion,
     extension: &str,
@@ -267,11 +269,19 @@ async fn fetch(
     fs::create_dir_all(&folder)?;
     let mut file = tokio::fs::File::create(folder.join(format!("source.{extension}"))).await?;
 
+    let mut hash = Sha256::new();
     let mut original = pin!(files.read_whole(&version.original_key, version.size_bytes.unsigned_abs()));
     while let Some(chunk) = original.next().await {
-        file.write_all(&chunk?).await?;
+        let chunk = chunk?;
+        hash.update(&chunk);
+        file.write_all(&chunk).await?;
     }
     file.flush().await?;
+
+    let (id, checksum) = (version.id, hex(hash.finalize()));
+    db::query!("UPDATE dataset_versions SET checksum = {checksum} WHERE id = {id} AND status = 'converting'")
+        .update()
+        .await?;
 
     Ok(())
 }
@@ -280,17 +290,27 @@ async fn fetch(
 async fn store(
     version: DatasetVersion,
     attempt: scratch::Attempt,
-    value: Value,
+    mut value: Value,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<()> {
-    let output = scratch.folder(attempt).join("work").join(version.derived_name());
-    // The converter checks both too. But what opened the file may have been taken over by it.
-    let is_file = fs::symlink_metadata(&output).is_ok_and(|about| about.is_file());
-    let meta = match Meta::read(version.kind, &value) {
-        Ok(meta) if is_file => meta,
+    let work = scratch.folder(attempt).join("work");
+    let output = work.join(version.derived_name());
+    let meta = Meta::read(version.kind, &value);
+    // A vector map has a table for each of its layers.
+    let tables: Vec<PathBuf> = match &meta {
+        Ok(Meta::Vector(meta)) => (0..meta.layers.len())
+            .map(|number| work.join(table_name(number)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    // The converter checks all of them too. But what opened the file may have been taken over by it.
+    let is_file = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|about| about.is_file());
+    let are_files = is_file(&output) && tables.iter().all(is_file);
+    let meta = match meta {
+        Ok(meta) if are_files => meta,
         result => {
-            tracing::warn!(version = %version.id, is_file, error = ?result.err(), "the converter gave a result that cannot be used");
+            tracing::warn!(version = %version.id, are_files, error = ?result.err(), "the converter gave a result that cannot be used");
             return Err(refused("This file could not be turned into a map"));
         }
     };
@@ -300,19 +320,33 @@ async fn store(
     if status != Some(Status::Converting) || !scratch.is_current(attempt).await? {
         return Ok(());
     }
+    for (number, table) in tables.iter().enumerate() {
+        files.store_file(&version.table_key(number), table).await?;
+    }
     files.store_file(&version.derived_key(), &output).await?;
-    let derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
+    if version.kind == Kind::Vector {
+        value["tables"] = json!(tables.len());
+    }
+    let mut derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
+    for table in &tables {
+        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(table)?.len())?);
+    }
 
     let [west, south, east, north] = meta.extent().bounds;
     let id = version.id;
     let now: Timestamp = laravel::now().into();
-    db::query!(
-        "UPDATE dataset_versions
-         SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL, updated_at = {now},
-             footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
-         WHERE id = {id} AND status = 'converting'"
-    )
-    .update()
+    db::transaction(async |_| {
+        let released_at = versions::release_date(&version).await?;
+        db::query!(
+            "UPDATE dataset_versions
+             SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL,
+                 updated_at = {now}, released_at = {released_at},
+                 footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
+             WHERE id = {id} AND status = 'converting'"
+        )
+        .update()
+        .await
+    })
     .await?;
 
     Ok(())

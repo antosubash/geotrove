@@ -1,0 +1,59 @@
+{
+    "GET /datasets": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /datasets": {
+        "right": "none",
+        "send": {
+            "title": "New dataset",
+            "licence": "CC BY 4.0"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /datasets/{id}"
+    },
+    "GET /datasets/create": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "GET /datasets/{dataset}": {
+        "right": "see",
+        "answer": 200
+    },
+    "GET /datasets/{dataset}/edit": {
+        "right": "edit",
+        "answer": 200
+    },
+    "PATCH /datasets/{dataset}": {
+        "right": "edit",
+        "send": {
+            "title": "New title",
+            "description": "",
+            "licence": "CC BY 4.0"
+        },
+        "answer": "302 /datasets/{id}"
+    },
+    "DELETE /datasets/{dataset}": {
+        "right": "manage",
+        "send": {
+            "title": "Snow depth"
+        },
+        "answer": "302 /datasets"
+    },
+    "GET /datasets/{dataset}/project": {
+        "right": "manage",
+        "answer": 200
+    },
+    "PATCH /datasets/{dataset}/project": {
+        "right": "manage",
+        "send": {
+            "agreed_access": null
+        },
+        "answer": "302 /datasets/{id}/project"
+    }
+}

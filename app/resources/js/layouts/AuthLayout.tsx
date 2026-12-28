@@ -2,6 +2,8 @@ import { Brand, Card, Heading, Text } from '@fluxui-dev/react';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import Mark from '@/components/Mark';
+
 interface Props {
     title: string;
     description: string;
@@ -17,8 +19,9 @@ export default function AuthLayout({ title, description, footer, children }: Pro
             <Brand
                 href="/"
                 name={name}
-                logo={<span className="font-semibold">{name.charAt(0)}</span>}
-                logoClassName="bg-accent text-accent-foreground"
+                logo={<Mark className="size-8" />}
+                logoClassName="size-8 rounded-none"
+                className="me-0 [--text-sm:1.5rem]"
             />
 
             <div className="w-full max-w-sm">

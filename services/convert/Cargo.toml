@@ -19,6 +19,7 @@ kamadak-exif = "0.6.2"
 libc = "0.2"
 moxcms = "0.8"
 parquet = { version = "60.3.0", default-features = false, features = ["arrow", "snap", "zstd", "flate2-rust_backened", "lz4", "brotli"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 rustix = { version = "1.1", features = ["process"] }
 seccompiler = "0.5"
 serde = { version = "1", features = ["derive"] }
@@ -29,4 +30,6 @@ zune-core = "0.5"
 zune-jpeg = "0.5"
 
 [dev-dependencies]
+arrow-select = "60"
+geozero = { version = "0.15.1", features = ["with-geojson", "with-wkb"] }
 tempfile = "3"

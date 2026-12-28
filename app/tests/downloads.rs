@@ -86,6 +86,8 @@ async fn the_owner_and_colleagues_get_the_original_and_nobody_else_does(app: App
     let missing = laravel::str::uuid7().to_string();
     let kinds = ways_to_ask(&app).await;
     for (who, person) in &people.refused {
+        // Guests may only ask so often in a minute.
+        app.travel(1.minutes());
         for headers in &kinds {
             let mut answers = Vec::new();
             for id in [&version.id.to_string(), &missing, "not-an-id"] {
@@ -120,8 +122,10 @@ async fn a_version_that_is_not_ready_answers_409(app: Application) -> laravel::R
 
     for status in [Status::Uploading, Status::Converting, Status::Failed] {
         update!(version { status: status }).await?;
-        let response = app.get(url(&version)).acting_as(&people.colleague).await;
+        let response = app.get(url(&version)).acting_as(&people.owner).await;
         assert_eq!(response.status(), 409);
+        let response = app.get(url(&version)).acting_as(&people.colleague).await;
+        response.assert_not_found();
         app.get(url(&version)).await.assert_not_found();
     }
     assert_eq!(AccessLog::query().count().await?, 0);

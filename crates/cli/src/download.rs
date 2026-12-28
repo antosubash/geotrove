@@ -29,7 +29,7 @@ pub async fn run(dataset: &str, to: Option<PathBuf>, force: bool) -> anyhow::Res
                 field(&shown["withdrawn"], "reason")
             );
         }
-        bail!("this dataset has no ready version");
+        bail!("this dataset has no released version");
     }
     let id = api::id(version["id"].as_str().context("the server gave no id")?)?;
     let size = version["size_bytes"].as_u64().context("the server gave no size")?;

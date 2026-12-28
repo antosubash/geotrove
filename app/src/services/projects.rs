@@ -1,0 +1,78 @@
+//! Names and deletes projects.
+
+use std::collections::BTreeMap;
+
+use laravel::db;
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde_json::{Value, json};
+
+use crate::http::handlers::datasets;
+use crate::mail::HeldBackEmail;
+use crate::models::{AgreedAccess, Dataset, Project};
+use crate::policies::Visitor;
+
+/// A project as pages name it, if the visitor may open it.
+pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>> {
+    let project = Project::query()
+        .filter(Project::id.eq(id) & Project::visible_to(visitor))
+        .first()
+        .await?;
+
+    Ok(project.map(|project| json!({ "id": project.id, "name": project.name, "access": project.access })))
+}
+
+/// Deletes a project and keeps its datasets, which are then held back. What their owners agreed to was meant for this
+/// project: without one it would count alone, and could open a dataset to everyone.
+pub async fn delete(project: &Project) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        // Whoever puts a dataset into the project right now waits here, and then finds no project.
+        let Some(project) = Project::query()
+            .filter(Project::id.eq(project.id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(());
+        };
+        let datasets = Dataset::query()
+            .with(Dataset::owner)
+            .filter(Dataset::project_id.eq(project.id))
+            .order_by(Dataset::title.asc())
+            // Or one that its owner takes out right now would be named in the email.
+            .lock_for_update()
+            .get()
+            .await?;
+        update!(Dataset::query().filter(Dataset::project_id.eq(project.id)) {
+            project_id: None,
+            agreed_access: None::<AgreedAccess>,
+        })
+        .await?;
+
+        // One email for each owner. Whoever deletes the project knows already.
+        let mut titles: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for dataset in &datasets {
+            if dataset.owner_id != project.owner_id && dataset.owner.disabled_at.is_none() {
+                titles
+                    .entry(&dataset.owner.email)
+                    .or_default()
+                    .push(dataset.title.clone());
+            }
+        }
+        for (email, titles) in titles {
+            laravel::mail::to(email)
+                .queue(HeldBackEmail {
+                    app: laravel::config().app.name.clone(),
+                    titles,
+                    url: route!(datasets::index)?,
+                })
+                .await?;
+        }
+
+        project.delete().await?;
+
+        Ok(())
+    })
+    .await
+}

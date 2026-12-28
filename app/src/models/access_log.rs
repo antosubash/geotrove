@@ -5,6 +5,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::models::Dataset;
+use crate::policies::Visitor;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
@@ -41,35 +44,95 @@ pub struct AccessLog {
 }
 
 impl AccessLog {
-    /// Writes that someone opened the page of a dataset, unless that was written in the last hour.
-    pub async fn opened(user_id: u64, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
+    /// Writes that someone opened a dataset: its page, or its details or picture through a token. Once an hour for
+    /// each person and way in. The owner's own visits say nothing.
+    ///
+    /// `network` tells guests apart who have no token. It stays out of the log.
+    pub async fn opened(
+        visitor: &Visitor,
+        network: Option<&str>,
+        dataset: &Dataset,
+        version_id: Option<Uuid>,
+    ) -> laravel::Result<()> {
+        let Some(user) = visitor.account() else {
+            return Self::opened_by_guest(visitor, network, dataset.id, version_id).await;
+        };
+        if user.id == dataset.owner_id {
+            return Ok(());
+        }
+
+        // Most reads end here. Only the first of an hour waits for the lock.
+        if Self::has_opening(visitor, user.id, dataset.id).await? {
+            return Ok(());
+        }
+
         // Two tabs that open at once would otherwise both find nothing written.
-        cache::lock(&format!("open:{user_id}:{dataset_id}"), 30.seconds())?
+        let key = format!("open:{}:{}:{:?}", user.id, dataset.id, visitor.through());
+        cache::lock(&key, 30.seconds())?
             .block(5.seconds())
             .get(async || {
-                let written = Self::query()
-                    .filter(
-                        AccessLog::dataset_id.eq(dataset_id)
-                            & AccessLog::user_id.eq(user_id)
-                            & AccessLog::action.eq(Action::Open)
-                            & AccessLog::created_at.gt(laravel::now().minus(1.hours())),
-                    )
-                    .exists()
-                    .await?;
-                if !written {
-                    create!(AccessLog {
-                        user_id: user_id,
-                        dataset_id: dataset_id,
-                        version_id: version_id,
-                        action: Action::Open,
-                        // Only the page writes this, and only a browser gets the page.
-                        through: Way::Browser,
-                    })
-                    .await?;
+                if !Self::has_opening(visitor, user.id, dataset.id).await? {
+                    Self::write_opening(visitor, dataset.id, version_id).await?;
                 }
 
                 Ok(())
             })
             .await
+    }
+
+    /// Whether this person came the same way in the last hour.
+    async fn has_opening(visitor: &Visitor, user_id: u64, dataset_id: Uuid) -> laravel::Result<bool> {
+        let token = match visitor.token_id() {
+            Some(id) => AccessLog::token_id.eq(id),
+            None => AccessLog::token_id.is_null(),
+        };
+
+        Self::query()
+            .filter(
+                AccessLog::dataset_id.eq(dataset_id)
+                    & AccessLog::user_id.eq(user_id)
+                    & AccessLog::action.eq(Action::Open)
+                    & AccessLog::through.eq(visitor.through().way())
+                    & token
+                    & AccessLog::created_at.gt(laravel::now().minus(1.hours())),
+            )
+            .exists()
+            .await
+    }
+
+    async fn opened_by_guest(
+        visitor: &Visitor,
+        network: Option<&str>,
+        dataset_id: Uuid,
+        version_id: Option<Uuid>,
+    ) -> laravel::Result<()> {
+        let guest = match visitor.token_id() {
+            Some(_) => format!("{:?}", visitor.through()),
+            None => network.unwrap_or_default().to_owned(),
+        };
+        let key = format!("open:{guest}:{dataset_id}");
+        if cache::add(&key, true, 1.hours()).await?
+            && let Err(error) = Self::write_opening(visitor, dataset_id, version_id).await
+        {
+            // The next visit tries again.
+            cache::forget(&key).await?;
+            return Err(error);
+        }
+
+        Ok(())
+    }
+
+    async fn write_opening(visitor: &Visitor, dataset_id: Uuid, version_id: Option<Uuid>) -> laravel::Result<()> {
+        create!(AccessLog {
+            user_id: visitor.account().map(|user| user.id),
+            dataset_id: dataset_id,
+            version_id: version_id,
+            action: Action::Open,
+            through: visitor.through().way(),
+            token_id: visitor.token_id(),
+        })
+        .await?;
+
+        Ok(())
     }
 }

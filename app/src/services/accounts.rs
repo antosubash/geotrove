@@ -1,12 +1,20 @@
 //! Disabled accounts and administrators.
 
-use laravel::auth::{PersonalAccessToken, RememberToken, UserProvider};
+use laravel::auth::{MustVerifyEmail, PersonalAccessToken, RememberToken, UserProvider};
 use laravel::container::singleton;
 use laravel::db::{self, col, values};
 use laravel::hash::PasswordHash;
 use laravel::model::update;
 
 use crate::models::User;
+
+/// The account to give access to. An address that is not confirmed answers like an unknown one, so nobody learns who has
+/// started to register.
+pub async fn confirmed(email: &str) -> laravel::Result<Option<User>> {
+    let user = User::query().filter(User::email.eq(email)).first().await?;
+
+    Ok(user.filter(MustVerifyEmail::has_verified_email))
+}
 
 /// Finds the account of a session, a remembered browser, a login form or a reset link.
 ///

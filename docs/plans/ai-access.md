@@ -28,8 +28,8 @@ Steps 1 to 4 belong to release 1. Step 5 joins it if the OAuth package below is 
 | See the map | no | a small PNG from `crates/tiles`, for rasters; vectors would need a renderer of their own |
 | Upload | in parts, and resumes | a link to the upload page, or the command to run |
 | Download | in parts, and resumes | a link that checks access when opened |
-| Edit title and description | yes; with a token marked for AI, as under MCP | at once if only the owner can find or open the dataset, now or from a set date, otherwise confirmed by the person in the browser |
-| Share, publish, delete | after a typed confirmation; with a token marked for AI, as under MCP | prepared, then confirmed by the person in the browser |
+| Edit title and description | yes; with a token marked for AI, only if nobody else can find or open the dataset | at once if only the owner can find or open the dataset, now or from a set date, otherwise confirmed by the person in the browser |
+| Share, publish, delete | after a typed confirmation; not with a token marked for AI | prepared, then confirmed by the person in the browser |
 
 Files never travel through MCP. Actions the web app does not have yet reach the other two when it gets them.
 
@@ -40,7 +40,7 @@ Files never travel through MCP. Actions the web app does not have yet reach the 
 - **The AI setting is part of the access condition,** so lists, details, previews, links and downloads all follow it. For an assistant, a dataset that is not public and whose owner has not turned the setting on answers exactly like one that does not exist, also when the user owns it. The one exception is the upload in the next rule.
 - **Only the owner changes the setting,** and only in a browser session. It starts off on every dataset, also on one that an assistant creates, because the person may upload the file without the assistant ever reading it. The connection that created a dataset can finish that upload and see its status, but no reason for a failure and nothing read from the file, until the owner turns the setting on.
 - **Read or write.** A token without the right for an action is refused with 403, and an expired or unknown token with 401, before any dataset is looked up. The answer is the same for every id, so it says nothing about a dataset. A request to the API without a token is a guest's, and gets the usual 404. `/mcp` answers 401 to every request without a token, which is how chat apps start their sign-in.
-- **Confirming.** Sharing, publishing and deleting by an assistant only store a request. So does any other change to a dataset that someone besides the owner can find or open, now or from a set date, including releasing a new version. Otherwise an assistant tricked by one dataset could copy private data into another that is public. Uploading a version needs no confirming once versions wait for release ([#43](https://github.com/antosubash/geotrove/issues/43)), unless someone besides the person may edit the dataset and so sees the version at once. An assistant's upload is never released by itself if others can find the dataset. The person sees it in the app with the exact change, and confirms it in a browser session. Access is checked again at that moment. A request expires after a day. Until step 4 builds this, an assistant's token cannot make any change that needs confirming.
+- **Confirming.** Sharing, publishing and deleting by an assistant only store a request. So does any other change to a dataset that someone besides the owner can find or open, now or from a set date, including releasing a new version. Otherwise an assistant tricked by one dataset could copy private data into another that is public. Uploading a version needs no confirming once versions wait for release ([#43](https://github.com/antosubash/geotrove/issues/43)), unless someone besides the person may edit the dataset and so sees the version at once. An assistant's upload is never released by itself if others can find the dataset. The person sees it in the app with the exact change, and confirms it in a browser session. Access is checked again at that moment. A request expires after a day. [Step 4](#step-4-mcp-changes) says how. Until it is built, an assistant's token cannot make any change that needs confirming.
 - **Text from datasets is data.** Tools return titles, descriptions and attribute values in fields of their own, never mixed into instructions. No tool fetches an address found in a dataset.
 - **Tokens** are shown once, have an end date, never appear in an address or a log, and can be ended on the account page.
 - **The access log** records the token or connection used.
@@ -77,7 +77,7 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 - `access_logs` stores the way in and the id of the token.
 - A token may send 600 requests a minute.
 
-**Tests.** `access-matrix.json` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
+**Tests.** `access-matrix/` names the `scope` of each API route, and `upload` marks those for the assistant that created a dataset. `access_matrix.rs` tries each route with bad tokens, with each kind of token in each situation, and with the token that created the dataset. `app/tests/access-assistants.json` lists by hand which right the assistant of each person has in each situation. `app/tests/tokens.rs` also compares it with the lists, the policy and the check during a download.
 
 ## Step 2: command line
 
@@ -88,11 +88,12 @@ Two pull requests: first the tokens, the setting and the access rules, then the 
 | `login <address>` | asks for a token without showing it, or reads it from a pipe, tries it and keeps it |
 | `logout` | forgets the address and the token |
 | `list` | every dataset the token can open |
-| `show <dataset>` | its details and newest ready version |
+| `show <dataset>` | its details and newest released version |
 | `edit <dataset>` with `--title`, `--description` or `--licence` | changes those |
-| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion |
+| `upload <file>` with `--dataset <id>`, or `--title` and `--licence` | sends the file in parts, to that dataset or a new one; `--wait` also waits for the conversion, and `--note` says what has changed since the last version |
 | `status <version>` | how an upload and its conversion are going |
-| `download <dataset>` | fetches the original of the newest ready version; `--to` names the file |
+| `release <version>` | gives a later version to everyone who can open the dataset |
+| `download <dataset>` | fetches the original of the newest released version; `--to` names the file |
 | `grants <dataset>` | who it is shared with |
 | `share <dataset> <email>`, `unshare <dataset> <email>` | after the address is typed again, at the prompt or through a pipe; there is no option to skip this |
 
@@ -121,9 +122,104 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 - **Text from datasets** only stands in fields of `structuredContent`, and in the same JSON as text. The instructions of the server say that it is data. Error texts never repeat it.
 - **Links** are for the person: they open in the browser, with the person's own sign-in and rights. A token does not open them.
 - **Limits per token:** the 600 requests a minute of the API, and 30 pictures a minute. An answer has at most 20 datasets, or 50 layers with 100 columns each, and at most 200 characters of a name or coordinate system.
+- **The access log** gets a line when an assistant reads the details of a dataset or looks at its picture, once an hour for each token. Lists are not written, nor what the owner's own assistant reads.
 - **Searching** uses the query and the checks of the catalog page. A wrong filter is an error, never a list of everything.
 
-**Tests.** `access-matrix.json` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+**Tests.** `access-matrix/` lists the address `/mcp`. `access-tools.json` lists every tool with the right it needs, and `mcp_access.rs` tries each one in every situation of `access-assistants.json`, with the tokens of an assistant and of a script. `mcp.rs` covers the answers, and `crates/tiles/tests/preview.rs` compares the picture's values with GDAL's.
+
+## Step 4: MCP, changes
+
+An assistant changes at once what only the owner can find or open. Everything else it can only propose, and the owner decides in the browser.
+
+| Tool | Takes | Does |
+| --- | --- | --- |
+| `create_dataset` | `title`, `licence`, `description` | Creates a dataset, private to the person. Not a photo collection, for which a person has to confirm the rights |
+| `prepare_upload` | `dataset_id` | Changes nothing. Gives the link to the page where the person uploads, and the `geotrove upload` command if the assistant may upload itself |
+| `edit_dataset` | `dataset_id` and the details of `PATCH /api/datasets/{dataset}` | Changes them at once if only the owner can find or open the dataset, now or from a set date. Otherwise proposes it |
+| `share_dataset` | `dataset_id`, `email`, `expires_at` | Proposes it |
+| `stop_sharing_dataset` | `dataset_id`, `email` | Proposes it, also for an open invitation |
+| `delete_dataset` | `dataset_id` | Proposes it |
+| `release_version` | `version_id` | At once or proposed, like `edit_dataset`. Comes after [#43](https://github.com/antosubash/geotrove/issues/43) |
+| `publish_dataset` | `dataset_id` | Proposes it. Comes when an owner can make a dataset public on its page |
+| `check_proposal` | `proposal_id` | Says whether it is waiting, confirmed, declined or expired. Only for the token that made it |
+
+**Who may.** The token needs the scope `write`, also to propose. `/mcp` asks only for `read`, so each of these tools except `check_proposal` checks `write` itself, before it looks anything up. A token without it gets one fixed error for every id, and so does an account without a confirmed address.
+
+One new condition joins the others in `app/src/policies/dataset.rs`:
+
+```rust
+impl Dataset {
+    /// The datasets this visitor may propose changes to. The owner decides about each change.
+    pub fn proposed_by(visitor: &Visitor) -> Condition;
+}
+```
+
+- For an assistant it holds the datasets that the person owns and assistants may read. For a browser or a script it holds nothing, because they change things themselves.
+- `edit_dataset` tries `edited_by` first and then `proposed_by`. `edited_by` counts at the moment of the change, with the dataset locked.
+- `prepare_upload` takes `proposed_by` or `filled_by`. It gives the command only for `filled_by`. An agent that runs commands could otherwise use the person's own login to upload to a dataset that others can open.
+- All others get the error for a dataset that does not exist, also for one that the assistant may read but the person does not own.
+
+`access-assistants.json` gains the right `propose`, between `see` and `edit`. The owner's assistant has it wherever it has `see` today. An assistant with `edit` may also propose.
+
+**The table `proposals`**
+
+| Column | Holds |
+| --- | --- |
+| `id` | uuid, in the address of the page |
+| `user_id`, `dataset_id` | the owner who decides, and the dataset. Deleting either deletes the row |
+| `token_id` | the token that proposed it. No foreign key, because a backup leaves the tokens out |
+| `change` | JSON with a `kind` and exactly what will be stored, already checked and cleaned |
+| `expires_at` | a day after it was made |
+| `answered_at`, `confirmed` | empty until the owner decides |
+
+- Nothing changes a proposal after it is stored. The assistant can only make another one.
+- A proposal waits only while its token exists and has not expired, and while the person may still make the change.
+- The same change proposed twice by one token gives the proposal that is already waiting. One person has at most 20 waiting, counted under a lock, and the next is refused.
+- A daily command deletes proposals 30 days after they were made, because they can hold an email address.
+
+The checks of a change are those of its form on the page, so a proposal that could never work is refused at once. What the assistant may not know is left out: whether an address has an account, has access or is invited. It gets the same answer each time, and only the page tells the owner.
+
+**Pages,** only for a browser session of a confirmed account:
+
+| Route | Does |
+| --- | --- |
+| `GET /proposals` | lists what waits for the person. The menu shows how many |
+| `GET /proposals/{proposal}` | shows one |
+| `POST /proposals/{proposal}/confirm` with `seen`, and `title` for a deletion | makes the change |
+| `DELETE /proposals/{proposal}` | declines it |
+
+- **The page of a proposal** names the token, the dataset and the change: the old and the new value of each detail, or what a deletion removes. For a share it shows the address, whether it has an account, and the end date of access now and afterwards. It says that an assistant proposed the change, and that the owner should confirm only what they asked for.
+- **When more people will see the dataset,** the page also shows everything they will see: all details, versions, attachments and column names. The assistant may have changed those at once. Such a change cannot be confirmed while a file of the dataset is still uploading, importing or converting, because it would open to them unseen.
+- **Invisible characters,** and ones that change the direction of reading, appear as visible marks in every text on this page, also in file and column names. They could otherwise hide private data in a change that looks harmless. They are not refused, because some languages need them.
+- **`seen`** stands for the state of the dataset that the page showed: its details, its newest version whatever its status, its level, and who has access or is invited. If any of it has changed, nothing happens and the page opens again with a message.
+- **Confirming** is one transaction. It locks the invitations of the dataset, then the dataset, then the proposal, which is the order of accepting an invitation and of deleting. Then it checks access as the page for the same change does, compares `seen`, and runs the same code as that page. So nothing gets in between the look and the click, and two clicks make the change once. If the change fails, the proposal keeps waiting.
+- **Sharing** with an address without a confirmed account sends an invitation, as the owner's own page does.
+- **Deleting** asks the owner to type the title, as the dataset page does.
+- **Someone else's proposal,** and one that no longer waits, is 404.
+
+**What the assistant gets.** A tool that proposes says so in fixed words and gives the `proposal_id` and the link for the person. `check_proposal` gives the state alone, never a reason. The proposal of a deleted dataset is gone, so confirming a deletion looks like one that does not exist. The error says that both are possible.
+
+**The API** does not take proposals. A token marked for AI can do there only what needs no confirming.
+
+**Limits:** the 600 requests a minute of the API, and 30 new datasets or proposals an hour for each token.
+
+**Tests**
+
+- `access-tools.json` names the right of each tool, `mcp_access.rs` tries each one with a token that may only read, and `access-matrix/` gains the four routes.
+- An assistant edits a private dataset at once. After the owner shares it, invites someone or agrees to a level, the same call changes nothing and gives a proposal.
+- A share takes effect only after the click: until then the other person gets 404.
+- Asking for a dataset that is hidden, that belongs to someone else or that does not exist gives the same answer.
+- Sharing with an address that has an account, that has none and that is not confirmed gives the assistant the same answer. So does the end of a share for an address with access, with an invitation and with neither.
+- A proposal does nothing when it is expired, declined, already confirmed, someone else's, or made by a token that has ended or expired. The same goes when the person no longer owns the dataset.
+- The confirm route refuses an access token.
+- A change to the dataset after the page was opened stops the confirmation. This is tried for the description, a new version, a new grant and a new invitation.
+- A share cannot be confirmed while a second version converts.
+- A share for someone who has access until a date shows that date and the new one.
+- An assistant hides text in a description through the API and then proposes a share. The page shows marks where the hidden text is. The same goes for the name of a column.
+- Two clicks at the same moment share once and send one invitation. Confirming while the person accepts an invitation, or while the dataset is deleted, does not deadlock.
+- No answer of a tool repeats text from a dataset outside a field.
+
+**Two pull requests:** first `create_dataset`, `prepare_upload` and `edit_dataset` for datasets that only the owner can open. Then the proposals, with their pages. `release_version` and `publish_dataset` follow with the pages they need.
 
 ## Where the code goes
 

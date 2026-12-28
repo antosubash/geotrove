@@ -9,9 +9,13 @@ use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
 use laravel::model::Relation;
 use laravel::str::Uuid;
+use serde::Serialize;
 
 use super::{Through, Visitor};
-use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Status, User};
+use crate::models::{
+    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, Image, Invitation, Kind, Project,
+    ProjectAccess, ProjectMember, Role, Status, User,
+};
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
 pub struct DatasetPolicy;
@@ -56,29 +60,65 @@ fn by_ownership(visitor: &Visitor) -> Condition {
     }
 }
 
-/// The dataset is shared with the visitor, and the end date has not passed. Photos cannot be shared
-/// before their faces are covered and someone has checked them, so a grant never opens a collection.
+/// Photos cannot be shared before their faces are covered and someone has checked them, so nothing opens a collection
+/// to anyone but its owner.
+fn can_be_shared() -> Condition {
+    Dataset::kind.eq(DatasetKind::Data)
+}
+
+/// The dataset is shared with the visitor, and the end date has not passed.
 fn by_grant(visitor: &Visitor) -> Condition {
     match visitor.account() {
+        Some(user) => can_be_shared() & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active()),
+        None => nothing(),
+    }
+}
+
+fn active_member(user: &User) -> Condition {
+    ProjectMember::user_id.eq(user.id) & ProjectMember::active()
+}
+
+/// The person is a member of the project, and the end date has not passed.
+fn by_membership(user: &User) -> Condition {
+    Project::members.exists_where(active_member(user))
+}
+
+/// The dataset is in a project of the visitor, and both its owner and the project open it at least to the members.
+fn by_project(visitor: &Visitor) -> Condition {
+    match visitor.account() {
         Some(user) => {
-            Dataset::kind.eq(DatasetKind::Data)
-                & Dataset::grants.exists_where(Grant::user_id.eq(user.id) & Grant::active())
+            let belongs = Project::owner_id.eq(user.id) | by_membership(user);
+
+            can_be_shared()
+                & Dataset::agreed_access.is_not_null()
+                & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private) & belongs)
         }
         None => nothing(),
     }
 }
 
-/// What an assistant reads goes to the company that runs it, so the owner has to allow that.
+/// The dataset is open to everyone, also without an account: its owner agreed to that, and its project, if it has one,
+/// allows it.
+fn by_level() -> Condition {
+    can_be_shared()
+        & Dataset::agreed_access.eq(AgreedAccess::Public)
+        & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.eq(ProjectAccess::Public)))
+}
+
+/// What an assistant reads goes to the company that runs it, so the owner has to allow that, unless everyone can read
+/// it anyway.
 fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
     match visitor.through() {
         Through::Browser | Through::Script(_) => reasons,
-        Through::Assistant(_) => reasons & Dataset::open_to_assistants.eq(true),
+        Through::Assistant(_) => reasons & (Dataset::open_to_assistants.eq(true) | by_level()),
     }
 }
 
-/// Nobody but the owner can open the dataset, or could by accepting an invitation.
+/// Nobody but the owner can open the dataset, or could by accepting an invitation, or once someone else changes its
+/// project.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
+        & Dataset::agreed_access.is_null()
 }
 
 /// The visitor is the assistant that created the dataset. It may finish the upload although the
@@ -90,10 +130,30 @@ fn by_creation(visitor: &Visitor) -> Condition {
     }
 }
 
+/// The dataset is in a project that is open to its members, and its owner agreed to that.
+fn open_to_members() -> Condition {
+    can_be_shared()
+        & Dataset::agreed_access.is_not_null()
+        & Dataset::project.exists_where(Project::access.ne(ProjectAccess::Private))
+}
+
+/// Who gets to see a dataset apart from its owner and the people that they share it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeenBy {
+    Nobody,
+    /// The members and the owner of its project.
+    Members,
+    Everyone,
+}
+
 impl Dataset {
     /// The datasets this visitor may open and find.
     pub fn visible_to(visitor: &Visitor) -> Condition {
-        if_open_to(visitor, by_ownership(visitor) | by_grant(visitor))
+        if_open_to(
+            visitor,
+            by_ownership(visitor) | by_grant(visitor) | by_project(visitor) | by_level(),
+        )
     }
 
     /// The datasets whose details and files this visitor may change.
@@ -122,10 +182,30 @@ impl Dataset {
         }
     }
 
-    /// The visitor's own list: what they own, and what is shared with them. `visible_to` keeps out
-    /// what they could not open.
+    /// The datasets that someone besides the owner can open, or could by accepting an invitation.
+    pub fn open_to_others() -> Condition {
+        !only_for_its_owner()
+    }
+
+    /// The visitor's own list: what they own, and what is shared with them, also through a project. `visible_to`
+    /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
-        (by_ownership(visitor) | by_grant(visitor)) & Self::visible_to(visitor)
+        (by_ownership(visitor) | by_grant(visitor) | by_project(visitor)) & Self::visible_to(visitor)
+    }
+
+    /// For the page of its owner. It leaves out people without a verified account, who are never members.
+    pub async fn seen_by(&self) -> laravel::Result<SeenBy> {
+        for (condition, seen_by) in [(by_level(), SeenBy::Everyone), (open_to_members(), SeenBy::Members)] {
+            if Self::query()
+                .filter(Dataset::id.eq(self.id) & condition)
+                .exists()
+                .await?
+            {
+                return Ok(seen_by);
+            }
+        }
+
+        Ok(SeenBy::Nobody)
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
@@ -138,15 +218,34 @@ impl Dataset {
     }
 
     pub async fn editable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::edited_by(&Visitor::of(auth).await?)).await
+        Self::edited_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `editable_or_404` for a visitor who is known already.
+    pub async fn edited_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::edited_by(visitor)).await
     }
 
     pub async fn fillable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::filled_by(&Visitor::of(auth).await?)).await
+        Self::filled_or_404(&Visitor::of(auth).await?, id).await
+    }
+
+    /// `fillable_or_404` for a visitor who is known already.
+    pub async fn filled_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::filled_by(visitor)).await
     }
 
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         Self::matching_or_404(id, Self::managed_by(&Visitor::of(auth).await?)).await
+    }
+
+    /// Holds the dataset until the transaction ends, and then checks the condition. Whoever deletes the
+    /// dataset or gives it to someone new waits until then. In one query, the check could still miss a new grant.
+    pub async fn locked_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        let held = Self::query().filter(Dataset::id.eq(id)).lock_for_update();
+        held.first().await?.ok_or_else(|| laravel::abort(404))?;
+
+        Self::matching_or_404(id, condition).await
     }
 
     async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
@@ -158,16 +257,78 @@ impl Dataset {
     }
 }
 
-impl DatasetVersion {
-    /// The versions this visitor may open.
+/// Whoever sees a project may still not see the datasets in it: `Dataset::visible_to` decides about each.
+impl Project {
+    /// The projects whose page this visitor may open. Assistants get only what everyone can read, because no owner of a
+    /// project has allowed them more.
     pub fn visible_to(visitor: &Visitor) -> Condition {
-        DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
+        let public = Project::access.eq(ProjectAccess::Public);
+
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => public | Self::belonging_to(visitor),
+            Through::Assistant(_) => public,
+        }
     }
 
-    /// The versions that pages and lists pick the newest of. It may be withdrawn: an older one does not take its
+    /// The projects this visitor may change, delete and choose the members of.
+    pub fn managed_by(visitor: &Visitor) -> Condition {
+        match (visitor.account(), visitor.through()) {
+            (Some(user), Through::Browser | Through::Script(_)) => Project::owner_id.eq(user.id),
+            _ => Project::id.is_in(Vec::<Uuid>::new()),
+        }
+    }
+
+    /// The projects this visitor may put their own datasets into: their own, and those where they contribute. A private
+    /// project is closed to its contributors too.
+    pub fn contributed_by(visitor: &Visitor) -> Condition {
+        let contributes = match (visitor.account(), visitor.through()) {
+            (Some(user), Through::Browser | Through::Script(_)) => {
+                Project::members.exists_where(active_member(user) & ProjectMember::role.eq(Role::Contributor))
+                    & Project::access.ne(ProjectAccess::Private)
+            }
+            _ => Project::id.is_in(Vec::<Uuid>::new()),
+        };
+
+        Self::managed_by(visitor) | contributes
+    }
+
+    /// The visitor's own list: what they own, and what they are a member of. A private project is its owner's alone.
+    pub fn belonging_to(visitor: &Visitor) -> Condition {
+        match visitor.account() {
+            Some(user) => {
+                Self::managed_by(visitor) | (Project::access.ne(ProjectAccess::Private) & by_membership(user))
+            }
+            None => Self::managed_by(visitor),
+        }
+    }
+
+    pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::visible_to(&Visitor::of(auth).await?)).await
+    }
+
+    pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::managed_by(&Visitor::of(auth).await?)).await
+    }
+
+    async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {
+        match Self::query().filter(Project::id.eq(id) & condition).first().await? {
+            Some(project) => Ok(project),
+            None => Err(laravel::abort(404)),
+        }
+    }
+}
+
+impl DatasetVersion {
+    /// The versions this visitor may open. Until one is released, only those who may edit it learn that it exists.
+    pub fn visible_to(visitor: &Visitor) -> Condition {
+        DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
+            & (Self::shown() | DatasetVersion::dataset.exists_where(Dataset::edited_by(visitor)))
+    }
+
+    /// The released versions, which pages and lists pick the newest of. It may be withdrawn: an older one does not take its
     /// place, because it may have the same fault.
     pub fn shown() -> Condition {
-        DatasetVersion::status.eq(Status::Ready)
+        DatasetVersion::status.eq(Status::Ready) & DatasetVersion::released_at.is_not_null()
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
