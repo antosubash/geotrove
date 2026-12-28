@@ -63,26 +63,23 @@ export default function Check({ dataset, show, skip, counts, photos: given }: Pr
                 )}
 
                 <PhotoCheck
-                    given={given}
                     photos={photos}
                     onChange={setPhotos}
-                    end={(pending) => (
+                    end={(leave) => (
                         <div className="flex flex-col items-start gap-4">
                             <Text>{endOf(show, stepped, left)}</Text>
                             <div className="flex flex-wrap gap-3">
                                 {left > 0 && (
                                     <Button
                                         variant="primary"
-                                        onClick={() => {
-                                            // The next list must not hold what is only just being stored.
-                                            void pending.then(() => router.visit(addressOf(show, stepped)));
-                                        }}
+                                        // The next list must not hold what is only just being stored.
+                                        onClick={() => leave(() => router.visit(addressOf(show, stepped)))}
                                     >
                                         Next photos
                                     </Button>
                                 )}
                                 {left <= 0 && stepped > 0 && (
-                                    <Button onClick={() => void pending.then(() => router.visit(addressOf(show)))}>
+                                    <Button onClick={() => leave(() => router.visit(addressOf(show)))}>
                                         Start again
                                     </Button>
                                 )}

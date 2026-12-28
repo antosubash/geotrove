@@ -3,7 +3,8 @@ import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeSlashIcon } f
 import { useEffect, useRef, useState } from 'react';
 
 import { after, type CheckedPhoto, type Decision, decide, groupOf } from '@/lib/checking';
-import { addressOf, doubts, takenAt } from '@/lib/photos';
+import { addressOf, doubts, photos as countOf, takenAt } from '@/lib/photos';
+import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
 /** Nobody has looked at a photo that was there for less than this. A second tap in a hurry would approve it unseen. */
 const LEAST_LOOK_MS = 400;
@@ -12,19 +13,23 @@ const LEAST_LOOK_MS = 400;
 const AHEAD = 3;
 
 interface Props {
-    /** As the server gave them. */
-    given: CheckedPhoto[];
     photos: CheckedPhoto[];
     onChange: (change: (photos: CheckedPhoto[]) => CheckedPhoto[]) => void;
-    /** What comes after the last photo. It gets what is still being stored. */
-    end: (pending: Promise<unknown>) => React.ReactNode;
+    /** What comes after the last photo. `leave` goes on once everything is stored, and stays if something could not be. */
+    end: (leave: (go: () => void) => void) => React.ReactNode;
 }
 
 /** Shows one photo after the other. A decision leads to the next one at once, and is stored meanwhile. */
-export default function PhotoCheck({ given, photos, onChange, end }: Props) {
+export default function PhotoCheck({ photos, onChange, end }: Props) {
     const [index, setIndex] = useState(0);
-    const [problem, setProblem] = useState<{ index: number; text: string } | null>(null);
-    const storing = useRef(new Map<string, Promise<unknown>>());
+    // Each stays until the person settles it. Otherwise they would believe that a photo is withheld when it is not.
+    const [problems, setProblems] = useState<{ id: string; name: string; text: string }[]>([]);
+    const storing = useRef(new Map<string, Promise<boolean>>());
+    const [isStoring, setIsStoring] = useState(false);
+    const stopAsking = useAskBeforeLeaving(
+        isStoring || problems.length > 0,
+        'Not every decision is stored. Leave all the same?',
+    );
     const section = useRef<HTMLElement>(null);
     const seen = useRef<{ address: string; at: number }>(undefined);
     const [loaded, setLoaded] = useState<{ address: string; isBroken: boolean }>();
@@ -34,8 +39,10 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
     const isLoaded = !!address && loaded?.address === address && !loaded.isBroken;
     const isAtEnd = !photo;
 
-    // The keys work wherever the focus is inside the section, so it starts there, and stays when the buttons go.
-    useEffect(() => section.current?.focus({ preventScroll: true }), [isAtEnd]);
+    // The keys work wherever the focus is inside the section, so it starts there, and comes back when a button goes.
+    useEffect(() => {
+        if (!section.current?.contains(document.activeElement)) section.current?.focus({ preventScroll: true });
+    }, [isAtEnd, index, photo]);
     // The whole photo has to be in view, or the buttons would lie over its lower part and nobody would notice.
     useEffect(() => {
         if (photo) section.current?.scrollIntoView({ block: 'start' });
@@ -45,6 +52,14 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
             new Image().src = addressOf(next, 'medium');
         }
     }, [photos, index]);
+
+    const dismiss = (id: string) => setProblems((before) => before.filter((problem) => problem.id !== id));
+    const leave = async (go: () => void) => {
+        const stored = await Promise.all(storing.current.values());
+        if (stored.includes(false) || problems.length > 0) return;
+        stopAsking();
+        go();
+    };
 
     const make = (decision: Decision) => {
         if (!photo || storing.current.has(photo.id)) return;
@@ -56,13 +71,20 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
         const replace = (now: CheckedPhoto) =>
             onChange((before) => before.map((other) => (other.id === photo.id ? now : other)));
         replace(after(photo, decision));
-        setProblem(null);
+        dismiss(photo.id);
+        setIsStoring(true);
         const stored = decide(photo, decision)
+            .then(() => true)
             .catch((error: unknown) => {
+                const text = error instanceof Error ? error.message : 'It could not be stored.';
                 replace(photo);
-                setProblem({ index, text: error instanceof Error ? error.message : 'It could not be stored.' });
+                setProblems((before) => [...before, { id: photo.id, name: photo.name, text }]);
+                return false;
             })
-            .finally(() => storing.current.delete(photo.id));
+            .finally(() => {
+                storing.current.delete(photo.id);
+                setIsStoring(storing.current.size > 0);
+            });
         storing.current.set(photo.id, stored);
         if (decision !== 'show again') setIndex(index + 1);
     };
@@ -89,23 +111,30 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
             onKeyDown={onKeyDown}
             className="flex scroll-mt-2 flex-col gap-3 outline-none"
         >
-            {problem && (
-                <Callout variant="danger" heading={`${given[problem.index]?.name}: your decision is not stored`}>
-                    <Text>{problem.text}</Text>
-                    {problem.index !== index && (
-                        <Button
-                            size="sm"
-                            className="self-start"
-                            onClick={() => {
-                                setIndex(problem.index);
-                                setProblem(null);
-                            }}
-                        >
-                            Go back to it
-                        </Button>
-                    )}
-                </Callout>
-            )}
+            <div role="alert" className="empty:hidden">
+                {/* One at a time, or they would push the photo out of view. */}
+                {problems.slice(0, 1).map(({ id, name, text }) => (
+                    <Callout key={id} variant="danger" heading={`Your decision about ${name} is not stored`}>
+                        <Text>
+                            {text}
+                            {problems.length > 1 && ` The same goes for ${countOf(problems.length - 1)} more.`}
+                        </Text>
+                        <div className="flex flex-wrap gap-2">
+                            {photo?.id !== id && (
+                                <Button
+                                    size="sm"
+                                    onClick={() => setIndex(photos.findIndex((other) => other.id === id))}
+                                >
+                                    Go back to it
+                                </Button>
+                            )}
+                            <Button size="sm" variant="ghost" onClick={() => dismiss(id)}>
+                                Leave it undecided
+                            </Button>
+                        </div>
+                    </Callout>
+                ))}
+            </div>
             {photo && address ? (
                 <>
                     <div role="status">
@@ -161,7 +190,9 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
                         <Button
                             icon={ChevronLeftIcon}
                             aria-label="Previous photo"
-                            disabled={index === 0}
+                            // Not `disabled`, which would take the focus away, and with it the keys.
+                            aria-disabled={index === 0}
+                            className={index === 0 ? 'opacity-50' : ''}
                             onClick={() => step(-1)}
                         />
                         <Button icon={ChevronRightIcon} aria-label="Next photo" onClick={() => step(1)} />
@@ -203,7 +234,7 @@ export default function PhotoCheck({ given, photos, onChange, end }: Props) {
                     </div>
                 </>
             ) : (
-                end(Promise.all(storing.current.values()))
+                end((go) => void leave(go))
             )}
         </section>
     );
