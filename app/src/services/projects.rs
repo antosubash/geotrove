@@ -6,6 +6,7 @@ use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 use crate::http::handlers::datasets;
@@ -47,6 +48,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
         update!(Dataset::query().filter(Dataset::project_id.eq(project.id)) {
             project_id: None,
             agreed_access: None::<AgreedAccess>,
+            public_from: None::<Timestamp>,
         })
         .await?;
 

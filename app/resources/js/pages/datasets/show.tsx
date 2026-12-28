@@ -38,6 +38,7 @@ interface Props {
     seen_by: SeenBy | null;
     /** What the owner agreed to, which the project may still narrow. Only the owner is told. */
     agreed_access: AgreedAccess | null;
+    public_from: string | null;
     file: ReadyFile | null;
     /** The newest released one, or the one that the address names. */
     version: ShownVersion | null;
@@ -60,6 +61,7 @@ export default function Show({
     project,
     seen_by,
     agreed_access,
+    public_from,
     file,
     version,
     versions,
@@ -162,7 +164,12 @@ export default function Show({
                 {is_owner && (
                     <>
                         <Separator />
-                        <Openness datasetId={dataset.id} seenBy={seen_by ?? 'nobody'} agreed={agreed_access} />
+                        <Openness
+                            datasetId={dataset.id}
+                            seenBy={seen_by ?? 'nobody'}
+                            agreed={agreed_access}
+                            publicFrom={public_from}
+                        />
                         <Separator />
                         <Sharing datasetId={dataset.id} grants={grants} invitations={invitations} />
                         <Separator />

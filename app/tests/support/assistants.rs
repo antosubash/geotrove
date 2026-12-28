@@ -11,8 +11,8 @@ use laravel::auth::NewAccessToken;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
-use super::People;
-use super::levels::{Right, open};
+use super::levels::{Right, open, open_from};
+use super::{People, in_days};
 
 const LEVELS: &str = include_str!("../access-assistants.json");
 
@@ -48,6 +48,22 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
         }
         "staff see it" => {
             open(people, Some(AgreedAccess::Internal), None).await?;
+            (false, false, false)
+        }
+        "open to assistants, public from tomorrow" => {
+            open_from(people, in_days(1), None).await?;
+            (true, false, false)
+        }
+        "public from tomorrow" => {
+            open_from(people, in_days(1), None).await?;
+            (false, false, false)
+        }
+        "public since yesterday" => {
+            open_from(people, in_days(-1), None).await?;
+            (false, false, false)
+        }
+        "public since yesterday, but only project members see it" => {
+            open_from(people, in_days(-1), Some(ProjectAccess::Shared)).await?;
             (false, false, false)
         }
         "public, but only project members see it" => {

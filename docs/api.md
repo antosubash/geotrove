@@ -105,7 +105,7 @@ When you create one or change its `licence`, send exactly one of these: `All rig
 What an assistant reads goes to the company that runs it. So a token for an AI assistant can do less than you can:
 
 - It sees public datasets. It sees any other dataset only if the owner has turned on **AI assistants may read this** on the dataset's page. This also holds for your own datasets.
-- It changes a dataset only while nobody but you can open it, and its project could not open it to others either.
+- It changes a dataset only while nobody but you can open it, its project could not open it to others either, and no day is set on which it becomes public.
 - It never shares anything, and never learns who has access.
 - It can create a dataset and upload its file, but not start a collection of photos. Until you let assistants read the dataset, it only learns the status of that upload.
 
@@ -131,6 +131,6 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
-| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. |
+| `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. |
 
 Everyone who comes this way counts as an AI assistant, also with the token of a script. It cannot share, publish or delete anything.
