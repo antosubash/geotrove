@@ -5,6 +5,7 @@ import { TrashIcon } from '@fluxui-dev/react/icons';
 
 import { layerColour } from '@/lib/layer-colour';
 import { MOST, type ClassDraft } from '@/lib/style';
+import { t } from '@/lib/i18n';
 
 export default function StyleRows({
     rows,
@@ -27,7 +28,7 @@ export default function StyleRows({
                 // Rows have no identity but their place, and hold no state of their own.
                 <div key={index} className="flex items-center gap-2">
                     <ColourField
-                        label={`Colour ${index + 1}`}
+                        label={t('Colour :number', { number: index + 1 })}
                         value={row.colour}
                         onChange={(colour) => change(index, { colour })}
                     />
@@ -38,8 +39,8 @@ export default function StyleRows({
                         onChange={(event) => change(index, { value: event.target.value })}
                     />
                     <Input
-                        aria-label={`Name ${index + 1}`}
-                        placeholder="Name"
+                        aria-label={t('Name :number', { number: index + 1 })}
+                        placeholder={t('Name')}
                         maxLength={100}
                         value={row.label}
                         onChange={(event) => change(index, { label: event.target.value })}
@@ -47,7 +48,7 @@ export default function StyleRows({
                     <Button
                         variant="ghost"
                         icon={TrashIcon}
-                        aria-label={`Remove row ${index + 1}`}
+                        aria-label={t('Remove row :number', { number: index + 1 })}
                         onClick={() => onChange(rows.filter((_, other) => other !== index))}
                     />
                 </div>

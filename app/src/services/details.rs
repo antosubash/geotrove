@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use laravel::auth::Authorizable;
 use laravel::db;
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
@@ -136,7 +137,7 @@ async fn save_locked(visitor: &Visitor, dataset: &mut Dataset, form: Details) ->
     new.check(dataset, &form)?;
     if new.changes_licence_of_photos(dataset) {
         if !visitor.can(DatasetPolicy::manage, dataset).await? {
-            invalid!(licence => "Only the owner of a collection can change its licence.");
+            invalid!(licence => lang::get!("Only the owner of a collection can change its licence."));
         }
         collections::change_licence(dataset.id, &dataset.licence, &new.licence).await?;
     }
@@ -223,7 +224,7 @@ impl Settled {
         if let (Some(from), Some(to)) = (self.covers_from, self.covers_to)
             && to < from
         {
-            invalid!(covers_to => "The data cannot end before it starts.");
+            invalid!(covers_to => lang::get!("The data cannot end before it starts."));
         }
         if dataset.kind == DatasetKind::Images
             && form.licence.present().is_some()

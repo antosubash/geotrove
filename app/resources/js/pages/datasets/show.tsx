@@ -28,6 +28,7 @@ import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
 import type { ShownVersion, Version } from '@/lib/version';
+import { licenceName } from '@/lib/licence';
 
 interface Props {
     dataset: {
@@ -121,7 +122,7 @@ export default function Show({
                         {dataset.title}
                     </Heading>
                     <Text className="mt-2 wrap-anywhere">
-                        {dataset.owner} · {dataset.licence}
+                        {dataset.owner} · {licenceName(dataset.licence)}
                     </Text>
                     {project && (
                         <Text className="wrap-anywhere">

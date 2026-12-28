@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use laravel::lang;
 use laravel::validation::{Field, InvalidInput, RuleError, ValidationRule};
 
 use crate::services::details::{doi, entries, keywords};
@@ -71,11 +72,14 @@ impl ValidationRule for Lines {
         let lines = (self.split)(&text);
 
         if lines.len() > self.count {
-            Err(field.reject(format!("Enter at most {} :attribute, one per line.", self.count)))
+            Err(field.reject(lang::get!(
+                "Enter at most :max :attribute, one per line.",
+                max = self.count
+            )))
         } else if lines.iter().any(|line| line.chars().count() > self.length) {
-            Err(field.reject(format!(
-                "Each line of :attribute may have at most {} characters.",
-                self.length
+            Err(field.reject(lang::get!(
+                "Each line of :attribute may have at most :max characters.",
+                max = self.length
             )))
         } else {
             Ok(())

@@ -30,20 +30,16 @@ const WAITING: &[&str] = &[
     "src/http/handlers/images.rs",
     "src/http/handlers/projects.rs",
     "src/http/handlers/proposals.rs",
-    "src/http/handlers/styles.rs",
     "src/http/handlers/tiles.rs",
     "src/mail.rs",
     "src/policies/dataset.rs",
     "src/services/checking.rs",
     "src/services/deletions.rs",
-    "src/services/details.rs",
     "src/services/groups.rs",
     "src/services/openness.rs",
     "src/services/owners.rs",
     "src/services/proposals.rs",
     "src/services/questions.rs",
-    "src/services/styles.rs",
-    "src/validation.rs",
 ];
 
 /// Calls whose first text is a key of `lang/`, by hand or by Laravel.

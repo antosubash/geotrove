@@ -1,9 +1,7 @@
 import { Select } from '@fluxui-dev/react';
 
-import { msg, t } from '@/lib/i18n';
-
-/** The two choices that are words. The stored value stays English. */
-const WORDS: string[] = [msg('All rights reserved'), msg('Unknown or not the same for all photos')];
+import { t } from '@/lib/i18n';
+import { licenceName } from '@/lib/licence';
 
 /** The licence of a collection of photos. The server says what can be chosen. */
 export default function PhotoLicence({ choices, defaultValue }: { choices: string[]; defaultValue?: string }) {
@@ -20,7 +18,7 @@ export default function PhotoLicence({ choices, defaultValue }: { choices: strin
         >
             {choices.map((licence) => (
                 <Select.Option key={licence} value={licence}>
-                    {WORDS.includes(licence) ? t(licence) : licence}
+                    {licenceName(licence)}
                 </Select.Option>
             ))}
         </Select>
