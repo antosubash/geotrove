@@ -487,7 +487,7 @@ The page is `/datasets/{dataset}/log`, linked from sharing. A day is a day in UT
 
 **Files:** migration for the search index, `app/src/services/catalog.rs`, handler `catalog`, `app/resources/js/pages/catalog.tsx`, `app/tests/catalog.rs`
 
-**Interfaces:** `GET /catalog?q=&bbox=west,south,east,north&from=&to=&kind=raster|vector&page=`. Twenty to a page, best match first, or newest first without words. `GET /catalog/outlines` takes the same filters and answers GeoJSON with at most 500 outlines, and `total` with the number that match. Outlines come from `footprint` of the version that is shown.
+**Interfaces:** `GET /catalog?q=&bbox=west,south,east,north&from=&to=&kind=raster|vector|images&keyword=&licence=&sort=newest|oldest|title&page=`. Twenty to a page. Without `sort`, best match first, or newest first without words. A keyword is matched whole and whatever its capitals, a licence exactly. The page offers the licences and keywords of the datasets that the visitor may see, the most used first when there are too many. `GET /catalog/outlines` takes the same filters and answers GeoJSON with at most 500 outlines, and `total` with the number that match. Outlines come from `footprint` of the version that is shown.
 
 The index covers title, description and keywords with PostgreSQL's `simple` language, because an institute writes in several. `/datasets` stays as the list of a person's own and shared datasets.
 

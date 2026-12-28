@@ -13,6 +13,11 @@ use crate::policies::Visitor;
 
 /// The longest text to search for.
 const WORDS: usize = 200;
+/// The longest keyword or licence to filter by, which is as long as a stored one can be.
+const NAME: usize = 255;
+/// More licences and keywords than these would make a page that nobody reads through. The most used stay.
+const LICENCES: u64 = 100;
+const KEYWORDS: u64 = 200;
 
 /// The filters as the address has them. An empty field does not narrow.
 ///
@@ -30,6 +35,12 @@ pub struct Asked {
     pub to: String,
     #[default]
     pub kind: String,
+    #[default]
+    pub keyword: String,
+    #[default]
+    pub licence: String,
+    #[default]
+    pub sort: String,
 }
 
 /// Nothing set narrows nothing.
@@ -41,6 +52,17 @@ pub struct Filters {
     from: Option<Date>,
     to: Option<Date>,
     kind: Option<Kind>,
+    keyword: Option<String>,
+    licence: Option<String>,
+    sort: Option<Sort>,
+}
+
+/// An order that someone chose. Without one, the best match comes first with words and the newest without.
+#[derive(Clone, Copy)]
+enum Sort {
+    Newest,
+    Oldest,
+    Title,
 }
 
 impl Asked {
@@ -78,8 +100,27 @@ impl Asked {
             None => None,
             Some("raster") => Some(Kind::Raster),
             Some("vector") => Some(Kind::Vector),
+            Some("images") => Some(Kind::Images),
             Some(_) => {
-                errors.add("kind", "The type is raster or vector.");
+                errors.add("kind", "The type is raster, vector or images.");
+                None
+            }
+        };
+        let mut name = |field: &str, text: &str| {
+            let text = some(text)?;
+            if text.contains('\0') || text.chars().count() > NAME {
+                errors.add(field, format!("The {field} has at most {NAME} characters."));
+            }
+            Some(text.to_owned())
+        };
+        let (keyword, licence) = (name("keyword", &self.keyword), name("licence", &self.licence));
+        let sort = match some(&self.sort) {
+            None => None,
+            Some("newest") => Some(Sort::Newest),
+            Some("oldest") => Some(Sort::Oldest),
+            Some("title") => Some(Sort::Title),
+            Some(_) => {
+                errors.add("sort", "The order is newest, oldest or title.");
                 None
             }
         };
@@ -91,6 +132,9 @@ impl Asked {
                 from,
                 to,
                 kind,
+                keyword,
+                licence,
+                sort,
             })
         } else {
             Err(errors)
@@ -121,7 +165,7 @@ fn bounds(text: &str) -> Option<[f64; 4]> {
         .then_some([west, south, east, north])
 }
 
-/// The datasets that match, best first with words and newest first without.
+/// The datasets that match, in the order asked for.
 pub fn matching(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
     let search = filters.words.as_deref().map(|words| {
         db::search(["title", "description", "keywords"], words)
@@ -131,7 +175,16 @@ pub fn matching(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
 
     let mut query = Dataset::query().filter(Dataset::visible_to(visitor));
     if let Some(search) = search {
-        query = query.filter(search.clone()).order_by(search.relevance().desc());
+        query = query.filter(search.clone());
+        if filters.sort.is_none() {
+            query = query.order_by(search.relevance().desc());
+        }
+    }
+    if let Some(licence) = &filters.licence {
+        query = query.filter(Dataset::licence.eq(licence.as_str()));
+    }
+    if let Some(keyword) = &filters.keyword {
+        query = query.filter(has_keyword(keyword));
     }
     if filters.from.is_some() || filters.to.is_some() {
         query = query.filter(overlapping(filters.from, filters.to));
@@ -144,8 +197,70 @@ pub fn matching(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
         query = query.filter(shown_where(visitor, shown));
     }
 
+    query = match filters.sort {
+        Some(Sort::Oldest) => query.order_by(Dataset::created_at.asc()),
+        Some(Sort::Title) => {
+            let title = Dataset::title.into_expr();
+            query.order_by(db::raw!("lower({title})"))
+        }
+        Some(Sort::Newest) | None => query.order_by(Dataset::created_at.desc()),
+    };
     // The id keeps the order, and with it the pages, the same between requests.
-    query.order_by(Dataset::created_at.desc()).order_by(Dataset::id.asc())
+    query.order_by(Dataset::id.asc())
+}
+
+/// Datasets with this keyword among their lines, however it is capitalised.
+fn has_keyword(keyword: &str) -> Condition {
+    let keywords = Dataset::keywords.into_expr();
+    db::raw!("lower({keyword}) = ANY(string_to_array(lower({keywords}), chr(10)))").into()
+}
+
+/// The licences and keywords to filter by.
+pub struct Choices {
+    pub licences: Vec<String>,
+    /// Each once, however it is capitalised.
+    pub keywords: Vec<String>,
+}
+
+#[derive(db::FromRow)]
+struct Choice {
+    name: String,
+}
+
+/// What the datasets that the visitor may see have. Anything from others would tell that they exist.
+pub async fn choices(visitor: &Visitor) -> laravel::Result<Choices> {
+    let found = || Dataset::query().filter(Dataset::visible_to(visitor));
+
+    let licences = db::table(db::sub(found(), "found"))
+        .select([db::raw!("licence").alias("name")])
+        .group_by(["licence"])
+        .order_by(db::raw!("count(*)").desc())
+        .order_by("licence")
+        .limit(LICENCES)
+        .get::<Choice>()
+        .await?;
+    let words = db::table(db::sub(found(), "found"))
+        .select([db::raw!("unnest(string_to_array(keywords, chr(10)))").alias("keyword")]);
+    let keywords = db::table(db::sub(words, "words"))
+        .select([db::raw!("min(keyword)").alias("name")])
+        .filter(db::raw!("keyword <> ''"))
+        .group_by([db::raw!("lower(keyword)")])
+        .order_by(db::raw!("count(*)").desc())
+        .order_by(db::raw!("lower(keyword)"))
+        .limit(KEYWORDS)
+        .get::<Choice>()
+        .await?;
+
+    // Shown by name, whichever are the most used.
+    let by_name = |choices: Vec<Choice>| {
+        let mut names: Vec<_> = choices.into_iter().map(|choice| choice.name).collect();
+        names.sort_by_cached_key(|name| name.to_lowercase());
+        names
+    };
+    Ok(Choices {
+        licences: by_name(licences),
+        keywords: by_name(keywords),
+    })
 }
 
 /// Datasets with a time that shares at least a day with the one asked for.
@@ -186,7 +301,6 @@ fn of_kind(kind: Kind) -> Condition {
     let kind = match kind {
         Kind::Raster => "raster",
         Kind::Vector => "vector",
-        // Not a choice of the filter yet.
         Kind::Images => "images",
     };
     db::raw!("kind = {kind}").into()

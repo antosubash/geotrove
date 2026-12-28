@@ -24,6 +24,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The rows of a vector file can be looked through on a page of their own.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
+- The catalog is also filtered by keyword and licence, and sorted by age or title.
 - Uploaded files are converted for the map.
 - A public record of Zenodo can be imported as a private dataset.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.

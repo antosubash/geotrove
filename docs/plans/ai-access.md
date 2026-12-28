@@ -113,7 +113,7 @@ The server answers at `/mcp`, in `app/src/mcp/`. It uses the official library rm
 
 | Tool | Takes | Gives |
 | --- | --- | --- |
-| `find_datasets` | `words`, `area`, `from`, `to`, `kind`, `page`, all optional | The datasets that the assistant may read and that fit, 20 per page |
+| `find_datasets` | `words`, `area`, `from`, `to`, `kind`, `keyword`, `licence`, `sort`, `page`, all optional | The datasets that the assistant may read and that fit, 20 per page |
 | `get_dataset` | `dataset_id` | The details, what the file holds, and links to the page and the download |
 | `preview_dataset` | `dataset_id` | A picture of a raster, 256 by 256 pixels, in the owner's colours, with the box that the whole picture covers. Not for vector data or photos |
 
