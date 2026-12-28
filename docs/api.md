@@ -27,13 +27,14 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/datasets/{dataset}/grants` | read | Who the dataset is shared with. A group has a `name` and no `email`. Only for its owner. |
 | `POST /api/datasets/{dataset}/grants` | write, script | Shares it with the account that has this `email`, or with the group that has the name `group`, until `expires_at` if you send it. With the `role` `editor` they may also change its details and style, and upload and release files. Without a `role` they become a `viewer`, also if they were an editor before. Staff can name every group, others only those that they are in. |
 | `DELETE /api/datasets/{dataset}/grants/{grant}` | write, script | Ends this share. Access that someone also has through a group or a project stays. |
-| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. |
+| `POST /api/datasets/{dataset}/versions` | write | Announces a file with its `name` and its `size` in bytes. Once a version was released, a new one also needs a `change_note` that says what has changed, in at most 1000 characters, and waits until it is released. An archive of photos needs neither. Answers with `version_id` and `part_size`. A file that the owner has no room for is refused with 422, and `errors.size` says so, to the owner also how much is left. |
 | `PUT /api/versions/{version}/parts/{number}` | write | Sends one part. Parts count from 1, and all but the last are `part_size` bytes long. Any order works. |
 | `GET /api/versions/{version}/parts` | write | The parts that have arrived, to continue after a break. |
 | `POST /api/versions/{version}/complete` | write | Ends the upload and starts the conversion. You may repeat it after a lost answer. |
 | `DELETE /api/versions/{version}/upload` | write | Gives up an unfinished upload. |
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `POST /api/versions/{version}/release` | write | Gives a ready version to everyone who sees the dataset. The first one is released by itself, unless an assistant uploaded it and others can find the dataset. |
+| `POST /api/versions/{version}/values` | read | The value of each band of a raster [at a place](#questions-about-the-data). |
 | `POST /api/versions/{version}/rows` | read | Rows of a vector file, with [filters](#questions-about-the-data). |
 | `POST /api/versions/{version}/summary` | read | Counts, sums, means, lowest and highest values of those rows. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
@@ -51,7 +52,7 @@ The owner sees in the access log that you read the details or downloaded the fil
 | 409 | Not in this state. `message` says why: the file is not ready yet, the version is withdrawn and cannot be released, parts are missing or have the wrong size, the upload has already finished, or it has ended and has to start again. |
 | 410 | The version has been withdrawn. |
 | 411 | A part was sent without `Content-Length`. |
-| 413 | A part is larger than `part_size`. |
+| 413 | A part is larger than `part_size`, or than the announced size leaves for it. |
 | 416 | The `Range` is outside the file. |
 | 422 | A field is wrong. `errors` names each one. |
 | 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
@@ -92,6 +93,16 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 - A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
 - A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.
 
+A raster gives its values at a place, in degrees:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/values" -d '{
+  "longitude": 15.6, "latitude": 48.4
+}'
+```
+
+`values` has one value for each band, and `null` where there is no data. A band that only says where data is (alpha) has none. Infinity comes as text. `inside` is `false` for a place outside the raster. The values are those of the copy for the map, so one may come from the pixel beside. `bands` is the number of all bands in the file, also that one. If there are more than four, the copy has only those that the map draws: the first, or the first three if they are colours. Values are as stored, without the scale and offset that some files name.
+
 The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table counts as well, for each account. Guests are counted by their network address.
 
 ## Collections of photos
@@ -129,6 +140,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
 | `read_rows` | Gives rows of a vector file that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
+| `read_values` | Gives the values of a raster at a place. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. For a dataset that others can open, it gives only the page. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. For any other of yours, it proposes the change. |

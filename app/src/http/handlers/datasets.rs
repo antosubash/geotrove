@@ -19,8 +19,9 @@ use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::sizes::readable_size;
+use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{groups, map, openness, projects, versions};
+use crate::services::{groups, map, openness, projects, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -94,7 +95,9 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
         })
         .collect();
 
-    Ok(inertia::render("datasets/index", props! { datasets }))
+    let storage = Allowance::of(&user).await?.shown();
+
+    Ok(inertia::render("datasets/index", props! { datasets, storage }))
 }
 
 /// What a list says about the file of each dataset, if anything is wrong or still going on. As on the dataset's
@@ -344,6 +347,17 @@ async fn page_of(
 
     // Only those who may upload follow an upload and its conversion, and learn why one failed.
     let latest = if can_edit { latest(&dataset).await? } else { None };
+    let unfinished = if can_edit {
+        unfinished(&dataset).await?
+    } else {
+        Vec::new()
+    };
+    // An editor's files take the owner's storage too, but how much is left is only for the owner to know.
+    let storage = if is_owner {
+        Some(Allowance::of(&owner).await?.shown())
+    } else {
+        None
+    };
 
     // Its name only for those who may open its page.
     let project = match dataset.project_id {
@@ -371,6 +385,8 @@ async fn page_of(
             attachments,
             map,
             latest,
+            storage,
+            unfinished,
             "version" => shown_version,
             versions,
             to_release,
@@ -402,10 +418,14 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
     let visitor = Visitor::of(auth).await?;
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let photos = collections::summary(&visitor, dataset).await?;
-    let latest = if visitor.can(DatasetPolicy::manage, dataset).await? {
-        latest(dataset).await?
+    let (latest, storage, unfinished) = if visitor.can(DatasetPolicy::manage, dataset).await? {
+        (
+            latest(dataset).await?,
+            Some(Allowance::of(&owner).await?.shown()),
+            unfinished(dataset).await?,
+        )
     } else {
-        None
+        (None, None, Vec::new())
     };
 
     Ok(inertia::render(
@@ -414,6 +434,8 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Pag
             "dataset" => details::shown(dataset, &owner),
             photos,
             latest,
+            storage,
+            unfinished,
             "upload_limit" => upload_limit().await?,
         },
     ))
@@ -434,7 +456,6 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     let is_import = ZenodoImport::find(version.id).await?.is_some();
 
     Ok(Some(json!({
-            "id": (version.status == Status::Uploading).then_some(version.id),
             "is_import": is_import,
             "status": version.status,
             "name": version.original_name,
@@ -443,6 +464,22 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
             "duplicates": count(&version, "duplicates"),
             "skipped": count(&version, "skipped"),
     })))
+}
+
+/// The uploads that take up the owner's storage without having arrived, so that they can be given up.
+async fn unfinished(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
+    let versions = uploads::unfinished(dataset.id).await?;
+
+    Ok(versions
+        .iter()
+        .map(|version| {
+            json!({
+                "id": version.id,
+                "name": version.original_name,
+                "size": readable_size(version.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect())
 }
 
 fn count(version: &DatasetVersion, name: &str) -> Option<u64> {

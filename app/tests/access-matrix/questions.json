@@ -1,4 +1,15 @@
 {
+    "POST /api/versions/{version}/values": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "send": {
+            "longitude": 15.6,
+            "latitude": 48.4
+        },
+        "answer": 200,
+        "withdrawn": 410
+    },
     "GET /versions/{version}/rows": {
         "right": "see",
         "version": "vector",

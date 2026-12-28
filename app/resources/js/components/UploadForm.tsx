@@ -2,7 +2,8 @@ import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react'
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
-import GiveUpUpload from '@/components/GiveUpUpload';
+import type { Storage } from '@/components/StorageUse';
+import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
 import { beforeBack } from '@/lib/back-button';
 import { leavesPage } from '@/lib/leaves-page';
 import { forget, recall, remember } from '@/lib/remembered-upload';
@@ -12,8 +13,10 @@ import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 interface Props {
     datasetId: string;
     limit: UploadLimit;
-    /** The file whose upload the server still waits for. */
-    unfinished?: { id: string; name: string };
+    /** Nothing for someone who is not the owner. */
+    storage: Storage | null;
+    /** The files that the server still waits for. */
+    unfinished: Unfinished[];
     /** People already have a version, so the next one needs a note on what has changed, and waits for its release. */
     isCorrection?: boolean;
     /** Which files it takes. */
@@ -30,6 +33,7 @@ type State =
 export default function UploadForm({
     datasetId,
     limit,
+    storage,
     unfinished,
     isCorrection = false,
     label = `Upload a ${isCorrection ? 'corrected ' : ''}GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file`,
@@ -83,7 +87,11 @@ export default function UploadForm({
             }
             await uploadFile(file, target.versionId, target.partSize, {
                 signal: left.current?.signal,
-                onProgress: (bytes) => setState({ step: 'sending', percent: Math.floor((bytes / file.size) * 100) }),
+                onProgress: (bytes) =>
+                    setState({
+                        step: 'sending',
+                        percent: Math.floor((bytes / file.size) * 100),
+                    }),
             });
             forget(datasetId, file);
             setChangeNote('');
@@ -105,6 +113,10 @@ export default function UploadForm({
             if (error.reason === 'ended') {
                 forget(datasetId, file);
             }
+            if (error.reason === 'refused') {
+                // Another upload may have started since the page was opened.
+                router.reload({ only: ['unfinished', 'storage'] });
+            }
             setState({ step: 'stopped', error });
         }
     };
@@ -121,21 +133,16 @@ export default function UploadForm({
                 if (file) void upload(file);
             }}
         >
-            {/* Only before a file is chosen: from then on the form itself says what is happening. */}
-            {unfinished && state.step === 'choosing' && !file && (
-                <Callout variant="warning" heading="An upload is not finished">
-                    <Text className="wrap-anywhere">
-                        To continue with {unfinished.name}, choose the same file below, in the browser that it was
-                        started in.
-                    </Text>
-                    <GiveUpUpload versionId={unfinished.id} name={unfinished.name} />
-                </Callout>
+            {/* From when a file is chosen, the form itself says what is happening. If there is no room for it,
+                giving up another upload may help. */}
+            {((state.step === 'choosing' && !file) || (state.step === 'stopped' && !canContinue)) && (
+                <UnfinishedUploads uploads={unfinished} canContinue />
             )}
 
             <Input
                 type="file"
                 label={label}
-                description={`${isCorrection ? 'It becomes a new version, which others see once it is released. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}. Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
+                description={`${isCorrection ? 'It becomes a new version, which others see once it is released. Earlier versions stay as they are. ' : ''}At most ${limit.max_size}.${room(storage)} Keep this page open while it uploads. If the upload stops, choose the same file again to continue.`}
                 accept={accept}
                 disabled={isSending}
                 onChange={(event) => {
@@ -176,4 +183,8 @@ export default function UploadForm({
             </Button>
         </form>
     );
+}
+
+function room(storage: Storage | null) {
+    return storage?.limit ? ` You have ${storage.left} of your ${storage.limit} of storage left.` : '';
 }

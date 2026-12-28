@@ -10,6 +10,7 @@ pub fn routes(route: &mut Router) {
         route.get("/accounts", accounts::index);
         route.post("/accounts/{user}/disabled", accounts::disable);
         route.delete("/accounts/{user}/disabled", accounts::enable);
+        route.put("/accounts/{user}/storage-limit", accounts::limit_storage);
         route.get("/storage", storage::index);
         route.get("/conversions", conversions::index);
         route.get("/settings", settings::index);
