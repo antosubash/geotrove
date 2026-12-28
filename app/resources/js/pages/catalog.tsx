@@ -14,10 +14,16 @@ interface Filters {
     from: string;
     to: string;
     kind: string;
+    keyword: string;
+    licence: string;
+    sort: string;
 }
 
 interface Props {
     filters: Filters;
+    /// Of the datasets that the person may find.
+    licences: string[];
+    keywords: string[];
     results: {
         data: ListedDataset[];
         current_page: number;
@@ -31,13 +37,24 @@ interface Props {
     };
 }
 
-export default function Catalog({ filters, results }: Props) {
+export default function Catalog({ filters, licences, keywords, results }: Props) {
     const { auth, errors } = usePage().props;
-    const filtered = Object.values(filters).some((value) => value !== '');
-    const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '')).toString();
+    // The order narrows nothing.
+    const { sort, ...narrowed } = filters;
+    const filtered = Object.values(narrowed).some((value) => value !== '');
+    const query = new URLSearchParams(Object.entries(narrowed).filter(([, value]) => value !== '')).toString();
     // On a phone the filters and the map would push every result off the first screen, so they open on request.
     const wide = useWide();
-    const narrowing = [filters.kind, filters.from, filters.to].filter((value) => value !== '').length;
+    const narrowing = [filters.kind, filters.licence, filters.keyword, filters.from, filters.to].filter(
+        (value) => value !== '',
+    ).length;
+    // A licence from the address that no dataset here has still has to be in sight.
+    const offered = filters.licence && !licences.includes(filters.licence) ? [filters.licence, ...licences] : licences;
+    // What the order select shows, so that it does not jump back while the new order loads.
+    const [order, setOrder] = useState({ sent: sort, chosen: sort });
+    if (order.sent !== sort) {
+        setOrder({ sent: sort, chosen: sort });
+    }
     const [asked, setAsked] = useState(false);
     const [mapAsked, setMapAsked] = useState(false);
     const withMap = wide || mapAsked || filters.bbox !== '';
@@ -58,7 +75,12 @@ export default function Catalog({ filters, results }: Props) {
                 )}
 
                 {/* The key brings the fields back in line with the address after Back or "Clear filters". */}
-                <Form key={JSON.stringify(filters)} action="/catalog" method="get" className="mt-6 flex flex-col gap-4">
+                <Form
+                    key={JSON.stringify(narrowed)}
+                    action="/catalog"
+                    method="get"
+                    className="mt-6 flex flex-col gap-4"
+                >
                     <Input
                         type="search"
                         name="q"
@@ -76,12 +98,39 @@ export default function Catalog({ filters, results }: Props) {
                                 <Select.Option value="">Any</Select.Option>
                                 <Select.Option value="raster">Raster</Select.Option>
                                 <Select.Option value="vector">Vector</Select.Option>
+                                <Select.Option value="images">Photos</Select.Option>
                             </Select>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                            <Select name="licence" label="Licence" defaultValue={filters.licence}>
+                                <Select.Option value="">Any</Select.Option>
+                                {offered.map((licence) => (
+                                    <Select.Option key={licence} value={licence}>
+                                        {licence}
+                                    </Select.Option>
+                                ))}
+                            </Select>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                            <Input
+                                name="keyword"
+                                label="Keyword"
+                                list="catalog-keywords"
+                                defaultValue={filters.keyword}
+                                maxLength={255}
+                                autoComplete="off"
+                            />
+                            <datalist id="catalog-keywords">
+                                {keywords.map((keyword) => (
+                                    <option key={keyword} value={keyword} />
+                                ))}
+                            </datalist>
                         </div>
                         <Input type="date" name="from" label="Data from" defaultValue={filters.from} />
                         <Input type="date" name="to" label="Data to" defaultValue={filters.to} />
                     </div>
                     {filters.bbox && <input type="hidden" name="bbox" value={filters.bbox} />}
+                    {sort && <input type="hidden" name="sort" value={sort} />}
                     <div className="flex flex-wrap items-center gap-3">
                         <Button type="submit" variant="primary" icon={MagnifyingGlassIcon}>
                             Search
@@ -117,9 +166,30 @@ export default function Catalog({ filters, results }: Props) {
                     </Button>
                 )}
 
-                <Text className="mt-8" role="status">
-                    {results.total === 1 ? '1 dataset' : `${results.total} datasets`}
-                </Text>
+                <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+                    <Text role="status">{results.total === 1 ? '1 dataset' : `${results.total} datasets`}</Text>
+                    <div className="w-44">
+                        <Select
+                            aria-label="Order"
+                            // Without words the newest come first anyway.
+                            value={!filters.q && order.chosen === 'newest' ? '' : order.chosen}
+                            onValueChange={(chosen) => {
+                                setOrder({ sent: sort, chosen });
+                                // The arrow keys choose while the list is closed, so the page stays as it is.
+                                router.get(
+                                    '/catalog',
+                                    { ...filters, sort: chosen },
+                                    { preserveState: true, preserveScroll: true },
+                                );
+                            }}
+                        >
+                            <Select.Option value="">{filters.q ? 'Best match' : 'Newest first'}</Select.Option>
+                            {filters.q && <Select.Option value="newest">Newest first</Select.Option>}
+                            <Select.Option value="oldest">Oldest first</Select.Option>
+                            <Select.Option value="title">Title A to Z</Select.Option>
+                        </Select>
+                    </div>
+                </div>
 
                 {results.total === 0 ? (
                     <Text className="mt-2">

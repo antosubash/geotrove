@@ -45,7 +45,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
   - **Withdrawing can be undone** and changes no file. The page says when and why to those who could already see it. No older version takes its place, because it may have the same fault, but each one keeps its own page. The owner still gets the file.
   - **Deleting is final,** so the owner types `delete` first. The rows go at once, and the files right after. A list of what was deleted stays, so that files are removed even if the storage fails at that moment, and so that restoring a backup does not bring the data back.
-- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data. People close their own account once they own no dataset or project. The access log keeps its lines, without their name.
+- Staff sign in with the institute account. Only that, with the staff mark of the institute's system, or an administrator's command on the server makes someone staff, never the email address. Outside partners join by invitation. Everyone confirms their email address before they can own or receive data. People close their own account once they own no dataset or project. The access log keeps its lines, without their name. Administrators can require two-step sign-in of everyone who has a password. Access tokens of people who have not set it up then wait too, because a token that was made with the password alone would be a way around it.
 
 ## AI assistants, scripts and the command line
 
@@ -91,7 +91,7 @@ flowchart TB
 - **The converter** opens files that strangers may have made, so it has no network and no storage credentials, and each conversion sees only its own files. Each job runs in a bubblewrap sandbox inside the converter's container, with a system call filter that stops it from making namespaces of its own. For this, the container gets a few more system calls than Docker allows by default, listed at the end of `services/convert/seccomp.json`, and runs without Docker's AppArmor profile, because that forbids mounting. It has no root rights and none of Docker's default capabilities. The server must let ordinary programs create user namespaces, which recent Ubuntu versions block by default.
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
-- **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. Administrators can also change those on a page that cannot open private data. Where email goes and how people sign in stay with the command: whoever changes them could get into any account. Environment variables hold only what the system needs to start.
+- **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. Administrators can also change those on a page that cannot open private data. Where email goes and how the institute signs people in stay with the command: whoever changes them could get into any account. Environment variables hold only what the system needs to start.
 - **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. There is no street map for now.
 - **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
@@ -143,7 +143,7 @@ A dataset can belong to a project and has numbered versions. The project can nar
 
 Release 1 has six screens:
 
-- **Catalog:** search by word, place, time and type, with a map of dataset outlines.
+- **Catalog:** search by word, place, time, type, keyword and licence, in a chosen order, with a map of dataset outlines.
 - **Dataset page:** a large map first, then description, citation, files and versions.
 - **Upload:** drop a file, watch the conversion, complete the details.
 - **Style editor:** colours, value range, labels and popups, saved as the default view.

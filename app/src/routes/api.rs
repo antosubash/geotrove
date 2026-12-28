@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use super::uploads;
 use crate::http::handlers::api::{datasets, grants, questions, versions};
 use crate::http::handlers::downloads;
-use crate::http::middleware::{Needs, limit_guest_downloads, limit_requests};
+use crate::http::middleware::{Needs, limit_guest_downloads, limit_requests, require_two_step};
 use crate::services::tokens::{READ, SHARE, WRITE};
 
 /// Laravel puts `/api` in front of each address. Every route is in a group that names the scope it
@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
     route
         .middleware(limit_requests)
         .middleware(CacheHeaders::new().private().no_cache())
+        .middleware(require_two_step)
         .group(|route| {
             route.middleware(Needs(READ)).group(|route| {
                 route.get("/datasets", datasets::index);

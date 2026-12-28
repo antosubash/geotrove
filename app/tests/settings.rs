@@ -224,6 +224,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
             "conversion_warning",
             "disk_warning",
             "open_registration",
+            "require_two_step",
             "storage_limit",
             "upload_limit"
         ]

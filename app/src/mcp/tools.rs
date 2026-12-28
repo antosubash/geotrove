@@ -50,6 +50,11 @@ struct Find {
     /// The end of that time, such as 2024-06-30.
     to: Option<String>,
     kind: Option<Shape>,
+    /// A keyword that the dataset has, written whole. Capitals do not matter.
+    keyword: Option<String>,
+    /// The licence, written exactly as `find_datasets` gives it.
+    licence: Option<String>,
+    sort: Option<Order>,
     /// The page of the list, from 1.
     page: Option<u32>,
 }
@@ -59,6 +64,16 @@ struct Find {
 enum Shape {
     Raster,
     Vector,
+    /// A collection of photos.
+    Images,
+}
+
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Order {
+    Newest,
+    Oldest,
+    Title,
 }
 
 impl Find {
@@ -76,6 +91,16 @@ impl Find {
                 None => "",
                 Some(Shape::Raster) => "raster",
                 Some(Shape::Vector) => "vector",
+                Some(Shape::Images) => "images",
+            }
+            .to_owned(),
+            keyword: self.keyword.clone().unwrap_or_default(),
+            licence: self.licence.clone().unwrap_or_default(),
+            sort: match self.sort {
+                None => "",
+                Some(Order::Newest) => "newest",
+                Some(Order::Oldest) => "oldest",
+                Some(Order::Title) => "title",
             }
             .to_owned(),
         }
@@ -101,7 +126,7 @@ impl Geotrove {
     #[tool(
         title = "Find datasets",
         description = "Finds the datasets that you may read, 20 per page. Without filters it lists all, newest first. With \
-            words, the best match comes first. A dataset has to fit every filter that you give. One without a time or \
+            words and no order, the best match comes first. A dataset has to fit every filter that you give. One without a time or \
             an outline is not found by that filter.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]

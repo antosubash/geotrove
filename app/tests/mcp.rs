@@ -175,6 +175,8 @@ async fn datasets_are_found_by_words_area_time_and_kind(app: Application) -> lar
     ] {
         update!(dataset {
             title: title,
+            keywords: if kind == Kind::Vector { "Water" } else { "" },
+            licence: if kind == Kind::Vector { "CC0 1.0" } else { "CC BY 4.0" },
             covers_from: Some(date(year, 1, 1)),
             covers_to: Some(date(year, 12, 31)),
         })
@@ -207,13 +209,31 @@ async fn datasets_are_found_by_words_area_time_and_kind(app: Application) -> lar
         (&json!("raster"), &json!([10.0, 40.0, 20.0, 50.0]), &json!("2020-01-01"))
     );
 
+    for (filters, expected) in [
+        (json!({ "keyword": "water" }), vec!["River lines"]),
+        (json!({ "licence": "CC0 1.0" }), vec!["River lines"]),
+        (json!({ "sort": "title" }), vec!["River lines", "Snow depth"]),
+        (json!({ "kind": "images" }), vec![]),
+    ] {
+        let found = call(&app, &secret, "find_datasets", filters.clone()).await["structuredContent"].clone();
+        let titles: Vec<_> = found["datasets"]
+            .as_array()
+            .expect("datasets")
+            .iter()
+            .map(|dataset| dataset["title"].as_str().expect("a title"))
+            .collect();
+        assert_eq!(titles, expected, "{filters}");
+    }
+
     // A wrong filter never quietly lists everything.
     for (wrong, says) in [
         (json!({ "area": [0, 10, 1, 5] }), "box"),
         (json!({ "area": [0, 10] }), "length 4"),
         (json!({ "from": "last summer" }), "date"),
         (json!({ "bbox": [0, 0, 1, 1] }), "`bbox`"),
-        (json!({ "kind": "cloud" }), "`raster` or `vector`"),
+        (json!({ "kind": "cloud" }), "`images`"),
+        (json!({ "sort": "owner" }), "`oldest`"),
+        (json!({ "keyword": "a".repeat(256) }), "255"),
         (json!({ "words": "a".repeat(201) }), "200"),
     ] {
         let refused = call(&app, &secret, "find_datasets", wrong.clone()).await;
