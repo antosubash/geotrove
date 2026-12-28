@@ -84,7 +84,7 @@ Measured on 27 December 2026 with 1.5 million points and six columns. The tables
 
 ## Many people at once, 28 December 2026
 
-People browse the catalog, look at maps and download, all at once, on a system with 2,002 public datasets. No request failed with up to 400 people. With 100 people, 95% of every kind of page and tile came within 0.6 s. With 200 people, pages took about 2 s and tiles up to 4 s. With 400, pages took up to 6 s and tiles 9 s, and the run stopped there.
+People browse the catalog, look at maps and download, all at once, on a system with 2,002 public datasets. No request failed with up to 400 people. With 100 people, 95% of the pages and tiles of each kind came within 0.6 s. With 200, 95% came within 2.6 s for pages and 3.2 s for tiles. With 400, those were 6.3 s and 9.4 s, and the run stopped there.
 
 To repeat it, on a system of its own, never on one that others use (it adds accounts and public datasets that stay):
 
@@ -107,27 +107,27 @@ Response times in milliseconds, median and 95th percentile. A download is the wh
 
 | People | 10 | 25 | 50 | 100 | 200 | 400 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Requests a second | 26 | 65 | 129 | 245 | 281 | 280 |
-| Received, MB a second | 25 | 51 | 84 | 152 | 177 | 151 |
+| Requests a second | 28 | 71 | 142 | 268 | 279 | 290 |
+| Received, MB a second | 9 | 33 | 78 | 158 | 159 | 142 |
 | Failed requests | 0 | 0 | 0 | 0 | 0 | 0 |
-| Catalog | 14 / 94 | 15 / 68 | 18 / 116 | 49 / 368 | 524 / 1,110 | 2,081 / 3,398 |
-| Outlines | 18 / 45 | 16 / 78 | 21 / 176 | 56 / 267 | 423 / 707 | 1,201 / 1,992 |
-| Dataset page | 11 / 32 | 10 / 40 | 13 / 51 | 51 / 239 | 1,043 / 2,080 | 4,348 / 5,713 |
-| Raster tile | 21 / 40 | 21 / 53 | 28 / 109 | 103 / 589 | 1,145 / 3,640 | 3,230 / 8,765 |
-| Vector tile | 21 / 63 | 21 / 75 | 27 / 99 | 72 / 263 | 702 / 2,940 | 2,770 / 8,600 |
-| Download | 265 / 343 | 262 / 493 | 276 / 532 | 493 / 965 | 1,165 / 2,260 | 3,169 / 4,573 |
-| Processor, all 4 cores | 14% | 25% | 44% | 76% | 82% | 87% |
-| Memory of the app, MiB | 271 | 283 | 373 | 492 | 693 | 769 |
-| Memory of PostgreSQL, MiB | 104 | 124 | 135 | 133 | 134 | 137 |
-| Memory of the storage, MiB | 409 | 497 | 532 | 567 | 667 | 660 |
+| Catalog | 11 / 37 | 12 / 39 | 14 / 55 | 31 / 129 | 860 / 1,416 | 2,165 / 3,511 |
+| Outlines | 14 / 36 | 16 / 32 | 17 / 54 | 37 / 117 | 537 / 944 | 1,300 / 2,268 |
+| Dataset page | 10 / 22 | 10 / 43 | 10 / 47 | 42 / 275 | 1,642 / 2,590 | 4,861 / 6,293 |
+| Raster tile | 18 / 33 | 21 / 67 | 25 / 102 | 97 / 588 | 1,100 / 3,196 | 2,865 / 9,352 |
+| Vector tile | 19 / 50 | 21 / 68 | 26 / 97 | 73 / 285 | 1,013 / 3,003 | 2,623 / 7,972 |
+| Download | 221 / 221 | 323 / 541 | 305 / 574 | 531 / 982 | 1,489 / 2,353 | 3,115 / 4,191 |
+| Processor, all 4 cores | 11% | 24% | 45% | 79% | 92% | 94% |
+| Memory of the app, MiB | 252 | 272 | 341 | 425 | 553 | 632 |
+| Memory of PostgreSQL, MiB | 102 | 126 | 134 | 136 | 136 | 136 |
+| Memory of the storage, MiB | 383 | 486 | 496 | 540 | 586 | 639 |
 
-Memory is what the programs held, without the file cache. With it, the kernel's record was at most 960 MiB for the app. Runs differ by about a fifth: three runs with 200 people did 257 to 307 requests a second.
+Requests a second count what ended within the 60 seconds. Memory is what the programs held by themselves, without the file cache and without the memory that PostgreSQL's processes share. With those, the kernel's records over the whole run were at most 802 MiB for the app, 258 MiB for PostgreSQL and 855 MiB for the storage. Runs differ: three runs with 200 people did 279 to 308 requests a second.
 
 ### What limits first
 
-- **The processor.** Requests a second stop growing at about 100 to 200 people, with the 4 cores 82% to 87% busy. The load itself used 0.6 of them.
-- **Database connections**, for pages. The app has 10. With 40, the median dataset page with 200 people took 0.1 to 0.2 s instead of 1.7 s, but raster tiles took longer, and there were only about 10% more requests. See [#286](https://github.com/antosubash/geotrove/issues/286).
-- **Guests who share an address**, before either, if they do. About eight of them at work use up the 1,200 tiles a minute that one address may ask for. See [#287](https://github.com/antosubash/geotrove/issues/287).
+- **The processor.** Requests a second stop growing at about 100 to 200 people, with the 4 cores 92% to 94% busy. The load itself used 0.7 of them.
+- **Database connections**, for pages. The app has 10. In two runs each with 200 people, 40 connections brought the median dataset page from 1.4 s to 0.1 s, and the median vector tile from 0.8 to 0.9 s to 0.1 s. Raster tiles went from 1 s to about 3 to 4 s, and requests a second stayed about the same. See [#286](https://github.com/antosubash/geotrove/issues/286).
+- **Guests who share an address**, before either, if they do. About eight of them at work use up the 1,200 tiles a minute that one address may ask for. In an early run with all guests on one address, the limit raised far up and 400 people, 269 tile requests of 18,642 failed with status 500. See [#287](https://github.com/antosubash/geotrove/issues/287).
 
 ### What these numbers do not tell
 
