@@ -17,7 +17,8 @@ use super::openness::{self, OpenVersion, Opening, Wish};
 use super::{accounts, deletions, hex_sha256, tokens, versions};
 use crate::http::handlers::grants::{self, NewGrant};
 use crate::models::{
-    AgreedAccess, Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, ProjectAccess, Proposal, User,
+    AdminOpening, AgreedAccess, Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, ProjectAccess,
+    Proposal, User,
 };
 use crate::policies::{SeenBy, Visitor};
 use crate::validation::reasons;
@@ -393,6 +394,14 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
             invitation.accepted_at
         ])
     });
+    let openings = AdminOpening::query()
+        .filter(AdminOpening::dataset_id.eq(dataset.id))
+        .order_by(AdminOpening::id.asc())
+        .get()
+        .await?;
+    let openings = openings
+        .iter()
+        .map(|opening| json!([opening.user_id, opening.expires_at]));
     let project = project_access(dataset).await?;
 
     Ok(json!({
@@ -402,6 +411,7 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
         "versions": versions.collect::<Vec<_>>(),
         "grants": grants.collect::<Vec<_>>(),
         "invitations": invitations.collect::<Vec<_>>(),
+        "openings": openings.collect::<Vec<_>>(),
     }))
 }
 

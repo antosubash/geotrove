@@ -9,12 +9,13 @@ use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
 use laravel::model::Relation;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde::Serialize;
 
 use super::{Through, Visitor};
 use crate::models::{
-    AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Group, Image, Invitation, Kind,
-    Project, ProjectAccess, ProjectMember, Role, Status, User,
+    AdminOpening, AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Group, Image,
+    Invitation, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
 };
 
 /// For a dataset that is loaded already. To load one, use `visible_or_404` and the like.
@@ -155,6 +156,21 @@ fn by_staff(visitor: &Visitor) -> Condition {
     if visitor.is_staff() { open_to_staff() } else { nothing() }
 }
 
+/// The visitor is an administrator who has given a reason in the last hour. Never through a token: nobody would see
+/// who reads along.
+fn by_opening(visitor: &Visitor) -> Condition {
+    match (visitor.account(), visitor.through()) {
+        (Some(user), Through::Browser) if user.is_admin => {
+            can_be_shared() & Dataset::openings.exists_where(active_opening(user))
+        }
+        _ => nothing(),
+    }
+}
+
+fn active_opening(user: &User) -> Condition {
+    AdminOpening::user_id.eq(user.id) & AdminOpening::active()
+}
+
 /// What an assistant reads goes to the company that runs it, so the owner has to allow that, unless everyone can read
 /// it anyway.
 fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
@@ -165,7 +181,8 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
 }
 
 /// Nobody but the owner can open the dataset, or could by accepting an invitation, or once someone else changes its
-/// project, or on the day that it becomes public.
+/// project, or on the day that it becomes public. An administrator with an opening does not count: it must not stop the
+/// owner's work.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()
@@ -216,7 +233,12 @@ impl Dataset {
     pub fn visible_to(visitor: &Visitor) -> Condition {
         if_open_to(
             visitor,
-            by_ownership(visitor) | by_grant(visitor) | by_project(visitor) | by_staff(visitor) | by_level(),
+            by_ownership(visitor)
+                | by_grant(visitor)
+                | by_project(visitor)
+                | by_staff(visitor)
+                | by_level()
+                | by_opening(visitor),
         )
     }
 
@@ -258,6 +280,23 @@ impl Dataset {
         Self::query()
             .filter(Dataset::id.eq(self.id) & !only_for_its_owner())
             .exists()
+            .await
+    }
+
+    /// The datasets that this administrator may open by giving a reason.
+    pub fn openable_by(admin: &User) -> Condition {
+        can_be_shared() & Dataset::owner_id.ne(admin.id)
+    }
+
+    /// When the hour of an administrator ends, if the visitor is one who has opened this dataset.
+    pub async fn opened_until(&self, visitor: &Visitor) -> laravel::Result<Option<Timestamp>> {
+        let Some(user) = visitor.account().filter(|user| user.is_admin) else {
+            return Ok(None);
+        };
+
+        AdminOpening::query()
+            .filter(AdminOpening::dataset_id.eq(self.id) & active_opening(user))
+            .max(AdminOpening::expires_at)
             .await
     }
 

@@ -11,7 +11,7 @@ use laravel::auth::NewAccessToken;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
-use super::levels::{Right, open, open_from};
+use super::levels::{Right, open, open_as_administrator, open_from};
 use super::{People, in_days};
 
 const LEVELS: &str = include_str!("../access-assistants.json");
@@ -37,6 +37,10 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
         }
         "open to assistants, project members see it" => {
             open(people, Some(AgreedAccess::Shared), Some(ProjectAccess::Shared)).await?;
+            (true, false, None)
+        }
+        "open to assistants, opened by an administrator" => {
+            open_as_administrator(people, 24).await?;
             (true, false, None)
         }
         "project members see it" => {

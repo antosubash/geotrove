@@ -416,6 +416,7 @@ async fn page_of(
             seen_by,
             "agreed_access" => agreed_access.filter(|_| is_owner),
             "public_from" => public_from.filter(|_| is_owner),
+            "opened_until" => dataset.opened_until(&visitor).await?,
             file,
             withdrawn,
             attachments,

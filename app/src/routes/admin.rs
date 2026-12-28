@@ -13,6 +13,7 @@ pub fn routes(route: &mut Router) {
         route.put("/accounts/{user}/storage-limit", accounts::limit_storage);
         route.get("/datasets", datasets::index);
         route.patch("/datasets/{dataset}/owner", datasets::change_owner);
+        route.post("/datasets/{dataset}/openings", datasets::open);
         route.get("/groups", groups::index);
         route.post("/groups", groups::store);
         route.get("/groups/{group}", groups::show);

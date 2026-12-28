@@ -17,6 +17,7 @@ pub mod large_files;
 pub mod lost_jobs;
 pub mod map;
 pub mod notices;
+pub mod openings;
 pub mod openness;
 pub mod owners;
 pub mod plain_text;

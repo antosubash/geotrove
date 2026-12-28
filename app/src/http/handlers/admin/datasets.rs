@@ -6,8 +6,9 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 
+use crate::http::handlers::datasets;
 use crate::models::User;
-use crate::services::{accounts, owners};
+use crate::services::{accounts, openings, owners};
 use crate::validation::Storable;
 
 pub async fn index() -> laravel::Result<Page> {
@@ -41,4 +42,22 @@ pub async fn change_owner(
             person.name
         ),
     ))
+}
+
+#[laravel::input]
+// `administrators_only` has already checked who asks.
+#[validate(authenticated)]
+pub struct NewOpening {
+    #[validate(required, max_length(500), Storable)]
+    reason: String,
+}
+
+pub async fn open(
+    admin: Authenticated<User>,
+    Params(id): Params<Uuid>,
+    Valid(form): Valid<NewOpening>,
+) -> laravel::Result<Redirect> {
+    openings::open(&admin, id, &form.reason).await?;
+
+    Ok(redirect!(datasets::show, id))
 }

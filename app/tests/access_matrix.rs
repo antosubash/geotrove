@@ -463,7 +463,8 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
 
         for who in names {
             // Two people may change the same thing, and the second would find it changed already.
-            if has_changed && rights[who] >= Right::Edit {
+            let administers = matches!(route, Route::Administer(_)) && who.ends_with("administrator");
+            if has_changed && (rights[who] >= Right::Edit || administers) {
                 world = World::create(&app, &files, Some(situation), route.version()).await?;
                 has_changed = false;
             }
@@ -510,7 +511,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
                 continue;
             }
-            has_changed |= method != Method::GET && right >= Right::Edit && got != json!(404);
+            has_changed |= method != Method::GET && (right >= Right::Edit || administers) && got != json!(404);
 
             if got == json!(404) {
                 // Someone who guesses must not learn from any answer whether they are right. A wrong
