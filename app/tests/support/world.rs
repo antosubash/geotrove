@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use app::models::{Attachment, DatasetVersion, Grant, Invitation, ProjectMember, User};
+use app::settings;
 use laravel::axum::http::{Method, header};
+use laravel::feature;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -29,6 +31,9 @@ pub enum Version {
 /// Someone with an open invitation to the dataset. Only its owner learns about them.
 pub const INVITED: &str = "invited@example.org";
 
+/// An id that nothing has. The same each time, so that a test need not ask for it again.
+const MISSING: &str = "01890000-0000-7000-8000-000000000000";
+
 /// One dataset with everyone around it, and what the names in an address stand for.
 pub struct World {
     pub people: People,
@@ -49,6 +54,8 @@ impl World {
         version: Option<Version>,
     ) -> laravel::Result<Self> {
         hold_all_back().await?;
+        // Otherwise the registration routes answer nobody.
+        feature::activate(settings::open_registration).await?;
         let people = people().await?;
         let disabled = browser_of_disabled(app, &people).await?;
         let dataset = &people.dataset;
@@ -84,6 +91,7 @@ impl World {
             ("token", "wrong".to_owned()),
             ("fallback", "no-such-page".to_owned()),
             ("user", people.colleague.id.to_string()),
+            ("name", "upload_limit".to_owned()),
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);
@@ -163,10 +171,9 @@ impl World {
     /// The address on this dataset, and the same one with each name in turn standing for something
     /// that does not exist.
     pub fn addresses(&self, uri: &str) -> Vec<String> {
-        let missing = laravel::str::uuid7().to_string();
         let mut addresses = vec![self.fill(uri)];
         for name in uri.split('/').filter(|part| part.starts_with('{')) {
-            for other in [&missing, "999999999", "not-an-id"] {
+            for other in [MISSING, "999999999", "not-an-id"] {
                 addresses.push(self.fill(&uri.replace(name, other)));
             }
         }

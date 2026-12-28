@@ -15,7 +15,7 @@
 | 3. MCP, reading | Find, inspect and preview, with a token | A coding agent describes a dataset, and gets “not found” for one its owner has not opened to AI |
 | 4. MCP, changes | Tools that change things, and confirming in the browser | An agent edits a private dataset's description, and a share it prepares takes effect only after a click |
 | 5. Sign-in from chat apps | OAuth | A person adds the platform to a chat app and sees only what the rules allow |
-| 6. Questions about the data | Filters and summaries on attribute tables, raster values at a point | Answers match those of GDAL and SQL on the test files |
+| [6.](#step-6-questions-about-the-data) Questions about the data | Filters and summaries on attribute tables, raster values at a point | Answers match those of GDAL and SQL on the test files |
 | 7. AI inside the app | Drafts of titles, descriptions and keywords, then search with plain questions | An owner accepts or rejects each draft, and nothing is sent anywhere while the feature is off |
 
 Steps 1 to 4 belong to release 1. Step 5 joins it if the OAuth package below is ready in time, and holds nothing else up. Step 6 needs the GeoParquet attribute tables of release 1. Step 7 stays in release 3, but may move forward.
@@ -221,9 +221,31 @@ The checks of a change are those of its form on the page, so a proposal that cou
 
 **Two pull requests:** first `create_dataset`, `prepare_upload` and `edit_dataset` for datasets that only the owner can open. Then the proposals, with their pages. `release_version` and `publish_dataset` follow with the pages they need.
 
+## Step 6: questions about the data
+
+Two pull requests: first the rows of vector files, then the values of rasters at a point.
+
+**Rows.** `crates/tables` reads the attribute table of a layer. It knows nothing about users, like `crates/tiles`.
+
+| API, with the right to read | MCP | Gives |
+| --- | --- | --- |
+| `POST /api/versions/{version}/rows` | `read_rows` | rows that fit filters, sorted if asked |
+| `POST /api/versions/{version}/summary` | `summarise_rows` | number, sum, mean, lowest and highest, for all rows or for groups |
+
+[docs/api.md](../api.md#questions-about-the-data) lists what a question may hold. A tool takes the same question beside its `dataset_id`.
+
+- **No query language.** A question names columns and picks from fixed lists of tests and calculations. SQL would need an engine that can also read files and addresses, and rules to keep it from doing so. Here there is nothing to keep from anything.
+- **Access** is that of a download: the policy decides before the question is even read. The access log counts a question as opening the dataset.
+- **Time:** the settings `question_seconds` and `questions_per_minute`. Two questions are answered at once, and others wait within their own time.
+- **Memory:** a program that broke out of its limits in the converter could have written the file, and there are more ways to make a reader ask for gigabytes, or never end, than checks could cover. So each question gets a process of its own: the server's program, started with `answer-question`. The operating system limits its memory to 768 MiB. It gets no settings and no secrets, and the server hands it only the parts of that one table. The server ends it when the time is over. This limits what a question uses. It is no sandbox like that of the converter, which is the only place where uploaded files are opened.
+- **Text from the data** stands only in fields of the answer. A refusal names the place in the question, never a column or value of the file.
+
+**Tests.** `crates/tables/tests` compares filters, orders and summaries with SQL that GDAL runs on the test files, and tries damaged files. `app/tests/questions.rs` covers both ways in, and `app/tests/question_process.rs` tries tables that were made to use up memory and time.
+
 ## Where the code goes
 
 - `app/src/routes/api.rs` and the handlers it needs, for the API. Rules shared with the pages move out of the page handlers instead of being copied.
+- `crates/tables/`, for reading attribute tables. Pages that show a table use it too.
 - `app/src/mcp/`, for the MCP server at `/mcp`. A separate service would need a second public port and a second access check. A server only inside the command line would not work from web and phone apps.
 - `crates/cli/`, for the `geotrove` program, which only talks to the API.
 

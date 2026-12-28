@@ -5,7 +5,8 @@ This sets up Geotrove on one Linux server, with HTTPS. [Caddy](https://caddyserv
 ## What you need
 
 - A server with Ubuntu 24.04 or another current Linux. Large files were [measured](large-file-results.md) with 4 cores and 16 GB of memory.
-- Enough disk. Each upload is stored twice, the original and a copy for the map, and converting a 1 GB file can need 10 GB for a while.
+- Enough disk. Each upload is stored twice, the original and a copy for the map, and converting a 1 GB file can need 10 GB for a while. The converter's image takes about 1.5 GB, because it holds the models that find faces and number plates in photos.
+- About 3 GB of free memory while photos are searched for faces and number plates. One photo takes about 15 seconds with 4 cores.
 - A domain name, such as `geotrove.example.org`, that points to the server.
 - Ports 80 and 443 open to everyone, so that Caddy can get its certificate. For a server that only your institute's network can reach, Caddy needs [another way](https://caddyserver.com/docs/automatic-https). Besides your own SSH, no other port needs to be open.
 - [Docker Engine with Compose](https://docs.docker.com/engine/install/), Git and [Caddy](https://caddyserver.com/docs/install).
@@ -53,11 +54,7 @@ docker compose up -d --build --wait
 
 The first build takes a while, about 10 minutes on 4 cores. If `convert` does not become healthy, see "Prepare the server".
 
-Close registration before others can reach the server. Then only invited people, and staff with an [institute sign-in](../README.md#institute-sign-in), can get an account.
-
-```sh
-docker compose exec app geotrove settings:set open_registration false
-```
+Only invited people, and staff with an [institute sign-in](../README.md#institute-sign-in), can get an account. An administrator can open registration to everyone on the settings page.
 
 ### Ready-made images
 
@@ -130,5 +127,7 @@ git pull && docker compose up -d --build --wait
 With [ready-made images](#ready-made-images), do not run `git pull`. Change `GEOTROVE_VERSION` in `.env` and run the four commands there, with the new number.
 
 The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart.
+
+A system from before registration was closed by default may still let anyone register. `docker compose exec app geotrove settings:list` shows it at `open_registration`, and `settings:set open_registration false` closes it.
 
 There is no way back in place. To return to an older version, [restore](backups.md#restore) the backup into a new system that runs it.

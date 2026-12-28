@@ -81,6 +81,13 @@ impl Visitor {
             .filter(|user| user.has_verified_email() && user.disabled_at.is_none())
     }
 
+    /// Whether the institute counts them among its staff at this moment.
+    pub fn is_staff(&self) -> bool {
+        self.account()
+            .and_then(User::staff_date)
+            .is_some_and(|until| until > laravel::now().into())
+    }
+
     pub fn through(&self) -> Through {
         self.through
     }

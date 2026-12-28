@@ -133,7 +133,10 @@ pub async fn accept(token: &str, details: Option<Details>) -> laravel::Result<(U
         let Some(dataset_id) = still_offered(&invitation).await? else {
             return Ok((user, None));
         };
-        Grant::give(dataset_id, user.id, invitation.access_until).await?;
+        // Owners who take the address that they once invited need no grant on their own dataset.
+        if invitation.invited_by != Some(user.id) {
+            Grant::give(dataset_id, user.id, invitation.access_until).await?;
+        }
 
         Ok((user, Some(dataset_id)))
     })

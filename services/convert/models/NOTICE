@@ -1,0 +1,9 @@
+The files faces.onnx, things.onnx and plates.onnx were made from these models. Each is licensed under the Apache
+License 2.0, whose text is in /usr/share/doc/geotrove/LICENSE.
+
+faces.onnx   https://huggingface.co/IDEA-Research/grounding-dino-base
+things.onnx  https://huggingface.co/google/owlv2-base-patch16-ensemble
+plates.onnx  https://huggingface.co/justjuu/rtdetr-v2-license-plate-detection
+
+They were changed: the words to look for are fixed, the part that reads them is left out, and the format is ONNX.
+models.json names the exact versions. libonnxruntime.so is ONNX Runtime, whose licence is next to it.

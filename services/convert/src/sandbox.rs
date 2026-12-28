@@ -106,7 +106,9 @@ fn bwrap() -> Command {
         .args(["--symlink", "usr/lib", "/lib"])
         .args(["--symlink", "usr/lib64", "/lib64"])
         // Docker does not let an unprivileged container mount a new /proc, so a job gets an empty one,
-        // apart from two files without which GDAL crashes when it looks for the size of the memory.
+        // apart from two files without which GDAL crashes when it looks for the size of the memory, and one
+        // that tells the models what the processor can do. Without it, they take half as long again.
+        .args(["--ro-bind", "/proc/cpuinfo", "/proc/cpuinfo"])
         .args(["--ro-bind", "/proc/meminfo", "/proc/meminfo"])
         .args(["--ro-bind", "/proc/self/cgroup", "/proc/self/cgroup"])
         .args(["--dev", "/dev"]);

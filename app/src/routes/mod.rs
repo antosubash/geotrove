@@ -1,3 +1,4 @@
+mod account;
 mod accounts;
 mod admin;
 pub mod api;

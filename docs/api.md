@@ -34,6 +34,8 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `DELETE /api/versions/{version}/upload` | write | Gives up an unfinished upload. |
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `POST /api/versions/{version}/release` | write | Gives a ready version to everyone who sees the dataset. The first one is released by itself, unless an assistant uploaded it and others can find the dataset. |
+| `POST /api/versions/{version}/rows` | read | Rows of a vector file, with [filters](#questions-about-the-data). |
+| `POST /api/versions/{version}/summary` | read | Counts, sums, means, lowest and highest values of those rows. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
 
 The owner sees in the access log that you read the details or downloaded the file, and that you did it with a script or an assistant.
@@ -54,6 +56,43 @@ The owner sees in the access log that you read the details or downloaded the fil
 | 422 | A field is wrong. `errors` names each one. |
 | 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
 
+## Questions about the data
+
+Vector files answer questions about their rows. Send the question as JSON. It changes nothing, so a read-only token is enough.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/rows" -d '{
+  "filters": [{"column": "people", "is": "at_least", "value": 1000000}],
+  "columns": ["name", "people"],
+  "sort": {"column": "people", "descending": true},
+  "limit": 5
+}'
+```
+
+`rows` gives the `columns` with their types, the `rows` with their values in the same order, and as `fitting` how many rows fit, also those that are not given.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/summary" -d '{
+  "group_by": ["country"],
+  "summaries": [{"of": "sum", "column": "people"}, {"of": "count", "column": "name"}]
+}'
+```
+
+`summary` gives the `groups`, each with its `values` of the columns in `group_by`, its number of `rows` and its `summaries` in the order of the question. The groups with the highest first summary come first, or with `"lowest_first": true` the lowest. `group_count` is the number of all groups. Without `group_by` there is one group.
+
+- `layer` is the number of the layer, from 1. You need it only if the file has several.
+- `is` can be `equal`, `not_equal`, `less_than`, `at_most`, `more_than`, `at_least`, `one_of` with a list, `contains`, `empty` or `not_empty`. A row has to fit all filters. `contains` ignores upper and lower case.
+- `of` can be `count`, `sum`, `mean`, `min` or `max`. Empty values are left out.
+- A missing value, a text without characters and "not a number" are all empty. They fit only the filter `empty` and show as `null`.
+- Texts sort by their character codes, so capital letters come before small ones. A text of more than 200 characters is cut off in the answer and ends in `…`.
+- Infinity and whole numbers beyond 64 bits come as texts, because JSON has no numbers for them.
+- Shapes, lists and other nested values cannot be asked about.
+- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say. For more, download the file.
+- A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
+- A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.
+
+The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. People without a token are counted by their network address.
+
 ## Collections of photos
 
 A dataset with the `kind` `images` holds photos, and takes zip archives of JPEG files. Only its owner can open it, and it cannot be shared yet. Its archives cannot be downloaded, and the API does not give out its photos.
@@ -71,7 +110,7 @@ What an assistant reads goes to the company that runs it. So a token for an AI a
 
 ## The MCP server
 
-AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
+AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets, and ask about their data, at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
 
 1. Create a token for an AI assistant, as above. It needs the right to make changes only for the last three tools below.
 2. Add the server to the assistant. In Claude Code:
@@ -87,6 +126,8 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `find_datasets` | Finds the datasets it may read by words, area, time and type, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
+| `read_rows` | Gives rows of a vector file that fit some filters. |
+| `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. |

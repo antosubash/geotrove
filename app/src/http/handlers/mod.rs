@@ -1,4 +1,5 @@
 pub mod access_logs;
+pub mod account;
 pub mod admin;
 pub mod api;
 pub mod assistants;
@@ -16,6 +17,7 @@ pub mod releases;
 pub mod styles;
 pub mod tiles;
 pub mod tokens;
+pub mod two_step;
 pub mod uploads;
 pub mod welcome;
 pub mod withdrawals;
