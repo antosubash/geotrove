@@ -1,0 +1,168 @@
+//! The page where people change their own name, email address and password.
+
+use laravel::auth::Auth;
+use laravel::db::{self, values};
+use laravel::hash::Password;
+use laravel::inertia::{self, Page, props};
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::url;
+use laravel::validation::{InvalidInput, invalid};
+
+use crate::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
+use crate::models::User;
+use crate::services::hex_sha256;
+use crate::validation::Storable;
+
+/// How long the link to a new address works.
+const MINUTES: i64 = 60;
+
+const TAKEN: &str = "The email has already been taken.";
+
+pub async fn show(user: Authenticated<User>) -> Page {
+    inertia::render(
+        "account",
+        props! {
+            "new_email" => &user.new_email,
+            "only_through_institute" => user.signs_in_only_through_institute(),
+        },
+    )
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewName {
+    #[validate(required, max_length(255), Storable)]
+    name: String,
+}
+
+pub async fn update(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<NewName>,
+) -> laravel::Result<Redirect> {
+    if user.signs_in_only_through_institute() {
+        invalid!(name => "Your name comes from your institute account.");
+    }
+    update!(user { name: form.name }).await?;
+
+    Ok(Redirect::back().with("status", "Your name is changed."))
+}
+
+/// Someone who signs in only through the institute has no password, so the form refuses them.
+#[laravel::input]
+#[validate(authenticated, form = "new_email")]
+pub struct NewEmail {
+    // Lower case, as on the registration page.
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255), Storable, unique(User::email))]
+    email: String,
+    #[validate(required, current_password)]
+    current_password: Password,
+}
+
+/// Keeps the new address aside until its mailbox confirms it. Until then the old one counts.
+pub async fn update_email(user: Authenticated<User>, Valid(form): Valid<NewEmail>) -> laravel::Result<Redirect> {
+    let app = laravel::config().app.name.clone();
+    // In the query, because the log of requests holds the path.
+    let url = url::temporary_signed_route(confirm_email, MINUTES.minutes(), [("address", hex_sha256(&form.email))])?;
+
+    // All or nothing, so that no address changes without a word to the old one.
+    db::transaction(async |_| {
+        // Not if the password has changed since the form was checked: that cancels a waiting address.
+        let stored = User::query()
+            .filter(User::id.eq(user.id) & User::password.eq(user.password.clone()))
+            .update_values(values! { "new_email": &form.email })
+            .await?;
+        if stored == 0 {
+            invalid!(current_password => "The password is incorrect.");
+        }
+        laravel::mail::to(&user)
+            .queue(AddressChangeEmail {
+                app: app.clone(),
+                new_email: form.email.clone(),
+            })
+            .await?;
+        laravel::mail::to(&form.email)
+            .queue(ConfirmNewAddressEmail {
+                app,
+                url,
+                minutes: MINUTES,
+            })
+            .await
+    })
+    .await?;
+
+    Ok(Redirect::back().with("status", format!("We've sent a link to {}.", form.email)))
+}
+
+pub async fn cancel_email(user: Authenticated<User>) -> laravel::Result<Redirect> {
+    User::query()
+        .filter(User::id.eq(user.id))
+        .update_values(values! { "new_email": None::<String> })
+        .await?;
+
+    Ok(Redirect::back().with("status", "Your email address stays as it is."))
+}
+
+#[laravel::query]
+pub struct Confirmation {
+    #[default]
+    address: String,
+}
+
+/// Only the mailbox of the new address shows the link, and it works only in the account that asked for it.
+pub async fn confirm_email(
+    user: Authenticated<User>,
+    Query(Confirmation { address }): Query<Confirmation>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let new_email = user
+        .new_email
+        .as_ref()
+        .filter(|new_email| request.has_valid_signature() && hex_sha256(new_email) == address);
+    let Some(new_email) = new_email else {
+        return Ok(refused(
+            "That link has expired or is not valid. Enter the new address again.",
+        ));
+    };
+
+    // One statement, which changes nothing if the person has cancelled or chosen another address since.
+    let changed = User::query()
+        .filter(User::id.eq(user.id) & User::new_email.eq(new_email))
+        .update_values(values! {
+            "email": new_email,
+            "email_verified_at": laravel::now(),
+            "new_email": None::<String>,
+        })
+        .await;
+
+    match changed {
+        Ok(0) => Ok(refused(
+            "That link has expired or is not valid. Enter the new address again.",
+        )),
+        Ok(_) => Ok(redirect!(show).with("status", "Your email address is changed.")),
+        Err(error) if db::is_unique_violation(&error) => Ok(refused(TAKEN)),
+        Err(error) => Err(error),
+    }
+}
+
+fn refused(why: &str) -> Redirect {
+    redirect!(show).with_errors(InvalidInput::new().with("link", why))
+}
+
+/// Someone who signs in only through the institute has no password, so the form refuses them.
+#[laravel::input]
+#[validate(authenticated, form = "new_password")]
+pub struct NewPassword {
+    #[validate(required, current_password)]
+    current_password: Password,
+    #[validate(required, password, confirmed)]
+    password: Password,
+}
+
+/// Ends all other sessions and remembered browsers. Access tokens go on, as their page says.
+pub async fn update_password(auth: Auth<User>, Valid(form): Valid<NewPassword>) -> laravel::Result<Redirect> {
+    auth.update_password(&form.password).await?;
+
+    Ok(Redirect::back().with("status", "Your password is changed. All other browsers are signed out."))
+}

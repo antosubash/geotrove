@@ -68,6 +68,13 @@ test('a file is announced with its name and size', async () => {
     expect(calls[0].headers.get('x-xsrf-token')).toBe('a=b');
 });
 
+test('a corrected file is announced with what has changed', async () => {
+    answer = () => Response.json({ version_id: 'v2', part_size: PART });
+
+    await startUpload('d1', file(20), LIMIT, 'One more winter');
+    expect(calls[0].body).toBe('{"name":"map.tif","size":20,"change_note":"One more winter"}');
+});
+
 test('the reason for a refusal comes from the server', async () => {
     answer = () =>
         Response.json(

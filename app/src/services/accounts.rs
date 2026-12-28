@@ -42,11 +42,18 @@ impl UserProvider for Accounts {
     }
 
     async fn update_password(&self, user: &User, password: &PasswordHash) -> laravel::Result<()> {
-        let mut user = user.clone();
-        update!(user {
-            password: Some(password.clone())
-        })
-        .await
+        // Someone who knew the old password may have asked for the new address. A sign-in that only
+        // hashes the same password again also comes here, and then the person asks once more.
+        // `update!` would skip an address that was stored after `user` was loaded.
+        User::query()
+            .filter(User::id.eq(user.id))
+            .update_values(values! {
+                "password": password.clone(),
+                "new_email": None::<String>,
+            })
+            .await?;
+
+        Ok(())
     }
 
     async fn update_remember_token(&self, user: &User, token: &str) -> laravel::Result<()> {
@@ -79,7 +86,7 @@ pub async fn disable(user: &User) -> laravel::Result<()> {
 }
 
 /// Lets the person sign in again. Sessions and remembered browsers from before stay signed out, and access tokens
-/// from before have ended.
+/// from before have ended. A new address that was not confirmed yet is forgotten.
 /// This needs the sessions in the database, where the system keeps them.
 pub async fn enable(user: &User) -> laravel::Result<()> {
     db::transaction(async |_| {
@@ -95,6 +102,7 @@ pub async fn enable(user: &User) -> laravel::Result<()> {
             .update_values(values! {
                 "disabled_at": None::<laravel::time::Timestamp>,
                 "remember_token": None::<RememberToken>,
+                "new_email": None::<String>,
             })
             .await?;
 

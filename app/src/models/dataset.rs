@@ -13,6 +13,8 @@ use crate::models::{DatasetVersion, Grant, Invitation, Project, User};
 pub enum AgreedAccess {
     /// The owner and members of its project may see it. Without a project, that is nobody.
     Shared,
+    /// Staff may see it too.
+    Internal,
     /// Everyone may see it.
     Public,
 }

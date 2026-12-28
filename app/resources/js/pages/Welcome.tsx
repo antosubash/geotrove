@@ -1,35 +1,56 @@
 import { Button, Heading, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
+import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Mark from '@/components/Mark';
 
-export default function Welcome() {
+export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
     const { name, auth, registration_open } = usePage().props;
 
     return (
-        <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-zinc-50 p-6 text-center dark:bg-zinc-900">
+        <main className="flex min-h-dvh flex-col items-center justify-center gap-10 bg-zinc-50 px-4 py-10 dark:bg-zinc-900">
             <Head title="Welcome" />
 
-            <Mark className="size-16" />
-            <Heading size="2xl" level={1}>
-                {name}
-            </Heading>
-            <Text className="max-w-md">Keep, control and show public and private map data in one place.</Text>
+            <div className="flex flex-col items-center gap-6 text-center">
+                <Mark className="size-16" />
+                <Heading size="2xl" level={1} className="wrap-anywhere">
+                    {name}
+                </Heading>
+                <Text className="max-w-md">Keep, control and show public and private map data in one place.</Text>
 
-            <div className="flex gap-2">
-                {auth.user ? (
-                    <Button href="/datasets" variant="primary">
-                        Go to datasets
-                    </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                    {auth.user ? (
+                        <>
+                            <Button href="/datasets" variant="primary">
+                                Go to datasets
+                            </Button>
+                            <Button href="/catalog">Browse the catalog</Button>
+                        </>
+                    ) : (
+                        <>
+                            <Button href="/catalog" variant="primary">
+                                Browse the catalog
+                            </Button>
+                            <Button href="/login">Log in</Button>
+                            {registration_open && <Button href="/register">Register</Button>}
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <section className="w-full max-w-2xl" aria-labelledby="public-datasets">
+                <Heading size="lg" level={2} id="public-datasets">
+                    Newest public datasets
+                </Heading>
+                {datasets.length === 0 ? (
+                    <Text className="mt-2">There are no public datasets yet.</Text>
                 ) : (
                     <>
-                        <Button href="/login" variant="primary">
-                            Log in
-                        </Button>
-                        {registration_open && <Button href="/register">Register</Button>}
+                        <Text className="mt-1">Anyone can open these, without an account.</Text>
+                        <DatasetList datasets={datasets} className="mt-4" />
                     </>
                 )}
-            </div>
+            </section>
         </main>
     );
 }

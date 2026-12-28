@@ -144,6 +144,20 @@ async fn a_running_download_of_a_guest_checks_access_again(app: Application) -> 
     Ok(())
 }
 
+#[laravel::test]
+async fn a_running_download_ends_with_the_staff_date(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let version = support::version_of(&people.dataset).await?;
+    let staff = app::policies::Visitor::in_browser(Some(people.named("staff").clone()));
+
+    open(&people, Some(AgreedAccess::Internal), None).await?;
+    assert!(DatasetVersion::still_served(&staff, version.id).await.is_ok());
+    app.travel(1.days());
+    assert!(DatasetVersion::still_served(&staff, version.id).await.is_err());
+
+    Ok(())
+}
+
 fn per_minute(limit: u32) -> NonZeroU32 {
     NonZeroU32::new(limit).unwrap()
 }

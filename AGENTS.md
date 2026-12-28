@@ -15,7 +15,9 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 - Accounts and access rules work.
 - Staff can sign in with an institute account.
+- People change their name, email address and password on a page.
 - An owner can upload a file on the dataset page, and continue after an interruption.
+- Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
@@ -24,8 +26,10 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
+- The API and the MCP server answer questions about the rows of vector files.
 - People group datasets in projects with members, and owners of a project open it to its members or to everyone.
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
+- Datasets and projects can also be opened to all staff.
 - Administrators disable accounts and see storage use and failed conversions, but no private data.
 - Administrators change the settings that cannot open private data on a page.
 - An owner can also upload an archive of photos and sees them on a map; nobody else can open them yet.
@@ -36,6 +40,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | --- | --- |
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
+| `crates/tables/` | Answers questions about attribute tables; knows nothing about users or Laravel |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs and makes clean copies of photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
@@ -98,7 +103,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ### Commands
 
-The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
+The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles`, of `crates/tables` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
 The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
