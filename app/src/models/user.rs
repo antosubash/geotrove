@@ -53,6 +53,11 @@ impl User {
         self.provider_id.is_some() && self.password.is_none()
     }
 
+    /// For a record of who did something. With the address, because anyone can take the name of somebody else.
+    pub fn name_and_address(&self) -> String {
+        format!("{} ({})", self.name, self.email)
+    }
+
     /// Until when the person is staff, or was.
     pub fn staff_date(&self) -> Option<Timestamp> {
         self.staff_until.max(self.staff_by_hand_until)

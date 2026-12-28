@@ -58,7 +58,7 @@ async fn held_or_404(id: u64) -> laravel::Result<Group> {
 /// who joined before that, there is `way_in`.
 async fn record(admin: &User, group: &Group, deed: Deed) -> laravel::Result<()> {
     let details = Details {
-        by: admin.name.clone(),
+        by: admin.name_and_address(),
         deed,
     };
     let datasets = Dataset::query()
@@ -154,7 +154,7 @@ pub async fn add(admin: &User, id: u64, person: &User) -> laravel::Result<()> {
         create!(GroupMember {
             group_id: id,
             user_id: person.id,
-            added_by: admin.name.clone(),
+            added_by: admin.name_and_address(),
         })
         .await?;
         let deed = Deed::MemberAdded {

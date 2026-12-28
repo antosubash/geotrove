@@ -208,7 +208,7 @@ async fn owners_see_who_joined_a_group_that_reaches_their_dataset(app: Applicati
     add(&app, &admin, &group, &person.email).await.assert_valid(&[]);
 
     let line = json!({
-        "by": admin.name, "kind": "member_added", "group": group.name, "person": person.name, "email": person.email,
+        "by": admin.name_and_address(), "kind": "member_added", "group": group.name, "person": person.name, "email": person.email,
     });
     let seen = changes(&app, &owner, &granted).await;
     assert_eq!(seen.len(), 1);
@@ -247,10 +247,10 @@ async fn owners_see_every_other_change_of_the_group(app: Application) -> laravel
     assert_eq!(
         seen,
         [
-            json!({ "by": admin.name, "kind": "group_deleted", "group": "Water" }),
-            json!({ "by": admin.name, "kind": "group_renamed", "group": "Water", "before": group.name }),
+            json!({ "by": admin.name_and_address(), "kind": "group_deleted", "group": "Water" }),
+            json!({ "by": admin.name_and_address(), "kind": "group_renamed", "group": "Water", "before": group.name }),
             json!({
-                "by": admin.name, "kind": "member_removed", "group": group.name, "person": person.name,
+                "by": admin.name_and_address(), "kind": "member_removed", "group": group.name, "person": person.name,
                 "email": person.email,
             }),
         ]
@@ -319,7 +319,7 @@ async fn what_people_in_a_group_do_names_who_added_them(app: Application) -> lar
 
     let page = app.get(format!("/datasets/{}/log", dataset.id)).acting_as(&owner).await;
     let lines = page.assert_inertia().page().props["entries"]["data"].clone();
-    let through = json!({ "by": admin.name, "kind": "through_group", "group": group.name });
+    let through = json!({ "by": admin.name_and_address(), "kind": "through_group", "group": group.name });
     for action in ["open", "download"] {
         let line = lines
             .as_array()
@@ -363,7 +363,7 @@ async fn the_record_keeps_the_name_of_an_administrator_who_is_gone(app: Applicat
     User::query().filter(User::id.eq(admin.id)).delete().await?;
 
     let seen = changes(&app, &owner, &dataset).await;
-    assert_eq!(seen[0]["details"]["by"], admin.name.as_str());
+    assert_eq!(seen[0]["details"]["by"], admin.name_and_address().as_str());
 
     Ok(())
 }

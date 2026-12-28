@@ -169,7 +169,7 @@ For every situation and person, one more test compares the page with the catalog
 | `grants` | `role enum[viewer,editor]`, viewer by default; `user_id` becomes nullable; `group_id nullable`; exactly one of the two is set; unique on dataset and user, and on dataset and group | #40 |
 | `project_members` | `user_id` becomes nullable; `group_id nullable`, with the same rules | #40 |
 | `groups`, `group_members` | `id, name unique, timestamps`; `group_id, user_id`, unique together | #40 |
-| `group_members` | `added_by nullable`, the name of the administrator who added them | #68 |
+| `group_members` | `added_by nullable`, the name and address of the administrator who added them | #68 |
 | `users` | `staff_until timestamp nullable`, set by sign-in; `staff_by_hand_until timestamp nullable`, set by the command. Someone is staff while either lies ahead | #40 or #41 |
 | `users` | `password` becomes nullable; `provider nullable`, `provider_id nullable`, unique together | #41 |
 | `users` | `is_admin bool`, false by default; `disabled_at nullable`, `last_login_at nullable` | #49 |

@@ -11,7 +11,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("group_members", |table| {
             // A name and no id: the record must outlast the account.
-            table.string("added_by").nullable();
+            table.text("added_by").nullable();
         })
         .await?;
 

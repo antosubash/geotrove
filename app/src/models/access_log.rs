@@ -23,7 +23,7 @@ pub enum Action {
 /// names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::Json)]
 pub struct Details {
-    /// The name of the administrator as it was then.
+    /// The name and address of the administrator as they were then.
     pub by: String,
     #[serde(flatten)]
     pub deed: Deed,
