@@ -23,6 +23,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - An owner can upload a file on the dataset page, and continue after an interruption.
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
+- People who see a dataset can send its owner a message, without learning their email address.
 - A dataset page copies its own address with one button.
 - People mark datasets as favourites and find them again in their list of datasets.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.

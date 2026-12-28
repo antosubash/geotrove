@@ -1,0 +1,9 @@
+{
+    "POST /datasets/{dataset}/messages": {
+        "right": "see",
+        "send": {
+            "message": "Hello"
+        },
+        "answer": "302 /"
+    }
+}
