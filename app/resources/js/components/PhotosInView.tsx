@@ -1,7 +1,7 @@
 import { Button, Text } from '@fluxui-dev/react';
 import { ChevronDownIcon, ChevronUpIcon } from '@fluxui-dev/react/icons';
 import type { Map } from 'maplibre-gl';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type RefObject } from 'react';
 
 import { photos as countOf, photosIn, takenAt, type Photo, type PhotoPoints } from '@/lib/photos';
 
@@ -12,55 +12,61 @@ const LISTED = 60;
 export default function PhotosInView({
     map,
     points,
+    button,
     onOpen,
 }: {
     map: Map;
     points: PhotoPoints;
-    onOpen: (photo: Photo) => void;
+    button: RefObject<HTMLButtonElement | null>;
+    /** All photos in view and the one that was picked, so that the next ones can be stepped through. */
+    onOpen: (photos: Photo[], first: number) => void;
 }) {
     const [open, setOpen] = useState(false);
     const [listed, setListed] = useState<Photo[]>([]);
+    const list = useId();
 
     useEffect(() => {
         if (!open) {
             return;
         }
-        const list = () => {
+        const update = () => {
             const [[west, south], [east, north]] = map.getBounds().toArray();
             setListed(photosIn(points, [west!, south!, east!, north!]));
         };
-        list();
-        map.on('moveend', list);
+        update();
+        map.on('moveend', update);
 
         return () => {
-            map.off('moveend', list);
+            map.off('moveend', update);
         };
     }, [open, map, points]);
 
     return (
         <div className="flex flex-col gap-3">
             <Button
+                ref={button}
                 className="self-start"
+                aria-controls={list}
                 aria-expanded={open}
                 iconTrailing={open ? ChevronUpIcon : ChevronDownIcon}
                 onClick={() => setOpen(!open)}
             >
                 List the photos on this part of the map
             </Button>
-            {open && (
-                <>
-                    {/* Said again when the map moves. */}
-                    <Text role="status">
-                        {countOf(listed.length)} here
-                        {listed.length > LISTED && `. The first ${LISTED} are listed; zoom in to see the rest`}
-                    </Text>
+            {/* Always there, so that a screen reader hears what is put into it, also when the map moves. */}
+            <Text role="status" className="empty:sr-only">
+                {open &&
+                    `${countOf(listed.length)} here${listed.length > LISTED ? `. The first ${LISTED} are listed. Open one and step through, or zoom in` : ''}`}
+            </Text>
+            <div id={list}>
+                {open && (
                     <ul className="flex flex-col gap-2">
-                        {listed.slice(0, LISTED).map((photo) => (
+                        {listed.slice(0, LISTED).map((photo, index) => (
                             <li key={photo.id}>
                                 <button
                                     type="button"
                                     className="flex w-full items-center gap-3 rounded-lg border border-zinc-200 p-2 text-left dark:border-zinc-700"
-                                    onClick={() => onOpen(photo)}
+                                    onClick={() => onOpen(listed, index)}
                                 >
                                     <img
                                         src={`/images/${photo.id}/small`}
@@ -80,8 +86,8 @@ export default function PhotosInView({
                             </li>
                         ))}
                     </ul>
-                </>
-            )}
+                )}
+            </div>
         </div>
     );
 }

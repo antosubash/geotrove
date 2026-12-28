@@ -46,11 +46,12 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
 
     await test.step('a photo also opens without a pointer, from the list', async () => {
         const opened = page.getByRole('region', { name: 'Photo', exact: true });
-        await opened.getByRole('button', { name: 'Close the photo' }).click();
+        // The photo that the dot showed first is still the key of it, and was stepped past.
         await page.getByRole('button', { name: 'List the photos on this part of the map' }).press('Enter');
         const listed = page.getByRole('button', { name: /^photo-\d+\.jpg/ }).first();
         await listed.press('Enter');
         await expect(opened).toBeFocused();
+        await expect(opened.getByText('1 of 198 here')).toBeVisible();
         await opened.getByRole('button', { name: 'Close the photo' }).press('Enter');
         await expect(listed).toBeFocused();
     });
