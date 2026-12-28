@@ -69,7 +69,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 }'
 ```
 
-`rows` gives the `columns` with their types, the `rows` with their values in the same order, and as `fitting` how many rows fit, also those that are not given.
+`rows` gives as `column_count` how many columns there are, the `columns` of the answer with their types, the `rows` with their values in the same order, and as `fitting` how many rows fit, also those that are not given.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/summary" -d '{
@@ -87,11 +87,12 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 - Texts sort by their character codes, so capital letters come before small ones. A text of more than 200 characters is cut off in the answer and ends in `…`.
 - Infinity and whole numbers beyond 64 bits come as texts, because JSON has no numbers for them.
 - Shapes, lists and other nested values cannot be asked about.
-- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say. For more, download the file.
+- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say.
+- To read on, give in `skip` how many rows to pass over, and in `skip_columns` how many columns. With `sort`, `skip` can be at most 1,000. For a whole large file, download it.
 - A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
 - A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.
 
-The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. People without a token are counted by their network address.
+The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table counts as well, for each account. Guests are counted by their network address.
 
 ## Collections of photos
 

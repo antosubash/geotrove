@@ -6,8 +6,10 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use geotrove_tables::{Line, Question, Task};
+use laravel::auth::Auth;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
+use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidationError};
 use serde_json::Value;
@@ -16,7 +18,8 @@ use tokio::process::Command;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout_at};
 
-use crate::models::{DatasetVersion, Kind, Meta};
+use crate::models::{DatasetVersion, Kind, Meta, User};
+use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::settings;
 
@@ -42,6 +45,19 @@ async fn questions() -> laravel::Result<Questions> {
     Ok(Questions {
         places: Semaphore::new(AT_ONCE),
     })
+}
+
+/// Counts a question that came through a page or the API, for its token, its account or, for guests, its network.
+pub async fn count_from(auth: &Auth<User>, request: &Request) -> laravel::Result<()> {
+    let visitor = Visitor::of(auth).await?;
+    // An account that is not confirmed is a guest, or anyone could raise the limit by making more.
+    let asker = match (visitor.token_id(), visitor.account()) {
+        (Some(token), _) => format!("token:{token}"),
+        (None, Some(account)) => format!("account:{}", account.id),
+        (None, None) => format!("network:{}", request.ip_network()),
+    };
+
+    count(&asker).await
 }
 
 /// Counts a question of `asker`, and refuses it if there were too many in the last minute.
@@ -162,8 +178,8 @@ fn invalid(field: &str, message: String) -> laravel::Error {
     ValidationError::Invalid(errors).into()
 }
 
-/// The number of the layer, from 0.
-fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<usize> {
+/// The names of the layers that have a table.
+pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
     if version.kind != Kind::Vector {
         return Err(laravel::abort_with(422, "Only vector data has rows to ask about."));
     }
@@ -176,12 +192,24 @@ fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<u
             "This file was uploaded before Geotrove could answer questions about its rows. It has to be uploaded again.",
         ));
     }
+
+    Ok(meta
+        .layers
+        .into_iter()
+        .take(meta.tables)
+        .map(|layer| layer.name)
+        .collect())
+}
+
+/// The number of the layer, from 0.
+fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<usize> {
+    let count = layers(version)?.len();
     match asked {
-        None if meta.tables == 1 => Ok(0),
-        Some(layer) if (1..=meta.tables).contains(&layer) => Ok(layer - 1),
+        None if count == 1 => Ok(0),
+        Some(layer) if (1..=count).contains(&layer) => Ok(layer - 1),
         _ => Err(invalid(
             "layer",
-            format!("This file has {} layers. Give the number of one, from 1.", meta.tables),
+            format!("This file has {} layers. Give the number of one, from 1.", count),
         )),
     }
 }

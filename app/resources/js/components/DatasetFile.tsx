@@ -8,6 +8,8 @@ export interface ReadyFile {
     id: string;
     name: string;
     size: string;
+    /** Its rows can be looked through. */
+    has_table: boolean;
 }
 
 /** The newest version, as its owner follows it. */

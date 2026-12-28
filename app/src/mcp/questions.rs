@@ -39,7 +39,7 @@ impl Geotrove {
         description = "Gives rows of a vector dataset, at most 100, with filters and in the order you ask for. \
             `get_dataset` lists the layers and columns of the file. `fitting` is how many rows fit the filters, also \
             those that are not given. Each row has its values in the order of `columns`. An empty value is null, and \
-            a text of more than 200 characters is cut off and ends in “…”. Shapes are not given. To count or add up, \
+            a text of more than 200 characters is cut off and ends in “…”. `skip` reads on after an earlier answer. Shapes are not given. To count or add up, \
             use `summarise_rows` instead of reading many rows. Not for rasters or photos.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
