@@ -9,6 +9,7 @@ use laravel::validation::invalid;
 use crate::http::handlers::datasets;
 use crate::mail::ContactEmail;
 use crate::models::{Dataset, User};
+use crate::services::institute_brand;
 use crate::settings;
 
 /// The owner, if a message would reach a person who can act on it.
@@ -30,6 +31,7 @@ pub async fn send(dataset: &Dataset, sender: &User, message: &str) -> laravel::R
         }
     }
 
+    institute_brand::show_in_emails().await?;
     laravel::mail::to(owner.email.as_str())
         .queue(ContactEmail {
             app: laravel::config().app.name.clone(),
