@@ -3,6 +3,7 @@
 use laravel::auth::{TwoFactor, TwoFactorAuthenticatable};
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::session::Session;
 use serde_json::json;
@@ -62,14 +63,17 @@ pub async fn confirm(
     two_step.confirm(&form.code).await?;
     session.put(NEW_CODES, true);
 
-    Ok(redirect!(show).with("status", "Two-step sign-in is on. All other browsers are signed out."))
+    Ok(redirect!(show).with(
+        "status",
+        lang::get!("Two-step sign-in is on. All other browsers are signed out."),
+    ))
 }
 
 pub async fn renew_codes(two_step: TwoFactor<User>, session: Session) -> laravel::Result<Redirect> {
     two_step.regenerate_recovery_codes().await?;
     session.put(NEW_CODES, true);
 
-    Ok(redirect!(show).with("status", "The old recovery codes no longer work."))
+    Ok(redirect!(show).with("status", lang::get!("The old recovery codes no longer work.")))
 }
 
 /// Also cancels a setup that is not confirmed yet.
@@ -78,7 +82,10 @@ pub async fn destroy(user: Authenticated<User>, two_step: TwoFactor<User>) -> la
 
     let page = redirect!(show);
     Ok(if user.has_two_factor() {
-        page.with("status", "Two-step sign-in is off. All other browsers are signed out.")
+        page.with(
+            "status",
+            lang::get!("Two-step sign-in is off. All other browsers are signed out."),
+        )
     } else {
         page
     })

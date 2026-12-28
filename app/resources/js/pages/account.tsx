@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
+import { rich, t, tc } from '@/lib/i18n';
 
 interface Props {
     /** The address that waits to be confirmed. */
@@ -23,11 +24,11 @@ export default function Account({ new_email, wants_emails, two_step, only_throug
 
     return (
         <AppLayout>
-            <Head title="Account" />
+            <Head title={t('Account')} />
 
             <div className="flex max-w-xl flex-col gap-8">
                 <Heading size="xl" level={1}>
-                    Account
+                    {t('Account')}
                 </Heading>
                 <Status message={status} />
                 {errors.link && <Callout variant="danger" heading={errors.link} />}
@@ -58,12 +59,12 @@ function FromInstitute({ name, email }: { name: string; email: string }) {
     return (
         <div className="flex flex-col gap-6">
             <Text>
-                You sign in with your institute account. Your name and email address came from there when you first
-                signed in, and cannot be changed here. You have no password here, and any second step when you sign in
-                is the institute’s own.
+                {t(
+                    'You sign in with your institute account. Your name and email address came from there when you first signed in, and cannot be changed here. You have no password here, and any second step when you sign in is the institute’s own.',
+                )}
             </Text>
-            <Input label="Name" value={name} readOnly />
-            <Input label="Email address" value={email} readOnly />
+            <Input label={t('Name')} value={name} readOnly />
+            <Input label={t('Email address')} value={email} readOnly />
         </div>
     );
 }
@@ -71,9 +72,9 @@ function FromInstitute({ name, email }: { name: string; email: string }) {
 function Name({ name }: { name: string }) {
     return (
         <Form action="/account" method="patch" options={{ preserveScroll: true }} className="flex flex-col gap-6">
-            <Input name="name" label="Name" autoComplete="name" defaultValue={name} maxLength={255} required />
+            <Input name="name" label={t('Name')} autoComplete="name" defaultValue={name} maxLength={255} required />
             <Button type="submit" variant="primary" className="self-start">
-                Save name
+                {t('Save name')}
             </Button>
         </Form>
     );
@@ -84,22 +85,30 @@ function Email({ email, newEmail }: { email: string; newEmail: string | null }) 
         <div className="flex flex-col gap-6">
             <div>
                 <Heading size="lg" level={2}>
-                    Email address
+                    {t('Email address')}
                 </Heading>
                 <Text className="mt-2 wrap-anywhere">
-                    Your address is {email}. A new one counts only after you open the link that we send to it. We also
-                    tell your old address.
+                    {t(
+                        'Your address is :email. A new one counts only after you open the link that we send to it. We also tell your old address.',
+                        { email },
+                    )}
                 </Text>
             </div>
 
             {newEmail && (
                 <Form action="/account/email" method="delete" options={{ preserveScroll: true }}>
                     <Callout
-                        heading={<span className="wrap-anywhere">{newEmail} is not confirmed yet</span>}
-                        text="Open the link in the email within 60 minutes. For another link, enter the address again below."
+                        heading={
+                            <span className="wrap-anywhere">
+                                {t(':email is not confirmed yet', { email: newEmail })}
+                            </span>
+                        }
+                        text={t(
+                            'Open the link in the email within 60 minutes. For another link, enter the address again below.',
+                        )}
                         actions={
                             <Button type="submit" size="sm">
-                                Keep my old address
+                                {t('Keep my old address')}
                             </Button>
                         }
                     />
@@ -115,17 +124,17 @@ function Email({ email, newEmail }: { email: string; newEmail: string | null }) 
                 resetOnError={['current_password']}
                 className="flex flex-col gap-6"
             >
-                <Input name="email" type="email" label="New email address" autoComplete="email" required />
+                <Input name="email" type="email" label={t('New email address')} autoComplete="email" required />
                 <Input
                     name="current_password"
                     type="password"
-                    label="Current password"
+                    label={t('Current password')}
                     autoComplete="current-password"
                     viewable
                     required
                 />
                 <Button type="submit" variant="primary" className="self-start">
-                    Change email address
+                    {t('Change email address')}
                 </Button>
             </Form>
         </div>
@@ -136,12 +145,14 @@ function Emails({ wanted }: { wanted: boolean }) {
     return (
         <section className="flex flex-col gap-6">
             <Heading size="lg" level={2}>
-                Emails about your data
+                {t('Emails about your data')}
             </Heading>
             <Switch
                 align="start"
-                label="Send me emails about my data"
-                description="When someone shares a dataset with you directly, and when a file in a dataset of yours is ready or could not be used. Emails that keep your account safe are always sent."
+                label={t('Send me emails about my data')}
+                description={t(
+                    'When someone shares a dataset with you directly, and when a file in a dataset of yours is ready or could not be used. Emails that keep your account safe are always sent.',
+                )}
                 checked={wanted}
                 onCheckedChange={(on) => router.put('/account/emails', { wanted: on }, { preserveScroll: true })}
             />
@@ -154,16 +165,16 @@ function TwoStep({ on }: { on: boolean }) {
         <div className="flex flex-col gap-6">
             <div>
                 <Heading size="lg" level={2}>
-                    Two-step sign-in
+                    {t('Two-step sign-in')}
                 </Heading>
                 <Text className="mt-2">
                     {on
-                        ? 'It is on. Logging in asks for a code from your authenticator app.'
-                        : 'It is off. Turn it on to also ask for a code from an app on your phone when you log in.'}
+                        ? t('It is on. Logging in asks for a code from your authenticator app.')
+                        : t('It is off. Turn it on to also ask for a code from an app on your phone when you log in.')}
                 </Text>
             </div>
             <Button href="/account/two-step" className="self-start">
-                {on ? 'Change two-step sign-in' : 'Set up two-step sign-in'}
+                {on ? t('Change two-step sign-in') : t('Set up two-step sign-in')}
             </Button>
         </div>
     );
@@ -182,32 +193,41 @@ function Password() {
         >
             <div>
                 <Heading size="lg" level={2}>
-                    Password
+                    {t('Password')}
                 </Heading>
                 <Text className="mt-2">
-                    A new password signs you out everywhere but here. <Link href="/tokens">Access tokens</Link> keep
-                    working until you end them. If you don’t know your password, log out and choose “Forgot password?”.
+                    {rich(
+                        'A new password signs you out everywhere but here. :tokens keep working until you end them. If you don’t know your password, log out and choose “Forgot password?”.',
+                        { tokens: <Link href="/tokens">{t('Access tokens')}</Link> },
+                    )}
                 </Text>
             </div>
             <Input
                 name="current_password"
                 type="password"
-                label="Current password"
+                label={t('Current password')}
                 autoComplete="current-password"
                 viewable
                 required
             />
-            <Input name="password" type="password" label="New password" autoComplete="new-password" viewable required />
+            <Input
+                name="password"
+                type="password"
+                label={t('New password')}
+                autoComplete="new-password"
+                viewable
+                required
+            />
             <Input
                 name="password_confirmation"
                 type="password"
-                label="Confirm new password"
+                label={t('Confirm new password')}
                 autoComplete="new-password"
                 viewable
                 required
             />
             <Button type="submit" variant="primary" className="self-start">
-                Change password
+                {t('Change password')}
             </Button>
         </Form>
     );
@@ -216,32 +236,41 @@ function Password() {
 function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: boolean }) {
     const [isOpen, setIsOpen] = useState(false);
     const isOwner = owned.datasets > 0 || owned.projects > 0;
+    const datasets = owned.datasets > 0 && (
+        <Link href="/datasets">{tc(owned.datasets, ':count dataset', ':count datasets')}</Link>
+    );
+    const projects = owned.projects > 0 && (
+        <Link href="/projects">{tc(owned.projects, ':count project', ':count projects')}</Link>
+    );
 
     return (
         <section className="flex flex-col gap-6">
             <div>
                 <Heading size="lg" level={2}>
-                    Close your account
+                    {t('Close your account')}
                 </Heading>
                 <Text className="mt-2">
-                    Your name, email address, access tokens and all access that others gave you are deleted. The people
-                    whose datasets you opened or downloaded still see that a deleted account did, but not who.
+                    {t(
+                        'Your name, email address, access tokens and all access that others gave you are deleted. The people whose datasets you opened or downloaded still see that a deleted account did, but not who.',
+                    )}
                 </Text>
             </div>
             {isOwner ? (
                 <Text>
-                    You cannot close it while you own something. Delete your{' '}
-                    {owned.datasets > 0 && <Link href="/datasets">{counted(owned.datasets, 'dataset')}</Link>}
-                    {owned.datasets > 0 && owned.projects > 0 && ' and '}
-                    {owned.projects > 0 && <Link href="/projects">{counted(owned.projects, 'project')}</Link>} first.
-                    {owned.datasets > 0 && ' An administrator can also give a dataset to someone else.'}
+                    {rich('You cannot close it while you own something. Delete your :owned first.', {
+                        owned:
+                            datasets && projects
+                                ? rich(':datasets and :projects', { datasets, projects })
+                                : datasets || projects,
+                    })}
+                    {owned.datasets > 0 && ` ${t('An administrator can also give a dataset to someone else.')}`}
                 </Text>
             ) : (
                 <Modal
                     open={isOpen}
                     onOpenChange={setIsOpen}
-                    trigger={<Button className="self-start">Close account</Button>}
-                    aria-label="Close your account"
+                    trigger={<Button className="self-start">{t('Close account')}</Button>}
+                    aria-label={t('Close your account')}
                     className="w-full max-w-lg"
                 >
                     <Form
@@ -254,33 +283,29 @@ function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: b
                     >
                         <div className="flex flex-col gap-2">
                             <Heading size="lg" level={2}>
-                                Close your account?
+                                {t('Close your account?')}
                             </Heading>
-                            <Text>This cannot be undone. With a new account, you would start from nothing.</Text>
+                            <Text>{t('This cannot be undone. With a new account, you would start from nothing.')}</Text>
                         </div>
                         {withPassword ? (
                             <Input
                                 name="current_password"
                                 type="password"
-                                label="Current password"
-                                description="If you don’t know it, log out and choose “Forgot password?”."
+                                label={t('Current password')}
+                                description={t('If you don’t know it, log out and choose “Forgot password?”.')}
                                 autoComplete="current-password"
                                 viewable
                                 required
                             />
                         ) : (
-                            <Input name="email" type="email" label="Your email address, to confirm" required />
+                            <Input name="email" type="email" label={t('Your email address, to confirm')} required />
                         )}
                         <Button type="submit" variant="danger" className="self-start">
-                            Close account
+                            {t('Close account')}
                         </Button>
                     </Form>
                 </Modal>
             )}
         </section>
     );
-}
-
-function counted(number: number, what: string) {
-    return `${number} ${what}${number === 1 ? '' : 's'}`;
 }

@@ -20,8 +20,6 @@ use crate::validation::Storable;
 /// How long the link to a new address works.
 const MINUTES: i64 = 60;
 
-const TAKEN: &str = "The email has already been taken.";
-
 pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render(
         "account",
@@ -47,11 +45,11 @@ pub async fn update(
     Valid(form): Valid<NewName>,
 ) -> laravel::Result<Redirect> {
     if user.signs_in_only_through_institute() {
-        invalid!(name => "Your name comes from your institute account.");
+        invalid!(name => lang::get!("Your name comes from your institute account."));
     }
     update!(user { name: form.name }).await?;
 
-    Ok(Redirect::back().with("status", "Your name is changed."))
+    Ok(Redirect::back().with("status", lang::get!("Your name is changed.")))
 }
 
 #[laravel::input]
@@ -73,8 +71,8 @@ pub async fn update_emails(
     Ok(Redirect::back().with(
         "status",
         match form.wanted {
-            true => "You get emails about your data.",
-            false => "You get no more emails about your data.",
+            true => lang::get!("You get emails about your data."),
+            false => lang::get!("You get no more emails about your data."),
         },
     ))
 }
@@ -105,7 +103,7 @@ pub async fn update_email(user: Authenticated<User>, Valid(form): Valid<NewEmail
             .update_values(values! { "new_email": &form.email })
             .await?;
         if stored == 0 {
-            invalid!(current_password => "The password is incorrect.");
+            invalid!(current_password => lang::get!("The password is incorrect."));
         }
         institute_brand::show_in_emails().await?;
         laravel::mail::to(&user)
@@ -126,7 +124,7 @@ pub async fn update_email(user: Authenticated<User>, Valid(form): Valid<NewEmail
     })
     .await?;
 
-    Ok(Redirect::back().with("status", format!("We've sent a link to {}.", form.email)))
+    Ok(Redirect::back().with("status", lang::get!("We've sent a link to :email.", email = form.email)))
 }
 
 pub async fn cancel_email(user: Authenticated<User>) -> laravel::Result<Redirect> {
@@ -135,7 +133,7 @@ pub async fn cancel_email(user: Authenticated<User>) -> laravel::Result<Redirect
         .update_values(values! { "new_email": None::<String> })
         .await?;
 
-    Ok(Redirect::back().with("status", "Your email address stays as it is."))
+    Ok(Redirect::back().with("status", lang::get!("Your email address stays as it is.")))
 }
 
 #[laravel::query]
@@ -155,9 +153,9 @@ pub async fn confirm_email(
         .as_ref()
         .filter(|new_email| request.has_valid_signature() && hex_sha256(new_email) == address);
     let Some(new_email) = new_email else {
-        return Ok(refused(
-            "That link has expired or is not valid. Enter the new address again.",
-        ));
+        return Ok(refused(lang::get!(
+            "That link has expired or is not valid. Enter the new address again."
+        )));
     };
 
     let changed = db::transaction(async |_| {
@@ -183,16 +181,16 @@ pub async fn confirm_email(
     .await;
 
     match changed {
-        Ok(0) => Ok(refused(
-            "That link has expired or is not valid. Enter the new address again.",
-        )),
-        Ok(_) => Ok(redirect!(show).with("status", "Your email address is changed.")),
-        Err(error) if db::is_unique_violation(&error) => Ok(refused(TAKEN)),
+        Ok(0) => Ok(refused(lang::get!(
+            "That link has expired or is not valid. Enter the new address again."
+        ))),
+        Ok(_) => Ok(redirect!(show).with("status", lang::get!("Your email address is changed."))),
+        Err(error) if db::is_unique_violation(&error) => Ok(refused(lang::get!("The email has already been taken."))),
         Err(error) => Err(error),
     }
 }
 
-fn refused(why: &str) -> Redirect {
+fn refused(why: String) -> Redirect {
     redirect!(show).with_errors(InvalidInput::new().with("link", why))
 }
 
@@ -210,7 +208,10 @@ pub struct NewPassword {
 pub async fn update_password(auth: Auth<User>, Valid(form): Valid<NewPassword>) -> laravel::Result<Redirect> {
     auth.update_password(&form.password).await?;
 
-    Ok(Redirect::back().with("status", "Your password is changed. All other browsers are signed out."))
+    Ok(Redirect::back().with(
+        "status",
+        lang::get!("Your password is changed. All other browsers are signed out."),
+    ))
 }
 
 #[laravel::input]
@@ -234,7 +235,7 @@ pub async fn destroy(auth: Auth<User>, user: Authenticated<User>, request: Reque
     if user.signs_in_only_through_institute() {
         let form = request.validate::<WithAddress>().await?;
         if form.email != user.email {
-            invalid!(email => "This is not the address of your account.");
+            invalid!(email => lang::get!("This is not the address of your account."));
         }
     } else {
         request.validate::<WithPassword>().await?;
