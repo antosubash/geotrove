@@ -146,7 +146,7 @@ pub fn is_text(name: &str) -> bool {
 
 /// Whether it is a text of many lines.
 pub fn has_many_lines(name: &str) -> bool {
-    name == "privacy_notice"
+    matches!(name, "privacy_notice" | "help_contact")
 }
 
 /// Whether it is a picture, which only a form can send.
@@ -266,11 +266,14 @@ impl TryFrom<String> for HelpContact {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        match text.trim() {
-            "" => Err("give a text".to_owned()),
-            text if text.chars().count() > Self::LONGEST => Err(format!("give at most {} characters", Self::LONGEST)),
-            text => Ok(Self(text.to_owned())),
+        // Browsers send the lines of a form with `\r\n`.
+        let text = text.trim().replace("\r\n", "\n");
+        let is_odd = |letter: char| letter.is_control() && !matches!(letter, '\n' | '\t');
+        if text.is_empty() || text.chars().count() > Self::LONGEST || text.contains(is_odd) {
+            return Err(format!("give a plain text of 1 to {} characters", Self::LONGEST));
         }
+
+        Ok(Self(text))
     }
 }
 

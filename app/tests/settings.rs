@@ -128,6 +128,25 @@ async fn an_administrator_changes_a_setting_on_the_page(app: Application) -> lar
     Ok(())
 }
 
+#[laravel::test(app = stored)]
+async fn an_administrator_says_whom_to_ask(app: Application) -> laravel::Result<()> {
+    // A browser sends the lines of a form with `\r\n`.
+    change(&app, "help_contact", Some("Write to us.\r\nOr visit room 12."))
+        .await?
+        .assert_redirect();
+    let page = app.get("/help").await.text();
+    assert!(page.contains("Write to us.\\nOr visit room 12."), "{page}");
+    change(&app, "help_contact", Some("A bell\u{7}"))
+        .await?
+        .assert_unprocessable();
+
+    reset(&app, "help_contact").await?.assert_redirect();
+    let page = app.get("/help").await.text();
+    assert!(!page.contains("room 12"), "{page}");
+
+    Ok(())
+}
+
 /// What the store holds, past the values that the test has read before.
 async fn stored_value(name: &str) -> laravel::Result<Option<String>> {
     db::query!("SELECT value FROM features WHERE name = {name}")
@@ -223,6 +242,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
             "conversion_space",
             "conversion_warning",
             "disk_warning",
+            "help_contact",
             "institute_logo",
             "institute_name",
             "open_registration",
