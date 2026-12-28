@@ -47,7 +47,7 @@ export default function Show({ group, members, reaches }: Props) {
                     <Table ref={scrollsByKeyboard} paginate={members}>
                         <Table.Columns>
                             <Table.Column>Person</Table.Column>
-                            <Table.Column align="end">
+                            <Table.Column align="end" className="relative">
                                 <span className="sr-only">Action</span>
                             </Table.Column>
                         </Table.Columns>

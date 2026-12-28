@@ -56,7 +56,7 @@ export default function Accounts({ search, usual_limit, users }: Props) {
                         <Table.Column>Account</Table.Column>
                         <Table.Column className="max-sm:hidden">Last sign-in</Table.Column>
                         <Table.Column className="max-sm:hidden">Storage</Table.Column>
-                        <Table.Column align="end">
+                        <Table.Column align="end" className="relative">
                             <span className="sr-only">Action</span>
                         </Table.Column>
                     </Table.Columns>
