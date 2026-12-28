@@ -160,4 +160,26 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
             await expect(tab).toBeInViewport({ ratio: 1 });
         }
     }
+
+    // Leaving in the middle of an upload would stop it, so the page asks first.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(dataset);
+    // Parts that never arrive keep the upload running.
+    await page.route('**/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
+    await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(page.getByText(/^Uploading/)).toBeVisible();
+    const asked = page.waitForEvent('dialog');
+    const leaving = page.getByRole('link', { name: 'Catalog' }).first().click();
+    const question = await asked;
+    expect(question.message()).toContain('still uploading');
+    await question.dismiss();
+    await leaving;
+    expect(new URL(page.url()).pathname).toBe(dataset);
+    // Back on a phone or in the browser asks too.
+    const askedAgain = page.waitForEvent('dialog');
+    await page.evaluate(() => window.history.back());
+    await (await askedAgain).dismiss();
+    await expect(page).toHaveURL(new RegExp(`${dataset}$`));
+    await expect(page.getByText(/^Uploading/)).toBeVisible();
 });

@@ -2,6 +2,8 @@ import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react'
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { beforeBack } from '@/lib/back-button';
+import { leavesPage } from '@/lib/leaves-page';
 import { forget, recall, remember } from '@/lib/remembered-upload';
 import { startUpload, uploadFile, UploadStopped, type UploadLimit } from '@/lib/uploader';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
@@ -44,6 +46,32 @@ export default function UploadForm({
         return () => controller.abort();
     }, []);
 
+    // Leaving stops the upload without a word otherwise.
+    const isSending = state.step === 'sending';
+    useEffect(() => {
+        if (!isSending) return;
+        // The browser words this question itself, for closing and reloading.
+        const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', unload);
+        // Links inside the app do not unload anything, so they are asked about here.
+        const leave = () => window.confirm('Your file is still uploading. Leave and stop the upload?');
+        const stopAsking = router.on('before', (event) => {
+            if (leavesPage(event.detail.visit, window.location.href) && !leave()) event.preventDefault();
+        });
+        // Back and Forward start no visit, so they are caught before Inertia hears of them.
+        const here = { state: window.history.state as unknown, url: window.location.href };
+        const stopGuarding = beforeBack(() => {
+            if (window.location.href === here.url || leave()) return true;
+            window.history.pushState(here.state, '', here.url);
+            return false;
+        });
+        return () => {
+            window.removeEventListener('beforeunload', unload);
+            stopGuarding();
+            stopAsking();
+        };
+    }, [isSending]);
+
     const upload = async (file: File) => {
         setState({ step: 'sending', percent: 0 });
         try {
@@ -80,7 +108,6 @@ export default function UploadForm({
         }
     };
 
-    const isSending = state.step === 'sending';
     // Its note was sent when it was announced.
     const isAnnounced = file !== null && recall(datasetId, file) !== null;
     const canContinue = state.step === 'stopped' && isAnnounced;

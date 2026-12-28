@@ -137,7 +137,13 @@ export default function Show({
                     </Button>
                 )}
 
-                <DatasetFile file={file} attachments={attachments} latest={latest} isWithdrawn={withdrawn !== null} />
+                <DatasetFile
+                    file={file}
+                    attachments={attachments}
+                    latest={latest}
+                    isWithdrawn={withdrawn !== null}
+                    canUpload={canUpload}
+                />
                 {version && <AboutVersion version={version} citation={citation(dataset, version, platform)} />}
                 {versions.length > 1 && (
                     <Versions datasetId={dataset.id} versions={versions} current={version?.number} />
