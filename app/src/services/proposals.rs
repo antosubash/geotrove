@@ -13,11 +13,13 @@ use serde_json::{Value, json};
 
 use super::details::{self, Details, Settled};
 use super::invitations::{self, Offer};
-use super::openness::{self, Opening};
-use super::{accounts, deletions, hex_sha256, tokens};
+use super::openness::{self, OpenVersion, Opening, Wish};
+use super::{accounts, deletions, hex_sha256, tokens, versions};
 use crate::http::handlers::grants::{self, NewGrant};
-use crate::models::{Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, Proposal, User};
-use crate::policies::Visitor;
+use crate::models::{
+    AgreedAccess, Dataset, DatasetVersion, Grant, GrantRole, Invitation, Project, ProjectAccess, Proposal, User,
+};
+use crate::policies::{SeenBy, Visitor};
 use crate::validation::reasons;
 
 /// How long the owner has to decide.
@@ -44,6 +46,11 @@ pub enum Change {
     StopSharing {
         email: String,
     },
+    Release {
+        version_id: Uuid,
+    },
+    /// For everyone, at once. The owner chooses another level, a project or a date on the page of the dataset.
+    Publish,
     Delete,
 }
 
@@ -177,11 +184,30 @@ enum ShownChange {
         email: String,
         now: Access,
     },
+    Release {
+        now: Level,
+        version: OpenVersion,
+        /// A newer version is released already, and stays the one that people see first.
+        is_older: bool,
+    },
+    Publish {
+        now: Level,
+        /// What its project lets others see at most, if it is in one.
+        project: Option<ProjectAccess>,
+    },
     Delete {
         versions: u64,
         people: u64,
         groups: u64,
     },
+}
+
+/// Who sees the dataset, now or later, apart from the people that it is shared with.
+#[derive(Serialize)]
+struct Level {
+    seen_by: SeenBy,
+    agreed_access: Option<AgreedAccess>,
+    public_from: Option<Timestamp>,
 }
 
 #[derive(Serialize)]
@@ -222,12 +248,12 @@ pub async fn shown(user: &User, id: Uuid) -> laravel::Result<(Shown, String)> {
 
 async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> laravel::Result<(Shown, String)> {
     let token = PersonalAccessToken::find(user, proposal.token_id).await?;
-    let mut checked = Ok(());
+    let mut blocked = None;
     let (change, opens) = match serde_json::from_value(proposal.change.clone())? {
         Change::Edit { details } => {
             let form: Details = serde_json::from_value(details)?;
             let after = Settled::after(dataset, &form);
-            checked = after.check(dataset, &form);
+            blocked = reason(after.check(dataset, &form))?;
             let fields = differences(&Settled::of(dataset), &after)?;
             (ShownChange::Edit { fields }, None)
         }
@@ -237,12 +263,48 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 opening: openness::opening(dataset).await?,
             };
             let now = access_of(dataset, &email).await?;
-            checked = to_see(&email, expires_at).check(dataset, user);
+            blocked = reason(to_see(&email, expires_at).check(dataset, user))?
+                .or_else(|| opens.opening.unlisted.map(str::to_owned));
             (ShownChange::Share { email, expires_at, now }, Some(opens))
         }
         Change::StopSharing { email } => {
             let now = access_of(dataset, &email).await?;
             (ShownChange::StopSharing { email, now }, None)
+        }
+        Change::Release { version_id } => {
+            let version = DatasetVersion::find(version_id)
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+            let contents = openness::contents(&version).await?;
+            blocked = if version.released_at.is_some() {
+                Some("This version is released already.")
+            } else {
+                versions::unreleasable(&version).or(contents.unread.then_some(openness::UNREAD))
+            }
+            .map(str::to_owned);
+            let newest = DatasetVersion::newest_shown(dataset.id).await?;
+            let change = ShownChange::Release {
+                now: level_of(dataset).await?,
+                version: contents,
+                is_older: newest.is_some_and(|newest| newest.number > version.number),
+            };
+            (change, None)
+        }
+        Change::Publish => {
+            let opens = Opens {
+                details: Settled::of(dataset),
+                opening: openness::opening(dataset).await?,
+            };
+            let owner = Visitor::in_browser(Some(user.clone()));
+            blocked = openness::unopenable(&owner, dataset)
+                .await?
+                .or(opens.opening.blocked)
+                .map(str::to_owned);
+            let change = ShownChange::Publish {
+                now: level_of(dataset).await?,
+                project: project_access(dataset).await?,
+            };
+            (change, Some(opens))
         }
         Change::Delete => {
             let versions = DatasetVersion::query().filter(DatasetVersion::dataset_id.eq(dataset.id));
@@ -257,17 +319,6 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             (change, None)
         }
     };
-    // The dataset or the time may have made a change impossible. The owner then reads why, and can still decline it.
-    let blocked = match checked {
-        Ok(()) => opens
-            .as_ref()
-            .and_then(|opens| opens.opening.unlisted)
-            .map(str::to_owned),
-        Err(error) => match error.downcast_ref::<InvalidInput>() {
-            Some(invalid) => Some(reasons(invalid)),
-            None => return Err(error),
-        },
-    };
     let shown = Shown {
         id: proposal.id,
         token: token.map(|token| token.name).unwrap_or_default(),
@@ -280,6 +331,34 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
     let seen = hex_sha256(&json!([shown, state_of(dataset).await?]).to_string());
 
     Ok((shown, seen))
+}
+
+/// The dataset or the time may have made a change impossible. The owner then reads why, and can still decline it.
+fn reason(checked: laravel::Result<()>) -> laravel::Result<Option<String>> {
+    match checked {
+        Ok(()) => Ok(None),
+        Err(error) => match error.downcast_ref::<InvalidInput>() {
+            Some(invalid) => Ok(Some(reasons(invalid))),
+            None => Err(error),
+        },
+    }
+}
+
+async fn level_of(dataset: &Dataset) -> laravel::Result<Level> {
+    let (agreed_access, public_from) = dataset.agreed_now();
+
+    Ok(Level {
+        seen_by: dataset.seen_by().await?,
+        agreed_access,
+        public_from,
+    })
+}
+
+async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
+    Ok(match dataset.project_id {
+        Some(id) => Project::find(id).await?.map(|project| project.access),
+        None => None,
+    })
 }
 
 /// Everything that decides who sees what, also what the page does not name.
@@ -314,10 +393,7 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
             invitation.accepted_at
         ])
     });
-    let project = match dataset.project_id {
-        Some(id) => Project::find(id).await?.map(|project| project.access),
-        None => None,
-    };
+    let project = project_access(dataset).await?;
 
     Ok(json!({
         "details": Settled::of(dataset),
@@ -383,14 +459,27 @@ pub struct Answer {
     seen: String,
     /// The word `delete`, before a dataset is deleted.
     confirmation: Option<String>,
+    /// That everyone may see what is listed, before a dataset becomes public.
+    #[serde(default)]
+    confirmed: bool,
 }
 
 /// Makes the change, if the dataset is still as the owner saw it. Returns what to tell them.
 pub async fn confirm(visitor: &Visitor, id: Uuid, answer: Answer) -> laravel::Result<String> {
     let user = visitor.account().ok_or_else(|| laravel::abort(404))?;
     let dataset_id = waiting_or_404(user, id).await?.dataset_id;
+    let project_id = Dataset::find(dataset_id).await?.and_then(|dataset| dataset.project_id);
 
     db::transaction(async |_| {
+        // The project comes before everything else, as when it is deleted. If the dataset moves to another one in the
+        // meantime, it is no longer as the owner saw it.
+        if let Some(project_id) = project_id {
+            Project::query()
+                .filter(Project::id.eq(project_id))
+                .lock_for_update()
+                .first()
+                .await?;
+        }
         // In the order of accepting an invitation and of deleting, or two of them could wait for each other.
         Invitation::query()
             .filter(Invitation::dataset_id.eq(dataset_id))
@@ -421,7 +510,7 @@ pub async fn confirm(visitor: &Visitor, id: Uuid, answer: Answer) -> laravel::Re
         .await?;
 
         let change = serde_json::from_value(proposal.change.clone())?;
-        make(visitor, user, &mut dataset, change, answer.confirmation.as_deref()).await
+        make(visitor, user, &mut dataset, change, &answer).await
     })
     .await
 }
@@ -432,7 +521,7 @@ async fn make(
     owner: &User,
     dataset: &mut Dataset,
     change: Change,
-    confirmation: Option<&str>,
+    answer: &Answer,
 ) -> laravel::Result<String> {
     Ok(match change {
         Change::Edit { details } => {
@@ -466,8 +555,25 @@ async fn make(
                 dataset.title
             )
         }
+        Change::Release { version_id } => {
+            let version = DatasetVersion::find(version_id)
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+            let released = versions::release(visitor, &version).await?;
+            format!("Version {} of “{}” is released.", released.number, dataset.title)
+        }
+        Change::Publish => {
+            let opening = openness::opening(dataset).await?;
+            let wish = Wish::for_everyone(dataset, &opening, answer.confirmed);
+            openness::change(visitor, dataset.id, wish).await?;
+            if dataset.seen_by().await? == SeenBy::Everyone {
+                format!("“{}” is public now.", dataset.title)
+            } else {
+                format!("“{}” becomes public as soon as its project is.", dataset.title)
+            }
+        }
         Change::Delete => {
-            deletions::confirm(confirmation.unwrap_or_default())?;
+            deletions::confirm(answer.confirmation.as_deref().unwrap_or_default())?;
             deletions::delete(dataset).await?;
             format!("“{}” has been deleted.", dataset.title)
         }

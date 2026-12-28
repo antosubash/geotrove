@@ -3,7 +3,7 @@
 //! `access-tools.json` lists the tools. A new tool goes into that file, or the build fails. `right` says what the
 //! assistant needs, as `access-assistants.json` gives it to each person's:
 //!
-//! - `see` for a tool about a dataset. Everyone else gets the answer for a dataset that does not exist.
+//! - `see` for a tool about a dataset or one of its versions. Everyone else gets the answer for a dataset that does not exist.
 //! - `propose` for a tool that changes a dataset, helps to, or asks its owner to.
 //! - `none` for a tool that takes no dataset. Its answer may name only datasets that the assistant may see.
 //!
@@ -64,7 +64,12 @@ async fn assert_hidden(app: &Application, world: &World, secret: &str, name: &st
         assert!(!hidden.to_string().contains(private), "{name} {case}: {hidden}");
     }
     for other in [&laravel::str::uuid7().to_string(), "not-an-id", ""] {
-        let send = serde_json::from_str(&tool.send.to_string().replace("{dataset}", other)).expect("JSON");
+        let send = tool
+            .send
+            .to_string()
+            .replace("{dataset}", other)
+            .replace("{version}", other);
+        let send = serde_json::from_str(&send).expect("JSON");
         assert_eq!(call(app, secret, name, send).await, hidden, "{name} {case}: “{other}”");
     }
 }
@@ -91,7 +96,8 @@ async fn every_tool_is_listed(app: Application) -> laravel::Result<()> {
 #[test]
 fn every_tool_about_a_dataset_needs_a_right() {
     for (name, tool) in listed() {
-        let about_one = tool.send.to_string().contains("{dataset}");
+        let send = tool.send.to_string();
+        let about_one = send.contains("{dataset}") || send.contains("{version}");
         assert_eq!(about_one, tool.right != Right::None, "{name}");
     }
 }
