@@ -83,6 +83,8 @@ impl World {
             ("group", group.id.to_string()),
             ("project", people.project.id.to_string()),
             ("member", member.id.to_string()),
+            // Two groups cannot have the same one, and the database outlasts each world.
+            ("new_name", format!("Team {}", laravel::str::uuid7())),
             ("invitation", invitation.id.to_string()),
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
