@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
+import { t } from '@/lib/i18n';
 
 interface Props {
     /** The address that waits to be confirmed. */
@@ -47,6 +48,10 @@ export default function Account({ new_email, wants_emails, two_step, only_throug
                 )}
                 <Separator />
                 <Emails wanted={wants_emails} />
+                <Separator />
+                <Link href="/reports/mine" className="self-start">
+                    {t('Photos you have reported')}
+                </Link>
                 <Separator />
                 <Close owned={owned} withPassword={!only_through_institute} />
             </div>

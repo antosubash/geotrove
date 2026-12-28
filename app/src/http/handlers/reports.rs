@@ -43,6 +43,13 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Page> 
     ))
 }
 
+/// What this person has reported and what became of it, without the photos: they may be hidden since.
+pub async fn mine(auth: Auth<User>) -> laravel::Result<Page> {
+    let reports = reports::sent_by(&Visitor::of(&auth).await?).await?;
+
+    Ok(inertia::render("reports/mine", props! { reports }))
+}
+
 #[laravel::input]
 #[validate(anyone)]
 pub struct Report {

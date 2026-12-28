@@ -4,7 +4,7 @@ mod support;
 
 use std::num::NonZeroU32;
 
-use app::models::{AccessLog, Action, AgreedAccess, Image, ImageReport, ImageSize, ImageState, User, Verdict};
+use app::models::{AccessLog, Action, AgreedAccess, Grant, Image, ImageReport, ImageSize, ImageState, User, Verdict};
 use app::settings;
 use laravel::db;
 use laravel::feature;
@@ -348,5 +348,48 @@ async fn nobody_reports_without_end(app: Application) -> laravel::Result<()> {
         .await
         .assert_invalid(&["reason"]);
     assert!(sees(&app, &image, Some(&people.colleague)).await);
+    Ok(())
+}
+
+#[laravel::test]
+async fn whoever_reports_learns_what_became_of_it(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let image = checked_photo(&people).await?;
+    report(&app, &image, &people.colleague, "private").await;
+    let sent = async |person: &User| page_at(&app, "/reports/mine", person).await["reports"]["data"].clone();
+
+    let mine = sent(&people.colleague).await;
+    assert_eq!(mine.as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        (&mine[0]["reason"], &mine[0]["note"]),
+        (&json!("private"), &json!("Behind the tree"))
+    );
+    assert_eq!(
+        (&mine[0]["decision"], &mine[0]["dataset"]["title"]),
+        (&Value::Null, &json!(people.dataset.title))
+    );
+    // It may be hidden now, so nothing leads to the photo.
+    assert!(!mine.to_string().contains(&image.id.to_string()));
+
+    decide(&app, &reports().await?[0], &people.editor, "withhold").await;
+    let mine = sent(&people.colleague).await;
+    assert_eq!(mine[0]["decision"], "withhold");
+    let text = mine.to_string();
+    assert!(!text.contains(&people.editor.name) && !text.contains(&people.editor.email));
+    // Reports are nobody else's business.
+    for person in [&people.owner, &people.editor, &administrator().await?] {
+        assert_eq!(sent(person).await, json!([]));
+    }
+
+    // Whoever may no longer see the collection does not read its title either.
+    Grant::query()
+        .filter(Grant::user_id.eq(people.colleague.id))
+        .delete()
+        .await?;
+    let mine = sent(&people.colleague).await;
+    assert_eq!(
+        (&mine[0]["dataset"], &mine[0]["decision"]),
+        (&Value::Null, &json!("withhold"))
+    );
     Ok(())
 }
