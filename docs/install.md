@@ -5,7 +5,8 @@ This sets up Geotrove on one Linux server, with HTTPS. [Caddy](https://caddyserv
 ## What you need
 
 - A server with Ubuntu 24.04 or another current Linux. Large files were [measured](large-file-results.md) with 4 cores and 16 GB of memory.
-- Enough disk. Each upload is stored twice, the original and a copy for the map, and converting a 1 GB file can need 10 GB for a while.
+- Enough disk. Each upload is stored twice, the original and a copy for the map, and converting a 1 GB file can need 10 GB for a while. The converter's image takes about 1.5 GB, because it holds the models that find faces and number plates in photos.
+- About 3 GB of free memory while photos are searched for faces and number plates. One photo takes about 15 seconds with 4 cores.
 - A domain name, such as `geotrove.example.org`, that points to the server.
 - Ports 80 and 443 open to everyone, so that Caddy can get its certificate. For a server that only your institute's network can reach, Caddy needs [another way](https://caddyserver.com/docs/automatic-https). Besides your own SSH, no other port needs to be open.
 - [Docker Engine with Compose](https://docs.docker.com/engine/install/), Git and [Caddy](https://caddyserver.com/docs/install).

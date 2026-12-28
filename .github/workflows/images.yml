@@ -60,6 +60,7 @@ jobs:
           docker compose up -d --wait --no-build
           bash tests/e2e/network.sh
           bash tests/e2e/convert.sh
+          bash tests/e2e/cover.sh
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 100

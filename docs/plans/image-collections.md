@@ -118,6 +118,26 @@ flowchart TB
 
 **Covering is another job of the converter.** `job.json` is `{"kind":"cover","photos":[{"areas":[[0.1,0.2,0.3,0.4]]},{"areas":[]}]}`. The photo at place *n* of the list is `source/{n}.jpg`, always a `full` copy and never the original, so that it also works when the original is gone. An area is left, top, right and bottom, from 0 to 1. At most 1,000 fit in one photo. `size.json` and `go` work as for an archive. `meta` in `result.json` is `{"photos":[{"folder":"photos/0"},{"reason":"…"}]}`, in the same order. The folder holds new copies in all three sizes, in which each area is a solid black block. A photo with a `reason` has none. An area outside the photo or without a size, or a photo without `areas`, ends the job without a result, so it never counts as covered.
 
+**The same job also finds faces and plates,** in each photo that has `"find": true`. They are covered together with the given `areas`. `meta` then also names the models, and says for each photo what was found:
+
+```json
+{
+  "models": [{ "name": "IDEA-Research/grounding-dino-base", "version": "12bdfa31…" }],
+  "photos": [
+    {
+      "folder": "photos/0",
+      "areas": [{ "edges": [0.1, 0.2, 0.3, 0.4], "shows": "face" }],
+      "unsure": [{ "edges": [0.1, 0.2, 0.3, 0.4], "reason": "low_score" }]
+    }
+  ]
+}
+```
+
+- `areas` are what was covered, without those that were given. `shows` is `face` or `plate`.
+- `reason` is `low_score`, `person_without_face`, `vehicle_without_plate`, `small_face` or `cut_off_face`. The limits are in `services/convert/src/find.rs`.
+- Without its models, or if one does not run, the job ends without a result. So a photo never counts as covered because nothing looked at it.
+- The models are part of the converter's image, in `/usr/share/geotrove/models`. `services/convert/models/` pins and makes them. They run one after another in the sandbox of one photo, which may use 8 GB of address space; about 3 GB of memory is really used.
+
 **Storage keys:** `images/{version}/{image}/original.jpg` and `images/{version}/{image}/{run}/{small|medium|full}.jpg`, built from ids and never from a user's input.
 
 **Routes.** “See” means the image or collection is visible to the person under [Access](#access). “Checker” means the owner of the collection, or someone with an `editor` grant on it. A role in a project never makes someone a checker. Everyone else gets the usual 404.

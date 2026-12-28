@@ -38,7 +38,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
-| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and makes clean copies of photos, with no network, one sandbox per job |
+| `services/convert/` | Converter: runs GDAL and tippecanoe-rs and finds and covers faces and number plates in photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
 | `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |
 | `tests/data/` | Small public datasets shared by all tests |
@@ -127,6 +127,7 @@ docker run -d -p 127.0.0.1:8333:8333 -e AWS_ACCESS_KEY_ID=geotrove -e AWS_SECRET
 | `bash tests/e2e/network.sh` | root | check the running system's network rules |
 | `npm ci`, `npx playwright install chromium`, then `npm test` | `tests/e2e/` | upload, convert, draw and share in a browser, on the running system |
 | `bash tests/e2e/convert.sh` | root | convert a raster and a vector file in the running system |
+| `bash tests/e2e/cover.sh` | root | find and cover faces and number plates in the running system |
 | `bash tests/e2e/sign-in.sh` | root | sign in to the running system through a Keycloak in a container |
 | `bash tests/e2e/large/make.sh 1` | root | make a raster and a vector file of 1 GB each in `large-files/` |
 | `bash tests/e2e/large/run.sh large-files` | root | put those files through a running system of its own and measure it; needs Node |
