@@ -111,14 +111,14 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
     return (
         <div className={pinned ? 'contents' : 'flex flex-col gap-4'}>
             {/* A wrapper, because the library's own styles set the map's position, and win over ours. */}
-            <div className={pinned ? 'max-sm:sticky max-sm:top-0 max-sm:z-10' : undefined}>
+            <div className={pinned ? 'pinned-map pin:sticky pin:top-0 pin:z-10' : undefined}>
                 <div
                     ref={element}
                     role="region"
                     aria-label="Map of the dataset"
                     className={`h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
                         // Tall enough for the map's own buttons.
-                        pinned ? 'max-sm:h-56 max-sm:min-h-0' : ''
+                        pinned ? 'pin:h-56 pin:min-h-0' : ''
                     }`}
                 />
             </div>

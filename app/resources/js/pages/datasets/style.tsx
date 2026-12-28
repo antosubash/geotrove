@@ -82,6 +82,8 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
             // Starts again from what is saved now.
             onSuccess: () => {
                 stopAsking();
+                // So that a change made if the page fails to start anew is asked about again.
+                setUnsaved(false);
                 router.visit(url, { preserveState: false });
             },
         });
