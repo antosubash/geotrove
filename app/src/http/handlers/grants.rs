@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::db;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -39,10 +40,10 @@ impl NewGrant {
     /// What depends on the owner of the dataset and on the time.
     pub fn check(&self, owner: &User) -> laravel::Result<()> {
         if self.expires_at.is_some_and(|end| end <= laravel::now().into()) {
-            invalid!(expires_at => "Choose a date in the future.");
+            invalid!(expires_at => lang::get!("Choose a date in the future."));
         }
         if self.email.as_ref() == Some(&owner.email) {
-            invalid!(email => "You own this dataset, so you already have access.");
+            invalid!(email => lang::get!("You own this dataset, so you already have access."));
         }
 
         Ok(())
@@ -54,7 +55,12 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let dataset = Dataset::managed_or_404(&auth, id).await?;
     let (name, role) = give(&Visitor::of(&auth).await?, &dataset, &request).await?;
 
-    Ok(Redirect::back().with("status", format!("{name} can now {} this dataset.", role.allows())))
+    let status = match role {
+        GrantRole::Viewer => lang::get!(":name can now see this dataset.", name = name),
+        GrantRole::Editor => lang::get!(":name can now edit this dataset.", name = name),
+    };
+
+    Ok(Redirect::back().with("status", status))
 }
 
 /// Shares a dataset with the person or the group that the form names, and returns their name and role. The caller has made sure
@@ -77,8 +83,8 @@ pub async fn give(visitor: &Visitor, dataset: &Dataset, request: &Request) -> la
 
     let Some(person) = give_to(visitor, dataset, &form).await? else {
         invalid!(
-            email => "Nobody has confirmed an account with this address yet.",
-            invite => "You can invite them by email.",
+            email => lang::get!("Nobody has confirmed an account with this address yet."),
+            invite => lang::get!("You can invite them by email."),
         );
     };
 
@@ -125,7 +131,7 @@ pub async fn destroy(auth: Auth<User>, Params((id, grant)): Params<(Uuid, i64)>)
 
     Ok(Redirect::back().with(
         "status",
-        "Removed. Someone who also has access through a group or a project keeps that.",
+        lang::get!("Removed. Someone who also has access through a group or a project keeps that."),
     ))
 }
 

@@ -1,6 +1,7 @@
 import { Input, Radio, Select } from '@fluxui-dev/react';
 import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { t } from '@/lib/i18n';
 
 interface Props {
     /** The names of the groups that this person may choose. */
@@ -29,16 +30,18 @@ export default function Recipient({ groups, label, description, onAddress }: Pro
                         onAddress?.('');
                     }}
                 >
-                    <Radio value="person" label="A person" />
+                    <Radio value="person" label={t('A person')} />
                     <Radio
                         value="group"
-                        label="A group"
-                        description="Everyone in it, also those who join later. Whoever leaves the group loses access."
+                        label={t('A group')}
+                        description={t(
+                            'Everyone in it, also those who join later. Whoever leaves the group loses access.',
+                        )}
                     />
                 </Radio.Group>
             )}
             {isGroup ? (
-                <Select name="group" label="Group" placeholder="Choose a group" required>
+                <Select name="group" label={t('Group')} placeholder={t('Choose a group')} required>
                     {groups.map((group) => (
                         <Select.Option key={group} value={group}>
                             {group}
@@ -49,7 +52,7 @@ export default function Recipient({ groups, label, description, onAddress }: Pro
                 <Input
                     name="email"
                     type="email"
-                    label="Email address"
+                    label={t('Email address')}
                     description={description}
                     required
                     // The last group may be gone by the time that a form with it is refused.

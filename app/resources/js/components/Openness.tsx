@@ -2,6 +2,7 @@ import { Button, Heading, Text } from '@fluxui-dev/react';
 
 import { day } from '@/lib/day';
 import type { AgreedAccess } from '@/lib/project';
+import { msg, t } from '@/lib/i18n';
 
 export type SeenBy = 'nobody' | 'members' | 'staff' | 'staff_and_members' | 'everyone';
 
@@ -15,21 +16,22 @@ interface Props {
 }
 
 const texts: Record<SeenBy, string> = {
-    nobody: 'Only you and the people you share it with can see it.',
-    members: 'The members of its project can see this dataset.',
-    staff: 'All staff can see and download this dataset.',
-    staff_and_members: 'All staff and the members of its project can see and download this dataset.',
-    everyone: 'This dataset is public. Everyone can see and download it, also without an account.',
+    nobody: msg('Only you and the people you share it with can see it.'),
+    members: msg('The members of its project can see this dataset.'),
+    staff: msg('All staff can see and download this dataset.'),
+    staff_and_members: msg('All staff and the members of its project can see and download this dataset.'),
+    everyone: msg('This dataset is public. Everyone can see and download it, also without an account.'),
 };
 
 /** Of a collection, which opens photo by photo. */
 const ofPhotos: Record<SeenBy, string> = {
-    nobody: 'Only you and the people you share it with can see it. They see the photos that are checked.',
-    members: 'The members of its project can see the photos that are checked.',
-    staff: 'All staff can see the photos that are checked.',
-    staff_and_members: 'All staff and the members of its project can see the photos that are checked.',
-    everyone:
+    nobody: msg('Only you and the people you share it with can see it. They see the photos that are checked.'),
+    members: msg('The members of its project can see the photos that are checked.'),
+    staff: msg('All staff can see the photos that are checked.'),
+    staff_and_members: msg('All staff and the members of its project can see the photos that are checked.'),
+    everyone: msg(
         'This collection is public. Everyone can see the photos that are checked and have an open licence, also without an account.',
+    ),
 };
 
 /** Who sees the dataset now and later, apart from the people that the owner shares it with. */
@@ -39,19 +41,21 @@ export function whoSees(
     publicFrom: string | null,
     isCollection = false,
 ): string[] {
-    const said = [(isCollection ? ofPhotos : texts)[seenBy]];
+    const said = [t((isCollection ? ofPhotos : texts)[seenBy])];
     if (agreed === 'public' && seenBy !== 'everyone') {
-        said.push('You agreed to make it public. That happens as soon as its project is public.');
+        said.push(t('You agreed to make it public. That happens as soon as its project is public.'));
     }
     if (agreed === 'internal' && (seenBy === 'nobody' || seenBy === 'members')) {
-        said.push('You agreed to open it to all staff. They see it as soon as its project is open to them.');
+        said.push(t('You agreed to open it to all staff. They see it as soon as its project is open to them.'));
     }
     if (agreed === 'shared' && seenBy === 'nobody') {
-        said.push('You agreed to show it to the members of its project. They see it once the project is open.');
+        said.push(t('You agreed to show it to the members of its project. They see it once the project is open.'));
     }
     if (publicFrom) {
         said.push(
-            `It becomes public by itself on ${day(publicFrom)}, unless its project keeps it closed. Only you see this date.`,
+            t('It becomes public by itself on :date, unless its project keeps it closed. Only you see this date.', {
+                date: day(publicFrom),
+            }),
         );
     }
 
@@ -63,13 +67,13 @@ export default function Openness({ datasetId, seenBy, agreed, publicFrom, isColl
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
-                Project and access
+                {t('Project and access')}
             </Heading>
             {whoSees(seenBy, agreed, publicFrom, isCollection).map((text) => (
                 <Text key={text}>{text}</Text>
             ))}
             <Button href={`/datasets/${datasetId}/project`} className="self-start">
-                Change
+                {t('Change')}
             </Button>
         </section>
     );

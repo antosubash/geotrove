@@ -1,6 +1,7 @@
 //! When a version is released, so that everyone who sees its dataset gets it. `listed` and `release` check access.
 
 use laravel::db::{self, Builder};
+use laravel::lang;
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -53,11 +54,11 @@ async fn has_released(dataset_id: Uuid) -> laravel::Result<bool> {
 }
 
 /// Why a version that was never released cannot be now.
-pub fn unreleasable(version: &DatasetVersion) -> Option<&'static str> {
+pub fn unreleasable(version: &DatasetVersion) -> Option<String> {
     if version.status != Status::Ready {
-        Some("Only a version that is ready can be released.")
+        Some(lang::get!("Only a version that is ready can be released."))
     } else if version.withdrawn_at.is_some() {
-        Some("A withdrawn version cannot be released.")
+        Some(lang::get!("A withdrawn version cannot be released."))
     } else {
         None
     }

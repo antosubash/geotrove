@@ -1,6 +1,7 @@
 //! Finds the groups that someone can give access to, and lets administrators change them.
 
 use laravel::db;
+use laravel::lang;
 use laravel::model::{create, row, update};
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -9,7 +10,9 @@ use crate::models::{AccessLog, Action, Dataset, Deed, Details, Group, GroupMembe
 use crate::policies::Visitor;
 
 /// What someone reads who names a group that does not exist, or one that they may not share with.
-const NOT_OFFERED: &str = "There is no group with this name that you can share with.";
+fn not_offered() -> String {
+    lang::get!("There is no group with this name that you can share with.")
+}
 
 /// The names of the groups that this visitor can choose.
 pub async fn offered(visitor: &Visitor) -> laravel::Result<Vec<String>> {
@@ -31,7 +34,7 @@ pub async fn chosen(visitor: &Visitor, name: Option<&str>) -> laravel::Result<Gr
 
     match group {
         Some(group) => Ok(group),
-        None => invalid!(group => NOT_OFFERED),
+        None => invalid!(group => not_offered()),
     }
 }
 
@@ -39,12 +42,10 @@ pub async fn chosen(visitor: &Visitor, name: Option<&str>) -> laravel::Result<Gr
 /// or the project meanwhile, which they know.
 pub fn gone_is_refused<T>(stored: laravel::Result<T>) -> laravel::Result<T> {
     match stored {
-        Err(error) if db::is_foreign_key_violation(&error) => invalid!(group => NOT_OFFERED),
+        Err(error) if db::is_foreign_key_violation(&error) => invalid!(group => not_offered()),
         stored => stored,
     }
 }
-
-const NAME_TAKEN: &str = "There is a group with this name already.";
 
 /// Lets nobody else change the group, or share something new with it, until the transaction ends. So the record of a change
 /// misses no dataset that is shared at the same time.
@@ -95,7 +96,9 @@ fn tidy(name: &str) -> String {
 
 fn taken_is_refused<T>(stored: laravel::Result<T>) -> laravel::Result<T> {
     match stored {
-        Err(error) if db::is_unique_violation(&error) => invalid!(name => NAME_TAKEN),
+        Err(error) if db::is_unique_violation(&error) => {
+            invalid!(name => lang::get!("There is a group with this name already."))
+        }
         stored => stored,
     }
 }
@@ -143,13 +146,13 @@ pub async fn delete(admin: &User, id: u64) -> laravel::Result<()> {
 /// without giving a reason.
 pub async fn add(admin: &User, id: u64, person: &User) -> laravel::Result<()> {
     if person.id == admin.id {
-        invalid!(email => "You cannot add yourself. Ask another administrator.");
+        invalid!(email => lang::get!("You cannot add yourself. Ask another administrator."));
     }
     db::transaction(async |_| {
         let group = held_or_404(id).await?;
         let membership = GroupMember::group_id.eq(id) & GroupMember::user_id.eq(person.id);
         if GroupMember::query().filter(membership).exists().await? {
-            invalid!(email => format!("{} is already in this group.", person.name));
+            invalid!(email => lang::get!(":name is already in this group.", name = person.name));
         }
         create!(GroupMember {
             group_id: id,

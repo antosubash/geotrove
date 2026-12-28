@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { Contents, WHOLE_FILE, type OpenVersion } from '@/components/WhatOpens';
 import type { Version } from '@/lib/version';
+import { t } from '@/lib/i18n';
 
 interface Props {
     version: Version;
@@ -19,17 +20,19 @@ export default function ReleaseVersion({ version, contents, isOlder, canWithdraw
     const [isOpen, setIsOpen] = useState(false);
 
     return (
-        <Callout variant="warning" heading={`Version ${version.number} is not released yet`}>
-            <Text>Only people who can edit the dataset see it. Check the map and the file, then release it.</Text>
+        <Callout variant="warning" heading={t('Version :number is not released yet', { number: version.number })}>
+            <Text>
+                {t('Only people who can edit the dataset see it. Check the map and the file, then release it.')}
+            </Text>
             <Modal
                 open={isOpen}
                 onOpenChange={setIsOpen}
                 trigger={
                     <Button variant="primary" size="sm" className="self-start">
-                        Release
+                        {t('Release')}
                     </Button>
                 }
-                aria-label={`Release version ${version.number}`}
+                aria-label={t('Release version :number', { number: version.number })}
                 className="w-full max-w-lg"
             >
                 <Form
@@ -41,32 +44,37 @@ export default function ReleaseVersion({ version, contents, isOlder, canWithdraw
                 >
                     <div className="flex flex-col gap-2">
                         <Heading size="lg" level={2}>
-                            Release version {version.number}?
+                            {t('Release version :number?', { number: version.number })}
                         </Heading>
                         <Text>
-                            Everyone who can see the dataset can then open and download this.{' '}
-                            {canWithdraw ? 'You' : 'Only the owner of the dataset'} can withdraw it later, but copies
-                            that people have downloaded stay with them.
-                            {isOlder && ' The newer version stays the one that people see first.'}
+                            {t('Everyone who can see the dataset can then open and download this.')}{' '}
+                            {canWithdraw
+                                ? t('You can withdraw it later, but copies that people have downloaded stay with them.')
+                                : t(
+                                      'Only the owner of the dataset can withdraw it later, but copies that people have downloaded stay with them.',
+                                  )}
+                            {isOlder && ` ${t('The newer version stays the one that people see first.')}`}
                         </Text>
                     </div>
                     <dl className="flex flex-col gap-3 text-sm">
-                        <Row name="File">
+                        <Row name={t('File')}>
                             {contents.name} · {contents.size}
                         </Row>
-                        {version.change_note && <Row name="What has changed">{version.change_note}</Row>}
+                        {version.change_note && <Row name={t('What has changed')}>{version.change_note}</Row>}
                     </dl>
                     <div className="flex flex-col gap-2">
-                        {contents.unread && <Text>It is not known which columns the file has.</Text>}
+                        {contents.unread && <Text>{t('It is not known which columns the file has.')}</Text>}
                         <Contents version={contents} />
-                        <Text>The download is the file as it was uploaded. {WHOLE_FILE}</Text>
+                        <Text>
+                            {t('The download is the file as it was uploaded.')} {t(WHOLE_FILE)}
+                        </Text>
                     </div>
                     <div className="flex flex-wrap justify-end gap-3">
                         <Modal.Close>
-                            <Button variant="ghost">Cancel</Button>
+                            <Button variant="ghost">{t('Cancel')}</Button>
                         </Modal.Close>
                         <Button type="submit" variant="primary">
-                            Release version {version.number}
+                            {t('Release version :number', { number: version.number })}
                         </Button>
                     </div>
                 </Form>

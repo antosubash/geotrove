@@ -282,11 +282,10 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
                 .ok_or_else(|| laravel::abort(404))?;
             let contents = openness::contents(&version).await?;
             blocked = if version.released_at.is_some() {
-                Some("This version is released already.")
+                Some("This version is released already.".to_owned())
             } else {
-                versions::unreleasable(&version).or(contents.unread.then_some(openness::UNREAD))
-            }
-            .map(str::to_owned);
+                versions::unreleasable(&version).or_else(|| contents.unread.then(|| openness::UNREAD.to_owned()))
+            };
             let newest = DatasetVersion::newest_shown(dataset.id).await?;
             let change = ShownChange::Release {
                 now: level_of(dataset).await?,

@@ -7,6 +7,7 @@
 
 use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
+use laravel::lang;
 use laravel::model::Relation;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -520,12 +521,12 @@ impl DatasetVersion {
         let served = DatasetVersion::kind.ne(Kind::Images);
         let version = Self::matching_or_404(id, Self::visible_to(visitor) & served).await?;
         if version.status != Status::Ready {
-            return Err(laravel::abort_with(409, "This dataset is not ready yet."));
+            return Err(laravel::abort_with(409, lang::get!("This dataset is not ready yet.")));
         }
         if version.withdrawn_at.is_some() {
             let editable = Dataset::id.eq(version.dataset_id) & Dataset::edited_by(visitor);
             if !Dataset::query().filter(editable).exists().await? {
-                return Err(laravel::abort_with(410, "This version has been withdrawn."));
+                return Err(laravel::abort_with(410, lang::get!("This version has been withdrawn.")));
             }
         }
 

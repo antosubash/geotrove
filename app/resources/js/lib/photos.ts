@@ -1,6 +1,6 @@
 /** What the server says about the photos of a collection. */
 
-import { formats } from '@/lib/i18n';
+import { formats, tc } from '@/lib/i18n';
 
 export interface Photo {
     id: string;
@@ -132,5 +132,5 @@ export function facing(degrees: number): string {
 
 /** `1 photo`, `2 photos`. */
 export function photos(count: number): string {
-    return `${count.toLocaleString()} ${count === 1 ? 'photo' : 'photos'}`;
+    return tc(count, ':count photo', ':count photos');
 }

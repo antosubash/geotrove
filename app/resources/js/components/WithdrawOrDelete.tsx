@@ -1,6 +1,7 @@
 import { Button, Heading, Input, Modal, Text, Textarea } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
+import { t } from '@/lib/i18n';
 
 interface Props {
     dataset: { id: string; title: string };
@@ -15,11 +16,11 @@ export default function WithdrawOrDelete({ dataset, versionId, number }: Props) 
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
-                {versionId ? 'Withdraw or delete' : 'Delete'}
+                {versionId ? t('Withdraw or delete') : t('Delete')}
             </Heading>
             <Text>
-                {versionId && 'Withdraw this version if something is wrong with it. You can undo that. '}
-                Deleting removes the dataset for everyone and cannot be undone.
+                {versionId && `${t('Withdraw this version if something is wrong with it. You can undo that.')} `}
+                {t('Deleting removes the dataset for everyone and cannot be undone.')}
             </Text>
             <div className="flex flex-wrap gap-3">
                 {versionId && <Withdraw versionId={versionId} number={number} />}
@@ -36,8 +37,8 @@ function Withdraw({ versionId, number }: { versionId: string; number?: number })
         <Modal
             open={isOpen}
             onOpenChange={setIsOpen}
-            trigger={<Button>Withdraw version {number}</Button>}
-            aria-label={`Withdraw version ${number}`}
+            trigger={<Button>{t('Withdraw version :number', { number: number ?? '' })}</Button>}
+            aria-label={t('Withdraw version :number', { number: number ?? '' })}
             className="w-full max-w-lg"
         >
             <Form
@@ -49,25 +50,25 @@ function Withdraw({ versionId, number }: { versionId: string; number?: number })
             >
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2}>
-                        Withdraw version {number}?
+                        {t('Withdraw version :number?', { number: number ?? '' })}
                     </Heading>
                     <Text>
-                        People you share the dataset with lose the map and the download of this version at once. They
-                        see that it was withdrawn, when, and your reason. You keep both, and can make them available
-                        again.
+                        {t(
+                            'People you share the dataset with lose the map and the download of this version at once. They see that it was withdrawn, when, and your reason. You keep both, and can make them available again.',
+                        )}
                     </Text>
                 </div>
                 <Textarea
                     name="reason"
-                    label="Reason"
-                    badge="Optional"
-                    description="Everyone who can see the dataset reads this."
+                    label={t('Reason')}
+                    badge={t('Optional')}
+                    description={t('Everyone who can see the dataset reads this.')}
                     maxLength={1000}
                     rows={3}
                 />
                 <Buttons>
                     <Button type="submit" variant="primary">
-                        Withdraw
+                        {t('Withdraw')}
                     </Button>
                 </Buttons>
             </Form>
@@ -78,31 +79,35 @@ function Withdraw({ versionId, number }: { versionId: string; number?: number })
 function Delete({ dataset }: Pick<Props, 'dataset'>) {
     return (
         <Modal
-            trigger={<Button variant="danger">Delete the dataset</Button>}
-            aria-label="Delete the dataset"
+            trigger={<Button variant="danger">{t('Delete the dataset')}</Button>}
+            aria-label={t('Delete the dataset')}
             className="w-full max-w-lg"
         >
             <Form action={`/datasets/${dataset.id}`} method="delete" className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2} className="wrap-anywhere">
-                        Delete “{dataset.title}”?
+                        {t('Delete “:title”?', { title: dataset.title })}
                     </Heading>
                     <Text>
-                        This removes its page, its map and every file you uploaded to it, for you and everyone else.{' '}
-                        <strong>It cannot be undone.</strong> Copies that people have downloaded stay with them, and
-                        backups of the server may keep one.
+                        {t(
+                            'This removes its page, its map and every file you uploaded to it, for you and everyone else.',
+                        )}{' '}
+                        <strong>{t('It cannot be undone.')}</strong>{' '}
+                        {t(
+                            'Copies that people have downloaded stay with them, and backups of the server may keep one.',
+                        )}
                     </Text>
                 </div>
                 <Input
                     name="confirmation"
-                    label="Type delete to confirm"
+                    label={t('Type delete to confirm')}
                     autoComplete="off"
                     autoCapitalize="none"
                     required
                 />
                 <Buttons>
                     <Button type="submit" variant="danger">
-                        Delete for good
+                        {t('Delete for good')}
                     </Button>
                 </Buttons>
             </Form>
@@ -114,7 +119,7 @@ function Buttons({ children }: { children: React.ReactNode }) {
     return (
         <div className="flex flex-wrap justify-end gap-3">
             <Modal.Close>
-                <Button variant="ghost">Cancel</Button>
+                <Button variant="ghost">{t('Cancel')}</Button>
             </Modal.Close>
             {children}
         </div>
