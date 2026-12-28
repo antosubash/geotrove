@@ -197,7 +197,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of [dataset, `${dataset}/edit`, `${dataset}/log`, '/datasets', '/datasets/create']) {
         await fits(page, path);
     }
-    const others = ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/account', '/help', '/privacy'];
+    const others = ['/catalog', '/tokens', '/imports/zenodo', '/projects', '/proposals', '/reports', '/account', '/help', '/privacy'];
     for (const path of others) {
         await fits(page, path);
     }

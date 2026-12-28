@@ -169,7 +169,7 @@ async fn opening_of_photos(dataset: &Dataset) -> laravel::Result<Opening> {
 
     Ok(Opening {
         blocked: (photos.named == 0)
-            .then_some("No photo is checked and open to others yet. Check some, or stop withholding them, first."),
+            .then_some("No photo is checked and open to others yet. Check some, stop withholding them, or decide the reports about them first."),
         blocked_for_everyone: (photos.everyone == 0).then_some(LICENCE),
         unlisted: None,
         versions: Vec::new(),

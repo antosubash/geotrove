@@ -4,6 +4,7 @@ import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
+import ReportPhoto from '@/components/ReportPhoto';
 import { decide } from '@/lib/checking';
 import { addressOf, named, type PhotoList, photos, takenAt } from '@/lib/photos';
 
@@ -12,10 +13,12 @@ interface UnplacedProps {
     placing: string | undefined;
     /** Only for those who may give a photo a place. */
     onPlace?: (photo: { id: string; name: string }) => void;
+    canReport: boolean;
 }
 
 /** The photos without a place. */
-export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
+export function UnplacedPhotos({ list, placing, onPlace, canReport }: UnplacedProps) {
+    const rows = useRef<HTMLUListElement>(null);
     if (list.count === 0) {
         return null;
     }
@@ -29,7 +32,7 @@ export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
                 {photos(list.count)} did not say where {list.count === 1 ? 'it was' : 'they were'} taken.
                 {list.count > list.photos.length && ` Here are the first ${list.photos.length}.`}
             </Text>
-            <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
+            <ul ref={rows} tabIndex={-1} className="outline-none divide-y divide-zinc-200 dark:divide-zinc-700">
                 {named(list.photos).map((photo) => (
                     <li key={photo.id} className="flex items-center gap-4 py-3">
                         <a
@@ -61,6 +64,18 @@ export function UnplacedPhotos({ list, placing, onPlace }: UnplacedProps) {
                             >
                                 Place
                             </Button>
+                        )}
+                        {canReport && (
+                            <ReportPhoto
+                                photo={photo}
+                                // With its last photo, the list goes too.
+                                focusAfter={() =>
+                                    list.count > 1
+                                        ? rows.current
+                                        : document.querySelector<HTMLElement>('.maplibregl-canvas')
+                                }
+                                onReported={() => router.reload({ only: ['photos'] })}
+                            />
                         )}
                     </li>
                 ))}

@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::{Through, Visitor};
 use crate::models::{
     AdminOpening, AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Group, Image,
-    ImageState, Invitation, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
+    ImageReport, ImageState, Invitation, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
 };
 use crate::services::collections::OPEN_LICENCES;
 
@@ -596,7 +596,12 @@ impl Image {
     pub fn opens_once_checked() -> Condition {
         let is_served = DatasetVersion::shown() & DatasetVersion::withdrawn_at.is_null();
 
-        Image::withheld_at.is_null() & Image::version.exists_where(is_served)
+        Image::withheld_at.is_null() & !Self::is_hidden_by_report() & Image::version.exists_where(is_served)
+    }
+
+    /// Someone has reported something that others must not see, and nobody has decided about it yet.
+    pub fn is_hidden_by_report() -> Condition {
+        Image::reports.exists_where(ImageReport::hides.eq(true) & ImageReport::decision.is_null())
     }
 
     /// What everyone else gets of a public collection: those of them whose licence lets others use them.
@@ -628,6 +633,23 @@ impl Image {
             Some(image) => Ok(image),
             None => Err(laravel::abort(404)),
         }
+    }
+}
+
+impl ImageReport {
+    /// The reports that this visitor decides about: those of the collections that they check. An assistant decides nothing.
+    pub fn checked_by(visitor: &Visitor) -> Condition {
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => ImageReport::dataset.exists_where(Dataset::edited_by(visitor)),
+            Through::Assistant(_) => ImageReport::id.is_in(Vec::<Uuid>::new()),
+        }
+    }
+
+    pub async fn decidable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
+        let decidable = Self::checked_by(&Visitor::of(auth).await?);
+        let report = Self::query().filter(ImageReport::id.eq(id) & decidable).first();
+
+        report.await?.ok_or_else(|| laravel::abort(404))
     }
 }
 

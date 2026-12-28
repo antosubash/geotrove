@@ -25,7 +25,7 @@ use crate::services::shares::Shares;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{facts, map, openness, originals, uploads, versions};
+use crate::services::{facts, map, openness, originals, reports, uploads, versions};
 use crate::settings::UploadLimit;
 use crate::validation::Storable;
 
@@ -449,6 +449,7 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request) -> 
     // Only those who may upload follow an upload and its conversion.
     let latest = followed(auth, dataset).await?;
     let photos = collections::summary(&visitor, dataset).await?;
+    let reports = reports::count_waiting(&visitor, Some(dataset)).await?;
     let unfinished = if can_edit {
         unfinished(dataset).await?
     } else {
@@ -471,6 +472,8 @@ async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request) -> 
             can_edit,
             is_favourite,
             can_contact,
+            "can_report" => reports::is_offered_to(visitor.account(), can_edit),
+            reports,
             photos,
             "keep_originals" => is_owner.then_some(dataset.keep_originals),
             originals_ending,

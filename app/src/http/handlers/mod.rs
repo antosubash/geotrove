@@ -23,6 +23,7 @@ pub mod privacy;
 pub mod projects;
 pub mod proposals;
 pub mod releases;
+pub mod reports;
 pub mod rows;
 pub mod styles;
 pub mod tiles;

@@ -3,6 +3,7 @@ import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
     CheckCircleIcon,
+    FlagIcon,
     FolderIcon,
     KeyIcon,
     MagnifyingGlassIcon,
@@ -22,7 +23,7 @@ import { t } from '@/lib/i18n';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
-    const { name, auth, attention, proposals_waiting: waiting } = props;
+    const { name, auth, attention, proposals_waiting: waiting, reports_waiting: reports } = props;
     // Guests see the catalog and public datasets.
     const user = auth.user;
     const home = user ? '/datasets' : '/catalog';
@@ -64,6 +65,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {waiting > 0 && (
                         <Sidebar.Item icon={CheckCircleIcon} href="/proposals" badge={waiting}>
                             {t('To confirm')}
+                        </Sidebar.Item>
+                    )}
+                    {reports > 0 && (
+                        <Sidebar.Item icon={FlagIcon} href="/reports" badge={reports}>
+                            {t('Reports')}
                         </Sidebar.Item>
                     )}
                     {user?.is_admin && (

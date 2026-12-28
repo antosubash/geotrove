@@ -7,6 +7,7 @@ mod images;
 pub mod mcp;
 mod projects;
 mod proposals;
+mod reports;
 mod tokens;
 mod uploads;
 mod versions;

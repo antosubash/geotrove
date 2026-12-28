@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import DeletePhoto, { deleteNow } from '@/components/DeletePhoto';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import PhotosInView from '@/components/PhotosInView';
+import ReportPhoto from '@/components/ReportPhoto';
 import { addressOf, facing, named, type Photo, type PhotoPoints, takenAt } from '@/lib/photos';
 
 type Loaded = typeof import('@/lib/photo-map');
@@ -18,10 +19,11 @@ interface Props {
     placing: { id: string; name: string } | null;
     onPlace: (photo: { id: string; name: string } | null) => void;
     canEdit: boolean;
+    canReport: boolean;
     isOwner: boolean;
 }
 
-export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdit, isOwner }: Props) {
+export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdit, canReport, isOwner }: Props) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: ReturnType<Loaded['createPhotoMap']> }>();
     const [problem, setProblem] = useState<'ended' | 'two-step' | 'failed' | null>(null);
@@ -230,7 +232,8 @@ export default function PhotoMap({ datasetId, revision, placing, onPlace, canEdi
                     }}
                     onMove={canEdit ? onPlace : undefined}
                     canDelete={isOwner}
-                    focusAfterDeleting={() => element.current?.querySelector('canvas')}
+                    canReport={canReport}
+                    focusAfterwards={() => element.current?.querySelector('canvas')}
                 />
             )}
             {drawn && points && !placing && (
@@ -255,7 +258,8 @@ function ChosenPhoto({
     onClose,
     onMove,
     canDelete,
-    focusAfterDeleting,
+    canReport,
+    focusAfterwards,
 }: {
     photos: Photo[];
     /** Which of them to show first. */
@@ -264,7 +268,9 @@ function ChosenPhoto({
     /** Only for those who may give a photo another place. */
     onMove?: (photo: Photo) => void;
     canDelete: boolean;
-    focusAfterDeleting: () => HTMLElement | null | undefined;
+    canReport: boolean;
+    /** What gets it once the photo is gone, because it was deleted or reported. */
+    focusAfterwards: () => HTMLElement | null | undefined;
 }) {
     const section = useRef<HTMLElement>(null);
     // It opens below the map, where a phone may not show it.
@@ -333,10 +339,21 @@ function ChosenPhoto({
                     </Button>
                 )}
                 {onMove && <Button onClick={() => onMove(photo)}>Move on the map</Button>}
+                {canReport && (
+                    <ReportPhoto
+                        key={photo.id}
+                        photo={photo}
+                        focusAfter={focusAfterwards}
+                        onReported={() => {
+                            onClose();
+                            router.reload({ only: ['photos'] });
+                        }}
+                    />
+                )}
                 {canDelete && (
                     <DeletePhoto
                         name={photo.name}
-                        focusAfter={focusAfterDeleting}
+                        focusAfter={focusAfterwards}
                         onDelete={async () => {
                             await deleteNow(photo);
                             onClose();
