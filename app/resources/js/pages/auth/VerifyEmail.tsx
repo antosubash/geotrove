@@ -3,27 +3,28 @@ import { Form, Head, usePage } from '@inertiajs/react';
 
 import Status from '@/components/Status';
 import AuthLayout from '@/layouts/AuthLayout';
+import { t } from '@/lib/i18n';
 
 export default function VerifyEmail({ email }: { email: string }) {
     const { status } = usePage().props;
 
     return (
         <AuthLayout
-            title="Confirm your email address"
-            description={`Open the link we sent to ${email}. You can use Geotrove after that.`}
+            title={t('Confirm your email address')}
+            description={t('Open the link we sent to :email. You can use Geotrove after that.', { email })}
             footer={
                 <Link href="/logout" method="post">
-                    Log out
+                    {t('Log out')}
                 </Link>
             }
         >
-            <Head title="Confirm your email address" />
+            <Head title={t('Confirm your email address')} />
 
             <Status message={status} variant="default" className="mb-6" />
 
             <Form action="/verify-email" method="post">
                 <Button type="submit" variant="primary" className="w-full">
-                    Send a new link
+                    {t('Send a new link')}
                 </Button>
             </Form>
         </AuthLayout>

@@ -2,6 +2,7 @@ use laravel::auth::{Auth, EmailVerification};
 use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page};
+use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -44,7 +45,7 @@ pub async fn store(
         Ok(user) => user,
         // Someone registered the same address after the form was checked.
         Err(error) if db::is_unique_violation(&error) => {
-            invalid!(email => "The email has already been taken.");
+            invalid!(email => lang::get!("The email has already been taken."));
         }
         Err(error) => return Err(error),
     };

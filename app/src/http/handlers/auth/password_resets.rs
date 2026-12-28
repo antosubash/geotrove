@@ -3,6 +3,7 @@ use laravel::auth::social::Provider;
 use laravel::db::values;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
@@ -53,5 +54,5 @@ pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ResetPassword>
 
     passwords.reset(&form.email, &form.token, &form.password).await?;
 
-    Ok(redirect!(sessions::create).with("status", "Your password has been reset."))
+    Ok(redirect!(sessions::create).with("status", lang::get!("Your password has been reset.")))
 }

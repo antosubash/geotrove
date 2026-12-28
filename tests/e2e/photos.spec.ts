@@ -37,8 +37,11 @@ test('only the owner of 200 photos sees them on a map', async ({ browser }) => {
             await expect(page.getByRole('link', { name: 'To check 2' })).toBeVisible({ timeout: 1000 });
         }).toPass();
         await page.getByRole('button', { name: /^Delete photo-/ }).click();
+        // The page counts the photo as deleted before the server has answered.
+        const stored = page.waitForResponse((answer) => answer.request().method() === 'DELETE');
         await page.getByRole('button', { name: 'Delete for good' }).dblclick();
         await expect(page.getByRole('link', { name: 'To check 1' })).toBeVisible();
+        expect((await stored).status()).toBe(204);
         await page.reload();
         await expect(page.getByRole('link', { name: 'To check 1' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Withheld 0' })).toBeVisible();

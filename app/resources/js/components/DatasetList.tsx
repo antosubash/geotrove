@@ -1,6 +1,8 @@
 import { Card, Heading, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 
+import { msg, t } from '@/lib/i18n';
+
 export interface ListedDataset {
     id: string;
     title: string;
@@ -11,7 +13,7 @@ export interface ListedDataset {
     covers_to: string | null;
 }
 
-const KINDS = { raster: 'Raster', vector: 'Vector', images: 'Photos' };
+const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
 
 export default function DatasetList({ datasets, className = '' }: { datasets: ListedDataset[]; className?: string }) {
     return (
@@ -24,7 +26,7 @@ export default function DatasetList({ datasets, className = '' }: { datasets: Li
                             {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
                             <Text className="mt-2 wrap-anywhere">
                                 {[
-                                    dataset.kind && KINDS[dataset.kind],
+                                    dataset.kind && t(KINDS[dataset.kind]),
                                     years(dataset.covers_from, dataset.covers_to),
                                     dataset.owner,
                                 ]
@@ -46,5 +48,5 @@ function years(from: string | null, to: string | null): string | null {
         return first === last ? first : `${first}–${last}`;
     }
 
-    return first ? `from ${first}` : last ? `until ${last}` : null;
+    return first ? t('from :year', { year: first }) : last ? t('until :year', { year: last }) : null;
 }

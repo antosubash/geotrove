@@ -7,6 +7,7 @@ use laravel::auth::social::Provider;
 use laravel::auth::{MustVerifyEmail, RememberToken};
 use laravel::db::{self, Condition};
 use laravel::hash::PasswordHash;
+use laravel::lang;
 use laravel::model::{create, row, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -168,7 +169,7 @@ async fn settle_account(email: &str, details: Option<Details>) -> laravel::Resul
         .await?;
 
     if existing.as_ref().is_some_and(|user| user.disabled_at.is_some()) {
-        invalid!(email => "This account is disabled. Ask an administrator for help.");
+        invalid!(email => lang::get!("This account is disabled. Ask an administrator for help."));
     }
 
     match (existing, details) {
@@ -209,7 +210,7 @@ async fn settle_account(email: &str, details: Option<Details>) -> laravel::Resul
 
 /// The account was made or confirmed between showing the form and sending it.
 fn changed_meanwhile<T>() -> laravel::Result<T> {
-    invalid!(email => "This account has just changed. Open the link from your email again.");
+    invalid!(email => lang::get!("This account has just changed. Open the link from your email again."));
 }
 
 /// The dataset, if whoever offered it may still share it.
