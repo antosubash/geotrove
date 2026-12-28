@@ -46,9 +46,17 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
     const [problems, setProblems] = useState<{ id: string; name: string; text: string }[]>([]);
     const storing = useRef(new Map<string, Promise<boolean>>());
     const [isStoring, setIsStoring] = useState(false);
+    const hasProblems = problems.length > 0;
+    const hasMarks = !!marked?.length;
+    const isUnsettled = useRef(false);
+    useEffect(() => {
+        isUnsettled.current = hasProblems || hasMarks;
+    }, [hasProblems, hasMarks]);
     const stopAsking = useAskBeforeLeaving(
-        isStoring || problems.length > 0 || !!marked?.length,
-        'Not every decision is stored. Leave all the same?',
+        isStoring || hasProblems || hasMarks,
+        hasMarks
+            ? 'The places that you marked are not covered yet. Leave all the same?'
+            : 'Not every decision is stored. Leave all the same?',
     );
     const section = useRef<HTMLElement>(null);
     const seen = useRef<{ address: string; at: number }>(undefined);
@@ -76,8 +84,12 @@ export default function PhotoCheck({ ref, photos, onChange, end }: Props) {
 
     const dismiss = (id: string) => setProblems((before) => before.filter((problem) => problem.id !== id));
     const leave: Leave = async (go, otherwise) => {
-        const stored = await Promise.all(storing.current.values());
-        if (stored.includes(false) || problems.length > 0 || marked?.length) {
+        let isStored = true;
+        // The person may go on deciding and marking meanwhile.
+        while (storing.current.size > 0) {
+            isStored = !(await Promise.all(storing.current.values())).includes(false) && isStored;
+        }
+        if (!isStored || isUnsettled.current) {
             otherwise?.();
             return;
         }
