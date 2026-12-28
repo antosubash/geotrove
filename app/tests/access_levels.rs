@@ -2,7 +2,9 @@
 //! `access_matrix.rs` then tries every route.
 mod support;
 
-use app::models::{Dataset, DatasetVersion};
+use std::collections::HashSet;
+
+use app::models::{Dataset, DatasetVersion, User};
 use app::policies::{DatasetPolicy, Visitor};
 use laravel::auth::Authorizable;
 use laravel::queue;
@@ -161,6 +163,16 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
 
         hold_all_back().await?;
     }
+
+    Ok(())
+}
+
+/// The access matrix looks for the names of others in each answer. Two people with one name would each see "the other".
+#[laravel::test]
+async fn no_two_invented_people_share_a_name(_app: Application) -> laravel::Result<()> {
+    let people = User::factory().count(2000).make().await?;
+    let names: HashSet<_> = people.iter().map(|person| &person.name).collect();
+    assert_eq!(names.len(), people.len());
 
     Ok(())
 }
