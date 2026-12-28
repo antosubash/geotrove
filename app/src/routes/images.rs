@@ -1,9 +1,13 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::images;
+use crate::http::handlers::{checks, images};
 
 pub fn routes(route: &mut Router) {
     route.get("/datasets/{dataset}/images.geojson", images::index);
+    route.get("/datasets/{dataset}/check", checks::index);
+    route.post("/images/{image}/check", checks::store);
+    route.post("/images/{image}/withhold", checks::withhold);
+    route.delete("/images/{image}/withhold", checks::show_again);
     route.get("/images/{image}/original", images::original);
     route.get("/images/{image}/{size}", images::show);
     route.patch("/images/{image}", images::update);

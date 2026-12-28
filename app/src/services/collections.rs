@@ -1,7 +1,5 @@
 //! What a collection of photos shows, and what its owner changes in it.
 
-use std::collections::BTreeSet;
-
 use laravel::db::{self, Condition};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -10,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::models::{Dataset, Image, ImageState};
 use crate::policies::Visitor;
+use crate::services::checking::Show;
 
 /// The licences that a collection can have. Task 4 of the plan adds which of them allow sharing.
 pub const LICENCES: [&str; 7] = [
@@ -50,7 +49,8 @@ pub fn licence_of_photos(licence: &str) -> Option<&str> {
 /// How many photos are on the map, lists of those that cannot be there, and how far covering faces has come.
 pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Value> {
     let usable = || shown(visitor, dataset) & Image::state.ne(ImageState::Failed);
-    let covered = || shown(visitor, dataset) & Image::state.is_in([ImageState::Cleaned, ImageState::Checked]);
+    let covered = shown(visitor, dataset) & Image::state.is_in([ImageState::Cleaned, ImageState::Checked]);
+    let to_check = || shown(visitor, dataset) & Show::Open.condition();
 
     let changed_at: Option<Timestamp> = Image::query()
         .filter(shown(visitor, dataset))
@@ -67,48 +67,19 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
             .filter(shown(visitor, dataset) & Image::state.eq(ImageState::Waiting))
             .count()
             .await?,
-        "covered": Image::query().filter(covered()).count().await?,
-        "unsure": unsure(covered()).await?,
+        "covered": Image::query().filter(covered).count().await?,
+        "to_check": Image::query().filter(to_check()).count().await?,
+        "unsure": Image::query().filter(to_check() & is_unsure()).count().await?,
     }))
 }
 
-/// The covered photos that a person should look at first, with the most doubtful ones on top.
-async fn unsure(covered: Condition) -> laravel::Result<Value> {
-    let is_unsure: Condition = db::raw!(
+/// The program that covered them was unsure about something.
+fn is_unsure() -> Condition {
+    db::raw!(
         "EXISTS (SELECT 1 FROM image_runs WHERE image_runs.id = images.current_run_id
                                             AND jsonb_array_length(image_runs.unsure) > 0)"
     )
-    .into();
-    let photos = covered & is_unsure;
-    let count = Image::query().filter(photos.clone()).count().await?;
-    let first: Vec<Unsure> = db::table("images")
-        .filter(photos)
-        .join("image_runs", db::raw!("image_runs.id = images.current_run_id"))
-        .select(["images.id", "images.name", "images.current_run_id", "image_runs.unsure"])
-        .order_by(db::raw!("jsonb_array_length(image_runs.unsure)").desc())
-        .order_by("images.name")
-        .order_by("images.id")
-        .limit(LISTED)
-        .get()
-        .await?;
-    let first: Vec<_> = first
-        .into_iter()
-        .map(|photo| {
-            let places = photo.unsure.as_array().into_iter().flatten();
-            let reasons: BTreeSet<_> = places.filter_map(|place| place["reason"].as_str()).collect();
-            json!({ "id": photo.id, "name": photo.name, "run": photo.current_run_id, "reasons": reasons })
-        })
-        .collect();
-
-    Ok(json!({ "count": count, "photos": first }))
-}
-
-#[derive(db::FromRow)]
-struct Unsure {
-    id: Uuid,
-    name: String,
-    current_run_id: Option<Uuid>,
-    unsure: Value,
+    .into()
 }
 
 fn shown(visitor: &Visitor, dataset: &Dataset) -> Condition {
@@ -154,6 +125,7 @@ struct Placed {
     direction: Option<f64>,
     licence: Option<String>,
     state: ImageState,
+    withheld_at: Option<Timestamp>,
     current_run_id: Option<Uuid>,
     longitude: f64,
     latitude: f64,
@@ -171,6 +143,7 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
             "images.direction",
             "images.licence",
             "images.state",
+            "images.withheld_at",
             "images.current_run_id",
         ])
         .add_select([
@@ -193,6 +166,7 @@ pub async fn on_the_map(visitor: &Visitor, dataset: &Dataset) -> laravel::Result
                     "direction": photo.direction,
                     "licence": photo.licence,
                     "state": photo.state,
+                    "withheld": photo.withheld_at.is_some(),
                     "run": photo.current_run_id,
                 },
             })

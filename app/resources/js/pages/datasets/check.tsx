@@ -1,0 +1,109 @@
+import { Button, Heading, Text } from '@fluxui-dev/react';
+import { Head, router } from '@inertiajs/react';
+import { useState } from 'react';
+
+import PhotoCheck from '@/components/PhotoCheck';
+import AppLayout from '@/layouts/AppLayout';
+import { type CheckedPhoto, countsNow, groupOf, type Show } from '@/lib/checking';
+import { photos as countOf } from '@/lib/photos';
+
+interface Props {
+    dataset: { id: string; title: string };
+    show: Show;
+    /** How many photos at the start of the list were stepped over. */
+    skip: number;
+    counts: Record<Show | 'waiting', number>;
+    photos: CheckedPhoto[];
+}
+
+const TABS: Record<Show, string> = { open: 'To check', checked: 'Checked', withheld: 'Withheld' };
+
+export default function Check({ dataset, show, skip, counts, photos: given }: Props) {
+    const [photos, setPhotos] = useState(given);
+    const now = countsNow(counts, given, photos);
+    const addressOf = (show: Show, skip = 0) =>
+        `/datasets/${dataset.id}/check?${new URLSearchParams({ show, skip: String(skip) })}`;
+
+    // Those of this list that are still in it come before the next ones.
+    const stepped = skip + photos.filter((photo) => groupOf(photo) === show).length;
+    const left = now[show] - stepped;
+
+    return (
+        <AppLayout>
+            <Head title={`Check the photos of ${dataset.title}`} />
+
+            <div className="flex max-w-3xl flex-col gap-5">
+                <div>
+                    <Heading size="xl" level={1}>
+                        Check the photos
+                    </Heading>
+                    <Text className="mt-2 wrap-anywhere">
+                        {dataset.title}. Look for faces, number plates and anything else that others must not see. The
+                        most doubtful photos come first, with the doubtful places marked.
+                    </Text>
+                </div>
+                <nav aria-label="Photos" className="flex flex-wrap gap-2">
+                    {(Object.keys(TABS) as Show[]).map((tab) => (
+                        <Button
+                            key={tab}
+                            size="sm"
+                            variant={tab === show ? 'filled' : 'ghost'}
+                            aria-current={tab === show ? 'page' : undefined}
+                            href={addressOf(tab)}
+                        >
+                            {TABS[tab]} {now[tab].toLocaleString()}
+                        </Button>
+                    ))}
+                </nav>
+                {counts.waiting > 0 && (
+                    <Text size="sm">
+                        {countOf(counts.waiting)} still {counts.waiting === 1 ? 'waits' : 'wait'} to be covered, and can
+                        be checked after that.
+                    </Text>
+                )}
+
+                <PhotoCheck
+                    given={given}
+                    photos={photos}
+                    onChange={setPhotos}
+                    end={(pending) => (
+                        <div className="flex flex-col items-start gap-4">
+                            <Text>{endOf(show, stepped, left)}</Text>
+                            <div className="flex flex-wrap gap-3">
+                                {left > 0 && (
+                                    <Button
+                                        variant="primary"
+                                        onClick={() => {
+                                            // The next list must not hold what is only just being stored.
+                                            void pending.then(() => router.visit(addressOf(show, stepped)));
+                                        }}
+                                    >
+                                        Next photos
+                                    </Button>
+                                )}
+                                {left <= 0 && stepped > 0 && (
+                                    <Button onClick={() => void pending.then(() => router.visit(addressOf(show)))}>
+                                        Start again
+                                    </Button>
+                                )}
+                                <Button href={`/datasets/${dataset.id}`} variant="ghost">
+                                    Back to the collection
+                                </Button>
+                            </div>
+                        </div>
+                    )}
+                />
+            </div>
+        </AppLayout>
+    );
+}
+
+/** What to say after the last photo of a list. */
+function endOf(show: Show, stepped: number, left: number): string {
+    if (left > 0) return `${countOf(left)} more ${left === 1 ? 'follows' : 'follow'}.`;
+    if (show !== 'open') return stepped > 0 ? 'That was the last one.' : 'There are none.';
+
+    return stepped > 0
+        ? `${countOf(stepped)} still ${stepped === 1 ? 'has' : 'have'} to be checked.`
+        : 'There is no photo left to check.';
+}

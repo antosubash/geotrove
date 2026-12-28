@@ -6,11 +6,10 @@ use app::models::{AccessLog, Action, Dataset, DatasetKind, DatasetVersion, Image
 use app::policies::Visitor;
 use app::services::collections::{LICENCES, UNKNOWN_LICENCE};
 use app::services::details::{self, Details};
-use laravel::db;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::photos::{PLACE, archive_of, photo};
+use support::photos::{PLACE, archive_of, covered_photo, photo};
 use support::{assert_hidden, dataset_of, people, user, ways_to_ask};
 
 async fn props(app: &Application, owner: &User, dataset: &Dataset) -> Value {
@@ -90,7 +89,7 @@ async fn the_page_counts_photos_and_lists_those_without_a_place(app: Application
             "geometry": {"type": "Point", "coordinates": [PLACE.0, PLACE.1]},
             "properties": {
                 "id": placed.id, "name": "a.jpg", "taken_at": "2024-05-31T14:03:09",
-                "direction": null, "licence": "CC-BY-4.0", "state": "waiting",
+                "direction": null, "licence": "CC-BY-4.0", "state": "waiting", "withheld": false,
                 "run": placed.current_run_id,
             },
         }]})
@@ -99,42 +98,30 @@ async fn the_page_counts_photos_and_lists_those_without_a_place(app: Application
 }
 
 #[laravel::test]
-async fn the_page_says_how_far_covering_is_and_what_is_doubtful(app: Application) -> laravel::Result<()> {
+async fn the_page_says_how_far_covering_and_checking_are(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
     let version = archive_of(&dataset).await?;
-    let place = |reason: &str| json!({"edges": [0.1, 0.1, 0.2, 0.2], "reason": reason});
-    let mut ids = Vec::new();
-    for (name, unsure) in [
-        ("a.jpg", json!([])),
-        ("b.jpg", json!([place("small_face")])),
-        (
-            "c.jpg",
-            json!([place("small_face"), place("low_score"), place("low_score")]),
-        ),
-    ] {
-        let mut image = photo(&version, name, None).await?;
-        update!(image {
-            state: ImageState::Cleaned
-        })
-        .await?;
-        let run_id = image.current_run_id;
-        db::query!("UPDATE image_runs SET unsure = {unsure} WHERE id = {run_id}")
-            .update()
-            .await?;
-        ids.push((image.id, run_id));
+    let unsure = json!([{"edges": [0.1, 0.1, 0.2, 0.2], "reason": "small_face"}]);
+    for name in ["a.jpg", "b.jpg"] {
+        covered_photo(&version, name, &json!([])).await?;
+        covered_photo(&version, &format!("unsure-{name}"), &unsure).await?;
     }
+    let mut checked = covered_photo(&version, "checked.jpg", &unsure).await?;
+    update!(checked {
+        state: ImageState::Checked
+    })
+    .await?;
+    let mut withheld = covered_photo(&version, "withheld.jpg", &unsure).await?;
+    update!(withheld {
+        withheld_at: laravel::now()
+    })
+    .await?;
     photo(&version, "waits.jpg", Some(PLACE)).await?;
 
     let photos = props(&app, &owner, &dataset).await["photos"].clone();
-    assert_eq!((&photos["waiting"], &photos["covered"]), (&json!(1), &json!(3)));
-    assert_eq!(
-        photos["unsure"],
-        json!({"count": 2, "photos": [
-            {"id": ids[2].0, "run": ids[2].1, "name": "c.jpg", "reasons": ["low_score", "small_face"]},
-            {"id": ids[1].0, "run": ids[1].1, "name": "b.jpg", "reasons": ["small_face"]},
-        ]})
-    );
+    let numbers = ["waiting", "covered", "to_check", "unsure"].map(|name| photos[name].as_u64());
+    assert_eq!(numbers, [Some(1), Some(6), Some(4), Some(2)]);
     Ok(())
 }
 

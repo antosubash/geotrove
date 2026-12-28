@@ -9,6 +9,7 @@ export interface Photo {
     direction: number | null;
     licence: string | null;
     state: 'waiting' | 'cleaned' | 'checked';
+    withheld: boolean;
     /** Which copies of the photo are shown. Covering makes new ones. */
     run: string | null;
 }
@@ -33,11 +34,6 @@ export type Doubt =
     | 'cut_off_face'
     | 'too_large';
 
-export interface UnsureList {
-    count: number;
-    photos: { id: string; name: string; run: string | null; reasons: Doubt[] }[];
-}
-
 export interface Photos {
     /** When any of them changed last. */
     changed_at: string | null;
@@ -47,7 +43,9 @@ export interface Photos {
     /** How many still show faces and number plates, and in how many a program has covered those it found. */
     waiting: number;
     covered: number;
-    unsure: UnsureList;
+    /** How many of the covered ones nobody has checked or withheld, and how many of those a program was unsure about. */
+    to_check: number;
+    unsure: number;
 }
 
 const DOUBTS: Record<Doubt, string> = {

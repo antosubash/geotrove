@@ -1,5 +1,7 @@
 /** Sends a file to the server in parts. An upload that stopped continues when `uploadFile` is called again. */
 
+import { csrfToken } from '@/lib/csrf';
+
 const PARTS_AT_ONCE = 3;
 const RETRY_AFTER_SECONDS = [1, 2, 4, 8, 16];
 
@@ -127,7 +129,7 @@ async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): 
 async function send(url: string, init: RequestInit): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set('accept', 'application/json');
-    // `fetch` does not send the token by itself, and it changes when the person signs in again.
+    // Read each time, because it changes when the person signs in again.
     headers.set('x-xsrf-token', csrfToken());
 
     const response = await fetchOrStop(url, { ...init, headers });
@@ -150,12 +152,6 @@ async function send(url: string, init: RequestInit): Promise<Response> {
         default:
             throw new UploadStopped('interrupted', 'The server could not take the file.');
     }
-}
-
-function csrfToken(): string {
-    const cookie = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
-
-    return decodeURIComponent(cookie?.slice('XSRF-TOKEN='.length) ?? '');
 }
 
 /** The list of datasets sends guests to the sign-in page. */

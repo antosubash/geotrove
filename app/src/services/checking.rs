@@ -1,0 +1,197 @@
+//! What a person decides about single photos of a collection: whether the covered copy may be shown, and whether to
+//! withhold a photo that is or could be shown.
+//!
+//! Each decision holds the version's lock, as the worker that covers photos does, so neither can overlook what the
+//! other has just changed.
+
+use laravel::db::{self, Condition};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::time::civil::DateTime;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::models::{AccessLog, Action, Dataset, Deed, Details, Image, ImageState, User};
+use crate::policies::Visitor;
+use crate::services::images::lock_status;
+
+/// How many photos the page gets at once.
+const LISTED: u64 = 60;
+
+/// Which photos the page shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Show {
+    /// Those that nobody has decided about yet.
+    #[default]
+    Open,
+    Checked,
+    Withheld,
+}
+
+impl Show {
+    pub fn condition(self) -> Condition {
+        match self {
+            Self::Open => Image::state.eq(ImageState::Cleaned) & Image::withheld_at.is_null(),
+            Self::Checked => Image::state.eq(ImageState::Checked) & Image::withheld_at.is_null(),
+            // Not one that waits to be covered: the person who checks sees only covered copies.
+            Self::Withheld => is_covered() & Image::withheld_at.is_not_null(),
+        }
+    }
+}
+
+fn is_covered() -> Condition {
+    Image::state.is_in([ImageState::Cleaned, ImageState::Checked])
+}
+
+fn within(visitor: &Visitor, dataset: &Dataset) -> Condition {
+    Image::dataset_id.eq(dataset.id) & Image::visible_to(visitor)
+}
+
+/// How many photos there are of each kind.
+pub async fn counts(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Value> {
+    let count = async |kind: Condition| Image::query().filter(within(visitor, dataset) & kind).count().await;
+
+    Ok(json!({
+        "open": count(Show::Open.condition()).await?,
+        "checked": count(Show::Checked.condition()).await?,
+        "withheld": count(Show::Withheld.condition()).await?,
+        "waiting": count(Image::state.eq(ImageState::Waiting)).await?,
+    }))
+}
+
+#[derive(db::FromRow)]
+struct Listed {
+    id: Uuid,
+    name: String,
+    taken_at: Option<DateTime>,
+    state: ImageState,
+    withheld_at: Option<Timestamp>,
+    current_run_id: Option<Uuid>,
+    unsure: Value,
+}
+
+/// The next photos, the most doubtful first: those with something that is not covered, then those with the most doubts.
+pub async fn list(visitor: &Visitor, dataset: &Dataset, show: Show, skip: u64) -> laravel::Result<Vec<Value>> {
+    let photos: Vec<Listed> = db::table("images")
+        .filter(within(visitor, dataset) & show.condition())
+        .join("image_runs", db::raw!("image_runs.id = images.current_run_id"))
+        .select([
+            "images.id",
+            "images.name",
+            "images.taken_at",
+            "images.state",
+            "images.withheld_at",
+            "images.current_run_id",
+            "image_runs.unsure",
+        ])
+        .order_by(db::raw!("image_runs.unsure @> '[{{\"reason\": \"too_large\"}}]'").desc())
+        .order_by(db::raw!("jsonb_array_length(image_runs.unsure)").desc())
+        .order_by("images.name")
+        .order_by("images.id")
+        // PostgreSQL counts no further.
+        .offset(skip.min(i64::MAX.unsigned_abs()))
+        .limit(LISTED)
+        .get()
+        .await?;
+
+    Ok(photos
+        .into_iter()
+        .map(|photo| {
+            json!({
+                "id": photo.id,
+                "name": photo.name,
+                "taken_at": photo.taken_at,
+                "state": photo.state,
+                "withheld": photo.withheld_at.is_some(),
+                "run": photo.current_run_id,
+                "unsure": photo.unsure,
+            })
+        })
+        .collect())
+}
+
+/// Says that the copies of this run may be shown. A check never counts for copies that this person has not seen.
+pub async fn check(visitor: &Visitor, image: &Image, run_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let (checker, image) = held(visitor, image).await?;
+        if image.state == ImageState::Checked && image.current_run_id == Some(run_id) {
+            return Ok(());
+        }
+        if image.state != ImageState::Cleaned || image.current_run_id != Some(run_id) {
+            return Err(laravel::abort_with(
+                409,
+                "This photo has changed since you opened it. Reload the page and look at it again.",
+            ));
+        }
+
+        let (id, now): (Uuid, Timestamp) = (image.id, laravel::now().into());
+        let checked_by = i64::try_from(checker.id)?;
+        db::query!("UPDATE image_runs SET checked_by = {checked_by}, checked_at = {now} WHERE id = {run_id}")
+            .update()
+            .await?;
+        db::query!("UPDATE images SET state = 'checked', updated_at = {now} WHERE id = {id}")
+            .update()
+            .await?;
+        Ok(())
+    })
+    .await
+}
+
+/// Hides a photo from everyone but those who check it, or ends that. It works at any time, also while the photo waits
+/// to be covered. Doing it twice changes and records nothing.
+pub async fn withhold(visitor: &Visitor, image: &Image, is_withheld: bool) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let (checker, mut image) = held(visitor, image).await?;
+        if image.withheld_at.is_some() == is_withheld {
+            return Ok(());
+        }
+        let withheld_at: Option<Timestamp> = is_withheld.then(|| laravel::now().into());
+        update!(image {
+            withheld_at: withheld_at
+        })
+        .await?;
+
+        let photo = image.name.clone();
+        let (action, deed) = if is_withheld {
+            (Action::Withhold, Deed::PhotoWithheld { photo })
+        } else {
+            (Action::ShowAgain, Deed::PhotoShownAgain { photo })
+        };
+        record(visitor, checker, &image, action, deed).await
+    })
+    .await
+}
+
+/// The photo as it is now, which stays so until the transaction ends, and who is asking.
+async fn held<'a>(visitor: &'a Visitor, image: &Image) -> laravel::Result<(&'a User, Image)> {
+    let gone = || laravel::abort(404);
+    let checker = visitor.account().ok_or_else(gone)?;
+    Dataset::locked_or_404(image.dataset_id, Dataset::managed_by(visitor)).await?;
+    lock_status(image.version_id).await?.ok_or_else(gone)?;
+
+    Ok((checker, Image::find(image.id).await?.ok_or_else(gone)?))
+}
+
+/// With names, because the record must outlast the photo and the account.
+async fn record(visitor: &Visitor, person: &User, image: &Image, action: Action, deed: Deed) -> laravel::Result<()> {
+    let details = Details {
+        by: person.name_and_address(),
+        deed,
+    };
+    create!(AccessLog {
+        user_id: person.id,
+        dataset_id: image.dataset_id,
+        version_id: image.version_id,
+        image_id: image.id,
+        action: action,
+        through: visitor.through().way(),
+        token_id: visitor.token_id(),
+        details: details,
+    })
+    .await?;
+
+    Ok(())
+}

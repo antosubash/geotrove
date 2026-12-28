@@ -14,6 +14,7 @@ const at = (...places: [number, number][]): PhotoPoints => ({
             direction: null,
             licence: null,
             state: 'cleaned',
+            withheld: false,
             run: null,
         },
     })),

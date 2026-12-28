@@ -7,6 +7,7 @@ type Change = { by: string } & (
     | { kind: 'member_added' | 'member_removed'; group: string; person: string; email: string }
     | { kind: 'group_renamed'; group: string; before: string }
     | { kind: 'group_deleted'; group: string }
+    | { kind: 'photo_withheld' | 'photo_shown_again'; photo: string }
 );
 
 /** The group that lets someone in, and who added them to it. */
@@ -17,15 +18,17 @@ interface ThroughGroup {
 }
 
 interface Line {
-    action: 'download' | 'open' | 'group_change';
+    action: 'download' | 'open' | 'group_change' | 'withhold' | 'show_again';
     name: string | null;
     guest: boolean;
     version: number | null;
     through: 'browser' | 'script' | 'assistant';
-    /** What an administrator did, or how they let this person in. */
+    /** What an administrator did, how they let this person in, or what was decided about a photo. */
     details: Change | ThroughGroup | null;
     attached: boolean;
     attachment: string | null;
+    pictured: boolean;
+    photo: string | null;
     at: string;
     times: number;
 }
@@ -50,8 +53,8 @@ export default function Log({ dataset, entries }: Props) {
 
                 <Text>
                     Who opened the dataset or downloaded its file, newest first, also with a script or through an AI
-                    assistant. Of your own use, only downloads are listed. When an administrator changes a group that
-                    the dataset is open to, that is listed too.
+                    assistant. Of your own use, only downloads are listed. Changes that an administrator makes to a
+                    group that the dataset is open to are listed too, and photos that someone withholds or shows again.
                 </Text>
 
                 {entries.data.length === 0 ? (
@@ -105,7 +108,7 @@ function what(line: Line): string {
     if (line.details && line.details.kind !== 'through_group') return changed(line.details);
 
     const action = line.action === 'download' ? 'Downloaded' : 'Opened';
-    const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : '';
+    const file = line.attached ? ` ${line.attachment ?? 'an attached file'} of` : line.pictured ? photoOf(line) : '';
     const version = line.version === null ? '' : ` version ${line.version}`;
     const way = { browser: '', script: ' with a script', assistant: ' through an AI assistant' }[line.through];
     const times = line.times > 1 ? `, ${line.times} times` : '';
@@ -125,7 +128,15 @@ function changed(details: Change): string {
             return `Administrator: renamed the group “${details.before}” to “${details.group}”`;
         case 'group_deleted':
             return `Administrator: deleted the group “${details.group}”`;
+        case 'photo_withheld':
+            return `Withheld the photo ${details.photo}`;
+        case 'photo_shown_again':
+            return `Stopped withholding the photo ${details.photo}`;
     }
+}
+
+function photoOf(line: Line): string {
+    return ` ${line.photo ?? 'a photo that is gone'} of`;
 }
 
 /** Guests are counted for a whole day in UTC, so their lines have no time. */

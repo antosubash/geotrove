@@ -1,9 +1,10 @@
 //! Photos of a collection, as the import leaves them.
 
-use app::models::{Dataset, DatasetKind, DatasetVersion, Image, ImageSize, Kind, Status};
+use app::models::{Dataset, DatasetKind, DatasetVersion, Image, ImageSize, ImageState, Kind, Status};
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::{db, storage};
+use serde_json::Value;
 
 use super::version_of;
 
@@ -58,4 +59,26 @@ pub async fn photo(version: &DatasetVersion, name: &str, place: Option<(f64, f64
     .await?;
 
     Image::find_or_fail(id).await
+}
+
+/// A photo whose faces and number plates a program has covered, with what it was unsure about.
+pub async fn covered_photo(version: &DatasetVersion, name: &str, unsure: &Value) -> laravel::Result<Image> {
+    cover(photo(version, name, None).await?, unsure).await
+}
+
+/// Makes a photo look as if a program had covered it.
+pub async fn cover(mut image: Image, unsure: &Value) -> laravel::Result<Image> {
+    let run_id = image.current_run_id;
+    db::query!(
+        "UPDATE image_runs SET unsure = {unsure}, models = '[{{\"name\": \"a model\", \"version\": \"1\"}}]'
+         WHERE id = {run_id}"
+    )
+    .update()
+    .await?;
+    update!(image {
+        state: ImageState::Cleaned
+    })
+    .await?;
+
+    Ok(image)
 }

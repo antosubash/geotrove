@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod catalog;
+pub mod checking;
 pub mod collections;
 pub mod conversions;
 pub mod converter;
