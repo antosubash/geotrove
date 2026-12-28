@@ -34,6 +34,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `DELETE /api/versions/{version}/upload` | write | Gives up an unfinished upload. |
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `POST /api/versions/{version}/release` | write | Gives a ready version to everyone who sees the dataset. The first one is released by itself, unless an assistant uploaded it and others can find the dataset. |
+| `POST /api/versions/{version}/values` | read | The value of each band of a raster [at a place](#questions-about-the-data). |
 | `POST /api/versions/{version}/rows` | read | Rows of a vector file, with [filters](#questions-about-the-data). |
 | `POST /api/versions/{version}/summary` | read | Counts, sums, means, lowest and highest values of those rows. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
@@ -92,6 +93,16 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 - A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
 - A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.
 
+A raster gives its values at a place, in degrees:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/values" -d '{
+  "longitude": 15.6, "latitude": 48.4
+}'
+```
+
+`values` has one value for each band, and `null` where there is no data. A band that only says where data is (alpha) has none. Infinity comes as text. `inside` is `false` for a place outside the raster. The values are those of the copy for the map, so one may come from the pixel beside. `bands` is the number of all bands in the file, also that one. If there are more than four, the copy has only those that the map draws: the first, or the first three if they are colours. Values are as stored, without the scale and offset that some files name.
+
 The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table counts as well, for each account. Guests are counted by their network address.
 
 ## Collections of photos
@@ -129,6 +140,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
 | `read_rows` | Gives rows of a vector file that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
+| `read_values` | Gives the values of a raster at a place. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open. |

@@ -54,5 +54,13 @@
         "send": {
             "dataset_id": "{dataset}"
         }
+    },
+    "read_values": {
+        "right": "see",
+        "version": "raster",
+        "send": {
+            "dataset_id": "{dataset}",
+            "place": { "longitude": 15.6, "latitude": 48.4 }
+        }
     }
 }

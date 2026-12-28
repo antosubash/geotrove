@@ -12,15 +12,16 @@ use laravel::feature;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidationError};
-use serde_json::Value;
+use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::Semaphore;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::models::{DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
+use crate::services::tiles::{Place, Tiles};
 use crate::settings;
 
 /// The argument with which the server's own program answers one question and ends. `geotrove_tables` says why that
@@ -45,6 +46,42 @@ async fn questions() -> laravel::Result<Questions> {
     Ok(Questions {
         places: Semaphore::new(AT_ONCE),
     })
+}
+
+/// How long an answer may take.
+async fn seconds() -> laravel::Result<u64> {
+    let seconds = feature::value(settings::question_seconds).await?;
+
+    Ok(seconds.unwrap_or(settings::QUESTION_SECONDS).get().into())
+}
+
+/// The values of a raster at a place, as they stand in an answer.
+pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: Place) -> laravel::Result<Value> {
+    let mut wrong = InvalidInput::new();
+    if !(-180.0..=180.0).contains(&place.longitude) {
+        wrong.add("longitude", "The longitude has to be between -180 and 180.");
+    }
+    if !(-90.0..=90.0).contains(&place.latitude) {
+        wrong.add("latitude", "The latitude has to be between -90 and 90.");
+    }
+    if !wrong.is_empty() {
+        return Err(ValidationError::Invalid(wrong).into());
+    }
+    let (Kind::Raster, Meta::Raster(raster)) = (version.kind, Meta::of(version)?) else {
+        return Err(laravel::abort_with(422, "Only rasters have a value at each place."));
+    };
+
+    let tiles = laravel::resolve::<Tiles>().await?;
+    let seconds = seconds().await?;
+    let values = timeout(Duration::from_secs(seconds), tiles.values(files, version, place))
+        .await
+        .map_err(|_| laravel::abort_with(422, format!("The answer takes longer than {seconds} seconds.")))??;
+
+    Ok(json!({
+        "inside": values.is_some(),
+        "values": values.unwrap_or_default().into_iter().map(shown).collect::<Vec<_>>(),
+        "bands": raster.source.bands,
+    }))
 }
 
 /// Counts a question that came through a page or the API, for its token, its account or, for guests, its network.
@@ -78,8 +115,7 @@ impl Questions {
         question: Question,
     ) -> laravel::Result<Value> {
         let key = version.table_key(layer_of(version, question.layer())?);
-        let seconds = feature::value(settings::question_seconds).await?;
-        let seconds = seconds.unwrap_or(settings::QUESTION_SECONDS).get().into();
+        let seconds = seconds().await?;
         let deadline = Instant::now() + Duration::from_secs(seconds);
         let place = timeout_at(deadline, self.places.acquire())
             .await
@@ -211,5 +247,23 @@ fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<u
             "layer",
             format!("This file has {} layers. Give the number of one, from 1.", count),
         )),
+    }
+}
+
+/// JSON has no number for infinity, so that is a text.
+fn shown(value: Option<f64>) -> Value {
+    value.map_or(Value::Null, |value| {
+        Number::from_f64(value).map_or_else(|| value.to_string().into(), Value::Number)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn infinity_is_not_mistaken_for_no_data() {
+        let values = [Some(0.1), Some(f64::NEG_INFINITY), None].map(shown);
+        assert_eq!(json!(values), json!([0.1, "-inf", null]));
     }
 }

@@ -241,7 +241,9 @@ Two pull requests: first the rows of vector files, then the values of rasters at
 - **Memory:** a program that broke out of its limits in the converter could have written the file, and there are more ways to make a reader ask for gigabytes, or never end, than checks could cover. So each question gets a process of its own: the server's program, started with `answer-question`. The operating system limits its memory to 768 MiB. It gets no settings and no secrets, and the server hands it only the parts of that one table. The server ends it when the time is over. This limits what a question uses. It is no sandbox like that of the converter, which is the only place where uploaded files are opened.
 - **Text from the data** stands only in fields of the answer. A refusal names the place in the question, never a column or value of the file.
 
-**Tests.** `crates/tables/tests` compares filters, orders and summaries with SQL that GDAL runs on the test files, and tries damaged files. `app/tests/questions.rs` covers both ways in, and `app/tests/question_process.rs` tries tables that were made to use up memory and time.
+**Values.** `POST /api/versions/{version}/values` and the tool `read_values` give the value of each band at a place, from the copy for the map. `crates/tiles` reads one block for it, with the limits of a map tile. The bands of a colour count as empty only together, as on the map.
+
+**Tests.** `crates/tables/tests` compares filters, orders and summaries with SQL that GDAL runs on the test files, and tries damaged files. `crates/tiles/tests/values.rs` compares values with those of `gdallocationinfo`. `app/tests/questions.rs` covers both ways in, and `app/tests/question_process.rs` tries tables that were made to use up memory and time.
 
 ## Where the code goes
 

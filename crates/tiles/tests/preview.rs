@@ -116,21 +116,3 @@ async fn it_is_a_picture_or_nothing() {
     assert!(preview(&cog, [f64::NAN; 4], &style()).await.unwrap().is_none());
     preview(&cog, [-180.0, -90.0, 180.0, 90.0], &style()).await.unwrap();
 }
-
-/// The place of the data in degrees, as GDAL says.
-fn bounds_of(file: &std::path::Path) -> [f64; 4] {
-    let info: String = gdal("gdalinfo", &["-json", path(file)]);
-    let extent = info.split("\"wgs84Extent\"").nth(1).unwrap();
-    let numbers: Vec<f64> = extent
-        .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
-        .filter_map(|text| text.parse().ok())
-        .take(8)
-        .collect();
-    let of = |odd: usize| numbers.iter().skip(odd).step_by(2).copied();
-    [
-        of(0).fold(f64::MAX, f64::min),
-        of(1).fold(f64::MAX, f64::min),
-        of(0).fold(f64::MIN, f64::max),
-        of(1).fold(f64::MIN, f64::max),
-    ]
-}

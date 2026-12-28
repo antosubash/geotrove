@@ -190,3 +190,21 @@ pub fn decode(png: &[u8]) -> (Vec<u8>, (u32, u32)) {
     assert_eq!(info.color_type, png::ColorType::Rgba);
     (pixels, (info.width, info.height))
 }
+
+/// The place of the data in degrees, as GDAL says.
+pub fn bounds_of(file: &Path) -> [f64; 4] {
+    let info: String = gdal("gdalinfo", &["-json", path(file)]);
+    let extent = info.split("\"wgs84Extent\"").nth(1).unwrap();
+    let numbers: Vec<f64> = extent
+        .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+        .filter_map(|text| text.parse().ok())
+        .take(8)
+        .collect();
+    let of = |odd: usize| numbers.iter().skip(odd).step_by(2).copied();
+    [
+        of(0).fold(f64::MAX, f64::min),
+        of(1).fold(f64::MAX, f64::min),
+        of(0).fold(f64::MIN, f64::max),
+        of(1).fold(f64::MIN, f64::max),
+    ]
+}
