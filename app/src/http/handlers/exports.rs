@@ -116,7 +116,7 @@ async fn send(
         format,
         system: facts::crs_name(crs),
     };
-    let asker = questions::person(&visitor, &request.ip_network());
+    let asker = questions::asker(&auth, &request).await?;
     let is_guest = visitor.account().is_none();
     let mut pieces = exports.start(files, &version, asked, asker, is_guest).await?;
     // Whatever cannot be read at all is told before the download starts.
