@@ -66,6 +66,7 @@ The steps run one after the other, because each one touches files that the next 
 - The map fills the window. The panel or sheet holds, in this order: what needs attention, title, owner and facts, “Download” and “Use in a map”, the legend, the description, and then one line for each further part: details and citation, other programs, other websites, and what only the owner sees.
 - On a wide screen the legend lies on the map.
 - Each of those lines opens in place, as the folds on phones do today.
+- The fields that change the colours of a raster open below its legend. Its author changes the saved style on the style page, as today.
 - A dataset without a map, such as one that is still converted or has failed, uses the page layout.
 
 ## Step 5: Start page

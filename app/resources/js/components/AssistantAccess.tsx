@@ -1,7 +1,8 @@
-import { Heading, Switch } from '@fluxui-dev/react';
+import { Switch } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { FoldHeading } from '@/components/Fold';
 import { t } from '@/lib/i18n';
 
 /** Lets the owner decide whether AI assistants may read the dataset. */
@@ -10,9 +11,7 @@ export default function AssistantAccess({ datasetId, open }: { datasetId: string
 
     return (
         <section className="flex flex-col gap-4">
-            <Heading size="lg" level={2}>
-                {t('AI assistants')}
-            </Heading>
+            <FoldHeading size="lg">{t('AI assistants')}</FoldHeading>
             <Switch
                 label={t('AI assistants may read this')}
                 description={t(

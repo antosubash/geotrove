@@ -2,6 +2,8 @@ import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
+import type { ReactNode } from 'react';
+
 import type { Facts } from '@/lib/facts';
 import PickColumns, { type TableColumns } from '@/components/PickColumns';
 import { t } from '@/lib/i18n';
@@ -50,10 +52,12 @@ interface Props {
     isWithdrawn: boolean;
     /** Then the upload form below says what to do. */
     canUpload?: boolean;
+    /** What else can be done with the file, beside its download. */
+    children?: ReactNode;
 }
 
 /** The download of the version on the page, and for those who may edit the dataset what is happening to a newer one. */
-export default function DatasetFile({ file, attachments, latest, isWithdrawn, canUpload }: Props) {
+export default function DatasetFile({ file, attachments, latest, isWithdrawn, canUpload, children }: Props) {
     return (
         <div className="flex flex-col items-start gap-4">
             {(latest?.status === 'importing' || latest?.status === 'converting') && <Waiting latest={latest} />}
@@ -81,14 +85,17 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
                         {file.name} · {file.size}
                     </Text>
                     {/* A plain link: the browser saves the file, which Inertia cannot. */}
-                    <Button
-                        href={`/versions/${file.id}/download`}
-                        render={<a />}
-                        variant="primary"
-                        icon={ArrowDownTrayIcon}
-                    >
-                        {t('Download')}
-                    </Button>
+                    <div className="flex flex-wrap gap-3">
+                        <Button
+                            href={`/versions/${file.id}/download`}
+                            render={<a />}
+                            variant="primary"
+                            icon={ArrowDownTrayIcon}
+                        >
+                            {t('Download')}
+                        </Button>
+                        {children}
+                    </div>
                     {attachments.length > 0 && <Attachments attachments={attachments} />}
                 </>
             ) : (

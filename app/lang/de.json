@@ -1142,6 +1142,8 @@
     "Add a dataset": "Datensatz hinzufügen",
     "Open": "Öffnen",
     "Open the menu": "Menü öffnen",
+    "Change the colours": "Farben ändern",
+    "Values from :min to :max": "Werte von :min bis :max",
     "Rasters about rain since 2015": "Raster zu Regen seit 2015",
     "Search for a dataset": "Datensatz suchen",
     "No dataset that you can open matches.": "Kein Datensatz, den Sie öffnen können, passt.",

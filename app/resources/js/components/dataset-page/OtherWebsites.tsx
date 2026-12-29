@@ -1,8 +1,8 @@
-import { Heading, Select, Text } from '@fluxui-dev/react';
+import { Select, Text } from '@fluxui-dev/react';
 import { useState } from 'react';
 
 import CopyField from '@/components/CopyField';
-import Fold from '@/components/Fold';
+import Fold, { FoldHeading } from '@/components/Fold';
 import { embedLines } from '@/lib/embed-lines';
 import { t } from '@/lib/i18n';
 
@@ -16,7 +16,7 @@ export default function OtherWebsites({ address, title }: { address: string | nu
     return (
         <Fold label={t('Show on another website')}>
             <div className="flex flex-col gap-3">
-                <Heading level={2}>{t('Show on another website')}</Heading>
+                <FoldHeading>{t('Show on another website')}</FoldHeading>
                 <Text>{t('Copy these lines into the page. Everyone who visits it sees the map.')}</Text>
                 <Select
                     label={t('Height in pixels')}

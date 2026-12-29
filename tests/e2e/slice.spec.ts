@@ -56,6 +56,8 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             const drawn = await seeMap(page, tile);
             await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
 
+            // Beside the map, each long part is a line that opens.
+            await page.getByRole('button', { name: 'Share with people' }).click();
             await page.getByLabel('Email address').fill(colleague.email);
             await page.getByRole('button', { name: 'Share', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Remove access for colleague' })).toBeVisible();
@@ -109,6 +111,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         const { page } = owner;
         const { url, tiles } = shared[0]!;
         await page.goto(url);
+        await page.getByRole('button', { name: 'Upload a corrected file' }).click();
         await page.getByLabel('Upload a corrected').setInputFiles(`${root}tests/data/${files[0]!.name}`);
         await page.getByLabel('What has changed?').fill('The heights were in feet');
         await page.getByRole('button', { name: 'Upload', exact: true }).click();
@@ -116,19 +119,25 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByRole('link', { name: 'Check and release version 2' }).click({ timeout: 3 * 60_000 });
         await expect(page).toHaveURL(`${url}/versions/2`);
 
+        const details = 'Details, citation and versions';
         await colleague.page.goto(url);
+        await colleague.page.getByRole('button', { name: details }).click();
         await expect(colleague.page.getByRole('heading', { name: 'Version 1', exact: true })).toBeVisible();
         await expect(colleague.page.getByText('Version 2')).toHaveCount(0);
 
         await page.getByRole('button', { name: 'Release', exact: true }).click();
         await page.getByRole('button', { name: 'Release version 2' }).click();
+        await page.getByRole('button', { name: details }).click();
         await expect(page.getByText(/\(Version 2\)\. .*\/versions\/2$/)).toBeVisible();
 
         const tile = drawnTile(colleague.page, tiles);
         await colleague.page.goto(url);
         await seeMap(colleague.page, tile);
+        await colleague.page.getByRole('button', { name: details }).click();
         await expect(colleague.page.getByText('The heights were in feet').first()).toBeVisible();
         await colleague.page.getByRole('link', { name: 'Version 1', exact: true }).click();
+        await expect(colleague.page).toHaveURL(/\/versions\/1$/);
+        await colleague.page.getByRole('button', { name: details, expanded: false }).click();
         await expect(colleague.page.getByText(/\(Version 1\)\. .*\/versions\/1$/)).toBeVisible();
         await expect(colleague.page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
     });

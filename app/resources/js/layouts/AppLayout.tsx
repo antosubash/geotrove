@@ -24,7 +24,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import Institute from '@/components/Institute';
 import { LANGUAGES, chooseLanguage } from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
-import { isBesideMap } from '@/lib/beside-map';
+import { InPanel, isBesideMap } from '@/lib/beside-map';
 import { currentLanguage, t } from '@/lib/i18n';
 
 interface Props {
@@ -222,7 +222,7 @@ export default function AppLayout({ children, map, top }: Props) {
                     {/* Tall enough to reach the lower edge of the window, however little it holds. */}
                     <div className="relative z-10 -mt-6 min-h-[calc(38svh+1.5rem)] rounded-t-2xl bg-white p-4 pt-5 shadow-[0_-4px_16px_rgb(0_0_0/0.12)] sm:p-6 lg:mt-0 lg:min-h-0 lg:rounded-none lg:pt-4 lg:shadow-none dark:bg-zinc-800">
                         {warning}
-                        {children}
+                        <InPanel value={true}>{children}</InPanel>
                     </div>
                     {/* After the page, so that the keyboard gets there last. Its height ignores the bars of a phone's browser, which come and go. */}
                     <div

@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
-import { isBesideMap } from '@/lib/beside-map';
+import { clearOf } from '@/lib/clear-of';
 import { t } from '@/lib/i18n';
 import type { Found } from '@/lib/catalog-map';
 
@@ -63,7 +63,7 @@ export default function CatalogMap({
                 element.current,
                 outlines,
                 new URLSearchParams(query).get('bbox'),
-                clearOf(element.current),
+                clearOf(element.current, 130),
                 (found) => pick(found),
             );
             setDrawn(map);
@@ -170,12 +170,4 @@ function Picked({ datasets, onClose }: { datasets: Found[]; onClose: () => void 
             )}
         </section>
     );
-}
-
-/** What lies over the edges of the map: on a phone the search over the upper one, and the list over the lower. */
-function clearOf(element: HTMLElement) {
-    return isBesideMap() || element.clientHeight < 400
-        ? // Held sideways, a phone has no room to spare.
-          { top: 40, right: 40, bottom: 40, left: 40 }
-        : { top: 130, right: 24, bottom: 48, left: 24 };
 }
