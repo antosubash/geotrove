@@ -47,19 +47,40 @@ pub async fn remove_failed_maps(files: &LargeFiles) -> laravel::Result<usize> {
 
     let mut done = 0;
     for version in failed {
-        let id: Uuid = version.id;
         // Trouble with one must not keep the others.
-        if let Err(error) = files.remove_folder(&format!("derived/{id}")).await {
-            laravel::report(error);
-        } else if version.updated_at < settled {
-            db::query!("UPDATE dataset_versions SET derived_bytes = 0 WHERE id = {id} AND status = 'failed'")
-                .update()
-                .await?;
-            done += 1;
+        match remove_maps_if_failed(files, version.id, version.updated_at < settled).await {
+            Ok(true) => done += 1,
+            Ok(false) => {}
+            Err(error) => laravel::report(error),
         }
     }
 
     Ok(done)
+}
+
+/// Removes the maps of a version if it is still failed, and with `is_settled` is done with it. Returns whether it is.
+///
+/// Its owner may have it converted again at any moment. The lock makes that wait, or this finds it converting, so that
+/// the maps of a new conversion are never removed.
+pub async fn remove_maps_if_failed(files: &LargeFiles, id: Uuid, is_settled: bool) -> laravel::Result<bool> {
+    db::transaction(async |_| {
+        let failed = DatasetVersion::query()
+            .filter(DatasetVersion::id.eq(id) & DatasetVersion::status.eq(Status::Failed))
+            .lock_for_update()
+            .first()
+            .await?;
+        if failed.is_none() {
+            return Ok(false);
+        }
+        files.remove_folder(&format!("derived/{id}")).await?;
+        if is_settled {
+            db::query!("UPDATE dataset_versions SET derived_bytes = 0 WHERE id = {id}")
+                .update()
+                .await?;
+        }
+        Ok(is_settled)
+    })
+    .await
 }
 
 /// Sends a new job for each version that waits for one in vain. Returns how many.

@@ -21,7 +21,7 @@ use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
 use crate::services::uploads::kind_of;
-use crate::services::{deletions, versions};
+use crate::services::{conversions, deletions, versions};
 
 /// The name of the job in the queue.
 pub const NAME: &str = "versions.convert";
@@ -136,9 +136,11 @@ impl ConvertVersion {
         .await?;
         if failed > 0 {
             // An attempt that stopped halfway may have stored some of its maps.
-            let derived = format!("derived/{id}");
             match laravel::resolve::<LargeFiles>().await {
-                Ok(files) => files.remove_folder(&derived).await.unwrap_or_else(laravel::report),
+                Ok(files) => {
+                    let removed = conversions::remove_maps_if_failed(&files, id, false).await;
+                    removed.map(drop).unwrap_or_else(laravel::report);
+                }
                 Err(error) => laravel::report(error),
             }
             TellAboutFile { version_id: id }.dispatch().await?;

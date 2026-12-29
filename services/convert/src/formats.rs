@@ -1,6 +1,7 @@
 //! The formats a job may name, and what each holds that can be drawn.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 use crate::job::{Failure, Tools};
 use crate::reader::{self, Archive, Measure, Table};
@@ -262,9 +263,20 @@ pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure 
         _ => reader::PARQUET_COLUMNS,
     };
     let source = format!("/source/{}", format.source());
-    let mut columns: Vec<String> = tools.read(format, &[command, &source]).unwrap_or_default();
-    // A name with a zero byte cannot be given back to a program.
-    columns.retain(|name| !name.is_empty() && name.chars().count() <= LONGEST_COLUMN_TO_CHOOSE && !name.contains('\0'));
+    let mut columns: Vec<String> = match tools.read(format, &[command, &source]) {
+        Ok(columns) => columns,
+        // The file is to blame, so the reason stays without a choice. A fault of the system is tried again.
+        Err(Failure::Refused(_) | Failure::TooLarge) => Vec::new(),
+        Err(failure) => return failure,
+    };
+    // A name with a zero byte cannot be given back to a program, and of equal names only one can be chosen.
+    let mut seen = HashSet::new();
+    columns.retain(|name| {
+        !name.is_empty()
+            && name.chars().count() <= LONGEST_COLUMN_TO_CHOOSE
+            && !name.contains('\0')
+            && seen.insert(name.clone())
+    });
     if (2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
         Failure::Unplaced { reason, columns }
     } else {

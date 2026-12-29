@@ -12,13 +12,7 @@ export interface TableColumns {
 }
 
 export default function PickColumns({ id, from }: { id: string; from: TableColumns }) {
-    // A file of a correction may have lost a column that was chosen.
-    const before = (place: 0 | 1) => {
-        const name = from.chosen?.[place];
-
-        return name !== undefined && from.columns.includes(name) ? name : '';
-    };
-    const form = useForm({ longitude: before(0), latitude: before(1) });
+    const form = useForm({ longitude_column: from.chosen?.[0] ?? '', latitude_column: from.chosen?.[1] ?? '' });
     const { data, errors, processing } = form;
 
     function choose(event: React.SubmitEvent) {
@@ -30,10 +24,10 @@ export default function PickColumns({ id, from }: { id: string; from: TableColum
         <form onSubmit={choose} className="flex flex-col items-start gap-3 self-stretch">
             <Text>{t('Choose the columns that hold longitude and latitude, in degrees.')}</Text>
             <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-                {(['longitude', 'latitude'] as const).map((part) => (
+                {(['longitude_column', 'latitude_column'] as const).map((part) => (
                     <Select
                         key={part}
-                        label={part === 'longitude' ? t('Longitude column') : t('Latitude column')}
+                        label={part === 'longitude_column' ? t('Longitude column') : t('Latitude column')}
                         placeholder={t('Choose a column')}
                         value={data[part]}
                         error={errors[part]}
@@ -47,7 +41,11 @@ export default function PickColumns({ id, from }: { id: string; from: TableColum
                     </Select>
                 ))}
             </div>
-            <Button type="submit" variant="primary" disabled={processing || !data.longitude || !data.latitude}>
+            <Button
+                type="submit"
+                variant="primary"
+                disabled={processing || !data.longitude_column || !data.latitude_column}
+            >
                 {t('Make points')}
             </Button>
         </form>

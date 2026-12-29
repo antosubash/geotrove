@@ -35,7 +35,7 @@ async fn the_owner_chooses_the_columns_and_the_file_is_converted_again() -> lara
         seen.lock().unwrap().push(order);
         give(
             folder,
-            &json!({"ok": false, "reason": REASON, "columns": ["Ort", "east", "north"]}),
+            &json!({"ok": false, "reason": REASON, "columns": ["Ort", " east", "north "]}),
         )
     });
     let app = converter.app();
@@ -54,32 +54,32 @@ async fn the_owner_chooses_the_columns_and_the_file_is_converted_again() -> lara
 
         let latest = page(&app, &owner, &version).await;
         assert_eq!(latest["status"], "failed");
-        assert_eq!(latest["points_from"]["columns"], json!(["Ort", "east", "north"]));
+        assert_eq!(latest["points_from"]["columns"], json!(["Ort", " east", "north "]));
 
         let url = format!("/versions/{}/coordinates", version.id);
         let choose = async |longitude: &str, latitude: &str| {
             app.post(url.clone())
-                .json(json!({"longitude": longitude, "latitude": latitude}))
+                .json(json!({"longitude_column": longitude, "latitude_column": latitude}))
                 .acting_as(&owner)
                 .await
         };
-        choose("east", "gone").await.assert_status(422);
-        choose("east", "east").await.assert_status(422);
+        choose(" east", "gone").await.assert_status(422);
+        choose(" east", " east").await.assert_status(422);
         assert_eq!(fresh(&version).await?.status, Status::Failed);
 
-        choose("east", "north").await.assert_status(302);
+        choose(" east", "north ").await.assert_status(302);
         let again = fresh(&version).await?;
         assert_eq!((again.status, again.failure_reason), (Status::Converting, None));
         // Not while it is being converted.
-        choose("north", "east").await.assert_status(409);
+        choose("north ", " east").await.assert_status(409);
 
         work(&app).await;
         let orders = orders.lock().unwrap().clone();
         assert_eq!(orders.len(), 2);
         assert_eq!(orders[0].get("coordinates"), None);
-        assert_eq!(orders[1]["coordinates"], json!(["east", "north"]));
+        assert_eq!(orders[1]["coordinates"], json!([" east", "north "]));
         let latest = page(&app, &owner, &version).await;
-        assert_eq!(latest["points_from"]["chosen"], json!(["east", "north"]));
+        assert_eq!(latest["points_from"]["chosen"], json!([" east", "north "]));
         converter.assert_clean().await
     })
     .await

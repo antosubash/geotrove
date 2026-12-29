@@ -17,16 +17,19 @@ use crate::validation::Storable;
 #[validate(anyone)]
 pub struct Columns {
     #[validate(required, max_length(200), Storable, label = "longitude column")]
-    longitude: String,
+    longitude_column: String,
     #[validate(required, max_length(200), Storable, label = "latitude column")]
-    latitude: String,
+    latitude_column: String,
 }
 
 /// Converts a file that made no points again, with these columns. It stays the same version.
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let version = DatasetVersion::editable_or_404(&auth, id).await?;
-    let Columns { longitude, latitude } = request.validate::<Columns>().await?;
+    let Columns {
+        longitude_column: longitude,
+        latitude_column: latitude,
+    } = request.validate::<Columns>().await?;
     let visitor = Visitor::of(&auth).await?;
 
     db::transaction(async |_| {
@@ -49,10 +52,10 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             ));
         };
         if !(columns.contains(&longitude) && columns.contains(&latitude)) {
-            invalid!(longitude => lang::get!("Choose columns of this file."));
+            invalid!(longitude_column => lang::get!("Choose columns of this file."));
         }
         if longitude == latitude {
-            invalid!(latitude => lang::get!("Choose two different columns."));
+            invalid!(latitude_column => lang::get!("Choose two different columns."));
         }
 
         let chosen = Some([longitude.clone(), latitude.clone()]);

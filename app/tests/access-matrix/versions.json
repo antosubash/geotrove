@@ -16,8 +16,8 @@
         "right": "edit",
         "version": "raster",
         "send": {
-            "longitude": "east",
-            "latitude": "north"
+            "longitude_column": "east",
+            "latitude_column": "north"
         },
         "answer": "409"
     },

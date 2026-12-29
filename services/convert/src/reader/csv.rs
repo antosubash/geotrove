@@ -205,12 +205,17 @@ fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Resul
 /// The names of the columns, for an owner to choose from.
 pub fn columns(source: &str) -> Result<Vec<String>, Refusal> {
     let mut header = Vec::new();
-    rows(source, delimiter(source)?, |row, fields| {
-        if row == 0 {
-            header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
+    let read = rows(source, delimiter(source)?, |row, fields| {
+        if row > 0 {
+            // Only the first row is wanted, and the file may be large.
+            return Err(refuse(""));
         }
+        header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
         Ok(())
-    })?;
+    });
+    if header.is_empty() {
+        read?;
+    }
     Ok(header)
 }
 
