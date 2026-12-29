@@ -65,6 +65,7 @@ You can open public datasets without an account. For an account we need a name a
 - [Name of the email provider], which delivers our emails.
 - [Name of the sign-in provider, such as our own sign-in system, Microsoft or Google], if you log in with an institute account.
 - [Name of the AI provider], if someone asks for a draft by AI: the title, description and keywords of the dataset, and names from its file, such as those of columns. It does not learn who asked. [Delete this line if you use no AI provider, or a server of your own.]
+- [Name of the AI provider], if someone asks the catalog a question: the question and the date. It does not learn who asked. [Delete this line if you use no AI provider, or a server of your own.]
 - [Others, or delete this line.]
 [We do not sell your data.]
 [We do not transfer data to countries outside the European Economic Area. / Data is transferred to (country), because (reason). It is protected by (adequacy decision, standard contractual clauses). You can get a copy from (address).]
@@ -137,6 +138,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
 - [Name des Anmeldedienstes, etwa unser eigenes Anmeldesystem, Microsoft oder Google], wenn Sie sich mit einem Institutskonto anmelden.
 - [Name des KI-Anbieters], wenn jemand einen Entwurf durch KI anfordert: Titel, Beschreibung und Schlagwörter des Datensatzes und Namen aus seiner Datei, etwa die der Spalten. Wer gefragt hat, erfährt der Anbieter nicht. [Diese Zeile löschen, wenn Sie keinen KI-Anbieter oder einen eigenen Server verwenden.]
+- [Name des KI-Anbieters], wenn jemand dem Katalog eine Frage stellt: die Frage und das Datum. Wer gefragt hat, erfährt der Anbieter nicht. [Diese Zeile löschen, wenn Sie keinen KI-Anbieter oder einen eigenen Server verwenden.]
 - [Weitere, oder diese Zeile löschen.]
 [Wir verkaufen Ihre Daten nicht.]
 [Wir übermitteln keine Daten in Länder außerhalb des Europäischen Wirtschaftsraums. / Daten werden nach (Land) übermittelt, weil (Grund). Sie sind geschützt durch (Angemessenheitsbeschluss, Standardvertragsklauseln). Eine Kopie erhalten Sie bei (Adresse).]

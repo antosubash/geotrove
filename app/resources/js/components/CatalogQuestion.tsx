@@ -3,7 +3,7 @@ import { SparklesIcon } from '@fluxui-dev/react/icons';
 import { router, usePage } from '@inertiajs/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
-import { askCatalog, type Asked } from '@/lib/asking';
+import { askCatalog, type Provider } from '@/lib/asking';
 import { msg, t } from '@/lib/i18n';
 
 /** What the page calls the filters, by the names that the server uses. */
@@ -19,7 +19,7 @@ const FILTERS: Record<string, string> = {
 };
 
 /** A field for a question in plain words, which opens the catalog with the filters that answer it. */
-export default function CatalogQuestion({ asked, onAnswer }: { asked: Asked; onAnswer: () => void }) {
+export default function CatalogQuestion({ asked, onAnswer }: { asked: Provider; onAnswer: () => void }) {
     const { url } = usePage();
     const [question, setQuestion] = useState('');
     const [isAsking, setIsAsking] = useState(false);

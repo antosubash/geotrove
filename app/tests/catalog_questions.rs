@@ -4,10 +4,12 @@ mod support;
 
 use app::models::{Kind, Status, User};
 use app::services::asking::{Answer, Asker};
+use app::services::drafts::{Draft, Drafter};
 use app::settings::{self, AiAddress, AiModel, AiProvider, Secret};
 use laravel::ai::{Agent, AgentFake, Reply};
 use laravel::db;
 use laravel::feature;
+use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -244,7 +246,8 @@ async fn the_question_is_not_stored(app: Application) -> laravel::Result<()> {
         .form([("question", SECRET.repeat(100).as_str())])
         .acting_as(&ada)
         .await
-        .assert_redirect_contains("/");
+        .assert_redirect_contains("/")
+        .assert_session_missing("_old_input.question");
 
     let tables: Vec<String> = db::table("pg_tables")
         .filter(db::raw!("schemaname = current_schema()"))
@@ -271,9 +274,24 @@ async fn questions_share_the_limit_for_a_day_with_the_drafts(app: Application) -
     let fake = answers(rain_in_austria());
     let ada = user().await?;
 
-    ask(&app, &ada, QUESTION).await.assert_ok();
+    // A draft uses the one request of the day.
+    let _drafts = Drafter::fake().reply_with(|_| Draft {
+        title: "Snow".into(),
+        description: "Snow.".into(),
+        keywords: vec!["snow".into()],
+    });
+    let mut dataset = dataset_of(&ada).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    app.post(format!("/datasets/{}/details/draft", dataset.id))
+        .json(json!({}))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
     ask(&app, &ada, QUESTION).await.assert_invalid(&["question"]);
-    fake.assert_prompted_times(1);
+    fake.assert_not_prompted();
 
     Ok(())
 }

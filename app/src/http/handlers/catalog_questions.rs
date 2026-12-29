@@ -25,7 +25,7 @@ pub async fn store(auth: Auth<User>, request: Request) -> laravel::Result<Json<V
     let found = asking::filters(&service, &person, &asked.question).await?;
 
     Ok(Json(json!({
-        "filters": found.filters.into_iter().collect::<std::collections::BTreeMap<_, _>>(),
+        "filters": found.filters,
         "left_out": found.left_out,
     })))
 }

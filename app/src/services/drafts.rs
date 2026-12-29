@@ -120,7 +120,7 @@ pub async fn write(service: &Service, visitor: &Visitor, person: &User, dataset:
     let version = DatasetVersion::known_to_assistants(dataset).await?;
     let prompt = known(dataset, version.as_ref())?.to_string();
     if !ai::may_ask(person).await? {
-        invalid!(draft => lang::get!("You have asked for many drafts lately. Try again in a few hours."));
+        invalid!(draft => lang::get!("You have asked the AI very often lately. Try again in a few hours."));
     }
     // Before anything is sent, so that nothing leaves without a line.
     AccessLog::drafted(

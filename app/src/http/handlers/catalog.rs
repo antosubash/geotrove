@@ -50,11 +50,11 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
     });
     let choices = catalog::choices(&visitor).await?;
     // Only for those whom the route of the question lets through, and only while a provider is set.
-    let may_ask = visitor
+    let is_offered = visitor
         .account()
         .is_some_and(|person| person.email_verified_at.is_some());
     let question = match Service::current().await? {
-        Some(service) if may_ask => Some(json!({ "to": service.name(), "is_in_house": service.is_in_house() })),
+        Some(service) if is_offered => Some(json!({ "to": service.name(), "is_in_house": service.is_in_house() })),
         _ => None,
     };
 

@@ -3,6 +3,8 @@
 //! The model only fills the form that a person could fill: `catalog::filters` checks what it says, and the catalog
 //! searches as it always does. So a question finds nothing that the same filters would not.
 
+use std::collections::BTreeMap;
+
 use laravel::ai::{Agent, Schema};
 use laravel::lang;
 use laravel::validation::invalid;
@@ -61,7 +63,7 @@ impl Agent for Asker {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Found {
     /// By the names of the fields of the catalog's address. Only those that are set.
-    pub filters: Vec<(&'static str, String)>,
+    pub filters: BTreeMap<&'static str, String>,
     pub left_out: Vec<&'static str>,
 }
 

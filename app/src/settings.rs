@@ -182,7 +182,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
              AI assistants may not read. Turn it on only if nothing leaves the institute"
         }
         "ai_requests_per_day" => {
-            "How many drafts by AI each person may ask for in a row. The allowance fills up again over a day"
+            "How many drafts and questions each person may ask the AI for in a row. The allowance fills up again over a day"
         }
         _ => return None,
     })

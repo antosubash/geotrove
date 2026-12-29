@@ -8,7 +8,7 @@ import CatalogQuestion from '@/components/CatalogQuestion';
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Pagination from '@/components/Pagination';
 import AppLayout from '@/layouts/AppLayout';
-import type { Asked } from '@/lib/asking';
+import type { Provider } from '@/lib/asking';
 import { t, tc } from '@/lib/i18n';
 import { useWide } from '@/lib/use-wide';
 import { licenceName } from '@/lib/licence';
@@ -27,7 +27,7 @@ interface Filters {
 interface Props {
     filters: Filters;
     /// Who gets a question. Nothing for guests, and while no provider is set.
-    question: Asked | null;
+    question: Provider | null;
     /// Of the datasets that the person may find.
     licences: string[];
     keywords: string[];
