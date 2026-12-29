@@ -159,7 +159,7 @@ For every situation and person, one more test compares the page with the catalog
 | `projects` | `access` gains `internal` | #40 |
 | `dataset_versions` | `withdrawn_at nullable`, `withdrawn_reason nullable` | #27 |
 | `dataset_versions` | `released_at nullable`, `needs_release bool`, false by default, `change_note nullable`, `checksum nullable` (SHA-256 of the original) | #43 |
-| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; for an archive of photos the size of the photos and their copies; empty for versions converted before #49 | #49 |
+| `dataset_versions` | `derived_bytes bigint nullable`, the size of everything made from the original, so #47 adds its tables; for an archive of photos the size of the photos and their copies; empty for versions converted before #49; 0 on a failed version once its stored maps are removed (#340) | #49 |
 | `dataset_deletions` | `id, dataset_id, version_id nullable, deleted_at, files_deleted_at nullable`, without foreign keys. A deleted dataset has one row without a version, and one for each version | #27 |
 | `version_styles` | `id`, `version_id` unique, `style jsonb, updated_by nullable, timestamps` | #45 |
 | `attachments` | `id uuid, version_id, name, size_bytes, checksum, key` | #50 |

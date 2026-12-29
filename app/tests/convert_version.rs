@@ -705,7 +705,12 @@ async fn the_clean_up_removes_the_maps_of_a_failed_conversion() -> laravel::Resu
         let files = app.resolve::<LargeFiles>().await;
         let owner = user().await?;
         let mut versions = Vec::new();
-        for (status, hours_ago) in [(Status::Failed, 3), (Status::Failed, 0), (Status::Converting, 3)] {
+        for (status, hours_ago) in [
+            (Status::Failed, 3),
+            (Status::Failed, 0),
+            (Status::Converting, 3),
+            (Status::Ready, 3),
+        ] {
             let mut version = uploaded(&app, &owner).await?;
             update!(version { status: status }).await?;
             let (id, then) = (version.id, Timestamp::from(laravel::now().minus(hours_ago.hours())));
@@ -725,7 +730,7 @@ async fn the_clean_up_removes_the_maps_of_a_failed_conversion() -> laravel::Resu
             left.push((is_stored, bytes));
         }
         // A worker that was taken over may still store a map a while after the failure, so a fresh one is looked at again.
-        assert_eq!(left, [(false, Some(0)), (false, None), (true, None)]);
+        assert_eq!(left, [(false, Some(0)), (false, None), (true, None), (true, None)]);
         // The originals stay.
         assert!(files.size(&versions[0].original_key).await?.is_some());
 

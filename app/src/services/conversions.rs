@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 
 use crate::jobs::{ConvertVersion, convert_version, cover_photos};
 use crate::models::{DatasetVersion, Status};
+use crate::services::deletions::LATEST_WRITE_HOURS;
 use crate::services::large_files::LargeFiles;
 use crate::services::lost_jobs;
 use crate::services::scratch::Scratch;
@@ -33,10 +34,8 @@ pub async fn remove_leftovers(scratch: &Scratch) -> laravel::Result<usize> {
     Ok(removed)
 }
 
-/// A worker that was taken over may still store a map this long after its conversion has failed.
-const LATEST_WRITE_HOURS: i64 = 2;
-
 /// Removes the maps that failed conversions left in the storage, which the job could not do if the storage was down.
+/// A worker that was taken over may still store a map a while after the failure, so a fresh one is looked at again.
 /// A failed version with `derived_bytes` of 0 is done with. Returns how many were finished.
 pub async fn remove_failed_maps(files: &LargeFiles) -> laravel::Result<usize> {
     let failed = DatasetVersion::query()
