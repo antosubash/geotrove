@@ -20,6 +20,7 @@ use super::shapes::{Searches, Shape};
 use super::{catalog, details, shapes};
 use crate::models::{Dataset, DatasetKind, DatasetVersion};
 use crate::policies::Visitor;
+use crate::services::places::Person;
 use crate::settings;
 
 pub const VERSION: &str = "1.1.0";
@@ -246,13 +247,18 @@ pub struct Page {
 
 /// The page, or what is wrong with the search. A shape is checked here, because only the database knows what it costs,
 /// and its search waits for a place and has a time limit.
-pub async fn page(visitor: Visitor, search: Search, searches: &Searches) -> laravel::Result<Result<Page, Wrong>> {
+pub async fn page(
+    visitor: Visitor,
+    network: &str,
+    search: Search,
+    searches: &Searches,
+) -> laravel::Result<Result<Page, Wrong>> {
     let Some(Area::Shape(shape)) = search.area.clone() else {
         return Ok(Ok(found(&visitor, &search).await?));
     };
     let limit = feature::value(settings::search_seconds).await?;
     let limit = Duration::from_secs(limit.unwrap_or_default().get());
-    let Some(place) = searches.place(visitor.account().is_none(), limit).await? else {
+    let Some(place) = searches.place(&Person::of(&visitor, network), limit).await? else {
         return Err(laravel::abort_with(
             429,
             lang::get!("Geotrove is busy with other searches by a shape. Try again in a minute."),
