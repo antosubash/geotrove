@@ -86,7 +86,7 @@ A dataset's page has a part **Use in QGIS and other programs**. It shows the add
 | Raster | **Add WMS/WMTS Layer** | The map, with the colours of the dataset page |
 | Vector | **Add WFS / OGC API - Features Layer** | The shapes with their attributes |
 
-A vector file that was uploaded some time ago may give an address of map tiles instead, with **Add Vector Tile Layer**. Such an address names one version, so change it after a new release, and tiles simplify the shapes. Upload the file again to get its whole shapes and every row.
+A vector file that was uploaded some time ago may give an address of map tiles instead, with **Add Vector Tile Layer**. Such an address names one version, so change it after a new release, and tiles simplify the shapes. Upload the file again to get its shapes whole, with every row that has one.
 
 Public datasets need no token. For the others, create one under **Access tokens**, in the menu under your name or initials, and choose **A script**. In QGIS, add it to the connection under **Authentication**: a configuration of the type **API Header**, with the key `Authorization` and the value `Bearer` followed by a space and the token. A token is like a password: keep it to yourself.
 

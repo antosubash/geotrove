@@ -1677,7 +1677,7 @@
     "Type": "Art",
     "Type delete to confirm": "Zur Bestätigung delete eingeben",
     "Type the word delete to confirm.": "Geben Sie zur Bestätigung das Wort delete ein.",
-    "Under Authentication, add a configuration of the type API Header, with the key Authorization and as value Bearer, a space and your token.": "Fügen Sie unter Authentifizierung eine Konfiguration vom Typ API Header hinzu, mit dem Schlüssel Authorization und als Wert Bearer, einem Leerzeichen und Ihrem Token.",
+    "Under Authentication, add a configuration of the type API Header, with the key Authorization and as value Bearer, a space and your token.": "Fügen Sie unter Authentifizierung eine Konfiguration vom Typ API Header hinzu, mit dem Schlüssel Authorization und als Wert Bearer, ein Leerzeichen und Ihr Token.",
     "Under which terms others may use the data.": "Zu welchen Bedingungen andere die Daten nutzen dürfen.",
     "Unfinished uploads and imports count too.": "Unfertige Uploads und Importe zählen mit.",
     "Unit of :name": "Einheit von :name",
