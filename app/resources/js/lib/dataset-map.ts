@@ -341,6 +341,13 @@ export function setLayers(map: Map, layers: MapLayer[]): void {
     redrawn.forEach(([layer, version]) => drawLayer(map, layer, { version }, () => state.close()));
 }
 
+/** The shapes of one layer of a dataset on a map with several, as far as the map has loaded them. */
+export function shapesOf(map: Map, id: string, sourceLayer: string) {
+    const layer = states.get(map)?.layers.find((one) => one.id === id);
+
+    return layer && map.getSource(layer.source) ? map.querySourceFeatures(layer.source, { sourceLayer }) : [];
+}
+
 /** Gives the map its whole style again. MapLibre changes only what differs, and keeps the tiles of the rest. */
 function redraw(map: Map): void {
     const state = states.get(map)!;

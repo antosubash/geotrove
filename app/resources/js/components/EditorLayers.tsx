@@ -5,6 +5,7 @@ import { Button, Card, Checkbox, Heading, Input, Text } from '@fluxui-dev/react'
 import { useState } from 'react';
 
 import EditorLayerParts from '@/components/EditorLayerParts';
+import LayerColours from '@/components/LayerColours';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { moved } from '@/lib/map-draft';
@@ -17,10 +18,11 @@ type EditorLayersProps = {
     /** By version. A layer has its choices once its version is here. */
     maps: Record<string, MapVersion>;
     keyOf: (id: string) => string;
+    valuesInView: (key: string, sourceLayer: string) => (column: string) => string[];
     onChange: (update: (layers: ContentLayer[]) => ContentLayer[]) => void;
 };
 
-export default function EditorLayers({ layers, sources, maps, keyOf, onChange }: EditorLayersProps) {
+export default function EditorLayers({ layers, sources, maps, keyOf, valuesInView, onChange }: EditorLayersProps) {
     const [dragged, setDragged] = useState<number>();
 
     const set = (id: string, change: Partial<ContentLayer>) =>
@@ -110,6 +112,14 @@ export default function EditorLayers({ layers, sources, maps, keyOf, onChange }:
                                             map={maps[layer.version_id]}
                                             layer={layer}
                                             onChange={(change) => set(key, change)}
+                                        />
+                                    )}
+                                    {maps[layer.version_id] && (
+                                        <LayerColours
+                                            map={maps[layer.version_id]}
+                                            layer={layer}
+                                            valuesInView={(sourceLayer) => valuesInView(key, sourceLayer)}
+                                            onChange={(style) => set(key, { style })}
                                         />
                                     )}
                                     <label className="flex flex-col gap-1 text-sm font-medium text-zinc-800 dark:text-zinc-100">

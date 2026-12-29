@@ -257,3 +257,15 @@ export function legendOf(style: LayerStyle | undefined, fallback: string): { col
         ? [{ colour: other, text: `Below ${style.stops[0]!.value}` }, ...entries]
         : [...entries, { colour: other, text: 'Other' }];
 }
+
+/** The values that a column has in these shapes of a map, each once and in order. */
+export function columnValues(features: { properties: Record<string, unknown> }[], column: string): string[] {
+    const values = features.flatMap((feature) => {
+        const value = feature.properties[column];
+        const usable = ['string', 'number', 'boolean'].includes(typeof value) && value !== '';
+
+        return usable ? [String(value as string | number | boolean)] : [];
+    });
+
+    return [...new Set(values)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
