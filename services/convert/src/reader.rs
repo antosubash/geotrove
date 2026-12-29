@@ -44,6 +44,8 @@ pub const FIND_AREAS: &str = "find-areas";
 pub const TABLE: &str = "read.csv";
 /// Asks for a table of which each row says which row of the original it is, from 1.
 pub const NUMBERED: &str = "numbered";
+/// The layer in the copy of a GeoPackage that the shapes are written from.
+pub const FEATURES_LAYER: &str = "f";
 /// The column of the table that holds the shapes.
 const SHAPE: &str = "geom_wkt";
 /// GDAL reads no more columns than this from a table.
@@ -294,10 +296,16 @@ struct Writer {
 }
 
 impl Writer {
-    fn numbered(path: Option<&str>, columns: &[(&str, &str)], numbered: bool) -> io::Result<Self> {
-        let number = geoparquet::free_name("row_number", columns.iter().map(|(name, _)| *name));
-        let added = numbered.then_some((number.as_str(), "Integer64"));
-        let columns: Vec<(&str, &str)> = added.into_iter().chain(columns.iter().copied()).collect();
+    /// A numbered table is for the shapes that are searched by area. It names its columns by their place, the number
+    /// of the row first, as `geopackage::FEATURES_LAYER` does.
+    fn create(path: Option<&str>, columns: &[(&str, &str)], numbered: bool) -> io::Result<Self> {
+        let places: Vec<String> = (0..=columns.len()).map(|number| format!("c{number}")).collect();
+        let columns: Vec<(&str, &str)> = if numbered {
+            let kinds = ["Integer64"].into_iter().chain(columns.iter().map(|(_, kind)| *kind));
+            places.iter().map(String::as_str).zip(kinds).collect()
+        } else {
+            columns.to_vec()
+        };
         let file = match path {
             Some(path) => {
                 let types: Vec<&str> = ["WKT"]

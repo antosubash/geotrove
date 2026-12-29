@@ -304,7 +304,7 @@ impl Survey {
 pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal> {
     let survey = Survey::of(source)?;
     let columns = survey.columns();
-    let mut writer = Writer::numbered(Some(table), &columns, numbered)?;
+    let mut writer = Writer::create(Some(table), &columns, numbered)?;
     rows(source, survey.delimiter, |row, fields| {
         let Some((x, y)) = survey.place_of(fields).filter(|_| row > 0) else {
             return Ok(());

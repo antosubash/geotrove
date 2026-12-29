@@ -264,7 +264,7 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
     let shown: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
 
     let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();
-    let mut writer = Writer::numbered(table, &header, numbered)?;
+    let mut writer = Writer::create(table, &header, numbered)?;
     let most = std::fs::metadata(source)?
         .len()
         .saturating_mul(MOST_EXPANSION)

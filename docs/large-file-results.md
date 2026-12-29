@@ -157,7 +157,7 @@ Measured on 28 December 2026 with the converter's release build on the cloud mac
 
 | | |
 | --- | --- |
-| Writing the shapes and their index, within the whole conversion of 171 s | 6 s |
+| Writing the shapes and their index, within the whole conversion of 170 s | 7 s |
 | The file with the shapes | 870 MB, and 8.5 MB for the list of rows |
 | Memory of GDAL while writing it, alone | 216 MB |
 | A box with 1,000 shapes | 20 ms, 12 reads of 3 MB in all |
@@ -172,9 +172,11 @@ GDAL writes the shapes to a temporary file before it sorts them, and removes the
 
 | Upload | Size | Reserved | Most disk used |
 | --- | --- | --- | --- |
-| GeoPackage, polygons | 963 MB | 9.7 GB | 2.9 GB |
-| CSV, 1.5 million points | 96 MB | 1.3 GB | 1.1 GB |
+| GeoPackage, polygons | 963 MB | 9.7 GB | 3.8 GB |
+| CSV, 1.5 million points | 96 MB | 1.6 GB | 1.1 GB |
 | Zipped Shapefile, 250,000 polygons | 66 MB | 2.2 GB | 0.6 GB |
-| GeoJSON, 250,000 polygons | 322 MB | 3.3 GB | 0.6 GB |
+| GeoJSON, 250,000 polygons | 322 MB | 3.3 GB | 0.8 GB |
 
-The CSV had little to spare, so the room set aside for CSV and GeoParquet files now allows 100 bytes more for each row. GDAL's memory grows with the number of shapes, which matters before the upload limit rises to 300 GB.
+The CSV had little to spare before the room set aside for CSV and GeoParquet files was raised by 100 bytes for each row. The GeoPackage takes more than at first, because its layer is copied once more with declared types, so that no value is cut short.
+
+GDAL's memory grows with the number of shapes: 10 million points took 1 GB in `ogr2ogr` alone. That holds for the 1 GB limit, but not for 300 GB, so the index has to be written another way before the limit rises that far. The list of rows is written straight to disk and does not grow in memory.

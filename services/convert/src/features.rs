@@ -5,7 +5,7 @@ use std::fs;
 
 use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
-use crate::reader::{self, geoparquet::free_name};
+use crate::reader::{self, FEATURES_LAYER};
 use crate::table::{self, Spec};
 use crate::vector::quoted;
 
@@ -36,21 +36,8 @@ const WRITTEN: &[&str] = &[
 
 /// From the copy of a layer that the attribute table is made from, so that both number the rows alike.
 pub fn from_copy(tools: &Tools, format: Format, spec: &Spec, number: usize) -> Result<(), Failure> {
-    // Selected by its own name, the number would be the key of the features and not a column of them.
-    let taken = spec
-        .columns
-        .iter()
-        .map(|(name, ..)| name.as_str())
-        .chain([spec.row_column.as_str()]);
-    let number_column = free_name(&spec.row_column, taken);
-    let (row, shape) = (quoted(&spec.row_column), quoted(&spec.shape_column));
-    let numbered = [shape.clone(), format!("{row} + 0 AS {}", quoted(&number_column))];
-    let columns = spec.columns.iter().map(|(name, ..)| quoted(name));
-    let columns: Vec<String> = numbered.into_iter().chain(columns).collect();
-    let sql = format!(
-        "SELECT {} FROM t WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})",
-        columns.join(", ")
-    );
+    let shape = quoted(&spec.shape_column);
+    let sql = format!("SELECT * FROM {FEATURES_LAYER} WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})");
     let features = name(number);
     let args = [&["-if", "GPKG"], WRITTEN, &["-sql", &sql, &features, table::COPY]].concat();
     formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
@@ -64,6 +51,8 @@ pub fn from_upload(tools: &Tools, format: Format, number: usize) -> Result<(), F
     };
     let features = name(number);
     let mut args = format.open_options().to_vec();
+    // The number of the row is one column more than GDAL reads from a table by itself.
+    args.extend(["--config", "OGR_CSV_MAX_FIELD_COUNT", "2100"]);
     args.extend(WRITTEN);
     if let Some(system) = input.system() {
         args.extend(["-s_srs", system]);

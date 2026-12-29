@@ -7,7 +7,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 
 use super::geoparquet::{self, Datum, Kind, Rows};
-use super::{Refusal, refuse};
+use super::{FEATURES_LAYER, Refusal, refuse};
 use crate::table::Spec;
 use crate::vector::quoted;
 
@@ -20,7 +20,7 @@ fn damaged<E>(_: E) -> Refusal {
 
 pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
     let spec: Spec = serde_json::from_slice(&fs::read(spec)?).map_err(std::io::Error::from)?;
-    let database = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(damaged)?;
+    let database = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(damaged)?;
 
     // Every column of the copy, apart from the number of the row and the shape.
     let mut described = database
@@ -39,6 +39,7 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
     }
 
     let mut columns = Vec::new();
+    let mut kinds = Vec::new();
     for (name, (given, kind, sub_type)) in names.iter().zip(&spec.columns) {
         let mut kind = Kind::of(kind, sub_type.as_deref());
         match kind {
@@ -47,6 +48,7 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
             _ => {}
         }
         columns.push((given.as_str(), kind));
+        kinds.push(kind);
     }
     let mut rows = Rows::create(table, &columns, &spec.shape_name, spec.crs.as_ref())?;
 
@@ -76,7 +78,49 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
         }
     }
     rows.finish()?;
-    Ok(())
+    drop(found);
+    drop(statement);
+    prepare_features(&database, &spec, &names, &kinds).map_err(damaged)
+}
+
+/// Copies the rows to a layer whose columns are declared as the attribute table has them, so that GDAL cuts no number
+/// short. The columns are named by their place, the number of the row first: GDAL drops a column whose name differs
+/// from another only in case, or means the key of the row to the database.
+fn prepare_features(database: &Connection, spec: &Spec, names: &[&String], kinds: &[Kind]) -> rusqlite::Result<()> {
+    let shape = quoted(&spec.shape_column);
+    let shape_type: String = database.query_row(
+        "SELECT type FROM pragma_table_info('t') WHERE name = ?1",
+        [&spec.shape_column],
+        |row| row.get(0),
+    )?;
+    let declared = |kind: &Kind| match kind {
+        Kind::Boolean => "BOOLEAN",
+        Kind::Int16 => "SMALLINT",
+        Kind::Int32 => "MEDIUMINT",
+        Kind::Int64 => "INTEGER",
+        Kind::Float64 => "REAL",
+        Kind::Date => "DATE",
+        Kind::DateTime { .. } => "DATETIME",
+        Kind::Text => "TEXT",
+    };
+    let columns: String = (1..)
+        .zip(kinds)
+        .map(|(number, kind)| format!(", c{number} {}", declared(kind)))
+        .collect();
+    let values: String = names.iter().map(|name| format!(", {}", quoted(name))).collect();
+    let row = quoted(&spec.row_column);
+    let layer = FEATURES_LAYER;
+    database.execute_batch(&format!(
+        "BEGIN;
+         CREATE TABLE {layer} (fid INTEGER PRIMARY KEY, {shape} {shape_type}, c0 INTEGER{columns});
+         INSERT INTO {layer} SELECT {row}, {shape}, {row}{values} FROM t;
+         INSERT INTO gpkg_contents (table_name, data_type, identifier, srs_id)
+             SELECT '{layer}', data_type, '{layer}', srs_id FROM gpkg_contents WHERE table_name = 't';
+         INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m)
+             SELECT '{layer}', column_name, geometry_type_name, srs_id, z, m
+             FROM gpkg_geometry_columns WHERE table_name = 't';
+         COMMIT;"
+    ))
 }
 
 /// A GeoPackage may hold a number that is too large for a small type, such as `Int16`.

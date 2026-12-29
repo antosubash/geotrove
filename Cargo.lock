@@ -2219,7 +2219,6 @@ dependencies = [
  "arrow-cast",
  "arrow-schema",
  "arrow-select",
- "bytes",
  "command-fds",
  "csv",
  "flate2",
@@ -2248,6 +2247,7 @@ name = "geotrove-features"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "flatbuffers 25.12.19",
  "flatgeobuf",
  "geo",
  "geotrove-tables",

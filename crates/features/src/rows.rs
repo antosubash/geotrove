@@ -4,42 +4,43 @@
 //! The list holds 8 bytes for each row, in the order of the rows: the position as a little-endian number, or all ones
 //! for a row without a shape.
 
-use std::io::{self, Write};
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+use std::os::unix::fs::FileExt;
 
 use crate::{Damaged, FeatureError, Features, Source};
 
 const WITHOUT_SHAPE: u64 = u64::MAX;
 const ENTRY: u64 = 8;
 
-/// Writes the list for a file of `rows` rows.
-pub fn index_rows<S: Source>(
-    features: &mut Features<S>,
-    rows: u64,
-    output: &mut impl Write,
-) -> Result<(), FeatureError> {
+/// Writes the list for a file of `rows` rows. It is written to its place in the file, not collected in memory.
+pub fn index_rows<S: Source>(features: &mut Features<S>, rows: u64, output: &File) -> Result<(), FeatureError> {
     if features.count() > rows {
         return Err(Damaged("there are more shapes than rows"));
     }
-    let rows = usize::try_from(rows).map_err(|_| Damaged("there are too many rows"))?;
-    let mut positions = vec![WITHOUT_SHAPE; rows];
+    let mut filled = BufWriter::new(output);
+    for _ in 0..rows {
+        filled.write_all(&WITHOUT_SHAPE.to_le_bytes())?;
+    }
+    filled.flush()?;
     let count = features.count();
     let mut start = 0;
     while start < count {
         let end = count.min(start + crate::MOST_FEATURES as u64);
         for (position, place) in (start..end).zip(features.places(start..end)?) {
             let row = features.row_at(place)?;
-            let entry = usize::try_from(row - 1).ok().and_then(|row| positions.get_mut(row));
-            match entry {
-                Some(entry) if *entry == WITHOUT_SHAPE => *entry = position,
-                _ => return Err(Damaged("a row number is wrong")),
+            if row > rows {
+                return Err(Damaged("a row number is wrong"));
             }
+            let mut entry = [0; 8];
+            output.read_exact_at(&mut entry, (row - 1) * ENTRY)?;
+            if u64::from_le_bytes(entry) != WITHOUT_SHAPE {
+                return Err(Damaged("a row number is there twice"));
+            }
+            output.write_all_at(&position.to_le_bytes(), (row - 1) * ENTRY)?;
         }
         start = end;
     }
-    for position in positions {
-        output.write_all(&position.to_le_bytes())?;
-    }
-    output.flush()?;
     Ok(())
 }
 

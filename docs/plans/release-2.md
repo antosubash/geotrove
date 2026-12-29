@@ -128,7 +128,7 @@ impl Dataset {
 
 Administrators cannot change `reviewers`, `doi_registry` or `doi_password` on their page. The first decides who sees data before it is public, and the others make entries that nobody can delete.
 
-**Storage keys:** `derived/{ver}/raster-{v}-{t}.tif`, where `v` is the variable's place in `meta.series.variables` and `t` the time step's place in its `times`, both from 0. `derived/{ver}/features-{i}.fgb` and `features-{i}.rows`, where `i` is the layer's place in `meta.layers`. The second lists where each row is in the first, because the index by area orders shapes by place. `meta.features` counts the layers that have both. Both lie in a folder that deleting already empties.
+**Storage keys:** `derived/{ver}/raster-{v}-{t}.tif`, where `v` is the variable's place in `meta.series.variables` and `t` the time step's place in its `times`, both from 0. `derived/{ver}/features-{i}.fgb` and `features-{i}.rows`, where `i` is the layer's place in `meta.layers`. The second lists where each row is in the first, because the index by area orders shapes by place. `meta.features` counts the layers that have both. The columns of the features are named by their place, `c0` for the number of the row, because GDAL drops names that differ only in case; their names are those of the attribute table, in its order. GDAL's memory grows with the number of shapes, which is accepted for the 1 GB limit and must be solved before it rises to 300 GB. Both lie in a folder that deleting already empties.
 
 **Routes.** Everyone without the right gets the usual 404.
 

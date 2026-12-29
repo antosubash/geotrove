@@ -9,6 +9,7 @@
 
 mod cache;
 mod feature;
+mod file;
 mod rows;
 
 use std::io::{self, Read, Seek, SeekFrom};
@@ -19,14 +20,19 @@ pub use geotrove_tables::Source;
 
 use crate::cache::Cached;
 pub use crate::feature::Feature;
+pub use crate::file::OnDisk;
 pub use crate::rows::{index_rows, position_of, rows_in};
 
 /// The most shapes in one page.
 pub const MOST_FEATURES: usize = 1000;
 /// A page ends early once its shapes take this much in the file, so that large ones do not fill the memory.
 const MOST_PAGE_BYTES: u64 = 16 << 20;
-/// The largest shape with its values that is read.
+/// The largest shape with its values that is given. A larger one is left out of a page, and counted.
 const LARGEST_FEATURE: u64 = 64 << 20;
+/// A page ends early once this much has been read for it, also if few shapes meet the box.
+const MOST_READ_BYTES: u64 = 64 << 20;
+/// The most columns, with the number of the row. The converter writes no more than 2,001.
+const MOST_COLUMNS: usize = 2100;
 const LARGEST_HEADER: u32 = 10 << 20;
 const MAGIC: [u8; 3] = *b"fgb";
 /// The size of one node of the index: a box and a place.
@@ -45,14 +51,15 @@ use FeatureError::Damaged;
 /// West, south, east, north, in degrees. West is larger than east for a box across longitude 180.
 pub type BoundingBox = [f64; 4];
 
-pub struct Column {
-    pub name: String,
+pub(crate) struct Column {
     kind: ColumnType,
 }
 
 #[derive(Debug)]
 pub struct Page {
     pub features: Vec<Feature>,
+    /// How many shapes were too large to give.
+    pub too_large: usize,
     /// The position to ask for next, unless these were the last.
     pub next: Option<u64>,
 }
@@ -103,10 +110,11 @@ impl<S: Source> Features<S> {
         if index.saturating_add(index_bytes) > size {
             return Err(Damaged("the index is cut off"));
         }
-        let columns = header.columns().into_iter().flatten().map(|column| Column {
-            name: column.name().to_owned(),
-            kind: column.type_(),
-        });
+        if header.columns().is_some_and(|columns| columns.len() > MOST_COLUMNS) {
+            return Err(Damaged("it has too many columns"));
+        }
+        let columns = header.columns().into_iter().flatten();
+        let columns = columns.map(|column| Column { kind: column.type_() });
         Ok(Self {
             columns: columns.collect(),
             geometry: header.geometry_type(),
@@ -125,11 +133,6 @@ impl<S: Source> Features<S> {
     /// How many shapes the file has.
     pub fn count(&self) -> u64 {
         self.count
-    }
-
-    /// The names of the columns, without the number of the row.
-    pub fn columns(&self) -> impl Iterator<Item = &str> {
-        self.columns.iter().skip(1).map(|column| column.name.as_str())
     }
 
     /// Shapes in the order of the file, from `position` on.
@@ -152,13 +155,22 @@ impl<S: Source> Features<S> {
             return self.all(position, limit);
         }
         // Across longitude 180, there is a part at each end.
-        let parts: &[[f64; 2]] = if west <= east {
-            &[[west, east]]
+        let mut parts: Vec<[f64; 2]> = if west <= east {
+            vec![[west, east]]
         } else {
-            &[[west, 180.0], [-180.0, east]]
+            vec![[west, 180.0], [-180.0, east]]
         };
+        // Some files count longitudes on past 180, and the map draws those shapes on the other side.
+        let [left, _, right, _] = self.extent.unwrap_or([-180.0, 0.0, 180.0, 0.0]);
+        for turn in [(right > 180.0).then_some(360.0), (left < -180.0).then_some(-360.0)]
+            .into_iter()
+            .flatten()
+        {
+            let turned: Vec<[f64; 2]> = parts.iter().map(|&[west, east]| [west + turn, east + turn]).collect();
+            parts.extend(turned);
+        }
         let mut found = Vec::new();
-        for &[west, east] in parts {
+        for &[west, east] in &parts {
             self.file.seek(SeekFrom::Start(self.index))?;
             let items = PackedRTree::stream_search(
                 &mut self.file,
@@ -179,22 +191,22 @@ impl<S: Source> Features<S> {
         self.page(found.into_iter(), self.count, limit, Some(&areas))
     }
 
-    /// The shape at one position.
+    /// The shape at one position. Nothing if there is none, or it is too large to give.
     pub fn at(&mut self, position: u64) -> Result<Option<Feature>, FeatureError> {
         if position >= self.count {
             return Ok(None);
         }
         let place = self.places(position..position + 1)?[0];
-        let bytes = self.bytes_at(place)?;
-        Ok(Some(
-            feature::read(&bytes, &self.columns, self.geometry, None)?.ok_or(Damaged("no feature"))?,
-        ))
+        match self.bytes_at(place, LARGEST_FEATURE)? {
+            Some(bytes) => feature::read(&bytes, &self.columns, self.geometry, None),
+            None => Ok(None),
+        }
     }
-
     /// The row of the feature at a place, without its shape.
     fn row_at(&mut self, place: u64) -> Result<u64, FeatureError> {
-        let bytes = self.bytes_at(place)?;
-        feature::row(&bytes, &self.columns)
+        // The list of rows names every shape, also one that is too large to be given.
+        let bytes = self.bytes_at(place, u64::from(u32::MAX))?;
+        feature::row(&bytes.ok_or(Damaged("a feature is cut off"))?, &self.columns)
     }
 
     /// Where the features at these positions are, as the last level of the index says.
@@ -213,21 +225,25 @@ impl<S: Source> Features<S> {
             .collect()
     }
 
-    /// The bytes of the feature that begins so far after the index, with their length in front.
-    fn bytes_at(&mut self, place: u64) -> Result<Vec<u8>, FeatureError> {
+    /// The bytes of the feature that begins so far after the index, with their length in front. Nothing for one that
+    /// is longer than `most`.
+    fn bytes_at(&mut self, place: u64, most: u64) -> Result<Option<Vec<u8>>, FeatureError> {
         let cut_off = || Damaged("a feature is cut off");
         let start = self.data.checked_add(place).ok_or_else(cut_off)?;
         self.file.seek(SeekFrom::Start(start))?;
         let mut length = [0; 4];
         self.file.read_exact(&mut length).map_err(|_| cut_off())?;
         let length = u64::from(u32::from_le_bytes(length));
-        if length > LARGEST_FEATURE || start.saturating_add(4 + length) > self.file.size() {
+        if start.saturating_add(4 + length) > self.file.size() {
             return Err(cut_off());
+        }
+        if length > most {
+            return Ok(None);
         }
         let mut bytes = (length as u32).to_le_bytes().to_vec();
         bytes.resize(4 + length as usize, 0);
         self.file.read_exact(&mut bytes[4..])?;
-        Ok(bytes)
+        Ok(Some(bytes))
     }
 
     /// Reads the features at these places, each with its position, until the page is full.
@@ -239,22 +255,28 @@ impl<S: Source> Features<S> {
         areas: Option<&[[f64; 4]]>,
     ) -> Result<Page, FeatureError> {
         let mut features = Vec::new();
-        let mut read = 0;
+        let (mut given, mut read, mut too_large) = (0, 0, 0);
         for (place, position) in places {
-            if features.len() == limit || read > MOST_PAGE_BYTES {
+            if features.len() == limit || given > MOST_PAGE_BYTES || read > MOST_READ_BYTES {
                 return Ok(Page {
                     features,
+                    too_large,
                     next: Some(position),
                 });
             }
-            let bytes = self.bytes_at(place)?;
+            let Some(bytes) = self.bytes_at(place, LARGEST_FEATURE)? else {
+                too_large += 1;
+                continue;
+            };
+            read += bytes.len() as u64;
             if let Some(feature) = feature::read(&bytes, &self.columns, self.geometry, areas)? {
-                read += bytes.len() as u64;
+                given += bytes.len() as u64;
                 features.push(feature);
             }
         }
         Ok(Page {
             features,
+            too_large,
             next: (end < self.count).then_some(end),
         })
     }

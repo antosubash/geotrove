@@ -3,56 +3,70 @@
 mod support;
 
 use std::fs::{self, File};
-use std::io;
-use std::ops::Range;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 
-use bytes::Bytes;
-use geotrove_features::{BoundingBox, Feature, Features, Source, position_of, rows_in};
+use geotrove_features::{BoundingBox, Features, OnDisk, position_of, rows_in};
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use serde_json::{Value, json};
 use support::{Attempt, Converter, data, run};
 
-#[derive(Clone)]
-struct OnDisk(Arc<File>);
+/// A layer's shapes, with the names of its columns, which its attribute table holds.
+struct Layer {
+    features: Features<OnDisk>,
+    names: Vec<String>,
+}
 
-impl OnDisk {
-    fn open(path: &str) -> Self {
-        Self(Arc::new(File::open(path).unwrap()))
+/// A feature with its values under their names.
+struct Named {
+    row: u64,
+    geometry: Value,
+    properties: Vec<(String, Value)>,
+}
+
+impl Named {
+    fn get(&self, name: &str) -> &Value {
+        let found = self.properties.iter().find(|(given, _)| given == name);
+        &found.unwrap_or_else(|| panic!("no {name} in {:?}", self.properties)).1
     }
 }
 
-impl Source for OnDisk {
-    fn size(&self) -> u64 {
-        self.0.metadata().unwrap().len()
-    }
-
-    fn read(&self, range: Range<u64>) -> io::Result<Bytes> {
-        let mut bytes = vec![0; (range.end - range.start) as usize];
-        self.0.read_exact_at(&mut bytes, range.start)?;
-        Ok(bytes.into())
-    }
-}
-
-fn open(attempt: &Attempt, layer: usize) -> Features<OnDisk> {
+fn open(attempt: &Attempt, layer: usize) -> Layer {
     attempt.meta();
-    Features::open(OnDisk::open(&attempt.output(&format!("features-{layer}.fgb")))).unwrap()
+    let table = File::open(attempt.output(&format!("table-{layer}.parquet"))).unwrap();
+    let table = ParquetRecordBatchReaderBuilder::try_new(table).unwrap();
+    let entries = table.metadata().file_metadata().key_value_metadata().unwrap();
+    let geo = entries.iter().find(|entry| entry.key == "geo").unwrap();
+    let geo: Value = serde_json::from_str(geo.value.as_ref().unwrap()).unwrap();
+    let names = table.schema().fields().iter().map(|field| field.name().clone());
+    let names = names.filter(|name| *name != geo["primary_column"]).collect();
+    let file = OnDisk::open(attempt.output(&format!("features-{layer}.fgb"))).unwrap();
+    Layer {
+        features: Features::open(file).unwrap(),
+        names,
+    }
 }
 
 /// All shapes, or those in a box, page by page, in the order of their rows.
-fn collect(features: &mut Features<OnDisk>, area: Option<BoundingBox>, limit: usize) -> Vec<Feature> {
+fn collect(layer: &mut Layer, area: Option<BoundingBox>, limit: usize) -> Vec<Named> {
     let mut found = Vec::new();
     let mut next = Some(0);
     while let Some(position) = next {
         let page = match area {
-            Some(area) => features.in_box(area, position, limit),
-            None => features.all(position, limit),
+            Some(area) => layer.features.in_box(area, position, limit),
+            None => layer.features.all(position, limit),
         }
         .unwrap();
         assert!(page.features.len() <= limit);
-        found.extend(page.features);
+        assert_eq!(page.too_large, 0);
+        found.extend(page.features.into_iter().map(|feature| {
+            assert_eq!(feature.values.len(), layer.names.len());
+            Named {
+                row: feature.row,
+                geometry: feature.geometry,
+                properties: layer.names.iter().cloned().zip(feature.values).collect(),
+            }
+        }));
         next = page.next;
     }
     found.sort_by_key(|feature| feature.row);
@@ -110,16 +124,8 @@ fn is_close(one: &Value, other: &Value) -> bool {
     }
 }
 
-fn assert_same(found: &[Feature], expected: &[Value], what: &str) {
-    let found_names: Vec<String> = found
-        .iter()
-        .map(|feature| format!("{:?}", feature.properties.values().next()))
-        .collect();
-    let wanted: Vec<String> = expected
-        .iter()
-        .map(|one| one["properties"]["name"].to_string())
-        .collect();
-    assert_eq!(found.len(), expected.len(), "{what}: {found_names:?} {wanted:?}");
+fn assert_same(found: &[Named], expected: &[Value], what: &str) {
+    assert_eq!(found.len(), expected.len(), "{what}");
     for (feature, expected) in found.iter().zip(expected) {
         assert!(
             is_close(&feature.geometry, &expected["geometry"]),
@@ -131,15 +137,10 @@ fn assert_same(found: &[Feature], expected: &[Value], what: &str) {
         let properties = expected["properties"].as_object().unwrap();
         for (name, value) in properties {
             assert!(
-                feature.properties.contains_key(name),
-                "{what} no {name} in {:?}",
-                feature.properties.keys()
-            );
-            assert!(
-                is_close(&feature.properties[name], value),
+                is_close(feature.get(name), value),
                 "{what} row {} {name}: {} {value}",
                 feature.row,
-                feature.properties[name]
+                feature.get(name)
             );
         }
         assert_eq!(feature.properties.len(), properties.len(), "{what}");
@@ -186,20 +187,20 @@ fn boxes(expected: &[Value]) -> Vec<BoundingBox> {
 
 fn assert_matches(attempt: &Attempt, number: usize, file: &str, layer: Option<&str>, options: &[&str]) {
     let expected = Expected::of(file, layer, options);
-    let mut features = open(attempt, number);
+    let mut layer_read = open(attempt, number);
     let all = expected.features(None);
     assert!(!all.is_empty(), "{file}");
-    assert_eq!(features.count(), all.len() as u64, "{file}");
-    assert_same(&collect(&mut features, None, 17), &all, file);
+    assert_eq!(layer_read.features.count(), all.len() as u64, "{file}");
+    assert_same(&collect(&mut layer_read, None, 17), &all, file);
     for area in boxes(&all) {
         let what = format!("{file} {area:?}");
         assert_same(
-            &collect(&mut features, Some(area), 1000),
+            &collect(&mut layer_read, Some(area), 1000),
             &expected.features(Some(area)),
             &what,
         );
         assert_same(
-            &collect(&mut features, Some(area), 3),
+            &collect(&mut layer_read, Some(area), 3),
             &expected.features(Some(area)),
             &what,
         );
@@ -263,11 +264,11 @@ fn a_geoparquet_file_holds_every_row_and_can_be_looked_up_by_row() {
         all.iter().map(|feature| feature.row).collect::<Vec<_>>(),
         (1..=243).collect::<Vec<_>>()
     );
-    let list = OnDisk::open(&attempt.output("features-0.rows"));
+    let list = OnDisk::open(attempt.output("features-0.rows")).unwrap();
     assert_eq!(rows_in(&list), 243);
     for feature in &all {
         let position = position_of(&list, feature.row).unwrap().unwrap();
-        let found = features.at(position).unwrap().unwrap();
+        let found = features.features.at(position).unwrap().unwrap();
         assert_eq!(found.row, feature.row);
         assert_eq!(found.geometry, feature.geometry);
     }
@@ -309,10 +310,10 @@ fn rows_without_a_shape_are_left_out_and_several_parts_stay_one_feature() {
         let mut features = open(&attempt, 0);
         let all = collect(&mut features, None, 10);
         assert_eq!(all.iter().map(|feature| feature.row).collect::<Vec<_>>(), rows);
-        assert_eq!(rows_in(&OnDisk::open(&attempt.output("features-0.rows"))), 5);
+        assert_eq!(rows_in(&OnDisk::open(attempt.output("features-0.rows")).unwrap()), 5);
         if several {
             assert!(is_close(&all[1].geometry, &parts), "{}", all[1].geometry);
-            assert_eq!(all[1].properties["n"], 2);
+            assert_eq!(all[1].get("n"), &json!(2));
             // Both ends of it, and the box around it that no part is in.
             assert_eq!(collect(&mut features, Some([29.0, 0.0, 31.0, 2.0]), 10).len(), 1);
             assert!(collect(&mut features, Some([10.0, 0.0, 20.0, 2.0]), 10).is_empty());
@@ -331,8 +332,84 @@ fn a_box_across_longitude_180_has_a_part_at_each_end() {
     let converter = Converter::start();
     let mut features = open(&converter.convert(&file), 0);
     let found = collect(&mut features, Some([170.0, -1.0, -170.0, 1.0]), 10);
-    let names: Vec<&Value> = found.iter().map(|feature| &feature.properties["name"]).collect();
+    let names: Vec<&Value> = found.iter().map(|feature| feature.get("name")).collect();
     assert_eq!(names, ["west", "east"]);
+}
+
+#[test]
+fn every_column_keeps_its_values_whatever_it_is_called() {
+    let folder = tempfile::tempdir().unwrap();
+    let feature = |small: i64, large: i64| {
+        let properties = json!({"Name": "A", "name": "b", "NAME": "c", "_rowid_": "r", "c0": "d", "f": 0.1,
+                                "small": small, "large": large, "yes": true});
+        json!({"type": "Feature", "properties": properties, "geometry": {"type": "Point", "coordinates": [1, 2]}})
+    };
+    // The later row has numbers that a column typed by its first row would cut short.
+    let features = json!({"type": "FeatureCollection", "features": [feature(1, 2), feature(70_000, 5_000_000_000)]});
+    let file = made(folder.path(), "names.geojson", &features.to_string());
+    let converter = Converter::start();
+    let mut layer = open(&converter.convert(&file), 0);
+    let all = collect(&mut layer, None, 10);
+    assert_eq!(
+        layer.names,
+        ["NAME", "Name", "_rowid_", "c0", "f", "large", "name", "small", "yes"]
+    );
+    let values: Vec<&Value> = all[1].properties.iter().map(|(_, value)| value).collect();
+    assert_eq!(
+        json!(values),
+        json!(["c", "A", "r", "d", 0.1, 5_000_000_000_i64, "b", 70_000, true])
+    );
+}
+
+#[test]
+fn a_table_with_as_many_columns_as_allowed_keeps_the_last() {
+    let folder = tempfile::tempdir().unwrap();
+    let names: Vec<String> = (0..1997).map(|number| format!("v{number}")).collect();
+    let header = format!("lon,lat,{}\n", names.join(","));
+    let row = format!("1,2,{}\n", names.join(","));
+    let file = made(folder.path(), "wide.csv", &(header + &row));
+    let converter = Converter::start();
+    let all = collect(&mut open(&converter.convert(&file), 0), None, 10);
+    assert_eq!(all[0].get("v1996"), &json!("v1996"));
+}
+
+#[test]
+fn longitudes_past_180_are_found_where_the_map_draws_them() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = made(folder.path(), "turned.csv", "WKT\n");
+    let point = |x: f64| {
+        json!({"type": "Feature", "properties": {},
+                               "geometry": {"type": "Point", "coordinates": [x, 0]}})
+    };
+    let features = json!({"type": "FeatureCollection", "features": [point(10.0), point(190.0)]});
+    fs::remove_file(file).unwrap();
+    let file = made(folder.path(), "turned.geojson", &features.to_string());
+    let converter = Converter::start();
+    let mut layer = open(&converter.convert(&file), 0);
+    let found = collect(&mut layer, Some([-175.0, -1.0, -165.0, 1.0]), 10);
+    assert_eq!(found.iter().map(|feature| feature.row).collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn a_coordinate_that_is_no_number_leaves_out_its_row_only() {
+    let folder = tempfile::tempdir().unwrap();
+    let rows = "WKT;n\nPOINT (nan 1);1\nPOINT (5 1);2\n";
+    fs::write(folder.path().join("nan.csv"), rows).unwrap();
+    let file = folder.path().join("nan.gpkg");
+    let mut command = Command::new("ogr2ogr");
+    command.arg(&file).arg(folder.path().join("nan.csv"));
+    command.args([
+        "-a_srs",
+        "EPSG:4326",
+        "-oo",
+        "SEPARATOR=SEMICOLON",
+        "-oo",
+        "KEEP_GEOM_COLUMNS=NO",
+    ]);
+    run(&mut command);
+    let converter = Converter::start();
+    let all = collect(&mut open(&converter.convert(&file), 0), None, 10);
+    assert_eq!(all.iter().map(|feature| feature.row).collect::<Vec<_>>(), [2]);
 }
 
 /// Whatever the converter may have been made to write, this ends with an answer or an error.
@@ -346,7 +423,7 @@ fn a_damaged_file_ends_with_an_error() {
     let try_to_read = |bytes: &[u8]| {
         let path = folder.path().join("damaged.fgb");
         fs::write(&path, bytes).unwrap();
-        let mut features = Features::open(OnDisk::open(path.to_str().unwrap()))?;
+        let mut features = Features::open(OnDisk::open(&path)?)?;
         features.all(0, 1000)?;
         features.in_box([-180.0, -90.0, 180.0, 90.0], 0, 1000)?;
         features.at(3)?;
