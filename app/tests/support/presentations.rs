@@ -87,6 +87,10 @@ pub fn content_with(kind: PresentationKind, version_id: Uuid, secret: &str) -> V
                 { "id": format!("tile-{secret}"), "type": "bars", "title": secret, "chart": chart("tile") },
                 { "id": format!("map-{secret}"), "type": "map" },
             ]);
+            content["choice"] = json!({
+                "id": format!("choice-{secret}"), "title": secret, "values": [secret], "version_id": version_id,
+                "columns": [{ "version_id": version_id, "layer": 1, "column": "country" }],
+            });
         }
     }
 

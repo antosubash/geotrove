@@ -2294,6 +2294,7 @@ dependencies = [
  "arrow-array",
  "async-trait",
  "base64",
+ "form_urlencoded",
  "futures-util",
  "geotrove-features",
  "geotrove-tables",

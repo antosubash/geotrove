@@ -68,6 +68,13 @@ export interface Look {
     ramp: Ramp;
 }
 
+/** Draws of a layer of a vector file only the shapes whose column holds the value. */
+export interface Only {
+    sourceLayer: string;
+    column: string;
+    value: string;
+}
+
 /** One dataset on a map with several. */
 export interface MapLayer {
     /** A name of its own among the layers of the map. */
@@ -80,6 +87,8 @@ export interface MapLayer {
     shown?: boolean;
     /** The layers of a vector file that are switched off. */
     off?: string[];
+    /** The layers of a vector file of which only the shapes with this value are drawn. */
+    only?: Only[];
 }
 
 /** Why the tiles stopped: no access any more, the version was withdrawn, or two-step sign-in must be set up first. */
@@ -275,11 +284,12 @@ function frame({ layers, view, bounds, fit }: State): void {
     fit.maxZoom = maxZoom;
 }
 
-function applyLayer(layer: Layer, { title, opacity = 1, shown = true, off = [] }: MapLayer): void {
+function applyLayer(layer: Layer, { title, opacity = 1, shown = true, off = [], only }: MapLayer): void {
     layer.title = title;
     layer.opacity = opacity;
     layer.shown = shown;
     layer.off = new Set(off);
+    layer.only = only;
 }
 
 /**
@@ -310,9 +320,9 @@ export function setLayers(map: Map, layers: MapLayer[]): void {
             return [layer];
         }
         const wasShown = layer.shown;
-        const before = JSON.stringify([layer.shown, [...layer.off], layer.version.at]);
+        const before = JSON.stringify([layer.shown, [...layer.off], layer.only, layer.version.at]);
         applyLayer(layer, asked);
-        close ||= before !== JSON.stringify([layer.shown, [...layer.off], version.at]);
+        close ||= before !== JSON.stringify([layer.shown, [...layer.off], asked.only, version.at]);
         if (version.kind === 'raster' && wasShown && layer.shown) {
             // A raster on the map changes one step at a time.
             redrawn.push([layer, version]);

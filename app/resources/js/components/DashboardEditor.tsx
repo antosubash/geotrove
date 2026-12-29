@@ -6,10 +6,12 @@ import type { ReactNode } from 'react';
 
 import AddDataset from '@/components/AddDataset';
 import ChartEditor from '@/components/ChartEditor';
+import ChoiceEditor from '@/components/ChoiceEditor';
 import DraftMap from '@/components/DraftMap';
 import { DraftChanged, DraftStatus, DraftTexts } from '@/components/DraftParts';
 import SortableCard, { useDragOrder } from '@/components/SortableCard';
 import { freshQuestion, type TableLayer } from '@/lib/chart-editor';
+import { pruned } from '@/lib/choice';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { moved, newId, type ContentTile, type Draft } from '@/lib/map-draft';
@@ -47,9 +49,12 @@ const newTile = (type: ContentTile['type']): ContentTile => ({
 
 export default function DashboardEditor(props: DashboardEditorProps) {
     const { id, sources, maps, choices, tables, tableChoices, heading, actions } = props;
-    const { content, state, errors, change, key, stopAsking } = useDraft(id, props.revision, props.content);
+    const { content, state, errors, change: save, key, stopAsking } = useDraft(id, props.revision, props.content);
+    // Whatever takes a chart or a layer away takes its column of the choice along.
+    const change = (update: (draft: Draft) => Draft) => save((draft) => pruned(update(draft)));
     const tiles = content.tiles ?? [];
-    const missing = tiles.flatMap(({ chart }) => (chart && !tables[chart.version_id] ? [chart.version_id] : []));
+    const named = [...tiles.flatMap(({ chart }) => (chart ? [chart] : [])), ...content.layers];
+    const missing = named.flatMap(({ version_id }) => (tables[version_id] ? [] : [version_id]));
     const { known, add } = useDraftSources(sources, state, missing, ['sources', 'tables']);
 
     const setTiles = (update: (tiles: ContentTile[]) => ContentTile[]) =>
@@ -201,6 +206,13 @@ export default function DashboardEditor(props: DashboardEditorProps) {
                     </div>
                 </div>
             )}
+
+            <ChoiceEditor
+                content={content}
+                tables={tables}
+                sources={known}
+                onChange={(choice) => change((draft) => ({ ...draft, choice }))}
+            />
 
             <DraftStatus state={state} errors={errors} />
             {actions(state === 'saved')}

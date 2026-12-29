@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use geotrove_tables::SummaryAsked;
+use geotrove_tables::{MOST_FILTERS, SummaryAsked};
 use laravel::container::Inject;
 use laravel::lang;
 use laravel::str::Uuid;
@@ -12,7 +12,8 @@ use serde_json::Value;
 use serde_json::error::Category;
 
 use crate::models::meta::MapAt;
-use crate::models::presentation::{Chart, Content, MapLayer, TileKind};
+use crate::models::meta::{FieldType, VectorMeta};
+use crate::models::presentation::{Chart, Choice, ChoiceColumn, Content, MapLayer, TileKind};
 use crate::models::{DatasetVersion, Image, Meta, PresentationKind, Style};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
@@ -22,6 +23,7 @@ use crate::services::tiles::{MapFile, Tiles};
 const MOST_LAYERS: usize = 10;
 const MOST_SECTIONS: usize = 50;
 const MOST_TILES: usize = 12;
+const MOST_VALUES: usize = 20;
 /// In characters.
 const LONGEST_TITLE: usize = 255;
 const LONGEST_TEXT: usize = 10_000;
@@ -202,8 +204,50 @@ pub fn shape(content: &Content, kind: PresentationKind) -> laravel::Result<()> {
     if content.tiles.iter().filter(|tile| tile.kind == TileKind::Map).count() > 1 {
         faults.add("tiles", lang::get!("A dashboard has one map at most."));
     }
+    if let Some(choice) = &content.choice {
+        of_choice(&mut faults, content, kind, choice);
+    }
 
     faults.found()
+}
+
+fn of_choice(faults: &mut Faults, content: &Content, kind: PresentationKind, choice: &Choice) {
+    if kind != PresentationKind::Dashboard {
+        faults.add("choice", lang::get!("Only a dashboard has a choice."));
+    }
+    title(faults, "choice.title", Some(&choice.title));
+    let unique: HashSet<_> = choice.values.iter().collect();
+    if !(1..=MOST_VALUES).contains(&choice.values.len()) || unique.len() < choice.values.len() {
+        faults.add(
+            "choice.values",
+            lang::get!("Pick from 1 to :most different values.", most = MOST_VALUES),
+        );
+    }
+    for value in &choice.values {
+        title(faults, "choice.values", Some(value));
+    }
+    let mut tables = HashSet::new();
+    for (index, column) in choice.columns.iter().enumerate() {
+        let is_used = content.layers.iter().any(|layer| layer.version_id == column.version_id)
+            || content.charts().any(|chart| chart.version_id == column.version_id);
+        if !is_used || column.layer == 0 || !tables.insert((column.version_id, column.layer)) {
+            faults.add(
+                format!("choice.columns.{index}"),
+                lang::get!("Choose one column for each table of a dataset on this dashboard."),
+            );
+        }
+    }
+    for (index, tile) in content.tiles.iter().enumerate() {
+        if let Some(chart) = &tile.chart
+            && chart.question.filters.len() >= MOST_FILTERS
+            && choice.column_of(chart.version_id, chart.question.layer).is_some()
+        {
+            faults.add(
+                format!("tiles.{index}.chart.question"),
+                lang::get!("This chart has too many filters for a choice to add one."),
+            );
+        }
+    }
 }
 
 /// Whether the question gives one number, or one for each bar or point. A chart in a story has no kind: it is a number
@@ -302,6 +346,20 @@ pub async fn parts(
         }
     }
 
+    // A column that is stored like this already was checked, as was the version of an unchanged list.
+    let before = stored.choice.as_ref();
+    let source = content
+        .choice
+        .as_ref()
+        .map(|choice| choice.version_id)
+        .filter(|version| before.is_none_or(|before| before.version_id != *version));
+    let columns: Vec<(usize, &ChoiceColumn)> = content
+        .choice
+        .iter()
+        .flat_map(|choice| choice.columns.iter().enumerate())
+        .filter(|(_, column)| before.is_none_or(|before| !before.columns.contains(column)))
+        .collect();
+
     let with_steps = content.layers.iter().filter(|layer| {
         let mut sections = content.sections.iter();
         sections.any(|section| section.steps.contains_key(&layer.id))
@@ -312,6 +370,8 @@ pub async fn parts(
         .chain(with_steps)
         .map(|layer| layer.version_id)
         .chain(charts.iter().map(|(_, chart)| chart.version_id))
+        .chain(source)
+        .chain(columns.iter().map(|(_, column)| column.version_id))
         .collect();
     let mut open = BTreeMap::new();
     if !named.is_empty() {
@@ -343,11 +403,25 @@ pub async fn parts(
                     );
                 }
             }
-            Some((Meta::Raster(_), _)) => faults.add(
-                format!("{place}.version_id"),
-                lang::get!("Only vector data has rows to ask about."),
-            ),
+            Some((Meta::Raster(_), _)) => faults.add(format!("{place}.version_id"), only_vector()),
             None => faults.add(format!("{place}.version_id"), not_open()),
+        }
+    }
+
+    if let Some(source) = source {
+        match open.get(&source) {
+            Some((Meta::Vector(_), _)) => {}
+            Some((Meta::Raster(_), _)) => faults.add("choice.version_id", only_vector()),
+            None => faults.add("choice.version_id", not_open()),
+        }
+    }
+    for (index, column) in columns {
+        let place = format!("choice.columns.{index}");
+        match open.get(&column.version_id) {
+            Some((Meta::Vector(vector), _)) if holds_texts(vector, column) => {}
+            Some((Meta::Vector(_), _)) => faults.add(place, lang::get!("Choose a column with text.")),
+            Some((Meta::Raster(_), _)) => faults.add(place, only_vector()),
+            None => faults.add(place, not_open()),
         }
     }
 
@@ -392,6 +466,22 @@ pub async fn parts(
     }
 
     faults.found()
+}
+
+/// Whether the column is text both in the table, which the charts ask, and in the tiles, which the map draws.
+fn holds_texts(vector: &VectorMeta, column: &ChoiceColumn) -> bool {
+    let index = column.layer.checked_sub(1).filter(|index| *index < vector.tables);
+    index.and_then(|index| vector.layers.get(index)).is_some_and(|layer| {
+        let mut table = layer.source.columns.iter();
+        let mut tiles = layer.fields.iter();
+
+        table.any(|one| one.name == column.column && one.kind == "String")
+            && tiles.any(|one| one.name == column.column && one.kind == FieldType::String)
+    })
+}
+
+fn only_vector() -> String {
+    lang::get!("Only vector data has rows to ask about.")
 }
 
 fn not_open() -> String {

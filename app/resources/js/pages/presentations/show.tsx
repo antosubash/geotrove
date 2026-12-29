@@ -8,6 +8,7 @@ import Story from '@/components/Story';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
 import type { MapVersion } from '@/lib/dataset-map';
+import type { Choice } from '@/lib/choice';
 import { day } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
@@ -31,6 +32,7 @@ interface Props {
         view?: MapVersion['bounds'] | null;
         sections: ReadSection[];
         tiles: ContentTile[];
+        choice?: Choice | null;
     };
     sources: Source[];
     /** What the map draws, by version. */
@@ -87,6 +89,7 @@ export default function Show({ presentation, content, sources, maps, photos, is_
                         tiles={content.tiles}
                         layers={mapLayers(content.layers ?? [], maps, sources)}
                         view={content.view ?? null}
+                        choice={content.choice}
                     />
                 )}
 

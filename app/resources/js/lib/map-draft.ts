@@ -1,6 +1,7 @@
 /** A draft of a map, story or dashboard while its author works on it: what they can do with it, and how it is saved. */
 
 import type { ChartKind, ChartPart } from '@/lib/chart';
+import type { Choice } from '@/lib/choice';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { ContentLayer, PhotoPart, Source } from '@/lib/presentation';
 
@@ -14,6 +15,8 @@ export interface Draft {
     sections?: ContentSection[];
     /** Only a dashboard has any. */
     tiles?: ContentTile[];
+    /** Only a dashboard has one. */
+    choice?: Choice | null;
 }
 
 export interface ContentSection {
@@ -179,13 +182,13 @@ export function createSaver({
  * The ids of all parts, in an order that the answer to saving keeps. A new kind of part with an id belongs here and in
  * `renamed`.
  */
-function idsOf({ layers, sections = [], tiles = [] }: Draft): string[] {
+function idsOf({ layers, sections = [], tiles = [], choice }: Draft): string[] {
     const parts = [...sections, ...tiles];
     const charts = parts.flatMap(({ chart }) => (chart ? [chart] : []));
 
     const photos = sections.flatMap(({ photo }) => (photo ? [photo] : []));
 
-    return [...layers, ...parts, ...charts, ...photos].map(({ id }) => id);
+    return [...layers, ...parts, ...charts, ...photos, ...(choice ? [choice] : [])].map(({ id }) => id);
 }
 
 /** The content with other ids, also where a section names a layer. */
@@ -196,7 +199,7 @@ function renamed(content: Draft, names: Map<string, string>): Draft {
         id: name(one.id),
         chart: one.chart && { ...one.chart, id: name(one.chart.id) },
     });
-    const { sections, tiles } = content;
+    const { sections, tiles, choice } = content;
 
     return {
         ...content,
@@ -210,6 +213,7 @@ function renamed(content: Draft, names: Map<string, string>): Draft {
             })),
         }),
         ...(tiles && { tiles: tiles.map(part) }),
+        ...(choice && { choice: { ...choice, id: name(choice.id) } }),
     };
 }
 

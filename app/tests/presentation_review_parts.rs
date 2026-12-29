@@ -50,6 +50,11 @@ async fn a_dataset_that_opens_later_adds_nothing_for_everyone(app: Application) 
             content["sections"].as_array_mut().expect("a list").push(both);
         }
 
+        // The one list of a dashboard comes from the closed dataset too.
+        if kind == PresentationKind::Dashboard {
+            content["choice"] = more["choice"].clone();
+        }
+
         let case = Case::new(app.clone(), kind, &content).await?;
         let mut made = now(&case.made).await?;
         let project = project_of(&author, ProjectAccess::Public).await?;
@@ -79,6 +84,11 @@ async fn a_dataset_that_opens_later_adds_nothing_for_everyone(app: Application) 
         for person in [&reader, &case.author] {
             let whole = case.read_by(Some(person)).await.expect("it is theirs to read");
             assert_eq!(whole["layers"].as_array().map(Vec::len), Some(2), "{kind:?}: {whole}");
+            assert_eq!(
+                whole["choice"].is_object(),
+                kind == PresentationKind::Dashboard,
+                "{kind:?}"
+            );
             if kind != PresentationKind::Map {
                 assert!(whole.to_string().contains("section-closed") || whole.to_string().contains("tile-closed"));
             }

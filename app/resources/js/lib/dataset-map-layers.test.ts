@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { createLayeredMap, setLayers, type MapLayer, type MapVersion } from './dataset-map';
+import { partsOf } from './map-layer';
 
 type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
 
@@ -398,5 +399,21 @@ describe('a tap', () => {
 
         expect(shown()).toEqual(['Places', 'name', 'Vienna']);
         expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('a layer that is narrowed to a value', () => {
+    it('draws only those shapes, each part of the file as before', () => {
+        const version = { kind: 'vector', layers: [{ name: 'towns' }, { name: 'roads' }] } as MapVersion;
+        const only = [{ sourceLayer: 'towns', column: 'country', value: 'Austria' }];
+        const parts = partsOf({ source: 'data', version, opacity: 1, off: new Set(), only });
+        const test = ['==', ['get', 'country'], 'Austria'];
+
+        for (const part of parts) {
+            const filter = (part as { filter?: unknown[] }).filter;
+            const narrows = 'source-layer' in part && part['source-layer'] === 'towns';
+            expect(JSON.stringify(filter ?? null).includes(JSON.stringify(test))).toBe(narrows);
+        }
+        expect(parts.length).toBeGreaterThan(2);
     });
 });

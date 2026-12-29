@@ -1,11 +1,14 @@
 /** A dashboard as its readers see it: its tiles in their order, two beside each other where there is room. */
 
-import { Card, Heading } from '@fluxui-dev/react';
+import { Card, Heading, Select, Text } from '@fluxui-dev/react';
+import { useState } from 'react';
 
 import Chart from '@/components/Chart';
 import Markdown from '@/components/Markdown';
 import ReadersMap from '@/components/ReadersMap';
+import { chosenIn, columnOf, narrowed, type Choice } from '@/lib/choice';
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
+import { t } from '@/lib/i18n';
 import type { ContentTile } from '@/lib/map-draft';
 
 type DashboardProps = {
@@ -14,29 +17,81 @@ type DashboardProps = {
     tiles: ContentTile[];
     layers: MapLayer[];
     view: MapVersion['bounds'] | null;
+    /** Only if this reader may see its list, and something is narrowed by it. */
+    choice?: Choice | null | undefined;
 };
 
-export default function Dashboard({ id, tiles, layers, view }: DashboardProps) {
+export default function Dashboard({ id, tiles, layers, view, choice }: DashboardProps) {
+    const [value, setValue] = useState(() => chosenIn(window.location.search, choice));
+    const choose = (next: string | null) => {
+        setValue(next);
+        // The address holds it, so that the page can be sent on and loaded as it is.
+        const url = new URL(window.location.href);
+        if (next === null) url.searchParams.delete('choice');
+        else url.searchParams.set('choice', next);
+        window.history.replaceState(window.history.state, '', url);
+    };
+    const title = choice?.title || t('Choice');
+
     return (
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-            {tiles.map((tile) => (
-                <Card
-                    key={tile.id}
-                    size="sm"
-                    className={`flex min-w-0 flex-col gap-3 print:break-inside-avoid ${tile.width === 'full' ? 'md:col-span-2' : ''}`}
+        <>
+            {choice && (
+                <Select
+                    label={title}
+                    className="max-w-xs print:hidden"
+                    // The place in the list, as a value can be any text, also an empty one.
+                    value={value === null ? 'all' : String(choice.values.indexOf(value))}
+                    onValueChange={(index) => choose(index === 'all' ? null : (choice.values[Number(index)] ?? null))}
                 >
-                    {tile.title && !tile.chart && (
-                        <Heading level={2} className="wrap-anywhere">
-                            {tile.title}
-                        </Heading>
-                    )}
-                    {tile.chart && tile.type !== 'text' && tile.type !== 'map' && (
-                        <Chart chart={tile.chart} kind={tile.type} title={tile.title} level={2} presentationId={id} />
-                    )}
-                    {tile.type === 'text' && tile.text && <Markdown text={tile.text} />}
-                    {tile.type === 'map' && <ReadersMap layers={layers} view={view} />}
-                </Card>
-            ))}
-        </div>
+                    <Select.Option value="all">{t('All')}</Select.Option>
+                    {choice.values.map((one, index) => (
+                        <Select.Option key={one} value={String(index)}>
+                            {one}
+                        </Select.Option>
+                    ))}
+                </Select>
+            )}
+            {choice && value !== null && (
+                <Text className="hidden wrap-anywhere print:block">
+                    {title}: {value}
+                </Text>
+            )}
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+                {tiles.map((tile) => (
+                    <Card
+                        key={tile.id}
+                        size="sm"
+                        className={`flex min-w-0 flex-col gap-3 print:break-inside-avoid ${tile.width === 'full' ? 'md:col-span-2' : ''}`}
+                    >
+                        {tile.title && !tile.chart && (
+                            <Heading level={2} className="wrap-anywhere">
+                                {tile.title}
+                            </Heading>
+                        )}
+                        {tile.chart && tile.type !== 'text' && tile.type !== 'map' && (
+                            <>
+                                <Chart
+                                    chart={tile.chart}
+                                    kind={tile.type}
+                                    title={tile.title}
+                                    level={2}
+                                    presentationId={id}
+                                    choice={value}
+                                />
+                                {choice &&
+                                    value !== null &&
+                                    !columnOf(choice, tile.chart.version_id, tile.chart.question.layer) && (
+                                        <Text size="sm" className="wrap-anywhere">
+                                            {t('The choice of “:title” does not count for this chart.', { title })}
+                                        </Text>
+                                    )}
+                            </>
+                        )}
+                        {tile.type === 'text' && tile.text && <Markdown text={tile.text} />}
+                        {tile.type === 'map' && <ReadersMap layers={narrowed(layers, choice, value)} view={view} />}
+                    </Card>
+                ))}
+            </div>
+        </>
     );
 }
