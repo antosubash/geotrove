@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 
 import type { MapAt, Variable } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
+import { stepFor, timeOf } from '@/lib/series';
 
 /** How long a map is seen while playing, once it is there. */
 const SEEN = 700;
@@ -22,7 +23,7 @@ type TimeSliderProps = {
 export default function TimeSlider({ series, at, drawn, playing, onPlaying, onChange }: TimeSliderProps) {
     const variable = series[at.variable]!;
     const count = variable.times.length;
-    const time = variable.times[at.step] ?? (count > 1 ? `${at.step + 1} / ${count}` : null);
+    const time = timeOf(variable, at.step);
     const name = [variable.title, variable.unit].filter(Boolean).join(', ');
     const go = (step: number) => onChange({ variable: at.variable, step });
 
@@ -62,9 +63,7 @@ export default function TimeSlider({ series, at, drawn, playing, onPlaying, onCh
                     onValueChange={(chosen) => {
                         onPlaying(false);
                         const next = Number(chosen);
-                        // The same time, where the other variable has it.
-                        const step = series[next]!.times.indexOf(variable.times[at.step] ?? null);
-                        onChange({ variable: next, step: Math.max(step, 0) });
+                        onChange({ variable: next, step: stepFor(series, at, next) });
                     }}
                 >
                     {series.map((other, index) => (

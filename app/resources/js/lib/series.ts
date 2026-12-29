@@ -77,3 +77,13 @@ export function namedErrors(
 
     return [...new Set(named)];
 }
+
+/** The step of another variable that stands for the same time as the one shown, and else its first. */
+export function stepFor(series: Variable[], at: MapAt, variable: number): number {
+    return Math.max(0, series[variable]!.times.indexOf(series[at.variable]!.times[at.step] ?? ''));
+}
+
+/** What a time step is called. Nothing for a variable without time. */
+export function timeOf({ times }: Variable, step: number): string | null {
+    return times[step] ?? (times.length > 1 ? `${step + 1} / ${times.length}` : null);
+}
