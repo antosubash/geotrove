@@ -47,6 +47,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Uploaded files are converted for the map.
 - A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead of a shapefile.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
+- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. No page shows them yet.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
 - A CSV or Parquet file with columns of longitude and latitude becomes points, and the dataset page names the two columns.
@@ -119,7 +120,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
 | `crates/features/` | Finds the shapes of vector files by area; knows nothing about users or Laravel |
 | `crates/tables/` | Answers questions about attribute tables; knows nothing about users or Laravel |
-| `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
+| `crates/tiles/` | Draws raster and vector tiles and small pictures of whole files; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs and finds and covers faces and number plates in photos, with no network, one sandbox per job |
 | `scripts/` | Backup and restore of a running system |
 | `tools/blur-trial/` | Record of the trial that chose the models for faces and number plates; the app does not use it |

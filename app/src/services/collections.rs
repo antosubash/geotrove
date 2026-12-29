@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::task;
 
-use crate::models::{Dataset, Image, ImageState};
+use crate::models::{Dataset, DatasetVersion, Image, ImageState};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::checking::Show;
 use crate::services::details::entries;
@@ -110,6 +110,19 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
         "to_check": Image::query().filter(to_check()).count().await?,
         "unsure": Image::query().filter(to_check() & is_unsure()).count().await?,
     }))
+}
+
+/// The photo that stands for the collection of this archive: the first by name that the visitor may open and that nothing
+/// hides from others.
+pub async fn cover(visitor: &Visitor, version_id: Uuid) -> laravel::Result<Option<Image>> {
+    let of_archive = Dataset::versions.exists_where(DatasetVersion::id.eq(version_id));
+
+    Image::query()
+        .filter(Image::presented_to(visitor) & Image::dataset.exists_where(of_archive))
+        .order_by(Image::name.asc())
+        .order_by(Image::id.asc())
+        .first()
+        .await
 }
 
 /// Whether the visitor learns how the files were named, which can say who or what is on a photo.

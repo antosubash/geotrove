@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::thread::available_parallelism;
 use std::time::Duration;
 
-use geotrove_tiles::{Archive, Cog, Preview, RasterError, Shading, Style, vector_tile};
+use geotrove_tiles::{Archive, Cog, Ground, LayerPaint, Preview, RasterError, Shading, Style, vector_tile};
 use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
@@ -127,21 +127,25 @@ impl Tiles {
         version: &DatasetVersion,
         (z, x, y): (u8, u32, u32),
     ) -> laravel::Result<Option<(Bytes, Option<&'static str>)>> {
-        let (id, key) = (version.id, version.derived_key());
         // Nothing is drawn and opening reads little, so this takes no permit and no task of its own.
-        let archive = self
-            .archives
+        let archive = self.archive(files, version).await?;
+        let tile = vector_tile(&archive, z, x, y)
+            .await
+            .map_err(|error| failure(version.id, &error))?;
+
+        Ok(tile.map(|tile| (tile, archive.content_encoding())))
+    }
+
+    async fn archive(&self, files: Inject<LargeFiles>, version: &DatasetVersion) -> laravel::Result<Arc<Archive>> {
+        let (id, key) = (version.id, version.derived_key());
+
+        self.archives
             .try_get_with(id, async move {
                 let store = Arc::new(DerivedFiles::new(files, READ_LIMIT));
                 Archive::open(store, key.into()).await.map(Arc::new)
             })
             .await
-            .map_err(|error| failure(id, error.as_ref()))?;
-        let tile = vector_tile(&archive, z, x, y)
-            .await
-            .map_err(|error| failure(id, &error))?;
-
-        Ok(tile.map(|tile| (tile, archive.content_encoding())))
+            .map_err(|error| failure(id, error.as_ref()))
     }
 
     /// What of a style changes how this raster looks.
@@ -182,6 +186,46 @@ impl Tiles {
             geotrove_tiles::preview(&cog, bounds, &style).await
         })
         .await
+    }
+
+    /// `preview` on a map of the countries.
+    pub async fn raster_picture(
+        &self,
+        files: Inject<LargeFiles>,
+        map: &MapFile,
+        bounds: [f64; 4],
+        style: Style,
+        ground: &'static Ground,
+    ) -> laravel::Result<Option<Vec<u8>>> {
+        self.draw(files, map, move |cog| async move {
+            geotrove_tiles::raster_picture(&cog, bounds, &style, ground).await
+        })
+        .await
+    }
+
+    /// The same for a vector file.
+    pub async fn vector_picture(
+        &self,
+        files: Inject<LargeFiles>,
+        version: &DatasetVersion,
+        bounds: [f64; 4],
+        layers: Vec<LayerPaint>,
+        ground: &'static Ground,
+    ) -> laravel::Result<Option<Vec<u8>>> {
+        let permit = Arc::clone(&self.drawing).acquire_owned().await?;
+        let archive = self.archive(files, version).await?;
+        let id = version.id;
+
+        // The permit stays with the work, as in `draw`.
+        let drawn = tokio::spawn(async move {
+            let _permit = permit;
+
+            geotrove_tiles::vector_picture(&archive, bounds, layers, ground)
+                .await
+                .map_err(|error| failure(id, &error))
+        });
+
+        drawn.await?
     }
 
     /// The value of each band at a place, or `None` outside the raster. The map-ready copy of a raster with more than

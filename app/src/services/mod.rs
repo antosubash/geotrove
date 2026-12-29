@@ -33,6 +33,7 @@ pub mod openings;
 pub mod openness;
 pub mod originals;
 pub mod owners;
+pub mod pictures;
 pub mod places;
 pub mod plain_text;
 pub mod presentation_checks;

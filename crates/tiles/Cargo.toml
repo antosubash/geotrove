@@ -10,10 +10,12 @@ publish.workspace = true
 async-tiff = { version = "0.4", default-features = false, features = ["object_store"] }
 bytes = "1"
 colorous = "1"
+geozero = { version = "0.15.1", default-features = false, features = ["with-geojson", "with-mvt"] }
 object_store = "0.14"
 pmtiles = { version = "0.28", default-features = false, features = ["object-store"] }
 png = "0.18"
 thiserror = "2"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]

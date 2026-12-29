@@ -60,6 +60,11 @@ impl Style {
 
 /// Draws a window as a 256 by 256 PNG.
 pub fn render(window: &Window, style: &Style) -> Vec<u8> {
+    encode(&colours(window, style))
+}
+
+/// The colours of a window, four bytes for each pixel, transparent where there is no data.
+pub(crate) fn colours(window: &Window, style: &Style) -> Vec<u8> {
     let mut rgba = vec![0u8; TILE * TILE * 4];
     let pixels = window.values().chunks_exact(window.channels()).zip(window.alpha());
     for (out, (values, &alpha)) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
@@ -89,7 +94,7 @@ pub fn render(window: &Window, style: &Style) -> Vec<u8> {
         out[..3].copy_from_slice(&colour);
         out[3] = alpha;
     }
-    encode(&rgba)
+    rgba
 }
 
 /// TIFF colour tables hold all the reds, then all the greens, then all the blues, in 16 bits.
@@ -102,7 +107,8 @@ fn from_palette(palette: &[u16], value: f64) -> [u8; 3] {
     })
 }
 
-fn encode(rgba: &[u8]) -> Vec<u8> {
+/// A PNG of 256 by 256 pixels.
+pub(crate) fn encode(rgba: &[u8]) -> Vec<u8> {
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, TILE as u32, TILE as u32);
     encoder.set_color(png::ColorType::Rgba);
