@@ -58,6 +58,14 @@ export default function RasterStyleFields({
                             ))}
                         </Select>
                     )}
+                    <Input
+                        type="number"
+                        step="any"
+                        label={t('Hidden value')}
+                        description={t('Pixels with this value are not drawn, such as a background.')}
+                        value={draft.hidden}
+                        onChange={(event) => onChange({ hidden: event.target.value })}
+                    />
                 </div>
             ) : (
                 <>

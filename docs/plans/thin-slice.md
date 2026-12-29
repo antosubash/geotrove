@@ -106,7 +106,7 @@ geotrove/
 | `PUT /versions/{version}/parts/{n}` | owner | 3 |
 | `POST /versions/{version}/complete` | owner | 3 |
 | `DELETE /versions/{version}/upload` | owner | 3 |
-| `GET /versions/{version}/raster/{z}/{x}/{y}?min=&max=&ramp=` | see | 5 |
+| `GET /versions/{version}/raster/{z}/{x}/{y}?min=&max=&ramp=&hidden=` | see | 5 |
 | `GET /versions/{version}/vector/{z}/{x}/{y}` | see | 6 |
 | `GET /versions/{version}/download` | see | 7 |
 

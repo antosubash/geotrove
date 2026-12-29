@@ -85,6 +85,25 @@ async fn description(app: &Application, secret: &str, dataset: &Dataset) -> Stri
 }
 
 #[laravel::test]
+async fn a_hidden_value_of_the_saved_style_is_hidden_for_map_programs_too(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let (dir, file) = elevation();
+    let dataset = dataset_of(&owner).await?;
+    let version = raster_version(&app, &dataset, &file).await?;
+    style(
+        &version,
+        json!({ "type": "ramp", "min": MIN, "max": MIN + 100.0, "ramp": "magma", "hidden": -128.0 }),
+    )
+    .await?;
+
+    let text = description(&app, &secret(&owner).await?, &dataset).await;
+
+    assert!(text.contains("&amp;ramp=magma&amp;hidden=-128"), "{text}");
+    drop(dir);
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_description_names_one_layer_drawn_with_the_saved_style(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let (dataset, version, _dir) = coloured(&app, &owner).await?;

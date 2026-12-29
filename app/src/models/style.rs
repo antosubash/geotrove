@@ -25,7 +25,14 @@ pub struct VersionStyle {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Style {
     /// A raster whose colours run between two values.
-    Ramp { min: f64, max: f64, ramp: RampName },
+    Ramp {
+        min: f64,
+        max: f64,
+        ramp: RampName,
+        /// A value that is not drawn, such as that of a background.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<f64>,
+    },
     /// A raster whose values stand for classes. Values without one are not drawn.
     Classes { classes: Vec<Class> },
     /// Layers that are not named look as they do without a style.

@@ -36,6 +36,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
 - A tap on a raster shows the value of each band there.
+- Whoever styles a raster by a value range can name one value, such as that of a background, that is not drawn.
 - Visitors can switch the basemap on a dataset map (light or dark outline by default, or opt-in OpenStreetMap, satellite or terrain) and adjust the opacity of a raster.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
@@ -93,6 +94,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open.
 - The page of a published map draws its layers, with a legend that switches each one, its text and its datasets.
 - A published story or dashboard shows numbers, bars and lines from the rows of a dataset, each with a table of the same numbers.
+- The author of a dashboard adds numbers, charts, texts and a map as tiles, orders them and gives each half or the full width; readers see them in that order, also on a phone and on paper.
 - The text of a map may use headings, bold, italics, lists and links.
 - Someone writes a story: sections with a text, a chart and a view of its one map. Readers scroll through them and the map follows, on a phone too.
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.

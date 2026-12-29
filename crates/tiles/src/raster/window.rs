@@ -55,8 +55,12 @@ impl Window {
 
     /// The class of a value. A 32-bit raster holds a class value such as 0.1 rounded.
     pub(super) fn class_of<'a>(&self, value: f64, classes: &'a [Class]) -> Option<&'a Class> {
-        let held = |class: f64| if self.single { f64::from(class as f32) } else { class };
-        classes.iter().find(|class| held(class.value) == value)
+        classes.iter().find(|class| self.holds(value, class.value))
+    }
+
+    /// Whether a value of the file is the one that is named, as far as its pixel type can tell.
+    pub(super) fn holds(&self, value: f64, named: f64) -> bool {
+        value == if self.single { f64::from(named as f32) } else { named }
     }
 
     pub(super) fn is_empty(&self) -> bool {

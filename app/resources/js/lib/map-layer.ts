@@ -121,6 +121,9 @@ export function tileUrl(scheme: string, version: MapVersion, look?: Look): strin
     } else {
         const drawn = look ?? (style?.type === 'ramp' ? style : undefined);
         if (drawn) query.push(`min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}`);
+        // The fields under the map change the range and the colours only, so the saved value stays hidden.
+        const hidden = style?.type === 'ramp' ? style.hidden : null;
+        if (hidden != null) query.push(`hidden=${encodeURIComponent(hidden)}`);
     }
 
     return query.length > 0 ? `${url}?${query.join('&')}` : url;

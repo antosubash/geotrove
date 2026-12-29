@@ -88,43 +88,60 @@ const CHOICES: u64 = 10;
 /// The datasets that an author can add to a map, as [`sources`] has them: each with the newest version that everyone who
 /// has the dataset gets, if that can be drawn. Never those that the author can only find.
 pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
-    let datasets = catalog::matching(visitor, &catalog::Filters::searching(words))
-        .filter(drawable())
-        .limit(CHOICES)
-        .get()
-        .await?;
-    let newest = newest_of(visitor, &datasets).await?;
+    let offered = newest_of(visitor, words, drawable()).await?;
 
-    Ok(newest
+    Ok(offered
         .iter()
         .map(|(dataset, version)| source(version, dataset))
         .collect())
 }
 
+/// The same for a chart, which needs a file with rows.
+pub async fn table_choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
+    let has_rows = db::raw!("kind = 'vector' AND withdrawn_at IS NULL").into();
+    let mut choices = Vec::new();
+    for (dataset, version) in newest_of(visitor, words, has_rows).await? {
+        // A few vector files have shapes only.
+        if !questions::tables(&version)?.is_empty() {
+            choices.push(source(&version, &dataset));
+        }
+    }
+
+    Ok(choices)
+}
+
 /// The version of a dataset that a map of this visitor would get, if there is one.
 pub async fn addable(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<DatasetVersion>> {
-    let drawable = Dataset::query()
-        .filter(Dataset::id.eq(dataset.id) & drawable())
+    let fits = Dataset::query()
+        .filter(Dataset::id.eq(dataset.id) & catalog::newest_where(drawable()))
         .exists()
         .await?;
-    if !drawable {
+    if !fits {
         return Ok(None);
     }
-    let newest = newest_of(visitor, std::slice::from_ref(dataset)).await?;
+    let newest = newest_among(visitor, vec![dataset.clone()]).await?;
 
     Ok(newest.into_iter().next().map(|(_, version)| version))
 }
 
-/// Datasets whose newest version can be drawn.
+/// What a newest version has to be for a map to draw it.
 fn drawable() -> Condition {
-    catalog::newest_where(db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into())
+    db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into()
+}
+
+/// The datasets that match the words and whose newest version meets the condition, each with that version.
+async fn newest_of(visitor: &Visitor, words: &str, fits: Condition) -> laravel::Result<Vec<(Dataset, DatasetVersion)>> {
+    let datasets = catalog::matching(visitor, &catalog::Filters::searching(words))
+        .filter(catalog::newest_where(fits))
+        .limit(CHOICES)
+        .get()
+        .await?;
+
+    newest_among(visitor, datasets).await
 }
 
 /// Each dataset with the newest version of it that this visitor gets. One without is left out.
-async fn newest_of<'a>(
-    visitor: &Visitor,
-    datasets: &'a [Dataset],
-) -> laravel::Result<Vec<(&'a Dataset, DatasetVersion)>> {
+async fn newest_among(visitor: &Visitor, datasets: Vec<Dataset>) -> laravel::Result<Vec<(Dataset, DatasetVersion)>> {
     if datasets.is_empty() {
         return Ok(Vec::new());
     }
@@ -136,11 +153,14 @@ async fn newest_of<'a>(
         .await?;
 
     Ok(datasets
-        .iter()
+        .into_iter()
         .filter_map(|dataset| {
-            let newest = versions.iter().find(|version| version.dataset_id == dataset.id)?;
+            let newest = versions
+                .iter()
+                .find(|version| version.dataset_id == dataset.id)?
+                .clone();
 
-            Some((dataset, newest.clone()))
+            Some((dataset, newest))
         })
         .collect())
 }

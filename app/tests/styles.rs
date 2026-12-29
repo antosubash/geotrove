@@ -303,6 +303,19 @@ async fn a_raster_takes_a_range_or_classes(app: Application) -> laravel::Result<
     let style = shown(&app, &people.colleague, &people.dataset).await;
     assert_eq!(style["classes"][0]["colour"], "#1f77b4");
 
+    // A range may leave one value out, such as that of a background.
+    let hidden = json!({ "type": "ramp", "min": 0, "max": 9, "ramp": "grey", "hidden": -128 });
+    app.travel(1.minutes());
+    save(&app, &people.owner, &version, hidden).await;
+    assert_eq!(shown(&app, &people.colleague, &people.dataset).await["hidden"], -128.0);
+    let text = json!({ "type": "ramp", "min": 0, "max": 9, "hidden": "sea" });
+    save(&app, &people.owner, &version, text).await.assert_status(422);
+    let plain = app.get(&tile).acting_as(&people.owner).await;
+    let without = app.get(format!("{tile}?hidden=-128")).acting_as(&people.owner).await;
+    without.assert_ok();
+    assert_ne!(plain.header("etag"), without.header("etag"));
+    let style = shown(&app, &people.colleague, &people.dataset).await;
+
     // Looking with other colours saves nothing.
     app.get(format!("{tile}?min=1&max=2&ramp=grey"))
         .acting_as(&people.owner)

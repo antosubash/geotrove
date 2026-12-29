@@ -12,6 +12,7 @@ fn style(classes: Vec<Class>) -> Style {
         max: 100.0,
         ramp: Ramp::Viridis,
         classes,
+        hidden: None,
     }
 }
 
@@ -99,6 +100,58 @@ async fn values_without_a_class_and_empty_pixels_are_transparent() {
         let want = if code == 0 || code == left_out { 0 } else { 255 };
         assert_eq!(alpha, BTreeSet::from([want]), "class {code}");
     }
+}
+
+#[tokio::test]
+async fn a_hidden_value_of_a_range_is_transparent() {
+    let (_dir, file) = ready("landcover-classes-uint8.tif", HAS_NODATA);
+    let cog = open(&file).await;
+    let hidden = *codes(&file, cog.levels()[0]).first().unwrap();
+    let style = Style {
+        hidden: Some(f64::from(hidden)),
+        ..style(Vec::new())
+    };
+
+    let mut alphas = BTreeMap::new();
+    for (value, rgba) in drawn_pixels(&cog, &file, &style).await {
+        alphas.entry(value as u8).or_insert_with(BTreeSet::new).insert(rgba[3]);
+    }
+
+    for (code, alpha) in alphas {
+        let want = if code == 0 || code == hidden { 0 } else { 255 };
+        assert_eq!(alpha, BTreeSet::from([want]), "value {code}");
+    }
+}
+
+#[tokio::test]
+async fn a_colour_image_of_wide_values_hides_where_all_its_bands_hold_the_value() {
+    let three_bands = ["-b", "1", "-b", "1", "-b", "1", "-colorinterp", "red,green,blue"];
+    let (_dir, _, file) = changed("satellite-red-uint16.tif", "gdal_translate", &three_bands, HAS_NODATA);
+    let cog = open(&file).await;
+    let level = cog.levels()[0];
+    let shown = drawn_pixels(&cog, &file, &style(Vec::new())).await;
+    let hidden = shown.iter().find(|(_, rgba)| rgba[3] == 255).expect("a pixel").0;
+
+    let style = Style {
+        hidden: Some(hidden),
+        ..style(Vec::new())
+    };
+    let drawn = drawn_pixels(&cog, &file, &style).await;
+
+    assert!(drawn.iter().any(|(_, rgba)| rgba[3] == 255), "{level:?}");
+    for (value, rgba) in drawn {
+        if value == hidden {
+            assert_eq!(rgba[3], 0, "{value}");
+        }
+    }
+
+    // Where one band holds another value, the pixel stays.
+    let mut other = three_bands.to_vec();
+    other.extend(["-scale_3", "0", "60000", "1", "60001"]);
+    let (_dir, _, file) = changed("satellite-red-uint16.tif", "gdal_translate", &other, HAS_NODATA);
+    let cog = open(&file).await;
+    let drawn = drawn_pixels(&cog, &file, &style).await;
+    assert!(drawn.iter().any(|(value, rgba)| *value == hidden && rgba[3] == 255));
 }
 
 #[tokio::test]
