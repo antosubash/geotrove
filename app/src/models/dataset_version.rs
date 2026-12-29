@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::Dataset;
+use crate::models::{Dataset, Meta};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -83,7 +83,13 @@ impl DatasetVersion {
 
     /// For the API. Only for people who may see the dataset.
     pub fn described(&self) -> Value {
+        // The levels of its map tiles, which a program such as QGIS has to be told. Only a ready version has them.
+        let meta = Meta::of(self).ok();
+        let extent = meta.as_ref().map(Meta::extent);
+
         json!({
+            "min_zoom": extent.map(|extent| extent.minzoom),
+            "max_zoom": extent.map(|extent| extent.maxzoom),
             "id": self.id,
             "dataset_id": self.dataset_id,
             "number": self.number,

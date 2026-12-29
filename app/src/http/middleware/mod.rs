@@ -10,5 +10,7 @@ pub use administrators::administrators_only;
 pub use api::{Needs, limit_requests};
 pub use handle_inertia_requests::HandleInertiaRequests;
 pub use language::localize;
-pub use limit_guests::{limit_guest_downloads, limit_guest_tiles, limit_public_list, limit_public_photos};
+pub use limit_guests::{
+    limit_api_tiles, limit_guest_downloads, limit_guest_tiles, limit_public_list, limit_public_photos,
+};
 pub use two_step::require_two_step;
