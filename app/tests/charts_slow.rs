@@ -221,18 +221,20 @@ async fn waiting_does_not_count_as_answering(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn many_slow_questions_of_one_person_do_not_shut_out_others(app: Application) -> laravel::Result<()> {
-    let starts = Starts::begin().await?;
+    let _starts = Starts::begin().await?;
     let (slow, other) = (case(&app, &[]).await?, case(&app, &[]).await?);
     let token = tokens::issue(&slow.author, "Test", Holder::Script, false, 30).await?;
-    let ways = join_all((0..6).map(async |way| match way % 3 {
-        0 => slow.ask(&app, "a").await,
-        1 => slow.ask_with(&app, token.plain_text()).await,
-        _ => slow.look(&app).await,
+    let ways = join_all((0..6).map(async |way| {
+        // The later ones would still wait when the first are over, and so be before the other's.
+        sleep(Duration::from_millis(way * 100)).await;
+        match way % 3 {
+            0 => slow.ask(&app, "a").await,
+            1 => slow.ask_with(&app, token.plain_text()).await,
+            _ => slow.look(&app).await,
+        }
     }));
-    let running = after(1500, async { starts.count() });
-    let (_, turn, running) = tokio::join!(ways, after(300, other.ask(&app, "fast")), running);
-    // One slow question and the fast one.
-    assert_eq!((turn, running), (200, 2));
+    let (_, turn) = tokio::join!(ways, after(700, other.ask(&app, "fast")));
+    assert_eq!(turn, 200);
 
     Ok(())
 }

@@ -44,3 +44,36 @@ impl Turns {
         turn.lock_owned().await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::time::timeout;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn each_key_has_one_turn_at_a_time() {
+        let turns = Turns::default();
+        let soon = async |key| timeout(Duration::from_millis(20), turns.take(key)).await.ok();
+        let first = soon("one").await;
+        assert!(first.is_some());
+        // Whoever gives up waiting does not keep the turn.
+        assert!(soon("one").await.is_none());
+        assert!(soon("two").await.is_some());
+        drop(first);
+        assert!(soon("one").await.is_some());
+    }
+
+    #[tokio::test]
+    async fn turns_that_nobody_has_are_forgotten() {
+        let turns = Turns::default();
+        let held = turns.take("held").await;
+        for key in ["a", "b", "c"] {
+            turns.take(key).await;
+        }
+        assert_eq!(turns.0.lock().await.len(), 2);
+        drop(held);
+    }
+}

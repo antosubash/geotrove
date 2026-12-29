@@ -19,7 +19,7 @@ use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Semaphore;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::models::meta::MapAt;
 use crate::models::{DatasetVersion, Kind, Meta, User};
@@ -45,7 +45,8 @@ const AT_ONCE: usize = 2;
 
 pub struct Questions {
     places: Semaphore,
-    /// Each person has one question answered at a time, so that nobody takes all places.
+    /// Each person has one question answered at a time, so that the questions of one leave a place for others. Published
+    /// charts have turns of their own, or an author's questions would hold up the readers of their charts.
     turns: Turns,
 }
 
@@ -188,7 +189,7 @@ pub async fn count(asker: &str) -> laravel::Result<()> {
 
 impl Questions {
     /// The rows or groups that `geotrove_tables` finds, as JSON. Questions of the same `person` wait for each other.
-    /// Whoever passes none makes sure that some place stays free.
+    /// Only charts pass none: they never take all places.
     pub async fn answer(
         &self,
         files: Inject<LargeFiles>,
@@ -199,16 +200,16 @@ impl Questions {
         let key = version.table_key(layer_of(version, question.layer())?);
         let seconds = seconds().await?;
         let limit = Duration::from_secs(seconds);
+        let deadline = Instant::now() + limit;
         // First the turn, or someone's second question would hold a place while it waits.
-        let waiting = async {
-            let turn = match person {
-                Some(person) => Some(self.turns.take(person).await),
+        let _turn =
+            match person {
+                Some(person) => Some(timeout_at(deadline, self.turns.take(person)).await.map_err(|_| {
+                    laravel::abort_with(429, lang::get!("Wait until your other question is answered."))
+                })?),
                 None => None,
             };
-
-            (turn, self.places.acquire().await)
-        };
-        let place = timeout(limit, waiting).await.map_err(|_| busy())?;
+        let place = timeout_at(deadline, self.places.acquire()).await.map_err(|_| busy())?;
 
         // Counted from here, or a question that had to wait would seem to take too long. Giving up also ends the
         // process, so the place is free for the next question.
