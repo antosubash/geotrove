@@ -2,7 +2,7 @@
 
 import type { ChartKind, ChartPart } from '@/lib/chart';
 import type { MapVersion } from '@/lib/dataset-map';
-import type { ContentLayer, Source } from '@/lib/presentation';
+import type { ContentLayer, PhotoPart, Source } from '@/lib/presentation';
 
 /** A content as the draft holds it. The server refuses fields that it does not know, so all are sent back. */
 export interface Draft {
@@ -25,7 +25,7 @@ export interface ContentSection {
     /** By the id of a layer. */
     steps: Record<string, number>;
     chart: ChartPart | null;
-    photo: null;
+    photo: PhotoPart | null;
 }
 
 export interface ContentTile {
@@ -176,14 +176,16 @@ export function createSaver({
 }
 
 /**
- * The ids of all parts, in an order that the answer to saving keeps. A new kind of part with an id, such as a photo,
- * belongs here and in `renamed`.
+ * The ids of all parts, in an order that the answer to saving keeps. A new kind of part with an id belongs here and in
+ * `renamed`.
  */
 function idsOf({ layers, sections = [], tiles = [] }: Draft): string[] {
     const parts = [...sections, ...tiles];
     const charts = parts.flatMap(({ chart }) => (chart ? [chart] : []));
 
-    return [...layers, ...parts, ...charts].map(({ id }) => id);
+    const photos = sections.flatMap(({ photo }) => (photo ? [photo] : []));
+
+    return [...layers, ...parts, ...charts, ...photos].map(({ id }) => id);
 }
 
 /** The content with other ids, also where a section names a layer. */
@@ -202,6 +204,7 @@ function renamed(content: Draft, names: Map<string, string>): Draft {
         ...(sections && {
             sections: sections.map((section) => ({
                 ...part(section),
+                photo: section.photo && { ...section.photo, id: name(section.photo.id) },
                 shown: section.shown.map(name),
                 steps: Object.fromEntries(Object.entries(section.steps).map(([id, step]) => [name(id), step])),
             })),

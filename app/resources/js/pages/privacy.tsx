@@ -133,7 +133,7 @@ export default function Privacy({ notice, ai }: Props) {
                         </Fact>
                         <Fact>
                             {t(
-                                'When someone has to review a dataset of yours before everyone gets it: what you write to the reviewers, the time, who decided and what they answered. That stays until the dataset is deleted, without the names of those who have closed their accounts.',
+                                'When someone has to review a dataset, a map, a story or a dashboard of yours before everyone gets it: what you write to the reviewers, the time, who decided and what they answered. That stays until it is deleted, without the names of those who have closed their accounts.',
                             )}
                         </Fact>
                         <Fact>
@@ -173,7 +173,7 @@ export default function Privacy({ notice, ai }: Props) {
                         </Fact>
                         <Fact>
                             {t(
-                                'If your institute has datasets reviewed before everyone gets them, the group that does this sees the dataset, with your name and what you wrote, from the time you send it until one of them has decided. Administrators do not review.',
+                                'If your institute has someone review what goes to everyone, the group that does this sees the dataset, or the draft of your map, story or dashboard, with your name and what you wrote, from the time you send it until one of them has decided. Administrators do not review.',
                             )}
                         </Fact>
                         <Fact>

@@ -71,7 +71,17 @@ export default function EditorLayers({
                                 onRemove={() => onChange((all) => all.filter((one) => keyOf(one.id) !== key))}
                             >
                                 {!source && (
-                                    <Text>{t(whyMissing({ titles: [], dataset: null, is_held_back: false }))}</Text>
+                                    <Text>
+                                        {t(
+                                            whyMissing({
+                                                titles: [],
+                                                dataset: null,
+                                                is_held_back: false,
+                                                is_photo: false,
+                                                is_licence_closed: false,
+                                            }),
+                                        )}
+                                    </Text>
                                 )}
                                 {newer[layer.id]?.from === layer.version_id && (
                                     <NewerVersion

@@ -13,7 +13,10 @@ use crate::models::{Dataset, Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
-use crate::services::{presentation_checks, presentation_newer, presentation_reach, presentations, projects, reviews};
+use crate::services::{
+    presentation_checks, presentation_newer, presentation_reach, presentations, projects, publishing, reviews,
+};
+use crate::settings::Reviewers;
 use crate::validation::Storable;
 
 const PER_PAGE: u64 = 20;
@@ -47,6 +50,11 @@ pub struct Publishing {
     /// The author has seen who gets it, and what they will miss.
     #[serde(default)]
     confirmed: bool,
+    /// The author sends it to the reviewers, who get the draft, in case someone has to look at it first.
+    #[serde(default)]
+    review: bool,
+    #[validate(max_length(1000), Storable)]
+    review_note: Option<String>,
 }
 
 /// What an author types to find a dataset for their map.
@@ -54,6 +62,9 @@ pub struct Publishing {
 pub struct Search {
     #[default]
     q: String,
+    /// The collection whose photos the author looks through.
+    #[default]
+    collection: Option<Uuid>,
 }
 
 /// The visitor's own ones, published or not.
@@ -110,13 +121,14 @@ pub async fn show(
 ) -> laravel::Result<Response> {
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::visible_or_own_or_404(&visitor, id).await?;
-    let (Some(published), Some(project_id)) = (presentation.published_content()?, presentation.project_id) else {
+    let shown = presentations::shown_to(&visitor, &presentation).await?;
+    let (Some(content), Some(project_id)) = (shown, presentation.project_id) else {
         return Ok(redirect!(edit, id).into_response());
     };
-    let content = presentations::shown_to(&visitor, published).await?;
     let author = User::find_or_fail(presentation.author_id).await?;
     let sources = presentations::sources(&visitor, &content).await?;
     let maps = presentations::maps(&visitor, &content, &tiles, &files).await?;
+    let photos = presentations::photos(&visitor, &content).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
     let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
     let everyone = Visitor::in_browser(None);
@@ -138,8 +150,11 @@ pub async fn show(
             content,
             sources,
             maps,
+            photos,
             is_author,
             can_take_down,
+            // The author can change that: everyone could see the project, but not this.
+            "waits_for_everyone" => is_author && publishing::waits_for_everyone(&presentation).await?,
         },
     )
     .into_response())
@@ -181,6 +196,25 @@ pub async fn edit(
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
     };
+    let review = {
+        let presentation = presentation.clone();
+        inertia::lazy(async move || reviews::last_of_presentation(&presentation).await)
+    };
+    let photos = {
+        let (visitor, content) = (visitor.clone(), content.clone());
+        inertia::lazy(async move || presentations::photos(&visitor, &content).await)
+    };
+    let collections = {
+        let (visitor, words) = (visitor.clone(), search.q.clone());
+        inertia::optional(async move || presentations::collections(&visitor, &words).await)
+    };
+    let photo_choices = {
+        let visitor = visitor.clone();
+        inertia::optional(async move || match search.collection {
+            Some(collection) => presentations::photo_choices(&visitor, collection).await,
+            None => Ok(Value::Null),
+        })
+    };
     let table_choices = {
         let (visitor, words) = (visitor.clone(), search.q.clone());
         inertia::optional(async move || presentations::table_choices(&visitor, &words).await)
@@ -203,6 +237,10 @@ pub async fn edit(
             maps => maps,
             newer => newer,
             choices => choices,
+            review => review,
+            photos => photos,
+            collections => collections,
+            photo_choices => photo_choices,
             table_choices => table_choices,
         },
     ))
@@ -280,7 +318,8 @@ pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
             "project" => current,
             projects,
             used,
-            "is_reviewed" => reviews::reviewers().await?.is_some(),
+            "reviewers" => reviews::reviewers().await?.as_ref().map(Reviewers::group),
+            "review" => reviews::last_of_presentation(&presentation).await?,
         },
     ))
 }
@@ -292,9 +331,21 @@ pub async fn publish(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
     if !form.confirmed {
         invalid!(confirmed => lang::get!("Confirm that these people may see it."));
     }
-    presentations::publish(&visitor, id, form.project, form.revision).await?;
+    let is_published = if form.review {
+        publishing::send(&visitor, id, form.project, form.revision, form.review_note.as_deref()).await?
+    } else {
+        publishing::publish(&visitor, id, form.project, form.revision).await?;
+        true
+    };
 
-    Ok(redirect!(show, id).with("status", lang::get!("Published.")))
+    Ok(if is_published {
+        redirect!(show, id).with("status", lang::get!("Published."))
+    } else {
+        redirect!(edit, id).with(
+            "status",
+            lang::get!("Sent for review. Everyone gets it once someone has approved it."),
+        )
+    })
 }
 
 /// For its author, who keeps the draft, and for the owner of the project, who sees nothing of it afterwards.
@@ -302,7 +353,7 @@ pub async fn take_down(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::R
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::matching_or_404(id, Presentation::taken_down_by(&visitor)).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
-    presentations::take_down(&visitor, id).await?;
+    publishing::take_down(&visitor, id).await?;
 
     let next = match presentation.project_id {
         Some(project_id) if !is_author => redirect!(super::projects::show, project_id),

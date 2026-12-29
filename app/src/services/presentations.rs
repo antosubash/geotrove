@@ -1,7 +1,8 @@
-//! Maps, stories and dashboards: how they are saved, published and taken down, and what each reader gets of them.
+//! Maps, stories and dashboards: how they are saved and what each reader gets of them. `publishing` publishes them and
+//! takes them down.
 //!
 //! Whoever locks more than one kind of row does it in this order, or two requests could wait for each other: the project,
-//! the versions of datasets, then the presentation. Rows of one kind go by their id.
+//! the author's account, the versions of datasets, the presentation, then its reviews. Rows of one kind go by their id.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,14 +13,13 @@ use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
-use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::presentation::Content;
 use crate::models::presentation::MapLayer;
 use crate::models::{
-    Dataset, DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, ProjectAccess, User,
+    Dataset, DatasetVersion, Image, Presentation, PresentationKind, PresentationPhoto, PresentationVersion, Project,
+    User,
 };
 use crate::policies::{Through, Visitor};
 use crate::services::catalog;
@@ -30,10 +30,32 @@ use crate::services::questions;
 use crate::services::reviews;
 use crate::services::tiles::Tiles;
 
-/// What this reader gets of a content. Nothing in the answer says that something was left out, or how much. The only
-/// function that makes it, for each way in.
-pub async fn shown_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
-    let mut content = with_only(DatasetVersion::presented_to(visitor), content).await?;
+/// What this reader gets of a presentation, if anything is published. Nothing in the answer says that something was left
+/// out, or how much. The only function that makes it, for each way in.
+pub async fn shown_to(visitor: &Visitor, presentation: &Presentation) -> laravel::Result<Option<Content>> {
+    let Some(mut content) = presentation.published_content()? else {
+        return Ok(None);
+    };
+    if let Some(approved) = presentation.approved_parts()? {
+        let in_full = Presentation::id.eq(presentation.id) & Presentation::read_in_full_by(visitor);
+        if !Presentation::query().filter(in_full).exists().await? {
+            // A dataset that has opened since the review does not take with it what nobody has approved.
+            content.keep_parts(&approved);
+        }
+    }
+
+    Ok(Some(opened_to(visitor, content).await?))
+}
+
+/// What everyone would get of a draft, for whoever reviews it.
+pub async fn seen_by_guests(draft: Content) -> laravel::Result<Content> {
+    opened_to(&Visitor::in_browser(None), draft).await
+}
+
+/// The content without the parts that this visitor may not open.
+async fn opened_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
+    let content = with_only(DatasetVersion::presented_to(visitor), content).await?;
+    let mut content = with_only_photos(Image::presented_to(visitor), content).await?;
     content.drop_empty();
 
     Ok(content)
@@ -55,6 +77,60 @@ async fn with_only(condition: Condition, mut content: Content) -> laravel::Resul
     content.keep(|version| open.contains(version));
 
     Ok(content)
+}
+
+/// The content without the photos that do not match.
+async fn with_only_photos(condition: Condition, mut content: Content) -> laravel::Result<Content> {
+    let images = content.images();
+    let open: BTreeSet<Uuid> = if images.is_empty() {
+        BTreeSet::new()
+    } else {
+        Image::query()
+            .filter(Image::id.is_in(images) & condition)
+            .pluck(Image::id)
+            .await?
+            .into_iter()
+            .collect()
+    };
+    content.keep_photos(|image| open.contains(image));
+
+    Ok(content)
+}
+
+/// What a page says under each photo of a content, by photo, as far as this visitor may open it. The licence and the
+/// credit are read now, so that they are never older than the photo. `is_hidden` is for the author: readers only get
+/// content that holds no hidden one.
+pub async fn photos(visitor: &Visitor, content: &Content) -> laravel::Result<BTreeMap<Uuid, Value>> {
+    let named = content.images();
+    let images = if named.is_empty() {
+        Vec::new()
+    } else {
+        Image::query()
+            .filter(Image::id.is_in(named) & Image::visible_to(visitor))
+            .get()
+            .await?
+    };
+    let presented: Vec<Uuid> = if images.is_empty() {
+        Vec::new()
+    } else {
+        Image::query()
+            .filter(Image::id.is_in(images.iter().map(|image| image.id)) & Image::presented_to(visitor))
+            .pluck(Image::id)
+            .await?
+    };
+
+    Ok(images
+        .iter()
+        .map(|image| {
+            let about = json!({
+                "licence": image.licence,
+                "credit": image.credit,
+                "is_hidden": !presented.contains(&image.id),
+            });
+
+            (image.id, about)
+        })
+        .collect())
 }
 
 /// The datasets behind a content, as far as this visitor may open them.
@@ -163,6 +239,41 @@ async fn newest_among(visitor: &Visitor, datasets: Vec<Dataset>) -> laravel::Res
             Some((dataset, newest))
         })
         .collect())
+}
+
+/// The collections from which an author can choose a photo. Never those that the author can only find.
+pub async fn collections(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
+    let of_photos: Condition = db::raw!("kind = 'images' AND withdrawn_at IS NULL").into();
+    let datasets = catalog::matching(visitor, &catalog::Filters::searching(words))
+        .filter(catalog::newest_where(of_photos))
+        .limit(CHOICES)
+        .get()
+        .await?;
+
+    Ok(datasets
+        .iter()
+        .map(|dataset| json!({ "id": dataset.id, "title": dataset.title }))
+        .collect())
+}
+
+/// How many photos an author is shown at once.
+const PHOTOS: u64 = 24;
+
+/// The photos of a collection that an author can show: those that others can get.
+pub async fn photo_choices(visitor: &Visitor, dataset_id: Uuid) -> laravel::Result<Value> {
+    let theirs = Image::dataset_id.eq(dataset_id) & Image::presented_to(visitor);
+    let page = Image::query()
+        .filter(theirs)
+        .order_by(Image::taken_at.asc())
+        .order_by(Image::id.asc())
+        .paginate(PHOTOS)
+        .await?
+        .map(|image| json!({ "id": image.id }));
+    let mut page = serde_json::to_value(page)?;
+    // So that the chooser does not show these under another title.
+    page["collection"] = json!(dataset_id);
+
+    Ok(page)
 }
 
 /// What the page draws for each layer of a content, by version, as far as this visitor may open it. The same for all
@@ -278,7 +389,13 @@ pub async fn save(
 
     let id = presentation.id;
     let draft = serde_json::to_value(&content)?;
-    let added: Vec<Uuid> = content.versions().difference(&stored.versions()).copied().collect();
+    let mut added: BTreeSet<Uuid> = content.versions().difference(&stored.versions()).copied().collect();
+    // Also the versions of new photos: whoever deletes a photo holds its version, and waits for this or has finished.
+    let new_photos: BTreeSet<Uuid> = content.images().difference(&stored.images()).copied().collect();
+    if !new_photos.is_empty() {
+        let images = Image::query().filter(Image::id.is_in(new_photos.clone()));
+        added.extend(images.pluck(Image::version_id).await?);
+    }
     db::transaction(async |_| {
         // Whoever deletes one of these datasets waits until the draft names it, and then removes it there.
         let held = DatasetVersion::query()
@@ -288,6 +405,11 @@ pub async fn save(
             .get()
             .await?;
         if held.len() < added.len() {
+            return Err(has_changed());
+        }
+        // One that was deleted while its version was not held yet is still in the change.
+        let still = Image::query().filter(Image::id.is_in(new_photos.clone()));
+        if still.count().await? < new_photos.len() as u64 {
             return Err(has_changed());
         }
         Presentation::hold(id).await?;
@@ -304,14 +426,62 @@ pub async fn save(
             },
         })
         .await?;
-        note_versions(&presentation).await?;
+        note_parts(&presentation).await?;
+        reviews::end_for_presentation(id).await?;
 
         Ok(presentation)
     })
     .await
 }
 
-/// Writes down which versions the two contents name. The caller holds the presentation.
+/// Writes down which photos the two contents name. The caller holds the presentation.
+async fn note_photos(presentation: &Presentation) -> laravel::Result<()> {
+    let draft = presentation.draft_content()?.images();
+    let published = presentation
+        .published_content()?
+        .map(|content| content.images())
+        .unwrap_or_default();
+    let noted = PresentationPhoto::query()
+        .filter(PresentationPhoto::presentation_id.eq(presentation.id))
+        .get()
+        .await?;
+    let mut missing: BTreeSet<Uuid> = draft.union(&published).copied().collect();
+    for mut row in noted {
+        if missing.remove(&row.image_id) {
+            update!(row {
+                in_draft: draft.contains(&row.image_id),
+                in_published: published.contains(&row.image_id),
+            })
+            .await?;
+        } else {
+            row.delete().await?;
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    // As with versions: a content can still name a photo that was deleted.
+    let existing = Image::query().filter(Image::id.is_in(missing)).pluck(Image::id).await?;
+    for image_id in existing {
+        create!(PresentationPhoto {
+            presentation_id: presentation.id,
+            image_id: image_id,
+            in_draft: draft.contains(&image_id),
+            in_published: published.contains(&image_id),
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
+/// Writes down which versions and photos the two contents name. The caller holds the presentation.
+pub(super) async fn note_parts(presentation: &Presentation) -> laravel::Result<()> {
+    note_photos(presentation).await?;
+    note_versions(presentation).await
+}
+
+/// Writes down which versions the two contents name.
 async fn note_versions(presentation: &Presentation) -> laravel::Result<()> {
     let draft = presentation.draft_content()?.versions();
     let published = presentation
@@ -372,57 +542,6 @@ pub async fn open_to_assistants(visitor: &Visitor, id: Uuid, open: bool) -> lara
     .await
 }
 
-/// Shows the draft to whoever sees the project, instead of what was published before.
-pub async fn publish(visitor: &Visitor, id: Uuid, project_id: Uuid, revision: i32) -> laravel::Result<()> {
-    db::transaction(async |_| {
-        // Whoever deletes the project or changes it waits, or has done so before the next question.
-        let held = Project::query().filter(Project::id.eq(project_id)).lock_for_update();
-        held.first().await?;
-        let mut presentation = Presentation::locked_or_404(id, Presentation::written_by(visitor)).await?;
-        let theirs = Project::id.eq(project_id) & Project::contributed_by(visitor);
-        if !Project::query().filter(theirs).exists().await? {
-            // The same for a project that is hidden from them.
-            invalid!(project => lang::get!("There is no project with this id that you can publish in."));
-        }
-        if presentation.revision != revision {
-            invalid!(revision => lang::get!("The draft has changed in the meantime. Look at it again before you publish it."));
-        }
-        update!(presentation {
-            project_id: project_id,
-            published: presentation.draft.clone(),
-            published_at: laravel::now(),
-            // While a group reviews, only its approval says so.
-            for_everyone: reviews::reviewers().await?.is_none(),
-        })
-        .await?;
-
-        note_versions(&presentation).await
-    })
-    .await
-}
-
-/// Ends the publishing, and keeps the draft. The caller holds the presentation.
-async fn end(presentation: &mut Presentation) -> laravel::Result<()> {
-    update!(presentation {
-        project_id: None::<Uuid>,
-        published: None::<Value>,
-        published_at: None::<Timestamp>,
-        for_everyone: false,
-    })
-    .await?;
-
-    note_versions(presentation).await
-}
-
-/// Ends the publishing for its author or for the owner of the project.
-pub async fn take_down(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
-    db::transaction(async |_| {
-        let mut presentation = Presentation::locked_or_404(id, Presentation::taken_down_by(visitor)).await?;
-        end(&mut presentation).await
-    })
-    .await
-}
-
 pub async fn delete(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
     db::transaction(async |_| {
         let presentation = Presentation::locked_or_404(id, Presentation::written_by(visitor)).await?;
@@ -433,66 +552,66 @@ pub async fn delete(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
     .await
 }
 
-/// Takes down all that is published in a project which is being deleted. The caller holds the project, so nobody
-/// publishes there any more.
-pub async fn end_in_project(project_id: Uuid) -> laravel::Result<()> {
-    let there = Presentation::query()
-        .filter(Presentation::project_id.eq(project_id))
-        .order_by(Presentation::id.asc())
-        .lock_for_update();
-    for mut presentation in there.get().await? {
-        end(&mut presentation).await?;
-    }
-
-    Ok(())
-}
-
-/// Closes to everyone what nobody has approved, when a project becomes public while a group reviews what everyone gets.
-/// The caller holds the project.
-pub async fn hold_back_unreviewed(project: &Project, access: ProjectAccess) -> laravel::Result<()> {
-    let opens = access == ProjectAccess::Public && project.access != ProjectAccess::Public;
-    if opens && reviews::reviewers().await?.is_some() {
-        let there = Presentation::project_id.eq(project.id) & Presentation::for_everyone.eq(true);
-        let held = Presentation::query().filter(there).order_by(Presentation::id.asc());
-        let ids = held.lock_for_update().get().await?.into_iter().map(|found| found.id);
-        update!(Presentation::query().filter(Presentation::id.is_in(ids.collect::<Vec<_>>())) {
-            for_everyone: false
-        })
-        .await?;
-    }
-
-    Ok(())
-}
-
-/// Removes every part that names one of these versions from all drafts and all that is published: a style can hold values
-/// of their columns. The caller is deleting the versions and holds them, so no draft can start to name one.
+/// Removes every part that names one of these versions, or a photo of one, from all drafts and all that is published: a
+/// style can hold values of their columns. The caller is deleting the versions and holds them, so no draft can start to
+/// name one.
 pub async fn forget(versions: &[Uuid]) -> laravel::Result<()> {
-    let using = PresentationVersion::version_id.is_in(versions.to_vec());
+    let photos: BTreeSet<Uuid> = Image::query()
+        .filter(Image::version_id.is_in(versions.to_vec()))
+        .pluck(Image::id)
+        .await?
+        .into_iter()
+        .collect();
+    let using = Presentation::versions.exists_where(PresentationVersion::version_id.is_in(versions.to_vec()));
+    let showing = Presentation::photos.exists_where(PresentationPhoto::image_id.is_in(photos.clone()));
     let presentations = Presentation::query()
-        .filter(Presentation::versions.exists_where(using))
+        .filter(using | showing)
         .order_by(Presentation::id.asc())
         .lock_for_update();
 
-    remove_from(presentations.get().await?, versions).await
+    remove_from(presentations.get().await?, versions, &photos).await
 }
 
-/// The same for versions that were deleted while the restored database did not run, so that only the contents still name
-/// them.
+/// The same for one photo that is deleted. The caller holds its version.
+pub async fn forget_photo(image_id: Uuid) -> laravel::Result<()> {
+    let showing = Presentation::photos.exists_where(PresentationPhoto::image_id.eq(image_id));
+    let presentations = Presentation::query()
+        .filter(showing)
+        .order_by(Presentation::id.asc())
+        .lock_for_update();
+
+    remove_from(presentations.get().await?, &[], &BTreeSet::from([image_id])).await
+}
+
+/// The same for versions and photos that were deleted while the restored database did not run, so that only the contents
+/// still name them.
 pub async fn forget_restored(versions: Vec<Uuid>) -> laravel::Result<()> {
-    if versions.is_empty() {
-        return Ok(());
-    }
     db::transaction(async |_| {
-        // Only the places that `Content::versions` reads: the filter of a chart can hold any JSON.
-        let gone: Vec<String> = versions.iter().map(Uuid::to_string).collect();
+        // Only the places that `Content` reads: the filter of a chart can hold any JSON.
+        let photos: BTreeSet<Uuid> = db::query!(
+            "SELECT DISTINCT (image #>> '{{}}')::uuid
+             FROM presentations, jsonb_build_array(draft, published) AS contents,
+                jsonb_path_query(contents, '$[*].sections[*].photo.image_id') AS named (image)
+             WHERE NOT EXISTS (SELECT FROM images WHERE images.id::text = image #>> '{{}}')"
+        )
+        .select_as::<Uuid>()
+        .await?
+        .into_iter()
+        .collect();
+        if versions.is_empty() && photos.is_empty() {
+            return Ok(());
+        }
+        let mut gone: Vec<String> = versions.iter().map(Uuid::to_string).collect();
+        gone.extend(photos.iter().map(Uuid::to_string));
         let named = db::query!(
             "SELECT id FROM presentations, jsonb_build_array(draft, published) AS contents WHERE EXISTS (
                 SELECT FROM (
                     SELECT jsonb_path_query(contents, '$[*].layers[*].version_id')
                     UNION ALL SELECT jsonb_path_query(contents, '$[*].sections[*].chart.version_id')
+                    UNION ALL SELECT jsonb_path_query(contents, '$[*].sections[*].photo.image_id')
                     UNION ALL SELECT jsonb_path_query(contents, '$[*].tiles[*].chart.version_id')
-                ) AS named (version)
-                WHERE version #>> '{{}}' IN ({...gone}))"
+                ) AS named (part)
+                WHERE part #>> '{{}}' IN ({...gone}))"
         )
         .select_as::<Uuid>()
         .await?;
@@ -501,18 +620,26 @@ pub async fn forget_restored(versions: Vec<Uuid>) -> laravel::Result<()> {
             .order_by(Presentation::id.asc())
             .lock_for_update();
 
-        remove_from(presentations.get().await?, &versions).await
+        remove_from(presentations.get().await?, &versions, &photos).await
     })
     .await
 }
 
-async fn remove_from(presentations: Vec<Presentation>, versions: &[Uuid]) -> laravel::Result<()> {
+async fn remove_from(
+    presentations: Vec<Presentation>,
+    versions: &[Uuid],
+    photos: &BTreeSet<Uuid>,
+) -> laravel::Result<()> {
+    let without = |content: &mut Content| {
+        content.keep(|version| !versions.contains(version));
+        content.keep_photos(|image| !photos.contains(image));
+    };
     for mut presentation in presentations {
         let mut draft = presentation.draft_content()?;
-        draft.keep(|version| !versions.contains(version));
+        without(&mut draft);
         let mut published = presentation.published_content()?;
         if let Some(published) = &mut published {
-            published.keep(|version| !versions.contains(version));
+            without(published);
         }
         update!(presentation {
             draft: serde_json::to_value(draft)?,
@@ -521,7 +648,8 @@ async fn remove_from(presentations: Vec<Presentation>, versions: &[Uuid]) -> lar
             revision: presentation.revision + 1,
         })
         .await?;
-        note_versions(&presentation).await?;
+        note_parts(&presentation).await?;
+        reviews::end_for_presentation(presentation.id).await?;
     }
 
     Ok(())
@@ -542,8 +670,10 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
         let project = Project::find_or_fail(project_id).await?;
         let owner = User::find_or_fail(project.owner_id).await?;
         // A withdrawn version stays, because it can come back.
-        let theirs = DatasetVersion::usable_by(&Visitor::in_browser(Some(owner)));
-        let mut content = with_only(theirs, published).await?;
+        let owner = Visitor::in_browser(Some(owner));
+        let content = with_only(DatasetVersion::usable_by(&owner), published).await?;
+        // A photo that is hidden for now stays in the same way.
+        let mut content = with_only_photos(Image::kept_for(&owner), content).await?;
         // Or a gap would tell the new author that something was there.
         content.drop_empty();
         let content = serde_json::to_value(content)?;
@@ -557,7 +687,8 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
             open_to_assistants: false,
         })
         .await?;
-        note_versions(&presentation).await?;
+        note_parts(&presentation).await?;
+        reviews::end_for_presentation(presentation.id).await?;
     }
 
     Ok(())

@@ -86,7 +86,7 @@ Made while planning, on 29 December 2026. The maintainer can change any of them 
 
 ### What a reader gets
 
-One function, `presentations::shown_to(visitor, content)`, makes the answer for every way in: page, embed, API and MCP. For each version in the content, it asks `DatasetVersion::visible_to` and leaves out:
+One function, `presentations::shown_to(visitor, presentation)`, makes the answer for every way in: page, embed, API and MCP. For each version in the content, it asks `DatasetVersion::visible_to` and leaves out:
 
 - a layer, chart or number whose version the reader may not open, that is not ready, or that is withdrawn, also when the reader could still open it as its owner
 - a photo that they may not see
@@ -143,10 +143,11 @@ Everyone without the right gets the usual 404.
 | `GET /presentations/{presentation}/edit` | write | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `PUT /presentations/{presentation}/draft` with `revision` and `content` | write; 409 if the draft has changed since | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `PUT /presentations/{presentation}/assistants` with `open` | write, browser only | [#363](https://github.com/antosubash/geotrove/issues/363) |
-| `GET /presentations/{presentation}/publish`, `POST` with `project`, `revision` and `confirmed` | write | [#363](https://github.com/antosubash/geotrove/issues/363) |
+| `GET /presentations/{presentation}/publish`, `POST` with `project`, `revision` and `confirmed`, and from [#365](https://github.com/antosubash/geotrove/issues/365) on `review` and `review_note` | write | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `DELETE /presentations/{presentation}/publish` | write, take down | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `DELETE /presentations/{presentation}` | write | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `GET /presentations/{presentation}/charts/{part}` | see | [#368](https://github.com/antosubash/geotrove/issues/368) |
+| `GET /reviews/{review}`, `GET /reviews/{review}/charts/{part}` | the reviewers, while it waits, with what a guest gets | [#365](https://github.com/antosubash/geotrove/issues/365) |
 | `POST /versions/{version}/summary` | see the version | [#368](https://github.com/antosubash/geotrove/issues/368) |
 | `GET /embed/datasets/{dataset}` | guests, whoever asks | [#371](https://github.com/antosubash/geotrove/issues/371) |
 | `GET /embed/presentations/{presentation}`, `GET /embed/presentations/{presentation}/charts/{part}` | guests, whoever asks | [#372](https://github.com/antosubash/geotrove/issues/372) |
@@ -257,7 +258,9 @@ A dataset page offers “Use in a map”, which starts a draft with it.
 
 [Review before publishing](release-2.md#315-review-before-publishing) covers datasets. A story can hold private facts in its text, so it needs the same. While the setting `reviewers` names a group, publishing in a public project sends the draft to that group, and readers keep what was published before. An approval publishes exactly what was seen and sets `for_everyone`.
 
-In a project that is not public, publishing needs no review, and `for_everyone` is not set, also if an earlier state was approved. When a project becomes public while the setting is on, `for_everyone` goes off for each presentation in it without `reviewed_at`, also for one from before the setting. Everyone else sees these only once their author has sent them for review, which the page of the presentation tells the author. What everyone could already see when the setting was turned on stays open.
+In a project that is not public, publishing needs no review, and `for_everyone` is not set, also if an earlier state was approved. The author sends it with `review`; without that, publishing in a public project is refused and names the group, as it is for datasets. When the project stops being public, the review ends, because nobody has to look any more.
+
+When a project becomes public while the setting is on, `for_everyone` goes off for each presentation in it without `reviewed_at`, also for one from before the setting. Everyone else sees these only once their author has sent them for review, which the page of the presentation tells the author. What everyone could already see when the setting was turned on stays open.
 
 The reviewer sees the draft as a guest would. A layer, chart or photo that guests may not open is not in it, but members may see it, and its dataset can open later. So `reviewed_parts` keeps the ids of the parts that the reviewer saw, and whoever sees the presentation only because of `for_everyone` gets no others. It is `null` without a review, and then all parts count. An empty list means that the reviewer saw no part, and then none does. Nobody reviews their own presentation, and an administrator reviews none.
 

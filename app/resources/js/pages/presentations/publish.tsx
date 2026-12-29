@@ -28,8 +28,8 @@ interface Props {
     project: { id: string; name: string } | null;
     projects: Project[];
     used: Used[];
-    /** A group of the institute looks at what goes to everyone. */
-    is_reviewed: boolean;
+    /** The group of the institute that looks at what goes to everyone, if there is one. */
+    reviewers: string | null;
 }
 
 const readers: Record<ProjectAccess, string> = {
@@ -39,7 +39,7 @@ const readers: Record<ProjectAccess, string> = {
     public: msg('Everyone will see it, also people without an account, with your name.'),
 };
 
-export default function Publish({ presentation, project, projects, used, is_reviewed }: Props) {
+export default function Publish({ presentation, project, projects, used, reviewers }: Props) {
     const form = useForm({
         project: projects.some(({ id }) => id === project?.id) ? project!.id : '',
         confirmed: false,
@@ -48,6 +48,7 @@ export default function Publish({ presentation, project, projects, used, is_revi
     // Also of `revision`, which is no field.
     const errors: Partial<Record<string, string>> = form.errors;
     const chosen = projects.find(({ id }) => id === data.project);
+    const needsReview = reviewers !== null && chosen?.access === 'public';
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -114,9 +115,9 @@ export default function Publish({ presentation, project, projects, used, is_revi
                 {chosen && (
                     <>
                         <Text variant="strong">
-                            {is_reviewed && chosen.access === 'public'
+                            {needsReview
                                 ? t(
-                                      'The members of the project and all staff will see it, with your name. Your institute wants to look first at what everyone gets, and that is not possible here yet.',
+                                      'Your institute wants to look first at what everyone gets, and that is not possible here yet. Choose a project that is not public.',
                                   )
                                 : t(readers[chosen.access])}
                         </Text>
@@ -137,7 +138,11 @@ export default function Publish({ presentation, project, projects, used, is_revi
                     )}
                 </div>
                 <div className="flex flex-wrap gap-3">
-                    <Button type="submit" variant="primary" disabled={form.processing || !chosen || !data.confirmed}>
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        disabled={form.processing || !chosen || needsReview || !data.confirmed}
+                    >
                         {t('Publish')}
                     </Button>
                     <Button href={`/presentations/${presentation.id}/edit`} variant="ghost">
@@ -157,7 +162,11 @@ function Missing({ parts }: { parts: Used[] }) {
 
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>{t('Not all of them will see these datasets')}</Heading>
+            <Heading level={2}>
+                {parts.some((part) => part.is_photo)
+                    ? t('Not all of them will see all of this')
+                    : t('Not all of them will see these datasets')}
+            </Heading>
             <Text>
                 {t(
                     'Publishing opens no dataset. Whoever cannot open one of these does not see what you made from it, and is not told that something is missing. Check that your texts do not give it away.',
@@ -167,15 +176,19 @@ function Missing({ parts }: { parts: Used[] }) {
                 {parts.map((part, index) => (
                     <li key={index}>
                         {/* What the author called it, unless that is the name of the dataset. */}
-                        {(!part.dataset || part.titles.some((title) => title !== part.dataset?.title)) && (
+                        {(part.is_photo
+                            ? !part.dataset
+                            : !part.dataset || part.titles.some((title) => title !== part.dataset?.title)) && (
                             <Text variant="strong">
-                                <Plain>{part.titles.join(', ') || t('Without a title')}</Plain>
+                                <Plain>
+                                    {part.titles.join(', ') || (part.is_photo ? t('Photos') : t('Without a title'))}
+                                </Plain>
                             </Text>
                         )}
                         {part.dataset && (
                             <Text className="wrap-anywhere">
-                                <Link href={`/datasets/${part.dataset.id}`}>{part.dataset.title}</Link> (
-                                {t('Version :number', { number: part.dataset.number })})
+                                <Link href={`/datasets/${part.dataset.id}`}>{part.dataset.title}</Link>
+                                {!part.is_photo && ` (${t('Version :number', { number: part.dataset.number })})`}
                             </Text>
                         )}
                         <Text>{t(whyMissing(part))}</Text>

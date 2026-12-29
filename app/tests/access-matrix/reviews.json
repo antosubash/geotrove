@@ -5,6 +5,20 @@
         "unverified": "302 /verify-email",
         "verified": 200
     },
+    "GET /reviews/{review}": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404,
+        "public": true
+    },
+    "GET /reviews/{review}/charts/{part}": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404,
+        "public": true
+    },
     "POST /reviews/{review}/decision": {
         "right": "none",
         "guest": 404,

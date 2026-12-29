@@ -11,7 +11,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::models::{Project, Style, User};
+use crate::models::{Image, Project, Review, Style, User};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -44,6 +44,11 @@ pub struct Presentation {
     /// Nobody has to approve it any more before everyone gets it, as far as its project is open.
     #[default]
     pub for_everyone: bool,
+    /// When someone approved what is published, if someone has.
+    pub reviewed_at: Option<Timestamp>,
+    /// The ids of the parts that this person saw. Whoever gets it only because it is for everyone gets no others. Without
+    /// a review there is no list, which is not the same as an empty one.
+    pub reviewed_parts: Option<Value>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -53,6 +58,10 @@ pub struct Presentation {
     pub project: BelongsTo<Option<Project>>,
     #[has_many]
     pub versions: HasMany<PresentationVersion>,
+    #[has_many]
+    pub reviews: HasMany<Review>,
+    #[has_many]
+    pub photos: HasMany<PresentationPhoto>,
 }
 
 impl Presentation {
@@ -62,6 +71,11 @@ impl Presentation {
 
     pub fn published_content(&self) -> laravel::Result<Option<Content>> {
         Ok(self.published.as_ref().map(Content::deserialize).transpose()?)
+    }
+
+    /// The ids of the parts that someone has approved, or nothing if nobody had to.
+    pub fn approved_parts(&self) -> laravel::Result<Option<HashSet<String>>> {
+        Ok(self.reviewed_parts.as_ref().map(HashSet::deserialize).transpose()?)
     }
 }
 
@@ -73,6 +87,19 @@ pub struct PresentationVersion {
     pub version_id: Uuid,
     pub in_draft: bool,
     pub in_published: bool,
+}
+
+/// Which photos the contents of a presentation name, as [`PresentationVersion`] notes its versions.
+#[model]
+pub struct PresentationPhoto {
+    pub id: u64,
+    pub presentation_id: Uuid,
+    pub image_id: Uuid,
+    pub in_draft: bool,
+    pub in_published: bool,
+
+    #[belongs_to]
+    pub image: BelongsTo<Image>,
 }
 
 /// What the file answered to the question of a chart. A version never changes, so the answer does not either.
@@ -178,9 +205,16 @@ pub struct Section {
     pub photo: Option<Photo>,
 }
 
-/// Nobody can choose a photo yet.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub enum Photo {}
+/// A photo of a collection that a section shows. Its licence and credit come from the photo itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Photo {
+    pub id: String,
+    pub image_id: Uuid,
+    /// What is in it, for those who cannot see it.
+    #[serde(default)]
+    pub description: String,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -255,6 +289,22 @@ impl Content {
         of_layers.chain(self.charts().map(|chart| chart.version_id)).collect()
     }
 
+    pub fn photos(&self) -> impl Iterator<Item = &Photo> {
+        self.sections.iter().filter_map(|section| section.photo.as_ref())
+    }
+
+    /// Every photo that a part of it shows.
+    pub fn images(&self) -> BTreeSet<Uuid> {
+        self.photos().map(|photo| photo.image_id).collect()
+    }
+
+    /// Leaves out each photo that is not kept.
+    pub fn keep_photos(&mut self, is_kept: impl Fn(&Uuid) -> bool) {
+        for section in &mut self.sections {
+            section.photo.take_if(|photo| !is_kept(&photo.image_id));
+        }
+    }
+
     /// The ids of all parts.
     pub fn ids(&self) -> Vec<&str> {
         let layers = self.layers.iter().map(|layer| &layer.id);
@@ -265,21 +315,35 @@ impl Content {
             .chain(sections)
             .chain(tiles)
             .chain(self.charts().map(|chart| &chart.id))
+            .chain(self.photos().map(|photo| &photo.id))
             .map(String::as_str)
             .collect()
     }
 
     /// Leaves out each part whose version is not kept, and each mention of it.
     pub fn keep(&mut self, is_kept: impl Fn(&Uuid) -> bool) {
-        self.layers.retain(|layer| is_kept(&layer.version_id));
+        self.keep_where(|layer| is_kept(&layer.version_id), |chart| is_kept(&chart.version_id));
+    }
+
+    /// Leaves out each part whose id is not in the list, and each mention of it.
+    pub fn keep_parts(&mut self, ids: &HashSet<String>) {
+        self.keep_where(|layer| ids.contains(&layer.id), |chart| ids.contains(&chart.id));
+        self.sections.retain(|section| ids.contains(&section.id));
+        for section in &mut self.sections {
+            section.photo.take_if(|photo| !ids.contains(&photo.id));
+        }
+        self.tiles.retain(|tile| ids.contains(&tile.id));
+    }
+
+    fn keep_where(&mut self, keeps_layer: impl Fn(&MapLayer) -> bool, keeps_chart: impl Fn(&Chart) -> bool) {
+        self.layers.retain(keeps_layer);
         let layers: HashSet<&str> = self.layers.iter().map(|layer| layer.id.as_str()).collect();
         for section in &mut self.sections {
             section.shown.retain(|id| layers.contains(id.as_str()));
             section.steps.retain(|id, _| layers.contains(id.as_str()));
-            section.chart.take_if(|chart| !is_kept(&chart.version_id));
+            section.chart.take_if(|chart| !keeps_chart(chart));
         }
-        self.tiles
-            .retain(|tile| tile.chart.as_ref().is_none_or(|chart| is_kept(&chart.version_id)));
+        self.tiles.retain(|tile| tile.chart.as_ref().is_none_or(&keeps_chart));
     }
 
     /// Leaves out what holds nothing for a reader. A section without its chart or a map without its layers would say that
@@ -345,6 +409,9 @@ impl Content {
                 .collect();
             if let Some(chart) = &mut section.chart {
                 rename(&mut chart.id);
+            }
+            if let Some(photo) = &mut section.photo {
+                rename(&mut photo.id);
             }
         }
         for tile in &mut self.tiles {

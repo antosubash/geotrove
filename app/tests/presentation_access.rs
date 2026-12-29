@@ -271,9 +271,8 @@ async fn what_is_left_out_leaves_no_trace(app: Application) -> laravel::Result<(
         plain["title"] = json!("Rain and harvests");
         plain["summary"] = json!("Two dry years.");
         let plain: Content = serde_json::from_value(plain)?;
-        let guest = Visitor::in_browser(None);
         assert_eq!(
-            serde_json::to_value(presentations::shown_to(&guest, hidden).await?)?,
+            serde_json::to_value(presentations::seen_by_guests(hidden).await?)?,
             serde_json::to_value(plain)?,
             "{kind:?}"
         );
