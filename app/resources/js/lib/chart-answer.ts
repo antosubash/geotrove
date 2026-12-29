@@ -9,19 +9,19 @@ export type Asked = { answer: Answer } | { failure: string };
 const WAITS = [2, 5, 10, 20];
 
 /**
- * The numbers of a chart: of what is published, which the server keeps, or without `presentationId` from the file, for
+ * The numbers of a chart: of what is published, which the server keeps, or without `readAt` from the file, for
  * its author. `choice` is the value that a reader chose on a dashboard. A busy server is asked again for a reader, but not for an author, whose questions are counted.
  */
 export async function answerTo(
     chart: ChartPart,
-    presentationId: string | undefined,
+    readAt: string | undefined,
     signal: AbortSignal,
     choice?: string | null,
 ): Promise<Asked> {
     const query = choice == null ? '' : `?choice=${encodeURIComponent(choice)}`;
     const ask = () =>
-        presentationId
-            ? fetch(`/presentations/${presentationId}/charts/${chart.id}${query}`, {
+        readAt
+            ? fetch(`${readAt}/charts/${chart.id}${query}`, {
                   headers: { Accept: 'application/json' },
                   signal,
               })
@@ -38,7 +38,7 @@ export async function answerTo(
 
     try {
         let response = await ask();
-        for (const seconds of presentationId ? WAITS : []) {
+        for (const seconds of readAt ? WAITS : []) {
             if (response.status !== 429) break;
             // Not all charts of a page at the same moment.
             await pause(seconds * (1 + Math.random() / 2), signal);

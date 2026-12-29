@@ -46,6 +46,7 @@ async fn a_story_reaches_everyone_only_after_someone_else_has_read_it(app: Appli
     let page = case.page(&review, &case.reviewer).await;
     page.assert_ok()
         .assert_inertia()
+        .component("reviews/show")
         .equals("content.title", "Rain")
         .equals("content.sections.0.text", "It began in spring.")
         .equals("review.owner", case.author.name.as_str())
@@ -97,6 +98,16 @@ async fn a_refusal_changes_nothing_and_its_author_reads_why(app: Application) ->
         .await
         .assert_not_found();
 
+    // Published since for fewer people, it is over.
+    let members = project_of(&case.author, ProjectAccess::Shared).await?;
+    case.app.travel(1.minutes());
+    case.publish_with(&members, json!({})).await?.assert_valid(&[]);
+    let page = case.app.get(format!("/presentations/{}/edit", case.made.id));
+    page.acting_as(&case.author)
+        .await
+        .assert_inertia()
+        .equals("review", json!(null));
+
     Ok(())
 }
 
@@ -144,7 +155,26 @@ async fn nothing_goes_around_the_review(app: Application) -> laravel::Result<()>
     page.acting_as(&case.author)
         .await
         .assert_inertia()
-        .equals("waits_for_everyone", true);
+        .equals("waits_for_everyone", true)
+        .equals("review", ());
+    // Others do not learn that, nor that it is sent.
+    case.send().await?;
+    let page = async |person: &User| {
+        let page = case.app.get(format!("/presentations/{}", case.made.id));
+        page.acting_as(person).await
+    };
+    let reader = user().await?;
+    member(&shared, &reader, Role::Viewer, None).await?;
+    page(&reader)
+        .await
+        .assert_inertia()
+        .equals("waits_for_everyone", false)
+        .equals("review", ());
+    page(&case.author)
+        .await
+        .assert_inertia()
+        .equals("review.approved", ())
+        .equals("review.group", case.group.name.as_str());
 
     // What everyone could see when the setting was turned on stays.
     let mut old = draft_by(&case.author, PresentationKind::Map, &json!({ "title": "Old" })).await?;

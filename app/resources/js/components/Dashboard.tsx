@@ -12,7 +12,8 @@ import { t } from '@/lib/i18n';
 import type { ContentTile } from '@/lib/map-draft';
 
 type DashboardProps = {
-    id: string;
+    /** The page where people read it, such as `/presentations/…`. */
+    readAt: string;
     /** Only those that this reader may see, so the next one takes the place of one that was left out. */
     tiles: ContentTile[];
     layers: MapLayer[];
@@ -21,7 +22,7 @@ type DashboardProps = {
     choice?: Choice | null | undefined;
 };
 
-export default function Dashboard({ id, tiles, layers, view, choice }: DashboardProps) {
+export default function Dashboard({ readAt, tiles, layers, view, choice }: DashboardProps) {
     const [value, setValue] = useState(() => chosenIn(window.location.search, choice));
     const choose = (next: string | null) => {
         setValue(next);
@@ -75,7 +76,7 @@ export default function Dashboard({ id, tiles, layers, view, choice }: Dashboard
                                     kind={tile.type}
                                     title={tile.title}
                                     level={2}
-                                    presentationId={id}
+                                    readAt={readAt}
                                     choice={value}
                                 />
                                 {choice &&

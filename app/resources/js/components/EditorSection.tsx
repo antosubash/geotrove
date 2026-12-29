@@ -43,45 +43,50 @@ export default function EditorSection(props: EditorSectionProps) {
 
     return (
         <Card size="sm" className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-24 flex-1">
                     <Heading level={3}>{name}</Heading>
                     <Text size="sm" className="truncate">
                         {firstWords(section.text) ||
                             (section.chart ? t('A chart') : section.photo ? t('A photo') : t('Still empty'))}
                     </Text>
                 </div>
-                <Button size="sm" aria-expanded={isOpen} onClick={() => onOpen(!isOpen)}>
-                    {isOpen ? t('Close') : t('Edit')}
-                </Button>
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={ChevronUpIcon}
-                    aria-label={t('Move section :number up', { number })}
-                    disabled={number === 1}
-                    onClick={() => onMove(number - 2)}
-                />
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={ChevronDownIcon}
-                    aria-label={t('Move section :number down', { number })}
-                    disabled={number === total}
-                    onClick={() => onMove(number)}
-                />
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={TrashIcon}
-                    aria-label={t('Remove section :number', { number })}
-                    onClick={() => {
-                        const holds = section.text.trim() !== '' || section.chart || section.photo || section.view;
-                        if (!holds || window.confirm(t('Remove section :number with all that it holds?', { number }))) {
-                            onRemove();
-                        }
-                    }}
-                />
+                <div className="flex items-center gap-2">
+                    <Button size="sm" aria-expanded={isOpen} onClick={() => onOpen(!isOpen)}>
+                        {isOpen ? t('Close') : t('Edit')}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={ChevronUpIcon}
+                        aria-label={t('Move section :number up', { number })}
+                        disabled={number === 1}
+                        onClick={() => onMove(number - 2)}
+                    />
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={ChevronDownIcon}
+                        aria-label={t('Move section :number down', { number })}
+                        disabled={number === total}
+                        onClick={() => onMove(number)}
+                    />
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={TrashIcon}
+                        aria-label={t('Remove section :number', { number })}
+                        onClick={() => {
+                            const holds = section.text.trim() !== '' || section.chart || section.photo || section.view;
+                            if (
+                                !holds ||
+                                window.confirm(t('Remove section :number with all that it holds?', { number }))
+                            ) {
+                                onRemove();
+                            }
+                        }}
+                    />
+                </div>
             </div>
             {isOpen && (
                 <>

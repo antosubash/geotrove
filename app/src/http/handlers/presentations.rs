@@ -149,6 +149,7 @@ pub async fn show(
             is_author,
             can_take_down,
             // The author can change that: everyone could see the project, but not this.
+            "review" => if is_author { reviews::last_of_presentation(&presentation).await? } else { None },
             "waits_for_everyone" => is_author && publishing::waits_for_everyone(&presentation).await?,
         },
     )
