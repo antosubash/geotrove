@@ -84,7 +84,7 @@ A new right comes before those of [release 1](release-1.md#rights). Each right i
 impl Dataset {
     /// The datasets whose details this visitor may read. For the catalog and the dataset page, and for nothing else.
     pub fn found_by(visitor: &Visitor) -> Condition;     // visible_to | by_offer
-    // found_or_404: (auth: &Auth<User>, id: Uuid) -> laravel::Result<Self>
+    // found_or_404: (visitor: &Visitor, id: Uuid) -> laravel::Result<Self>
     // visible_to gains by_review with #315
 }
 ```

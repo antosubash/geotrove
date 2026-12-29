@@ -1,9 +1,9 @@
-//! The only place that decides who may see, edit or manage a dataset.
+//! The only place that decides who may find, see, edit or manage a dataset.
 //!
 //! Each reason to have a right is one `by_…` function. The conditions `visible_to`, `edited_by` and
 //! `managed_by` join the reasons with "or", and narrow the result for AI assistants. `filled_by` adds the
-//! uploads that an assistant may make. Lists, pages, tiles, downloads and the policy all use these
-//! conditions, so they cannot disagree.
+//! uploads that an assistant may make, and `found_by` the datasets whose details everyone may read. Lists, pages,
+//! tiles, downloads and the policy all use these conditions, so they cannot disagree.
 
 use laravel::auth::{Access, Auth, policy};
 use laravel::db::Condition;
@@ -191,9 +191,9 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
     }
 }
 
-/// Nobody but the owner can open the dataset or read its details, or could by accepting an invitation, or once someone else changes its
-/// project, or on the day that it becomes public. An administrator with an opening does not count: it must not stop the
-/// owner's work.
+/// Nobody but the owner can open the dataset or read its details, or could by accepting an invitation, or once someone
+/// else changes its project, or on the day that it becomes public. An administrator with an opening does not count: it
+/// must not stop the owner's work.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()

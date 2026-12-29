@@ -39,7 +39,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A public record of Zenodo can be imported as a private dataset.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - [`geotrove`](docs/cli.md) does the same from a command line.
-- AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
+- AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
 - What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.
 - The API and the MCP server answer questions about the rows of vector files, and give the values of a raster at a place.

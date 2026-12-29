@@ -17,7 +17,7 @@ import type { ShownVersion } from '@/lib/version';
 type FoundVersion = Pick<ShownVersion, 'number' | 'size' | 'released_at' | 'withdrawn_at' | 'address'>;
 
 interface Props {
-    dataset: Omit<Dataset, 'open_to_assistants'>;
+    dataset: Omit<Dataset, 'open_to_assistants'> & { kind: 'data' | 'images' };
     /** Of the newest version, unless that is withdrawn. */
     kind: ListedDataset['kind'];
     /** Empty for a collection of photos. */
@@ -32,7 +32,7 @@ export default function Found({ dataset, kind, versions, contact }: Props) {
         url,
         props: { auth, name: platform },
     } = usePage();
-    const isCollection = kind === 'images';
+    const isCollection = dataset.kind === 'images';
     const shown = versions.shown && withoutFile(versions.shown);
     const facts = [kind && t(KINDS[kind]), shown?.size].filter(Boolean).join(' · ');
 

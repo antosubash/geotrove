@@ -149,7 +149,7 @@ async fn a_finder_reads_the_details_and_nothing_of_the_files(app: Application) -
         ["address", "number", "released_at", "size", "withdrawn_at"]
     );
     assert_eq!(newest["number"], 1);
-    assert_eq!(newest["size"], "2.0 MB");
+    assert_eq!(newest["size"], "2 MB");
     assert_eq!(shown["versions"]["all"].as_array().map(Vec::len), Some(1));
     // Nobody has opened anything.
     assert_eq!(AccessLog::query().count().await?, 0);
