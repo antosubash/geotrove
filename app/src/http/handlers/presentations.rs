@@ -12,7 +12,7 @@ use crate::models::{Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
-use crate::services::{presentation_checks, presentation_reach, presentations, projects, reviews};
+use crate::services::{presentation_checks, presentation_reach, presentations, projects, publishing, reviews};
 use crate::settings::Reviewers;
 use crate::validation::Storable;
 
@@ -125,7 +125,7 @@ pub async fn show(
             is_author,
             can_take_down,
             // The author can change that: everyone could see the project, but not this.
-            "waits_for_everyone" => is_author && presentations::waits_for_everyone(&presentation).await?,
+            "waits_for_everyone" => is_author && publishing::waits_for_everyone(&presentation).await?,
         },
     )
     .into_response())
@@ -274,9 +274,9 @@ pub async fn publish(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
         invalid!(confirmed => lang::get!("Confirm that these people may see it."));
     }
     let is_published = if form.review {
-        presentations::send(&visitor, id, form.project, form.revision, form.review_note.as_deref()).await?
+        publishing::send(&visitor, id, form.project, form.revision, form.review_note.as_deref()).await?
     } else {
-        presentations::publish(&visitor, id, form.project, form.revision).await?;
+        publishing::publish(&visitor, id, form.project, form.revision).await?;
         true
     };
 
@@ -295,7 +295,7 @@ pub async fn take_down(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::R
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::matching_or_404(id, Presentation::taken_down_by(&visitor)).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
-    presentations::take_down(&visitor, id).await?;
+    publishing::take_down(&visitor, id).await?;
 
     let next = match presentation.project_id {
         Some(project_id) if !is_author => redirect!(super::projects::show, project_id),

@@ -39,6 +39,7 @@ pub mod presentation_reach;
 pub mod presentations;
 pub mod projects;
 pub mod proposals;
+pub mod publishing;
 pub mod questions;
 pub mod reasons;
 pub mod reports;

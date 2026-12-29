@@ -10,7 +10,7 @@ use app::models::{
     AccessLog, ChartAnswer, Dataset, DatasetVersion, Presentation, PresentationKind, Project, ProjectAccess, User,
 };
 use app::services::large_files::LargeFiles;
-use app::services::presentations;
+use app::services::publishing;
 use app::settings;
 use arrow_array::{ArrayRef, RecordBatch, StringArray};
 use futures_util::future::join_all;
@@ -235,10 +235,10 @@ async fn a_chart_ends_with_its_publishing(app: Application) -> laravel::Result<(
         .assert_ok();
     assert_eq!(get().await, 200, "a draft changes nothing for readers");
     let author = app::policies::Visitor::in_browser(Some(it.author.clone()));
-    presentations::publish(&author, it.made.id, it.project.id, 1).await?;
+    publishing::publish(&author, it.made.id, it.project.id, 1).await?;
     assert_eq!(get().await, 404);
 
-    presentations::take_down(&author, it.made.id).await?;
+    publishing::take_down(&author, it.made.id).await?;
     assert_eq!(app.get(it.address()).acting_as(&it.author).await.status(), 404);
 
     Ok(())

@@ -17,7 +17,7 @@ use crate::policies::Visitor;
 use crate::services::access_requests;
 use crate::services::institute_brand;
 use crate::services::language;
-use crate::services::presentations;
+use crate::services::publishing;
 use crate::services::reviews;
 
 /// A project as pages name it, if the visitor may open it.
@@ -40,7 +40,7 @@ pub async fn change(project: &Project, name: String, access: ProjectAccess) -> l
         if let Some(reason) = reviews::blocks_project(&project, access).await? {
             invalid!(access => reason);
         }
-        presentations::hold_back_unreviewed(&project, access).await?;
+        publishing::hold_back_unreviewed(&project, access).await?;
         if access != ProjectAccess::Public {
             reviews::end_publishing_in(project.id).await?;
         }
@@ -93,7 +93,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
             reviews::end(dataset.id).await?;
         }
         reviews::end_for_project(project.id).await?;
-        presentations::end_in_project(project.id).await?;
+        publishing::end_in_project(project.id).await?;
 
         institute_brand::show_in_emails().await?;
         // One email for each owner. Whoever deletes the project knows already.

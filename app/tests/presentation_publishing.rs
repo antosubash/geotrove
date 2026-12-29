@@ -7,7 +7,7 @@ use app::models::{
 };
 use app::policies::Visitor;
 use app::services::large_files::LargeFiles;
-use app::services::{accounts, deletions, presentations, projects};
+use app::services::{accounts, deletions, projects, publishing};
 use app::settings::{self, Reviewers};
 use laravel::feature;
 use laravel::model::{create, update};
@@ -304,7 +304,7 @@ async fn a_dataset_that_stays_deleted_after_a_restore_leaves_too(app: Applicatio
 
     // Until then it keeps nobody from anything.
     let visitor = Visitor::in_browser(Some(it.author.clone()));
-    presentations::publish(&visitor, made.id, project.id, 0).await?;
+    publishing::publish(&visitor, made.id, project.id, 0).await?;
 
     let files: laravel::container::Inject<LargeFiles> = app.resolve().await;
     deletions::clean(&files).await?;
@@ -432,15 +432,11 @@ async fn publishing_checks_the_project_again(app: Application) -> laravel::Resul
     let project = project_of(&user().await?, ProjectAccess::Shared).await?;
     member(&project, &it.author, Role::Contributor, None).await?;
     ProjectMember::query().delete().await?;
-    assert!(
-        presentations::publish(&visitor, it.made.id, project.id, 0)
-            .await
-            .is_err()
-    );
+    assert!(publishing::publish(&visitor, it.made.id, project.id, 0).await.is_err());
     // Or one that is deleted.
     let own = project_of(&it.author, ProjectAccess::Shared).await?;
     projects::delete(&own).await?;
-    assert!(presentations::publish(&visitor, it.made.id, own.id, 0).await.is_err());
+    assert!(publishing::publish(&visitor, it.made.id, own.id, 0).await.is_err());
     assert!(now(&it.made).await?.published.is_none());
 
     Ok(())

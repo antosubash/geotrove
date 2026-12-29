@@ -8,6 +8,7 @@ pub mod institute;
 pub mod levels;
 pub mod mcp;
 pub mod photos;
+pub mod presentation_reviewing;
 pub mod presentations;
 pub mod proposals;
 pub mod raster;

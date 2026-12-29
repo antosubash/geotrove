@@ -165,7 +165,7 @@ pub async fn arrange(situation: &str, people: &People, kind: PresentationKind) -
         })
         .await?;
         publish_in(&mut made, &project).await?;
-        app::services::presentations::take_down(&app::policies::Visitor::in_browser(Some(author.clone())), made.id)
+        app::services::publishing::take_down(&app::policies::Visitor::in_browser(Some(author.clone())), made.id)
             .await?;
     }
     if let Some(access) = access {

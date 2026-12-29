@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::openness::{self, Agreement};
 use super::review_subjects::{Subject, asks, parts_in, state_of_presentation};
-use super::{hex_sha256, presentations, versions};
+use super::{hex_sha256, presentations, publishing, versions};
 use crate::models::presentation::Content;
 use crate::models::{Dataset, DatasetVersion, Group, GroupMember, Presentation, Project, ProjectAccess, Review, User};
 use crate::policies::Visitor;
@@ -170,9 +170,32 @@ pub async fn end_for_presentation(presentation_id: Uuid) -> laravel::Result<()> 
     Ok(())
 }
 
-/// `end` for what waits to be published in a project that is not public any more. There, nobody has to look at it.
-/// The caller holds the project, as for `end_for_project`.
+/// Whether what waits of a presentation is to be published in this project.
+pub async fn is_for_project(presentation_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<bool> {
+    let waiting = Review::presentation_id.eq(presentation_id) & Review::waiting();
+    let review = Review::query().filter(waiting).first().await?;
+
+    Ok(review
+        .is_some_and(|review| review.wish["project_id"].as_str() == project_id.map(|id| id.to_string()).as_deref()))
+}
+
+/// `end` for what waits to be published in a project that is being deleted or is not public any more, where nobody has to
+/// look at it. The caller holds the project, so nothing new is sent for it.
 pub async fn end_publishing_in(project_id: Uuid) -> laravel::Result<()> {
+    let waiting = db::query!(
+        "SELECT presentation_id FROM reviews
+        WHERE approved IS NULL AND presentation_id IS NOT NULL AND wish ->> 'project_id' = {project_id}::text"
+    )
+    .select_as::<Uuid>()
+    .await?;
+    // Before their reviews, as whoever saves a draft does. Also those that are published there, which the caller may
+    // take down next, or two orders would mix.
+    Presentation::query()
+        .filter(Presentation::id.is_in(waiting.clone()) | Presentation::project_id.eq(project_id))
+        .order_by(Presentation::id.asc())
+        .lock_for_update()
+        .get()
+        .await?;
     db::query!(
         "DELETE FROM reviews
         WHERE approved IS NULL AND presentation_id IS NOT NULL AND wish ->> 'project_id' = {project_id}::text"
@@ -183,10 +206,11 @@ pub async fn end_publishing_in(project_id: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-/// `end` for the datasets and presentations that someone wants to put into a project, which is being deleted.
-/// The caller holds only the project. That is enough, because sending and deciding hold it too. Two projects deleted at
+/// `end` for all that someone wants to put into a project, which is being deleted.
+/// Of the datasets, the caller holds only the project. That is enough, because sending and deciding hold it too. Two projects deleted at
 /// the same moment can stop each other in rare cases; then one person has to try again.
 pub async fn end_for_project(project_id: Uuid) -> laravel::Result<()> {
+    end_publishing_in(project_id).await?;
     db::query!("DELETE FROM reviews WHERE approved IS NULL AND wish ->> 'project_id' = {project_id}::text")
         .delete()
         .await?;
@@ -307,7 +331,7 @@ async fn carry_out(owner: &Visitor, subject: &Subject, wanted: Wanted, state: &V
             versions::release_reviewed(owner, dataset.id, version_id).await
         }
         (Subject::Presentation(made), Wanted::Publish { project_id, revision }) => {
-            presentations::publish_reviewed(owner, made.id, project_id, revision, parts_in(state)).await
+            publishing::publish_reviewed(owner, made.id, project_id, revision, parts_in(state)).await
         }
         _ => Err(laravel::abort(404)),
     };
