@@ -8,6 +8,9 @@ use crate::formats::Format;
 use crate::job::{Failure, Tools};
 use crate::vector::quoted;
 
+/// Every whole number up to this one has a `Real` of its own.
+const EXACT: i64 = 1 << 53;
+
 /// The most columns that one query looks at.
 const AT_ONCE: usize = 200;
 
@@ -114,7 +117,8 @@ fn misfits(column: &Column, name: &str) -> Option<String> {
         ("Integer", Some("Boolean")) => outside(0, 1),
         ("Integer", _) => outside(i32::MIN.into(), i32::MAX.into()),
         ("Integer64", _) => whole,
-        ("Real", _) => number,
+        // A whole number beyond 2^53, such as a long identifier, loses its last digits.
+        ("Real", _) => format!("{number} OR typeof({name}) = 'integer' AND {name} NOT BETWEEN -{EXACT} AND {EXACT}"),
         ("String", _) => format!("typeof({name}) = 'blob' OR {}", cut(name)),
         // GDAL leaves the time out of the table. Midnight loses nothing, unless it names a zone, which is rare.
         ("Date", _) => format!("{name} GLOB '*[0-9][T ]*[1-9]*'"),

@@ -215,6 +215,31 @@ fn values_stay_as_the_file_has_them() {
 }
 
 #[test]
+fn columns_of_types_that_gdal_leaves_out_are_kept() {
+    let converter = Converter::start();
+    let table = Table::read(&converter.convert(&fixture("other-types.gpkg")), 0);
+    let types = [
+        ("name", DataType::Utf8, "b"),
+        ("big", DataType::Int64, "9000000000"),
+        ("price", DataType::Float64, "1.25"),
+        ("code", DataType::Utf8, "007"),
+        ("seen", DataType::Utf8, "2020-01-02 03:04:05"),
+        ("ok", DataType::Int64, "1"),
+    ];
+    for (number, (name, kind, value)) in types.into_iter().enumerate() {
+        assert_eq!(table.columns[number], (name.to_owned(), kind));
+        assert_eq!(table.texts(name)[1].as_deref(), Some(value), "{name}");
+    }
+    assert_eq!(table.columns[6], ("empty".to_owned(), DataType::Int64));
+    assert_eq!(table.texts("empty"), [None, None]);
+    // Binary data is left out, whatever its type is called.
+    let rest: Vec<&str> = table.columns[7..].iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(rest, ["made", "shout", "geom"]);
+    assert_eq!(table.texts("made"), [Some("1".into()), Some("1".into())]);
+    assert_eq!(table.texts("shout"), [Some("A".into()), Some("B".into())]);
+}
+
+#[test]
 fn a_geopackage_keeps_empty_shapes_heights_dates_and_binary_columns_out() {
     let converter = Converter::start();
     let table = Table::read(&converter.convert(&fixture("shapes.gpkg")), 0);

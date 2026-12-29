@@ -165,6 +165,28 @@ fn a_number_too_large_for_its_column_is_drawn_as_the_file_holds_it() {
 }
 
 #[test]
+fn columns_of_types_that_gdal_leaves_out_are_drawn() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("other-types.gpkg"));
+    let fields = attempt.meta()["layers"][0]["fields"].clone();
+    let kinds: Vec<(&str, &str)> = fields
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|field| (field["name"].as_str().unwrap(), field["type"].as_str().unwrap()))
+        .collect();
+    assert_eq!(kinds[1..3], [("big", "number"), ("price", "number")]);
+    let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
+    let drawn = tile[0]
+        .1
+        .iter()
+        .find(|shape| shape["properties"]["name"] == "b")
+        .unwrap();
+    assert_eq!(drawn["properties"]["big"], 9_000_000_000_i64);
+    assert_eq!(drawn["properties"]["code"], "007");
+}
+
+#[test]
 fn a_value_that_would_be_read_as_another_one_is_refused() {
     let converter = Converter::start();
     let misfit = |column: &str| {
@@ -185,6 +207,10 @@ fn a_value_that_would_be_read_as_another_one_is_refused() {
         (fixture("time-in-date.gpkg"), &misfit("day")),
         (fixture("slashed-time.gpkg"), &misfit("day")),
         (fixture("line-break-bad.gpkg"), &misfit("two\nlines")),
+        (fixture("other-misfit.gpkg"), &misfit("big")),
+        (fixture("other-rounded.gpkg"), &misfit("price")),
+        (fixture("longer-names.gpkg"), "This file has too many columns"),
+        (fixture("longer-unnamed.gpkg"), "This file has too many columns"),
     ]);
     for good in ["long-names.gpkg", "line-break-good.gpkg", "utf-16.gpkg"] {
         converter.convert(&fixture(good)).meta();

@@ -6,6 +6,7 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::columns::{self, Cast, Declared};
 use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
 use crate::notes::Notes;
@@ -30,6 +31,9 @@ const LARGEST_TILE: &str = "--maximum-tile-bytes=5000000";
 
 /// Places are rounded to 600 metres there. A map with fewer levels would mislead.
 const COARSEST: u32 = 4;
+
+/// The longest list of columns in the query that copies a layer of a GeoPackage.
+const LONGEST_SELECT: usize = 120_000;
 
 /// What `ogrinfo -json` says about a file.
 #[derive(Deserialize)]
@@ -67,6 +71,9 @@ struct Field {
     #[serde(rename = "type")]
     kind: String,
     sub_type: Option<String>,
+    /// Set for a column that GDAL leaves out.
+    #[serde(skip)]
+    cast: Option<Cast>,
 }
 
 pub struct Plan {
@@ -109,6 +116,7 @@ impl Input {
             name: &self.layer.name,
             shape: &shape.name,
             columns: self.layer.shown_fields().map(column).collect(),
+            select: self.layer.shown_fields().map(Field::select).collect(),
             crs: shape
                 .coordinate_system
                 .as_ref()
@@ -130,6 +138,7 @@ impl Input {
                     name: name.clone(),
                     kind,
                     sub_type,
+                    cast: None,
                 }
             })
             .collect();
@@ -180,6 +189,27 @@ pub fn inputs(
 ) -> Result<Vec<Input>, Failure> {
     let mut layers = info(tools, format, path, config)?.layers;
     layers.retain(|layer| !layer.geometry_fields.is_empty() && layer.feature_count > 0);
+    if format == Format::Gpkg {
+        for layer in &mut layers {
+            let declared = columns::declared(tools, format, path, config, &layer.name)?;
+            layer.add_left_out(declared);
+            // The query that copies the layer is one argument of a command, which Linux limits
+            // to 128 kB.
+            let query: usize = layer.shown_fields().map(|field| field.select().len() + 2).sum();
+            if query > LONGEST_SELECT {
+                return Err(Failure::refused("This file has too many columns"));
+            }
+            let other: Vec<&str> = layer
+                .fields
+                .iter()
+                .filter(|field| field.cast == Some(Cast::Other))
+                .map(|field| field.name.as_str())
+                .collect();
+            let binary = columns::binary(tools, format, path, config, &layer.name, &other)?;
+            let binary: Vec<String> = binary.into_iter().map(str::to_owned).collect();
+            layer.fields.retain(|field| !binary.contains(&field.name));
+        }
+    }
     for layer in &layers {
         let system = &layer.geometry_fields[0].coordinate_system;
         if !system.as_ref().is_some_and(CoordinateSystem::is_on_earth) {
@@ -422,11 +452,12 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
     let layer = &input.layer;
     let shape = quoted(&layer.geometry_fields[0].name);
     let mut columns = vec![shape.clone()];
-    columns.extend(layer.shown_fields().map(|field| quoted(&field.name)));
+    columns.extend(layer.shown_fields().map(Field::select));
     let sql = format!(
-        "SELECT {} FROM {} WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})",
+        "SELECT {} FROM {} AS {} WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})",
         columns.join(", "),
-        quoted(&layer.name)
+        quoted(&layer.name),
+        columns::SOURCE
     );
     let mut args = format.open_options().to_vec();
     args.extend(input.config);
@@ -564,6 +595,27 @@ pub fn quoted(name: &str) -> String {
 }
 
 impl Layer {
+    /// Adds the columns that GDAL does not report, and puts all in the order of the database.
+    fn add_left_out(&mut self, declared: Vec<Declared>) {
+        let mut fields = std::mem::take(&mut self.fields);
+        for column in &declared {
+            let name = &column.name;
+            let shape = self.geometry_fields.iter().any(|shape| &shape.name == name);
+            let known = fields.iter().any(|field| &field.name == name);
+            if let Some(cast) = column.cast().filter(|_| !shape && !known) {
+                fields.push(Field {
+                    name: name.clone(),
+                    kind: cast.kind().to_owned(),
+                    sub_type: None,
+                    cast: Some(cast),
+                });
+            }
+        }
+        let place = |field: &Field| declared.iter().position(|column| column.name == field.name);
+        fields.sort_by_key(|field| place(field).unwrap_or(usize::MAX));
+        self.fields = fields;
+    }
+
     /// Tippecanoe stops at a column with binary data, such as photos.
     fn shown_fields(&self) -> impl Iterator<Item = &Field> {
         self.fields.iter().filter(|field| field.kind != "Binary")
@@ -587,6 +639,14 @@ impl Layer {
 }
 
 impl Field {
+    /// The column in the query that copies the layer.
+    fn select(&self) -> String {
+        match self.cast {
+            Some(cast) => cast.select(&self.name),
+            None => quoted(&self.name),
+        }
+    }
+
     fn checked(&self) -> values::Column<'_> {
         values::Column {
             name: &self.name,
