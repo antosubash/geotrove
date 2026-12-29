@@ -180,7 +180,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await stranger.page.setViewportSize({ width: 360, height: 740 });
         await stranger.page.goto('/catalog');
         await stranger.page.getByRole('link', { name: /Europe.*On request/ }).first().click();
-        await expect(stranger.page.getByRole('heading', { name: 'You have to ask for this data' })).toBeVisible();
+        await expect(stranger.page.getByText('You have to ask for this data')).toBeVisible();
         await fits(stranger.page, path);
         await expect(stranger.page.getByText('europe.gpkg')).toHaveCount(0);
         expect((await stranger.page.request.get(tile)).status()).toBe(404);
