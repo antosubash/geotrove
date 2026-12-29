@@ -40,7 +40,7 @@ export default function Chart({ chart, kind, title, presentationId }: Props) {
     // An author's chart is asked of the file, where neither its id nor the way the question is written matters.
     const asking = JSON.stringify([
         presentationId,
-        presentationId ? chart : { version_id: chart.version_id, question: JSON.parse(questionKey(chart.question)) },
+        presentationId ? chart : [chart.version_id, questionKey(chart.question)],
         tries,
     ]);
     const [answered, setAnswered] = useState<{ to: string; asked: Asked }>();
@@ -48,8 +48,8 @@ export default function Chart({ chart, kind, title, presentationId }: Props) {
 
     useEffect(() => {
         const left = new AbortController();
-        const [place, part] = JSON.parse(asking) as [string | null, ChartPart];
-        void answerTo(part, place ?? undefined, left.signal).then((found) => {
+        // The chart as it is, not as it was compared.
+        void answerTo(chart, presentationId, left.signal).then((found) => {
             if (!left.signal.aborted) setAnswered({ to: asking, asked: found });
         });
 
