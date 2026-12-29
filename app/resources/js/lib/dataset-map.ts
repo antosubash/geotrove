@@ -11,12 +11,19 @@ import {
     type StyleSpecification,
 } from 'maplibre-gl';
 
+import { latestOnly } from '@/lib/latest-only';
 import { layerColour } from '@/lib/layer-colour';
 import { addMapTools } from '@/lib/map-tools';
 import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
 import { openPopup, popupContent } from '@/lib/popup';
 import { showValues } from '@/lib/raster-values';
 import { colourOf, layerStyle, type Style } from '@/lib/style';
+
+interface Change {
+    version: MapVersion;
+    look?: Look;
+    onDrawn?: () => void;
+}
 
 export type Ramp = 'viridis' | 'magma' | 'grey';
 
@@ -94,6 +101,10 @@ const schemes = new WeakMap<Map, string>();
 const styles = new WeakMap<Map, Style | null>();
 /** The layers that the visitor has switched off, which a new style leaves off. */
 const hidden = new WeakMap<Map, ReadonlySet<string>>();
+/** The address of the tiles that each map asks for now. */
+const shown = new WeakMap<Map, string>();
+/** The changes of each raster that wait their turn. */
+const queues = new WeakMap<Map, (change: Change) => void>();
 /** Which map of a NetCDF file each map shows now. */
 const places = new WeakMap<Map, MapAt>();
 /** Closes the popup with the values of a raster. */
@@ -119,8 +130,11 @@ export async function createDatasetMap(
         const response = await fetch(url.slice(`${scheme}://`.length), {
             // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
             headers: { accept: 'application/json' },
-            // Only the maps of a NetCDF file follow one another, so only they give up on a tile.
-            signal: version.series ? AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)]) : abort.signal,
+            // The changes of a raster wait for one another, so none waits for ever for a tile.
+            signal:
+                version.kind === 'raster'
+                    ? AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)])
+                    : abort.signal,
         });
         if (response.status === 204) {
             return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };
@@ -155,6 +169,7 @@ export async function createDatasetMap(
     keepNorthUp(map);
     addMapTools(map, bounds, fitBoundsOptions);
     schemes.set(map, scheme);
+    shown.set(map, tileUrl(scheme, version));
     styles.set(map, version.style);
     if (version.at) places.set(map, version.at);
     if (version.kind === 'vector') {
@@ -181,6 +196,7 @@ export function applyStyle(map: Map, version: MapVersion, style: Style | null): 
     const scheme = schemes.get(map);
     if (scheme) {
         styles.set(map, style);
+        shown.set(map, tileUrl(scheme, { ...version, style }));
         map.setStyle(datasetStyle({ ...version, style }, scheme, hidden.get(map)));
     }
 }
@@ -220,27 +236,29 @@ function showPopups(map: Map, version: MapVersion): void {
     });
 }
 
-/** Draws a raster again in other colours. */
-export function setLook(map: Map, version: MapVersion, look: Look): void {
-    const scheme = schemes.get(map);
-    const source = map.getSource<RasterTileSource>('data');
-    if (!source) {
-        // MapLibre adds the sources a frame after the map is made.
-        map.once('style.load', () => setLook(map, version, look));
-    } else if (scheme) {
-        source.setTiles([tileUrl(scheme, version, look)]);
+/**
+ * Shows a raster as this version and these colours say. Changes are drawn one at a time, and of those asked for
+ * meanwhile only the last, so that no late tile of an earlier one covers it. `onDrawn` hears of the change after
+ * which nothing waits.
+ */
+export function drawLatest(map: Map, version: MapVersion, look?: Look, onDrawn?: () => void): void {
+    let queue = queues.get(map);
+    if (!queue) {
+        queue = latestOnly<Change>(
+            (change) => draw(map, change.version, change.look),
+            (change) => change.onDrawn?.(),
+        );
+        queues.set(map, queue);
     }
+    queue({ version, look, onDrawn });
 }
 
-/**
- * Shows another map of a NetCDF file, or the same in other colours. The old picture stays until the new one is
- * there, which is when the answer resolves.
- */
-export function drawMap(map: Map, version: MapVersion, look?: Look): Promise<void> {
+/** The old picture stays until the new one is there, which is when the answer resolves. */
+function draw(map: Map, version: MapVersion, look?: Look): Promise<void> {
     const scheme = schemes.get(map);
     const source = map.getSource<RasterTileSource>('data');
     if (!source) {
-        return new Promise((resolve) => map.once('style.load', () => void drawMap(map, version, look).then(resolve)));
+        return new Promise((resolve) => map.once('style.load', () => void draw(map, version, look).then(resolve)));
     }
     const before = places.get(map);
     if (before?.variable !== version.at?.variable || before?.step !== version.at?.step) {
@@ -251,6 +269,24 @@ export function drawMap(map: Map, version: MapVersion, look?: Look): Promise<voi
     styles.set(map, version.style);
     if (!scheme) return Promise.resolve();
 
+    const url = tileUrl(scheme, version, look);
+    // Asked for again, every tile would be fetched and checked a second time.
+    if (url === shown.get(map)) {
+        return map.areTilesLoaded() ? Promise.resolve() : idle(map);
+    }
+    const change = () => {
+        shown.set(map, url);
+        map.getSource<RasterTileSource>('data')?.setTiles([url]);
+
+        return idle(map);
+    };
+
+    // Tiles on their way, such as the first ones, would otherwise arrive later and cover the new ones.
+    return map.areTilesLoaded() ? change() : idle(map).then(change);
+}
+
+/** Resolves once every tile asked for has ended and is drawn, or the map is gone. */
+function idle(map: Map): Promise<void> {
     return new Promise((resolve) => {
         const done = () => {
             map.off('idle', done);
@@ -259,7 +295,6 @@ export function drawMap(map: Map, version: MapVersion, look?: Look): Promise<voi
         };
         map.on('idle', done);
         map.on('remove', done);
-        source.setTiles([tileUrl(scheme, version, look)]);
     });
 }
 
