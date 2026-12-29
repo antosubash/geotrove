@@ -1,15 +1,14 @@
 import { Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import DecideReview from '@/components/DecideReview';
-import Plain from '@/components/Plain';
 import Status from '@/components/Status';
-import { Contents, type OpenPhotos, type OpenVersion } from '@/components/WhatOpens';
+import { type OpenPhotos, type OpenVersion, VersionThatOpens } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
-import { rich, t, tc } from '@/lib/i18n';
+import { t, tc } from '@/lib/i18n';
 import { asked, type Asks, opensFiles } from '@/lib/reviews';
 
 /** Something that waits for this person. */
@@ -33,6 +32,17 @@ type List = PaginationProps['paginator'] & { data: Waiting[]; last_page: number 
 export default function Reviews({ reviews }: { reviews: List }) {
     const { status } = usePage().props;
     const heading = useRef<HTMLHeadingElement>(null);
+    const [gone, setGone] = useState(false);
+
+    function onDecided() {
+        setGone(false);
+        heading.current?.focus();
+    }
+
+    function onGone() {
+        setGone(true);
+        router.reload();
+    }
 
     return (
         <AppLayout>
@@ -49,7 +59,16 @@ export default function Reviews({ reviews }: { reviews: List }) {
                         )}
                     </Text>
                 </div>
-                <Status message={status} />
+                {gone ? (
+                    <div role="alert">
+                        <Callout
+                            variant="danger"
+                            heading={t('This did not wait for a review any more. Nothing has changed.')}
+                        />
+                    </div>
+                ) : (
+                    <Status message={status} />
+                )}
 
                 {reviews.data.length === 0 ? (
                     <Text>{t('Nothing waits for your review.')}</Text>
@@ -57,7 +76,7 @@ export default function Reviews({ reviews }: { reviews: List }) {
                     <ul className="flex flex-col gap-4">
                         {reviews.data.map((review) => (
                             <li key={review.id}>
-                                <Item review={review} onDecided={() => heading.current?.focus()} />
+                                <Item review={review} onDecided={onDecided} onGone={onGone} />
                             </li>
                         ))}
                     </ul>
@@ -73,7 +92,13 @@ export default function Reviews({ reviews }: { reviews: List }) {
     );
 }
 
-function Item({ review, onDecided }: { review: Waiting; onDecided: () => void }) {
+interface ItemProps {
+    review: Waiting;
+    onDecided: () => void;
+    onGone: () => void;
+}
+
+function Item({ review, onDecided, onGone }: ItemProps) {
     const { dataset, asks } = review;
     const path =
         asks.kind === 'release' ? `/datasets/${dataset.id}/versions/${asks.number}` : `/datasets/${dataset.id}`;
@@ -104,7 +129,7 @@ function Item({ review, onDecided }: { review: Waiting; onDecided: () => void })
                 />
             )}
             <WhatEveryoneGets review={review} />
-            <DecideReview id={review.id} seen={review.seen} onDecided={onDecided} />
+            <DecideReview id={review.id} seen={review.seen} onDecided={onDecided} onGone={onGone} />
         </Card>
     );
 }
@@ -116,6 +141,14 @@ function WhatEveryoneGets({ review: { asks, versions, photos } }: { review: Wait
             {asks.kind === 'open' && (
                 <Text>{t('The title, the description and all other details, and the name of the owner.')}</Text>
             )}
+            {asks.kind === 'open' && asks.terms && (
+                <div>
+                    <Text>{t('Terms for those who ask')}</Text>
+                    <Text variant="strong" className="whitespace-pre-line wrap-anywhere">
+                        {t('“:text”', { text: asks.terms })}
+                    </Text>
+                </div>
+            )}
             {!opensFiles(asks) ? (
                 <Text>{t('Check that none of these gives away what has to stay secret, such as a place.')}</Text>
             ) : photos ? (
@@ -124,25 +157,11 @@ function WhatEveryoneGets({ review: { asks, versions, photos } }: { review: Wait
                 <>
                     <Text>{t('The map, and these files as they were uploaded, with everything that is in them:')}</Text>
                     {versions.map((version) => (
-                        <div key={version.id} className="flex flex-col gap-2">
-                            <Text variant="strong" className="wrap-anywhere">
-                                {rich('Version :number: :name (:size)', {
-                                    number: version.number,
-                                    name: <Plain>{version.name}</Plain>,
-                                    size: version.size,
-                                })}
-                            </Text>
-                            {version.withdrawn && (
-                                <Text>{t('Withdrawn. It opens if the owner makes it available again.')}</Text>
-                            )}
-                            {version.unread && <Text>{t('It is not known which columns the file has.')}</Text>}
-                            {version.change_note && (
-                                <Text className="wrap-anywhere">
-                                    {rich('What has changed: :note', { note: <Plain>{version.change_note}</Plain> })}
-                                </Text>
-                            )}
-                            <Contents version={version} />
-                        </div>
+                        <VersionThatOpens
+                            key={version.id}
+                            version={version}
+                            withdrawn={t('Withdrawn. It opens if the owner makes it available again.')}
+                        />
                     ))}
                 </>
             )}

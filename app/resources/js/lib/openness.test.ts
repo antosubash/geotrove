@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test';
 
 import {
     dateAfter,
+    entersPublic,
     levels,
     needsConfirmation,
     offersDate,
@@ -91,4 +92,13 @@ test('what everyone gets for the first time or sooner is told apart from what th
     expect(reachesEveryone('', '', true, now, false)).toBe(true);
     expect(reachesEveryone('', '', true, now, true)).toBe(false);
     expect(reachesEveryone('internal', '2027-03-04', true, { ...now, agreed: 'public' }, false)).toBe(false);
+});
+
+test('a move into a public project counts only from one that is not', () => {
+    const now = { project: 'a', agreed: 'public', date: '', mayOpenFurther: true } as const;
+    expect(entersPublic('b', true, now, false)).toBe(true);
+    expect(entersPublic('b', true, now, true)).toBe(false);
+    expect(entersPublic('b', false, now, false)).toBe(false);
+    expect(entersPublic('a', true, now, false)).toBe(false);
+    expect(entersPublic('b', true, { ...now, project: '' }, false)).toBe(false);
 });

@@ -1,5 +1,5 @@
 import { Button, Callout, Checkbox, Textarea } from '@fluxui-dev/react';
-import { router, useForm } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { t } from '@/lib/i18n';
@@ -9,10 +9,12 @@ interface Props {
     /** Stands for the state of the dataset that the page shows. */
     seen: string;
     onDecided: () => void;
+    /** It did not wait any more, so it leaves the list. */
+    onGone: () => void;
 }
 
 /** Lets a reviewer approve or refuse what the owner has sent. */
-export default function DecideReview({ id, seen, onDecided }: Props) {
+export default function DecideReview({ id, seen, onDecided, onGone }: Props) {
     const form = useForm({ answer: '', looked: false });
     const { data, processing } = form;
     // Of a field that is no part of this form.
@@ -31,12 +33,8 @@ export default function DecideReview({ id, seen, onDecided }: Props) {
             // The page shows the dataset as it is now, so it has to be looked at again.
             onError: () => form.setData('looked', false),
             onHttpException: (response) => {
-                if (response.status === 404) router.reload();
-                setProblem(
-                    response.status === 404
-                        ? t('This did not wait for a review any more. Nothing has changed.')
-                        : t('The server could not store it. Try again in a moment.'),
-                );
+                if (response.status === 404) onGone();
+                else setProblem(t('The server could not store it. Try again in a moment.'));
                 return false;
             },
             onNetworkError: () => {

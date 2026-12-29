@@ -212,7 +212,7 @@
     "Refused after a review": "Nach der Begutachtung abgelehnt",
     "Refused by :name on :date.": "Abgelehnt hat :name am :date.",
     "Refused on :date.": "Abgelehnt am :date.",
-    "Refused. The owner can read your answer on the page of the dataset.": "Abgelehnt. Der Eigentümer kann Ihre Antwort auf der Seite des Datensatzes lesen.",
+    "Refused. The owner can read your answer.": "Abgelehnt. Der Eigentümer kann Ihre Antwort lesen.",
     "Release version :number to everyone.": "Version :number für alle freigeben.",
     "review": "Begutachtung",
     "review note": "Anmerkung zur Begutachtung",

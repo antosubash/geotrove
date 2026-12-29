@@ -412,16 +412,19 @@ async fn asks(review: &Review) -> laravel::Result<Value> {
     }
 }
 
-/// The last thing that the owner has sent about who sees the dataset, or about this version, and what became of it.
-/// Only for those who may edit the dataset.
+/// The last thing that the owner has sent about this version, and what became of it. Without a version, what waits now,
+/// whatever it is about, or else the last about who sees the dataset. Only for those who may edit the dataset.
 pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> laravel::Result<Option<Value>> {
     let about = match version {
         Some(version) => Review::version_id.eq(version.id),
-        None => Review::version_id.is_null(),
+        // Nothing else can be sent while one waits, so that is always the newest.
+        None => Review::version_id.is_null() | Review::waiting(),
     };
+    // What an earlier owner wrote is not for this one.
+    let theirs = Review::dataset_id.eq(dataset.id) & Review::asked_by.eq(dataset.owner_id);
     let last = Review::query()
         .with(Review::group)
-        .filter(Review::dataset_id.eq(dataset.id) & about)
+        .filter(theirs & about)
         .order_by(Review::created_at.desc())
         .order_by(Review::id.desc())
         .first()
@@ -429,6 +432,15 @@ pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> larave
     let Some(review) = last else {
         return Ok(None);
     };
+    let is_over = match review.approved {
+        // It was opened without a review since, or closed and opened again.
+        Some(true) => version.is_none() && dataset.reviewed_at.is_none(),
+        Some(false) => reviewers().await?.is_none(),
+        None => false,
+    };
+    if is_over {
+        return Ok(None);
+    }
     let decided_by = match review.decided_by {
         Some(id) => User::find(id).await?.map(|person| person.name),
         None => None,

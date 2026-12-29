@@ -1,6 +1,7 @@
 import { Callout, Link, Text } from '@fluxui-dev/react';
 
 import ReleaseVersion from '@/components/ReleaseVersion';
+import ReviewState from '@/components/ReviewState';
 import { versionPath } from '@/components/Versions';
 import WaitsForYou from '@/components/WaitsForYou';
 import Withdrawn from '@/components/Withdrawn';
@@ -67,6 +68,9 @@ export default function Notices({ dataset, viewer, versions, file }: Props) {
                     reviewedBy={versions.reviewed_by}
                     review={versions.review}
                 />
+            )}
+            {!versions.to_release && versions.review?.approved && versions.review.answer && (
+                <ReviewState review={versions.review} isOwner={viewer.is_owner} />
             )}
             {version && file.withdrawn && (
                 <Withdrawn

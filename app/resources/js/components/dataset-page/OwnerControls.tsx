@@ -32,7 +32,8 @@ export default function OwnerControls({ dataset, owner, file, versions }: Props)
                 agreed={owner.agreed_access}
                 publicFrom={owner.public_from}
                 onRequest={owner.on_request}
-                review={owner.review}
+                // The version on the page shows its own.
+                review={owner.review?.id === versions.review?.id ? null : owner.review}
             />
             <Separator />
             <Fold label={t('Share with people')}>

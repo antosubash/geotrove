@@ -87,8 +87,8 @@ export default function Openness({ datasetId, seenBy, agreed, publicFrom, onRequ
             {whoSees(seenBy, agreed, publicFrom, onRequest, isCollection).map((text) => (
                 <Text key={text}>{text}</Text>
             ))}
-            {/* One that was approved says nothing that is not above. */}
-            {review && !review.approved && <ReviewState review={review} isOwner />}
+            {/* Without an answer, one that was approved says nothing that is not above. */}
+            {review && (!review.approved || review.answer) && <ReviewState review={review} isOwner />}
             <Button href={`/datasets/${datasetId}/project`} className="self-start">
                 {t('Change')}
             </Button>

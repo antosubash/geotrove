@@ -48,7 +48,7 @@ export interface Versions {
     to_release: OpenVersion | null;
     /** The group that has to look at it before that, if there is one. */
     reviewed_by: string | null;
-    /** What became of that, if the owner has sent it. */
+    /** What the owner has last sent about this version. Only for those who may edit the dataset. */
     review: Review | null;
 }
 
@@ -78,7 +78,7 @@ export interface Owner {
     agreed_access: AgreedAccess | null;
     public_from: string | null;
     on_request: Offered | null;
-    /** What they have last sent for a review. */
+    /** What waits for a review now, also a version, or else what they have last sent about this. */
     review: Review | null;
     grants: Grant[];
     groups: string[];

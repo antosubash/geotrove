@@ -64,22 +64,11 @@ export default function WhatOpens({ versions, to }: Props) {
                     : t('The title, the description and all other details, your name, and the map.')}
             </Text>
             {versions.map((version) => (
-                <div key={version.id} className="flex flex-col gap-2">
-                    <Text variant="strong" className="wrap-anywhere">
-                        {rich('Version :number: :name (:size)', {
-                            number: version.number,
-                            name: <Plain>{version.name}</Plain>,
-                            size: version.size,
-                        })}
-                    </Text>
-                    {version.withdrawn && <Text>{t('Withdrawn. It opens if you make it available again.')}</Text>}
-                    {version.change_note && (
-                        <Text className="wrap-anywhere">
-                            {rich('What has changed: :note', { note: <Plain>{version.change_note}</Plain> })}
-                        </Text>
-                    )}
-                    <Contents version={version} />
-                </div>
+                <VersionThatOpens
+                    key={version.id}
+                    version={version}
+                    withdrawn={t('Withdrawn. It opens if you make it available again.')}
+                />
             ))}
             {versions.length > 0 ? (
                 <Text>
@@ -93,6 +82,29 @@ export default function WhatOpens({ versions, to }: Props) {
                     )}
                 </Text>
             )}
+        </div>
+    );
+}
+
+/** One of the versions. What to say about a withdrawn one depends on who reads it. */
+export function VersionThatOpens({ version, withdrawn }: { version: OpenVersion; withdrawn: string }) {
+    return (
+        <div className="flex flex-col gap-2">
+            <Text variant="strong" className="wrap-anywhere">
+                {rich('Version :number: :name (:size)', {
+                    number: version.number,
+                    name: <Plain>{version.name}</Plain>,
+                    size: version.size,
+                })}
+            </Text>
+            {version.withdrawn && <Text>{withdrawn}</Text>}
+            {version.unread && <Text>{t('It is not known which columns the file has.')}</Text>}
+            {version.change_note && (
+                <Text className="wrap-anywhere">
+                    {rich('What has changed: :note', { note: <Plain>{version.change_note}</Plain> })}
+                </Text>
+            )}
+            <Contents version={version} />
         </div>
     );
 }

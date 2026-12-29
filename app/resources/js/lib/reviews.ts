@@ -9,6 +9,8 @@ export type Asks =
           is_public: boolean;
           public_from: string | null;
           on_request: boolean;
+          /** What people have to accept who ask for access. */
+          terms: string | null;
           /** The project that it is in, or goes to, is not public. */
           waits_for_project: boolean;
       };

@@ -26,7 +26,8 @@ interface Props {
 export default function ReleaseVersion({ version, contents, isOlder, isOwner, reviewedBy, review }: Props) {
     const [isOpen, setIsOpen] = useState(false);
 
-    if (review && review.approved === null) return <ReviewState review={review} isOwner={isOwner} />;
+    // If nobody has to look at it any more, it can be released at once.
+    if (reviewedBy && review?.approved === null) return <ReviewState review={review} isOwner={isOwner} />;
 
     return (
         <Callout variant="warning" heading={t('Version :number is not released yet', { number: version.number })}>

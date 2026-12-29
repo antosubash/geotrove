@@ -77,6 +77,8 @@ impl Agreement {
             "is_public": self.agreed_access == Some(AgreedAccess::Public),
             "public_from": self.public_from,
             "on_request": self.on_request,
+            // Everyone reads them who can ask.
+            "terms": self.terms.as_ref().filter(|_| self.on_request),
             "waits_for_project": project.is_some_and(|project| project.access != ProjectAccess::Public),
         }))
     }

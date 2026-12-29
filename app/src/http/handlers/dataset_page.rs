@@ -141,12 +141,14 @@ async fn history(
     };
 
     // Who has to look at it before that, and what became of it.
-    let (reviewed_by, review) = match ready.filter(|_| to_release.is_some()) {
-        Some(version) => (
-            reviews::reviewers().await?.filter(|_| dataset.is_meant_for_everyone()),
-            reviews::last(dataset, Some(version)).await?,
-        ),
-        None => (None, None),
+    let review = match ready.filter(|_| rights.can_edit) {
+        Some(version) => reviews::last(dataset, Some(version)).await?,
+        None => None,
+    };
+    let reviewed_by = if to_release.is_some() && dataset.is_meant_for_everyone() {
+        reviews::reviewers().await?
+    } else {
+        None
     };
 
     Ok(json!({

@@ -3,10 +3,12 @@
 mod support;
 
 use app::models::{AgreedAccess, ProjectAccess, User};
+use app::settings;
+use laravel::feature;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::reviewing::{Case, corrected};
+use support::reviewing::{Case, corrected, waiting};
 use support::{administrator, editor, in_days, join, user};
 
 /// What waits for a person, as their page lists it.
@@ -35,6 +37,7 @@ async fn a_reviewer_reads_what_everyone_would_get_and_decides(app: Application) 
     let review = case
         .send(json!({
             "project": project, "agreed_access": "internal", "public_from": day, "on_request": true,
+            "terms": "Only for research",
             "review_note": "From the field trip",
         }))
         .await?;
@@ -49,7 +52,7 @@ async fn a_reviewer_reads_what_everyone_would_get_and_decides(app: Application) 
     assert_eq!(
         shown["asks"],
         json!({ "kind": "open", "is_public": false, "public_from": shown["asks"]["public_from"],
-            "on_request": true, "waits_for_project": true })
+            "on_request": true, "terms": "Only for research", "waits_for_project": true })
     );
     assert!(shown["asks"]["public_from"].is_string());
     assert_eq!(shown["versions"][0]["name"], case.version.original_name);
@@ -122,6 +125,12 @@ async fn the_owner_reads_who_reviews_and_what_became_of_it(app: Application) -> 
     assert_eq!(page["review"]["answer"], "Too much");
     assert_eq!(page["review"]["decided_by"], case.reviewer.name);
 
+    // It is no news any more once nobody reviews.
+    feature::deactivate(settings::reviewers).await?;
+    let page = props(&case, &format!("{path}/project"), &case.owner).await;
+    assert_eq!(page["review"], Value::Null);
+    assert_eq!(page["reviewers"], Value::Null);
+
     Ok(())
 }
 
@@ -151,15 +160,38 @@ async fn a_version_says_that_its_release_needs_a_review(app: Application) -> lar
     assert_eq!(page["versions"]["review"]["asks"]["number"], next.number);
     let shown = listed(&case, &case.reviewer).await.remove(0);
     assert_eq!(shown["asks"], json!({ "kind": "release", "number": next.number }));
+    // The page about the dataset says so too, because nothing else can be sent now.
+    let page = props(&case, &format!("/datasets/{}/project", case.dataset.id), &case.owner).await;
+    assert_eq!(page["review"]["asks"]["kind"], "release");
+    assert_eq!(page["dataset"]["is_in_public_project"], false);
     // Only the version that opens now.
     assert_eq!(shown["versions"].as_array().map(Vec::len), Some(1));
     assert_eq!(shown["versions"][0]["number"], next.number);
 
-    // Others do not learn that something waits.
+    // The answer stays with the version once it is released.
+    let done = json!({ "approved": true, "seen": shown["seen"], "answer": "Thanks" });
+    case.decide(&waiting().await?, &case.reviewer, done)
+        .await
+        .assert_valid(&[]);
+    let page = props(&case, &path, &editor_of_it).await;
+    assert_eq!(page["versions"]["to_release"], Value::Null);
+    assert_eq!(page["versions"]["review"]["answer"], "Thanks");
+
+    // Others do not learn that someone has reviewed it.
     let page = props(&case, &format!("/datasets/{}", case.dataset.id), &user().await?).await;
     assert_eq!(page["versions"]["reviewed_by"], Value::Null);
     assert_eq!(page["versions"]["review"], Value::Null);
     assert_eq!(page["viewer"]["reviews"], false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_past_the_last_one_leads_back(app: Application) -> laravel::Result<()> {
+    let case = Case::new(app).await?;
+    let page = case.app.get("/reviews?page=2").acting_as(&case.reviewer).await;
+    let to = page.assert_redirect().header("location").expect("an address");
+    assert!(to.contains("page=1"), "{to}");
 
     Ok(())
 }

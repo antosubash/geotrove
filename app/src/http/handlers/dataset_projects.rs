@@ -4,10 +4,11 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::json;
 
-use crate::models::{Dataset, Project, User};
+use crate::models::{Dataset, Project, ProjectAccess, User};
 use crate::policies::Visitor;
 use crate::services::openness::{self, Wish};
 use crate::services::projects;
+use crate::services::proposals;
 use crate::services::reviews;
 use crate::settings::Reviewers;
 
@@ -30,6 +31,8 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
         .iter()
         .map(|project| json!({ "id": project.id, "name": project.name, "access": project.access }))
         .collect();
+    // Also if the owner of the dataset may not open it any more.
+    let is_in_public_project = proposals::project_access(&dataset).await? == Some(ProjectAccess::Public);
     let current = match dataset.project_id {
         Some(project_id) => projects::named(&visitor, project_id).await?,
         None => None,
@@ -48,6 +51,7 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "on_request": dataset.is_on_request(),
                 "terms": dataset.terms,
                 "is_in_project": dataset.project_id.is_some(),
+                "is_in_public_project": is_in_public_project,
                 "is_reviewed": dataset.reviewed_at.is_some(),
             }),
             // Nothing if the owner of the dataset may not open the project any more.

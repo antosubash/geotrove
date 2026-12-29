@@ -13,6 +13,7 @@ import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
 import {
     type Agreed,
     dateAfter,
+    entersPublic,
     levels,
     needsConfirmation,
     offersDate,
@@ -42,6 +43,7 @@ interface Props {
         /** What people have to accept who ask for access. */
         terms: string | null;
         is_in_project: boolean;
+        is_in_public_project: boolean;
         /** Someone has approved what everyone gets. */
         is_reviewed: boolean;
     };
@@ -53,7 +55,7 @@ interface Props {
     opening: Opening;
     /** The group that looks at what goes to everyone, if there is one. */
     reviewers: string | null;
-    /** What was last sent to them. */
+    /** What waits there now, also a version, or else what was last sent about this. */
     review: Review | null;
 }
 
@@ -113,8 +115,8 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening, re
     const needsReview =
         reviewers !== null &&
         (reachesEveryone(data.agreed_access, date, isOffered, now, dataset.on_request) ||
-            // It comes into a public project from one that is not.
-            (isUnreviewed && now.project !== '' && data.project !== now.project && !isNarrowed));
+            (isUnreviewed &&
+                entersPublic(data.project, chosen?.access === 'public', now, dataset.is_in_public_project)));
     // What was agreed before anyone reviewed stays, but its project cannot be opened to everyone.
     const canSendAgain =
         isUnreviewed && !needsReview && !isWaiting && isNarrowed && data.project === now.project && !!project;
