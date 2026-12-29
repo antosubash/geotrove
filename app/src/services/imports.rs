@@ -19,6 +19,7 @@ use crate::jobs::{ConvertVersion, ImportZenodo, TellAboutFile, import_zenodo};
 use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
+use crate::services::zenodo_bundle::{self, Shapefile};
 use crate::services::{details, hex, lost_jobs, storage_use, uploads};
 use crate::validation::Lines;
 
@@ -31,6 +32,8 @@ const LONGEST_DESCRIPTION: usize = 10_000;
 pub enum Use {
     /// The map, or an attachment of another map.
     Map(Kind, &'static str),
+    /// Goes into the archive of a shapefile, or becomes an attachment of another map.
+    Part,
     Attachment,
     /// Above the limit, so it stays on Zenodo.
     TooLarge,
@@ -49,6 +52,37 @@ impl Use {
             _ => Self::Attachment,
         }
     }
+}
+
+/// What can become of each file of a record.
+pub fn uses(files: &[File], max_bytes: u64) -> Vec<(&File, Use)> {
+    let shapefiles: Vec<_> = files
+        .iter()
+        .filter_map(|file| Shapefile::of(file, files))
+        .filter(|shapefile| is_taken(shapefile, max_bytes))
+        .collect();
+
+    files
+        .iter()
+        .map(|file| {
+            let becomes = if shapefiles.iter().any(|one| one.shp.name == file.name) {
+                Use::Map(Kind::Vector, "zip")
+            } else if shapefiles
+                .iter()
+                .any(|one| one.beside.iter().any(|part| part.name == file.name))
+            {
+                Use::Part
+            } else {
+                Use::of(file, max_bytes)
+            };
+            (file, becomes)
+        })
+        .collect()
+}
+
+/// Whether the files of a shapefile are not too large together, and its name is not too long.
+fn is_taken(shapefile: &Shapefile, max_bytes: u64) -> bool {
+    shapefile.size().unsigned_abs() <= max_bytes && shapefile.name().chars().count() <= LONGEST_LINE
 }
 
 /// What these files take up together.
@@ -127,12 +161,16 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
     };
     let import = ZenodoImport::find_or_fail(version_id).await?;
 
-    let original = File {
-        name: version.original_name.clone(),
-        size: version.size_bytes,
-        checksum: import.checksum.clone(),
-    };
-    let mut wanted = vec![(version.original_key.clone(), original)];
+    let is_bundle = import.checksum.is_empty();
+    let mut wanted = Vec::new();
+    if !is_bundle {
+        let original = File {
+            name: version.original_name.clone(),
+            size: version.size_bytes,
+            checksum: import.checksum.clone(),
+        };
+        wanted.push((version.original_key.clone(), original));
+    }
     wanted.extend(attachments_of(version_id).await?.into_iter().map(|attachment| {
         let file = File {
             name: attachment.name,
@@ -158,12 +196,22 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
         }
     }
 
+    let mut bundled = None;
+    if is_bundle {
+        let Some(size) = bundle(zenodo, files, &version, import.record_id).await? else {
+            return files.abort_unfinished(&version.original_key).await;
+        };
+        bundled = Some(i64::try_from(size)?);
+    }
+
     db::transaction(async |_| {
         let Some(mut version) = importing(version_id).await? else {
             return Ok(());
         };
+        let size_bytes = bundled.unwrap_or(version.size_bytes);
         update!(version {
-            status: Status::Converting
+            status: Status::Converting,
+            size_bytes: size_bytes
         })
         .await?;
         ZenodoImport::query()
@@ -175,6 +223,36 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
         Ok(())
     })
     .await
+}
+
+/// Makes the original from the files of a shapefile, unless an earlier attempt has. Returns its size, or nothing
+/// if the import has ended in the meantime.
+async fn bundle(
+    zenodo: &Zenodo,
+    files: &LargeFiles,
+    version: &DatasetVersion,
+    record_id: i64,
+) -> laravel::Result<Option<u64>> {
+    let key = &version.original_key;
+    if let Some(size) = files.size(key).await? {
+        return Ok(Some(size));
+    }
+    let record = zenodo.record(record_id).await?;
+    let shapefile = record
+        .files
+        .iter()
+        .filter_map(|file| Shapefile::of(file, &record.files))
+        .find(|shapefile| shapefile.name() == version.original_name)
+        .ok_or_else(|| Trouble::Refused("The files of this record have changed on Zenodo.".to_owned()))?;
+
+    let folder = tempfile::tempdir()?;
+    let archive = folder.path().join("original.zip");
+    if !zenodo_bundle::fetch(zenodo, record_id, &shapefile, archive.clone(), version.id).await? {
+        return Ok(None);
+    }
+    files.store_file(key, &archive).await?;
+
+    files.size(key).await
 }
 
 /// Ends an import for good and removes what has arrived.
@@ -266,6 +344,13 @@ pub async fn attachments_of(version_id: Uuid) -> laravel::Result<Vec<Attachment>
         .filter(Attachment::version_id.eq(version_id))
         .order_by(Attachment::name.asc())
         .get()
+        .await
+}
+
+pub(crate) async fn is_importing(id: Uuid) -> laravel::Result<bool> {
+    DatasetVersion::query()
+        .filter(DatasetVersion::id.eq(id) & DatasetVersion::status.eq(Status::Importing))
+        .exists()
         .await
 }
 
@@ -385,10 +470,7 @@ impl Fetch<'_> {
     }
 
     async fn is_wanted(&self) -> laravel::Result<bool> {
-        DatasetVersion::query()
-            .filter(DatasetVersion::id.eq(self.version_id) & DatasetVersion::status.eq(Status::Importing))
-            .exists()
-            .await
+        is_importing(self.version_id).await
     }
 
     async fn stored_checksum(&self) -> laravel::Result<String> {

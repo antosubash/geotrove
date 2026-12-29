@@ -8,7 +8,8 @@ use crate::models::User;
 use crate::services::imports::{self, Use};
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
-use crate::services::zenodo::{self, Record, Zenodo};
+use crate::services::zenodo::{self, File, Record, Zenodo};
+use crate::services::zenodo_bundle::Shapefile;
 use crate::settings::UploadLimit;
 
 #[laravel::query]
@@ -34,8 +35,10 @@ pub async fn create(
     let storage = Allowance::of(&user).await?;
     // All files that are not too large come along, whichever becomes the map.
     let no_room = found.as_ref().ok().and_then(Option::as_ref).and_then(|record| {
-        let files = record.files.iter().filter(|file| Use::of(file, limit) != Use::TooLarge);
-        storage.no_room_for(imports::size_of(files))
+        let files = imports::uses(&record.files, limit)
+            .into_iter()
+            .filter(|(_, becomes)| *becomes != Use::TooLarge);
+        storage.no_room_for(imports::size_of(files.map(|(file, _)| file)))
     });
     let (record, error) = match found {
         Ok(record) => (record.map(|record| shown(&record, limit)), None),
@@ -55,30 +58,37 @@ fn rank(name: &str) -> u8 {
         .rsplit_once('.')
         .map_or(String::new(), |(_, ending)| ending.to_ascii_lowercase());
     match ending.as_str() {
-        "tif" | "tiff" | "nc" | "gpkg" => 0,
+        "tif" | "tiff" | "nc" | "gpkg" | "shp" => 0,
         "geojson" | "parquet" => 1,
         _ => 2,
     }
 }
 
 fn shown(record: &Record, max_bytes: u64) -> Value {
-    let mut files: Vec<_> = record
-        .files
-        .iter()
-        .map(|file| (file, Use::of(file, max_bytes)))
-        .collect();
+    let mut files = imports::uses(&record.files, max_bytes);
     files.sort_by_key(|(file, becomes)| match becomes {
         Use::Map(..) => rank(&file.name),
-        Use::Attachment | Use::TooLarge => u8::MAX,
+        Use::Part | Use::Attachment | Use::TooLarge => u8::MAX,
     });
     let files: Vec<_> = files
         .into_iter()
         .map(|(file, becomes)| {
+            let shapefile = match becomes {
+                Use::Map(..) => Shapefile::of(file, &record.files),
+                _ => None,
+            };
+            let size = shapefile.as_ref().map_or(file.size, Shapefile::size);
+            let beside: Vec<_> = shapefile
+                .iter()
+                .flat_map(|shapefile| shapefile.beside.iter().map(|part| &part.name))
+                .collect();
             json!({
                 "name": file.name,
-                "size": readable_size(file.size.unsigned_abs()),
+                "size": readable_size(size.unsigned_abs()),
+                "with": (!beside.is_empty()).then_some(beside),
                 "use": match becomes {
                     Use::Map(..) => "map",
+                    Use::Part => "part",
                     Use::Attachment => "attachment",
                     Use::TooLarge => "too_large",
                 },
@@ -121,20 +131,33 @@ pub async fn store(
     let Some(map) = record.files.iter().find(|file| file.name.trim() == form.file) else {
         invalid!(file => lang::get!("This record has no such file."));
     };
-    let kind = match Use::of(map, limit) {
-        Use::Map(kind, extension) => (kind, extension),
-        Use::TooLarge => invalid!(file => lang::get!("Files can be at most :size", size = readable_size(limit))),
-        Use::Attachment => {
+    let becomes = imports::uses(&record.files, limit)
+        .into_iter()
+        .find(|(file, _)| file.name == map.name)
+        .map(|(_, becomes)| becomes);
+    let kind = match becomes {
+        Some(Use::Map(kind, extension)) => (kind, extension),
+        Some(Use::TooLarge) => invalid!(file => lang::get!("Files can be at most :size", size = readable_size(limit))),
+        _ => {
             invalid!(file => lang::get!("Choose a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"))
         }
     };
+    // The files of a shapefile become one original, which the import makes. It has no checksum on Zenodo.
+    let shapefile = Shapefile::of(map, &record.files);
+    let bundle = shapefile.as_ref().map(|shapefile| File {
+        name: shapefile.name(),
+        size: shapefile.size(),
+        checksum: String::new(),
+    });
+    let parts: Vec<_> = shapefile.iter().flat_map(|shapefile| shapefile.files()).collect();
     let others: Vec<_> = record
         .files
         .iter()
-        .filter(|file| file.name != map.name && Use::of(file, limit) != Use::TooLarge)
+        .filter(|file| file.name != map.name && !parts.iter().any(|part| part.name == file.name))
+        .filter(|file| Use::of(file, limit) != Use::TooLarge)
         .collect();
 
-    let dataset = imports::start(&user, &record, map, kind, &others).await?;
+    let dataset = imports::start(&user, &record, bundle.as_ref().unwrap_or(map), kind, &others).await?;
 
     Ok(redirect!(super::datasets::show, dataset.id))
 }

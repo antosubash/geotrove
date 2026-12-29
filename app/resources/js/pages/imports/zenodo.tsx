@@ -8,7 +8,9 @@ import AppLayout from '@/layouts/AppLayout';
 interface RecordFile {
     name: string;
     size: string;
-    use: 'map' | 'attachment' | 'too_large';
+    /** The other files of a shapefile, which are zipped with this one. */
+    with: string[] | null;
+    use: 'map' | 'part' | 'attachment' | 'too_large';
 }
 
 interface ZenodoRecord {
@@ -117,7 +119,16 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                                 defaultValue={maps[0].name}
                             >
                                 {maps.map((file) => (
-                                    <Radio key={file.name} value={file.name} label={`${file.name} · ${file.size}`} />
+                                    <Radio
+                                        key={file.name}
+                                        value={file.name}
+                                        label={`${file.name} · ${file.size}`}
+                                        description={
+                                            file.with
+                                                ? t('Zipped with :files', { files: file.with.join(', ') })
+                                                : undefined
+                                        }
+                                    />
                                 ))}
                             </Radio.Group>
 

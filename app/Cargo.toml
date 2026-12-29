@@ -47,10 +47,12 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 serde_path_to_error = "0.1"
 sha2 = "0.11"
 sync_wrapper = "1"
+tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 tracing = "0.1"
 woothee = "0.13"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2", "deflate-flate2-zlib-rs"] }
 rmcp = { version = "3.17", default-features = false, features = [
     "macros",
     "server",
@@ -63,6 +65,5 @@ arrow-array = { version = "60", default-features = false }
 jsonschema = { version = "0.68", default-features = false }
 object_store = "0.14"
 parquet = { version = "60.3.0", default-features = false, features = ["arrow", "zstd"] }
-tempfile = "3"
 tokio = { version = "1", features = ["io-util", "net", "time"] }
 tower = { version = "0.5", features = ["util"] }

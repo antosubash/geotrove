@@ -60,6 +60,7 @@ pub mod versions;
 pub mod warnings;
 pub mod wmts;
 pub mod zenodo;
+pub mod zenodo_bundle;
 
 use sha2::{Digest, Sha256};
 
