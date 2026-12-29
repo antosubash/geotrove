@@ -64,13 +64,14 @@ pub async fn tell_about_reports(console: &mut Console) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Remove failed emails and jobs, ended invitations and unanswered requests for access, after the days in the setting `leftovers_days`.
+/// Remove failed emails and jobs, ended invitations, unanswered requests for access and unread answers of charts, after the days in the setting `leftovers_days`.
 #[command("leftovers:clean")]
 pub async fn clean_leftovers(console: &mut Console) -> laravel::Result<()> {
     let removed = leftovers::remove_old().await?;
     console.success(format!(
-        "Failed jobs removed: {}. Ended invitations removed: {}. Ended requests for access removed: {}.",
-        removed.failed_jobs, removed.invitations, removed.access_requests
+        "Failed jobs removed: {}. Ended invitations removed: {}. Ended requests for access removed: {}. Unread \
+         answers of charts removed: {}.",
+        removed.failed_jobs, removed.invitations, removed.access_requests, removed.chart_answers
     ));
 
     Ok(())

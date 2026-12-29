@@ -17,6 +17,10 @@ use crate::{TableError, refused};
 /// All groups are in memory until the last row is read.
 const MOST_GROUPS: usize = 5000;
 
+/// Raise this when the same question about the same table gets another answer, such as after a fix. The app keeps answers,
+/// and asks again when this has changed.
+pub const SUMMARY_VERSION: u32 = 1;
+
 #[derive(Debug, Serialize)]
 pub struct Summaries {
     /// How many rows fit the filters.

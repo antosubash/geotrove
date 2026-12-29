@@ -1,10 +1,10 @@
-//! Removes failed work, ended invitations and requests that ended without an answer, which hold personal data that nobody needs any more.
+//! Removes answers of charts that nobody reads, and failed work, ended invitations and requests that ended without an answer, which hold personal data that nobody needs any more.
 
 use laravel::db::{self, col};
 use laravel::feature;
 use laravel::prelude::*;
 
-use crate::models::{AccessRequest, Invitation};
+use crate::models::{AccessRequest, ChartAnswer, Invitation};
 use crate::services::access_requests;
 use crate::settings;
 
@@ -13,6 +13,7 @@ pub struct Removed {
     pub failed_jobs: u64,
     pub invitations: u64,
     pub access_requests: u64,
+    pub chart_answers: u64,
 }
 
 /// Removes what failed or ended longer ago than the setting `leftovers_days` says.
@@ -35,6 +36,11 @@ pub async fn remove_old() -> laravel::Result<Removed> {
         // Those that nobody answered.
         access_requests: AccessRequest::query()
             .filter(AccessRequest::ended_at.lt(&before))
+            .delete()
+            .await?,
+        // Reading one keeps it, so no published chart that has readers loses its own.
+        chart_answers: ChartAnswer::query()
+            .filter(ChartAnswer::used_at.lt(&before))
             .delete()
             .await?,
     })

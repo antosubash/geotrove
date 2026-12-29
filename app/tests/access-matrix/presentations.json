@@ -20,6 +20,12 @@
         "version": "raster",
         "answer": 200
     },
+    "GET /presentations/{presentation}/charts/{part}": {
+        "right": "see_presentation",
+        "version": "vector",
+        "about_part": true,
+        "answer": 200
+    },
     "GET /presentations/{presentation}/edit": {
         "right": "write_presentation",
         "version": "raster",

@@ -67,7 +67,7 @@ pub fn content_with(kind: PresentationKind, version_id: Uuid, secret: &str) -> V
     });
     let chart = |place: &str| {
         json!({ "id": format!("{place}-{secret}"), "version_id": version_id, "question": {
-            "layer": 1, "filters": [{ "column": secret, "is": "equal", "value": secret }], "group_by": ["country"],
+            "layer": 1, "filters": [{ "column": "country", "is": "not_equal", "value": secret }], "group_by": ["country"],
         } })
     };
     let mut content = json!({ "title": "Rain and harvests", "summary": "Two dry years.", "layers": [layer] });

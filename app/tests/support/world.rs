@@ -189,6 +189,7 @@ impl World {
                 // The page of a presentation shows none of this to those who cannot open the version.
                 let secret = format!("secret-{}", laravel::str::uuid7());
                 content = content_with(PresentationKind::Dashboard, version.id, &secret);
+                values.insert("part", format!("tile-{secret}"));
                 of_draft.extend([version.id.to_string(), secret.clone()]);
                 of_version.push(secret);
             }

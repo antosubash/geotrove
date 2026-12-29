@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use geotrove_tables::SummaryAsked;
 use laravel::container::Inject;
 use laravel::lang;
 use laravel::str::Uuid;
@@ -137,6 +138,11 @@ pub fn shape(content: &Content, kind: PresentationKind) -> laravel::Result<()> {
     for (index, section) in content.sections.iter().enumerate() {
         text(&mut faults, &format!("sections.{index}.text"), &section.text);
         view(&mut faults, &format!("sections.{index}.view"), section.view);
+        if let Some(chart) = &section.chart
+            && !can_be_drawn(None, &chart.question)
+        {
+            faults.add(format!("sections.{index}.chart.question"), no_chart());
+        }
         let unique: HashSet<_> = section.shown.iter().collect();
         if unique.len() < section.shown.len()
             || !section
@@ -161,11 +167,38 @@ pub fn shape(content: &Content, kind: PresentationKind) -> laravel::Result<()> {
             );
         }
     }
+    for (index, tile) in content.tiles.iter().enumerate() {
+        if let Some(chart) = &tile.chart
+            && !can_be_drawn(Some(tile.kind), &chart.question)
+        {
+            faults.add(format!("tiles.{index}.chart.question"), no_chart());
+        }
+    }
     if content.tiles.iter().filter(|tile| tile.kind == TileKind::Map).count() > 1 {
         faults.add("tiles", lang::get!("A dashboard has one map at most."));
     }
 
     faults.found()
+}
+
+/// Whether the question gives one number, or one for each bar or point. A chart in a story has no kind: it is a number
+/// without groups, a line if they come in their own order, and bars otherwise.
+fn can_be_drawn(kind: Option<TileKind>, question: &SummaryAsked) -> bool {
+    let groups = question.group_by.len();
+    let fits = match kind {
+        Some(TileKind::Number) => groups == 0,
+        Some(TileKind::Line) => groups == 1 && question.in_order,
+        Some(_) => groups == 1,
+        None => groups <= 1,
+    };
+
+    fits && question.summaries.len() <= 1
+}
+
+fn no_chart() -> String {
+    lang::get!(
+        "A chart shows one result: as a number without groups, or as bars or a line for the groups of one column. Those of a line come in their own order."
+    )
 }
 
 /// PostgreSQL cannot store this character in JSON.

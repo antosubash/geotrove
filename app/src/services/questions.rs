@@ -19,7 +19,7 @@ use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Semaphore;
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::timeout;
 
 use crate::models::meta::MapAt;
 use crate::models::{DatasetVersion, Kind, Meta, User};
@@ -55,7 +55,7 @@ async fn questions() -> laravel::Result<Questions> {
 }
 
 /// How long an answer may take.
-async fn seconds() -> laravel::Result<u64> {
+pub async fn seconds() -> laravel::Result<u64> {
     let seconds = feature::value(settings::question_seconds).await?;
 
     Ok(seconds.unwrap_or(settings::QUESTION_SECONDS).get().into())
@@ -186,16 +186,12 @@ impl Questions {
     ) -> laravel::Result<Value> {
         let key = version.table_key(layer_of(version, question.layer())?);
         let seconds = seconds().await?;
-        let deadline = Instant::now() + Duration::from_secs(seconds);
-        let place = timeout_at(deadline, self.places.acquire()).await.map_err(|_| {
-            laravel::abort_with(
-                429,
-                lang::get!("Geotrove is busy with other questions. Try again in a minute."),
-            )
-        })?;
+        let limit = Duration::from_secs(seconds);
+        let place = timeout(limit, self.places.acquire()).await.map_err(|_| busy())?;
 
-        // Giving up also ends the process, so the place is free for the next question.
-        let last = timeout_at(deadline, ask(&files, &key, seconds, question)).await;
+        // Counted from here, or a question that had to wait would seem to take too long. Giving up also ends the
+        // process, so the place is free for the next question.
+        let last = timeout(limit, ask(&files, &key, seconds, question)).await;
         drop(place);
 
         match last {
@@ -226,6 +222,13 @@ impl Questions {
             Ok(Err(error)) => Err(error),
         }
     }
+}
+
+pub fn busy() -> laravel::Error {
+    laravel::abort_with(
+        429,
+        lang::get!("Geotrove is busy with other questions. Try again in a minute."),
+    )
 }
 
 /// Gives the last line of the process. There is none if it broke off.
