@@ -18,7 +18,7 @@ const FOLDERS: [&str; 4] = ["originals", "derived", "attachments", "images"];
 
 /// A request that began before a deletion may still store something afterwards. None takes longer: the
 /// longest is a part of an upload, with one hour.
-const LATEST_WRITE_HOURS: i64 = 2;
+pub const LATEST_WRITE_HOURS: i64 = 2;
 
 /// Whoever deletes a dataset types `delete` first.
 pub fn confirm(typed: &str) -> laravel::Result<()> {
