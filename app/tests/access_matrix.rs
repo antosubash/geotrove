@@ -56,8 +56,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 
 use app::models::{Dataset, User};
+use app::services::drafts::{Draft, Drafter};
 use app::services::tokens::{self, Holder};
-use app::settings;
+use app::settings::{self, AiAddress, AiModel, AiProvider};
+use laravel::ai::Agent;
 use laravel::auth::MustVerifyEmail;
 use laravel::axum::http::Method;
 use laravel::feature;
@@ -548,6 +550,21 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
     // It is for a day, and all guests here share a network. A minute between two requests fills up the other limits.
     feature::deactivate(settings::guest_reports_per_day).await?;
     feature::deactivate(settings::guest_access_requests_per_day).await?;
+    // For the drafts of details. An institute's own server may learn about every dataset, so only access decides.
+    let _answers = Drafter::fake().reply_with(|_| Draft {
+        title: "Snow".into(),
+        description: "Snow.".into(),
+        keywords: vec!["snow".into()],
+    });
+    let address = AiAddress::try_from("http://ollama/v1".to_owned()).expect("an address");
+    feature::activate_with(settings::ai_provider, AiProvider::Compatible).await?;
+    feature::activate_with(settings::ai_address, address).await?;
+    feature::activate_with(
+        settings::ai_model,
+        AiModel::try_from("small".to_owned()).expect("a model"),
+    )
+    .await?;
+    feature::activate(settings::ai_in_house).await?;
     let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();

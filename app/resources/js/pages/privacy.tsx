@@ -9,7 +9,13 @@ import { rich, t } from '@/lib/i18n';
  * First what the institute says, then what the software stores. The second part holds only what the code does. Change it
  * together with the code, and promise nothing there on behalf of the institute.
  */
-export default function Privacy({ notice }: { notice: string | null }) {
+interface Props {
+    notice: string | null;
+    /** Who drafts texts, while the institute has set a provider. No company if it is a server of the institute. */
+    ai: { company: string | null } | null;
+}
+
+export default function Privacy({ notice, ai }: Props) {
     const { name, institute } = usePage().props;
 
     return (
@@ -214,6 +220,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                                 'If a search engine asks, the line says so, without its name. The software counts from this log how often each dataset was opened and downloaded on each day, without any names. The owner sees those numbers, everyone who can open a public dataset sees its totals, and administrators see only the totals of all datasets.',
                             )}
                         </Fact>
+                        <Fact>
+                            {t(
+                                'When an editor asks for a draft of the details by AI, the owner sees their name, the time, and whether anything left the institute.',
+                            )}
+                        </Fact>
                         <Fact>{t('The software deletes no lines from this log by itself, however old they are.')}</Fact>
                     </Part>
                     <Part title={t('Your visits')}>
@@ -271,6 +282,18 @@ export default function Privacy({ notice }: { notice: string | null }) {
                                 'What you read with an AI assistant goes to the company that runs the assistant. Owners decide for each dataset whether assistants may read it. Public ones are open to them. The system knows an assistant only by the access token that it uses.',
                             )}
                         </Fact>
+                        {ai && (
+                            <Fact>
+                                {ai.company === null
+                                    ? t(
+                                          'Drafts by AI come from a server of the institute. Nothing leaves the institute for them.',
+                                      )
+                                    : t(
+                                          'If you ask for a draft by AI, :name gets the title, the description, the keywords and the time covered of the dataset, and from its file the kind, the names of layers, columns and variables with their units and times, the coordinate system and the extent. It gets no rows, values or file names, and not who asked. It only learns about datasets that AI assistants may read.',
+                                          { name: ai.company },
+                                      )}
+                            </Fact>
+                        )}
                     </Part>
                     <Part title={t('Changing and removing it')}>
                         <Fact>

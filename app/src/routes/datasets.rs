@@ -3,7 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    access_logs, assistants, contact, dataset_projects, datasets, favourites, grants, imports, invitations, usage,
+    access_logs, assistants, contact, dataset_projects, datasets, drafts, favourites, grants, imports, invitations,
+    usage,
 };
 
 pub fn routes(route: &mut Router) {
@@ -29,6 +30,7 @@ pub fn routes(route: &mut Router) {
     route.patch("/datasets/{dataset}", datasets::update);
     route.delete("/datasets/{dataset}", datasets::destroy);
     route.get("/datasets/{dataset}/edit", datasets::edit);
+    route.post("/datasets/{dataset}/details/draft", drafts::store);
     route.get("/datasets/{dataset}/versions/{number}", datasets::version);
     route.put("/datasets/{dataset}/favourite", favourites::store);
     route.delete("/datasets/{dataset}/favourite", favourites::destroy);

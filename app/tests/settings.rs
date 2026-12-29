@@ -3,7 +3,7 @@
 mod support;
 
 use app::services::large_files::PART_SIZE;
-use app::settings::{self, UploadLimit};
+use app::settings::{self, AiAddress, AiModel, UploadLimit};
 use laravel::db;
 use laravel::feature;
 use laravel::testing::TestResponse;
@@ -246,6 +246,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
     assert_eq!(
         open,
         [
+            "ai_requests_per_day",
             "backup_warning",
             "conversion_space",
             "conversion_warning",
@@ -265,8 +266,11 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
 
     // Found by name, to notice one that `is_secret` forgets.
     let secrets = || {
-        feature::defined()
-            .filter(|setting| setting.name().ends_with("_secret") || setting.name().ends_with("_password"))
+        feature::defined().filter(|setting| {
+            ["_secret", "_password", "_key"]
+                .iter()
+                .any(|end| setting.name().ends_with(end))
+        })
     };
     for setting in secrets() {
         settings::store(&setting, "open sesame").await?;
@@ -315,5 +319,39 @@ fn every_setting_has_a_german_title_and_description() {
         for text in [settings::title(name), description.to_owned()] {
             assert!(german.get(&text).is_some(), "{text}");
         }
+    }
+}
+
+#[laravel::test]
+async fn an_address_without_encryption_has_to_be_near(_app: Application) {
+    for near in [
+        "https://ai.example.org/v1",
+        "http://localhost:11434/v1",
+        "http://127.0.0.1:11434/v1",
+        "http://[::1]:11434/v1",
+        "http://ollama:11434/v1",
+        "http://192.168.1.7/v1",
+        "http://host.docker.internal:11434/v1",
+    ] {
+        assert!(AiAddress::try_from(near.to_owned()).is_ok(), "{near}");
+    }
+    for refused in [
+        "",
+        "ollama",
+        "ftp://ollama/v1",
+        "http://ai.example.org/v1",
+        "http://8.8.8.8/v1",
+        "https://user:password@ai.example.org/v1",
+        "https://ai.example.org/v1?key=secret",
+    ] {
+        assert!(AiAddress::try_from(refused.to_owned()).is_err(), "{refused}");
+    }
+}
+
+#[laravel::test]
+async fn a_model_has_a_name_without_spaces(_app: Application) {
+    assert!(AiModel::try_from("qwen3:8b".to_owned()).is_ok());
+    for refused in ["", " ", "two words", "line\nbreak"] {
+        assert!(AiModel::try_from(refused.to_owned()).is_err(), "{refused}");
     }
 }
