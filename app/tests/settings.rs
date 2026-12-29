@@ -246,6 +246,7 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
     assert_eq!(
         open,
         [
+            "ai_requests_per_day",
             "backup_warning",
             "conversion_space",
             "conversion_warning",
@@ -265,8 +266,11 @@ async fn the_page_neither_changes_nor_reveals_what_could_open_private_data(app: 
 
     // Found by name, to notice one that `is_secret` forgets.
     let secrets = || {
-        feature::defined()
-            .filter(|setting| setting.name().ends_with("_secret") || setting.name().ends_with("_password"))
+        feature::defined().filter(|setting| {
+            ["_secret", "_password", "_key"]
+                .iter()
+                .any(|end| setting.name().ends_with(end))
+        })
     };
     for setting in secrets() {
         settings::store(&setting, "open sesame").await?;

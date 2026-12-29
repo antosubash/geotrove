@@ -29,6 +29,10 @@
         "right": "edit",
         "answer": 200
     },
+    "POST /datasets/{dataset}/details/draft": {
+        "right": "edit",
+        "answer": 200
+    },
     "PATCH /datasets/{dataset}": {
         "right": "edit",
         "send": {

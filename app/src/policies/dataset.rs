@@ -193,12 +193,18 @@ fn by_review(visitor: &Visitor) -> Condition {
     Dataset::reviews.exists_where(Review::sent_to(visitor)) & !theirs
 }
 
+/// The company behind an AI assistant or an AI provider may learn of the dataset: its owner allows that, or everyone can
+/// read it anyway.
+fn open_to_companies() -> Condition {
+    Dataset::open_to_assistants.eq(true) | by_level()
+}
+
 /// What an assistant reads goes to the company that runs it, so the owner has to allow that, unless everyone can read
 /// it anyway.
 fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
     match visitor.through() {
         Through::Browser | Through::Script(_) => reasons,
-        Through::Assistant(_) => reasons & (Dataset::open_to_assistants.eq(true) | by_level()),
+        Through::Assistant(_) => reasons & open_to_companies(),
     }
 }
 
@@ -343,6 +349,14 @@ impl Dataset {
     pub async fn is_open_to_others(&self) -> laravel::Result<bool> {
         Self::query()
             .filter(Dataset::id.eq(self.id) & !only_for_its_owner())
+            .exists()
+            .await
+    }
+
+    /// Whether an AI provider outside the institute may get what `DatasetVersion::known_to_assistants` gives.
+    pub async fn may_leave_the_institute(&self) -> laravel::Result<bool> {
+        Self::query()
+            .filter(Dataset::id.eq(self.id) & open_to_companies())
             .exists()
             .await
     }
@@ -575,6 +589,32 @@ impl DatasetVersion {
     /// place, because it may have the same fault.
     pub fn shown() -> Condition {
         DatasetVersion::status.eq(Status::Ready) & DatasetVersion::released_at.is_not_null()
+    }
+
+    /// The version whose facts go into a draft by AI: the newest that an assistant of the dataset's owner could open if
+    /// the dataset is open to assistants. One that waits for its release says nothing while others can open the dataset,
+    /// because the draft is for them. An archive of photos has no such facts.
+    pub async fn known_to_assistants(dataset: &Dataset) -> laravel::Result<Option<Self>> {
+        let only_its_owner = Dataset::query()
+            .filter(Dataset::id.eq(dataset.id) & only_for_its_owner())
+            .exists()
+            .await?;
+        let of_dataset = DatasetVersion::dataset_id.eq(dataset.id)
+            & DatasetVersion::status.eq(Status::Ready)
+            & DatasetVersion::kind.ne(Kind::Images);
+        let known = if only_its_owner {
+            of_dataset
+        } else {
+            of_dataset & Self::shown()
+        };
+        let newest = Self::query()
+            .filter(known)
+            .order_by(DatasetVersion::number.desc())
+            .first()
+            .await?;
+
+        // An older one does not take its place, as for everyone else.
+        Ok(newest.filter(|version| only_its_owner || version.withdrawn_at.is_none()))
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

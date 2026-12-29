@@ -164,10 +164,10 @@ None is an environment variable, because each can change while the system runs.
 | Setting | Holds | Without it | Task |
 | --- | --- | --- | --- |
 | `ai_provider` | `anthropic`, `openai`, `gemini`, or `compatible` for a server that speaks OpenAI's protocol, such as Ollama | no AI in the app | [#376](https://github.com/antosubash/geotrove/issues/376) |
-| `ai_model` | the name of the model | the framework's default for that provider; `compatible` needs one | [#376](https://github.com/antosubash/geotrove/issues/376) |
-| `ai_key` | the key, stored encrypted | none is sent | [#376](https://github.com/antosubash/geotrove/issues/376) |
+| `ai_model` | the name of the model | the framework's default for that provider; without one, `compatible` stays off | [#376](https://github.com/antosubash/geotrove/issues/376) |
+| `ai_key` | the key, stored encrypted | the first three stay off, and a `compatible` server gets none | [#376](https://github.com/antosubash/geotrove/issues/376) |
 | `ai_address` | the address of a `compatible` server | that provider stays off | [#376](https://github.com/antosubash/geotrove/issues/376) |
-| `ai_in_house` | whether that server belongs to the institute | no, so it counts as outside | [#376](https://github.com/antosubash/geotrove/issues/376) |
+| `ai_in_house` | whether that server belongs to the institute; a new `ai_address` sets it to no | no, so it counts as outside | [#376](https://github.com/antosubash/geotrove/issues/376) |
 | `ai_requests_per_day` | how many requests one person may cause | 50 | [#376](https://github.com/antosubash/geotrove/issues/376) |
 
 Administrators can change only `ai_requests_per_day` on their page. The others decide where data goes.
@@ -455,7 +455,7 @@ There is no tool that publishes, shares or deletes. The answer says that only th
 
 The [AI access plan](ai-access.md#order) has this as its step 7. The framework's `ai` feature asks the model and checks that the answer has the right form. Its own configuration comes from environment variables. This one can change while the system runs, so the settings are read for each request and passed as a provider made at that moment (“Runtime providers and user keys” in the framework's guide).
 
-On the page where details are edited, a button “Draft with AI” is there once a provider is set. Beforehand it says what is sent and to whom. **Sent are** the title, description and keywords as they stand, the kind, the names and units of layers, columns, bands and variables, the coordinate system, the extent and the time covered. **Never sent are** rows, values, file names, people, projects and who has access.
+On the page where details are edited, a button “Draft with AI” is there once a provider is set. Beforehand it says what is sent and to whom. **Sent are** the title, description and keywords as they stand, the kind, the names of layers, columns and variables with their units and times, the coordinate system, the extent and the time covered. A layer has its name sent only from a GeoPackage, because in every other format that is the name of the file. Of a collection of photos, only the first three, the kind and the time covered are sent. **Never sent are** rows, values, file names, people, projects and who has access.
 
 - **Outside or in-house:** unless `ai_in_house` is on, the dataset must be one that the same person's assistant could read: public, or with the switch “AI assistants may read this”. Otherwise the page says which switch is missing. The facts come from the newest version that such an assistant could open, never from one that waits for its release while others can open the dataset. This needs a function of its own in `policies/dataset.rs`: `Visitor::as_assistant` changes nothing for someone in the browser.
 - **Accept or reject:** each of the three drafts stands beside its field. Accepting one fills in the field, and nothing is stored until the form is saved. The language is that of the page.
