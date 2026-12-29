@@ -29,7 +29,7 @@ export function createCatalogMap(
 ) {
     const map = new Map({
         container: element,
-        style: overOutline({ type: 'geojson', data: outlines as GeoJSONSourceSpecification['data'] }, [
+        style: overOutline({ data: { type: 'geojson', data: outlines as GeoJSONSourceSpecification['data'] } }, [
             {
                 id: 'area',
                 type: 'fill',
