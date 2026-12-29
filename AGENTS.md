@@ -96,6 +96,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone writes a story: sections with a text, a chart and a view of its one map. Readers scroll through them and the map follows, on a phone too.
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.
 - The author of a map chooses which variable and time step of a NetCDF file a layer shows, and which parts of a vector file.
+- The author of a map gives a layer colours of its own on that map, without changing the dataset.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.

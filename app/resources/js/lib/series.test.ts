@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import type { MapVersion, Variable } from './dataset-map';
-import { atFromSearch, mapAt, namedErrors, searchWith, seriesPayload, styleOf, stepFor, timeOf } from './series';
+import type { Style } from './style';
+import {
+    atFromSearch,
+    mapAt,
+    namedErrors,
+    searchWith,
+    seriesPayload,
+    styleOf,
+    restyled,
+    stepFor,
+    timeOf,
+} from './series';
 
 const variable = (name: string, level: string | null, times: (string | null)[]): Variable => ({
     name,
@@ -103,5 +114,35 @@ describe('a change of the variable', () => {
         expect(timeOf(series[0], 1)).toBe('July');
         expect(timeOf(variable('wind', [null, null]), 1)).toBe('2 / 2');
         expect(timeOf(series[2], 0)).toBeNull();
+    });
+});
+
+describe('colours of one variable on a map', () => {
+    const ramp = (min: number) => ({ type: 'ramp' as const, min, max: 100, ramp: 'viridis' as const });
+    const variable = (name: string) => ({ name, level: null, title: name, unit: null, range: null, times: [null] });
+    const series = [variable('heat'), variable('rain')];
+    const version = (style: Style | null) => ({ series, style }) as unknown as MapVersion;
+    const entry = (name: string, min: number) => ({ variable: name, level: null, style: ramp(min) });
+
+    it('is the style itself for a file with one map', () => {
+        expect(restyled({ style: null } as unknown as MapVersion, null, 0, ramp(1))).toEqual(ramp(1));
+    });
+
+    it('keeps the colours of the other variables, as the dataset has them', () => {
+        const saved: Style = { type: 'series', variables: [entry('heat', 1), entry('rain', 2)] };
+
+        expect(restyled(version(saved), null, 1, ramp(3))).toEqual({
+            type: 'series',
+            variables: [entry('heat', 1), entry('rain', 3)],
+        });
+    });
+
+    it('keeps what the map has set already, and not what the dataset has', () => {
+        const own: Style = { type: 'series', variables: [entry('heat', 5)] };
+
+        expect(restyled(version(null), own, 1, ramp(3))).toEqual({
+            type: 'series',
+            variables: [entry('heat', 5), entry('rain', 3)],
+        });
     });
 });
