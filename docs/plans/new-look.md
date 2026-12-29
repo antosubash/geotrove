@@ -51,7 +51,7 @@ The steps run one after the other, because each one touches files that the next 
 - **Type:** [Red Hat Text](https://github.com/RedHatOfficial/RedHatFont) replaces the reader's own font for everything but titles. It belongs to Red Hat Display, has the same open licence and is served by the app. `docs/brand.md` changes with it. Emails keep the font of the reader.
 - **Menu on a wide screen:** a narrow bar in Ink with a sign and a word for each page. The current page stands on Gold, with its words in Night. What waits for someone keeps its number. German words must fit; a long one gets a shorter word, not smaller type.
 - **Menu on a phone:** the bar at the top stays on pages with the page layout. On the map layout the menu button floats over the map.
-- **Corners and lines:** 12 pixels for controls, 16 for cards, 24 for the sheet. Cards in a list lose their frame.
+- **Corners and lines:** 12 pixels for controls, 16 for cards, 24 for the sheet. Cards in a list lose their frame once they get pictures, in the steps below.
 
 ## Step 3: Catalog
 
