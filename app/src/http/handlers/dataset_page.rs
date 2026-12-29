@@ -37,6 +37,8 @@ struct Rights {
     visitor: Visitor,
     is_owner: bool,
     can_edit: bool,
+    /// Whether they also get withdrawn versions.
+    reads_in_full: bool,
 }
 
 impl Rights {
@@ -44,11 +46,14 @@ impl Rights {
         let visitor = Visitor::of(auth).await?;
         let is_owner = visitor.can(DatasetPolicy::manage, dataset).await?;
         let can_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
+        let in_full = Dataset::id.eq(dataset.id) & Dataset::read_in_full_by(&visitor);
+        let reads_in_full = can_edit || Dataset::query().filter(in_full).exists().await?;
 
         Ok(Self {
             visitor,
             is_owner,
             can_edit,
+            reads_in_full,
         })
     }
 }
@@ -72,7 +77,7 @@ pub async fn of(
     if withdrawn.is_none() {
         name_in_shared_links(&dataset).await?;
     }
-    let ready = version.as_ref().filter(|_| withdrawn.is_none() || rights.can_edit);
+    let ready = version.as_ref().filter(|_| withdrawn.is_none() || rights.reads_in_full);
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         let version_id = ready.as_ref().map(|version| version.id);
@@ -118,10 +123,13 @@ async fn history(
     ready: Option<&DatasetVersion>,
 ) -> laravel::Result<Value> {
     let all = versions::listed(dataset.id, &rights.visitor).get().await?;
-    let all: Vec<_> = all.iter().map(|version| listed(version, rights.can_edit)).collect();
+    let all: Vec<_> = all
+        .iter()
+        .map(|version| listed(version, rights.reads_in_full))
+        .collect();
     let shown = match shown {
         Some(version) => {
-            let mut shown = listed(version, rights.can_edit);
+            let mut shown = listed(version, rights.reads_in_full);
             shown["address"] = route!(datasets::version, dataset.id, version.number)?.into();
             Some(shown)
         }
@@ -291,8 +299,8 @@ async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
 }
 
 /// What the page says about a version. Of a withdrawn one, others learn only that it is.
-fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
-    let is_open = version.withdrawn_at.is_none() || can_edit;
+fn listed(version: &DatasetVersion, reads_in_full: bool) -> Value {
+    let is_open = version.withdrawn_at.is_none() || reads_in_full;
 
     json!({
         "number": version.number,
@@ -312,6 +320,7 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
         ref visitor,
         is_owner,
         can_edit,
+        ..
     } = rights;
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let shares = Shares::of(visitor, dataset).await?;

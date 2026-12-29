@@ -56,11 +56,11 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60 # the tests alone can take 40, and a run without a build cache compiles everything first
-    # The tests are most of the job, so two machines take half of them each.
+    # The tests are most of the job, so three machines take a third of them each.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     services:
       db:
         image: postgis/postgis:18-3.7
@@ -84,6 +84,10 @@ jobs:
       AWS_SECRET_ACCESS_KEY: password
     steps:
       - uses: actions/checkout@v7
+      # A test never commits its rows. Autovacuum, passing a test database, then writes down that its tables are empty,
+      # and PostgreSQL plans for one row: a query of milliseconds takes minutes, and its request ends with 503.
+      - name: Keep autovacuum away from the test databases
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'alter system set autovacuum = off' -c 'select pg_reload_conf()'
       # Not under `services`, which cannot pass a command to the image.
       - name: Start the storage
         run: |
@@ -102,7 +106,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          # One cache for both halves, which build the same, saved by one of them.
+          # One cache for all parts, which build the same, saved by one of them.
           # Rename it with any change to the step above, which the cache does not see by itself.
           shared-key: rust-optimised-libraries
           save-if: ${{ matrix.shard == 1 }}
@@ -129,7 +133,7 @@ jobs:
       - run: cargo nextest run --locked --workspace --partition slice:${{ matrix.shard }}/${{ strategy.job-total }}
       - run: cargo test --locked --workspace --doc
         if: matrix.shard == 1
-      # On both halves, as each runs tests that read these files.
+      # On every part, as each runs tests that read these files.
       - name: Check that the shared test files are unchanged
         run: sha256sum --quiet -c SHA256SUMS
         working-directory: tests/data

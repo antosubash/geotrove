@@ -12,7 +12,7 @@ use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 use super::levels::{Right, offer_to_find, open, open_as_administrator, open_from};
-use super::{People, in_days};
+use super::{People, in_days, send_for_review};
 
 const LEVELS: &str = include_str!("../access-assistants.json");
 
@@ -80,6 +80,10 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
         }
         "open to assistants, everyone may find it" => {
             offer_to_find(&people.dataset).await?;
+            (true, false, None)
+        }
+        "open to assistants, someone reviews it" => {
+            send_for_review(&people.dataset, &people.reviewers, None).await?;
             (true, false, None)
         }
         "public" => {

@@ -16,7 +16,7 @@ use serde::Serialize;
 use super::{Through, Visitor};
 use crate::models::{
     AdminOpening, AgreedAccess, Attachment, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Group, Image,
-    ImageReport, ImageState, Invitation, Kind, Project, ProjectAccess, ProjectMember, Role, Status, User,
+    ImageReport, ImageState, Invitation, Kind, Project, ProjectAccess, ProjectMember, Review, Role, Status, User,
 };
 use crate::services::collections::OPEN_LICENCES;
 
@@ -186,6 +186,13 @@ fn active_opening(user: &User) -> Condition {
     AdminOpening::user_id.eq(user.id) & AdminOpening::active()
 }
 
+/// The dataset waits for a review by a group of the visitor, who neither owns nor edits it.
+fn by_review(visitor: &Visitor) -> Condition {
+    let theirs = by_ownership(visitor) | by_editor_grant(visitor);
+
+    Dataset::reviews.exists_where(Review::sent_to(visitor)) & !theirs
+}
+
 /// What an assistant reads goes to the company that runs it, so the owner has to allow that, unless everyone can read
 /// it anyway.
 fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
@@ -195,14 +202,15 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
     }
 }
 
-/// Nobody but the owner can open the dataset or read its details, or could by accepting an invitation, or once someone
-/// else changes its project, or on the day that it becomes public. An administrator with an opening does not count: it
-/// must not stop the owner's work.
+/// Nobody but the owner can open the dataset or read its details, also no reviewer, or could by accepting an
+/// invitation, or once someone else changes its project, or on the day that it becomes public. An administrator with an
+/// opening does not count: it must not stop the owner's work.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()
         & Dataset::public_from.is_null()
         & Dataset::on_request.eq(false)
+        & !Dataset::reviews.exists_where(Review::waiting())
 }
 
 /// The visitor is the assistant that created the dataset. It may finish the upload although the
@@ -260,6 +268,25 @@ impl Dataset {
         Self::visible_to(visitor) | by_offer()
     }
 
+    /// The datasets that this visitor looks at before everyone gets them.
+    pub fn reviewed_by(visitor: &Visitor) -> Condition {
+        by_review(visitor)
+    }
+
+    /// The datasets of which this visitor also gets withdrawn versions. A reviewer does, because the owner can make one
+    /// available again later without asking.
+    pub fn read_in_full_by(visitor: &Visitor) -> Condition {
+        Self::edited_by(visitor) | by_review(visitor)
+    }
+
+    /// Its owner agreed that everyone may see or find it, now or on a day, whatever its project allows. The same as
+    /// `is_meant_for_everyone`.
+    pub fn meant_for_everyone() -> Condition {
+        let is_public = Dataset::agreed_access.is_not_null() & Dataset::agreed_access.eq(AgreedAccess::Public);
+
+        is_public | Dataset::public_from.is_not_null() | Dataset::on_request.eq(true)
+    }
+
     /// The datasets that people can ask for at this moment: everyone finds them, and not everyone may open them.
     pub fn on_offer() -> Condition {
         by_offer() & !by_level()
@@ -274,7 +301,8 @@ impl Dataset {
                 | by_project(visitor)
                 | by_staff(visitor)
                 | by_level()
-                | by_opening(visitor),
+                | by_opening(visitor)
+                | by_review(visitor),
         )
     }
 
@@ -338,6 +366,13 @@ impl Dataset {
 
     /// The datasets that the members of a group can open through it at this moment. For the record of who joins it.
     pub fn reached_by(group: &Group) -> Condition {
+        let to_review = Review::waiting() & Review::group_id.eq(group.id);
+
+        Self::shared_with(group) | Dataset::reviews.exists_where(to_review)
+    }
+
+    /// The same without those that the group only reviews, which not everyone in it does.
+    pub fn shared_with(group: &Group) -> Condition {
         let shared = Dataset::grants.exists_where(Grant::group_id.eq(group.id) & Grant::active());
         let member = ProjectMember::group_id.eq(group.id) & ProjectMember::active();
         let in_project = Dataset::project.exists_where(Project::members.exists_where(member));
@@ -520,10 +555,20 @@ impl Project {
 }
 
 impl DatasetVersion {
-    /// The versions this visitor may open. Until one is released, only those who may edit it learn that it exists.
+    /// The versions this visitor may open. Until one is released, only those who may edit it learn that it exists, and
+    /// those who review its release.
     pub fn visible_to(visitor: &Visitor) -> Condition {
         DatasetVersion::dataset.exists_where(Dataset::visible_to(visitor))
-            & (Self::shown() | DatasetVersion::dataset.exists_where(Dataset::edited_by(visitor)))
+            & (Self::shown()
+                | DatasetVersion::dataset.exists_where(Dataset::edited_by(visitor))
+                | Self::by_review(visitor))
+    }
+
+    /// Its release waits for a review by this visitor.
+    fn by_review(visitor: &Visitor) -> Condition {
+        let to_release = DatasetVersion::reviews.exists_where(Review::sent_to(visitor));
+
+        to_release & DatasetVersion::dataset.exists_where(by_review(visitor))
     }
 
     /// The released versions, which pages and lists pick the newest of. It may be withdrawn: an older one does not take its
@@ -582,8 +627,8 @@ impl DatasetVersion {
             return Err(laravel::abort_with(409, lang::get!("This dataset is not ready yet.")));
         }
         if version.withdrawn_at.is_some() {
-            let editable = Dataset::id.eq(version.dataset_id) & Dataset::edited_by(visitor);
-            if !Dataset::query().filter(editable).exists().await? {
+            let in_full = Dataset::id.eq(version.dataset_id) & Dataset::read_in_full_by(visitor);
+            if !Dataset::query().filter(in_full).exists().await? {
                 return Err(laravel::abort_with(410, lang::get!("This version has been withdrawn.")));
             }
         }
@@ -607,7 +652,7 @@ impl Image {
     /// The photos this visitor may open. Assistants get none.
     pub fn visible_to(visitor: &Visitor) -> Condition {
         // An opening by an administrator is no reason: it holds for no collection.
-        let by_name = by_grant(visitor) | by_project(visitor) | by_staff(visitor);
+        let by_name = by_grant(visitor) | by_project(visitor) | by_staff(visitor) | by_review(visitor);
 
         match visitor.through() {
             Through::Browser | Through::Script(_) => {

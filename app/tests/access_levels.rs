@@ -9,7 +9,7 @@ use app::policies::{DatasetPolicy, Visitor};
 use laravel::auth::Authorizable;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use support::levels::{DELETED, OPENED, Right, UNRELEASED, arrange, hold_all_back, levels};
+use support::levels::{DELETED, OPENED, Right, UNRELEASED, UNRELEASED_IN_REVIEW, arrange, hold_all_back, levels};
 use support::{people, version_of};
 
 /// What holds in every situation, and for a dataset that nobody has opened to others.
@@ -102,11 +102,12 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
             };
             let found = Dataset::query().filter(Dataset::found_by(&visitor)).get().await?;
             assert_eq!(ids(found), finds, "`found_by` as {case}");
-            let is_released = situation != UNRELEASED;
+            let is_released = ![UNRELEASED, UNRELEASED_IN_REVIEW].contains(&situation.as_str());
+            let reviews = who == "reviewer" && situation == UNRELEASED_IN_REVIEW;
             for (condition, sees_it) in [
                 (
                     DatasetVersion::visible_to(&visitor),
-                    right >= if is_released { Right::See } else { Right::Edit },
+                    right >= if is_released { Right::See } else { Right::Edit } || reviews,
                 ),
                 (
                     DatasetVersion::visible_to(&visitor) & DatasetVersion::shown(),

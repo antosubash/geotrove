@@ -53,6 +53,16 @@ describe('draftFrom', () => {
         expect(draftFrom(raster)).toMatchObject({ kind: 'ramp', min: '150', max: '1000', ramp: 'viridis' });
     });
 
+    it('offers a range that can be saved for a raster with one value everywhere', () => {
+        for (const value of [0, -5, 1e30]) {
+            const draft = draftFrom({ ...raster, range: { min: value, max: value } });
+            // The value stays at the top, where the map without a style has it.
+            expect(Number(draft.max)).toBe(value);
+            expect(Number(draft.min)).toBeLessThan(value);
+            expect(previewOf(draft, raster)).not.toBeNull();
+        }
+    });
+
     it('offers classes for a raster whose range cannot change', () => {
         expect(draftFrom({ ...raster, range: null }).kind).toBe('classes');
     });

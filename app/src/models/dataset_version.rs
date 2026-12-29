@@ -1,11 +1,11 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, Meta};
+use crate::models::{Dataset, Meta, Review};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +62,8 @@ pub struct DatasetVersion {
 
     #[belongs_to]
     pub dataset: BelongsTo<Dataset>,
+    #[has_many(foreign_key = "version_id")]
+    pub reviews: HasMany<Review>,
 }
 
 impl DatasetVersion {

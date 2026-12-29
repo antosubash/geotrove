@@ -11,7 +11,7 @@ use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::{db, feature, mail};
 use serde_json::Value;
-use support::{DECOY, administrator, dataset_of, user, version_of};
+use support::{DECOY, administrator, dataset_of, group_of, join, user, version_of};
 
 /// An application whose scratch folder is on this machine's disk.
 fn with_a_disk() -> Application {
@@ -326,4 +326,37 @@ async fn a_limit_that_cannot_work_is_refused(app: Application) {
             .await
             .assert_successful();
     }
+}
+
+/// Nothing new goes to everyone then, and nobody would know why.
+#[laravel::test]
+async fn a_review_that_nobody_can_do_is_told() -> laravel::Result<()> {
+    let app = with_a_disk();
+    app.scope(async || {
+        quiet().await?;
+        let admin = administrator().await?;
+        let mail = mail::fake();
+        check(&app).await;
+        assert!(open().await?.is_empty());
+
+        app.command("settings:set reviewers 'Data stewards'")
+            .await
+            .assert_successful();
+        check(&app).await;
+        assert_eq!(open().await?, ["reviewers"]);
+        mail.assert_queued_to::<WarningEmail>(admin.email.as_str());
+
+        // Administrators do not review.
+        let mut group = group_of(&[&admin]).await?;
+        update!(group { name: "Data stewards" }).await?;
+        check(&app).await;
+        assert_eq!(open().await?, ["reviewers"]);
+
+        join(&group, &user().await?).await?;
+        check(&app).await;
+        assert!(open().await?.is_empty());
+
+        Ok(())
+    })
+    .await
 }
