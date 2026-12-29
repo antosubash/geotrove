@@ -10,6 +10,7 @@ pub mod catalog_questions;
 pub mod charts;
 pub mod checks;
 pub mod contact;
+pub mod coordinates;
 pub mod dataset_page;
 pub mod dataset_projects;
 pub mod datasets;

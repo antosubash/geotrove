@@ -1,6 +1,7 @@
 //! The formats a job may name, and what each holds that can be drawn.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 use crate::job::{Failure, Tools};
 use crate::reader::{self, Archive, Measure, Table};
@@ -243,6 +244,46 @@ fn shapefiles(
     Ok(inputs)
 }
 
+const NO_DEGREES: &str =
+    "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90";
+/// More columns than this, or longer names, are not offered to choose from.
+const MOST_COLUMNS_TO_CHOOSE: usize = 500;
+const LONGEST_COLUMN_TO_CHOOSE: usize = 200;
+
+/// Adds the names of the columns to a refusal that another choice of columns may answer.
+pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure {
+    let Failure::Refused(reason) = failure else {
+        return failure;
+    };
+    if ![reader::NO_COORDINATES, NO_DEGREES].contains(&reason.as_str()) {
+        return Failure::Refused(reason);
+    }
+    let command = match format {
+        Format::Csv => reader::CSV_COLUMNS,
+        _ => reader::PARQUET_COLUMNS,
+    };
+    let source = format!("/source/{}", format.source());
+    let mut columns: Vec<String> = match tools.read(format, &[command, &source]) {
+        Ok(columns) => columns,
+        // The file is to blame, so the reason stays without a choice. A fault of the system is tried again.
+        Err(Failure::Refused(_) | Failure::TooLarge) => Vec::new(),
+        Err(failure) => return failure,
+    };
+    // A name with a zero byte cannot be given back to a program, and of equal names only one can be chosen.
+    let mut seen = HashSet::new();
+    columns.retain(|name| {
+        !name.is_empty()
+            && name.chars().count() <= LONGEST_COLUMN_TO_CHOOSE
+            && !name.contains('\0')
+            && seen.insert(name.clone())
+    });
+    if (2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
+        Failure::Unplaced { reason, columns }
+    } else {
+        Failure::Refused(reason)
+    }
+}
+
 /// Turns a CSV or GeoParquet upload into a table of text in `work/`, which GDAL reads.
 pub fn read_table(tools: &Tools, format: Format, numbered: bool) -> Result<Vec<Input>, Failure> {
     let source = format!("/source/{}", format.source());
@@ -254,9 +295,7 @@ pub fn read_table(tools: &Tools, format: Format, numbered: bool) -> Result<Vec<I
     args.extend(numbered.then_some(reader::NUMBERED));
     let table: Table = tools.read(format, &args)?;
     if table.rows > 0 && table.skipped == Some(table.rows) {
-        return Err(Failure::refused(
-            "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
-        ));
+        return Err(Failure::refused(NO_DEGREES));
     }
     if table.rows == 0 {
         return Ok(Vec::new());

@@ -304,7 +304,7 @@ async fn cover_within(
     let end: Timestamp = laravel::now().plus(i64::from(TIME_LIMIT * 2).seconds()).into();
     let meta = match converter::run(scratch, attempt, &order, bytes, end, async |_| Ok(())).await? {
         Ended::Converted(meta) => meta,
-        Ended::Refused(reason) => return Ok(Batch::Refused(reason)),
+        Ended::Refused(reason) | Ended::Unplaced(reason, _) => return Ok(Batch::Refused(reason)),
         Ended::TooLong => return Ok(Batch::Refused("It takes too long".to_owned())),
         Ended::Absent => return Ok(Batch::Ended(Covered::Later(1))),
         Ended::NoSpace(space) => return Ok(without(space)),
