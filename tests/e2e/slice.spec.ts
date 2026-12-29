@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 import { accessible } from './accessible.ts';
 import { account, root } from './accounts.ts';
+import { monthly } from './monthly.ts';
 
 const files = [
     { name: 'elevation-float32.tif', title: 'Elevation', tiles: /\/versions\/[^/]+\/raster\/\d/ },
@@ -184,6 +185,39 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(stranger.page, path);
         await expect(stranger.page.getByText('europe.gpkg')).toHaveCount(0);
         expect((await stranger.page.request.get(tile)).status()).toBe(404);
+    });
+
+    await test.step('a year of monthly maps plays, and a link shows the same map', async () => {
+        const { page } = owner;
+        await page.goto('/datasets/create');
+        await page.getByLabel('Title').fill('Monthly');
+        await page.getByLabel('Licence').selectOption('CC BY 4.0');
+        await page.getByRole('button', { name: 'Create dataset' }).click();
+        await expect(page.getByRole('heading', { name: 'Monthly' })).toBeVisible();
+        await page
+            .getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,')
+            .setInputFiles({ name: 'monthly.nc', mimeType: 'application/x-netcdf', buffer: monthly() });
+        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+
+        const slider = page.getByRole('slider', { name: 'Time step' });
+        await expect(slider).toHaveAttribute('aria-valuetext', /^1980-01/);
+        await page.getByRole('button', { name: 'Play' }).click();
+        // It stops by itself at the last month.
+        await expect(slider).toHaveValue('11');
+        await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+        await slider.press('ArrowLeft');
+        await expect(page).toHaveURL(/step=10/);
+        await page.reload();
+        await expect(slider).toHaveValue('10');
+
+        await page.getByLabel('Variable').selectOption({ label: 'ice' });
+        await expect(page.getByRole('status').filter({ hasText: 'ice, %' })).toBeVisible();
+        await expect(page).toHaveURL(/variable=1&step=10/);
+        const path = new URL(page.url()).pathname;
+        await fits(page, path);
+        await page.getByRole('link', { name: 'Edit map style' }).click();
+        await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
+        await fits(page, new URL(page.url()).pathname);
     });
 });
 

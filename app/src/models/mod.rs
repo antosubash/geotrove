@@ -34,6 +34,6 @@ pub use invitation::Invitation;
 pub use meta::{Extent, Meta};
 pub use project::{Project, ProjectAccess, ProjectMember, Role};
 pub use proposal::Proposal;
-pub use style::{Class, LayerStyle, Mode, RampName, Stop, Style, VersionStyle};
+pub use style::{Class, LayerStyle, Mode, RampName, Stop, Style, VariableStyle, VersionStyle};
 pub use user::{User, UserFactory};
 pub use zenodo_import::ZenodoImport;
