@@ -72,6 +72,7 @@ geotrove/
     src/services/large_files.rs           multipart uploads and ranged reads on S3
     src/services/scratch.rs               disk space and folders shared with the converter
     src/services/conversions.rs           finds lost conversions
+    src/services/fair_queue.rs            lets people take turns
     src/jobs/convert_version.rs           moves files between storage and scratch
     src/http/handlers/                    datasets, grants, uploads, tiles, downloads
     resources/js/lib/uploader.ts          resumable upload in the browser
@@ -385,6 +386,8 @@ ogr2ogr -if GPKG -f FlatGeobuf -t_srs EPSG:4326 -dim XY \
   If the converter does not start a job within 5 minutes, release the job; that says nothing about the file. Deleting must not call itself for each level of folders, because a hostile file can leave thousands of them.
 
   The job has a queue of its own, `conversions`, so that emails never wait for a file that takes hours. It is unique per version, with `timeout = 24.hours()` (the default is 60 seconds), `retry_for = 7.days()` and `max_errors = 3`, because plain `tries` would count each wait for disk space. A bad file, a failed conversion and its own 23-hour limit fail for good at once through `attempt.fail(..)`; only a killed worker or lost storage leads to another attempt. The `failed` method sets the status and the reason. When space is short, the job deletes its folder and releases itself for 10 minutes. A file that could never fit fails with "This file needs more disk space than the server has". An hourly command removes folders and reservations that belong to no waiting or running job. It also sends a new job for a version that is `converting` without one; clear the lock of a lost job first, because it lasts 8 days.
+
+  At most two files of one person are in the queue at a time, and three are converted at once, so one place is always free for others. The next file of a person is sent when one of theirs ends. Imports from Zenodo work in the same way. `app/src/services/fair_queue.rs` does this.
 - [x] **Step 9: Run** → PASS.
 - [x] **Step 10: Try a 1 GB raster and a 1 GB GeoPackage** made with `tests/e2e/large/make.sh` (see Task 10). Record time, peak memory and peak scratch use in `docs/large-file-results.md`, and correct the space estimate if it is off. Fix what fails before starting on the maps.
 - [x] **Step 11: Commit.** `git commit -m "convert uploads to map-ready files"`

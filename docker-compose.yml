@@ -62,10 +62,11 @@ services:
       storage: { condition: service_healthy }
 
   # Hands uploads to the converter. Apart from the other worker, so that emails never wait for a
-  # file that takes hours, and two at once, so that a small file does not wait for a large one.
+  # file that takes hours. Two files of one person are converted at once, and the third place is for
+  # others. `services/fair_queue.rs` counts on that.
   convert-worker:
     <<: *app
-    command: geotrove queue:work --queue=conversions --concurrency=2
+    command: geotrove queue:work --queue=conversions --concurrency=3
     volumes: ["scratch:/scratch"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -81,10 +82,11 @@ services:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }
 
-  # Fetches files from Zenodo. Apart from the others, because a slow download may take hours.
+  # Fetches files from Zenodo. Apart from the others, because a slow download may take hours. The
+  # third place is for others here too.
   import-worker:
     <<: *app
-    command: geotrove queue:work --queue=imports --concurrency=2
+    command: geotrove queue:work --queue=imports --concurrency=3
     depends_on:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy }

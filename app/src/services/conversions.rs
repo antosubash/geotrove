@@ -4,9 +4,10 @@ use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
-use crate::jobs::{ConvertVersion, convert_version, cover_photos};
+use crate::jobs::{convert_version, cover_photos};
 use crate::models::{DatasetVersion, Status};
 use crate::services::deletions::LATEST_WRITE_HOURS;
+use crate::services::fair_queue::{self, Work};
 use crate::services::large_files::LargeFiles;
 use crate::services::lost_jobs;
 use crate::services::scratch::Scratch;
@@ -63,10 +64,5 @@ pub async fn remove_failed_maps(files: &LargeFiles) -> laravel::Result<usize> {
 
 /// Sends a new job for each version that waits for one in vain. Returns how many.
 pub async fn send_again() -> laravel::Result<usize> {
-    let versions = lost_jobs::versions(Status::Converting, convert_version::NAME).await?;
-    for &version_id in &versions {
-        ConvertVersion { version_id }.dispatch().await?;
-    }
-
-    Ok(versions.len())
+    fair_queue::send_lost(Work::Convert).await
 }
