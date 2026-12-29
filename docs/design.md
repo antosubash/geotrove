@@ -140,7 +140,7 @@ A dataset can belong to a project and has numbered versions. The project can nar
 | --- | --- |
 | Project | Name, members, program |
 | Dataset | Title, description, licence, owner, access level, keywords, authors, time covered, source address and DOI, whether AI assistants may read it |
-| Version | Number, files, map-ready copies, change note, DOI when issued |
+| Version | Number, files, map-ready copies, change note |
 | File | Name, size, checksum, format |
 | Grant | Person or group, role, end date |
 | Log entry | Who, what, which dataset, when, through which connection |
@@ -169,7 +169,7 @@ Work starts with a thin slice that tests the riskiest parts: one large raster an
 | --- | --- | --- |
 | 0. Thin slice | Upload, conversion, access checks, basic map | A colleague with access sees both maps, and one without access gets “not found” |
 | 1. Usable | The six screens, institute sign-in, Zenodo import, access tokens, API, command line, MCP server | One group keeps its real public data here |
-| 2. Trusted repository | DOIs, access requests, review before publishing, usage statistics, NetCDF, STAC and OGC access for QGIS | Private data moves in, and a paper cites a dataset here |
+| 2. Trusted repository | Access requests, review before publishing, usage statistics, NetCDF, STAC and OGC access for QGIS | Private data moves in, and a paper cites a dataset here |
 | 3. Showcase | Multi-layer maps, stories, dashboards, embeds, AI-drafted metadata | A project presents its results from the platform |
 
 ## Security and AI-written code
@@ -191,7 +191,7 @@ Other rules:
 - [ ] Total storage: how much data is there altogether?
 - [ ] Licensed data: should people sign terms before they get access? The [release 2 plan](plans/release-2.md) proposes a text that people accept when they ask, and no signed documents.
 - [ ] Hosting: institute servers or a cloud provider?
-- [ ] DOIs: can the library issue them through DataCite? Release 2 builds them for it, switched off until then.
+- [x] DOIs: none of our own. A version is cited by its address here, and by the DOI of its source if it has one.
 - [ ] Upkeep: who maintains the platform after the first year?
 - [x] Licence: Apache 2.0, because other institutes can adopt it easily.
 

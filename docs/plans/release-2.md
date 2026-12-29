@@ -1,8 +1,8 @@
 # Release 2 plan
 
-**Goal:** Private data moves in, and a paper cites a dataset here. People find data that they have to ask for, a published version has a DOI, and QGIS and other programs open the data directly.
+**Goal:** Private data moves in, and a paper cites a dataset here. People find data that they have to ask for, and QGIS and other programs open the data directly.
 
-**Architecture:** Everything stays in the one Laravel app, with its worker and the converter without network. The new ways to find, ask for and review a dataset are conditions in `app/src/policies/dataset.rs`. The new addresses for other programs are part of the [API](../api.md) and use its tokens and access rules. The only new service that the server talks to is DataCite, and only when it is set up.
+**Architecture:** Everything stays in the one Laravel app, with its worker and the converter without network. The new ways to find, ask for and review a dataset are conditions in `app/src/policies/dataset.rs`. The new addresses for other programs are part of the [API](../api.md) and use its tokens and access rules. The server talks to no new service.
 
 **Spec:** [docs/design.md](../design.md). The rules in [AGENTS.md](../../AGENTS.md) hold, and so do the rights, tables and shared names of the [release 1 plan](release-1.md), which this plan extends.
 
@@ -16,7 +16,6 @@ Each line runs in order. The lines run side by side.
 | --- | --- | --- |
 | **Room** | [#311](https://github.com/antosubash/geotrove/issues/311) room on the dataset page | nothing |
 | **Access** | [#312](https://github.com/antosubash/geotrove/issues/312) find, [#313](https://github.com/antosubash/geotrove/issues/313) ask, [#314](https://github.com/antosubash/geotrove/issues/314) ask without an account, [#315](https://github.com/antosubash/geotrove/issues/315) review | [#311](https://github.com/antosubash/geotrove/issues/311) |
-| **DOIs** | [#316](https://github.com/antosubash/geotrove/issues/316) DataCite, [#317](https://github.com/antosubash/geotrove/issues/317) DOI of a version (also waits for [#312](https://github.com/antosubash/geotrove/issues/312)) | nothing |
 | **Usage** | [#318](https://github.com/antosubash/geotrove/issues/318) usage statistics | [#311](https://github.com/antosubash/geotrove/issues/311) |
 | **Time** | [#319](https://github.com/antosubash/geotrove/issues/319) converter, [#320](https://github.com/antosubash/geotrove/issues/320) app, [#321](https://github.com/antosubash/geotrove/issues/321) time slider (also waits for [#311](https://github.com/antosubash/geotrove/issues/311)) | nothing |
 | **Programs** | [#322](https://github.com/antosubash/geotrove/issues/322) STAC, [#323](https://github.com/antosubash/geotrove/issues/323) maps in QGIS | nothing; these two also run beside each other |
@@ -29,8 +28,6 @@ Each line runs in order. The lines run side by side.
 | [#313](https://github.com/antosubash/geotrove/issues/313) Ask for access | medium | Opus |
 | [#314](https://github.com/antosubash/geotrove/issues/314) Ask without an account | small | Sonnet |
 | [#315](https://github.com/antosubash/geotrove/issues/315) Review before publishing | large | Opus |
-| [#316](https://github.com/antosubash/geotrove/issues/316) Register DOIs with DataCite | medium | Opus |
-| [#317](https://github.com/antosubash/geotrove/issues/317) DOI of a version | medium | Opus |
 | [#318](https://github.com/antosubash/geotrove/issues/318) Usage statistics | medium | Sonnet |
 | [#319](https://github.com/antosubash/geotrove/issues/319) Convert NetCDF | large | Sonnet; Opus if grids cause trouble |
 | [#320](https://github.com/antosubash/geotrove/issues/320) Store and draw time steps | medium | Sonnet |
@@ -47,10 +44,10 @@ In release 1, pull requests that changed the same pages waited for each other fo
 
 - **One open pull request for each line.** The next part of a line starts when the one before is merged.
 - **At most four open pull requests that change code,** over all lines. Each one runs for 10 to 20 minutes in CI, and jobs queue behind each other.
-- **Only the access line changes who may see what.** #317 adds one public address, and the others only call the conditions that exist.
-- **#311 comes first,** because seven parts add something to the dataset page. Until it is merged, start the parts that do not touch that page: #316, #319, #322, #323, #324.
+- **Only the access line changes who may see what.** The others only call the conditions that exist.
+- **#311 comes first,** because several parts add something to the dataset page. Until it is merged, start the parts that do not touch that page: #319, #322, #323, #324.
 - **Files of their own.** Each part has its own handler, service, component, route file, test file and file in `app/tests/access-matrix/`. What it adds to a shared file is one line or one field.
-- **#320 and #324 both change `convert_version.rs`,** each in a step of its own. #316 and #323 may add a setting before #311 has split `settings.rs`. The later one to merge brings in `main`.
+- **#320 and #324 both change `convert_version.rs`,** each in a step of its own. #323 may add a setting before #311 has split `settings.rs`. The later one to merge brings in `main`.
 - **Shared lists.** `app/lang/de.json` is sorted, so put a text where it belongs. In the status list of `AGENTS.md`, put a line next to the one it extends, not at the end.
 
 ## Decisions
@@ -61,12 +58,10 @@ Made while planning, on 28 December 2026. The maintainer can change any of them 
 2. **Whoever finds a dataset does not learn where it lies.** The outline of a file can itself be the secret, such as the place of a rare plant. They see its details, but no map, outline, file name or column name, and a search by area leaves it out.
 3. **An owner can write terms,** and whoever asks has to accept them. The text and the time are kept with the request. There are no signed documents.
 4. **Review is off until the institute names the people who do it.** It covers what opens to everyone. Sharing with people, groups, a project or staff needs none.
-5. **Each version gets a DOI of its own,** when its owner asks for one. There is no extra DOI for all versions together. A dataset that has a DOI elsewhere, such as an import from Zenodo, gets none here, because one thing should have one DOI.
-6. **DOIs come from DataCite** and are off until the institute has an account there. All tests use simulated answers.
-7. **A DOI outlives the data.** Its owner can still hide or delete the dataset. The address of the DOI then shows a page that says what it was.
-8. **Usage is counted from the access log,** without storing anything new about people. Everyone sees the totals of a public dataset, and only its owner sees them by month.
-9. **Each time step of a NetCDF file becomes a map of its own.** The code that draws maps and the tests that compare it with GDAL then stay as they are.
-10. **QGIS gets rasters through WMTS and vectors through OGC API Features.** Its [manual](https://docs.qgis.org/latest/en/docs/user_manual/working_with_ogc/ogc_client_support.html) lists both, with sign-in, and does not list OGC API Tiles. STAC is for finding datasets, also from Python and R.
+5. **There are no DOIs of our own.** The maintainer decided this on 29 December 2026, before any was built. A version is cited by its address here, which stays the same, and names the DOI of its source if it has one. #316 and #317 were closed.
+6. **Usage is counted from the access log,** without storing anything new about people. Everyone sees the totals of a public dataset, and only its owner sees them by month.
+7. **Each time step of a NetCDF file becomes a map of its own.** The code that draws maps and the tests that compare it with GDAL then stay as they are.
+8. **QGIS gets rasters through WMTS and vectors through OGC API Features.** Its [manual](https://docs.qgis.org/latest/en/docs/user_manual/working_with_ogc/ogc_client_support.html) lists both, with sign-in, and does not list OGC API Tiles. STAC is for finding datasets, also from Python and R.
 
 ## Access
 
@@ -76,7 +71,7 @@ A new right comes before those of [release 1](release-1.md#rights). Each right i
 
 | Right | Lets a person | Who |
 | --- | --- | --- |
-| **find** | see the title, description, licence, keywords, authors, time covered, source, owner's name, kind, and the number, date, size and DOI of each released version; ask for access | everyone, also guests, while the owner lets everyone find it and its project, if it has one, is public; and whoever may see it |
+| **find** | see the title, description, licence, keywords, authors, time covered, source, owner's name, kind, and the number, date and size of each released version; ask for access | everyone, also guests, while the owner lets everyone find it and its project, if it has one, is public; and whoever may see it |
 | see, edit, manage | as in release 1 | as in release 1, and reviewers may see what waits for their review |
 
 ```rust
@@ -112,7 +107,6 @@ impl Dataset {
 | `access_requests` | `id uuid, dataset_id, user_id nullable, name nullable, email nullable, reason, terms nullable, terms_accepted_at nullable, decision enum[granted,refused] nullable, answer nullable, decided_at nullable, ended_at nullable, timestamps`, and `language nullable` of a guest. `terms` is a copy. `ended_at` is set when a request ends without a decision. At most one that is neither decided nor ended for each dataset and person, or address of a guest | #313; `name`, `email` and `language` are used from #314 on |
 | `datasets` | `reviewed_at nullable`: when someone last approved what everyone gets. Whatever is opened or released without a review empties it | #315 |
 | `reviews` | `id uuid, dataset_id, group_id nullable, version_id nullable, asked_by nullable, wish jsonb, seen jsonb, note nullable, approved bool nullable, answer nullable, decided_by nullable, decided_at nullable, timestamps`. `group_id` is the group that the owner was told, and `version_id` the version to be released. At most one without an answer for each dataset; one that is taken back is deleted | #315 |
-| `dois` | `id uuid, doi unique, system enum[test,live], dataset_id, version_id unique, number, title, authors, publisher, year, licence, state enum[waiting,findable,hidden,failed], error nullable, sent_at nullable, gone_at nullable, timestamps`, without foreign keys, because a row outlives its dataset | #316 |
 | `access_logs` | `robot bool`, false by default | #318 |
 | `usage_days` | `dataset_id, day, through, opens, downloads`, unique on the first three, without foreign keys | #318 |
 
@@ -123,11 +117,9 @@ impl Dataset {
 | `access_requests_per_day` | how many requests one person may send | 20 | #313 |
 | `guest_access_requests_per_day` | how many may come from one network without an account | 5 | #314 |
 | `reviewers` | the name of the group that reviews | nothing is reviewed | #315 |
-| `doi_registry` | `test` or `live`, the repository account and the prefix | DOIs are off | #316 |
-| `doi_password` | the password of that account, encrypted | DOIs are off | #316 |
 | `token_tiles` | how many tiles a minute one token may ask for | 6000 | #323 |
 
-Administrators cannot change `reviewers`, `doi_registry` or `doi_password` on their page. The first decides who sees data before it is public, and the others make entries that nobody can delete.
+Administrators cannot change `reviewers` on their page, because it decides who sees data before it is public.
 
 **Storage keys:** `derived/{ver}/raster-{v}-{t}.tif`, where `v` is the variable's place in `meta.series.variables` and `t` the time step's place in its `times`, both from 0. `derived/{ver}/features-{i}.fgb` and `features-{i}.rows`, where `i` is the layer's place in `meta.layers`. The second lists where each row is in the first, because the index by area orders shapes by place. `meta.features` counts the layers that have both. The columns of the features are named by their place, `c0` for the number of the row, because GDAL drops names that differ only in case; their names are those of the attribute table, in its order. GDAL's memory grows with the number of shapes, which is accepted for the 1 GB limit and must be solved before it rises to 300 GB. Both lie in a folder that deleting already empties.
 
@@ -142,8 +134,6 @@ Administrators cannot change `reviewers`, `doi_registry` or `doi_password` on th
 | `DELETE /access-requests/{request}` | whoever sent it | #313 |
 | `GET /reviews`, `POST /reviews/{review}/decision` | reviewers | #315 |
 | `DELETE /reviews/{review}` | manage | #315 |
-| `POST /versions/{version}/doi` | manage | #317 |
-| `GET /doi/{suffix}` | everyone, also guests | #317 |
 | `GET /datasets/{dataset}/usage` | manage | #318 |
 | `GET /admin/usage` | administrators | #318 |
 | `GET /versions/{version}/raster/{z}/{x}/{y}` and `…/values/{longitude}/{latitude}` gain `?variable=&step=` | see the version | #320 |
@@ -155,17 +145,16 @@ Administrators cannot change `reviewers`, `doi_registry` or `doi_password` on th
 **Shared rules**
 
 - Whatever a person writes to someone else, such as a reason or an answer, is shown as plain text and has a length limit.
-- Whatever stores more about people changes `privacy.tsx` in the same pull request: #313, #314, #315, #317 and #318.
+- Whatever stores more about people changes `privacy.tsx` in the same pull request: #313, #314, #315 and #318.
 - An address for other programs sends its token in the header `Authorization`, never in the address. QGIS does this with the method “API Header”.
 
 ## Review focus
 
 1. **Finding shows more than it should:** an outline, a count, a file name, a search by area or a shared link. Tests: #312.
 2. **Something opens without its review:** through a project, a date, an assistant's proposal, the API or a later version. Tests: #315.
-3. **A DOI is made twice, or for something that may change or vanish.** Tests: #316, #317.
-4. **A map shows a wrong value, time or place without saying so:** scaled numbers, unusual calendars, longitudes from 0 to 360. Tests: #319, #320.
-5. **A new way in forgets a rule:** a token that ended, a withdrawn version, a limit, a line in the access log. Tests: #322, #323, #325.
-6. **Requests and answers become a way to send emails to strangers.** Tests: #313, #314.
+3. **A map shows a wrong value, time or place without saying so:** scaled numbers, unusual calendars, longitudes from 0 to 360. Tests: #319, #320.
+4. **A new way in forgets a rule:** a token that ended, a withdrawn version, a limit, a line in the access log. Tests: #322, #323, #325.
+5. **Requests and answers become a way to send emails to strangers.** Tests: #313, #314.
 
 ## Tasks
 
@@ -271,61 +260,6 @@ Reviewers also get versions that are withdrawn, because the owner can make those
 - two reviewers who decide at once make one decision
 
 **Done when** an owner publishes a dataset only after someone else has looked at it, and without the setting everything works as before.
-
-### #316 Register DOIs with DataCite
-
-**Files:** migration, `app/src/settings/doi.rs`, `app/src/services/datacite.rs`, `app/src/services/dois.rs`, job `SendDoi`, a kind of warning, `app/tests/datacite.rs`
-
-No page yet. `dois::reserve(version)` stores a row with a DOI of the prefix and ten random letters and digits, and the job sends it. Because the DOI is stored before it is sent, a repeat after a lost answer cannot make a second one. The job sends the whole record, built from the row and the dataset, but only while everyone may find the dataset. After that it sends nothing but the new state:
-
-| DataCite | From |
-| --- | --- |
-| `url` | `/doi/{suffix}` below the address of the app |
-| `creators` | `authors`, one per line |
-| `titles`, `descriptions`, `subjects`, `rightsList` | title, description, keywords, licence |
-| `publisher` | the setting `institute_name` |
-| `publicationYear`, `version`, `sizes` | the version's release, number and size |
-| `types` | `Dataset` |
-| `dates` | the time covered, as `Collected` |
-| `relatedIdentifiers` | `IsNewVersionOf` and `IsPreviousVersionOf` between versions with a DOI |
-
-The outline is not sent, and the page of #317 says what is. DataCite knows [three states](https://support.datacite.org/docs/doi-states). A DOI that was ever findable cannot be deleted, only hidden.
-
-The app talks to `api.datacite.org` or `api.test.datacite.org` alone, with the guarded client of the Zenodo import. `dois:sync` sends the address and the state of every DOI again, for example after the address of the app has changed, and the whole record where everyone may still find the dataset.
-
-**Before writing the job,** read how DataCite answers a second `POST` for a DOI that exists and a `PUT` for one that does not. Its pages do not say it clearly, and the job relies on it.
-
-**Tests,** with the framework's fake HTTP client
-
-- a lost answer, a timeout and a worker that stops halfway lead to one DOI
-- a server error is tried again with growing pauses; a refusal ends as `failed`, with DataCite's reason for administrators and a warning
-- the password appears in no log, error, page or answer
-- the settings refuse a prefix that is not `10.` and digits, and an account without a password
-- a DOI of the test system is never shown as a real one, and moving to `live` leaves it behind
-- authors with accents, commas or a single name arrive as written
-
-**Done when** a command registers a version against simulated answers. Once the institute has a test account, someone tries it there and notes the result here.
-
-### #317 DOI of a version
-
-**Files:** `app/src/services/dois.rs`, handlers `dois` and `dataset_page`, `app/src/services/deletions.rs`, `app/resources/js/pages/dois/gone.tsx`, a component `Doi.tsx`, `app/resources/js/lib/cite.ts`, `app/tests/dois.rs`
-
-The owner asks for a DOI on the page of a version. The page says that it is for good, and what DataCite publishes. It needs a released version that is not withdrawn, in a dataset that everyone may find or open at that moment, with at least one author and no DOI of its own from elsewhere, and the setting `institute_name`, which becomes the publisher. Collections of photos get none, because they can lose photos.
-
-`/doi/{suffix}` leads to the page of the version if the visitor may find it. If not, it shows a page with what was public when the DOI was made: title, authors, year, publisher, version, the DOI, and that the data is no longer available. It answers 410 and looks the same whether the dataset is hidden or deleted.
-
-A dataset stops being findable in many ways: its level, its project, a new owner, withdrawing, deleting. Instead of a line in each of them, a command looks each minute at every DOI. It should be findable while a guest may find the dataset and the version is not withdrawn, and hidden otherwise. What differs is sent. Only deleting writes to the row itself, because the dataset is gone afterwards.
-
-**Tests**
-
-- each missing condition is refused with a sentence that says what to do
-- the citation, the version page and new machine-readable data on it (schema.org) name the DOI
-- changed details are sent again, but nothing except the state is sent while a guest cannot find the dataset; withdrawing, hiding and deleting hide the DOI at DataCite, and undoing brings it back
-- the page for data that is gone shows nothing that was written after the dataset was hidden
-- an unknown suffix, one that DataCite has not confirmed yet and one of the test system give the usual 404 to everyone but the owner
-- deleting a dataset and its DOI's last state happen in one transaction, and the row survives the owner's account
-
-**Done when** a version is cited by its DOI, and the DOI still leads somewhere after the dataset is gone.
 
 ### #318 Usage statistics
 
@@ -502,7 +436,7 @@ A folded part “Use in QGIS and other programs” shows the address that fits t
 ## Not in this release
 
 - Signed documents, payments or contracts for access
-- One DOI for all versions of a dataset, ORCID accounts, DOIs from others than DataCite
+- DOIs of our own, and ORCID accounts
 - WMS, WCS, WFS, OGC API Tiles, and changing data from QGIS
 - Zarr, GRIB, HDF5, curved grids, and a chart of one place over time
 - Maps with several layers, stories, dashboards and maps in other websites, which are [release 3](https://github.com/antosubash/geotrove/issues/59)
@@ -511,6 +445,5 @@ A folded part “Use in QGIS and other programs” shows the address that fits t
 
 None of these holds up the start.
 
-- **DOIs:** the library has to confirm that it can give the institute a DataCite account, first for the test system. Until then DOIs stay off.
 - **Review:** who would be in the group, and whether the institute wants it at all.
 - **Server:** #56 needs one before real private data moves in.
