@@ -106,16 +106,48 @@ enum Piece {
 
 /// Zips the stored parts into the file at `key`, without a copy on the local disk. The `.shp` file is the first
 /// part. Returns false if the import of the version has ended in the meantime.
+///
+/// Holds about three parts of an upload in memory, whatever the size of the files.
 pub async fn zip(files: &LargeFiles, version_id: Uuid, key: &str, parts: &[File]) -> laravel::Result<bool> {
-    let Some(shp) = parts.first() else {
-        return Err(laravel::Error::msg("an import without parts to zip"));
-    };
+    zip_in_chunks(files, version_id, key, parts, PART_SIZE).await
+}
+
+/// `zip` with the size of a part of the upload, which tests make small.
+pub async fn zip_in_chunks(
+    files: &LargeFiles,
+    version_id: Uuid,
+    key: &str,
+    parts: &[File],
+    part_size: u64,
+) -> laravel::Result<bool> {
     files.abort_unfinished(key).await?;
     let upload_id = files.start(key).await?;
 
+    let zipped = zip_into(files, version_id, key, &upload_id, parts, part_size).await;
+    if !matches!(zipped, Ok(true))
+        && let Err(error) = files.abort(key, &upload_id).await
+    {
+        laravel::report(error);
+    }
+
+    zipped
+}
+
+async fn zip_into(
+    files: &LargeFiles,
+    version_id: Uuid,
+    key: &str,
+    upload_id: &str,
+    parts: &[File],
+    part_size: u64,
+) -> laravel::Result<bool> {
+    let Some(shp) = parts.first() else {
+        return Err(laravel::Error::msg("an import without parts to zip"));
+    };
+    let part_size = usize::try_from(part_size)?;
     let (pieces, received) = mpsc::channel(4);
     let (chunks, mut made) = mpsc::channel::<Vec<u8>>(1);
-    let writer = task::spawn_blocking(move || write(received, Chunks::new(chunks)));
+    let writer = task::spawn_blocking(move || write(received, Chunks::new(chunks, part_size)));
     let feed = async move {
         for file in parts {
             // A send fails only once the writer has, and it says why below.
@@ -132,7 +164,8 @@ pub async fn zip(files: &LargeFiles, version_id: Uuid, key: &str, parts: &[File]
         }
         Ok::<_, laravel::Error>(())
     };
-    let store = async {
+    // Owns the receiver: once it stops, the writer and the feed must fail too, and not wait for it.
+    let store = async move {
         let mut number = 0;
         while let Some(chunk) = made.recv().await {
             number += 1;
@@ -141,7 +174,7 @@ pub async fn zip(files: &LargeFiles, version_id: Uuid, key: &str, parts: &[File]
             }
             let size = chunk.len() as u64;
             if !files
-                .store_part(key, &upload_id, number, size, Body::from(chunk))
+                .store_part(key, upload_id, number, size, Body::from(chunk))
                 .await?
             {
                 return Err(laravel::Error::msg("another worker has ended the upload of an archive"));
@@ -151,16 +184,16 @@ pub async fn zip(files: &LargeFiles, version_id: Uuid, key: &str, parts: &[File]
     };
     let ((), is_wanted) = tokio::try_join!(feed, store)?;
     if !is_wanted {
-        files.abort(key, &upload_id).await?;
         return Ok(false);
     }
     writer.await??;
 
-    // Without parts, another worker has joined them.
-    let stored = files.parts(key, &upload_id).await?.unwrap_or_default();
-    if !stored.is_empty() {
-        files.complete(key, &upload_id, &stored).await?;
+    // Nobody else completes this upload, so without parts another worker has ended it.
+    let stored = files.parts(key, upload_id).await?.unwrap_or_default();
+    if stored.is_empty() {
+        return Err(laravel::Error::msg("another worker has ended the upload of an archive"));
     }
+    files.complete(key, upload_id, &stored).await?;
 
     Ok(true)
 }
@@ -181,13 +214,15 @@ fn write(mut pieces: mpsc::Receiver<Piece>, chunks: Chunks) -> ZipResult<()> {
 
 /// What the archive is written into: it sends on each full part of an upload.
 struct Chunks {
+    size: usize,
     buffer: Vec<u8>,
     made: mpsc::Sender<Vec<u8>>,
 }
 
 impl Chunks {
-    fn new(made: mpsc::Sender<Vec<u8>>) -> Self {
+    fn new(made: mpsc::Sender<Vec<u8>>, size: usize) -> Self {
         Self {
+            size,
             buffer: Vec::new(),
             made,
         }
@@ -208,9 +243,8 @@ impl Chunks {
 impl Write for Chunks {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.buffer.extend_from_slice(bytes);
-        let part = usize::try_from(PART_SIZE).map_err(io::Error::other)?;
-        while self.buffer.len() >= part {
-            let rest = self.buffer.split_off(part);
+        while self.buffer.len() >= self.size {
+            let rest = self.buffer.split_off(self.size);
             let full = mem::replace(&mut self.buffer, rest);
             self.send(full)?;
         }

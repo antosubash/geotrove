@@ -213,16 +213,15 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
     }
     let mut zipped = None;
     if let Some(parts) = &parts {
+        // Before the parts go, so that a retry can still make the original from them.
+        let size = files.size(&version.original_key).await?;
+        let size = size.ok_or_else(|| laravel::Error::msg("the zipped original is gone"))?;
+        zipped = Some(i64::try_from(size)?);
         for part in parts {
             storage::disk("s3")?
                 .delete(&zenodo_bundle::part_key(version_id, &part.name))
                 .await?;
         }
-        zipped = files
-            .size(&version.original_key)
-            .await?
-            .map(i64::try_from)
-            .transpose()?;
     }
 
     db::transaction(async |_| {

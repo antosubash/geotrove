@@ -9,8 +9,9 @@ use app::models::{Attachment, DatasetVersion, Kind, Status, ZenodoImport};
 use app::services::imports::{self, Use};
 use app::services::large_files::LargeFiles;
 use app::services::zenodo::File;
-use app::services::zenodo_bundle::Shapefile;
+use app::services::zenodo_bundle::{self, Shapefile};
 use laravel::http::client::{self, HttpFake};
+use laravel::model::update;
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
 use laravel::{queue, storage};
@@ -210,6 +211,37 @@ async fn parts_with_a_name_in_another_case_are_zipped_under_the_name_of_the_shap
         names,
         ["cpg", "dbf", "prj", "shp", "shx"].map(|ending| format!("{STEM}.{ending}"))
     );
+    Ok(())
+}
+
+#[laravel::test]
+async fn zipping_stops_when_the_import_has_ended(app: Application) -> laravel::Result<()> {
+    let files = files();
+    let _zenodo = zenodo(&files, |_, content| content.to_vec());
+    let mut version = waiting(&app).await?;
+    let mut parts = Vec::new();
+    for (name, content) in &files[1..] {
+        let key = zenodo_bundle::part_key(version.id, name);
+        storage::disk("s3")?.put(&key, content.clone()).await?;
+        parts.push(File {
+            name: name.clone(),
+            size: i64::try_from(content.len())?,
+            checksum: String::new(),
+        });
+    }
+    update!(version { status: Status::Failed }).await?;
+
+    // In parts so small that much of the archive is still to come when the uploader stops.
+    let large = app.resolve::<LargeFiles>().await;
+    let zipping = zenodo_bundle::zip_in_chunks(&large, version.id, &version.original_key, &parts, 1024);
+    let wanted = tokio::time::timeout(std::time::Duration::from_secs(30), zipping).await??;
+
+    assert!(!wanted);
+    assert_eq!(large.size(&version.original_key).await?, None);
+    assert!(large.unfinished(&version.original_key).await?.is_empty());
+    storage::disk("s3")?
+        .delete_directory(&format!("originals/{}", version.id))
+        .await?;
     Ok(())
 }
 
