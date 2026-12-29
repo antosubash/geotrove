@@ -108,7 +108,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
         folder: folder.to_owned(),
         deadline: Cell::new(Instant::now() + time_limit),
         space: Cell::new(SMALL_FILES),
-        unpacked: Cell::new(0),
+        unpacked: Cell::new(None),
     };
     fs::create_dir(tools.work().join("tmp"))?;
 
@@ -187,14 +187,14 @@ pub struct Tools {
     /// How many bytes `work/` may hold.
     space: Cell<u64>,
     /// How many bytes were unpacked from an archive. Then the job reads them instead of `source/`.
-    unpacked: Cell<u64>,
+    unpacked: Cell<Option<u64>>,
 }
 
 impl Tools {
     pub fn source(&self) -> PathBuf {
         match self.unpacked.get() {
-            0 => self.folder.join("source"),
-            _ => self.folder.join(UNPACKED),
+            None => self.folder.join("source"),
+            Some(_) => self.folder.join(UNPACKED),
         }
     }
 
@@ -209,7 +209,7 @@ impl Tools {
             return Err(io::Error::other("nothing was unpacked").into());
         }
         fs::rename(made, self.folder.join(UNPACKED))?;
-        self.unpacked.set(bytes);
+        self.unpacked.set(Some(bytes));
         self.space.set(SMALL_FILES);
         Ok(())
     }
@@ -295,7 +295,7 @@ impl Tools {
             folder: folder.to_owned(),
             deadline: Cell::new(Instant::now() + Duration::from_mins(1)),
             space: Cell::new(space),
-            unpacked: Cell::new(0),
+            unpacked: Cell::new(None),
         }
     }
 
@@ -326,7 +326,7 @@ impl Tools {
     /// Tells the worker how much is coming, and waits until it has reserved twice that much.
     fn wait_for_space(&self, bytes: u64) -> Result<(), Failure> {
         // What was unpacked stays on the disk, so it counts once, beside the space for the work.
-        let announced = bytes.saturating_add(self.unpacked.get().div_ceil(2));
+        let announced = bytes.saturating_add(self.unpacked.get().unwrap_or(0).div_ceil(2));
         self.wait_for("size.json", "go", announced)?;
         self.space.set(bytes.saturating_mul(2).saturating_add(SMALL_FILES));
         Ok(())

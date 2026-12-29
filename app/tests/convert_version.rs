@@ -621,6 +621,42 @@ async fn limit_space(bytes: u64) -> laravel::Result<()> {
     feature::activate_with(settings::conversion_space, bytes).await
 }
 
+/// Or each try would fetch the whole archive again, only to find that there is no room to unpack it.
+#[laravel::test]
+async fn a_zip_waits_for_the_space_to_unpack_it() -> laravel::Result<()> {
+    let converter = Converter::unpacking(10_000, unpacked_raster);
+    let size = fs::metadata(TIFF)?.len();
+    let app = converter.app();
+    app.scope(async || {
+        limit_space(size + 12_000).await?;
+        let owner = user().await?;
+        let other = uploaded(&app, &owner).await?.id;
+        let (attempt, bytes) = (laravel::str::uuid7(), 5_000_i64);
+        db::query!("INSERT INTO scratch_reservations VALUES ({attempt}, {other}, {bytes}, now())")
+            .insert()
+            .await?;
+
+        let version = uploaded_zip(&app, &owner, "classes.zip").await?;
+        send(&version).await?;
+        for _ in 0..3 {
+            work(&app).await;
+            assert_eq!(waiting_jobs().await?, 1);
+            db::query!("UPDATE jobs SET available_at = created_at").update().await?;
+        }
+        assert_eq!(converter.starts(), 1);
+        assert_eq!(
+            fresh(&version).await?.failure_reason.as_deref(),
+            Some("Waiting for disk space")
+        );
+
+        db::query!("DELETE FROM scratch_reservations").delete().await?;
+        work(&app).await;
+        assert_eq!(fresh(&version).await?.status, Status::Ready);
+        converter.assert_clean().await
+    })
+    .await
+}
+
 #[laravel::test]
 async fn a_job_waits_for_disk_space() -> laravel::Result<()> {
     let converter = Converter::start(succeed);

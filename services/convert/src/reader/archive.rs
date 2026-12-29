@@ -22,7 +22,7 @@ const MOST_EXPANSION: u64 = 200;
 
 /// The files that may lie beside a GeoTIFF, by what follows its name without or with its ending.
 /// Overviews are left out, because the map gets its own.
-const WORLD_FILES: [&str; 3] = ["tfw", "tifw", "wld"];
+const WORLD_FILES: [&str; 4] = ["tfw", "tifw", "tiffw", "wld"];
 const BESIDE_TIFF: [&str; 3] = ["aux.xml", "vat.dbf", "vat.cpg"];
 
 #[derive(Serialize, Deserialize)]
@@ -132,7 +132,8 @@ fn pick(archive: &mut ZipArchive<File>, source: &str) -> Result<Option<Picked>, 
             let world = WORLD_FILES.iter().find(|ending| other == format!("{stem}.{ending}"));
             let named = BESIDE_TIFF.iter().find(|ending| other == format!("{name}.{ending}"));
             world
-                .map(|ending| format!("source.{ending}"))
+                // GDAL looks for no `.tiffw` beside `source.tif`.
+                .map(|ending| format!("source.{}", if *ending == "tiffw" { "tfw" } else { ending }))
                 .or_else(|| named.map(|ending| format!("source.tif.{ending}")))
         };
         for (number, other, size) in &entries {

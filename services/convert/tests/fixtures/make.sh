@@ -369,7 +369,7 @@ mkdir archive
 # Only the files beside it say where this GeoTIFF lies.
 GDAL_PAM_ENABLED=YES gdal_translate -q -co PROFILE=BASELINE -co TFW=YES "$data/landcover-classes-uint8.tif" archive/placed.tif
 python3 - "$data" <<'PY'
-import struct, sys, zipfile
+import re, struct, sys, zipfile
 data = sys.argv[1]
 def make(name, entries):
     with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -391,6 +391,11 @@ make("raster.zip", [
 for name, source in (("netcdf", "sea-surface-temperature.nc"), ("geopackage", "europe.gpkg"), ("geojson", "rivers.geojson")):
     make(f"{name}.zip", [(f"folder/{source}", read(f"{data}/{source}"))])
 make("two-maps.zip", [("a.tif", tif), ("b.gpkg", read(f"{data}/europe.gpkg"))])
+make("empty-tif.zip", [("a.tif", b"")])
+make("empty-geojson.zip", [("a.geojson", b"")])
+make("long-ending.zip", [("a.tiff", tif), ("a.tiffw", read("archive/placed.tfw")),
+                         # Without the place, which only the world file may give.
+                         ("a.tiff.aux.xml", re.sub(rb"<GeoTransform>.*</GeoTransform>", b"", read("archive/placed.tif.aux.xml")))])
 # The table of contents claims a size that is not the file's.
 def claim(name, size):
     make(name, [("large.tif", bytes(100_000))])

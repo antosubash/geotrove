@@ -69,3 +69,22 @@ fn an_archive_that_cannot_be_unpacked_is_refused() {
         (fixture("claims-too-little.zip"), DAMAGED),
     ]);
 }
+
+#[test]
+fn an_empty_file_in_an_archive_is_refused() {
+    let converter = Converter::start();
+    converter.refuses(&[
+        (fixture("empty-tif.zip"), "This file is damaged or is not a GeoTIFF"),
+        (
+            fixture("empty-geojson.zip"),
+            "This file is damaged or is not a GeoJSON file",
+        ),
+    ]);
+}
+
+#[test]
+fn a_world_file_with_a_long_ending_is_read() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("long-ending.zip")).meta();
+    assert_close(&meta["bounds"], &[15.57, 48.39, 15.63, 48.43], 1e-6);
+}

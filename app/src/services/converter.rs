@@ -57,9 +57,13 @@ pub async fn run(
     }
     // The file of an archive is unpacked first, because only then can anything be said about its map.
     if let Some(Size { bytes }) = scratch.read(attempt, "unpack.json")? {
-        let needed = source_bytes.saturating_add(i64::try_from(bytes).unwrap_or(i64::MAX));
-        let space = scratch.reserve_more(attempt, needed).await?;
+        let unpacked = i64::try_from(bytes).unwrap_or(i64::MAX);
+        let space = scratch
+            .reserve_at_least(attempt, source_bytes.saturating_add(unpacked))
+            .await?;
         if space != Space::Reserved {
+            // So that the next try waits for the space before it fetches the file again.
+            announced(unpacked).await?;
             return Ok(Ended::NoSpace(space));
         }
         scratch.write(attempt, "unpack-go", "")?;
