@@ -79,14 +79,14 @@ Owners can also delete the whole dataset. That cannot be undone.
 
 ## QGIS and other programs
 
-A dataset's page has a part **Use in QGIS and other programs**. It shows the address of the newest released version and the steps in QGIS:
+A dataset's page has a part **Use in QGIS and other programs**. It shows the address and the steps in QGIS. The address gives the newest released version:
 
 | The file | In QGIS, **Layer**, **Add Layer**, then | What you get |
 | --- | --- | --- |
 | Raster | **Add WMS/WMTS Layer** | The map, with the colours of the dataset page |
 | Vector | **Add WFS / OGC API - Features Layer** | The shapes with their attributes |
 
-A vector file that was uploaded some time ago may give an address of map tiles, with **Add Vector Tile Layer**. Upload it again to get its attributes too.
+A vector file that was uploaded some time ago may give an address of map tiles instead, with **Add Vector Tile Layer**. Such an address names one version, so change it after a new release, and tiles simplify the shapes. Upload the file again to get its whole shapes and every row.
 
 Public datasets need no token. For the others, create one under **Access tokens**, in the menu under your name or initials, and choose **A script**. In QGIS, add it to the connection under **Authentication**: a configuration of the type **API Header**, with the key `Authorization` and the value `Bearer` followed by a space and the token. A token is like a password: keep it to yourself.
 
@@ -104,6 +104,7 @@ import geopandas  # with pyogrio
 
 os.environ["GDAL_HTTP_HEADER_FILE"] = "geotrove-header.txt"
 shapes = geopandas.read_file("OAPIF:https://geotrove.example.org/api/datasets/…/features")
+del os.environ["GDAL_HTTP_HEADER_FILE"]
 ```
 
 ```r
@@ -111,9 +112,10 @@ library(sf)
 
 Sys.setenv(GDAL_HTTP_HEADER_FILE = "geotrove-header.txt")
 shapes <- st_read("OAPIF:https://geotrove.example.org/api/datasets/…/features")
+Sys.unsetenv("GDAL_HTTP_HEADER_FILE")
 ```
 
-Leave the two header lines out for a public dataset. A file with several layers has one for each: name it with `layer="2"`. To find datasets by place and time, use [STAC](api.md#find-datasets-with-stac); for the original files, [the API](api.md).
+While that variable is set, GDAL sends your token with every request it makes, also to other servers. So the last line takes it away again. A public dataset needs neither the file nor the lines that name it. A file with several layers has one for each: name it with `layer="2"`. To find datasets by place and time, use [STAC](api.md#find-datasets-with-stac); for the original files, [the API](api.md).
 
 ## AI assistants and scripts
 

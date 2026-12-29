@@ -11,16 +11,20 @@ export default function OtherPrograms({ programs }: { programs: Programs | null 
     const { kind, address, zoom, needs_token: needsToken } = programs;
 
     const layer = {
-        raster: 'WMS/WMTS Layer',
-        features: 'WFS / OGC API - Features Layer',
-        tiles: 'Vector Tile Layer',
+        raster: 'Add WMS/WMTS Layer',
+        features: 'Add WFS / OGC API - Features Layer',
+        tiles: 'Add Vector Tile Layer',
     }[kind];
 
     return (
         <Fold label={t('Use in QGIS and other programs')}>
             <div className="flex flex-col gap-3">
                 <Heading level={2}>{t('Use in QGIS and other programs')}</Heading>
-                <Text>{t('This address gives the newest released version.')}</Text>
+                <Text>
+                    {kind === 'tiles'
+                        ? t('This address names one version. After a new release, take the new address from here.')
+                        : t('This address gives the newest released version.')}
+                </Text>
                 <CopyField label={t('Address')} value={address} />
                 <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-zinc-500 dark:text-white/70">
                     {needsToken && (
@@ -35,11 +39,11 @@ export default function OtherPrograms({ programs }: { programs: Programs | null 
                     {needsToken && (
                         <li className="wrap-anywhere">
                             {t(
-                                'Under Authentication, add a configuration of the type API Header, with the key Authorization and the value Bearer followed by your token.',
+                                'Under Authentication, add a configuration of the type API Header, with the key Authorization and as value Bearer, a space and your token.',
                             )}
                         </li>
                     )}
-                    <li>{t('Connect, and add the layer to the map.')}</li>
+                    <li>{t('Add the layer to the map.')}</li>
                 </ol>
             </div>
         </Fold>

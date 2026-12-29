@@ -91,7 +91,7 @@ pub async fn of(
             "file" => file(&rights, ready, withdrawn, tiles, files).await?,
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
             "owner" => for_owner(&rights, shares),
-            "programs" => programs(&dataset).await?,
+            "programs" => programs(&rights.visitor, &dataset).await?,
         },
     ))
 }
@@ -221,10 +221,14 @@ fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
 
 /// Where QGIS and other programs find the data. The addresses of a dataset give its newest released version, which need
 /// not be the one on the page, and nothing while that one is withdrawn.
-async fn programs(dataset: &Dataset) -> laravel::Result<Option<Value>> {
-    let newest = match DatasetVersion::newest_shown(dataset.id).await? {
-        Some(newest) if newest.withdrawn_at.is_none() => newest,
-        _ => return Ok(None),
+async fn programs(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    let needs_token = !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?;
+    // An administrator's hour opens nothing to a token, so there is no way for a program.
+    if needs_token && dataset.opened_until(visitor).await?.is_some() {
+        return Ok(None);
+    }
+    let Some(newest) = DatasetVersion::newest_offered(dataset.id).await? else {
+        return Ok(None);
     };
     // Nothing if its facts cannot be read, which the map says.
     let Ok(meta) = Meta::of(&newest) else {
@@ -247,7 +251,6 @@ async fn programs(dataset: &Dataset) -> laravel::Result<Option<Value>> {
             )
         }
     };
-    let needs_token = !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?;
 
     Ok(Some(
         json!({ "kind": kind, "address": address, "zoom": zoom, "needs_token": needs_token }),

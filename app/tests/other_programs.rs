@@ -6,7 +6,7 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::raster::{elevation, raster_version};
-use support::{dataset_of, user, vector};
+use support::{administrator, dataset_of, user, vector};
 
 async fn programs(app: &Application, viewer: &User, dataset: &Dataset) -> Value {
     let page = app.get(format!("/datasets/{}", dataset.id)).acting_as(viewer).await;
@@ -63,6 +63,24 @@ async fn a_vector_file_is_opened_with_its_attributes(app: Application) -> larave
     })
     .await?;
     assert_eq!(programs(&app, &owner, &dataset).await, Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_administrators_hour_leads_to_no_program(app: Application) -> laravel::Result<()> {
+    let (owner, admin) = (user().await?, administrator().await?);
+    let dataset = dataset_of(&owner).await?;
+    let (_folder, file) = elevation();
+    raster_version(&app, &dataset, &file).await?;
+    app.post(format!("/admin/datasets/{}/openings", dataset.id))
+        .form([("reason", "The owner is ill, and a paper needs the numbers.")])
+        .acting_as(&admin)
+        .await;
+
+    // A token of theirs would get nothing, so the page does not send them to make one.
+    assert_eq!(programs(&app, &admin, &dataset).await, Value::Null);
+    assert_eq!(programs(&app, &owner, &dataset).await["kind"], "raster");
 
     Ok(())
 }

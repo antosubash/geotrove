@@ -74,6 +74,14 @@ impl DatasetVersion {
             .await
     }
 
+    /// The version that the addresses of a dataset give to programs. Unlike the page, they give none while the newest
+    /// is withdrawn, rather than an earlier one or the withdrawn file.
+    pub async fn newest_offered(dataset_id: Uuid) -> laravel::Result<Option<Self>> {
+        let newest = Self::newest_shown(dataset_id).await?;
+
+        Ok(newest.filter(|version| version.withdrawn_at.is_none()))
+    }
+
     /// What everyone who sees the dataset learns about a withdrawn version.
     pub fn withdrawal(&self) -> Option<Value> {
         let at = self.withdrawn_at.as_ref()?;

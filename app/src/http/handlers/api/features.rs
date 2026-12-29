@@ -45,8 +45,8 @@ impl Served {
     async fn of(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
         let visitor = Visitor::of(auth).await?;
         let dataset = Dataset::seen_or_404(&visitor, id).await?;
-        let newest = match DatasetVersion::newest_shown(dataset.id).await? {
-            Some(newest) if dataset.kind == DatasetKind::Data && newest.withdrawn_at.is_none() => newest,
+        let newest = match DatasetVersion::newest_offered(dataset.id).await? {
+            Some(newest) if dataset.kind == DatasetKind::Data => newest,
             _ => return Err(laravel::abort(404)),
         };
         let version = DatasetVersion::served_to(&visitor, newest.id).await?;
