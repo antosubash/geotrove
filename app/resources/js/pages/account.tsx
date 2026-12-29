@@ -13,9 +13,18 @@ interface Props {
     two_step: boolean;
     only_through_institute: boolean;
     owned: { datasets: number; projects: number };
+    /** They have made maps, stories or dashboards. */
+    has_presentations: boolean;
 }
 
-export default function Account({ new_email, wants_emails, two_step, only_through_institute, owned }: Props) {
+export default function Account({
+    new_email,
+    wants_emails,
+    two_step,
+    only_through_institute,
+    owned,
+    has_presentations,
+}: Props) {
     const { status, errors, auth } = usePage().props;
     const user = auth.user;
     if (!user) {
@@ -54,7 +63,7 @@ export default function Account({ new_email, wants_emails, two_step, only_throug
                     <Link href="/reports/mine">{t('Photos you have reported')}</Link>
                 </div>
                 <Separator />
-                <Close owned={owned} withPassword={!only_through_institute} />
+                <Close owned={owned} hasPresentations={has_presentations} withPassword={!only_through_institute} />
             </div>
         </AppLayout>
     );
@@ -238,7 +247,15 @@ function Password() {
     );
 }
 
-function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: boolean }) {
+function Close({
+    owned,
+    hasPresentations,
+    withPassword,
+}: {
+    owned: Props['owned'];
+    hasPresentations: boolean;
+    withPassword: boolean;
+}) {
     const [isOpen, setIsOpen] = useState(false);
     const isOwner = owned.datasets > 0 || owned.projects > 0;
     const datasets = owned.datasets > 0 && (
@@ -259,6 +276,13 @@ function Close({ owned, withPassword }: { owned: Props['owned']; withPassword: b
                         'Your name, email address, access tokens and all access that others gave you are deleted. The people whose datasets you opened or downloaded still see that a deleted account did, but not who.',
                     )}
                 </Text>
+                {hasPresentations && (
+                    <Text className="mt-2">
+                        {t(
+                            'Your drafts of maps, stories and dashboards are deleted with the account. What you published goes to the owner of the project, whose name it then shows.',
+                        )}
+                    </Text>
+                )}
             </div>
             {isOwner ? (
                 <Text>

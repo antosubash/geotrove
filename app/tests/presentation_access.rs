@@ -101,8 +101,7 @@ async fn everyone_has_exactly_the_right_that_is_listed(app: Application) -> lara
 
                 let page = get(&app, &format!("/presentations/{}", made.id), person).await;
                 if is_published && right >= Reading::See {
-                    let shown = page.assert_ok().assert_inertia();
-                    assert_eq!(shown.page().component, "presentations/show", "{case}");
+                    page.assert_ok().assert_inertia().component("presentations/show");
                     assert!(page.text().contains("Rain and harvests"), "{case}");
                     assert!(!page.text().contains("Unpublished"), "{case}: the draft shows");
                 } else if right == Reading::Write {
