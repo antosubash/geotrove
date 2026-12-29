@@ -75,6 +75,18 @@ pub struct PresentationVersion {
     pub in_published: bool,
 }
 
+/// What the file answered to the question of a chart. A version never changes, so the answer does not either.
+#[model]
+pub struct ChartAnswer {
+    pub id: u64,
+    pub version_id: Uuid,
+    pub question_hash: String,
+    /// JSON.
+    pub answer: String,
+    /// The day on which someone last read it, and roughly when.
+    pub used_at: Timestamp,
+}
+
 /// What a presentation holds. Fields that are not known are refused.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
