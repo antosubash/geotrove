@@ -29,7 +29,7 @@ Each pull request gets one full review for bugs, maintainability and code reuse.
 
 ## Always check
 
-- Each new or changed route names the right it needs and the correct answer in a file of `app/tests/access-matrix/`. A change to `app/tests/access-levels.json` matches the tables in `docs/plans/release-1.md` and `docs/plans/release-2.md`, not just what the code does.
+- Each new or changed route names the right it needs and the correct answer in a file of `app/tests/access-matrix/`. A change to `app/tests/access-levels.json` matches the tables in `docs/plans/release-1.md`, `docs/plans/release-2.md` and `docs/plans/release-3.md`, not just what the code does.
 - Every refusal for lack of access looks the same as for a missing dataset: status, headers and body, in HTML, Inertia and JSON.
 - Sizes, names, coordinates and tile numbers from outside are checked before use.
 - A file that is damaged, empty or not what its name says ends as `failed` with a readable reason.
