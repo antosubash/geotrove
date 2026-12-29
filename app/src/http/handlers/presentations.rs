@@ -80,10 +80,14 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewPresentation>) -> laravel::Result<Redirect> {
+pub async fn store(
+    auth: Auth<User>,
+    user: Authenticated<User>,
+    Valid(form): Valid<NewPresentation>,
+) -> laravel::Result<Redirect> {
     let presentation = match form.dataset.filter(|_| form.kind == PresentationKind::Map) {
         Some(id) => {
-            let visitor = Visitor::in_browser(Some(User::clone(&user)));
+            let visitor = Visitor::of(&auth).await?;
             let dataset = Dataset::seen_or_404(&visitor, id).await?;
             let Some(version) = presentations::addable(&visitor, &dataset).await? else {
                 return Err(laravel::abort(404));

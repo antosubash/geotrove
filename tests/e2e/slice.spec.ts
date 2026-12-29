@@ -276,7 +276,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await expect(page.getByRole('heading', { name: 'Open maps', level: 1 })).toBeVisible();
         await page.getByRole('radio', { name: 'Everyone' }).click();
         await page.getByRole('button', { name: 'Save access' }).click();
-        await expect(page.getByRole('status')).toBeVisible();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
         // What a guest may not open is left out, so the other two become public as well.
         for (const dataset of shared) {
             await page.goto(`${new URL(dataset.url).pathname}/project`);
