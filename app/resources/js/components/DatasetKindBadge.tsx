@@ -4,17 +4,29 @@ import { msg, t } from '@/lib/i18n';
 
 export type DatasetKind = 'raster' | 'vector' | 'images';
 
-const META: Record<DatasetKind, { label: string; color: 'emerald' | 'blue' | 'amber' }> = {
-    raster: { label: msg('Raster'), color: 'emerald' },
-    vector: { label: msg('Vector'), color: 'blue' },
-    images: { label: msg('Photos'), color: 'amber' },
+const META: Record<DatasetKind, { label: string; color: 'emerald' | 'blue' | 'amber'; darkClass: string }> = {
+    raster: {
+        label: msg('Raster'),
+        color: 'emerald',
+        darkClass: 'dark:bg-emerald-950/80 dark:text-emerald-100',
+    },
+    vector: {
+        label: msg('Vector'),
+        color: 'blue',
+        darkClass: 'dark:bg-blue-950/80 dark:text-blue-100',
+    },
+    images: {
+        label: msg('Photos'),
+        color: 'amber',
+        darkClass: 'dark:bg-amber-950/80 dark:text-amber-100',
+    },
 };
 
 export default function DatasetKindBadge({ kind }: { kind: DatasetKind }) {
-    const { label, color } = META[kind];
+    const { label, color, darkClass } = META[kind];
 
     return (
-        <Badge size="sm" color={color} className="inline-flex items-center gap-1">
+        <Badge size="sm" color={color} className={`inline-flex items-center gap-1 ${darkClass}`}>
             <KindIcon kind={kind} />
             <span>{t(label)}</span>
         </Badge>
