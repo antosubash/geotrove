@@ -295,7 +295,7 @@ Two pull requests: the converter, then the app.
 | --- | --- | --- | --- |
 | `geotiff` | `.tif`, `.tiff` | `source.tif` | as today |
 | `gpkg` | `.gpkg` | `source.gpkg` | as today |
-| `shapefile` | `.zip` | `source.zip` | GDAL, through `/vsizip/`, without unpacking to disk |
+| `shapefile` | `.zip` | `source.zip` | GDAL, through `/vsizip/`, without unpacking to disk. A zip without a shapefile may hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file, which is unpacked |
 | `geojson` | `.geojson`, `.json` | `source.geojson` | GDAL |
 | `csv` | `.csv` | `source.csv` | our own code, see below |
 | `parquet` | `.parquet` | `source.parquet` | our own code, see below |
@@ -311,7 +311,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 **Tests**
 
 - `countries.shp.zip`, `rivers.geojson`, `places.parquet` and `weather-stations.csv` become maps with 177, 13, 243 and 238 shapes
-- a zip with two shapefiles gives two layers; one without a shapefile fails with "This archive holds no shapefile" and what to zip; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
+- a zip with two shapefiles gives two layers; one with no file that can become a map fails and says what to zip; an archive inside the archive is not opened, and names such as `../x.shp` reach no other file
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
 - a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"

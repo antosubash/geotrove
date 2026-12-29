@@ -3,6 +3,7 @@ import { Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import MapKeys from '@/components/MapKeys';
+import Markdown from '@/components/Markdown';
 import PresentationCharts, { type Parts } from '@/components/PresentationCharts';
 import PresentationMap from '@/components/PresentationMap';
 
@@ -58,7 +59,7 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                         )}
                     </Text>
                 </div>
-                {content.summary && <Text className="wrap-anywhere whitespace-pre-wrap">{content.summary}</Text>}
+                {content.summary && <Markdown text={content.summary} />}
                 <PresentationCharts id={presentation.id} content={content} />
 
                 {presentation.kind === 'map' && (

@@ -6,7 +6,7 @@ The page `/privacy` shows two parts. The upper one is your notice, from the sett
 
 ## Use it
 
-1. Copy the text below in the languages you need. The setting holds one text, so put several languages below each other. It may have 20,000 characters, and both samples together have about 12,000.
+1. Copy the text below in the languages you need. The setting holds one text, so put several languages below each other. It may have 20,000 characters, and both samples together have about 16,000.
 2. Replace everything in `[square brackets]`, and delete what does not apply. Where the brackets offer a choice, keep one.
 3. Compare every sentence, above all those that begin with "We" or "Wir", with what you really do. Think of your mail server, the logs of your web server, your backups and other systems that get the data.
 4. Have it checked. Then delete its first line, which says that it is a sample.
@@ -23,9 +23,10 @@ These points need a decision of your own:
 - **Access log.** Geotrove deletes no lines from it by itself, and has no command for it. Lines also stay when a dataset is deleted.
 - **Failed emails, old invitations and requests for access that ended without an answer** go after 30 days, or after the days in the setting `leftovers_days`. If you change it, change the notice.
 - **Backups** keep removed files until you delete the backup folder and its copies and make a new one, as [Backups](backups.md#protect-them) says. Name a period only if you do that.
+- **Transfer abroad.** The outside map backgrounds that readers can choose come from providers outside the European Economic Area, such as Esri in the United States and the OpenStreetMap Foundation in the United Kingdom. Think of them when you keep one of the two sentences about other countries.
 - **Personal data inside uploaded files**, such as names in a table, or faces and number plates in photos. Those people do not read your notice when they are photographed, so ask what else you must tell them.
 
-When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits. That part is only in English, so check the German sample with extra care, because it sums that part up.
+When Geotrove changes what it stores, the lower part of the page changes with the update. Read it again then, and check whether your notice still fits. The German sample sums up that part, so check it with extra care.
 
 ## English
 
@@ -65,6 +66,7 @@ You can open public datasets without an account. For an account we need a name a
 - [Name of the email provider], which delivers our emails.
 - [Name of the sign-in provider, such as our own sign-in system, Microsoft or Google], if you log in with an institute account.
 - [Name of the AI provider], if someone asks for a draft by AI: the title, description and keywords of the dataset, and names from its file, such as those of columns. It does not learn who asked. [Delete this line if you use no AI provider, or a server of your own.]
+- The OpenStreetMap Foundation, Esri or OpenTopoMap, only if you choose one of their maps as the background of a map: your browser then asks them for it directly. The one you choose learns which part of the world you look at, your network address, the kind of browser and its language, and the address of our system.
 - [Others, or delete this line.]
 [We do not sell your data.]
 [We do not transfer data to countries outside the European Economic Area. / Data is transferred to (country), because (reason). It is protected by (adequacy decision, standard contractual clauses). You can get a copy from (address).]
@@ -137,6 +139,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
 - [Name des Anmeldedienstes, etwa unser eigenes Anmeldesystem, Microsoft oder Google], wenn Sie sich mit einem Institutskonto anmelden.
 - [Name des KI-Anbieters], wenn jemand einen Entwurf durch KI anfordert: Titel, Beschreibung und Schlagwörter des Datensatzes und Namen aus seiner Datei, etwa die der Spalten. Wer gefragt hat, erfährt der Anbieter nicht. [Diese Zeile löschen, wenn Sie keinen KI-Anbieter oder einen eigenen Server verwenden.]
+- Die OpenStreetMap Foundation, Esri oder OpenTopoMap, nur wenn Sie eine ihrer Karten als Hintergrund einer Karte wählen: Ihr Browser holt sie dann direkt dort. Der Anbieter erfährt, welchen Teil der Welt Sie ansehen, Ihre Netzwerkadresse, die Art und die Sprache des Browsers und die Adresse unseres Systems.
 - [Weitere, oder diese Zeile löschen.]
 [Wir verkaufen Ihre Daten nicht.]
 [Wir übermitteln keine Daten in Länder außerhalb des Europäischen Wirtschaftsraums. / Daten werden nach (Land) übermittelt, weil (Grund). Sie sind geschützt durch (Angemessenheitsbeschluss, Standardvertragsklauseln). Eine Kopie erhalten Sie bei (Adresse).]

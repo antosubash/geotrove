@@ -247,7 +247,9 @@ export default function Privacy({ notice, ai }: Props) {
                             )}
                         </Fact>
                         <Fact>
-                            {t('The pages have no advertising and no tracking, and load nothing from other websites.')}
+                            {t(
+                                'The pages have no advertising and no tracking. They load nothing from other websites, unless you choose such a background for a map.',
+                            )}
                         </Fact>
                     </Part>
                     <Part title={t('Requests without an account')}>
@@ -283,6 +285,11 @@ export default function Privacy({ notice, ai }: Props) {
                         <Fact>
                             {t(
                                 'What you read with an AI assistant goes to the company that runs the assistant. Owners decide for each dataset whether assistants may read it. Public ones are open to them. The system knows an assistant only by the access token that it uses.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'If you choose OpenStreetMap, Satellite or Terrain as the background of a map, your browser loads it from the OpenStreetMap Foundation, Esri or OpenTopoMap. The one you choose learns which part of the world you look at, your network address, the kind of browser and its language, and the address of this system. Nothing goes there before you choose, and the choice is not remembered.',
                             )}
                         </Fact>
                         {ai && (

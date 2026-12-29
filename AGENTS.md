@@ -41,6 +41,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
 - On the catalog, pointing at a card marks its outline on the map, and choosing an outline marks the card.
 - Uploaded files are converted for the map.
+- A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead of a shapefile.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
@@ -89,6 +90,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open. Nothing in the menu leads there yet.
 - The page of a published map draws its layers, with a legend that switches each one, its text and its datasets.
 - A published story or dashboard shows numbers, bars and lines from the rows of a dataset, each with a table of the same numbers.
+- The text of a map may use headings, bold, italics, lists and links.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.

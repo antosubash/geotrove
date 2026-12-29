@@ -1,6 +1,7 @@
 //! What reads hostile files with our own code. It runs inside the sandbox, as a second process of
 //! this program, so that a crash or a trick reaches no further than it would in GDAL.
 
+pub mod archive;
 mod csv;
 pub mod finder;
 mod geopackage;
@@ -25,6 +26,8 @@ pub const PROGRAM: &str = "/geotrove-convert";
 
 const COMMAND: &str = "read";
 pub const SHAPEFILES: &str = "shapefiles";
+pub const FIND_MAP: &str = "find-map";
+pub const UNPACK_MAP: &str = "unpack-map";
 pub const CSV_SIZE: &str = "csv-size";
 pub const PARQUET_SIZE: &str = "parquet-size";
 pub const CSV: &str = "csv";
@@ -152,6 +155,8 @@ pub fn run(args: &[String]) -> io::Result<()> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
         [SHAPEFILES, source] => answer(shapefiles(source)),
+        [FIND_MAP, source] => answer(archive::find(source)),
+        [UNPACK_MAP, source, folder] => answer(archive::unpack(source, folder)),
         [UTF_8, table] => answer(is_utf8(table)),
         [CSV_SIZE, source] => answer(csv::measure(source)),
         [PARQUET_SIZE, source] => answer(parquet::measure(source)),
@@ -184,7 +189,7 @@ fn answer<T: Serialize>(found: Result<T, Refusal>) -> io::Result<()> {
 /// Lists an archive from its table of contents, without unpacking anything. Names that could lead
 /// elsewhere, and what macOS adds of its own, are left out.
 fn shapefiles(source: &str) -> Result<Archive, Refusal> {
-    let damaged = || refuse("This file is damaged or is not a zipped Shapefile");
+    let damaged = || refuse("This file is damaged or is not a zip archive");
     let mut archive = zip::ZipArchive::new(File::open(source)?).map_err(|_| damaged())?;
     let mut shapefiles = Vec::new();
     let mut parts = HashMap::new();
@@ -192,16 +197,10 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
     for number in 0..archive.len() {
         let entry = archive.by_index_raw(number).map_err(|_| damaged())?;
         let stored = entry.name().map_err(|_| damaged())?;
-        // Some Windows tools write folders with a backslash. GDAL shows those with a slash, so
-        // the checks below must see the same path as GDAL does.
-        let name = stored.replace('\\', "/");
-        let is_plain = !name.contains('\0')
-            && name
-                .split('/')
-                .all(|part| !part.is_empty() && part != ".." && part != ".")
-            && !name.starts_with("__MACOSX/")
-            && !name.rsplit('/').next().is_some_and(|file| file.starts_with("._"));
-        let Some((stem, ending)) = name.rsplit_once('.').filter(|_| is_plain) else {
+        let Some(name) = plain_name(&stored) else {
+            continue;
+        };
+        let Some((stem, ending)) = name.rsplit_once('.') else {
             continue;
         };
         let ending = ending.to_ascii_lowercase();
@@ -229,6 +228,20 @@ fn shapefiles(source: &str) -> Result<Archive, Refusal> {
         bytes,
         utf8_names,
     })
+}
+
+/// The name of an entry, unless it could lead elsewhere or is something that macOS adds of its own.
+fn plain_name(stored: &str) -> Option<String> {
+    // Some Windows tools write folders with a backslash. GDAL shows those with a slash, so
+    // the checks here must see the same path as GDAL does.
+    let name = stored.replace('\\', "/");
+    let is_plain = !name.contains('\0')
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && part != ".." && part != ".")
+        && !name.starts_with("__MACOSX/")
+        && !name.rsplit('/').next().is_some_and(|file| file.starts_with("._"));
+    is_plain.then_some(name)
 }
 
 /// Whether all text in a table is UTF-8. GDAL turns the encodings it knows into that, and leaves
