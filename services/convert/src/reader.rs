@@ -78,6 +78,35 @@ pub struct Measure {
     pub bytes: u64,
 }
 
+/// The names that the columns of coordinates go by, in any case. The first that a table has wins.
+const LONGITUDES: [&str; 6] = ["longitude", "lon", "long", "lng", "centroid_x", "x"];
+const LATITUDES: [&str; 4] = ["latitude", "lat", "centroid_y", "y"];
+const NO_COORDINATES: &str =
+    "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y";
+
+/// The columns of the longitude and of the latitude.
+fn coordinates(names: &[String]) -> Option<(usize, usize)> {
+    let find = |wanted: &[&str]| {
+        let is = |wanted: &&str| names.iter().position(|name| name.eq_ignore_ascii_case(wanted));
+        wanted.iter().find_map(is)
+    };
+    find(&LONGITUDES).zip(find(&LATITUDES))
+}
+
+/// A place on the Earth, if both numbers are degrees of one.
+fn degrees(longitude: Option<f64>, latitude: Option<f64>) -> Option<(f64, f64)> {
+    let longitude = longitude.filter(|degrees| degrees.abs() <= 180.0)?;
+    Some((longitude, latitude.filter(|degrees| degrees.abs() <= 90.0)?))
+}
+
+/// A point in WKB: little-endian, type 1, longitude, latitude.
+fn wkb((x, y): (f64, f64)) -> Vec<u8> {
+    let mut shape = vec![1, 1, 0, 0, 0];
+    shape.extend(x.to_le_bytes());
+    shape.extend(y.to_le_bytes());
+    shape
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Table {
     /// Every column of the original, with its type as GDAL names it.
@@ -85,6 +114,8 @@ pub struct Table {
     pub rows: i64,
     /// Rows without usable coordinates, which the table leaves out.
     pub skipped: Option<i64>,
+    /// The columns of longitude and latitude that the points are made from, if they are.
+    pub coordinates: Option<[String; 2]>,
     /// The kind of its shapes, as GDAL names it, or `Geometry` if they differ or nobody says.
     pub shape: String,
     /// The system of the original, as the owner is told it.

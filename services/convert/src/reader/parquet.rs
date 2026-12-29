@@ -1,9 +1,10 @@
-//! GeoParquet, one batch of rows after another.
+//! GeoParquet, and Parquet with columns of coordinates, one batch of rows after another.
 
 use std::fs::File;
+use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
-use arrow_array::{Array, ArrayRef};
+use arrow_array::{Array, ArrayRef, BinaryArray, RecordBatch};
 use arrow_cast::cast;
 use arrow_cast::display::{ArrayFormatter, FormatOptions};
 use arrow_schema::{DataType, Field};
@@ -13,7 +14,7 @@ use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use serde_json::Value;
 
 use super::geoparquet::{Output, free_name};
-use super::{Measure, Refusal, Table, Writer, names, refuse};
+use super::{Measure, NO_COORDINATES, Refusal, Table, Writer, coordinates, degrees, names, refuse, wkb};
 
 /// Few, because a batch is limited in rows and not in bytes, and one value may be large.
 const ROWS_AT_ONCE: usize = 32;
@@ -111,6 +112,8 @@ struct Geo {
     about: Vec<(&'static str, Value)>,
     /// Boxes around the shapes, which help to search the file and mean nothing to a reader.
     covering: Vec<String>,
+    /// The numbers of the columns of longitude and latitude, where the file has no shapes of its own.
+    points: Option<(usize, usize)>,
 }
 
 /// The one kind that all shapes have, as far as the file says.
@@ -175,13 +178,77 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
             .filter_map(|key| Some((key, shapes.get(key)?.clone())))
             .collect(),
         covering,
+        points: None,
     })
+}
+
+/// A file that says nothing about shapes has points, if it has columns of coordinates.
+fn points(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> {
+    let names: Vec<String> = file
+        .schema()
+        .fields()
+        .iter()
+        .map(|field| field.name().clone())
+        .collect();
+    let points = coordinates(&names).ok_or_else(|| refuse(NO_COORDINATES))?;
+    Ok(Geo {
+        column: "geometry".to_owned(),
+        shape: "Point".to_owned(),
+        crs: "EPSG:4326".to_owned(),
+        system: "EPSG:4326".to_owned(),
+        definition: None,
+        about: Vec::new(),
+        covering: Vec::new(),
+        points: Some(points),
+    })
+}
+
+fn geo_of(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> {
+    let entries = file.metadata().file_metadata().key_value_metadata();
+    let entry = entries.into_iter().flatten().find(|entry| entry.key == "geo");
+    match entry {
+        Some(entry) => geo(entry.value.as_deref().ok_or_else(|| refuse(DAMAGED))?),
+        None => points(file),
+    }
+}
+
+/// The place of each row of a batch of a file with columns of coordinates.
+fn places(batch: &RecordBatch, (longitude, latitude): (usize, usize)) -> Result<Vec<Option<(f64, f64)>>, Refusal> {
+    let numbers = |column: usize| {
+        let texts = texts(batch.column(column), Column::kind(batch.column(column).data_type()))?;
+        Ok::<_, Refusal>(texts.into_iter().map(|text| text.trim().parse::<f64>().ok()))
+    };
+    Ok(numbers(longitude)?
+        .zip(numbers(latitude)?)
+        .map(|(longitude, latitude)| degrees(longitude, latitude))
+        .collect())
+}
+
+/// The shapes of a column of WKB, as text.
+fn well_known_texts(column: &ArrayRef) -> Result<Vec<Option<String>>, Refusal> {
+    let shapes = cast(column, &DataType::LargeBinary).map_err(|_| refuse(NOT_WKB))?;
+    let shapes = shapes.as_binary::<i64>();
+    (0..shapes.len())
+        .map(|row| {
+            if shapes.is_null(row) {
+                return Ok(None);
+            }
+            let wkb = shapes.value(row);
+            // Extended WKB marks a height or a system in the high bits of the type.
+            let is_extended =
+                matches!(wkb, [0, high, ..] if *high >= 0x20) || matches!(wkb, [1, _, _, _, high, ..] if *high >= 0x20);
+            if is_extended {
+                return Err(refuse(NOT_WKB));
+            }
+            Wkb(wkb).to_wkt().map(Some).map_err(damaged)
+        })
+        .collect()
 }
 
 /// Writes the attribute table: every row with its values as they are, without binary columns.
 pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
     let file = open(source)?;
-    let geo = geo(&geo_text(&file)?)?;
+    let geo = geo_of(&file)?;
     let (shapes, columns) = columns(&file, &geo)?;
     let kept: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
     let fields = file.schema().fields().clone();
@@ -199,34 +266,37 @@ pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
     for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
         let mut values: Vec<ArrayRef> = kept.iter().map(|column| batch.column(column.number).clone()).collect();
-        values.push(cast(batch.column(shapes), &DataType::Binary).map_err(|_| refuse(NOT_WKB))?);
+        values.push(match (shapes, geo.points) {
+            (Some(shapes), _) => cast(batch.column(shapes), &DataType::Binary).map_err(|_| refuse(NOT_WKB))?,
+            (None, Some(points)) => {
+                let shapes: Vec<Option<Vec<u8>>> = places(&batch, points)?
+                    .into_iter()
+                    .map(|place| place.map(wkb))
+                    .collect();
+                Arc::new(shapes.iter().map(Option::as_deref).collect::<BinaryArray>())
+            }
+            (None, None) => return Err(refuse(DAMAGED)),
+        });
         output.write(values)?;
     }
     output.finish()?;
     Ok(())
 }
 
-fn geo_text(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<String, Refusal> {
-    let entries = file.metadata().file_metadata().key_value_metadata();
-    entries
-        .into_iter()
-        .flatten()
-        .find(|entry| entry.key == "geo")
-        .and_then(|entry| entry.value.clone())
-        .ok_or_else(|| refuse(DAMAGED))
-}
-
-/// The number of the column of shapes, and every other column that says something of its own.
-fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(usize, Vec<Column>), Refusal> {
+/// The number of the column of shapes, if there is one, and every other column that says something of its own.
+fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(Option<usize>, Vec<Column>), Refusal> {
     let fields = file.schema().fields().clone();
-    let shapes = fields
-        .iter()
-        .position(|field| *field.name() == geo.column)
-        .ok_or_else(|| refuse(DAMAGED))?;
+    let shapes = match geo.points {
+        Some(_) => None,
+        None => {
+            let found = fields.iter().position(|field| *field.name() == geo.column);
+            Some(found.ok_or_else(|| refuse(DAMAGED))?)
+        }
+    };
     let others: Vec<(usize, &Field)> = fields
         .iter()
         .enumerate()
-        .filter(|(number, field)| *number != shapes && !geo.covering.contains(field.name()))
+        .filter(|(number, field)| Some(*number) != shapes && !geo.covering.contains(field.name()))
         .map(|(number, field)| (number, field.as_ref()))
         .collect();
     let columns = names(others.iter().map(|(_, field)| field.name().clone()))?
@@ -259,8 +329,12 @@ pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal>
 /// Goes through the file, and gives what it holds and the size of its text.
 fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64), Refusal> {
     let file = open(source)?;
-    let geo = geo(&geo_text(&file)?)?;
+    let geo = geo_of(&file)?;
     let (shapes, columns) = columns(&file, &geo)?;
+    let coordinates = geo.points.map(|(longitude, latitude)| {
+        let fields = file.schema().fields();
+        [fields[longitude].name().clone(), fields[latitude].name().clone()]
+    });
     let shown: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
 
     let header: Vec<(&str, &str)> = shown.iter().map(|column| (column.name.as_str(), column.kind)).collect();
@@ -269,31 +343,30 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
         .len()
         .saturating_mul(MOST_EXPANSION)
         .max(1 << 30);
-    let mut rows = 0;
+    let (mut rows, mut skipped) = (0, 0);
     for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
-        let shapes = cast(batch.column(shapes), &DataType::LargeBinary).map_err(|_| refuse(NOT_WKB))?;
-        let shapes = shapes.as_binary::<i64>();
+        let shapes = match (shapes, geo.points) {
+            (Some(shapes), _) => well_known_texts(batch.column(shapes))?,
+            (None, Some(points)) => places(&batch, points)?
+                .into_iter()
+                .map(|place| place.map(|(x, y)| format!("POINT ({x} {y})")))
+                .collect(),
+            (None, None) => return Err(refuse(DAMAGED)),
+        };
         let values = shown
             .iter()
             .map(|column| texts(batch.column(column.number), column.kind))
             .collect::<Result<Vec<_>, _>>()?;
-        for row in 0..batch.num_rows() {
-            let shape = if shapes.is_null(row) {
-                String::new()
-            } else {
-                let wkb = shapes.value(row);
-                // Extended WKB marks a height or a system in the high bits of the type.
-                let is_extended = matches!(wkb, [0, high, ..] if *high >= 0x20)
-                    || matches!(wkb, [1, _, _, _, high, ..] if *high >= 0x20);
-                if is_extended {
-                    return Err(refuse(NOT_WKB));
-                }
-                Wkb(wkb).to_wkt().map_err(damaged)?
-            };
+        for (row, shape) in shapes.iter().enumerate() {
+            // As in a CSV file, a row without usable coordinates is left out of the map.
+            if shape.is_none() && geo.points.is_some() {
+                skipped += 1;
+                continue;
+            }
             writer.numbered_row(
                 rows as u64 + row as u64 + 1,
-                &shape,
+                shape.as_deref().unwrap_or_default(),
                 values.iter().map(|column| column[row].as_str()),
             )?;
         }
@@ -310,7 +383,8 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
             .map(|column| (column.name.clone(), column.kind.to_owned()))
             .collect(),
         rows,
-        skipped: None,
+        skipped: geo.points.map(|_| skipped),
+        coordinates,
         shape: geo.shape,
         crs: geo.crs,
         system: geo.system,

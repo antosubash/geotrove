@@ -19,6 +19,8 @@ export interface VectorFacts {
         geometry: 'point' | 'line' | 'polygon' | 'mixed';
         crs_name: string;
         rows: number;
+        /** The columns of longitude and latitude that the points of a table are made from. */
+        coordinates: [string, string] | null;
         column_count: number;
         columns: { name: string; type: string }[];
     }[];
