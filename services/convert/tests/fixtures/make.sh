@@ -151,6 +151,18 @@ ogr2ogr long-names.gpkg long-names.csv -nln long -a_srs EPSG:4326 -oo KEEP_GEOM_
 sed "s/$long/$long${long:0:300}/g" long-names.csv >longer-names.csv
 cp long-names.csvt longer-names.csvt
 ogr2ogr longer-names.gpkg longer-names.csv -nln long -a_srs EPSG:4326 -oo KEEP_GEOM_COLUMNS=NO
+# And such names of columns that are only looked at for binary data.
+sed 's/"Integer",\?/"String",/g; s/,$//' long-names.csvt >longer-unnamed.csvt
+cp longer-names.csv longer-unnamed.csv
+ogr2ogr longer-unnamed.gpkg longer-unnamed.csv -nln long -a_srs EPSG:4326 -oo KEEP_GEOM_COLUMNS=NO
+python3 - <<'PY'
+import sqlite3
+
+database = sqlite3.connect("longer-unnamed.gpkg")
+database.execute("PRAGMA writable_schema = ON")
+database.execute("UPDATE sqlite_master SET sql = replace(sql, ' TEXT', ' UUID') WHERE name = 'long'")
+database.commit()
+PY
 # Types that GeoPackage does not name, and GDAL leaves out. The first row holds none of them.
 printf 'WKT,name\n"POINT (15 48)",a\n"POINT (16 48)",b\n' >two.csv
 ogr2ogr -f GPKG -a_srs EPSG:4326 -nln other -lco GEOMETRY_NAME=geom other-types.gpkg two.csv -oo KEEP_GEOM_COLUMNS=NO

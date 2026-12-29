@@ -210,6 +210,7 @@ fn a_value_that_would_be_read_as_another_one_is_refused() {
         (fixture("other-misfit.gpkg"), &misfit("big")),
         (fixture("other-rounded.gpkg"), &misfit("price")),
         (fixture("longer-names.gpkg"), "This file has too many columns"),
+        (fixture("longer-unnamed.gpkg"), "This file has too many columns"),
     ]);
     for good in ["long-names.gpkg", "line-break-good.gpkg", "utf-16.gpkg"] {
         converter.convert(&fixture(good)).meta();

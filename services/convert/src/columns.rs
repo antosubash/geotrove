@@ -41,10 +41,12 @@ impl Cast {
             | "GEOMETRYCOLLECTION" | "CIRCULARSTRING" | "COMPOUNDCURVE" | "CURVEPOLYGON" | "MULTICURVE"
             | "MULTISURFACE" | "CURVE" | "SURFACE" => return None,
             "IMAGE" => return None,
-            _ if base.contains("BLOB") || base.contains("BINARY") => return None,
+            _ if base.contains("BLOB") => return None,
+            // `CHAR BINARY` is text that is compared by its bytes.
+            _ if base.contains("BINARY") && !is_text(base) => return None,
             _ => {}
         }
-        let integer = base.split(' ').any(|word| {
+        let integer = base.split([' ', '_']).any(|word| {
             matches!(
                 word,
                 "INTEGER" | "BIGINT" | "TINYINT" | "SMALLINT" | "MEDIUMINT" | "LONGINT"
@@ -56,7 +58,7 @@ impl Cast {
         });
         let real = ["REAL", "FLOA", "DOUB", "DECIMAL", "NUMERIC", "NUMBER"];
         Some(match base {
-            _ if ["CHAR", "CLOB", "TEXT"].iter().any(|word| base.contains(word)) => Self::Text,
+            _ if is_text(base) => Self::Text,
             _ if real.iter().any(|word| base.contains(word)) => Self::Real,
             _ if integer => Self::Integer,
             _ => Self::Other,
@@ -87,6 +89,10 @@ impl Cast {
              UNION ALL SELECT {typed} FROM gpkg_contents WHERE 0) AS {name}"
         )
     }
+}
+
+fn is_text(declared: &str) -> bool {
+    ["CHAR", "CLOB", "TEXT"].iter().any(|word| declared.contains(word))
 }
 
 /// A column as the database declares it.
@@ -135,10 +141,8 @@ pub fn declared(
     Ok(rows.into_iter().map(|row| row.properties).collect())
 }
 
-/// The most columns that one query looks at for binary data.
-const AT_ONCE: usize = 50;
-
-/// Those of these columns that hold binary data in some row.
+/// Those of these columns that hold binary data in some row. The query is shorter than the one
+/// that copies them, so it fits into a command wherever that one does.
 pub fn binary<'a>(
     tools: &Tools,
     format: Format,
@@ -147,20 +151,19 @@ pub fn binary<'a>(
     layer: &str,
     names: &[&'a str],
 ) -> Result<Vec<&'a str>, Failure> {
-    let mut found = Vec::new();
-    for names in names.chunks(AT_ONCE) {
-        let tests: Vec<String> = names
-            .iter()
-            .enumerate()
-            .map(|(number, name)| format!("max(typeof({}) = 'blob') AS c{number}", quoted(name)))
-            .collect();
-        let sql = format!("SELECT {} FROM {}", tests.join(", "), quoted(layer));
-        let mut rows: Vec<Row<Value>> = query(tools, format, path, config, &sql)?;
-        let answers = rows.pop().ok_or_else(|| format.damaged())?.properties;
-        let held = |number: &usize| answers[format!("c{number}")] == 1;
-        found.extend((0..names.len()).filter(held).map(|number| names[number]));
+    if names.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(found)
+    let tests: Vec<String> = names
+        .iter()
+        .enumerate()
+        .map(|(number, name)| format!("max(typeof({}) = 'blob') AS c{number}", quoted(name)))
+        .collect();
+    let sql = format!("SELECT {} FROM {}", tests.join(", "), quoted(layer));
+    let mut rows: Vec<Row<Value>> = query(tools, format, path, config, &sql)?;
+    let answers = rows.pop().ok_or_else(|| format.damaged())?.properties;
+    let held = |number: &usize| answers[format!("c{number}")] == 1;
+    Ok((0..names.len()).filter(held).map(|number| names[number]).collect())
 }
 
 fn query<T: DeserializeOwned>(
@@ -187,13 +190,13 @@ mod tests {
         let casts = [
             (
                 Cast::Integer,
-                "BIGINT/int8/UNSIGNED BIG INT/BOOL/INT64/BIGINT UNSIGNED/LONG INTEGER",
+                "BIGINT/int8/UNSIGNED BIG INT/BOOL/INT64/BIGINT UNSIGNED/LONG INTEGER/UNSIGNED_BIG_INT",
             ),
             (
                 Cast::Real,
                 "DECIMAL(10,2)/NUMERIC(8)/NUMBER/FLOAT8/DOUBLE PRECISION/FLOATING POINT",
             ),
-            (Cast::Text, "VARCHAR(3)/CHAR(2)/CLOB"),
+            (Cast::Text, "VARCHAR(3)/CHAR(2)/CLOB/CHAR BINARY"),
             (Cast::Other, "/JSON/TIME/TIMESTAMP/INTERVAL/UUID/GEOPOINT"),
         ];
         for (cast, types) in casts {
