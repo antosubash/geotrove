@@ -50,7 +50,12 @@ export default function DatasetList({
                         onFocus={() => onPoint?.('focus', dataset.id)}
                         onBlur={() => onPoint?.('focus', null)}
                     >
-                        <Picture key={dataset.picture} src={dataset.picture} kind={dataset.kind} />
+                        <Picture
+                            key={dataset.picture}
+                            src={dataset.picture}
+                            kind={dataset.kind}
+                            className="size-16 shrink-0 rounded-lg"
+                        />
                         <div className="min-w-0 grow">
                             <Heading className="wrap-anywhere">{dataset.title}</Heading>
                             <Text className="wrap-anywhere">
@@ -75,19 +80,44 @@ export default function DatasetList({
     );
 }
 
+/** The same as tiles, of which a picture is the largest part. */
+export function DatasetTiles({ datasets }: { datasets: ListedDataset[] }) {
+    return (
+        <ul className="grid grid-cols-3 gap-3">
+            {datasets.map((dataset) => (
+                <li key={dataset.id}>
+                    <Link href={`/datasets/${dataset.id}`} className="group flex flex-col gap-1.5 rounded-xl">
+                        <Picture
+                            key={dataset.picture}
+                            src={dataset.picture}
+                            kind={dataset.kind}
+                            className="aspect-square w-full rounded-xl"
+                        />
+                        <span className="line-clamp-3 text-xs font-medium wrap-anywhere text-zinc-800 group-hover:underline sm:text-sm dark:text-white">
+                            {dataset.title}
+                        </span>
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 /** The map of a dataset, or the sign of its type if there is none or it does not come. */
-function Picture({ src, kind }: { src: string | null; kind: DatasetKind | null }) {
+function Picture({ src, kind, className }: { src: string | null; kind: DatasetKind | null; className: string }) {
     const [failed, setFailed] = useState(false);
 
     return (
-        <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300">
+        <div
+            className={`grid place-items-center overflow-hidden bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300 ${className}`}
+        >
             {src && !failed ? (
                 <img
                     src={src}
                     // The title beside it says what it is.
                     alt=""
-                    width={64}
-                    height={64}
+                    width={256}
+                    height={256}
                     loading="lazy"
                     className="size-full object-cover"
                     onError={() => setFailed(true)}
