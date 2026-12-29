@@ -4,9 +4,11 @@ use super::catalog::{card, shown_for};
 use crate::models::Dataset;
 use crate::policies::Visitor;
 use crate::services::catalog::{self, Filters};
+use crate::services::showcase;
 
 /// Enough to show what is there, and few enough to stay a start page on a phone.
 const NEWEST: u64 = 5;
+const PRESENTATIONS: u64 = 3;
 
 pub async fn show() -> laravel::Result<Page> {
     // What a guest sees, also for someone who is signed in: the page shows what is open to everyone.
@@ -19,5 +21,7 @@ pub async fn show() -> laravel::Result<Page> {
     let shown = shown_for(&everyone, &datasets).await?;
     let datasets: Vec<_> = datasets.iter().map(|dataset| card(dataset, &shown)).collect();
 
-    Ok(inertia::render("Welcome", props! { datasets }))
+    let presentations = showcase::newest(&everyone, PRESENTATIONS).await?;
+
+    Ok(inertia::render("Welcome", props! { datasets, presentations }))
 }

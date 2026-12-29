@@ -149,6 +149,15 @@ pub async fn member(
     .await
 }
 
+/// What a chat or a social network reads from the head of a page.
+pub fn tag(page: &TestResponse, name: &str) -> String {
+    let page = page.text();
+    let (_, rest) = page
+        .split_once(&format!("property=\"{name}\" content=\""))
+        .unwrap_or_else(|| panic!("no {name}: {page}"));
+    rest.split_once('"').expect("an end").0.to_owned()
+}
+
 /// The next version of the dataset, ready and released.
 pub async fn version_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
     let last: Option<i32> = DatasetVersion::query()

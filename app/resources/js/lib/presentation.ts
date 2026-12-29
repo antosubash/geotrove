@@ -12,6 +12,14 @@ export const kindNames: Record<PresentationKind, string> = {
     dashboard: msg('Dashboard'),
 };
 
+/** One entry of a list of maps, stories and dashboards. */
+export interface PresentationEntry {
+    id: string;
+    kind: PresentationKind;
+    title: string;
+    summary: string;
+}
+
 /** A layer as a content holds it. */
 export interface ContentLayer {
     id: string;

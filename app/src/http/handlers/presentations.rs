@@ -8,6 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::http::handlers::shared_links;
 use crate::models::{Dataset, Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
@@ -118,6 +119,10 @@ pub async fn show(
     let maps = presentations::maps(&visitor, &content, &tiles, &files).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
     let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
+    let everyone = Visitor::in_browser(None);
+    if has(&presentation, Presentation::visible_to(&everyone)).await? {
+        shared_links::name(&content.title, &content.summary);
+    }
 
     Ok(inertia::render(
         "presentations/show",

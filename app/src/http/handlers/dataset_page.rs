@@ -5,12 +5,11 @@ use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
 use laravel::feature;
-use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::http::handlers::{datasets, exports};
+use crate::http::handlers::{datasets, exports, shared_links};
 use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::access_requests;
@@ -24,6 +23,7 @@ use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::reasons;
 use crate::services::shares::Shares;
+use crate::services::showcase;
 use crate::services::sizes::readable_size;
 use crate::services::stac;
 use crate::services::storage_use::Allowance;
@@ -93,6 +93,7 @@ pub async fn of(
         props! {
             "dataset" => dataset_shown,
             project,
+            "presentations" => showcase::showing(&rights.visitor, &dataset).await?,
             "viewer" => viewer(&rights, &dataset).await?,
             "versions" => history(&rights, &dataset, version.as_ref(), ready).await?,
             "file" => file(&rights, ready, withdrawn, tiles, files).await?,
@@ -318,19 +319,13 @@ async fn totals_for(rights: &Rights, dataset: &Dataset) -> laravel::Result<Optio
     ))
 }
 
-/// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
-/// link. Only if guests can read them here too, whoever asks: a page that its owner saves or forwards tells nothing.
+/// Names the dataset in shared links, if guests can read its details here too.
 async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
     if !Visitor::in_browser(None).can(DatasetPolicy::find, dataset).await? {
         return Ok(());
     }
 
-    let mut page = Head::new().title(&dataset.title);
-    let description = dataset.description.squish();
-    if !description.is_empty() {
-        page = page.description(description.limit(200));
-    }
-    head::merge(page);
+    shared_links::name(&dataset.title, &dataset.description);
 
     Ok(())
 }

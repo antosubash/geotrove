@@ -8,14 +8,17 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
+use crate::http::handlers::shared_links;
 use crate::models::grant::named;
 use crate::models::{Dataset, Presentation, Project, ProjectAccess, ProjectMember, Role, User};
 use crate::policies::Visitor;
-use crate::services::{accounts, collections, deletions, groups, projects};
+use crate::services::{accounts, collections, deletions, groups, projects, showcase};
 use crate::validation::Storable;
 
 /// Datasets on one page of a project.
 const PER_PAGE: u64 = 20;
+/// Maps, stories and dashboards on one page of a project, besides the leading one.
+const PRESENTATIONS: u64 = 10;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -32,6 +35,9 @@ pub struct Changes {
     name: Sometimes<String>,
     #[validate(required)]
     access: Sometimes<ProjectAccess>,
+    #[validate(max_length(10_000), Storable)]
+    about: Sometimes<Option<String>>,
+    leading: Sometimes<Option<Uuid>>,
 }
 
 #[laravel::input]
@@ -107,6 +113,43 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "owner": dataset.owner.name,
             })
         });
+    // The leading one counts only while it is published here, and only for who may see it.
+    let here = Presentation::project_id.eq(id) & Presentation::visible_to(&visitor);
+    let leading = match project.leading_presentation_id {
+        Some(leading) => {
+            let found = Presentation::query().filter(Presentation::id.eq(leading) & here);
+            found.first().await?
+        }
+        None => None,
+    };
+    let mut others = Presentation::query().filter(Presentation::project_id.eq(id) & Presentation::visible_to(&visitor));
+    if let Some(leading) = &leading {
+        others = others.filter(Presentation::id.ne(leading.id));
+    }
+    let presentations = others
+        .order_by(Presentation::published_at.desc())
+        .order_by(Presentation::id.desc())
+        .paginate(PRESENTATIONS)
+        .page_name("shown")
+        .await?
+        .map(|presentation| showcase::card(&presentation));
+    // What the owner can choose from. They see all that is published here.
+    let choices = if is_owner {
+        showcase::choices(&visitor, id).await?
+    } else {
+        Vec::new()
+    };
+    let everyone = Visitor::in_browser(None);
+    if Project::query()
+        .filter(Project::id.eq(id) & Project::visible_to(&everyone))
+        .exists()
+        .await?
+    {
+        let about = project.about.as_deref().unwrap_or_default();
+        shared_links::name(&project.name, &shared_links::plain(about));
+    }
+    let leading = leading.as_ref().map(showcase::card);
+
     // Only the owner learns who else is in it.
     let (members, groups) = if is_owner {
         (members_of(id).await?, groups::offered(&visitor).await?)
@@ -131,10 +174,14 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "name": project.name,
                 "access": project.access,
                 "owner": owner.name,
+                "about": project.about.unwrap_or_default(),
             }),
             is_owner,
             "photos_address" => collections::public_address(project.id).await?,
             datasets,
+            leading,
+            presentations,
+            choices,
             members,
             groups,
             published,
@@ -172,6 +219,14 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let name = form.name.present().cloned().unwrap_or_else(|| project.name.clone());
     let access = form.access.present().copied().unwrap_or(project.access);
     projects::change(&project, name, access).await?;
+    let visitor = Visitor::of(&auth).await?;
+    showcase::present(
+        &visitor,
+        &project,
+        form.about.present().cloned(),
+        form.leading.present().copied(),
+    )
+    .await?;
 
     Ok(redirect!(show, id).with("status", lang::get!("Saved.")))
 }

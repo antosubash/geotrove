@@ -278,6 +278,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByLabel('Name').fill('Open maps');
         await page.getByRole('button', { name: 'Create project' }).click();
         await expect(page.getByRole('heading', { name: 'Open maps', level: 1 })).toBeVisible();
+        await page.getByText('Settings and members').click();
         await page.getByRole('radio', { name: 'Everyone' }).click();
         await page.getByRole('button', { name: 'Save access' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
