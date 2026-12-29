@@ -126,13 +126,14 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
     if let Some(leading) = &leading {
         others = others.filter(Presentation::id.ne(leading.id));
     }
-    let presentations = others
+    let others = others
         .order_by(Presentation::published_at.desc())
         .order_by(Presentation::id.desc())
         .paginate(PRESENTATIONS)
         .page_name("shown")
-        .await?
-        .map(|presentation| showcase::card(&presentation));
+        .await?;
+    let mut cards = showcase::cards(&visitor, others.items()).await?.into_iter();
+    let presentations = others.map(|_| cards.next().unwrap_or_default());
     // What the owner can choose from. They see all that is published here.
     let choices = if is_owner {
         showcase::choices(&visitor, id).await?
@@ -148,7 +149,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
         let about = project.about.as_deref().unwrap_or_default();
         shared_links::name(&project.name, &shared_links::plain(about));
     }
-    let leading = leading.as_ref().map(showcase::card);
+    let leading = showcase::cards(&visitor, leading.as_slice()).await?.pop();
 
     // Only the owner learns who else is in it.
     let (members, groups) = if is_owner {
@@ -182,6 +183,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             leading,
             presentations,
             choices,
+            "waiting" => showcase::waiting(&visitor, id).await?,
             members,
             groups,
             published,

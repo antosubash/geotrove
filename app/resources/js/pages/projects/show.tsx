@@ -9,6 +9,7 @@ import ProjectAbout from '@/components/ProjectAbout';
 import Status from '@/components/Status';
 import ProjectMembers, { type Member } from '@/components/ProjectMembers';
 import ProjectSettings from '@/components/ProjectSettings';
+import Waiting from '@/components/WaitingForReview';
 import AppLayout from '@/layouts/AppLayout';
 import type { ProjectAccess } from '@/lib/project';
 import { t, tc } from '@/lib/i18n';
@@ -20,6 +21,8 @@ interface Props {
     leading: PresentationEntry | null;
     /** The others that this person may see. */
     presentations: NonNullable<PaginationProps['paginator']> & { data: PresentationEntry[] };
+    /** Those of this person that wait for a review before they are published here. */
+    waiting: PresentationEntry[];
     /** What the owner can put first. */
     choices: PresentationEntry[];
     is_owner: boolean;
@@ -43,6 +46,7 @@ export default function Show({
     leading,
     presentations,
     choices,
+    waiting,
     is_owner,
     photos_address,
     datasets,
@@ -71,6 +75,8 @@ export default function Show({
                 </div>
 
                 {project.about && <Markdown text={project.about} />}
+
+                <Waiting presentations={waiting} />
 
                 {shown.length > 0 && (
                     <section className="flex flex-col gap-3" aria-labelledby="presentations">

@@ -1,5 +1,5 @@
 //! Where maps, stories and dashboards are listed: the page of a project, the start page and the page of a dataset.
-//! Every list starts from `Presentation::visible_to`.
+//! Every list of what is published starts from `Presentation::visible_to`, and shows what `shown_to` gives.
 
 use std::collections::BTreeSet;
 
@@ -10,31 +10,35 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, DatasetVersion, Presentation, PresentationVersion, Project};
+use crate::models::presentation::Content;
+use crate::models::{Dataset, DatasetVersion, Presentation, PresentationVersion, Project, Review};
 use crate::policies::Visitor;
 use crate::services::presentations;
 
 /// The most that the page of a dataset names.
 const ON_A_DATASET: u64 = 20;
 /// The most that the owner of a project chooses from, the newest first.
-const TO_CHOOSE: u64 = 100;
+const TO_CHOOSE: u64 = 50;
 
-/// One entry of a list. Title and summary are what `presentations::shown_to` never leaves out.
-pub fn card(presentation: &Presentation) -> Value {
-    let text = |name: &str| {
-        let value = presentation
-            .published
-            .as_ref()
-            .and_then(|published| published.get(name));
-        value.and_then(Value::as_str).unwrap_or_default()
-    };
-
+fn entry(presentation: &Presentation, content: &Content) -> Value {
     json!({
         "id": presentation.id,
         "kind": presentation.kind,
-        "title": text("title"),
-        "summary": text("summary"),
+        "title": content.title,
+        "summary": content.summary,
     })
+}
+
+/// The entries of a list, made from what the visitor gets of each.
+pub async fn cards(visitor: &Visitor, found: &[Presentation]) -> laravel::Result<Vec<Value>> {
+    let mut cards = Vec::new();
+    for presentation in found {
+        if let Some(content) = presentations::shown_to(visitor, presentation).await? {
+            cards.push(entry(presentation, &content));
+        }
+    }
+
+    Ok(cards)
 }
 
 /// The newest of those that the visitor may read.
@@ -47,7 +51,32 @@ pub async fn newest(visitor: &Visitor, limit: u64) -> laravel::Result<Vec<Value>
         .get()
         .await?;
 
-    Ok(found.iter().map(card).collect())
+    cards(visitor, &found).await
+}
+
+/// Those of this visitor that wait for someone to approve them for this project. The draft is what was sent, because a
+/// change ends the review.
+pub async fn waiting(visitor: &Visitor, project_id: Uuid) -> laravel::Result<Vec<Value>> {
+    let theirs = Review::waiting() & Review::presentation.exists_where(Presentation::written_by(visitor));
+    let reviews = Review::query()
+        .with(Review::presentation)
+        .filter(theirs)
+        .order_by(Review::created_at.desc())
+        .order_by(Review::id.desc())
+        .get()
+        .await?;
+    let there = project_id.to_string();
+    let mut waiting = Vec::new();
+    for review in reviews {
+        if review.wish["project_id"].as_str() != Some(there.as_str()) {
+            continue;
+        }
+        if let Some(presentation) = review.presentation.as_ref() {
+            waiting.push(entry(presentation, &presentation.draft_content()?));
+        }
+    }
+
+    Ok(waiting)
 }
 
 /// What the owner of a project can put first: all that is published in it.
@@ -61,7 +90,7 @@ pub async fn choices(visitor: &Visitor, project_id: Uuid) -> laravel::Result<Vec
         .get()
         .await?;
 
-    Ok(found.iter().map(card).collect())
+    cards(visitor, &found).await
 }
 
 /// Those in which this visitor finds the dataset.
@@ -85,13 +114,12 @@ pub async fn showing(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Ve
     let theirs: BTreeSet<Uuid> = theirs.into_iter().collect();
     let mut shown = Vec::new();
     for presentation in &candidates {
-        let Some(content) = presentation.published_content()? else {
+        // A reader may get less than what is published, and must not learn that the data is in the rest.
+        let Some(content) = presentations::shown_to(visitor, presentation).await? else {
             continue;
         };
-        // A reader may get less than what is published, and must not learn that the data is in the rest.
-        let content = presentations::shown_to(visitor, content).await?;
         if !content.versions().is_disjoint(&theirs) {
-            shown.push(card(presentation));
+            shown.push(entry(presentation, &content));
         }
     }
 

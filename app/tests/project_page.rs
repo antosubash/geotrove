@@ -4,6 +4,7 @@ mod support;
 use app::models::{Presentation, PresentationKind, Project, ProjectAccess, Role, User};
 use laravel::model::update;
 use laravel::testing::prelude::*;
+use support::presentation_reviewing::Case;
 use support::presentations::{draft_by, publish_in, vector_of};
 use support::{dataset_of, member, project_of, tag, user};
 
@@ -232,6 +233,57 @@ async fn a_dataset_page_lists_those_that_show_it(app: Application) -> laravel::R
     })
     .await?;
     shown().await.assert_inertia().has_count("presentations", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_author_sees_there_what_waits_for_a_review(app: Application) -> laravel::Result<()> {
+    let case = Case::story(app).await?;
+    let owner = user().await?;
+    let mut project = Project::find_or_fail(case.project.id).await?;
+    update!(project { owner_id: owner.id }).await?;
+    member(&project, &case.author, Role::Contributor, None).await?;
+    let url = format!("/projects/{}", project.id);
+    let of = async |person: &User| case.app.get(&url).acting_as(person).await;
+
+    of(&case.author).await.assert_inertia().has_count("waiting", 0);
+    let review = case.send().await?;
+
+    of(&case.author)
+        .await
+        .assert_inertia()
+        .has_count("waiting", 1)
+        .equals("waiting.0.id", case.made.id.to_string())
+        .equals("waiting.0.title", "Rain")
+        .equals("presentations.total", 0);
+    // Nobody else learns that something is coming.
+    for page in [of(&owner).await, case.app.get(&url).await] {
+        page.assert_inertia().has_count("waiting", 0);
+        assert!(!page.text().contains("Rain"));
+    }
+
+    case.approve(&review).await.assert_valid(&[]);
+    of(&case.author)
+        .await
+        .assert_inertia()
+        .has_count("waiting", 0)
+        .equals("presentations.total", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_title_comes_only_from_what_the_reader_gets(app: Application) -> laravel::Result<()> {
+    let case = Case::story(app).await?;
+    case.publish_approved().await?;
+    let guest = case.app.get(format!("/projects/{}", case.project.id)).await;
+    guest.assert_inertia().equals("presentations.data.0.title", "Rain");
+    case.app
+        .get("/")
+        .await
+        .assert_inertia()
+        .equals("presentations.0.title", "Rain");
 
     Ok(())
 }
