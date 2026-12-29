@@ -13,7 +13,7 @@ export default defineConfig(({ isSsrBuild }) => ({
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/assets/**', 'tests/stac/**'],
+        ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/assets/**', 'tests/stac/**', 'tests/ogc/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
