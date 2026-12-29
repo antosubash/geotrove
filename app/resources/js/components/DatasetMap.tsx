@@ -1,6 +1,6 @@
 import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
@@ -9,7 +9,7 @@ import { msg, t } from '@/lib/i18n';
 import type { Ended, Look, MapAt, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
 import { missingShapes } from '@/lib/missing-shapes';
-import { atFromSearch, latestOnly, mapAt, searchWith } from '@/lib/series';
+import { atFromSearch, mapAt, searchWith } from '@/lib/series';
 import type { Style } from '@/lib/style';
 
 type Loaded = typeof import('@/lib/dataset-map');
@@ -101,37 +101,25 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
     }, []);
 
     useEffect(() => {
-        if (chosen && !problem && !series) drawn?.library.setLook(drawn.map, opened.current, chosen);
-    }, [chosen, drawn, problem]);
-
-    useEffect(() => {
         if (!problem) drawn?.library.hideLayers(drawn.map, opened.current, hidden);
     }, [hidden, drawn, problem]);
 
     // Compared as text, so that a page that asks again does not draw the same again.
     const styled = JSON.stringify(style);
     useEffect(() => {
-        if (!problem && !series) {
+        if (!problem && version.kind === 'vector') {
             drawn?.library.applyStyle(drawn.map, opened.current, JSON.parse(styled) as Style | null);
         }
     }, [styled, drawn, problem]);
 
-    // A file with several maps changes one at a time, whatever changed.
+    // A raster changes one step at a time, whatever changed.
     const asked = JSON.stringify([at, style, chosen ?? null]);
-    const draw = useMemo(
-        () =>
-            drawn &&
-            latestOnly<{ key: string; version: MapVersion; look?: Look }>(
-                (job) => drawn.library.drawMap(drawn.map, job.version, job.look),
-                (job) => setSettled(job.key),
-            ),
-        [drawn],
-    );
     useEffect(() => {
-        if (!problem && series) {
-            draw?.({ key: asked, version: { ...mapAt(opened.current, at), style: style ?? null }, look: chosen });
+        if (!problem && version.kind === 'raster') {
+            const next = { ...mapAt(opened.current, at), style: style ?? null };
+            drawn?.library.drawLatest(drawn.map, next, chosen, () => setSettled(asked));
         }
-    }, [asked, draw, problem]);
+    }, [asked, drawn, problem]);
 
     // Once a map is there and stays, its place goes into the address, so that a link shows the same.
     useEffect(() => {
