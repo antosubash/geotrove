@@ -246,8 +246,20 @@ pub async fn end_with(dataset_id: Uuid) -> laravel::Result<()> {
 
 /// How many requests wait for this person's answer.
 pub async fn count_waiting(visitor: &Visitor) -> laravel::Result<u64> {
+    // Every page asks for this. Few people offer a dataset, so nearly everyone is done here, and nobody has to wait
+    // while the database looks through the requests of others.
+    let offered = Dataset::query()
+        .filter(Dataset::managed_by(visitor) & Dataset::on_offer())
+        .pluck(Dataset::id)
+        .await?;
+    if offered.is_empty() {
+        return Ok(0);
+    }
+
     AccessRequest::query()
-        .filter(AccessRequest::waiting() & AccessRequest::decided_by(visitor))
+        .filter(
+            AccessRequest::dataset_id.is_in(offered) & AccessRequest::waiting() & AccessRequest::decided_by(visitor),
+        )
         .count()
         .await
 }
