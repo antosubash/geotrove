@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import '@fluxui-dev/react/flux.css';
 @import '@fontsource-variable/red-hat-display';
+@import '@fontsource-variable/red-hat-text';
+@import '@fontsource-variable/red-hat-text/wght-italic.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* A phone held upright: narrow, and tall enough to give a map a part of the screen for good. */
@@ -13,8 +15,14 @@
 @source not '../../target';
 
 @theme {
-    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'Red Hat Text Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-brand: 'Red Hat Display Variable', var(--font-sans);
+
+    /* Small controls, controls, cards, and what lies over a map. */
+    --radius-md: 0.5rem;
+    --radius-lg: 0.75rem;
+    --radius-xl: 1rem;
+    --radius-2xl: 1.5rem;
 
     /* The brand colours. docs/brand.md says where each one belongs. */
     --color-ink: #1b2a41;

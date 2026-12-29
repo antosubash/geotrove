@@ -486,10 +486,14 @@ fn stops(stops: Vec<Stop>, mode: Mode, kind: FieldType) -> Result<Vec<Stop>, Str
     Ok(typed)
 }
 
-/// What `of` finds, as far as the file can show it, and whether it is the version's own. A style that cannot be read
-/// only goes to the log, because a picture without it still shows the data.
+/// What `of` finds. A style that cannot be read only goes to the log, because a picture without it still shows the data.
+pub async fn readable(version: &DatasetVersion) -> Option<(Style, bool)> {
+    of(version).await.map_err(laravel::report).ok().flatten()
+}
+
+/// What `readable` finds, as far as the file can show it, and whether it is the version's own.
 pub async fn fitted(version: &DatasetVersion, meta: &Meta, colouring: Option<Colouring>) -> (Fitted, bool) {
-    match of(version).await.map_err(laravel::report).ok().flatten() {
+    match readable(version).await {
         Some((style, own)) => (fit(style, meta, colouring), own),
         None => (
             Fitted {

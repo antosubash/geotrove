@@ -1,5 +1,6 @@
 import { Avatar, Brand, Button, Callout, Dropdown, Header, Main, Profile, Sidebar, Spacer } from '@fluxui-dev/react';
 import {
+    ArrowRightEndOnRectangleIcon,
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
     CheckCircleIcon,
@@ -8,6 +9,7 @@ import {
     FolderIcon,
     InboxArrowDownIcon,
     KeyIcon,
+    LanguageIcon,
     MagnifyingGlassIcon,
     MapIcon,
     QuestionMarkCircleIcon,
@@ -17,12 +19,12 @@ import {
     WrenchScrewdriverIcon,
 } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import Institute from '@/components/Institute';
-import LanguageSwitch from '@/components/LanguageSwitch';
+import { LANGUAGES, chooseLanguage } from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
-import { t } from '@/lib/i18n';
+import { currentLanguage, t } from '@/lib/i18n';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
@@ -43,92 +45,118 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-900">
             <Sidebar
                 sticky
-                collapsible
+                collapsible="mobile"
                 role="navigation"
                 aria-label={t('Menu')}
-                className="bg-zinc-50 dark:bg-zinc-900"
+                // Always on the dark ground of the brand, so its parts look as they do in the dark theme.
+                className="dark bg-ink lg:w-24 lg:gap-2 lg:border-e lg:border-white/10 lg:px-1 lg:[scrollbar-width:thin]"
             >
-                <Sidebar.Header>
+                <Sidebar.Header className="lg:justify-center">
                     <Sidebar.Brand
                         href={home}
                         name={name}
-                        logo={<Mark className="size-6" />}
-                        logoClassName="rounded-none"
+                        logo={<Mark className="size-6 lg:size-8" />}
+                        logoClassName="size-auto rounded-none"
+                        className="lg:[&>span:last-child]:sr-only"
                     />
-                    <Sidebar.Collapse className="in-data-flux-sidebar-on-desktop:not-in-data-flux-sidebar-collapsed-desktop:-mr-2" />
+                    <Sidebar.Collapse className="lg:hidden" />
                 </Sidebar.Header>
-                <Institute className="items-start px-3 in-data-flux-sidebar-collapsed-desktop:hidden" />
+                <Institute className="items-start px-3 lg:items-center lg:px-1 lg:text-center lg:[&>span]:text-xs" />
 
-                <Sidebar.Nav aria-label={t('Pages')}>
+                {/* In a low window these scroll by themselves, fading out where more follow, so that the account stays in sight. */}
+                <Sidebar.Nav
+                    aria-label={t('Pages')}
+                    className="lg:min-h-32 lg:mask-b-from-[calc(100%-1.25rem)] lg:overflow-y-auto lg:pb-5 lg:[scrollbar-width:thin]"
+                >
                     {user && (
-                        <Sidebar.Item icon={MapIcon} href="/datasets">
+                        <Item icon={MapIcon} href="/datasets">
                             {t('Datasets')}
-                        </Sidebar.Item>
+                        </Item>
                     )}
                     {user && (
-                        <Sidebar.Item icon={FolderIcon} href="/projects">
+                        <Item icon={FolderIcon} href="/projects">
                             {t('Projects')}
-                        </Sidebar.Item>
+                        </Item>
                     )}
                     {user && (
-                        <Sidebar.Item icon={Square3Stack3DIcon} href="/presentations">
+                        <Item icon={Square3Stack3DIcon} href="/presentations">
                             {t('Maps')}
-                        </Sidebar.Item>
+                        </Item>
                     )}
-                    <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
+                    <Item icon={MagnifyingGlassIcon} href="/catalog">
                         {t('Catalog')}
-                    </Sidebar.Item>
+                    </Item>
                     {waiting > 0 && (
-                        <Sidebar.Item icon={CheckCircleIcon} href="/proposals" badge={waiting}>
+                        <Item icon={CheckCircleIcon} href="/proposals" badge={waiting}>
                             {t('To confirm')}
-                        </Sidebar.Item>
+                        </Item>
                     )}
                     {requests > 0 && (
-                        <Sidebar.Item icon={InboxArrowDownIcon} href="/access-requests?view=waiting" badge={requests}>
-                            {t('Requests for access')}
-                        </Sidebar.Item>
+                        <Item icon={InboxArrowDownIcon} href="/access-requests?view=waiting" badge={requests}>
+                            {t('Requests')}
+                        </Item>
                     )}
                     {reviews > 0 && (
-                        <Sidebar.Item icon={ClipboardDocumentCheckIcon} href="/reviews" badge={reviews}>
-                            {t('Reviews')}
-                        </Sidebar.Item>
+                        <Item icon={ClipboardDocumentCheckIcon} href="/reviews" badge={reviews}>
+                            {t('To review')}
+                        </Item>
                     )}
                     {reports > 0 && (
-                        <Sidebar.Item icon={FlagIcon} href="/reports" badge={reports}>
+                        <Item icon={FlagIcon} href="/reports" badge={reports}>
                             {t('Reports')}
-                        </Sidebar.Item>
+                        </Item>
                     )}
                     {user?.is_admin && (
-                        <Sidebar.Item icon={WrenchScrewdriverIcon} href="/admin" badge={attention || undefined}>
+                        <Item icon={WrenchScrewdriverIcon} href="/admin" badge={attention || undefined}>
                             {t('Administration')}
-                        </Sidebar.Item>
+                        </Item>
                     )}
                 </Sidebar.Nav>
 
                 <Sidebar.Spacer />
 
                 <Sidebar.Nav aria-label={t('Help and support')}>
-                    <Sidebar.Item icon={QuestionMarkCircleIcon} href="/help">
+                    <Item icon={QuestionMarkCircleIcon} href="/help">
                         {t('Help')}
-                    </Sidebar.Item>
-                    <Sidebar.Item icon={ShieldCheckIcon} href="/privacy">
+                    </Item>
+                    <Item icon={ShieldCheckIcon} href="/privacy">
                         {t('Privacy')}
-                    </Sidebar.Item>
+                    </Item>
+                    <Dropdown position="top" align="start">
+                        <Dropdown.Trigger>
+                            <Item icon={LanguageIcon} aria-label={`${t('Language')}: ${LANGUAGES[currentLanguage()]}`}>
+                                {LANGUAGES[currentLanguage()]}
+                            </Item>
+                        </Dropdown.Trigger>
+                        <Dropdown.Menu>
+                            <Dropdown.RadioGroup value={currentLanguage()} onValueChange={chooseLanguage}>
+                                {Object.entries(LANGUAGES).map(([code, language]) => (
+                                    <Dropdown.Radio key={code} value={code} lang={code}>
+                                        {language}
+                                    </Dropdown.Radio>
+                                ))}
+                            </Dropdown.RadioGroup>
+                        </Dropdown.Menu>
+                    </Dropdown>
+                    {!user && (
+                        <Item icon={ArrowRightEndOnRectangleIcon} href="/login" className="max-lg:hidden">
+                            {t('Log in')}
+                        </Item>
+                    )}
                 </Sidebar.Nav>
 
-                <LanguageSwitch className="in-data-flux-sidebar-collapsed-desktop:hidden" />
-
-                {user ? (
-                    <Dropdown position="top" align="start" className="max-lg:hidden">
+                {user && (
+                    <Dropdown position="right" align="end" className="mx-auto max-lg:hidden">
                         <Dropdown.Trigger>
-                            <Sidebar.Profile name={user.name} />
+                            <Profile
+                                avatar={<Avatar name={user.name} />}
+                                chevron={false}
+                                aria-label={user.name}
+                                className="p-0"
+                            />
                         </Dropdown.Trigger>
-                        <UserMenu />
+                        <UserMenu name={user.name} />
                     </Dropdown>
-                ) : (
-                    <Button href="/login" className="max-lg:hidden">
-                        {t('Log in')}
-                    </Button>
                 )}
             </Sidebar>
 
@@ -157,7 +185,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </Header>
 
-            <Main inset role="main" className="lg:ms-0">
+            <Main inset role="main" className="lg:m-0 lg:rounded-none lg:border-0 lg:shadow-none">
                 {/* The overview of the administration lists them. */}
                 {!!attention && url.split('?')[0] !== '/admin' && (
                     <Callout variant="warning" heading={t('Something needs your attention')} className="mb-6">
@@ -169,6 +197,19 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 {children}
             </Main>
         </div>
+    );
+}
+
+/**
+ * An entry of the menu: a row in the panel of a phone, and a sign above its word in the narrow bar of a wide screen.
+ * The current page stands on gold.
+ */
+function Item({ className = '', ...props }: ComponentProps<typeof Sidebar.Item>) {
+    return (
+        <Sidebar.Item
+            {...props}
+            className={`text-white/90! hover:text-white! data-current:bg-gold! data-current:text-night! data-current:[&_[data-flux-navlist-badge]]:bg-night data-current:[&_[data-flux-navlist-badge]]:text-white lg:h-auto lg:min-h-14 lg:shrink-0 lg:flex-col lg:justify-center lg:gap-1 lg:px-0! lg:py-1.5 lg:text-center lg:[&_[data-content]]:w-full lg:[&_[data-content]]:flex-none lg:[&_[data-content]]:text-xs lg:[&_[data-content]]:wrap-break-word lg:[&_[data-content]]:whitespace-normal lg:[&_[data-flux-navlist-badge]]:absolute lg:[&_[data-flux-navlist-badge]]:top-1 lg:[&_[data-flux-navlist-badge]]:right-2 lg:[&_svg]:size-6 ${className}`}
+        />
     );
 }
 

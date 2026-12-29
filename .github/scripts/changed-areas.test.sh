@@ -26,6 +26,9 @@ check 'rust pages system' 'A\tapp/resources/js/pages/New.tsx'
 check 'rust pages system' 'D\tapp/resources/js/pages/Welcome.tsx'
 check 'rust pages system' app/resources/js/pages/Welcome.tsx
 check 'pages system' app/resources/js/lib/uploader.ts app/resources/css/app.css app/lang/de.json
+for file in lib/basemaps.ts lib/layer-colour.ts assets/world.json; do
+  check 'rust pages system' "M\tapp/resources/js/$file"
+done
 check 'rust pages system' app/resources/views/app.html
 check 'rust system' app/src/main.rs docs/design.md
 check 'rust system' app/database/migrations/0001_01_01_000000_create_users_table.rs
