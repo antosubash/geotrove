@@ -68,8 +68,11 @@ export interface MapAt {
     step: number;
 }
 
-/** A map is not waited for longer than this, so that playing and later changes never hang. */
-const SLOWEST = 20_000;
+/**
+ * No tile is waited for longer than this. A change waits until every tile of the one before has ended, because a late
+ * answer would otherwise be painted over the newer map.
+ */
+const SLOWEST = 60_000;
 
 export interface Look {
     min: number;
@@ -116,7 +119,7 @@ export async function createDatasetMap(
         const response = await fetch(url.slice(`${scheme}://`.length), {
             // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
             headers: { accept: 'application/json' },
-            signal: abort.signal,
+            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)]),
         });
         if (response.status === 204) {
             return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };
@@ -249,12 +252,10 @@ export function drawMap(map: Map, version: MapVersion, look?: Look): Promise<voi
 
     return new Promise((resolve) => {
         const done = () => {
-            clearTimeout(timer);
             map.off('idle', done);
             map.off('remove', done);
             resolve();
         };
-        const timer = setTimeout(done, SLOWEST);
         map.on('idle', done);
         map.on('remove', done);
         source.setTiles([tileUrl(scheme, version, look)]);

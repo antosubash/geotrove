@@ -47,6 +47,8 @@ export default function TimeSlider({ series, at, drawn, playing, onPlaying, onCh
     }, []);
 
     const move = (step: number) => {
+        // The buttons at the ends stay able to have the focus, so they are pressed and do nothing.
+        if (step < 0 || step >= count) return;
         onPlaying(false);
         go(step);
     };
@@ -89,7 +91,11 @@ export default function TimeSlider({ series, at, drawn, playing, onPlaying, onCh
                         onChange={(event) => move(Number(event.target.value))}
                     />
                     <div className="flex flex-wrap gap-3">
-                        <Button disabled={at.step === 0} onClick={() => move(at.step - 1)}>
+                        <Button
+                            aria-disabled={at.step === 0}
+                            className="aria-disabled:opacity-50"
+                            onClick={() => move(at.step - 1)}
+                        >
                             {t('Step back')}
                         </Button>
                         <Button
@@ -100,7 +106,11 @@ export default function TimeSlider({ series, at, drawn, playing, onPlaying, onCh
                         >
                             {playing ? t('Pause') : t('Play')}
                         </Button>
-                        <Button disabled={at.step === count - 1} onClick={() => move(at.step + 1)}>
+                        <Button
+                            aria-disabled={at.step === count - 1}
+                            className="aria-disabled:opacity-50"
+                            onClick={() => move(at.step + 1)}
+                        >
                             {t('Step on')}
                         </Button>
                     </div>

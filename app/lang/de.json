@@ -1466,6 +1466,7 @@
     "The upload was cancelled.": "Der Upload wurde abgebrochen.",
     "The value cannot be read now. Try again, or open this page again.": "Der Wert kann gerade nicht gelesen werden. Versuchen Sie es erneut oder öffnen Sie diese Seite neu.",
     "The value is not written as JSON: :error": "Der Wert ist nicht als JSON geschrieben: :error",
+    "The variable “:variable” has two styles.": "Die Variable „:variable“ hat zwei Darstellungen.",
     "Their AI assistants can read it only if you let assistants read this dataset.": "Deren KI-Assistenten können ihn nur lesen, wenn Sie Assistenten das Lesen dieses Datensatzes erlauben.",
     "Their AI assistants get no photos.": "Deren KI-Assistenten bekommen keine Fotos.",
     "Then your password alone is enough to log in. All other browsers are signed out.": "Dann genügt Ihr Passwort allein zum Anmelden. Alle anderen Browser werden abgemeldet.",

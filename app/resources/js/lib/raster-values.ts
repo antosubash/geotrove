@@ -34,6 +34,7 @@ export function showValues(
 ): () => void {
     let popup: Popup | undefined;
     let asking: AbortController | undefined;
+    const back = () => map.getCanvas().focus({ preventScroll: true });
 
     const ask = async (place: LngLat) => {
         popup?.remove();
@@ -45,7 +46,7 @@ export function showValues(
         box.setAttribute('aria-live', 'polite');
         box.textContent = t('Reading the value…');
         const opened = openPopup(map, place, box);
-        opened.on('close', () => map.getCanvas().focus({ preventScroll: true }));
+        opened.on('close', back);
         popup = opened;
 
         const answer = await valuesAt(versionId, place.wrap(), at(), signal);
@@ -83,6 +84,8 @@ export function showValues(
 
     return () => {
         asking?.abort();
+        // The focus stays where it is, such as on the time slider, unless it was in the popup that goes.
+        if (!popup?.getElement()?.contains(document.activeElement)) popup?.off('close', back);
         popup?.remove();
     };
 }

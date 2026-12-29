@@ -11,12 +11,13 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::meta::{FieldType, Layer, RasterMeta, Series};
+use crate::models::meta::{FieldType, Layer, RasterMeta};
 use crate::models::{
     Class, Dataset, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VariableStyle, VersionStyle,
 };
 use crate::policies::Visitor;
 use crate::services::deletions;
+use crate::services::series_styles::{self as series, first};
 use crate::services::tiles::Colouring;
 use crate::validation::Storable;
 
@@ -24,8 +25,6 @@ use crate::validation::Storable;
 pub const MOST: usize = 64;
 /// Far more layers than a map can show apart.
 const MOST_LAYERS: usize = 1000;
-/// As many as a file can have maps.
-const MOST_VARIABLES: usize = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -131,21 +130,28 @@ impl StyleForm {
                     .into_iter()
                     .map(|form| {
                         let raster = form.style;
+                        let style = match raster_style(raster.kind, raster.min, raster.max, raster.ramp, raster.classes)
+                        {
+                            Ok(style) => style,
+                            Err((_, problem)) => {
+                                let problem = series::named(&form.variable, form.level.as_deref(), &problem);
+                                invalid!(style => problem);
+                            }
+                        };
+
                         Ok(VariableStyle {
                             variable: form.variable,
                             level: form.level,
-                            style: Box::new(raster_style(
-                                raster.kind,
-                                raster.min,
-                                raster.max,
-                                raster.ramp,
-                                raster.classes,
-                            )?),
+                            style: Box::new(style),
                         })
                     })
                     .collect::<laravel::Result<_>>()?,
             },
-            kind => raster_style(kind, self.min, self.max, self.ramp, self.classes)?,
+            kind => match raster_style(kind, self.min, self.max, self.ramp, self.classes) {
+                Ok(style) => style,
+                Err((true, problem)) => invalid!(min => problem),
+                Err((false, problem)) => invalid!(style => problem),
+            },
         };
 
         match fit(style, meta, colouring) {
@@ -166,11 +172,11 @@ fn raster_style(
     max: Option<f64>,
     ramp: Option<RampName>,
     classes: Option<Vec<ClassForm>>,
-) -> laravel::Result<Style> {
+) -> Result<Style, (bool, String)> {
     Ok(match kind {
         StyleKind::Ramp => {
             let (Some(min), Some(max)) = (min, max) else {
-                invalid!(min => lang::get!("Enter the lowest and the highest value."));
+                return Err((true, lang::get!("Enter the lowest and the highest value.")));
             };
             Style::Ramp {
                 min,
@@ -190,7 +196,7 @@ fn raster_style(
                 .collect(),
         },
         StyleKind::Vector | StyleKind::Series => {
-            invalid!(style => lang::get!("The style was made for another kind of file."));
+            return Err((false, lang::get!("The style was made for another kind of file.")));
         }
     })
 }
@@ -241,7 +247,7 @@ impl Fitted {
         }
     }
 
-    fn none(reason: String) -> Self {
+    pub(super) fn none(reason: String) -> Self {
         Self {
             style: None,
             dropped: vec![reason],
@@ -256,75 +262,13 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
         series: Some(series), ..
     }) = meta
     {
-        return fit_series(style, series, meta, colouring);
+        return series::fit_series(style, series, meta, colouring);
     }
 
     fit_one(style, meta, colouring)
 }
 
-/// Each variable's style is fitted on its own. A style for a file with one map is taken for the first variable.
-fn fit_series(style: Style, series: &Series, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
-    let styles = match style {
-        Style::Series { variables } => variables,
-        Style::Ramp { .. } | Style::Classes { .. } => series
-            .variables
-            .first()
-            .map(|first| VariableStyle {
-                variable: first.name.clone(),
-                level: first.level.clone(),
-                style: Box::new(style),
-            })
-            .into_iter()
-            .collect(),
-        Style::Vector { .. } => return Fitted::none(lang::get!("The style was made for another kind of file.")),
-    };
-    let mut dropped = Vec::new();
-    let mut named = HashSet::new();
-    let variables = styles
-        .into_iter()
-        .take(MOST_VARIABLES)
-        .filter_map(|entry| {
-            let known = series
-                .variables
-                .iter()
-                .any(|variable| variable.name == entry.variable && variable.level == entry.level);
-            if !known || !named.insert((entry.variable.clone(), entry.level.clone())) {
-                dropped.push(lang::get!(
-                    "The file has no variable “:variable”.",
-                    variable = entry.variable
-                ));
-                return None;
-            }
-            let fitted = fit_one(*entry.style, meta, colouring);
-            dropped.extend(fitted.dropped);
-            Some(VariableStyle {
-                variable: entry.variable,
-                level: entry.level,
-                style: Box::new(fitted.style?),
-            })
-        })
-        .collect();
-
-    Fitted {
-        style: Some(Style::Series { variables }),
-        dropped,
-    }
-}
-
-/// The style of the first map of a raster.
-pub fn first<'a>(style: Option<&'a Style>, meta: &RasterMeta) -> Option<&'a Style> {
-    let Some(Style::Series { variables }) = style else {
-        return style;
-    };
-    let first = meta.series.as_ref()?.variables.first()?;
-
-    variables
-        .iter()
-        .find(|entry| entry.variable == first.name && entry.level == first.level)
-        .map(|entry| &*entry.style)
-}
-
-fn fit_one(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
+pub(super) fn fit_one(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
     match (style, meta) {
         (Style::Ramp { min, max, ramp }, Meta::Raster(_)) => {
             if colouring.is_some_and(|colouring| !colouring.range) {

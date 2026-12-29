@@ -213,6 +213,11 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await page.getByLabel('Variable').selectOption({ label: 'ice' });
         await expect(page.getByRole('status').filter({ hasText: 'ice, %' })).toBeVisible();
         await expect(page).toHaveURL(/variable=1&step=10/);
+        const path = new URL(page.url()).pathname;
+        await fits(page, path);
+        await page.getByRole('link', { name: 'Edit map style' }).click();
+        await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
+        await fits(page, new URL(page.url()).pathname);
     });
 });
 

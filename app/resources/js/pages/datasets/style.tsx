@@ -71,10 +71,8 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
         setErrors([]);
         setSaving(true);
         const sent = edits.current;
-        // The variable on the map is saved too, changed or not.
-        const changed = new globalThis.Map(
-            [...new globalThis.Map(drafts).set(variable, draft)].map(([index, fields]) => [index, payloadFrom(fields)]),
-        );
+        // Only what was changed: an untouched variable keeps its own colours, which may not make a style.
+        const changed = new globalThis.Map([...drafts].map(([index, fields]) => [index, payloadFrom(fields)]));
         // The interfaces of a saved style have no index signature, which Inertia's type asks for.
         const body = map.series ? seriesPayload(map, changed) : payloadFrom(draft);
         router.put(url, body as Parameters<typeof router.put>[1], {

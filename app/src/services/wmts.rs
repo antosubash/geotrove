@@ -7,8 +7,8 @@ use geotrove_tiles::HALF_WORLD;
 use quick_xml::escape::escape;
 
 use crate::models::{Dataset, DatasetVersion, Meta, Style};
+use crate::services::series_styles;
 use crate::services::stac::home;
-use crate::services::styles;
 
 /// The scale of the one tile that holds the world, as the WMTS standard counts it.
 const SCALE: f64 = 559_082_264.028_717_8;
@@ -22,7 +22,7 @@ pub fn describe(dataset: &Dataset, version: &DatasetVersion, meta: &Meta, style:
         home(),
         version.id,
         query(match meta {
-            Meta::Raster(raster) => styles::first(style, raster),
+            Meta::Raster(raster) => series_styles::first(style, raster),
             Meta::Vector(_) => style,
         })
     );
