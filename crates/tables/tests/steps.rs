@@ -145,6 +145,13 @@ fn a_number_just_below_a_step_stays_below_it() {
     assert_eq!(json!(firsts(&answer)), json!([999.0, 1_000_000.0, 4_999_999.0]));
     let answer = table.summary(stepped("double", json!(1e-6))).unwrap();
     assert_eq!(answer.group_count, 3);
+
+    let large = [9_007_199_254_740_990.0, 9_007_199_254_740_991.0];
+    let table = write(vec![("large", Arc::new(Float64Array::from(large.to_vec())))], 50);
+    assert_eq!(
+        json!(firsts(&table.summary(stepped("large", json!(1))).unwrap())),
+        json!(large)
+    );
 }
 
 /// Such values only come from a file that someone made up.

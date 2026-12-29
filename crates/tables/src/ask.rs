@@ -55,7 +55,7 @@ pub struct SummaryAsked {
     #[serde(default)]
     pub summaries: Vec<Summary>,
     /// The groups come in the order of the first summary, or of the number of rows if there is no summary: the highest
-    /// first, or with `true` the lowest.
+    /// first, or with `true` the lowest. Not together with `in_order`.
     #[serde(default)]
     pub lowest_first: bool,
     /// With `true`, the groups come in the order of their own values instead, such as one day after the other, and

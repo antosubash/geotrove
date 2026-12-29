@@ -98,7 +98,13 @@ fn real(value: f64, step: f64) -> Cell<'static> {
     if !start.is_finite() {
         return Cell::Real(value);
     }
-    // 3 * 0.1 is a little more than 0.3.
+    // 3 * 0.1 is a little more than 0.3. Fifteen digits hold no larger number exactly.
     let clean = format!("{start:.14e}").parse().unwrap_or(start);
-    Cell::Real(if is_same(start, clean) { clean } else { start } + 0.0)
+    Cell::Real(
+        if start.abs() < 1e15 && is_same(start, clean) {
+            clean
+        } else {
+            start
+        } + 0.0,
+    )
 }
