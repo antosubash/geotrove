@@ -7,7 +7,8 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { currentLanguage, loadLanguage } from '@/lib/i18n';
 
 // The server writes the language into the page. Its texts are needed before the first page is drawn.
-void loadLanguage(document.documentElement.lang).then(() =>
+// Without a browser, as when the development server warms up, there is no page to read it from.
+void loadLanguage(typeof document === 'undefined' ? 'en' : document.documentElement.lang).then(() =>
     createInertiaApp({
         serverHead: true,
         progress: {
