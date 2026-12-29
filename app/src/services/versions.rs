@@ -152,6 +152,8 @@ async fn release_as(
             released_at: laravel::now()
         })
         .await?;
+        // It may have been sent while someone had to look at it.
+        reviews::end_for_version(version_id).await?;
 
         Ok(version)
     })

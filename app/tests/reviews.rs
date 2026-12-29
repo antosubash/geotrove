@@ -316,6 +316,21 @@ async fn deleting_the_project_ends_the_review(app: Application) -> laravel::Resu
     assert!(!case.is_seen_by(Some(&case.reviewer)).await);
     case.approve(&review).await?.assert_not_found();
 
+    // Also if the dataset was only to go there.
+    let (project, other) = (
+        project_of(&case.owner, ProjectAccess::Shared).await?,
+        project_of(&case.owner, ProjectAccess::Shared).await?,
+    );
+    let review = case
+        .send(json!({ "project": project.id, "agreed_access": "public" }))
+        .await?;
+    projects::delete(&other).await?;
+    let seen = reviews::seen(&review, &case.now().await?).await?;
+    case.open_project(&project).await.assert_valid(&[]);
+    assert_ne!(reviews::seen(&review, &case.now().await?).await?, seen);
+    projects::delete(&project).await?;
+    assert!(!case.is_seen_by(Some(&case.reviewer)).await);
+
     Ok(())
 }
 
@@ -386,6 +401,38 @@ async fn turning_reviews_on_changes_nothing_that_everyone_has(app: Application) 
         .await
         .assert_inertia()
         .component("datasets/found");
+
+    Ok(())
+}
+
+/// There is nothing left to decide then, so nobody has a reason to see it.
+#[laravel::test]
+async fn a_review_of_a_version_ends_when_it_is_released_or_withdrawn(app: Application) -> laravel::Result<()> {
+    let case = Case::new(app).await?;
+    let project = case
+        .in_project(ProjectAccess::Shared, Some(AgreedAccess::Public))
+        .await?;
+    assert!(!case.is_seen_by(None).await, "{}", project.id);
+    let ask = async |version| {
+        let sent = case.release(version, &case.owner, json!({ "review": true })).await;
+        sent.assert_valid(&[]);
+        assert!(case.is_seen_by(Some(&case.reviewer)).await);
+    };
+
+    let version = corrected(&case.app, &case.dataset).await?;
+    ask(&version).await;
+    case.app
+        .post(format!("/versions/{}/withdraw", version.id))
+        .acting_as(&case.owner)
+        .await
+        .assert_valid(&[]);
+    assert!(!case.is_seen_by(Some(&case.reviewer)).await);
+
+    let version = corrected(&case.app, &case.dataset).await?;
+    ask(&version).await;
+    feature::deactivate(settings::reviewers).await?;
+    case.release(&version, &case.owner, json!({})).await.assert_valid(&[]);
+    assert!(!case.is_seen_by(Some(&case.reviewer)).await);
 
     Ok(())
 }

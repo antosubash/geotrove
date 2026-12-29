@@ -202,9 +202,9 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
     }
 }
 
-/// Nobody but the owner can open the dataset or read its details, also no reviewer, or could by accepting an invitation, or once someone
-/// else changes its project, or on the day that it becomes public. An administrator with an opening does not count: it
-/// must not stop the owner's work.
+/// Nobody but the owner can open the dataset or read its details, also no reviewer, or could by accepting an
+/// invitation, or once someone else changes its project, or on the day that it becomes public. An administrator with an
+/// opening does not count: it must not stop the owner's work.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()
@@ -371,7 +371,7 @@ impl Dataset {
         Self::shared_with(group) | Dataset::reviews.exists_where(to_review)
     }
 
-    /// The same without those that the group only reviews, which its administrators do not.
+    /// The same without those that the group only reviews, which not everyone in it does.
     pub fn shared_with(group: &Group) -> Condition {
         let shared = Dataset::grants.exists_where(Grant::group_id.eq(group.id) & Grant::active());
         let member = ProjectMember::group_id.eq(group.id) & ProjectMember::active();

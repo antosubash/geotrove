@@ -86,6 +86,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
             access_requests::end_lost(dataset.id).await?;
             reviews::end(dataset.id).await?;
         }
+        reviews::end_for_project(project.id).await?;
 
         institute_brand::show_in_emails().await?;
         // One email for each owner. Whoever deletes the project knows already.

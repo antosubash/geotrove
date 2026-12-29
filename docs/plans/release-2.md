@@ -110,7 +110,7 @@ impl Dataset {
 | `datasets` | `on_request bool`, false by default | #312 |
 | `datasets` | `terms text nullable` | #313 |
 | `access_requests` | `id uuid, dataset_id, user_id nullable, name nullable, email nullable, reason, terms nullable, terms_accepted_at nullable, decision enum[granted,refused] nullable, answer nullable, decided_at nullable, ended_at nullable, timestamps`, and `language nullable` of a guest. `terms` is a copy. `ended_at` is set when a request ends without a decision. At most one that is neither decided nor ended for each dataset and person, or address of a guest | #313; `name`, `email` and `language` are used from #314 on |
-| `datasets` | `reviewed_at nullable`: when someone last approved what everyone gets. A release while nobody reviews empties it | #315 |
+| `datasets` | `reviewed_at nullable`: when someone last approved what everyone gets. Whatever is opened or released without a review empties it | #315 |
 | `reviews` | `id uuid, dataset_id, group_id nullable, version_id nullable, asked_by nullable, wish jsonb, seen jsonb, note nullable, approved bool nullable, answer nullable, decided_by nullable, decided_at nullable, timestamps`. `group_id` is the group that the owner was told, and `version_id` the version to be released. At most one without an answer for each dataset; one that is taken back is deleted | #315 |
 | `dois` | `id uuid, doi unique, system enum[test,live], dataset_id, version_id unique, number, title, authors, publisher, year, licence, state enum[waiting,findable,hidden,failed], error nullable, sent_at nullable, gone_at nullable, timestamps`, without foreign keys, because a row outlives its dataset | #316 |
 | `access_logs` | `robot bool`, false by default | #318 |

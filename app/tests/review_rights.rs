@@ -172,6 +172,17 @@ async fn the_owner_reads_in_the_log_who_can_review_and_who_looked(app: Applicati
         Deed::ThroughGroup { group }
     );
 
+    // An editor in the group does not come in through it.
+    let changes = user().await?;
+    editor(&case.dataset, &changes, None).await?;
+    add(&changes).await;
+    assert!(case.is_seen_by(Some(&changes)).await);
+    let opened = AccessLog::query()
+        .filter(AccessLog::user_id.eq(changes.id) & AccessLog::action.eq(Action::Open))
+        .first_or_fail()
+        .await?;
+    assert!(opened.details.is_none());
+
     Ok(())
 }
 

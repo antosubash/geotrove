@@ -135,6 +135,23 @@ pub async fn end(dataset_id: Uuid) -> laravel::Result<bool> {
     Ok(Review::query().filter(waiting).delete().await? > 0)
 }
 
+/// `end` for a version whose release was sent and that is released without it, or withdrawn.
+pub async fn end_for_version(version_id: Uuid) -> laravel::Result<()> {
+    let waiting = Review::version_id.eq(version_id) & Review::waiting();
+    Review::query().filter(waiting).delete().await?;
+
+    Ok(())
+}
+
+/// `end` for the datasets that their owners want to put into a project, which is being deleted.
+pub async fn end_for_project(project_id: Uuid) -> laravel::Result<()> {
+    db::query!("DELETE FROM reviews WHERE approved IS NULL AND wish ->> 'project_id' = {project_id}::text")
+        .delete()
+        .await?;
+
+    Ok(())
+}
+
 /// `end` for the owner. A decision that was faster stays.
 pub async fn take_back(owner: &Visitor, review: &Review) -> laravel::Result<()> {
     db::transaction(async |_| {
@@ -150,8 +167,13 @@ pub async fn take_back(owner: &Visitor, review: &Review) -> laravel::Result<()> 
 }
 
 /// Everything that an approval counts for: what the owner wants, and the details, the level and the versions that everyone
-/// would get. Not the photos of a collection, because someone checks each one that comes later.
+/// would get. Not the photos of a collection, because someone checks each one that comes later, and not how a map looks.
 async fn state(dataset: &Dataset, version_id: Option<Uuid>, wish: &Value) -> laravel::Result<Value> {
+    // The project that it goes to can be another one.
+    let next_project = match wish["project_id"].as_str().and_then(|id| id.parse::<Uuid>().ok()) {
+        Some(id) => Project::find(id).await?.map(|project| project.access),
+        None => None,
+    };
     let versions = if dataset.kind == DatasetKind::Images {
         Vec::new()
     } else {
@@ -180,6 +202,7 @@ async fn state(dataset: &Dataset, version_id: Option<Uuid>, wish: &Value) -> lar
             dataset.on_request,
             dataset.project_id,
             proposals::project_access(dataset).await?,
+            next_project,
         ],
         "versions": versions,
     }))

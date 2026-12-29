@@ -202,16 +202,18 @@ pub async fn way_in(visitor: &Visitor, dataset_id: Uuid) -> laravel::Result<Opti
         .order_by(GroupMember::id.asc())
         .get()
         .await?;
+    // Not everyone in a group that reviews a dataset does that, or came in that way.
+    let reviewed = Dataset::id.eq(dataset_id) & Dataset::reviewed_by(visitor);
+    let reviews = Dataset::query().filter(reviewed).exists().await?;
     for membership in memberships {
         // Owners need no group.
         let others = Dataset::id.eq(dataset_id) & Dataset::owner_id.ne(user.id);
-        // An administrator in the group does not review with it.
-        let reached = others
-            & if user.is_admin {
-                Dataset::shared_with(&membership.group)
-            } else {
-                Dataset::reached_by(&membership.group)
-            };
+        let through_it = if reviews {
+            Dataset::reached_by(&membership.group)
+        } else {
+            Dataset::shared_with(&membership.group)
+        };
+        let reached = others & through_it;
         if let Some(by) = &membership.added_by
             && Dataset::query().filter(reached).exists().await?
         {
