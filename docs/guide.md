@@ -77,9 +77,45 @@ Owners can withdraw a released version, one version at a time, from that version
 
 Owners can also delete the whole dataset. That cannot be undone.
 
-## Programs and AI assistants
+## QGIS and other programs
 
-Python, R, QGIS and other programs find datasets through [STAC](api.md#find-datasets-with-stac). QGIS also [shows the maps](api.md#show-maps-in-qgis), rasters with the colours of the dataset page. Public datasets need no token.
+A dataset's page has a part **Use in QGIS and other programs**. It shows the address of the newest released version and the steps in QGIS:
+
+| The file | In QGIS, **Layer**, **Add Layer**, then | What you get |
+| --- | --- | --- |
+| Raster | **Add WMS/WMTS Layer** | The map, with the colours of the dataset page |
+| Vector | **Add WFS / OGC API - Features Layer** | The shapes with their attributes |
+
+A vector file that was uploaded some time ago may give an address of map tiles, with **Add Vector Tile Layer**. Upload it again to get its attributes too.
+
+Public datasets need no token. For the others, create one under **Access tokens**, in the menu under your name or initials, and choose **A script**. In QGIS, add it to the connection under **Authentication**: a configuration of the type **API Header**, with the key `Authorization` and the value `Bearer` followed by a space and the token. A token is like a password: keep it to yourself.
+
+### Python and R
+
+The address of a vector file also works in Python and R. For data that is not public, first put this line into a file `geotrove-header.txt`, with your token in it:
+
+```text
+Authorization: Bearer geotrove_…
+```
+
+```python
+import os
+import geopandas  # with pyogrio
+
+os.environ["GDAL_HTTP_HEADER_FILE"] = "geotrove-header.txt"
+shapes = geopandas.read_file("OAPIF:https://geotrove.example.org/api/datasets/…/features")
+```
+
+```r
+library(sf)
+
+Sys.setenv(GDAL_HTTP_HEADER_FILE = "geotrove-header.txt")
+shapes <- st_read("OAPIF:https://geotrove.example.org/api/datasets/…/features")
+```
+
+Leave the two header lines out for a public dataset. A file with several layers has one for each: name it with `layer="2"`. To find datasets by place and time, use [STAC](api.md#find-datasets-with-stac); for the original files, [the API](api.md).
+
+## AI assistants and scripts
 
 Scripts and AI assistants use an access token, which you create under **Access tokens**, in the menu under your name or initials.
 

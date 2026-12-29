@@ -11,18 +11,20 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::http::handlers::{datasets, exports};
-use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Meta, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::catalog;
 use crate::services::collections;
 use crate::services::contact;
 use crate::services::details;
+use crate::services::features;
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::reasons;
 use crate::services::shares::Shares;
 use crate::services::sizes::readable_size;
+use crate::services::stac;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
 use crate::services::{facts, map, openness, originals, reports, uploads, versions};
@@ -89,6 +91,7 @@ pub async fn of(
             "file" => file(&rights, ready, withdrawn, tiles, files).await?,
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
             "owner" => for_owner(&rights, shares),
+            "programs" => programs(&dataset).await?,
         },
     ))
 }
@@ -214,6 +217,41 @@ fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
             "invitations": shares.invitations,
         })
     })
+}
+
+/// Where QGIS and other programs find the data. The addresses of a dataset give its newest released version, which need
+/// not be the one on the page, and nothing while that one is withdrawn.
+async fn programs(dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    let newest = match DatasetVersion::newest_shown(dataset.id).await? {
+        Some(newest) if newest.withdrawn_at.is_none() => newest,
+        _ => return Ok(None),
+    };
+    // Nothing if its facts cannot be read, which the map says.
+    let Ok(meta) = Meta::of(&newest) else {
+        return Ok(None);
+    };
+    let home = stac::home();
+    let (kind, address, zoom) = match newest.kind {
+        Kind::Images => return Ok(None),
+        Kind::Raster => ("raster", format!("{home}/api/datasets/{}/wmts", dataset.id), None),
+        Kind::Vector if !features::layers(&newest)?.is_empty() => {
+            ("features", format!("{home}/api/datasets/{}/features", dataset.id), None)
+        }
+        // A file from before its shapes could be served has map tiles only. QGIS has to be told their levels.
+        Kind::Vector => {
+            let extent = meta.extent();
+            (
+                "tiles",
+                format!("{home}/api/versions/{}/vector/{{z}}/{{x}}/{{y}}", newest.id),
+                Some([extent.minzoom, extent.maxzoom]),
+            )
+        }
+    };
+    let needs_token = !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?;
+
+    Ok(Some(
+        json!({ "kind": kind, "address": address, "zoom": zoom, "needs_token": needs_token }),
+    ))
 }
 
 /// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
