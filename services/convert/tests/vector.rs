@@ -181,6 +181,9 @@ fn a_value_that_would_be_read_as_another_one_is_refused() {
         (fixture("blob-as-text.gpkg"), &note),
         (fixture("bad-date.gpkg"), date),
         (fixture("bad-time.gpkg"), date),
+        (fixture("nul-in-text.gpkg"), &note),
+        (fixture("time-in-date.gpkg"), &misfit("day")),
     ]);
+    converter.convert(&fixture("long-names.gpkg")).meta();
     converter.convert(&fixture("values.gpkg")).meta();
 }

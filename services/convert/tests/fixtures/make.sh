@@ -112,6 +112,23 @@ typed not-boolean open BOOLEAN 5
 typed blob-as-text note TEXT "x'00'"
 typed bad-date day DATE "'2020-13-45'"
 typed bad-time seen DATETIME 2459000.5
+typed nul-in-text note TEXT "'ab' || char(0) || 'cd'"
+typed time-in-date day DATE "'2020-01-02T03:04:05Z'"
+# Names so long that the question about all columns would not fit on a command line.
+long=$(printf 'n%.0s' {1..400})
+{
+    printf 'WKT'
+    printf ",c%s$long" {1..200}
+    printf '\n"POINT (15 48)"'
+    printf ',%s' {1..200}
+    printf '\n'
+} >long-names.csv
+{
+    printf '"WKT"'
+    printf ',"Integer%.0s"' {1..200}
+    printf '\n'
+} >long-names.csvt
+ogr2ogr long-names.gpkg long-names.csv -nln long -a_srs EPSG:4326 -oo KEEP_GEOM_COLUMNS=NO
 # The same types with values that they can hold, at their ends, and a date written in another way.
 typed values medium MEDIUMINT -2147483648
 fit() {
@@ -123,6 +140,9 @@ fit big INTEGER 9223372036854775807
 fit half FLOAT 2.5
 fit open BOOLEAN 1
 fit note TEXT 42
+# NULs that only pad a text lose nothing, and neither does midnight in a date.
+fit padded TEXT "'ab' || char(0) || char(0)"
+fit midnight DATE "'2020-01-02T00:00:00'"
 fit day DATE "'2020/01/02'"
 fit gap MEDIUMINT NULL
 head -c 60000 many.gpkg >truncated.gpkg

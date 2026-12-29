@@ -107,7 +107,7 @@ pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) ->
 
 /// Writes a file in `work/`, which a program in the sandbox can write to as well. Whatever it left
 /// under the name is removed first, and a link is never followed, so this cannot write elsewhere.
-fn write_new(path: &Path, content: &[u8]) -> io::Result<()> {
+pub(crate) fn write_new(path: &Path, content: &[u8]) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}

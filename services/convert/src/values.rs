@@ -1,15 +1,21 @@
 //! SQLite lets a column of a GeoPackage hold what its type does not. GDAL then reads another value, such as a negative
 //! number for one that is too large, without saying so. So such a file is refused.
 
+use std::fs;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::formats::Format;
 use crate::job::{Failure, Tools};
+use crate::table::write_new;
 use crate::vector::quoted;
 
-/// SQLite takes this many results in one query with room to spare, and a command line holds them.
-const AT_ONCE: usize = 200;
+/// SQLite takes this many results in one query with room to spare.
+const AT_ONCE: usize = 1000;
+
+/// The query goes into a file, because long column names would not fit on a command line.
+const QUERY: &str = "values.sql";
 
 /// A column, with its name, type and subtype as GDAL names them.
 pub struct Column<'a> {
@@ -38,11 +44,13 @@ pub fn check(
             .map(|(number, (_, test))| format!("max({test}) AS c{number}"))
             .collect();
         let sql = format!("SELECT {} FROM {}", results.join(", "), quoted(layer));
+        write_new(&tools.work().join(QUERY), sql.as_bytes())?;
+        let from_file = format!("@{QUERY}");
         let args = [
             &["-ro", "-json", "-features"],
             config,
             format.open_options(),
-            &["-sql", &sql, path],
+            &["-sql", &from_file, path],
         ]
         .concat();
         let finished = tools.run("ogrinfo", &args)?;
@@ -56,13 +64,14 @@ pub fn check(
                 )));
             }
         }
+        fs::remove_file(tools.work().join(QUERY))?;
     }
     Ok(())
 }
 
 /// What SQL finds true for a value that GDAL would change. A number too large for `SMALLINT` or `FLOAT` is not one,
-/// because the copies are made with wider types and keep it. Dates and times are not tested here, because GDAL warns
-/// about those that it cannot read.
+/// because the copies are made with wider types and keep it. Dates and times that cannot be read are not tested here,
+/// because GDAL warns about them.
 fn misfits(column: &Column) -> Option<String> {
     let name = quoted(column.name);
     let whole = format!("typeof({name}) <> 'integer'");
@@ -73,10 +82,19 @@ fn misfits(column: &Column) -> Option<String> {
         ("Integer", _) => outside(i32::MIN.into(), i32::MAX.into()),
         ("Integer64", _) => whole,
         ("Real", _) => number,
-        ("String", _) => format!("typeof({name}) = 'blob'"),
+        ("String", _) => format!("typeof({name}) = 'blob' OR {}", cut(&name)),
+        // GDAL leaves the time out of the table. Midnight loses nothing.
+        ("Date", _) => format!("{name} GLOB '????-??-??[T ]*[1-9]*'"),
         _ => return None,
     };
     Some(format!("{name} IS NOT NULL AND ({test})"))
+}
+
+/// Whether GDAL would end a text at a NUL that has more than NULs after it.
+fn cut(name: &str) -> String {
+    let bytes = format!("CAST({name} AS BLOB)");
+    let at = format!("instr({bytes}, x'00')");
+    format!("typeof({name}) = 'text' AND {at} > 0 AND substr({bytes}, {at}) <> zeroblob(length({bytes}) - {at} + 1)")
 }
 
 #[derive(Deserialize)]
