@@ -180,6 +180,9 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>{t('Visits without an account are listed as a guest, without a network address.')}</Fact>
                         <Fact>
+                            {t('A map of a public dataset that another website shows counts as such a visit too.')}
+                        </Fact>
+                        <Fact>
                             {t(
                                 'When an administrator changes a group that can open a dataset, the log of that dataset keeps the names and email addresses of the administrator and of whoever was added or removed, as they were then. If you get in through such a group, your lines name the administrator who added you.',
                             )}

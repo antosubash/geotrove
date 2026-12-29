@@ -4,6 +4,7 @@ mod accounts;
 mod admin;
 pub mod api;
 mod datasets;
+pub mod embed;
 mod features;
 mod images;
 mod maps;

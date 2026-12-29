@@ -99,6 +99,7 @@ pub async fn of(
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
             "owner" => for_owner(&rights, &dataset, shares).await?,
             "programs" => programs(&rights.visitor, &dataset).await?,
+            "embed" => embed(&dataset).await?,
             "usage" => totals_for(&rights, &dataset).await?,
         },
     ))
@@ -287,6 +288,17 @@ async fn programs(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Optio
     Ok(Some(
         json!({ "kind": kind, "address": address, "zoom": zoom, "needs_token": needs_token }),
     ))
+}
+
+/// The address of its map for other websites, which only a public dataset with a file to show has.
+async fn embed(dataset: &Dataset) -> laravel::Result<Option<String>> {
+    if !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?
+        || DatasetVersion::newest_offered(dataset.id).await?.is_none()
+    {
+        return Ok(None);
+    }
+
+    Ok(Some(format!("{}/embed/datasets/{}", stac::home(), dataset.id)))
 }
 
 /// How often the dataset was used: everyone who opens a public one is told, and the owner of any, who can also see each

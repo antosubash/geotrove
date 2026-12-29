@@ -85,6 +85,12 @@ Owners can withdraw a released version, one version at a time, from that version
 
 Owners can also delete the whole dataset. That cannot be undone.
 
+## Show a map on another website
+
+Anyone who may see a public dataset can put its map into a web page. Open the dataset page, choose a height under **Show on another website**, copy the lines of HTML and paste them into the page. The frame shows the map with its legend, the time slider of a NetCDF file, the title and a link to the dataset. It sets no cookie, and visitors see what a guest sees, also when they are signed in.
+
+The language is the institute's. Add `?lang=en` or `?lang=de` to the address to choose one. When the dataset stops being public, the frame stops showing the map.
+
 ## QGIS and other programs
 
 A dataset's page has a part **Use in QGIS and other programs**. It shows the address and the steps in QGIS. The address gives the newest released version:

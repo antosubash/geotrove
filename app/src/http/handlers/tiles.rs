@@ -29,12 +29,22 @@ pub struct Look {
 
 pub async fn raster(
     auth: Auth<User>,
-    Params((id, z, x, y)): Params<(Uuid, u8, u32, u32)>,
+    Params(tile): Params<(Uuid, u8, u32, u32)>,
     tiles: Inject<Tiles>,
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let version = map_version(&auth, &request, id, Kind::Raster, (z, x, y)).await?;
+    raster_for(&Visitor::of(&auth).await?, tile, tiles, files, request).await
+}
+
+pub(super) async fn raster_for(
+    visitor: &Visitor,
+    (id, z, x, y): (Uuid, u8, u32, u32),
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let version = map_version(visitor, &request, id, Kind::Raster, (z, x, y)).await?;
     let Meta::Raster(meta) = Meta::of(&version)? else {
         return Err(laravel::abort(404));
     };
@@ -75,12 +85,22 @@ pub async fn raster(
 
 pub async fn vector(
     auth: Auth<User>,
-    Params((id, z, x, y)): Params<(Uuid, u8, u32, u32)>,
+    Params(tile): Params<(Uuid, u8, u32, u32)>,
     tiles: Inject<Tiles>,
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let version = map_version(&auth, &request, id, Kind::Vector, (z, x, y)).await?;
+    vector_for(&Visitor::of(&auth).await?, tile, tiles, files, request).await
+}
+
+pub(super) async fn vector_for(
+    visitor: &Visitor,
+    (id, z, x, y): (Uuid, u8, u32, u32),
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let version = map_version(visitor, &request, id, Kind::Vector, (z, x, y)).await?;
 
     // A version never changes once it is ready, so its id stands for every tile at its address.
     let etag = format!("\"{id}\"");
@@ -123,20 +143,19 @@ fn classes(text: &str) -> Option<Vec<Class>> {
 /// The version whose tile is asked for. Access comes first, so that every other answer is only for
 /// people who may see the dataset.
 async fn map_version(
-    auth: &Auth<User>,
+    visitor: &Visitor,
     request: &Request,
     id: Uuid,
     kind: Kind,
     (z, x, y): (u8, u32, u32),
 ) -> laravel::Result<DatasetVersion> {
-    let visitor = Visitor::of(auth).await?;
-    let version = DatasetVersion::served_to(&visitor, id).await?;
+    let version = DatasetVersion::served_to(visitor, id).await?;
     if version.kind != kind || !tile_exists(z, x, y) {
         return Err(laravel::abort(404));
     }
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
-        AccessLog::drawn(&visitor, &version).await?;
+        AccessLog::drawn(visitor, &version).await?;
     }
 
     Ok(version)

@@ -59,7 +59,7 @@ pub async fn of_request(request: &Request) -> laravel::Result<Language> {
     }
 }
 
-async fn of_the_institute() -> laravel::Result<Language> {
+pub async fn of_the_institute() -> laravel::Result<Language> {
     Ok(feature::value(settings::default_language)
         .await?
         .unwrap_or(Language::En))
