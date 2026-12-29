@@ -173,6 +173,41 @@ describe('saving a draft while its author works on it', () => {
     });
 });
 
+describe('the ids that the server gives the parts of a story or a dashboard', () => {
+    const chart = (id: string) => ({ id, version_id: 'a', question: { layer: 1 } });
+    const content: Draft = {
+        ...empty,
+        layers: [layerFor(source('a'))],
+        sections: [{ id: 'new-s', text: '', view: null, shown: [], steps: {}, chart: chart('new-sc'), photo: null }],
+        tiles: [{ id: 'new-t', type: 'number', title: null, width: 'half', text: '', chart: chart('new-tc') }],
+    };
+    const layer = content.layers[0].id;
+    content.sections![0].shown = [layer];
+    content.sections![0].steps = { [layer]: 2 };
+
+    /** As the server does: every new id changes, also where a section names a layer. */
+    const stored = (sent: Draft) => JSON.parse(JSON.stringify(sent).replaceAll('"new-', '"id-')) as Draft;
+
+    it('are taken into what changed meanwhile', async () => {
+        const { sent, answers, send } = server();
+        const saver = createSaver({ content: empty, revision: 0, send });
+        saver.change(() => content);
+        await vi.advanceTimersByTimeAsync(800);
+        saver.change((draft) => ({ ...draft, title: 'Snow' }));
+        answers[0].resolve({ kind: 'saved', revision: 1, content: stored(sent[0].content) });
+        await vi.advanceTimersByTimeAsync(800);
+
+        expect(sent[1].content).toEqual({ ...stored(content), title: 'Snow' });
+        const { sections, tiles, layers } = sent[1].content;
+        // The page goes on knowing each part by what it called it first.
+        expect(saver.key(layers[0].id)).toBe(layer);
+        expect(saver.key(sections![0].id)).toBe('new-s');
+        expect(saver.key(sections![0].chart!.id)).toBe('new-sc');
+        expect(saver.key(tiles![0].id)).toBe('new-t');
+        expect(saver.key(tiles![0].chart!.id)).toBe('new-tc');
+    });
+});
+
 describe('what the author does with layers', () => {
     it('adds a dataset as the dataset looks', () => {
         expect(layerFor(source('a'))).toMatchObject({
