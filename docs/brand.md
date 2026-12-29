@@ -40,11 +40,12 @@ In code, use the component `Institute`. An email shows them if `institute_brand:
 - Never write in Gold on a light ground: it is too pale to read there. Text on Gold is Night.
 - The colours are for the app around a map, never for data on it. A map takes its colours from its style.
 - Greys come from the slate scale of Tailwind, which has a little of the blue of Ink. `app/resources/css/app.css` puts them in place of zinc, so code and Flux components keep writing `zinc`.
-- In code, use `accent` for what follows light and dark mode, and `ink`, `gold`, `night` and `paper` only for the mark itself.
+- In code, use `accent` for what follows light and dark mode, and `ink`, `gold`, `night` and `paper` only for the mark itself and for the menu, which has the ground of Ink in both modes, with the current page on Gold.
 
 ## Type
 
 - **Name and page titles:** [Red Hat Display](https://github.com/RedHatOfficial/RedHatFont), bold. The app serves it itself, so no visitor asks another server for it. Its licence is the SIL Open Font License 1.1.
-- **Everything else:** the font of the reader's own system.
+- **Everything else in the app:** Red Hat Text, which belongs to it and has the same licence. The app serves it too.
+- **Emails:** the font of the reader's own system.
 
 The name in the logo files is drawn as shapes, so they need no font. In the app the name is text, because `APP_NAME` can change it. The mark stays the same.

@@ -4,14 +4,18 @@ import { router } from '@inertiajs/react';
 import { currentLanguage, t } from '@/lib/i18n';
 
 /** Each language is named in itself, so that its readers find it. */
-export const LANGUAGES = { en: 'English', de: 'Deutsch' };
+export const LANGUAGES: Record<string, string> = { en: 'English', de: 'Deutsch' };
+
+export function chooseLanguage(language: string): void {
+    router.put('/language', { language });
+}
 
 export default function LanguageSwitch({ className = '' }: { className?: string }) {
     return (
         <Select
             aria-label={t('Language')}
             value={currentLanguage()}
-            onValueChange={(language) => router.put('/language', { language: String(language) })}
+            onValueChange={(language) => chooseLanguage(String(language))}
             className={className}
         >
             {Object.entries(LANGUAGES).map(([code, name]) => (

@@ -575,8 +575,20 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(dataset);
     // Only a wide screen shows the menu beside the page.
-    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    const menu = page.getByRole('navigation', { name: 'Menu' });
+    await expect(menu).toBeVisible();
     await accessible(page);
+    await menu.getByRole('button', { name: 'Language: English' }).click();
+    await expect(page.getByRole('menuitemradio', { name: 'English' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+    // However low the window, the way out stays in sight.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await expect(menu.getByRole('button').last()).toBeInViewport({ ratio: 1 });
+    await menu.getByRole('button').last().click();
+    await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1280, height: 720 });
     // Parts that never arrive keep the upload running.
     await page.route('**/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
     await page.getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);
