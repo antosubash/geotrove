@@ -282,6 +282,27 @@ async fn what_opens_to_others_names_every_variable(app: Application) -> laravel:
     Ok(())
 }
 
+#[laravel::test]
+async fn a_map_program_is_told_which_map_it_shows(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let dataset = dataset_of(&ada).await?;
+    netcdf_version(&app, &dataset).await?;
+    let script = token(&ada, Holder::Script).await?.plain_text().to_owned();
+
+    let description = app
+        .get(format!("/api/datasets/{}/wmts", dataset.id))
+        .token(&script)
+        .await;
+    description.assert_ok();
+    let title = format!(
+        "<ows:Title>{} (Sea surface temperature, {})</ows:Title>",
+        dataset.title, TIMES[0]
+    );
+    assert!(description.text().contains(&title), "{}", description.text());
+
+    Ok(())
+}
+
 /// What the converter writes: the names of the maps to make, and the facts.
 fn convert(folder: &Path, made: &[&str]) -> bool {
     for name in made {
