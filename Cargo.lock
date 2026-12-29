@@ -2326,6 +2326,7 @@ dependencies = [
  "tower",
  "tracing",
  "woothee",
+ "zip",
 ]
 
 [[package]]

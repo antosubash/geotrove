@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { createSaver, layerFor, moved, viewOf, type Answer, type Draft } from './map-draft';
+import { createSaver, layerFor, moved, switched, viewOf, type Answer, type Draft } from './map-draft';
 import type { Source } from './presentation';
 
 const source = (version_id: string): Source => ({
@@ -247,5 +247,13 @@ describe('the view of a map as the server takes it', () => {
 
     it('stays within the globe', () => {
         expect(viewOf([-300, -95, 300, 95])).toEqual([-180, -90, 180, 90]);
+    });
+});
+
+describe('the layers of a vector file', () => {
+    it('lists the ones that are switched off, each once', () => {
+        expect(switched([], 'cities', false)).toEqual(['cities']);
+        expect(switched(['cities'], 'cities', false)).toEqual(['cities']);
+        expect(switched(['cities', 'borders'], 'cities', true)).toEqual(['borders']);
     });
 });

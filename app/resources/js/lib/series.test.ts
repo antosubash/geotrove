@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import type { MapVersion, Variable } from './dataset-map';
-import { atFromSearch, mapAt, namedErrors, searchWith, seriesPayload, styleOf } from './series';
+import { atFromSearch, mapAt, namedErrors, searchWith, seriesPayload, styleOf, stepFor, timeOf } from './series';
 
 const variable = (name: string, level: string | null, times: (string | null)[]): Variable => ({
     name,
@@ -78,5 +78,30 @@ describe('a refused style', () => {
             'sst: Not a number.',
             'sst: The lowest value must be below the highest.',
         ]);
+    });
+});
+
+describe('a change of the variable', () => {
+    const variable = (name: string, times: (string | null)[]) => ({
+        name,
+        level: null,
+        title: name,
+        unit: null,
+        range: null,
+        times,
+    });
+    const series = [variable('heat', ['June', 'July']), variable('rain', ['July', 'August']), variable('ice', [null])];
+
+    it('keeps the time where the new variable has it, and else starts at the first', () => {
+        expect(stepFor(series, { variable: 0, step: 1 }, 1)).toBe(0);
+        expect(stepFor(series, { variable: 1, step: 0 }, 0)).toBe(1);
+        expect(stepFor(series, { variable: 0, step: 0 }, 1)).toBe(0);
+        expect(stepFor(series, { variable: 0, step: 1 }, 2)).toBe(0);
+    });
+
+    it('names a time step by its date, and else by its number', () => {
+        expect(timeOf(series[0], 1)).toBe('July');
+        expect(timeOf(variable('wind', [null, null]), 1)).toBe('2 / 2');
+        expect(timeOf(series[2], 0)).toBeNull();
     });
 });
