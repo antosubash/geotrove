@@ -1,16 +1,16 @@
-import { Button, Callout, Heading, Input, Select, Separator, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head, router } from '@inertiajs/react';
 import type { Map } from 'maplibre-gl';
 import { useRef, useState } from 'react';
 
-import DatasetMap, { RAMPS } from '@/components/DatasetMap';
+import DatasetMap from '@/components/DatasetMap';
 import { t } from '@/lib/i18n';
 import LayerStyleFields from '@/components/LayerStyleFields';
-import StyleRows from '@/components/StyleRows';
+import RasterStyleFields from '@/components/RasterStyleFields';
 import AppLayout from '@/layouts/AppLayout';
 import { mapAt, namedErrors, seriesPayload } from '@/lib/series';
-import type { MapVersion, Ramp } from '@/lib/dataset-map';
-import { draftFrom, payloadFrom, previewOf, type Draft } from '@/lib/style';
+import type { MapVersion } from '@/lib/dataset-map';
+import { columnValues, draftFrom, payloadFrom, previewOf, type Draft } from '@/lib/style';
 import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
 interface Props {
@@ -103,18 +103,8 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
             },
         });
 
-    const valuesInView = (layer: string) => (column: string) => {
-        const features = drawn.current?.querySourceFeatures('data', { sourceLayer: layer }) ?? [];
-        const values = features.flatMap((feature) => {
-            const value: unknown = feature.properties[column];
-
-            const usable = ['string', 'number', 'boolean'].includes(typeof value) && value !== '';
-
-            return usable ? [String(value as string | number | boolean)] : [];
-        });
-
-        return [...new Set(values)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    };
+    const valuesInView = (layer: string) => (column: string) =>
+        columnValues(drawn.current?.querySourceFeatures('data', { sourceLayer: layer }) ?? [], column);
 
     return (
         <>
@@ -146,61 +136,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                 <Text>{t('This file is drawn in its own colours, so there is nothing to change.')}</Text>
             )}
 
-            {draft.kind !== 'vector' && editable && (
-                <div className="flex flex-col gap-4">
-                    {map.range && map.classes && (
-                        <Select
-                            label={t('Colour by')}
-                            value={draft.kind}
-                            onValueChange={(kind) => change({ kind: kind as Draft['kind'] })}
-                        >
-                            <Select.Option value="ramp">{t('Value range')}</Select.Option>
-                            <Select.Option value="classes">{t('Classes')}</Select.Option>
-                        </Select>
-                    )}
-                    {draft.kind === 'ramp' ? (
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                            <Input
-                                type="number"
-                                step="any"
-                                label={t('Lowest value')}
-                                value={draft.min}
-                                onChange={(event) => change({ min: event.target.value })}
-                            />
-                            <Input
-                                type="number"
-                                step="any"
-                                label={t('Highest value')}
-                                value={draft.max}
-                                onChange={(event) => change({ max: event.target.value })}
-                            />
-                            {map.ramp && (
-                                <Select
-                                    label={t('Colours')}
-                                    value={draft.ramp}
-                                    onValueChange={(ramp) => change({ ramp: ramp as Ramp })}
-                                >
-                                    {Object.entries(RAMPS).map(([value, { name }]) => (
-                                        <Select.Option key={value} value={value}>
-                                            {t(name)}
-                                        </Select.Option>
-                                    ))}
-                                </Select>
-                            )}
-                        </div>
-                    ) : (
-                        <>
-                            <Text>{t('Values without a class are not drawn.')}</Text>
-                            <StyleRows
-                                rows={draft.classes}
-                                value={t('Value')}
-                                add={t('Add class')}
-                                onChange={(classes) => change({ classes })}
-                            />
-                        </>
-                    )}
-                </div>
-            )}
+            {draft.kind !== 'vector' && editable && <RasterStyleFields map={map} draft={draft} onChange={change} />}
 
             {draft.kind === 'vector' &&
                 draft.layers.map((layer, index) => (

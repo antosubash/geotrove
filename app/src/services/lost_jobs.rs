@@ -10,8 +10,8 @@ use laravel::{cache, db};
 
 use crate::models::{DatasetVersion, Status};
 
-/// The versions in this status that wait in vain for the job with this name.
-pub async fn versions(status: Status, job: &str) -> laravel::Result<Vec<Uuid>> {
+/// The versions in this status that have waited for a while without a job of this name.
+pub async fn versions(status: Status, job: &str) -> laravel::Result<Vec<DatasetVersion>> {
     // A request that has just changed the status may be about to send its job.
     let before: Timestamp = laravel::now().minus(10.minutes()).into();
     let versions = DatasetVersion::query()
@@ -19,8 +19,12 @@ pub async fn versions(status: Status, job: &str) -> laravel::Result<Vec<Uuid>> {
         .get()
         .await?;
 
-    let ids = versions.iter().map(|version| version.id).collect();
-    without_job(ids, job).await
+    let queued = queued(job).await?;
+
+    Ok(versions
+        .into_iter()
+        .filter(|version| !queued.contains(&version.id))
+        .collect())
 }
 
 /// Those of the versions that have no job with this name. The queue takes a new one for each.
@@ -32,12 +36,19 @@ pub async fn without_job(versions: Vec<Uuid>, job: &str) -> laravel::Result<Vec<
         if queued.contains(&id) {
             continue;
         }
-        // The lost job still holds the lock, and with it the queue would ignore the new one.
-        cache::lock(&lock_name(job, id), 1.seconds())?.force_release().await?;
+        forget(job, id).await?;
         lost.push(id);
     }
 
     Ok(lost)
+}
+
+/// Lets the queue take a new job for this version. Only for one without a job: the lost job still holds the lock, and
+/// with it the queue would ignore the new one.
+pub async fn forget(job: &str, version_id: Uuid) -> laravel::Result<()> {
+    cache::lock(&lock_name(job, version_id), 1.seconds())?
+        .force_release()
+        .await
 }
 
 /// The versions with a waiting or running job of this name.

@@ -115,7 +115,7 @@ The platform keeps the original file untouched and makes a map-ready copy. The d
 
 |  | Rasters | Vectors |
 | --- | --- | --- |
-| Accepted first | GeoTIFF, NetCDF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV with coordinates |
+| Accepted first | GeoTIFF, NetCDF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV and Parquet with coordinate columns |
 | Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table, FlatGeobuf in longitude and latitude to search shapes by area |
 | Drawn by | Own Rust code on the async-tiff library | The pmtiles Rust library |
 | Styling | Colour ramp, value range, class colours, no-data | Colour by attribute, labels, popups |

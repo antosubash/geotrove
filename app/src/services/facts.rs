@@ -73,6 +73,7 @@ fn of_layer(layer: &Layer) -> Value {
         "crs": source.crs.limit(TEXT),
         "crs_name": crs_name(&source.crs),
         "rows": source.rows,
+        "coordinates": layer.coordinates.as_ref().map(|names| names.each_ref().map(|name| name.limit(TEXT))),
         "column_count": source.columns.len(),
         "columns": source.columns.iter().take(COLUMNS).map(|column| json!({
             "name": column.name.limit(TEXT),

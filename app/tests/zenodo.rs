@@ -681,6 +681,38 @@ async fn a_job_that_comes_too_late_changes_nothing(app: Application) -> laravel:
 }
 
 #[laravel::test(app = app_with_queue)]
+async fn the_next_import_follows_when_one_has_ended(app: Application) -> laravel::Result<()> {
+    let _zenodo = zenodo(usual());
+    let owner = user().await?;
+    for _ in 0..4 {
+        import(&app, &owner, "heights.tif").await.assert_redirect();
+    }
+    // One of them cannot be imported.
+    let first = DatasetVersion::query().first_or_fail().await?.id;
+    db::query!("UPDATE zenodo_imports SET checksum = 'md5:0' WHERE version_id = {first}")
+        .update()
+        .await?;
+    let jobs = || async {
+        db::query!("SELECT count(*) FROM jobs WHERE queue = 'imports'")
+            .scalar::<i64>()
+            .await
+    };
+    assert_eq!(jobs().await?, Some(2));
+
+    run(&app).await;
+    assert_eq!(jobs().await?, Some(0));
+    let ended = DatasetVersion::query().get().await?;
+    let failed = ended.iter().filter(|version| version.status == Status::Failed).count();
+    let imported = ended
+        .iter()
+        .filter(|version| version.status == Status::Converting)
+        .count();
+    assert_eq!((failed, imported), (1, 3));
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_queue)]
 async fn the_clean_up_finds_lost_imports(app: Application) -> laravel::Result<()> {
     let _zenodo = zenodo(usual());
     import(&app, &user().await?, "heights.tif").await.assert_redirect();
