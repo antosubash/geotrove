@@ -118,6 +118,7 @@ export default function EditorLayers({ layers, sources, maps, keyOf, valuesInVie
                                         <LayerColours
                                             map={maps[layer.version_id]}
                                             layer={layer}
+                                            name={name}
                                             valuesInView={(sourceLayer) => valuesInView(key, sourceLayer)}
                                             onChange={(style) => set(key, { style })}
                                         />

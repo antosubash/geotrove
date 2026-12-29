@@ -14,13 +14,15 @@ import { draftFrom, previewOf, type Draft, type Style } from '@/lib/style';
 type LayerColoursProps = {
     map: MapVersion;
     layer: ContentLayer;
+    /** What the list calls the layer. */
+    name: string;
     /** The values of a column of one layer of the file that the map shows now. */
     valuesInView: (sourceLayer: string) => (column: string) => string[];
     onChange: (style: Style | null) => void;
 };
 
 export default function LayerColours(props: LayerColoursProps) {
-    const { map, layer, onChange } = props;
+    const { map, layer, name, onChange } = props;
     const [open, setOpen] = useState(false);
     // Counted, so that the fields start again once the colours of the dataset are back.
     const [reset, setReset] = useState(0);
@@ -32,7 +34,13 @@ export default function LayerColours(props: LayerColoursProps) {
 
     return (
         <div className="flex flex-col gap-3">
-            <Button className="self-start" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+            <Button
+                className="self-start"
+                aria-label={t('Colours on this map: :title', { title: name })}
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => setOpen(!open)}
+            >
                 {t('Colours on this map')}
             </Button>
             {open && (
