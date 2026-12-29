@@ -163,3 +163,31 @@ fn a_number_too_large_for_its_column_is_drawn_as_the_file_holds_it() {
     assert_eq!(properties["single"], 0.1);
     assert_eq!(properties["flag"], true);
 }
+
+#[test]
+fn a_value_that_would_be_read_as_another_one_is_refused() {
+    let converter = Converter::start();
+    let misfit = |column: &str| {
+        format!("This file has a value in the column “{column}” that does not fit the type of the column")
+    };
+    let (count, height, open, note) = (misfit("count"), misfit("height"), misfit("open"), misfit("note"));
+    let date = "This file has a date or time that cannot be read";
+    converter.refuses(&[
+        (fixture("medium-overflow.gpkg"), &count),
+        (fixture("small-overflow.gpkg"), &count),
+        (fixture("fraction.gpkg"), &count),
+        (fixture("text-as-number.gpkg"), &height),
+        (fixture("not-boolean.gpkg"), &open),
+        (fixture("blob-as-text.gpkg"), &note),
+        (fixture("bad-date.gpkg"), date),
+        (fixture("bad-time.gpkg"), date),
+        (fixture("nul-in-text.gpkg"), &note),
+        (fixture("time-in-date.gpkg"), &misfit("day")),
+        (fixture("slashed-time.gpkg"), &misfit("day")),
+        (fixture("line-break-bad.gpkg"), &misfit("two\nlines")),
+    ]);
+    for good in ["long-names.gpkg", "line-break-good.gpkg", "utf-16.gpkg"] {
+        converter.convert(&fixture(good)).meta();
+    }
+    converter.convert(&fixture("values.gpkg")).meta();
+}

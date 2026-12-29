@@ -98,6 +98,71 @@ quietly table.gpkg "$countries" -nln table -nlt NONE
 # A photo column and names that need quotes.
 quietly odd.gpkg "$countries" -limit 5 -nln odd -dialect SQLite \
     -sql "SELECT geometry, NAME AS \"a, \"\"b\"\"\", CAST('x' AS BLOB) AS photo, POP_EST FROM ne_110m_admin_0_countries"
+# A column of a type, with a value in it that SQLite takes and GDAL would read as another one.
+typed() {
+    ogr2ogr "$1.gpkg" point.csv -nln typed -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON
+    ogrinfo -q "$1.gpkg" -sql "ALTER TABLE typed ADD COLUMN \"$2\" $3"
+    ogrinfo -q "$1.gpkg" -sql "UPDATE typed SET \"$2\" = $4"
+}
+typed medium-overflow count MEDIUMINT 3000000000
+typed small-overflow count SMALLINT 3000000000
+typed fraction count SMALLINT 2.7
+typed text-as-number height FLOAT "'high'"
+typed not-boolean open BOOLEAN 5
+typed blob-as-text note TEXT "x'00'"
+typed bad-date day DATE "'2020-13-45'"
+typed bad-time seen DATETIME 2459000.5
+typed nul-in-text note TEXT "'ab' || char(0) || 'cd'"
+typed time-in-date day DATE "'2020-01-02T03:04:05Z'"
+broken=$'two\nlines'
+typed line-break-bad "$broken" MEDIUMINT 3000000000
+typed line-break-good "$broken" MEDIUMINT 1
+# A database may keep its text in two bytes a letter, each with a byte of zero.
+ogr2ogr utf-8.gpkg point.csv -nln typed -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON -lco SPATIAL_INDEX=NO
+ogrinfo -q utf-8.gpkg -sql "ALTER TABLE typed ADD COLUMN note TEXT"
+ogrinfo -q utf-8.gpkg -sql "UPDATE typed SET note = 'hello'"
+# GDAL does not write it, so SQLite copies the file into a new database that does.
+python3 - <<'PY'
+import sqlite3
+
+old, new = sqlite3.connect("utf-8.gpkg"), sqlite3.connect("utf-16.gpkg")
+new.execute("PRAGMA encoding = 'UTF-16le'")
+new.executescript("\n".join(old.iterdump()))
+new.execute(f"PRAGMA application_id = {old.execute('PRAGMA application_id').fetchone()[0]}")
+new.commit()
+PY
+typed slashed-time day DATE "'2020/01/02 10:00:00'"
+# Names so long that the question about all columns would not fit on a command line.
+long=$(printf 'n%.0s' {1..400})
+{
+    printf 'WKT'
+    printf ",c%s$long" {1..200}
+    printf '\n"POINT (15 48)"'
+    printf ',%s' {1..200}
+    printf '\n'
+} >long-names.csv
+{
+    printf '"WKT"'
+    printf ',"Integer%.0s"' {1..200}
+    printf '\n'
+} >long-names.csvt
+ogr2ogr long-names.gpkg long-names.csv -nln long -a_srs EPSG:4326 -oo KEEP_GEOM_COLUMNS=NO
+# The same types with values that they can hold, at their ends, and a date written in another way.
+typed values medium MEDIUMINT -2147483648
+fit() {
+    ogrinfo -q values.gpkg -sql "ALTER TABLE typed ADD COLUMN $1 $2"
+    ogrinfo -q values.gpkg -sql "UPDATE typed SET $1 = $3"
+}
+fit small SMALLINT 100000
+fit big INTEGER 9223372036854775807
+fit half FLOAT 2.5
+fit open BOOLEAN 1
+fit note TEXT 42
+# NULs that only pad a text lose nothing, and neither does midnight in a date.
+fit padded TEXT "'ab' || char(0) || char(0)"
+fit midnight DATE "'2020-01-02T00:00:00'"
+fit day DATE "'2020/01/02'"
+fit gap MEDIUMINT NULL
 head -c 60000 many.gpkg >truncated.gpkg
 rm shapefile/*.prj
 quietly no-crs.gpkg "$countries" -nln countries

@@ -1679,6 +1679,8 @@
         "one": "Diese Datei hat :count Ebene. Geben Sie ihre Nummer an, ab 1.",
         "other": "Diese Datei hat :count Ebenen. Geben Sie die Nummer einer an, ab 1."
     },
+    "This file has a date or time that cannot be read": "Diese Datei hat ein Datum oder eine Uhrzeit, die nicht gelesen werden kann",
+    "This file has a value in the column “:value” that does not fit the type of the column": "Diese Datei hat in der Spalte „:value“ einen Wert, der nicht zum Typ der Spalte passt",
     "This file has a grid with uneven spacing. Put it on a regular grid and upload it again": "Diese Datei hat ein Gitter mit ungleichen Abständen. Bringen Sie sie auf ein regelmäßiges Gitter und laden Sie sie erneut hoch",
     "This file has a layer or column name that is not valid text (UTF-8)": "Diese Datei hat einen Ebenen- oder Spaltennamen, der kein gültiger Text (UTF-8) ist",
     "This file has a rotated or curved grid. Put it on a regular grid and upload it again": "Diese Datei hat ein gedrehtes oder gekrümmtes Gitter. Bringen Sie sie auf ein regelmäßiges Gitter und laden Sie sie erneut hoch",

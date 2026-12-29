@@ -12,6 +12,7 @@ use crate::notes::Notes;
 use crate::raster::CoordinateSystem;
 use crate::reader::{self, Table};
 use crate::table;
+use crate::values;
 
 pub const OUTPUT: &str = "vector.pmtiles";
 
@@ -194,6 +195,12 @@ pub fn inputs(
             return Err(Failure::refused(
                 "This file has a layer or column name that is not valid text (UTF-8)",
             ));
+        }
+    }
+    if format == Format::Gpkg {
+        for layer in &layers {
+            let columns: Vec<_> = layer.shown_fields().map(Field::checked).collect();
+            values::check(tools, format, path, config, &layer.name, &columns)?;
         }
     }
     let input = |layer: Layer| Input {
@@ -580,6 +587,14 @@ impl Layer {
 }
 
 impl Field {
+    fn checked(&self) -> values::Column<'_> {
+        values::Column {
+            name: &self.name,
+            kind: &self.kind,
+            sub_type: self.sub_type.as_deref(),
+        }
+    }
+
     fn meta(&self) -> FieldMeta {
         let kind = match self.kind.as_str() {
             _ if self.sub_type.as_deref() == Some("Boolean") => "boolean",
