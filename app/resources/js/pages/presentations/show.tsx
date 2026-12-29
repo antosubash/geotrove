@@ -3,6 +3,7 @@ import { Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import MapKeys from '@/components/MapKeys';
+import PresentationCharts, { type Parts } from '@/components/PresentationCharts';
 import PresentationMap from '@/components/PresentationMap';
 
 import Status from '@/components/Status';
@@ -23,7 +24,7 @@ interface Props {
         project: { id: string; name: string } | null;
     };
     /** Only what this reader may see. Nothing says that more was there. */
-    content: { title: string; summary: string; layers?: ContentLayer[]; view?: MapVersion['bounds'] | null };
+    content: { title: string; summary: string; layers?: ContentLayer[]; view?: MapVersion['bounds'] | null } & Parts;
     sources: Source[];
     /** What the map draws, by version. */
     maps: Record<string, MapVersion>;
@@ -58,6 +59,7 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                     </Text>
                 </div>
                 {content.summary && <Text className="wrap-anywhere whitespace-pre-wrap">{content.summary}</Text>}
+                <PresentationCharts id={presentation.id} content={content} />
 
                 {presentation.kind === 'map' && (
                     // Published again, the map starts afresh.
