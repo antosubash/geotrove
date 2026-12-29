@@ -1,4 +1,4 @@
-import { Badge, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
@@ -32,6 +32,7 @@ interface WaitingDraft {
     id: string;
     presentation: { kind: PresentationKind; title: string };
     owner: string;
+    asks: Asks;
     note: string | null;
     created_at: string;
 }
@@ -66,7 +67,7 @@ export default function Reviews({ reviews }: { reviews: List }) {
                     </Heading>
                     <Text className="mt-2">
                         {t(
-                            'Someone has to look at a dataset before everyone gets it. Open each one, look at all that is listed, and decide. Until then you can see it, and its owner sees that you opened it.',
+                            'Someone has to look at what goes to everyone. Open each one, look at everything in it, and decide. Until then you can see it. The owner of a dataset sees that you opened it.',
                         )}
                     </Text>
                 </div>
@@ -107,19 +108,27 @@ export default function Reviews({ reviews }: { reviews: List }) {
     );
 }
 
-function Draft({ review: { presentation, owner, note, created_at } }: { review: WaitingDraft }) {
+function Draft({ review: { id, presentation, asks, owner, note, created_at } }: { review: WaitingDraft }) {
     return (
         <Card size="sm" className="flex flex-col gap-2">
             <div className="flex">
                 <Badge size="sm">{t(kindNames[presentation.kind])}</Badge>
             </div>
             <Heading level={2} className="wrap-anywhere">
-                {presentation.title}
+                <Link href={`/reviews/${id}`}>{presentation.title}</Link>
             </Heading>
             <Text size="sm" className="wrap-anywhere">
                 {t('Sent by :name on :date', { name: owner, date: day(created_at) })}
             </Text>
+            {asked(asks).map((line) => (
+                <Text key={line} variant="strong" className="wrap-anywhere">
+                    {line}
+                </Text>
+            ))}
             {note && <Text className="whitespace-pre-line wrap-anywhere">{t('“:text”', { text: note })}</Text>}
+            <Button href={`/reviews/${id}`} className="self-start">
+                {t('Read and decide')}
+            </Button>
         </Card>
     );
 }

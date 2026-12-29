@@ -3,10 +3,13 @@ import { Head, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import Plain from '@/components/Plain';
+import ReviewState from '@/components/ReviewState';
+import SendForReview from '@/components/SendForReview';
 import AppLayout from '@/layouts/AppLayout';
 import { msg, rich, t } from '@/lib/i18n';
 import { type PresentationKind, type Used, whyMissing } from '@/lib/presentation';
 import type { ProjectAccess } from '@/lib/project';
+import type { Review } from '@/lib/reviews';
 
 interface Project {
     id: string;
@@ -30,6 +33,8 @@ interface Props {
     used: Used[];
     /** The group of the institute that looks at what goes to everyone, if there is one. */
     reviewers: string | null;
+    /** What the author has sent, and what became of it. */
+    review: Review | null;
 }
 
 const readers: Record<ProjectAccess, string> = {
@@ -39,21 +44,23 @@ const readers: Record<ProjectAccess, string> = {
     public: msg('Everyone will see it, also people without an account, with your name.'),
 };
 
-export default function Publish({ presentation, project, projects, used, reviewers }: Props) {
+export default function Publish({ presentation, project, projects, used, reviewers, review }: Props) {
     const form = useForm({
         project: projects.some(({ id }) => id === project?.id) ? project!.id : '',
         confirmed: false,
+        review_note: '',
     });
     const { data } = form;
     // Also of `revision`, which is no field.
     const errors: Partial<Record<string, string>> = form.errors;
     const chosen = projects.find(({ id }) => id === data.project);
     const needsReview = reviewers !== null && chosen?.access === 'public';
+    const waits = review?.approved === null;
 
     function submit(event: FormEvent) {
         event.preventDefault();
         // The revision of this page, which a refused form brings up to date.
-        form.transform((sent) => ({ ...sent, revision: presentation.revision }));
+        form.transform((sent) => ({ ...sent, review: needsReview, revision: presentation.revision }));
         form.post(`/presentations/${presentation.id}/publish`, {
             preserveScroll: true,
             onError: () => form.setData('confirmed', false),
@@ -89,6 +96,8 @@ export default function Publish({ presentation, project, projects, used, reviewe
                     </Text>
                 )}
 
+                {review && review.approved !== true && <ReviewState review={review} isOwner />}
+
                 {projects.length === 0 ? (
                     <Text>
                         {rich('You can publish in :projects, and in those where you are a contributor.', {
@@ -114,13 +123,7 @@ export default function Publish({ presentation, project, projects, used, reviewe
 
                 {chosen && (
                     <>
-                        <Text variant="strong">
-                            {needsReview
-                                ? t(
-                                      'Your institute wants to look first at what everyone gets, and that is not possible here yet. Choose a project that is not public.',
-                                  )
-                                : t(readers[chosen.access])}
-                        </Text>
+                        <Text variant="strong">{t(readers[chosen.access])}</Text>
                         <Missing parts={chosen.missing.flatMap((index) => used[index] ?? [])} />
                         <Checkbox
                             label={t('I have checked who can read it')}
@@ -131,19 +134,39 @@ export default function Publish({ presentation, project, projects, used, reviewe
                     </>
                 )}
 
+                {needsReview && !waits && (
+                    <SendForReview
+                        group={reviewers}
+                        what="draft"
+                        value={data.review_note}
+                        onChange={(review_note) => form.setData('review_note', review_note)}
+                        error={errors.review}
+                        noteError={errors.review_note}
+                    />
+                )}
+                {waits && chosen && (
+                    <Text>
+                        {needsReview
+                            ? t('Take the review back before you send it again.')
+                            : t('If you publish it here, the review ends.')}
+                    </Text>
+                )}
+
                 {/* Near the button, because the top of the page can be out of sight on a phone. */}
                 <div role="alert" className="empty:sr-only">
-                    {(errors.revision || (projects.length === 0 && errors.project)) && (
-                        <Callout variant="warning" heading={errors.revision ?? errors.project} />
+                    {(errors.revision ||
+                        (errors.review && !(needsReview && !waits)) ||
+                        (projects.length === 0 && errors.project)) && (
+                        <Callout variant="warning" heading={errors.revision ?? errors.review ?? errors.project} />
                     )}
                 </div>
                 <div className="flex flex-wrap gap-3">
                     <Button
                         type="submit"
                         variant="primary"
-                        disabled={form.processing || !chosen || needsReview || !data.confirmed}
+                        disabled={form.processing || !chosen || (needsReview && waits) || !data.confirmed}
                     >
-                        {t('Publish')}
+                        {needsReview ? t('Send for review') : t('Publish')}
                     </Button>
                     <Button href={`/presentations/${presentation.id}/edit`} variant="ghost">
                         {t('Back to the draft')}
