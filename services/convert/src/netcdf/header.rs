@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::ops::Range;
 
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -38,6 +39,9 @@ pub struct Variable {
     step_bands: u64,
     /// How many steps the file compresses together.
     pub chunk_steps: u64,
+    /// The sizes of the dimensions other than the two of the grid, and which of them is the time.
+    extra: Vec<u64>,
+    time: Option<usize>,
 }
 
 impl Variable {
@@ -47,6 +51,18 @@ impl Variable {
 
     pub fn band(&self, step: usize) -> u64 {
         self.first_band + step as u64 * self.step_bands
+    }
+
+    /// The part of the variable that holds these steps, as `gdalmdimtranslate -array` takes it.
+    pub fn view(&self, steps: &Range<usize>) -> String {
+        let band = self.band(0) - 1;
+        let part = |(index, &size): (usize, &u64)| match self.time {
+            Some(time) if time == index => format!("{}:{}", steps.start, steps.end),
+            _ => (band / self.extra[index + 1..].iter().product::<u64>() % size).to_string(),
+        };
+        let mut parts: Vec<String> = self.extra.iter().enumerate().map(part).collect();
+        parts.extend([":".to_owned(), ":".to_owned()]);
+        format!("name={},view=[{}]", self.name, parts.join(","))
     }
 
     pub fn pixel_bytes(&self) -> u64 {
@@ -321,7 +337,7 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
         for dimension in &dimensions[dimensions.len() - 2..] {
             if file.dimension(dimension).is_some_and(|d| d.size > LONGEST_AXIS) {
                 return Err(Failure::refused(
-                    "This file has more than 600000 places along one direction of its grid",
+                    "This file has more than 350000 places along one direction of its grid",
                 ));
             }
         }
@@ -370,7 +386,7 @@ fn of_variable(
         }
     }
     // GDAL gives none where the places are not quite evenly spaced.
-    let mut transform = raster.geo_transform.ok_or_else(uneven_grid)?;
+    let transform = raster.geo_transform.ok_or_else(uneven_grid)?;
     if transform[2] != 0.0 || transform[4] != 0.0 {
         return Err(curved());
     }
@@ -382,21 +398,9 @@ fn of_variable(
         None if in_degrees => "EPSG:4326".to_owned(),
         None => return Err(Failure::refused("This file has no coordinate system")),
     };
-    // GDAL turns the rows by the stored numbers, which a negative factor puts the other way round.
-    if [x, y]
-        .iter()
-        .any(|name| file.packed.get(*name).is_some_and(|&(scale, _)| scale <= 0.0))
-    {
-        return Err(Failure::refused(
-            "This file stores its coordinates with a negative factor, which is not supported",
-        ));
-    }
-    if file.packed.contains_key(x) || file.packed.contains_key(y) {
-        transform = file.placed(y, x)?.ok_or_else(uneven_grid)?;
-    }
     let area = Area {
         size: raster.size,
-        transform,
+        transform: file.placed(y, x, transform)?,
         system,
     };
 
@@ -460,6 +464,8 @@ fn of_variable(
                 packing: band.packing(),
                 first_band,
                 step_bands,
+                extra: sizes.clone(),
+                time,
                 chunk_steps: time.and_then(|index| blocks.get(index)).copied().unwrap_or(1),
             }
         })

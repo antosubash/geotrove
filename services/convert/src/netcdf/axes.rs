@@ -9,9 +9,9 @@ use super::header::{Group, SOURCE, cut, is_usable};
 use super::time::Clock;
 use crate::job::{Failure, Tools};
 
-/// A grid of the whole Earth with a place every 70 metres. The list of more places than this
-/// would be too long to read back.
-pub const LONGEST_AXIS: u64 = 600_000;
+/// A grid of the whole Earth with a place every 120 metres. `gdalmdiminfo` lists the places twice,
+/// and more of them than this would be too long to read back.
+pub const LONGEST_AXIS: u64 = 350_000;
 
 #[derive(Deserialize)]
 pub struct Dimension {
@@ -142,25 +142,45 @@ impl File<'_> {
                 .all(|(index, number)| (number - first - step * index as f64).abs() < step.abs() / 4.0))
     }
 
-    /// Where the grid lies, worked out from its places. For packed ones, GDAL does not do this the
-    /// same way in all versions. It gives the rows from north to south, whichever way the file has them.
-    pub fn placed(&mut self, y: &str, x: &str) -> Result<Option<[f64; 6]>, Failure> {
-        let (Some(rows), Some(columns)) = (self.values(y)?, self.values(x)?) else {
-            return Ok(None);
-        };
-        let ends = |name: &str, values: &[Value]| {
-            let unit = self.dimension(name).and_then(|dimension| dimension.about("unit"));
-            let factor = if unit == Some("km") { 1000.0 } else { 1.0 };
-            let first = values.first()?.as_f64()? * factor;
-            let last = values.last()?.as_f64()? * factor;
-            Some((first, last, (last - first) / (values.len().max(2) - 1) as f64))
-        };
-        Ok(ends(x, &columns)
-            .zip(ends(y, &rows))
-            .map(|((left, _, across), (first, last, down))| {
-                let (top, down) = (first.max(last), down.abs());
-                [left - across / 2.0, across, 0.0, top + down / 2.0, 0.0, -down]
-            }))
+    /// Where the grid lies, given where GDAL places it. GDAL places some packed grids, such as
+    /// many projected ones, by the numbers that they stand for, and others by the stored numbers.
+    /// Where it has taken the stored ones, this puts the meant ones in their place.
+    pub fn placed(&mut self, y: &str, x: &str, gdal: [f64; 6]) -> Result<[f64; 6], Failure> {
+        let mut transform = gdal;
+        for (name, [origin, step], is_y) in [(x, [0, 1], false), (y, [3, 5], true)] {
+            let Some(&(scale, offset)) = self.packed.get(name) else {
+                continue;
+            };
+            let Some(values) = self.values(name)? else {
+                continue;
+            };
+            let ends = values
+                .first()
+                .and_then(Value::as_f64)
+                .zip(values.last().and_then(Value::as_f64));
+            let Some((mut first, mut last)) = ends else {
+                continue;
+            };
+            let stored = |value: f64| (value - offset) / scale;
+            // GDAL gives the rows from north to south, which it tells from the stored numbers.
+            if is_y && stored(last) > stored(first) {
+                (first, last) = (last, first);
+            }
+            let between = (values.len().max(2) - 1) as f64;
+            let across = (stored(last) - stored(first)) / between;
+            let edge = stored(first) - across / 2.0;
+            // GDAL turns kilometres into metres for some systems.
+            let is_stored = |factor: &f64| {
+                let near = |a: f64, b: f64| (a - b * factor).abs() <= (across * factor).abs() / 100.0;
+                near(gdal[origin], edge) && near(gdal[step], across)
+            };
+            if let Some(factor) = [1.0, 1000.0].into_iter().find(is_stored) {
+                let across = (last - first) / between;
+                transform[origin] = (first - across / 2.0) * factor;
+                transform[step] = across * factor;
+            }
+        }
+        Ok(transform)
     }
 
     /// The times of a variable, as texts. A time that cannot be read is shown as the file has it.

@@ -5,7 +5,7 @@ use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 use std::path::PathBuf;
 
-use super::header::Variable;
+use super::header::{SOURCE, Variable};
 use crate::job::{Failure, Tools};
 use crate::raster;
 
@@ -111,12 +111,27 @@ fn common_divisor(a: u64, b: u64) -> u64 {
     if b == 0 { a } else { common_divisor(b, a % b) }
 }
 
-/// Reads some time steps from the source into one file, one after the other. A file that is
-/// compressed in blocks of many steps would otherwise be unpacked once for each of them.
+/// Reads some time steps from the source into one file, one after the other.
+///
+/// A file may be compressed in blocks of many steps. Reading its bands one after the other would
+/// then unpack such a block once for each, so several steps are first copied out in one piece.
 pub fn read(tools: &Tools, variable: &Variable, steps: Range<usize>, stored: &str) -> Result<(), Failure> {
+    const COPY: &str = "steps.nc";
+    let damaged = || crate::formats::Format::Netcdf.damaged();
     let [width, height] = variable.area.size.map(|size| size.to_string());
-    let source = variable.source();
-    let bands: Vec<String> = steps.clone().map(|step| variable.band(step).to_string()).collect();
+    let (source, bands): (String, Vec<u64>) = if steps.len() > 1 {
+        let source = format!("NETCDF:{SOURCE}");
+        let view = variable.view(&steps);
+        let args = ["-of", "netCDF", "-array", &view, &source, COPY];
+        if tools.run("gdalmdimtranslate", &args)?.code != 0 {
+            return Err(damaged());
+        }
+        let copy = format!("NETCDF:\"{COPY}\":{}", variable.name);
+        (copy, (1..=steps.len() as u64).collect())
+    } else {
+        (variable.source(), vec![variable.band(steps.start)])
+    };
+    let bands: Vec<String> = bands.iter().map(u64::to_string).collect();
     let mut args = vec![
         "-if",
         "netCDF",
@@ -134,7 +149,10 @@ pub fn read(tools: &Tools, variable: &Variable, steps: Range<usize>, stored: &st
     }
     args.extend([source.as_str(), stored]);
     if tools.run("gdal_translate", &args)?.code != 0 {
-        return Err(crate::formats::Format::Netcdf.damaged());
+        return Err(damaged());
+    }
+    if steps.len() > 1 {
+        fs::remove_file(tools.work().join(COPY))?;
     }
 
     let about = fs::symlink_metadata(tools.work().join(stored))?;

@@ -505,3 +505,114 @@ data: reftime = 0 ; time = 5, 6 ; lat = 0, 10 ; lon = 10, 20 ; v = 1, 2, 3, 4, 5
     // Both steps were read in one go.
     assert_eq!(on_map(&attempt.output("raster-0-1.tif"), 10.0, 0.0), 5.0);
 }
+
+#[test]
+fn packed_projected_and_geostationary_grids_are_placed_where_they_are() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    // The same places as in the projected grid above, stored from north to south with a negative factor.
+    let utm = netcdf(
+        &folder,
+        "packed-utm",
+        r#"
+dimensions: y = 2 ; x = 2 ;
+variables:
+ short y(y) ; y:units = "m" ; y:standard_name = "projection_y_coordinate" ;
+  y:scale_factor = -10000. ; y:add_offset = 5350000. ;
+ short x(x) ; x:units = "m" ; x:standard_name = "projection_x_coordinate" ;
+  x:scale_factor = 10000. ; x:add_offset = 530000. ;
+ int crs ; crs:grid_mapping_name = "transverse_mercator" ; crs:longitude_of_central_meridian = 15. ;
+  crs:latitude_of_projection_origin = 0. ; crs:scale_factor_at_central_meridian = 0.9996 ;
+  crs:false_easting = 500000. ; crs:false_northing = 0. ;
+  crs:semi_major_axis = 6378137. ; crs:inverse_flattening = 298.257223563 ;
+ short h(y, x) ; h:grid_mapping = "crs" ;
+data:
+ y = -1, 0 ; x = 0, 1 ;
+ h = 1, 2, 3, 4 ;
+"#,
+    );
+    let attempt = convert(&converter, &utm);
+    let meta = attempt.meta();
+    assert_close(&meta["bounds"], &[15.337, 48.258, 15.607, 48.438], 0.002);
+    assert_eq!(on_map(&attempt.output("raster-0-0.tif"), 15.405, 48.39), 1.0);
+
+    // As weather satellites write it, in angles seen from the satellite.
+    let geostationary = netcdf(
+        &folder,
+        "geostationary",
+        r#"
+dimensions: y = 2 ; x = 2 ;
+variables:
+ short y(y) ; y:units = "rad" ; y:standard_name = "projection_y_coordinate" ;
+  y:scale_factor = -0.01f ; y:add_offset = 0.08f ;
+ short x(x) ; x:units = "rad" ; x:standard_name = "projection_x_coordinate" ;
+  x:scale_factor = 0.01f ; x:add_offset = -0.03f ;
+ int sat ; sat:grid_mapping_name = "geostationary" ; sat:perspective_point_height = 35786023. ;
+  sat:longitude_of_projection_origin = -75. ; sat:latitude_of_projection_origin = 0. ;
+  sat:semi_major_axis = 6378137. ; sat:semi_minor_axis = 6356752.31414 ; sat:sweep_angle_axis = "x" ;
+ short v(y, x) ; v:grid_mapping = "sat" ;
+data:
+ y = 0, 1 ; x = 0, 1 ;
+ v = 1, 2, 3, 4 ;
+"#,
+    );
+    let attempt = convert(&converter, &geostationary);
+    let bounds: [f64; 4] = serde_json::from_value(attempt.meta()["bounds"].clone()).unwrap();
+    // What GDAL says itself about this file.
+    let source = format!("NETCDF:{}:v", geostationary.display());
+    let output = run(Command::new("gdalwarp")
+        .args(["-q", "-overwrite", "-of", "VRT", "-t_srs", "EPSG:4326"])
+        .args([&source, "/vsistdout/"]));
+    let expected = folder.path().join("expected.vrt");
+    fs::write(&expected, output.stdout).unwrap();
+    let corners = gdalinfo(expected.to_str().unwrap())["cornerCoordinates"].clone();
+    let west_north: [f64; 2] = serde_json::from_value(corners["upperLeft"].clone()).unwrap();
+    let east_south: [f64; 2] = serde_json::from_value(corners["lowerRight"].clone()).unwrap();
+    let expected = [west_north[0], east_south[1], east_south[0], west_north[1]];
+    for (side, (bound, expected)) in bounds.iter().zip(expected).enumerate() {
+        assert!((bound - expected).abs() < 1.0, "side {side}: {bounds:?} and {expected}");
+    }
+}
+
+#[test]
+fn steps_that_the_file_compresses_together_come_out_in_their_order() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    // Two members, three steps in blocks of two, rows from the north and columns from the east.
+    let values: Vec<String> = (0..24).map(|value| value.to_string()).collect();
+    let file = netcdf(
+        &folder,
+        "chunked",
+        &format!(
+            r#"
+dimensions: member = 2 ; time = 3 ; lat = 2 ; lon = 2 ;
+variables:
+ double time(time) ; time:units = "days since 2000-01-01" ;
+ float lat(lat) ; lat:units = "degrees_north" ;
+ float lon(lon) ; lon:units = "degrees_east" ;
+ short v(member, time, lat, lon) ; v:scale_factor = 2. ; v:_ChunkSizes = 1, 2, 2, 2 ; v:_DeflateLevel = 1 ;
+data: time = 0, 1, 2 ; lat = 10, 0 ; lon = 20, 10 ; v = {} ;
+"#,
+            values.join(", ")
+        ),
+    );
+    let attempt = convert(&converter, &file);
+    attempt.meta();
+    for member in 0..2 {
+        for step in 0..3 {
+            let map = attempt.output(&format!("raster-{member}-{step}.tif"));
+            let first = f64::from((member * 3 + step) * 4);
+            // In the order of the file: 10° north before the equator, 20° east before 10°.
+            for (at, (longitude, latitude)) in [(20.0, 10.0), (10.0, 10.0), (20.0, 0.0), (10.0, 0.0)]
+                .into_iter()
+                .enumerate()
+            {
+                assert_eq!(
+                    on_map(&map, longitude, latitude),
+                    (first + at as f64) * 2.0,
+                    "{member} {step} {at}"
+                );
+            }
+        }
+    }
+}
