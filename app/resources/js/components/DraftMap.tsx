@@ -96,6 +96,7 @@ export default function DraftMap(props: DraftMapProps) {
             <EditorLayers
                 layers={content.layers}
                 sources={known}
+                maps={maps}
                 keyOf={keyOf}
                 onChange={(update) => change((draft) => ({ ...draft, layers: update(draft.layers) }))}
             />

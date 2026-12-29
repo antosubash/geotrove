@@ -19,6 +19,7 @@ use crate::jobs::{ConvertVersion, ImportZenodo, TellAboutFile, import_zenodo};
 use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
+use crate::services::zenodo_bundle::{self, Shapefile};
 use crate::services::{details, hex, lost_jobs, storage_use, uploads};
 use crate::validation::Lines;
 
@@ -31,6 +32,8 @@ const LONGEST_DESCRIPTION: usize = 10_000;
 pub enum Use {
     /// The map, or an attachment of another map.
     Map(Kind, &'static str),
+    /// Goes into the archive of a shapefile, or becomes an attachment of another map.
+    Part,
     Attachment,
     /// Above the limit, so it stays on Zenodo.
     TooLarge,
@@ -51,6 +54,37 @@ impl Use {
     }
 }
 
+/// What can become of each file of a record.
+pub fn uses(files: &[File], max_bytes: u64) -> Vec<(&File, Use)> {
+    let shapefiles: Vec<_> = files
+        .iter()
+        .filter_map(|file| Shapefile::of(file, files))
+        .filter(|shapefile| is_taken(shapefile, max_bytes))
+        .collect();
+
+    files
+        .iter()
+        .map(|file| {
+            let becomes = if shapefiles.iter().any(|one| one.shp.name == file.name) {
+                Use::Map(Kind::Vector, "zip")
+            } else if shapefiles
+                .iter()
+                .any(|one| one.beside.iter().any(|part| part.name == file.name))
+            {
+                Use::Part
+            } else {
+                Use::of(file, max_bytes)
+            };
+            (file, becomes)
+        })
+        .collect()
+}
+
+/// Whether the files of a shapefile are not too large together, and its name is not too long.
+fn is_taken(shapefile: &Shapefile, max_bytes: u64) -> bool {
+    shapefile.size().unsigned_abs() <= max_bytes && shapefile.name().chars().count() <= LONGEST_LINE
+}
+
 /// What these files take up together.
 pub fn size_of<'a>(files: impl IntoIterator<Item = &'a File>) -> u64 {
     files
@@ -65,6 +99,7 @@ pub async fn start(
     map: &File,
     (kind, extension): (Kind, &str),
     others: &[&File],
+    parts: Option<&[&File]>,
 ) -> laravel::Result<Dataset> {
     db::transaction(async |_| {
         let files = others.iter().copied().chain([map]);
@@ -97,6 +132,7 @@ pub async fn start(
             version_id: id,
             record_id: record.id,
             checksum: &map.checksum,
+            parts: parts.map(serde_json::to_value).transpose()?,
         })
         .await?;
         for file in others {
@@ -127,12 +163,24 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
     };
     let import = ZenodoImport::find_or_fail(version_id).await?;
 
-    let original = File {
-        name: version.original_name.clone(),
-        size: version.size_bytes,
-        checksum: import.checksum.clone(),
-    };
-    let mut wanted = vec![(version.original_key.clone(), original)];
+    let parts: Option<Vec<File>> = import.parts.map(serde_json::from_value).transpose()?;
+    let mut wanted = Vec::new();
+    // The original that is to be zipped from the parts, unless an earlier attempt has done that.
+    let mut to_zip = None;
+    if let Some(parts) = &parts {
+        if files.size(&version.original_key).await?.is_none() {
+            let waiting = |file: &File| (zenodo_bundle::part_key(version_id, &file.name), file.clone());
+            wanted.extend(parts.iter().map(waiting));
+            to_zip = Some(parts);
+        }
+    } else {
+        let original = File {
+            name: version.original_name.clone(),
+            size: version.size_bytes,
+            checksum: import.checksum.clone(),
+        };
+        wanted.push((version.original_key.clone(), original));
+    }
     wanted.extend(attachments_of(version_id).await?.into_iter().map(|attachment| {
         let file = File {
             name: attachment.name,
@@ -158,12 +206,32 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
         }
     }
 
+    if let Some(parts) = to_zip
+        && !zenodo_bundle::zip(files, version_id, &version.original_key, parts).await?
+    {
+        return Ok(());
+    }
+    let mut zipped = None;
+    if let Some(parts) = &parts {
+        // Before the parts go, so that a retry can still make the original from them.
+        let size = files.size(&version.original_key).await?;
+        let size = size.ok_or_else(|| laravel::Error::msg("the zipped original is gone"))?;
+        zipped = Some(i64::try_from(size)?);
+        for part in parts {
+            storage::disk("s3")?
+                .delete(&zenodo_bundle::part_key(version_id, &part.name))
+                .await?;
+        }
+    }
+
     db::transaction(async |_| {
         let Some(mut version) = importing(version_id).await? else {
             return Ok(());
         };
+        let size_bytes = zipped.unwrap_or(version.size_bytes);
         update!(version {
-            status: Status::Converting
+            status: Status::Converting,
+            size_bytes: size_bytes
         })
         .await?;
         ZenodoImport::query()
@@ -243,10 +311,12 @@ pub async fn remove_leftovers(files: &LargeFiles) -> laravel::Result<usize> {
 async fn remove_files(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
     let attachments = attachments_of(version.id).await?;
     let keys = attachments.iter().map(|attachment| &attachment.key);
-    for key in keys.chain([&version.original_key]) {
+    for key in keys {
         files.abort_unfinished(key).await?;
         storage::disk("s3")?.delete(key).await?;
     }
+    // The original, and the parts it may have been zipped from.
+    files.remove_folder(&format!("originals/{}", version.id)).await?;
 
     Ok(())
 }
@@ -266,6 +336,13 @@ pub async fn attachments_of(version_id: Uuid) -> laravel::Result<Vec<Attachment>
         .filter(Attachment::version_id.eq(version_id))
         .order_by(Attachment::name.asc())
         .get()
+        .await
+}
+
+pub(crate) async fn is_importing(id: Uuid) -> laravel::Result<bool> {
+    DatasetVersion::query()
+        .filter(DatasetVersion::id.eq(id) & DatasetVersion::status.eq(Status::Importing))
+        .exists()
         .await
 }
 
@@ -385,10 +462,7 @@ impl Fetch<'_> {
     }
 
     async fn is_wanted(&self) -> laravel::Result<bool> {
-        DatasetVersion::query()
-            .filter(DatasetVersion::id.eq(self.version_id) & DatasetVersion::status.eq(Status::Importing))
-            .exists()
-            .await
+        is_importing(self.version_id).await
     }
 
     async fn stored_checksum(&self) -> laravel::Result<String> {

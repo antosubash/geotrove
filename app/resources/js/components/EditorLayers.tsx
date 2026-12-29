@@ -2,7 +2,9 @@
 
 import { Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
 
+import EditorLayerParts from '@/components/EditorLayerParts';
 import SortableCard, { useDragOrder } from '@/components/SortableCard';
+import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { moved } from '@/lib/map-draft';
 import { whyMissing, type ContentLayer, type Source } from '@/lib/presentation';
@@ -11,11 +13,13 @@ type EditorLayersProps = {
     /** From bottom to top, as the draft holds them. */
     layers: ContentLayer[];
     sources: Source[];
+    /** By version. A layer has its choices once its version is here. */
+    maps: Record<string, MapVersion>;
     keyOf: (id: string) => string;
     onChange: (update: (layers: ContentLayer[]) => ContentLayer[]) => void;
 };
 
-export default function EditorLayers({ layers, sources, keyOf, onChange }: EditorLayersProps) {
+export default function EditorLayers({ layers, sources, maps, keyOf, onChange }: EditorLayersProps) {
     const drag = useDragOrder((from, to) => onChange((all) => moved(all, from, to)));
 
     const set = (id: string, change: Partial<ContentLayer>) =>
@@ -58,6 +62,13 @@ export default function EditorLayers({ layers, sources, keyOf, onChange }: Edito
                                     value={layer.title ?? ''}
                                     onChange={(event) => set(key, { title: event.target.value || null })}
                                 />
+                                {maps[layer.version_id] && (
+                                    <EditorLayerParts
+                                        map={maps[layer.version_id]!}
+                                        layer={layer}
+                                        onChange={(change) => set(key, change)}
+                                    />
+                                )}
                                 <label className="flex flex-col gap-1 text-sm font-medium text-zinc-800 dark:text-zinc-100">
                                     <span className="flex justify-between">
                                         {t('Layer opacity')}

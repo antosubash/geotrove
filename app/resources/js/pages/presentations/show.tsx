@@ -2,9 +2,9 @@ import { Button, Heading, Link, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 import Dashboard from '@/components/Dashboard';
 import Markdown from '@/components/Markdown';
-import PresentationCharts, { type Parts } from '@/components/PresentationCharts';
 import ReadersMap from '@/components/ReadersMap';
 import Status from '@/components/Status';
+import Story from '@/components/Story';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
 import type { MapVersion } from '@/lib/dataset-map';
@@ -13,6 +13,7 @@ import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
 import type { ContentTile } from '@/lib/map-draft';
 import { mapLayers, type ContentLayer, type PresentationKind, type Source } from '@/lib/presentation';
+import type { ReadSection } from '@/lib/story';
 
 interface Props {
     presentation: {
@@ -28,7 +29,7 @@ interface Props {
         summary: string;
         layers?: ContentLayer[];
         view?: MapVersion['bounds'] | null;
-        sections: Parts['sections'];
+        sections: ReadSection[];
         tiles: ContentTile[];
     };
     sources: Source[];
@@ -47,7 +48,7 @@ export default function Show({ presentation, content, sources, maps, is_author, 
         <AppLayout>
             <Head title={content.title} />
 
-            <div className={`flex flex-col gap-6 ${presentation.kind === 'dashboard' ? 'max-w-6xl' : 'max-w-3xl'}`}>
+            <div className={`flex flex-col gap-6 ${presentation.kind === 'map' ? 'max-w-3xl' : 'max-w-6xl'}`}>
                 <Status message={status} />
 
                 <div>
@@ -65,7 +66,16 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                     </Text>
                 </div>
                 {content.summary && <Markdown text={content.summary} />}
-                {presentation.kind === 'story' && <PresentationCharts id={presentation.id} content={content} />}
+                {presentation.kind === 'story' && (
+                    // Published again, the story starts afresh.
+                    <Story
+                        key={presentation.published_at}
+                        id={presentation.id}
+                        content={content}
+                        maps={maps}
+                        sources={sources}
+                    />
+                )}
                 {presentation.kind === 'dashboard' && (
                     <Dashboard
                         // Published again, it starts afresh.
