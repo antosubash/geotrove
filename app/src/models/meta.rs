@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use crate::models::{DatasetVersion, Kind, Status};
+use crate::models::{Class, DatasetVersion, Kind, Status};
 
 /// The last zoom level of the converter's map grid.
 const LAST_ZOOM: u8 = 24;
@@ -31,6 +31,9 @@ pub struct RasterMeta {
     #[serde(flatten)]
     pub extent: Extent,
     pub source: RasterSource,
+    /// The classes that the file brings along, which the map draws until a style is saved.
+    #[serde(default)]
+    pub classes: Vec<Class>,
     /// Only for a file with more than one map, such as NetCDF. The other fields are about the first map then.
     pub series: Option<Series>,
 }

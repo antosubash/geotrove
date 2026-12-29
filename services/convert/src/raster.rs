@@ -10,6 +10,8 @@ use serde_json::Value;
 use crate::grid::Grid;
 use crate::job::{Failure, Tools};
 
+mod classes;
+
 pub const OUTPUT: &str = "raster.tif";
 
 const DAMAGED: &str = "This file is damaged or is not a GeoTIFF";
@@ -291,6 +293,9 @@ pub struct Meta {
     pub maxzoom: u32,
     pub bounds: [f64; 4],
     pub source: Source,
+    /// The classes that the file brings along.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<classes::Class>,
 }
 
 pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
@@ -303,7 +308,11 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
         Some(range) => range,
         None => full_range(tools, OUTPUT)?.ok_or_else(|| Failure::refused(NOTHING_TO_SHOW))?,
     };
-    describe(&output, &plan.grid, plan.source.clone(), range)
+    let mut meta = describe(&output, &plan.grid, plan.source.clone(), range)?;
+    if plan.source.bands == 1 {
+        meta.classes = classes::of(tools)?;
+    }
+    Ok(meta)
 }
 
 /// What the app is told about a map that was made from the given source.
@@ -329,6 +338,7 @@ fn describe(output: &Info, grid: &Grid, source: Source, (min, max): (f64, f64)) 
         maxzoom: grid.zoom,
         bounds: grid.bounds,
         source,
+        classes: Vec::new(),
     })
 }
 

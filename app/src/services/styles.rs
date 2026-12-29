@@ -503,7 +503,8 @@ pub async fn fitted(version: &DatasetVersion, meta: &Meta, colouring: Option<Col
 
 /// The style that a version is shown with, and whether it is its own. A version without one takes
 /// that of the newest earlier version that has one and is shown, so that a corrected file keeps its
-/// look. A style of a later or unshown version never counts.
+/// look. A style of a later or unshown version never counts. Without any, a raster is drawn in the
+/// classes that its file brings along, if it has some.
 pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool)>> {
     if let Some(saved) = VersionStyle::query()
         .filter(VersionStyle::version_id.eq(version.id))
@@ -535,8 +536,23 @@ pub async fn of(version: &DatasetVersion) -> laravel::Result<Option<(Style, bool
 
     match saved.into_iter().next() {
         Some(saved) => Ok(Some((serde_json::from_value(saved.style)?, false))),
-        None => Ok(None),
+        None => Ok(of_file(version).map(|style| (style, false))),
     }
+}
+
+/// The classes that the converter found in the file, if they make a style that could be saved.
+fn of_file(version: &DatasetVersion) -> Option<Style> {
+    // The rest of the page does not need them.
+    let meta = Meta::of(version).ok()?;
+    let Meta::Raster(raster) = &meta else {
+        return None;
+    };
+    let classes = raster.classes.clone();
+    if classes.is_empty() {
+        return None;
+    }
+
+    check(Style::Classes { classes }, &meta, None).ok()
 }
 
 /// Stores a checked style. The right to edit counts at this moment: checking a style can take a while.
