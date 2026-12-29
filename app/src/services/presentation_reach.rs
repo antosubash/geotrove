@@ -126,7 +126,15 @@ async fn photos_in(author: &Visitor, content: &Content) -> laravel::Result<Vec<U
     let mut groups = BTreeSet::new();
     for id in content.photos().map(|photo| photo.image_id) {
         let image = images.iter().find(|image| image.id == id);
-        let group = image.map(|image| (image.dataset_id, !presented.contains(&id), !licensed.contains(&id)));
+        let seen_by = match image {
+            Some(image) => Some(image.dataset.seen_by().await?),
+            None => None,
+        };
+        // Only for what everyone would get is the licence what keeps someone out.
+        let group = image.map(|image| {
+            let is_licence_closed = seen_by == Some(SeenBy::Everyone) && !licensed.contains(&id);
+            (image.dataset_id, !presented.contains(&id), is_licence_closed)
+        });
         // One entry also for all that are gone.
         if !groups.insert(group) {
             continue;
@@ -144,9 +152,6 @@ async fn photos_in(author: &Visitor, content: &Content) -> laravel::Result<Vec<U
             used.push(entry);
             continue;
         };
-        let seen_by = image.dataset.seen_by().await?;
-        // Only then is the licence what keeps someone out.
-        let is_licence_closed = is_licence_closed && seen_by == SeenBy::Everyone;
         used.push(Used {
             dataset: Some(Named {
                 id: image.dataset_id,
