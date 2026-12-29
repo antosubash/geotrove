@@ -7,6 +7,7 @@ use laravel::http::{Next, Response, middleware};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
+use super::api::by_address;
 use super::count_in_turn::count_in_turn;
 use crate::models::User;
 use crate::policies::Visitor;
@@ -26,9 +27,9 @@ pub async fn limit_guest_tiles(auth: Auth<User>, request: Request, next: Next) -
 pub async fn limit_api_tiles(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
     let token = auth.token().await?;
     if token.is_none() && request.headers().contains_key(header::AUTHORIZATION) {
-        let key = format!("api:ip:{}", request.ip_network());
+        let (key, limit) = by_address(&request);
 
-        return count_in_turn(&key, Limit::per_minute(60), request, next).await;
+        return count_in_turn(&key, limit, request, next).await;
     }
     if Visitor::of(&auth).await?.account().is_some()
         && let Some(token) = token
