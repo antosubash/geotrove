@@ -11,6 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/release-3.md](docs/plans/release-3.md) is the plan for release 3: maps with several layers, stories, dashboards, maps on other websites, and AI inside the app.
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
+- [docs/plans/new-look.md](docs/plans/new-look.md) is the plan for the new look of the pages, with its designs. Read it before you change a layout.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
 **Status:** what works now. Add what you build as a line of its own, so that two pull requests seldom change the same line.
@@ -108,6 +109,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The editor of a map offers a newer version of a dataset, and says what the map would lose with it.
 - A dataset page starts a map with that dataset.
 - Administrators are warned by email and on their screens when something breaks.
+- The page of a project shows what its owner wrote about it, then the map, story or dashboard that they put first, the others and its datasets. The start page shows the newest public ones, and a dataset page those that show it.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.
 

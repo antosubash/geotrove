@@ -160,6 +160,8 @@ A dataset can belong to a project and has numbered versions. The project can nar
 | Presentation (release 3) | Kind, author, project, draft, published content |
 | Log entry | Who, what, which dataset, when, through which connection |
 
+The pages get a new look, in which the map fills the screen and the rest lies over it or beside it. The [plan](plans/new-look.md) has its designs and steps.
+
 Release 1 has six screens:
 
 - **Catalog:** search by word, place, time, type, keyword and licence, in a chosen order, with a map of dataset outlines.

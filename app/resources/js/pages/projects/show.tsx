@@ -1,16 +1,30 @@
-import { Button, Card, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Card, Heading, Separator, Text, type PaginationProps } from '@fluxui-dev/react';
 import { Head, Link, usePage } from '@inertiajs/react';
 
 import CopyField from '@/components/CopyField';
+import Markdown from '@/components/Markdown';
+import PagesOfList from '@/components/PagesOfList';
+import PresentationCards from '@/components/PresentationCards';
+import ProjectAbout from '@/components/ProjectAbout';
 import Status from '@/components/Status';
 import ProjectMembers, { type Member } from '@/components/ProjectMembers';
 import ProjectSettings from '@/components/ProjectSettings';
+import Waiting from '@/components/WaitingForReview';
 import AppLayout from '@/layouts/AppLayout';
 import type { ProjectAccess } from '@/lib/project';
 import { t, tc } from '@/lib/i18n';
+import type { PresentationEntry } from '@/lib/presentation';
 
 interface Props {
-    project: { id: string; name: string; access: ProjectAccess; owner: string };
+    project: { id: string; name: string; access: ProjectAccess; owner: string; about: string };
+    /** The one that the owner put first, if it is published here and this person may see it. */
+    leading: PresentationEntry | null;
+    /** The others that this person may see. */
+    presentations: NonNullable<PaginationProps['paginator']> & { data: PresentationEntry[] };
+    /** Those of this person that wait for a review before they are published here. */
+    waiting: PresentationEntry[];
+    /** What the owner can put first. */
+    choices: PresentationEntry[];
     is_owner: boolean;
     /** Where other maps find its photos, if everyone may see some. */
     photos_address: string | null;
@@ -27,8 +41,21 @@ interface Props {
     published: number;
 }
 
-export default function Show({ project, is_owner, photos_address, datasets, members, groups, published }: Props) {
+export default function Show({
+    project,
+    leading,
+    presentations,
+    choices,
+    waiting,
+    is_owner,
+    photos_address,
+    datasets,
+    members,
+    groups,
+    published,
+}: Props) {
     const { status } = usePage().props;
+    const shown = [...(leading ? [leading] : []), ...presentations.data];
 
     return (
         <AppLayout>
@@ -47,6 +74,23 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
                     </Text>
                 </div>
 
+                {project.about && <Markdown text={project.about} />}
+
+                <Waiting presentations={waiting} />
+
+                {shown.length > 0 && (
+                    <section className="flex flex-col gap-3" aria-labelledby="presentations">
+                        <Heading size="lg" level={2} id="presentations">
+                            {t('Maps, stories and dashboards')}
+                        </Heading>
+                        <PresentationCards presentations={shown} />
+                        <PagesOfList of={presentations} name="shown" />
+                    </section>
+                )}
+
+                <Heading size="lg" level={2}>
+                    {t('Datasets')}
+                </Heading>
                 {datasets.data.length === 0 ? (
                     <Text>
                         {t('There are no datasets here that you can see.')}
@@ -94,9 +138,18 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
                 {is_owner && (
                     <>
                         <Separator />
-                        <ProjectMembers projectId={project.id} members={members} groups={groups} />
-                        <Separator />
-                        <ProjectSettings project={project} published={published} />
+                        <details>
+                            <summary className="cursor-pointer py-2 font-medium text-zinc-800 dark:text-white">
+                                {t('Settings and members')}
+                            </summary>
+                            <div className="mt-4 flex flex-col gap-6">
+                                <ProjectAbout project={project} choices={choices} leading={leading} />
+                                <Separator />
+                                <ProjectMembers projectId={project.id} members={members} groups={groups} />
+                                <Separator />
+                                <ProjectSettings project={project} published={published} />
+                            </div>
+                        </details>
                     </>
                 )}
             </div>

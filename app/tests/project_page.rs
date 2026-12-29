@@ -1,0 +1,313 @@
+//! The page of a project, and the other pages that show what is published in it.
+mod support;
+
+use app::models::{Presentation, PresentationKind, Project, ProjectAccess, Role, User};
+use laravel::model::update;
+use laravel::testing::prelude::*;
+use support::presentation_reviewing::{Case, open_to_everyone};
+use support::presentations::{draft_by, publish_in, vector_of};
+use support::{dataset_of, member, project_of, tag, user};
+
+async fn published(author: &User, project: &Project, content: serde_json::Value) -> laravel::Result<Presentation> {
+    let mut made = draft_by(author, PresentationKind::Story, &content).await?;
+    publish_in(&mut made, project).await?;
+
+    Ok(made)
+}
+
+#[laravel::test]
+async fn the_page_lists_what_the_reader_may_see_and_counts_only_that(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
+    let open = published(
+        &owner,
+        &project,
+        json!({ "title": "Open story", "summary": "About snow." }),
+    )
+    .await?;
+    let mut held = published(&owner, &project, json!({ "title": "Held story" })).await?;
+    update!(held { for_everyone: false }).await?;
+    draft_by(&owner, PresentationKind::Map, &json!({ "title": "Only a draft" })).await?;
+    let url = format!("/projects/{}", project.id);
+
+    let page = app.get(&url).await;
+    page.assert_inertia()
+        .equals("presentations.total", 1)
+        .equals("presentations.data.0.id", open.id.to_string())
+        .equals("presentations.data.0.title", "Open story")
+        .equals("presentations.data.0.summary", "About snow.")
+        .equals("presentations.data.0.kind", "story")
+        .equals("leading", None::<String>);
+    assert!(!page.text().contains("Held story") && !page.text().contains("Only a draft"));
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("presentations.total", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_owner_chooses_one_that_leads_while_it_is_published_there(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
+    let other = project_of(&owner, ProjectAccess::Public).await?;
+    let mut first = published(&owner, &project, json!({ "title": "First" })).await?;
+    published(&owner, &project, json!({ "title": "Second" })).await?;
+    let elsewhere = published(&owner, &other, json!({ "title": "Elsewhere" })).await?;
+    let url = format!("/projects/{}", project.id);
+    let choose = |id: String| app.patch(&url).acting_as(&owner).form(&[("leading", id)]);
+
+    choose(elsewhere.id.to_string()).await.assert_invalid(&["leading"]);
+    choose(first.id.to_string()).await.assert_valid(&[]);
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("leading.id", first.id.to_string())
+        // Not a second time among the others.
+        .equals("presentations.total", 1);
+
+    publish_in(&mut first, &other).await?;
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("leading", None::<String>)
+        .equals("presentations.total", 1);
+
+    publish_in(&mut first, &project).await?;
+    choose(String::new()).await.assert_valid(&[]);
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("leading", None::<String>)
+        .equals("presentations.total", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_leading_one_is_not_named_to_who_may_not_see_it(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
+    let mut made = published(&owner, &project, json!({ "title": "Held story" })).await?;
+    let url = format!("/projects/{}", project.id);
+    app.patch(&url)
+        .acting_as(&owner)
+        .form(&[("leading", made.id.to_string())])
+        .await
+        .assert_valid(&[]);
+    update!(made { for_everyone: false }).await?;
+
+    let page = app.get(&url).await;
+    page.assert_inertia()
+        .equals("leading", None::<String>)
+        .equals("presentations.total", 0);
+    assert!(!page.text().contains("Held story") && !page.text().contains(&made.id.to_string()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_owner_writes_what_the_project_is_about(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
+    let url = format!("/projects/{}", project.id);
+    let write = |text: String| app.patch(&url).acting_as(&owner).form(&[("about", text)]);
+
+    write("x".repeat(10_001)).await.assert_invalid(&["about"]);
+    write("## Snow\n\nWe **measure** it.".into()).await.assert_valid(&[]);
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("project.about", "## Snow\n\nWe **measure** it.");
+
+    // A form that sends only the name leaves the text alone.
+    app.patch(&url)
+        .acting_as(&owner)
+        .form([("name", "Winter")])
+        .await
+        .assert_valid(&[]);
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("project.about", "## Snow\n\nWe **measure** it.");
+
+    write(String::new()).await.assert_valid(&[]);
+    app.get(&url).await.assert_inertia().equals("project.about", "");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_shared_link_names_only_what_guests_may_open(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let mut project = project_of(&owner, ProjectAccess::Public).await?;
+    let made = published(
+        &owner,
+        &project,
+        json!({ "title": "Snow story", "summary": "Forty winters." }),
+    )
+    .await?;
+    update!(project {
+        about: "## Snow\n\n1. We **measure** `it`, *yearly*, [since 1980](https://example.org/x).".to_owned()
+    })
+    .await?;
+    let pages = [
+        format!("/projects/{}", project.id),
+        format!("/presentations/{}", made.id),
+    ];
+    let default = tag(&app.get("/login").await, "og:description");
+
+    let page = app.get(&pages[0]).await;
+    assert!(tag(&page, "og:title").starts_with("Alpine water"));
+    assert_eq!(tag(&page, "og:description"), "Snow We measure it, yearly, since 1980.");
+    let page = app.get(&pages[1]).await;
+    assert!(tag(&page, "og:title").starts_with("Snow story"));
+    assert_eq!(tag(&page, "og:description"), "Forty winters.");
+
+    update!(project {
+        access: ProjectAccess::Internal
+    })
+    .await?;
+    for url in &pages {
+        // The owner can still open it. A page that they save or forward tells nothing.
+        let page = app.get(url).acting_as(&owner).await;
+        page.assert_ok();
+        assert_eq!(tag(&page, "og:title"), laravel::config().app.name);
+        assert_eq!(tag(&page, "og:description"), default);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_start_page_shows_the_three_newest_that_everyone_may_see(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let open = project_of(&owner, ProjectAccess::Public).await?;
+    let closed = project_of(&owner, ProjectAccess::Shared).await?;
+    for title in ["Oldest", "Older", "Newer", "Newest"] {
+        published(&owner, &open, json!({ "title": title })).await?;
+        app.travel(1.days());
+    }
+    published(&owner, &closed, json!({ "title": "For members" })).await?;
+
+    // The same for someone who is signed in.
+    for page in [app.get("/").await, app.get("/").acting_as(&owner).await] {
+        page.assert_inertia()
+            .has_count("presentations", 3)
+            .equals("presentations.0.title", "Newest")
+            .equals("presentations.2.title", "Older");
+        assert!(!page.text().contains("For members"));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_dataset_page_lists_those_that_show_it(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let author = user().await?;
+    let dataset = dataset_of(&owner).await?;
+    let mut version = vector_of(&dataset).await?;
+    let project = project_of(&author, ProjectAccess::Shared).await?;
+    let content = json!({ "title": "Rain map", "layers": [{ "id": "a", "version_id": version.id }] });
+    published(&author, &project, content).await?;
+    let noted = published(&author, &project, json!({ "title": "Other data" })).await?;
+    let url = format!("/datasets/{}", dataset.id);
+    let shown = async || app.get(&url).acting_as(&owner).await;
+
+    // The owner of the data may not see what is published in a project that they are not in.
+    shown().await.assert_inertia().has_count("presentations", 0);
+    member(&project, &owner, Role::Viewer, None).await?;
+    shown()
+        .await
+        .assert_inertia()
+        .has_count("presentations", 1)
+        .equals("presentations.0.title", "Rain map");
+    assert!(!shown().await.text().contains(&noted.id.to_string()));
+
+    // Its readers get no layer of a withdrawn version, so the page does not say that it shows the data.
+    update!(version {
+        withdrawn_at: laravel::now()
+    })
+    .await?;
+    shown().await.assert_inertia().has_count("presentations", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_author_sees_there_what_waits_for_a_review(app: Application) -> laravel::Result<()> {
+    let case = Case::story(app).await?;
+    let owner = user().await?;
+    let mut project = Project::find_or_fail(case.project.id).await?;
+    update!(project { owner_id: owner.id }).await?;
+    member(&project, &case.author, Role::Contributor, None).await?;
+    let url = format!("/projects/{}", project.id);
+    let of = async |person: &User| case.app.get(&url).acting_as(person).await;
+
+    of(&case.author).await.assert_inertia().has_count("waiting", 0);
+    let review = case.send().await?;
+
+    of(&case.author)
+        .await
+        .assert_inertia()
+        .has_count("waiting", 1)
+        .equals("waiting.0.id", case.made.id.to_string())
+        .equals("waiting.0.title", "Rain")
+        .equals("presentations.total", 0);
+    // Nobody else learns that something is coming.
+    for page in [of(&owner).await, case.app.get(&url).await] {
+        page.assert_inertia().has_count("waiting", 0);
+        assert!(!page.text().contains("Rain"));
+    }
+
+    case.approve(&review).await.assert_valid(&[]);
+    of(&case.author)
+        .await
+        .assert_inertia()
+        .has_count("waiting", 0)
+        .equals("presentations.total", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_title_comes_only_from_what_the_reader_gets(app: Application) -> laravel::Result<()> {
+    let case = Case::story(app).await?;
+    case.publish_approved().await?;
+    let guest = case.app.get(format!("/projects/{}", case.project.id)).await;
+    guest.assert_inertia().equals("presentations.data.0.title", "Rain");
+    case.app
+        .get("/")
+        .await
+        .assert_inertia()
+        .equals("presentations.0.title", "Rain");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_dataset_that_opens_after_the_review_names_nothing_to_guests(app: Application) -> laravel::Result<()> {
+    let case = Case::story(app).await?;
+    let dataset = dataset_of(&case.author).await?;
+    let version = vector_of(&dataset).await?;
+    case.save(&json!({ "title": "Rain", "layers": [{ "id": "a", "version_id": version.id }] }))
+        .await?;
+    case.publish_approved().await?;
+    open_to_everyone(&dataset).await?;
+    let url = format!("/datasets/{}", dataset.id);
+
+    let guest = case.app.get(&url).await;
+    guest.assert_inertia().has_count("presentations", 0);
+    assert!(!guest.text().contains(&case.made.id.to_string()));
+    case.app
+        .get(&url)
+        .acting_as(&case.author)
+        .await
+        .assert_inertia()
+        .has_count("presentations", 1);
+
+    Ok(())
+}
