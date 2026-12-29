@@ -149,3 +149,17 @@ fn odd_names_and_binary_columns_are_no_problem() {
     assert_eq!(dash.meta()["layers"][0]["name"], "-point");
     assert_eq!(layers_in_first_tile(&dash.output("vector.pmtiles"))[0].0, "-point");
 }
+
+/// GDAL reads a number that does not fit its column's type, such as 100000 in a `SMALLINT`. A copy
+/// with that type would cut it.
+#[test]
+fn a_number_too_large_for_its_column_is_drawn_as_the_file_holds_it() {
+    let converter = Converter::start();
+    let attempt = converter.convert(&fixture("oversized.gpkg"));
+    attempt.meta();
+    let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
+    let properties = &tile[0].1[0]["properties"];
+    assert_eq!(properties["small"], 100_000);
+    assert_eq!(properties["single"], 0.1);
+    assert_eq!(properties["flag"], true);
+}
