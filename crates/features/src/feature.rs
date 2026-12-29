@@ -5,6 +5,7 @@ use flatgeobuf::{ColumnType, Geometry, GeometryType, read_geometry, size_prefixe
 use geo::{Intersects, Rect, coord};
 use geozero::geo_types::GeoWriter;
 use geozero::geojson::GeoJsonWriter;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use crate::{Column, Damaged, FeatureError};
@@ -65,6 +66,8 @@ pub(crate) fn read(
     }
     let mut written = Vec::new();
     read_geometry(&mut GeoJsonWriter::new(&mut written), &shape, kind).map_err(unreadable)?;
+    // Some kinds of shape are written without their type, which is no JSON. This builds nothing to find out.
+    serde_json::from_slice::<IgnoredAny>(&written).map_err(|_| Damaged("a shape cannot be read"))?;
     let geometry = String::from_utf8(written).map_err(|_| Damaged("a shape cannot be read"))?;
 
     let mut values = values(feature.properties().map_or(&[][..], |values| values.bytes()), columns)?;

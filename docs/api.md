@@ -98,7 +98,7 @@ ogrinfo -al "OAPIF:$GEOTROVE/api/datasets/$DATASET/features"
 - Coordinates are longitude and latitude.
 - Follow the link `next` for the next page. If a new version is released in between, it answers 409: start again from the first page.
 - A page may hold fewer shapes than `limit` and still have a `next`.
-- 422 says that the shapes could not be read in time or in the memory there is. Ask for fewer at a time.
+- 422 says that the shapes could not be read in time or in the memory there is. Ask for fewer at a time, or for a smaller box.
 - Rows without a shape are not here, and a shape of more than 64 MiB is left out.
 - `datetime` changes nothing, because the shapes have no time of their own.
 - To filter by column, [ask a question](#questions-about-the-data).

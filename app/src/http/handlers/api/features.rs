@@ -1,6 +1,6 @@
-use geotrove_features::{Asked, BoundingBox, MOST_FEATURES};
 use std::pin::pin;
 
+use geotrove_features::{Asked, BoundingBox, MOST_FEATURES};
 use laravel::auth::Auth;
 use laravel::axum::body::Bytes;
 use laravel::axum::http::{Method, header};
