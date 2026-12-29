@@ -30,6 +30,14 @@ describe('a section of a story', () => {
         expect(withoutGoneLayers(draft)).toBe(draft);
     });
 
+    it('loses its chart with the dataset of it', () => {
+        const chart = { id: 'c', version_id: 'a', question: {} };
+        const section = { ...newSection(draft), chart };
+        const of = (layers: Draft['layers']) => withoutGoneLayers({ ...draft, layers, sections: [section] });
+        expect(of(draft.layers).sections![0]!.chart).toBe(chart);
+        expect(of([layer('b', true)]).sections![0]!.chart).toBeNull();
+    });
+
     it('is named after its first words', () => {
         expect(firstWords('\n## The dry spring\n\nIt began')).toBe('The dry spring');
         expect(firstWords('')).toBe('');

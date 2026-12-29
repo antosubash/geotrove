@@ -9,10 +9,10 @@ import { DraftChanged, DraftStatus, DraftTexts } from '@/components/DraftParts';
 import EditorSection from '@/components/EditorSection';
 import type { TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
-import { t } from '@/lib/i18n';
+import { t, tc } from '@/lib/i18n';
 import { moved, type Draft } from '@/lib/map-draft';
 import type { Source } from '@/lib/presentation';
-import { MOST_SECTIONS, newSection, withoutGoneLayers } from '@/lib/story-draft';
+import { chartsOf, MOST_SECTIONS, newSection, withoutGoneLayers } from '@/lib/story-draft';
 import { useDraft } from '@/lib/use-draft';
 import { useLatestReload } from '@/lib/use-latest-reload';
 
@@ -72,7 +72,19 @@ export default function StoryEditor(props: StoryEditorProps) {
             <DraftMap
                 content={content}
                 state={state}
-                change={(next) => change((draft) => withoutGoneLayers(next(draft)))}
+                change={(next) =>
+                    change((draft) => {
+                        const tidied = withoutGoneLayers(next(draft));
+                        const lost = chartsOf(draft) - chartsOf(tidied);
+                        const question = tc(
+                            lost,
+                            'This also removes :count chart of this dataset from the sections.',
+                            'This also removes :count charts of this dataset from the sections.',
+                        );
+
+                        return lost > 0 && !window.confirm(question) ? draft : tidied;
+                    })
+                }
                 keyOf={key}
                 sources={sources}
                 maps={maps}

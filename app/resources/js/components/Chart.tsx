@@ -8,6 +8,7 @@ import {
     groupName,
     lineOf,
     measureName,
+    questionKey,
     valueOf,
     valueText,
     type Answer,
@@ -36,7 +37,12 @@ interface Props {
 export default function Chart({ chart, kind, title, presentationId }: Props) {
     const [tries, setTries] = useState(0);
     // What is asked. An answer to anything else is not shown.
-    const asking = JSON.stringify([presentationId, chart, tries]);
+    // An author's chart is asked of the file, where neither its id nor the way the question is written matters.
+    const asking = JSON.stringify([
+        presentationId,
+        presentationId ? chart : { version_id: chart.version_id, question: JSON.parse(questionKey(chart.question)) },
+        tries,
+    ]);
     const [answered, setAnswered] = useState<{ to: string; asked: Asked }>();
     const asked = answered?.to === asking ? answered.asked : undefined;
 

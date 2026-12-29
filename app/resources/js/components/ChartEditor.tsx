@@ -5,6 +5,7 @@ import Chart from '@/components/Chart';
 import {
     groupingOf,
     measures,
+    questionKey,
     type Calculation,
     type ChartKind,
     type ChartPart,
@@ -57,7 +58,8 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
     const grouping = groupingOf(question);
     const by = columns.find((column) => column.name === grouping?.column);
     const change = (changed: Question) => onChange(changed, kind);
-    const asked = JSON.stringify([kind, chart.version_id, question]);
+    // Not the id of the chart, which the server changes when it first saves it.
+    const asked = JSON.stringify([kind, chart.version_id, questionKey(question)]);
 
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -108,7 +110,7 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
             )}
             {kind !== 'number' && by && (
                 <Steps
-                    key={JSON.stringify([chart.version_id, chart.id, layer?.layer, by.name])}
+                    key={JSON.stringify([chart.version_id, layer?.layer, by.name])}
                     question={question}
                     column={by}
                     onChange={change}

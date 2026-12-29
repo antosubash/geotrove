@@ -12,7 +12,7 @@ import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { newId, viewOf, type ContentSection, type Draft } from '@/lib/map-draft';
 import { mapLayers, type ContentLayer, type Source } from '@/lib/presentation';
-import { layersAt } from '@/lib/story';
+import { cameraOf, layersAt } from '@/lib/story';
 import { firstWords } from '@/lib/story-draft';
 
 type EditorSectionProps = {
@@ -70,7 +70,7 @@ export default function EditorSection(props: EditorSectionProps) {
                     icon={TrashIcon}
                     aria-label={t('Remove section :number', { number })}
                     onClick={() => {
-                        const holds = section.text.trim() !== '' || section.chart;
+                        const holds = section.text.trim() !== '' || section.chart || section.view;
                         if (!holds || window.confirm(t('Remove section :number with all that it holds?', { number }))) {
                             onRemove();
                         }
@@ -101,6 +101,20 @@ function SectionMap({ section, content, keyOf, sources, maps, onChange }: Editor
     const [ready, setReady] = useState(false);
     const [ended, setEnded] = useState<string[]>([]);
     const layers = layersAt(content.layers, section).map((layer) => ({ ...layer, id: keyOf(layer.id) }));
+    // The map keeps its place on its own, so a view that is forgotten has to be left.
+    const forget = () => {
+        onChange((one) => ({ ...one, view: null }));
+        const camera = cameraOf({ ...section, view: null }, content.view, mapLayers(layers, maps, sources));
+        if (!camera) return;
+        const [west, south, east, north] = camera.box;
+        map.current?.fitBounds(
+            [
+                [west, south],
+                [east, north],
+            ],
+            { padding: camera.padding, maxZoom: camera.maxZoom },
+        );
+    };
     const nameOf = (layer: ContentLayer) =>
         layer.title || sources.find((source) => source.version_id === layer.version_id)?.title || t('Dataset');
 
@@ -130,14 +144,16 @@ function SectionMap({ section, content, keyOf, sources, maps, onChange }: Editor
                     {t('Use this view')}
                 </Button>
                 {section.view && (
-                    <Button variant="ghost" onClick={() => onChange((one) => ({ ...one, view: null }))}>
+                    <Button variant="ghost" onClick={forget}>
                         {t('Forget the view')}
                     </Button>
                 )}
                 <Text>
                     {section.view
                         ? t('The map moves to the view that you chose.')
-                        : t('The map moves to where the story opens.')}
+                        : content.view
+                          ? t('The map moves to where the story opens.')
+                          : t('The map moves to the datasets that are shown here.')}
                 </Text>
             </div>
             {[...content.layers].reverse().map((layer) => {
@@ -197,6 +213,16 @@ function SectionChart({ section, content, sources, tables, onChange }: EditorSec
         question: freshQuestion(tables[version]![0]!.layer),
     });
 
+    if (chart && !sources.some((source) => source.version_id === chart.version_id)) {
+        return (
+            <div className="flex flex-col items-start gap-3">
+                <Text>{t('You cannot open this dataset any more, or it is gone.')}</Text>
+                <Button variant="ghost" onClick={() => onChange((one) => ({ ...one, chart: null }))}>
+                    {t('Remove the chart')}
+                </Button>
+            </div>
+        );
+    }
     if (!chart) {
         if (versions.length === 0) return null;
 

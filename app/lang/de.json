@@ -58,9 +58,14 @@
     "Text of the section": "Text des Abschnitts",
     "The AI provider gave no usable answer. Try again later, or set the filters yourself.": "Der KI-Anbieter hat keine brauchbare Antwort geliefert. Versuchen Sie es später noch einmal, oder setzen Sie die Filter selbst.",
     "The map here": "Die Karte hier",
+    "The map moves to the datasets that are shown here.": "Die Karte fährt zu den Datensätzen, die hier gezeigt werden.",
     "The map moves to the view that you chose.": "Die Karte fährt zur gewählten Ansicht.",
     "The map moves to where the story opens.": "Die Karte fährt dorthin, wo die Story beginnt.",
     "The server could not answer the question. Try again in a moment.": "Der Server konnte die Frage nicht beantworten. Versuchen Sie es gleich noch einmal.",
+    "This also removes :count charts of this dataset from the sections.": {
+        "one": "Damit wird auch :count Diagramm dieses Datensatzes aus den Abschnitten entfernt.",
+        "other": "Damit werden auch :count Diagramme dieses Datensatzes aus den Abschnitten entfernt."
+    },
     "This archive holds more than one file that can become a map. Zip one file, with the files that belong to it, and upload that": "Dieses Archiv enthält mehr als eine Datei, die eine Karte werden kann. Packen Sie eine Datei mit den Dateien, die zu ihr gehören, in ein ZIP und laden Sie dieses hoch",
     "This archive holds no file that can become a map. Zip a GeoTIFF, NetCDF, GeoPackage or GeoJSON file, or the .shp, .shx, .dbf and .prj files of a shapefile, and upload that": "Dieses Archiv enthält keine Datei, die eine Karte werden kann. Packen Sie eine GeoTIFF-, NetCDF-, GeoPackage- oder GeoJSON-Datei oder die .shp-, .shx-, .dbf- und .prj-Dateien eines Shapefiles in ein ZIP und laden Sie dieses hoch",
     "This archive unpacks to far more than its size suggests": "Entpackt ist dieses Archiv weit größer, als seine Größe erwarten lässt",
