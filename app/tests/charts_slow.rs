@@ -9,7 +9,9 @@ use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use app::models::{ChartAnswer, DatasetVersion, Presentation, PresentationKind, ProjectAccess, User};
+use app::models::{
+    AgreedAccess, ChartAnswer, Dataset, DatasetVersion, Presentation, PresentationKind, ProjectAccess, User,
+};
 use app::services::questions::PROGRAM;
 use app::services::tokens::{self, Holder};
 use app::settings;
@@ -235,6 +237,35 @@ async fn many_slow_questions_of_one_person_do_not_shut_out_others(app: Applicati
     }));
     let (_, turn) = tokio::join!(ways, after(700, other.ask(&app, "fast")));
     assert_eq!(turn, 200);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_leave_a_place_for_people_with_an_account(app: Application) -> laravel::Result<()> {
+    let _starts = Starts::begin().await?;
+    let (open, other) = (case(&app, &[]).await?, case(&app, &[]).await?);
+    let mut dataset = Dataset::find_or_fail(open.version.dataset_id).await?;
+    update!(dataset {
+        agreed_access: Some(AgreedAccess::Public)
+    })
+    .await?;
+    let guests = join_all((0_u8..6).map(async |network| {
+        sleep(Duration::from_millis(u64::from(network) * 100)).await;
+        app.post(format!("/versions/{}/summary", open.version.id))
+            .json(json!({ "group_by": ["a"] }))
+            .with_ip(
+                format!("203.0.113.{network}")
+                    .parse::<std::net::IpAddr>()
+                    .expect("an address"),
+            )
+            .await
+            .status()
+            .as_u16()
+    }));
+    let (guests, turn) = tokio::join!(guests, after(700, other.ask(&app, "fast")));
+    // The first was answered, or tried to.
+    assert_eq!((guests[0], turn), (422, 200));
 
     Ok(())
 }
