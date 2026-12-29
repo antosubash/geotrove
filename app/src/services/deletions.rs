@@ -122,7 +122,14 @@ pub async fn clean(files: &LargeFiles) -> laravel::Result<usize> {
         .await?;
     let settled = laravel::now().minus(LATEST_WRITE_HOURS.hours()).into();
     // Restoring an old backup deletes by the list of a newer one, but leaves what presentations hold.
-    presentations::forget_restored(deletions.iter().filter_map(|deletion| deletion.version_id).collect()).await?;
+    let versions = deletions.iter().filter_map(|deletion| deletion.version_id).collect();
+    let is_forgotten = match presentations::forget_restored(versions).await {
+        Ok(()) => true,
+        Err(error) => {
+            laravel::report(error);
+            false
+        }
+    };
 
     let mut done = 0;
     for mut deletion in deletions {
@@ -132,7 +139,7 @@ pub async fn clean(files: &LargeFiles) -> laravel::Result<usize> {
         // Trouble with one must not keep the others.
         if let Err(error) = remove_files(files, version_id).await {
             laravel::report(error);
-        } else if deletion.deleted_at < settled {
+        } else if is_forgotten && deletion.deleted_at < settled {
             update!(deletion {
                 files_deleted_at: laravel::now()
             })

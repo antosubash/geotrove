@@ -318,10 +318,16 @@ pub async fn forget_restored(versions: Vec<Uuid>) -> laravel::Result<()> {
         return Ok(());
     }
     db::transaction(async |_| {
+        // Only the places that `Content::versions` reads: the filter of a chart can hold any JSON.
+        let gone: Vec<String> = versions.iter().map(Uuid::to_string).collect();
         let named = db::query!(
-            "SELECT id FROM presentations WHERE EXISTS (
-                SELECT FROM jsonb_path_query(jsonb_build_array(draft, published), '$.**.version_id') AS version
-                WHERE (version #>> '{{}}')::uuid IN ({...versions}))"
+            "SELECT id FROM presentations, jsonb_build_array(draft, published) AS contents WHERE EXISTS (
+                SELECT FROM (
+                    SELECT jsonb_path_query(contents, '$[*].layers[*].version_id')
+                    UNION ALL SELECT jsonb_path_query(contents, '$[*].sections[*].chart.version_id')
+                    UNION ALL SELECT jsonb_path_query(contents, '$[*].tiles[*].chart.version_id')
+                ) AS named (version)
+                WHERE version #>> '{{}}' IN ({...gone}))"
         )
         .select_as::<Uuid>()
         .await?;
@@ -372,7 +378,10 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
         let owner = User::find_or_fail(project.owner_id).await?;
         // A withdrawn version stays, because it can come back.
         let theirs = DatasetVersion::usable_by(&Visitor::in_browser(Some(owner)));
-        let content = serde_json::to_value(with_only(theirs, published).await?)?;
+        let mut content = with_only(theirs, published).await?;
+        // Or a gap would tell the new author that something was there.
+        content.drop_empty();
+        let content = serde_json::to_value(content)?;
         update!(presentation {
             author_id: project.owner_id,
             draft: content.clone(),

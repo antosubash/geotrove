@@ -253,7 +253,8 @@ impl Fitted {
     }
 }
 
-/// Checks a style that did not come through `StyleForm`, by the same rules. Fails with what is wrong, in words.
+/// Checks a style that did not come through `StyleForm`, by the same rules, except that it keeps
+/// colours in upper case. Fails with what is wrong, in words.
 pub fn check(mut style: Style, meta: &Meta, colouring: Option<Colouring>) -> Result<Style, String> {
     fn has_valid_parts(style: &Style) -> bool {
         let colour = |text: &str| text.strip_prefix('#').and_then(rgb).is_some();

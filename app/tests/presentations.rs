@@ -698,6 +698,14 @@ async fn a_dataset_that_stays_deleted_after_a_restore_leaves_too(app: Applicatio
     let content = content_with(PresentationKind::Story, it.version.id, "Salzburg");
     let mut made = draft_by(&it.author, PresentationKind::Story, &content).await?;
     publish_in(&mut made, &project).await?;
+    // The value of a filter can be any JSON, and is no version.
+    let other = vector_of(&dataset_of(&it.author).await?).await?;
+    let filters = [json!("x"), json!(it.version.id)]
+        .map(|id| json!({ "column": "country", "is": "equal", "value": { "version_id": id } }));
+    let content = json!({ "title": "Other", "sections": [{ "id": "a", "chart": {
+        "id": "b", "version_id": other.id, "question": { "filters": filters },
+    } }] });
+    let untouched = draft_by(&it.author, PresentationKind::Story, &content).await?;
     create!(DatasetDeletion {
         dataset_id: it.dataset.id,
         version_id: Some(it.version.id),
@@ -717,6 +725,7 @@ async fn a_dataset_that_stays_deleted_after_a_restore_leaves_too(app: Applicatio
     deletions::clean(&files).await?;
     let stored = now(&made).await?;
     assert_eq!(stored.revision, 1);
+    assert_eq!(now(&untouched).await?.revision, 0);
     for content in [&stored.draft, stored.published.as_ref().expect("published")] {
         assert!(!content.to_string().contains("Salzburg"), "{content}");
     }
@@ -751,6 +760,12 @@ async fn a_closed_account_leaves_what_is_published(app: Application) -> laravel:
     })
     .await?;
     let draft = draft_by(&author, PresentationKind::Map, &json!({ "title": "Never shown" })).await?;
+    let mut others = Vec::new();
+    for kind in [PresentationKind::Story, PresentationKind::Dashboard] {
+        let mut made = draft_by(&author, kind, &content_with(kind, hidden.id, "Secret")).await?;
+        publish_in(&mut made, &project).await?;
+        others.push(made);
+    }
 
     assert!(accounts::close(&author).await?);
     assert!(Presentation::find(draft.id).await?.is_none());
@@ -763,6 +778,10 @@ async fn a_closed_account_leaves_what_is_published(app: Application) -> laravel:
     assert!(!stored.open_to_assistants && stored.drafted_through.is_none());
     assert_eq!(noted(&made).await?, [(shown.id, true, true)]);
     assert!(stored.project_id.is_some());
+    // No empty section or map tells the new author that something was there.
+    let (story, board) = (now(&others[0]).await?.draft, now(&others[1]).await?.draft);
+    assert_eq!(story["sections"].as_array().map(Vec::len), Some(1), "{story}");
+    assert_eq!(board["tiles"].as_array().map(Vec::len), Some(1), "{board}");
 
     Ok(())
 }
