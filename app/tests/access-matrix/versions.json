@@ -19,7 +19,7 @@
             "longitude_column": "east",
             "latitude_column": "north"
         },
-        "answer": "409"
+        "answer": 409
     },
     "POST /versions/{version}/release": {
         "right": "edit",
