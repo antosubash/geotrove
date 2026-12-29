@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -343,15 +344,25 @@ fn every_column_keeps_its_values_whatever_it_is_called() {
     let converter = Converter::start();
     let mut layer = open(&converter.convert(&file), 0);
     let all = collect(&mut layer, None, 10);
+    // Their order is that of the attribute table, which depends on how the reader of JSON was built.
+    let expected = json!({"NAME": "c", "Name": "A", "_rowid_": "r", "c0": "d", "f": 0.1,
+                          "large": 5_000_000_000_i64, "name": "b", "small": 70_000, "yes": true});
+    let mut names = layer.names.clone();
+    names.sort();
     assert_eq!(
-        layer.names,
-        ["NAME", "Name", "_rowid_", "c0", "f", "large", "name", "small", "yes"]
+        names,
+        expected
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
     );
-    let values: Vec<&Value> = all[1].properties.iter().map(|(_, value)| value).collect();
-    assert_eq!(
-        json!(values),
-        json!(["c", "A", "r", "d", 0.1, 5_000_000_000_i64, "b", 70_000, true])
-    );
+    for (name, value) in expected.as_object().unwrap() {
+        assert_eq!(all[1].get(name), value, "{name}");
+    }
 }
 
 #[test]
