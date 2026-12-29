@@ -188,9 +188,12 @@ pub fn inputs(
     config: &'static [&'static str],
 ) -> Result<Vec<Input>, Failure> {
     let mut layers = info(tools, format, path, config)?.layers;
-    // GDAL reports a layer whose query fails, such as a view with an unknown function, without
-    // shapes and with a count below zero. It must not pass for an empty one.
-    if layers.iter().any(|layer| layer.feature_count < 0) {
+    // GDAL counts below zero what a layer whose query fails holds, such as a view with an unknown
+    // function. With shapes, it must not pass for an empty one.
+    if layers
+        .iter()
+        .any(|layer| !layer.geometry_fields.is_empty() && layer.feature_count < 0)
+    {
         return Err(Failure::refused(
             "This file has a layer that cannot be read, such as a view. Save it as a table and upload the file again",
         ));

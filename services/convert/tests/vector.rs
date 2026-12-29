@@ -226,3 +226,10 @@ fn a_layer_that_cannot_be_read_is_not_left_out_without_a_word() {
         "This file has a layer that cannot be read, such as a view. Save it as a table and upload the file again",
     )]);
 }
+
+#[test]
+fn a_view_without_shapes_that_cannot_be_read_is_left_alone() {
+    let converter = Converter::start();
+    let meta = converter.convert(&fixture("stale-view.gpkg")).meta();
+    assert_eq!(meta["layers"].as_array().unwrap().len(), 2);
+}

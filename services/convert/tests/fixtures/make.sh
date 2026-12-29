@@ -417,3 +417,8 @@ chmod u+w view.gpkg
 ogrinfo -q view.gpkg -sql "CREATE VIEW centres AS SELECT fid AS OGC_FID, ST_Centroid(geom) AS geom FROM countries" >/dev/null
 ogrinfo -q view.gpkg -sql "INSERT INTO gpkg_contents (table_name, data_type, identifier, srs_id) SELECT 'centres', 'features', 'centres', srs_id FROM gpkg_contents WHERE table_name = 'countries'" >/dev/null
 ogrinfo -q view.gpkg -sql "INSERT INTO gpkg_geometry_columns SELECT 'centres', 'geom', 'POINT', srs_id, 0, 0 FROM gpkg_geometry_columns WHERE table_name = 'countries'" >/dev/null
+
+# A view without shapes that cannot be read, which was never going to be on the map.
+cp "$data/europe.gpkg" stale-view.gpkg
+chmod u+w stale-view.gpkg
+ogrinfo -q stale-view.gpkg -sql "CREATE VIEW stale AS SELECT fid, ST_Perimeter(geom) AS length FROM countries" >/dev/null
