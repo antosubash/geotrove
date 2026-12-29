@@ -13,6 +13,7 @@ pub mod dataset_projects;
 pub mod datasets;
 pub mod downloads;
 pub mod drafts;
+pub mod embed;
 pub mod exports;
 pub mod favourites;
 pub mod grants;

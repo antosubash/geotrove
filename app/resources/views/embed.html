@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="{{ language() }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex">
+        <title>{{ title }}</title>
+
+        <script>
+            (() => {
+                const media = matchMedia('(prefers-color-scheme: dark)');
+                const follow = () => {
+                    document.documentElement.classList.toggle('dark', media.matches);
+                    document.documentElement.style.colorScheme = media.matches ? 'dark' : 'light';
+                };
+                follow();
+                media.addEventListener('change', follow);
+            })();
+        </script>
+
+        {{ vite_react_refresh() }}
+        {{ vite("resources/js/embed.tsx") }}
+    </head>
+    <body class="bg-white antialiased dark:bg-zinc-900">
+        <div id="embed" data-page="{{ page }}"></div>
+    </body>
+</html>

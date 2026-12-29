@@ -1,0 +1,28 @@
+{
+    "GET /embed/datasets/{dataset}": {
+        "right": "see",
+        "as_guest": true,
+        "answer": 200
+    },
+    "GET /embed/versions/{version}/raster/{z}/{x}/{y}": {
+        "right": "see",
+        "version": "raster",
+        "as_guest": true,
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /embed/versions/{version}/vector/{z}/{x}/{y}": {
+        "right": "see",
+        "version": "vector",
+        "as_guest": true,
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /embed/versions/{version}/values/{longitude}/{latitude}": {
+        "right": "see",
+        "version": "raster",
+        "as_guest": true,
+        "answer": 200,
+        "withdrawn": 410
+    }
+}
