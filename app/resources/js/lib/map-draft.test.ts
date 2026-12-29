@@ -84,6 +84,37 @@ describe('saving a draft while its author works on it', () => {
         expect(saver.get().state).toBe('saved');
     });
 
+    it('sends a request that got no answer again as it was, and only then what changed since', async () => {
+        const { sent, answers, send, accept } = server();
+        const saver = createSaver({ content: empty, revision: 0, send });
+        saver.change((draft) => ({ ...draft, title: 'Snow' }));
+        await vi.advanceTimersByTimeAsync(800);
+        answers[0].reject(new Error('the answer got lost'));
+        await vi.advanceTimersByTimeAsync(0);
+        saver.change((draft) => ({ ...draft, title: 'Hail' }));
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(sent[1]).toEqual(sent[0]);
+        await accept();
+        await vi.advanceTimersByTimeAsync(800);
+        expect(sent[2]).toMatchObject({ content: { title: 'Hail' }, revision: 1 });
+        await accept();
+        expect(saver.get()).toMatchObject({ state: 'saved', content: { title: 'Hail' } });
+    });
+
+    it('sends nothing more after its page has gone', async () => {
+        const { sent, answers, send } = server();
+        const saver = createSaver({ content: empty, revision: 0, send });
+        saver.change((draft) => ({ ...draft, title: 'Snow' }));
+        await vi.advanceTimersByTimeAsync(800);
+        saver.stop();
+        answers[0].reject(new Error('offline'));
+        await vi.advanceTimersByTimeAsync(20_000);
+        saver.flush();
+
+        expect(sent).toHaveLength(1);
+    });
+
     it('sends nothing more once the draft was changed elsewhere', async () => {
         const { sent, answers, send } = server();
         const saver = createSaver({ content: empty, revision: 0, send });

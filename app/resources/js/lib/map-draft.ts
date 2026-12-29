@@ -54,6 +54,9 @@ export function createSaver({
     let base = revision;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let busy = false;
+    let stopped = false;
+    // Sent without an answer. It goes again as it was, so that the server can tell that it has it already.
+    let unanswered: Draft | undefined;
     const listeners = new Set<() => void>();
     // By the id from the server, what the page called the layer before.
     const keys = new Map<string, string>();
@@ -69,19 +72,24 @@ export function createSaver({
 
     const save = async () => {
         clearTimeout(timer);
-        if (busy || saving.state === 'changed' || saving.content === stored) return;
+        if (stopped || busy || saving.state === 'changed') return;
+        if (!unanswered && saving.content === stored) return;
         busy = true;
-        const sent = saving.content;
+        const sent = unanswered ?? saving.content;
         let answer: Answer;
         try {
             answer = await send(sent, base);
         } catch {
             busy = false;
+            if (stopped) return;
+            unanswered = sent;
             set({ state: 'retrying' });
             later(AGAIN);
             return;
         }
         busy = false;
+        if (stopped) return;
+        unanswered = undefined;
 
         if (answer.kind === 'changed') {
             set({ state: 'changed', errors: [] });
@@ -127,6 +135,13 @@ export function createSaver({
         },
         /** Saves at once what waits, as when the network is back. */
         flush: () => void save(),
+        /** For a page that is there, again after `stop`. */
+        start: () => void (stopped = false),
+        /** For a page that has gone: what its author left unsaved is not sent behind their back. */
+        stop: () => {
+            stopped = true;
+            clearTimeout(timer);
+        },
         /** What the page calls a layer, which stays the same when the server gives it an id. */
         key: (id: string) => keys.get(id) ?? id,
     };

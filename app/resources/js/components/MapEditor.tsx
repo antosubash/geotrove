@@ -13,6 +13,7 @@ import { t } from '@/lib/i18n';
 import { createSaver, layerFor, viewOf, type Answer, type Draft } from '@/lib/map-draft';
 import { mapLayers, type Source } from '@/lib/presentation';
 import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
+import { useLatestReload } from '@/lib/use-latest-reload';
 
 /** As the server has it. */
 const MOST_LAYERS = 10;
@@ -48,6 +49,14 @@ async function send(id: string, content: Draft, revision: number): Promise<Answe
         return { kind: 'saved', ...stored };
     }
     if (response.status === 409) return { kind: 'changed' };
+    // Trying again would not help: the next change does, once the author has signed in again.
+    if ([401, 403, 404, 419].includes(response.status)) {
+        const lost = t(
+            'Your changes cannot be saved. You may be signed out, or the draft is gone. Sign in again in another tab, then change something here.',
+        );
+
+        return { kind: 'refused', errors: { draft: lost } };
+    }
     if (response.status === 422) {
         const { errors } = (await response.json()) as { errors: Record<string, string[]> };
 
@@ -61,16 +70,13 @@ async function send(id: string, content: Draft, revision: number): Promise<Answe
 
 export default function MapEditor(props: MapEditorProps) {
     const { id, maps, sources, choices, heading, actions } = props;
-    // The page is still this one while this is true.
-    const here = useRef(true);
     const [saver] = useState(() =>
         createSaver({
             content: props.content,
             revision: props.revision,
             send: (content, revision) => send(id, content, revision),
             // Keeps what Back shows later as it is stored, with the revision that the next change needs.
-            onSaved: (content, revision) => {
-                if (!here.current) return;
+            onSaved: (content, revision) =>
                 router.replace({
                     preserveScroll: true,
                     preserveState: true,
@@ -79,8 +85,7 @@ export default function MapEditor(props: MapEditorProps) {
                         content,
                         presentation: { ...(current.presentation as object), revision },
                     }),
-                });
-            },
+                }),
         }),
     );
     const { content, state, errors } = useSyncExternalStore(saver.subscribe, saver.get, saver.get);
@@ -89,11 +94,11 @@ export default function MapEditor(props: MapEditorProps) {
         t('Your last changes are not saved yet. Leave the page anyway?'),
     );
     useEffect(() => {
-        here.current = true;
+        saver.start();
         window.addEventListener('online', saver.flush);
 
         return () => {
-            here.current = false;
+            saver.stop();
             window.removeEventListener('online', saver.flush);
         };
     }, [saver]);
@@ -101,12 +106,11 @@ export default function MapEditor(props: MapEditorProps) {
     // Datasets that were added since the page came, which the map does not have yet.
     const [added, setAdded] = useState<Source[]>([]);
     const known = [...sources, ...added.filter((one) => !sources.some((s) => s.version_id === one.version_id))];
-    const asked = useRef(new Set<string>());
+    const reload = useLatestReload();
+    // Asked again after each save while one is missing, so that a lost request or a removed and added layer comes back.
     const missing = content.layers.map((layer) => layer.version_id).filter((version) => !maps[version]);
     useEffect(() => {
-        if (state !== 'saved' || missing.every((version) => asked.current.has(version))) return;
-        missing.forEach((version) => asked.current.add(version));
-        router.reload({ only: ['sources', 'maps'] });
+        if (state === 'saved' && missing.length > 0) reload({ only: ['sources', 'maps'] });
     }, [state, missing.join()]);
 
     const map = useRef<DrawnMap>(undefined);
@@ -153,14 +157,6 @@ export default function MapEditor(props: MapEditorProps) {
                     </Button>
                 </Callout>
             )}
-            {errors.length > 0 && (
-                <Callout variant="warning" role="alert">
-                    {errors.map((error) => (
-                        <Text key={error}>{error}</Text>
-                    ))}
-                </Callout>
-            )}
-
             <Input
                 label={t('Title')}
                 value={content.title}
@@ -228,12 +224,22 @@ export default function MapEditor(props: MapEditorProps) {
                 />
             )}
 
-            <Text role="status">
-                {state === 'saved' && t('All changes are saved.')}
-                {state === 'saving' && t('Saving…')}
-                {state === 'retrying' && t('Not saved yet. Trying again.')}
-                {(state === 'refused' || state === 'changed') && t('Not saved.')}
-            </Text>
+            {/* At the foot of the screen, wherever in the editor the author is. */}
+            <div className="sticky bottom-0 z-10 flex flex-col gap-2 bg-white py-2 dark:bg-zinc-800">
+                {errors.length > 0 && (
+                    <Callout variant="warning" role="alert">
+                        {errors.map((error) => (
+                            <Text key={error}>{error}</Text>
+                        ))}
+                    </Callout>
+                )}
+                <Text role="status">
+                    {state === 'saved' && t('All changes are saved.')}
+                    {state === 'saving' && t('Saving…')}
+                    {state === 'retrying' && t('Not saved yet. Trying again.')}
+                    {(state === 'refused' || state === 'changed') && t('Not saved.')}
+                </Text>
+            </div>
 
             {actions(state === 'saved')}
         </>

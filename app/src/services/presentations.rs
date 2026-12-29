@@ -169,7 +169,8 @@ fn has_changed() -> laravel::Error {
 }
 
 /// Stores a changed draft and gives it back as it is stored, with ids of its own. Refuses it with 409 if the draft has
-/// changed since the revision that the change was made on.
+/// changed since the revision that the change was made on. The change that was stored last may be sent again, because
+/// its answer can get lost.
 pub async fn save(
     visitor: &Visitor,
     presentation: &Presentation,
@@ -178,10 +179,16 @@ pub async fn save(
     files: &Inject<LargeFiles>,
 ) -> laravel::Result<Presentation> {
     let Change { revision, mut content } = change;
-    if presentation.revision != revision {
-        return Err(has_changed());
-    }
     let stored = presentation.draft_content()?;
+    if presentation.revision != revision {
+        let is_repeat = revision.checked_add(1) == Some(presentation.revision) && content.is_repeat_of(&stored);
+
+        return if is_repeat {
+            Ok(presentation.clone())
+        } else {
+            Err(has_changed())
+        };
+    }
     checks::shape(&content, presentation.kind)?;
     // Before the transaction, because it can wait for a file.
     checks::parts(visitor, &mut content, &stored, tiles, files).await?;

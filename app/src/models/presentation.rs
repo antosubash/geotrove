@@ -285,6 +285,24 @@ impl Content {
             .filter(|id| !known.contains(id))
             .map(|id| (id.to_owned(), laravel::str::random(16)))
             .collect();
+        self.rename(&names);
+    }
+
+    /// Whether this is what `stored` was made from: the same, but that its new parts have no ids of the server yet.
+    pub fn is_repeat_of(&self, stored: &Self) -> bool {
+        let names: HashMap<String, String> = self
+            .ids()
+            .into_iter()
+            .zip(stored.ids())
+            .map(|(id, name)| (id.to_owned(), name.to_owned()))
+            .collect();
+        let mut renamed = self.clone();
+        renamed.rename(&names);
+
+        serde_json::to_value(renamed).ok() == serde_json::to_value(stored).ok()
+    }
+
+    fn rename(&mut self, names: &HashMap<String, String>) {
         let rename = |id: &mut String| {
             if let Some(name) = names.get(id) {
                 id.clone_from(name);

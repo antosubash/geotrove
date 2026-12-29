@@ -1,11 +1,11 @@
 /** Finds a dataset to put on a map, among those that the author may open. */
 
 import { Button, Input, Text } from '@fluxui-dev/react';
-import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import { t } from '@/lib/i18n';
 import type { Source } from '@/lib/presentation';
+import { useLatestReload } from '@/lib/use-latest-reload';
 
 type AddDatasetProps = {
     choices?: Source[];
@@ -15,12 +15,13 @@ type AddDatasetProps = {
 export default function AddDataset({ choices, onAdd }: AddDatasetProps) {
     const [open, setOpen] = useState(false);
     const [words, setWords] = useState('');
+    const reload = useLatestReload();
 
     // Asked for when the list opens, and again a moment after the author stops typing.
     useEffect(() => {
         if (!open) return;
         const timer = setTimeout(
-            () => router.reload({ only: ['choices'], data: { q: words }, replace: true }),
+            () => reload({ only: ['choices'], data: { q: words }, replace: true }),
             words ? 300 : 0,
         );
 
