@@ -28,6 +28,8 @@ const SOURCE: &str = "/source/source.tif";
 const VAT: &str = "source.tif.vat.dbf";
 /// Shows the file through a table of values, so that GDAL can answer questions about them.
 const VIEW: &str = "view.vrt";
+/// GDAL looks values up as 32-bit decimals, which tell whole numbers apart only up to here.
+const EXACT: u64 = 1 << 24;
 
 /// The columns that hold the names of classes, the likeliest first.
 const NAMES: [&str; 10] = [
@@ -137,11 +139,20 @@ struct Feature {
 /// Values, and the name of each that has one.
 type Listed = BTreeMap<i64, Option<String>>;
 
+/// What a table beside the file says.
+struct Listing {
+    names: Listed,
+    /// The values that it counts no pixel of. Such counts may be old, or never made.
+    unused: BTreeSet<i64>,
+}
+
 /// The classes of the one band of `source.tif`, or none. Ask only for a file with one band.
 pub fn of(tools: &Tools) -> Result<Vec<Class>, Failure> {
     match tools.within(LOOKING, || found(tools)) {
         Err(Failure::Cancelled) => Err(Failure::Cancelled),
-        classes => Ok(classes.unwrap_or_default()),
+        // The file is to blame, so it goes without classes. A fault of the system is tried again.
+        Err(Failure::Refused(_) | Failure::TooLarge) => Ok(Vec::new()),
+        classes => classes,
     }
 }
 
@@ -168,7 +179,7 @@ fn found(tools: &Tools) -> Result<Vec<Class>, Failure> {
     }
 
     let tables = [band.rat.as_ref().or(info.rat.as_ref()).and_then(listed), dbf(tools)?];
-    let has_names = |table: &Listed| table.values().any(Option::is_some);
+    let has_names = |table: &Listing| table.names.values().any(Option::is_some);
     let table = tables.iter().flatten().find(|table| has_names(table));
     let table = table.or_else(|| tables.iter().flatten().next());
     if table.is_none() && colours.is_none() && !thematic && band.categories.is_empty() {
@@ -180,7 +191,11 @@ fn found(tools: &Tools) -> Result<Vec<Class>, Failure> {
     let is_byte = matches!(band.pixel_type.as_str(), "Byte" | "UInt8" | "Int8");
     let mut values = match table {
         _ if is_byte => counted(tools, info.size, band.pixel_type == "Int8")?,
-        Some(table) => table.clone(),
+        Some(table) => {
+            let mut used = table.names.clone();
+            used.retain(|value, _| !table.unused.contains(value));
+            if used.is_empty() { table.names.clone() } else { used }
+        }
         None => return Ok(Vec::new()),
     };
     values.retain(|value, _| no_data != Some(*value as f64));
@@ -191,7 +206,7 @@ fn found(tools: &Tools) -> Result<Vec<Class>, Failure> {
         return Ok(Vec::new());
     }
     for (value, name) in &mut values {
-        let listed = table.and_then(|table| table.get(value).cloned().flatten());
+        let listed = table.and_then(|table| table.names.get(value).cloned().flatten());
         let category = || {
             let category = usize::try_from(*value).ok().and_then(|at| band.categories.get(at));
             category.and_then(|category| label(category))
@@ -254,6 +269,9 @@ fn has_unlisted(tools: &Tools, size: [u64; 2], listed: &Listed, no_data: Option<
     known.extend(no_data.filter(|value| value.fract() == 0.0).map(|value| value as i64));
     // Each point of the table is a value and what it is shown as. Between points the answer runs straight, so
     // the neighbours of each listed value are points too.
+    if known.iter().any(|value| value.unsigned_abs() >= EXACT) {
+        return Ok(true);
+    }
     let mut points = BTreeMap::new();
     for value in &known {
         for near in [value.saturating_sub(1), value.saturating_add(1)] {
@@ -294,7 +312,7 @@ fn view(tools: &Tools, [width, height]: [u64; 2], points: &str, option: &str) ->
     Ok(finished.json().filter(|_| finished.code == 0))
 }
 
-fn listed(table: &Table) -> Option<Listed> {
+fn listed(table: &Table) -> Option<Listing> {
     let value = table.field_defn.iter().position(|field| field.usage == 5);
     let value = value.or_else(|| {
         let is_value = |field: &Field| field.name.eq_ignore_ascii_case("value");
@@ -320,7 +338,7 @@ fn listed(table: &Table) -> Option<Listed> {
 }
 
 /// The table of the `.vat.dbf` beside the file, which GDAL before 3.11 does not read with it.
-fn dbf(tools: &Tools) -> Result<Option<Listed>, Failure> {
+fn dbf(tools: &Tools) -> Result<Option<Listing>, Failure> {
     let is_small = fs::symlink_metadata(tools.source().join(VAT))
         .is_ok_and(|table| table.is_file() && table.len() <= LARGEST_TABLE);
     if !is_small {
@@ -353,18 +371,23 @@ fn dbf(tools: &Tools) -> Result<Option<Listed>, Failure> {
     })))
 }
 
-/// The values that a table says are in use: all but those that it counts no pixel of. Nothing for a table that
-/// names no whole value.
-fn rows<'a>(rows: impl Iterator<Item = (Option<&'a Value>, Option<&'a Value>, Option<&'a Value>)>) -> Option<Listed> {
-    let mut listed = Listed::new();
+/// Nothing for a table that names no whole value.
+fn rows<'a>(rows: impl Iterator<Item = (Option<&'a Value>, Option<&'a Value>, Option<&'a Value>)>) -> Option<Listing> {
+    let mut listing = Listing {
+        names: Listed::new(),
+        unused: BTreeSet::new(),
+    };
     for (value, name, count) in rows {
-        let value = value?.as_f64().filter(|value| value.fract() == 0.0)?;
-        if count.and_then(Value::as_f64) != Some(0.0) {
-            listed.insert(value as i64, name.and_then(Value::as_str).and_then(label));
+        let value = value?.as_f64().filter(|value| value.fract() == 0.0)? as i64;
+        listing
+            .names
+            .insert(value, name.and_then(Value::as_str).and_then(label));
+        if count.and_then(Value::as_f64) == Some(0.0) {
+            listing.unused.insert(value);
         }
     }
 
-    (!listed.is_empty()).then_some(listed)
+    (!listing.names.is_empty()).then_some(listing)
 }
 
 fn label(text: &str) -> Option<String> {

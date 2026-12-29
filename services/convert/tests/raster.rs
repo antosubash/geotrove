@@ -424,3 +424,35 @@ fn signed_bytes_are_counted_one_value_at_a_time() {
     let values: Vec<f64> = named(&classes).iter().map(|(value, _)| *value).collect();
     assert_eq!(values, [-100.0, -80.0, -70.0, -60.0, -50.0, -30.0]);
 }
+
+#[test]
+fn counts_that_were_never_made_lose_no_names() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let table = table_of(folder.path(), "10,0,Trees\n40,0,Crops\n");
+    let landcover = data("landcover-classes-uint8.tif");
+
+    let classes = classes_with(&converter, "a", &landcover, &[(&table, "source.tif.vat.dbf")]);
+
+    assert_eq!(named(&classes)[0], (10.0, Some("Trees")));
+    assert_eq!(named(&classes)[2], (40.0, Some("Crops")));
+}
+
+#[test]
+fn values_too_large_to_tell_apart_give_no_classes() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let large = folder.path().join("large.tif");
+    // Every code becomes 100000000 or a little more, which 32-bit decimals round together.
+    support::run(
+        std::process::Command::new("gdal_translate")
+            .args(["-q", "-ot", "UInt32", "-scale", "0", "1", "100000000", "100000001"])
+            .arg(data("landcover-classes-uint8.tif"))
+            .arg(&large),
+    );
+    let table = table_of(folder.path(), "100000000,1,Trees\n");
+
+    let classes = classes_with(&converter, "a", &large, &[(&table, "source.tif.vat.dbf")]);
+
+    assert_eq!(classes, Value::Null);
+}
