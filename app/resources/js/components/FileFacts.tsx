@@ -110,6 +110,7 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                             [t('Shapes'), t(SHAPES[layer.geometry])],
                             [t('Rows'), number(layer.rows)],
                             [t('Coordinate system'), layer.crs_name],
+                            ...(layer.coordinates ? [pointsFrom(layer.coordinates)] : []),
                         ]}
                     />
                     {file.exports[position] && (
@@ -146,6 +147,11 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
             {more > 0 && <Text>{t('And :count more layers.', { count: number(more) })}</Text>}
         </>
     );
+}
+
+/** Which columns placed the points, so that a wrong choice can be seen. */
+function pointsFrom([longitude, latitude]: [string, string]): [string, string] {
+    return [t('Points from'), t(':longitude (longitude) and :latitude (latitude)', { longitude, latitude })];
 }
 
 interface FormatsProps {
