@@ -63,6 +63,8 @@ On the dataset's page:
 
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
 
+The page of a project shows what it is about, then the maps, stories and dashboards published in it, then its datasets. The owner writes that text and chooses what comes first under **Settings and members**, where the members and the access are too. A shared link to a public project shows its name and the start of the text.
+
 The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted. If an administrator has to look at a private dataset, they open it for one hour with a reason. You get an email with the reason, and it is listed there too.
 
 The page of your dataset also says how often it was opened and downloaded, counted each night. **See each month** shows this by month and by way in: browser, scripts and AI assistants. Your own use and search engines are not counted. Everyone sees the totals of a public dataset.

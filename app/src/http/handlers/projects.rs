@@ -216,9 +216,12 @@ pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     // Check access before the form, or a wrong form would answer something other than 404.
     let project = Project::managed_or_404(&auth, id).await?;
     let form = request.validate::<Changes>().await?;
-    let name = form.name.present().cloned().unwrap_or_else(|| project.name.clone());
-    let access = form.access.present().copied().unwrap_or(project.access);
-    projects::change(&project, name, access).await?;
+    // A save of the text alone must not write back a name or an access that has changed meanwhile.
+    if form.name.present().is_some() || form.access.present().is_some() {
+        let name = form.name.present().cloned().unwrap_or_else(|| project.name.clone());
+        let access = form.access.present().copied().unwrap_or(project.access);
+        projects::change(&project, name, access).await?;
+    }
     let visitor = Visitor::of(&auth).await?;
     showcase::present(
         &visitor,

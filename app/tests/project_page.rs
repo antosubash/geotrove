@@ -149,7 +149,7 @@ async fn a_shared_link_names_only_what_guests_may_open(app: Application) -> lara
     )
     .await?;
     update!(project {
-        about: "## Snow\n\n- We **measure** it, [since 1980](https://example.org/x).".to_owned()
+        about: "## Snow\n\n1. We **measure** `it`, *yearly*, [since 1980](https://example.org/x).".to_owned()
     })
     .await?;
     let pages = [
@@ -160,7 +160,7 @@ async fn a_shared_link_names_only_what_guests_may_open(app: Application) -> lara
 
     let page = app.get(&pages[0]).await;
     assert!(tag(&page, "og:title").starts_with("Alpine water"));
-    assert_eq!(tag(&page, "og:description"), "Snow We measure it, since 1980.");
+    assert_eq!(tag(&page, "og:description"), "Snow We measure it, yearly, since 1980.");
     let page = app.get(&pages[1]).await;
     assert!(tag(&page, "og:title").starts_with("Snow story"));
     assert_eq!(tag(&page, "og:description"), "Forty winters.");

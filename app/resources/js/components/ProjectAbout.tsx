@@ -1,5 +1,6 @@
 import { Button, Heading, Select, Textarea } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { t } from '@/lib/i18n';
 import type { PresentationEntry } from '@/lib/presentation';
@@ -21,6 +22,9 @@ const readers: Record<ProjectAccess, () => string> = {
 
 /** What the page of a project says first. Only its owner is given this. */
 export default function ProjectAbout({ project, choices, leading }: Props) {
+    // Sent only once it was touched. A choice that is gone for now shows as none, and saving the text must not end it.
+    const [chosen, setChosen] = useState(false);
+
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
@@ -43,11 +47,12 @@ export default function ProjectAbout({ project, choices, leading }: Props) {
                             maxLength={10000}
                             error={errors.about}
                         />
-                        {choices.length > 0 && (
+                        {(choices.length > 0 || errors.leading) && (
                             <Select
                                 // A new list or choice starts the field again.
                                 key={`${leading} ${choices.length}`}
-                                name="leading"
+                                name={chosen ? 'leading' : undefined}
+                                onChange={() => setChosen(true)}
                                 label={t('Show first')}
                                 defaultValue={leading}
                                 error={errors.leading}

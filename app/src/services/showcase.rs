@@ -16,6 +16,8 @@ use crate::services::presentations;
 
 /// The most that the page of a dataset names.
 const ON_A_DATASET: u64 = 20;
+/// The most that the owner of a project chooses from, the newest first.
+const TO_CHOOSE: u64 = 100;
 
 /// One entry of a list. Title and summary are what `presentations::shown_to` never leaves out.
 pub fn card(presentation: &Presentation) -> Value {
@@ -55,6 +57,7 @@ pub async fn choices(visitor: &Visitor, project_id: Uuid) -> laravel::Result<Vec
         .filter(there)
         .order_by(Presentation::published_at.desc())
         .order_by(Presentation::id.desc())
+        .limit(TO_CHOOSE)
         .get()
         .await?;
 
