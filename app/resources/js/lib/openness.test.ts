@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { dateAfter, levels, needsConfirmation, offersDate, setsDate, STAYS } from './openness';
+import { dateAfter, levels, needsConfirmation, offersDate, offersFinding, setsDate, STAYS } from './openness';
 
 test('a dataset without a project has no members to open it to', () => {
     expect(levels('', { project: '', agreed: '', date: '', mayOpenFurther: true })).toEqual(['', 'internal', 'public']);
@@ -54,4 +54,20 @@ test('closing a dataset further needs no confirmation, also with a date', () => 
     // One that was just typed, or that goes to another project, is meant.
     expect(dateAfter(STAYS, '', '2027-04-01', now)).toBe('2027-04-01');
     expect(dateAfter('b', '', now.date, now)).toBe(now.date);
+});
+
+test('everyone can be let find a dataset that is not public, where the owner may open it further', () => {
+    const now = { project: 'a', agreed: '', date: '', mayOpenFurther: true } as const;
+    expect(offersFinding('a', '', false, now)).toBe(true);
+    expect(offersFinding('a', 'internal', false, now)).toBe(true);
+    expect(offersFinding('a', 'public', true, now)).toBe(false);
+    expect(offersFinding('', '', true, now)).toBe(false);
+    expect(offersFinding('', '', false, { ...now, project: '' })).toBe(true);
+});
+
+test('someone who may not open it further can only switch finding off', () => {
+    const now = { project: STAYS, agreed: '', date: '', mayOpenFurther: false } as const;
+    expect(offersFinding(STAYS, '', false, now)).toBe(false);
+    expect(offersFinding(STAYS, '', true, now)).toBe(true);
+    expect(offersFinding('b', '', false, now)).toBe(true);
 });

@@ -401,13 +401,21 @@ async fn ten_thousand_datasets_are_answered_quickly(app: Application) -> laravel
     db::query!("ANALYZE datasets").statement().await?;
     db::query!("ANALYZE dataset_versions").statement().await?;
 
-    for query in ["", "?q=survey", "?bbox=10,0,20,1&kind=raster&q=field"] {
+    // Someone else may open none of them, but find each second one.
+    db::query!("UPDATE datasets SET on_request = true WHERE right(title, 1) IN ('0', '2', '4', '6', '8')")
+        .statement()
+        .await?;
+    let finder = user().await?;
+    for (person, query) in [&owner, &finder]
+        .into_iter()
+        .flat_map(|person| ["", "?q=survey", "?bbox=10,0,20,1&kind=raster&q=field"].map(|query| (person, query)))
+    {
         for url in [format!("/catalog{query}"), format!("/catalog/outlines{query}")] {
             // The fastest of three, so that a busy moment of the machine is not taken for a slow query.
             let mut took = std::time::Duration::MAX;
             for _ in 0..3 {
                 let started = std::time::Instant::now();
-                let answer = app.get(url.as_str()).acting_as(&owner).await;
+                let answer = app.get(url.as_str()).acting_as(person).await;
                 took = took.min(started.elapsed());
                 answer.assert_ok();
             }

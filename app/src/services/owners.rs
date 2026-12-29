@@ -37,6 +37,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
         // Nobody but an owner decides that private data becomes public, and this one has not. So nothing is kept that opens
         // more later: on a day, or once someone, perhaps the old owner, opens the project further.
         let (agreed, date) = dataset.agreed_now();
+        let was_on_request = dataset.is_on_request();
         let project = match dataset.project_id {
             Some(id) => Project::find(id).await?,
             None => None,
@@ -46,6 +47,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
             owner_id: next.id,
             agreed_access: kept,
             public_from: None::<Timestamp>,
+            on_request: false,
         })
         .await?;
         // An owner needs no grant, and one that is left would outlast the next move.
@@ -101,6 +103,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
                 admin: Contact::from(admin),
                 date_ended: date.is_some(),
                 narrowed: kept != agreed,
+                was_on_request,
                 url: route!(datasets::show, dataset_id)?,
             })
             .await

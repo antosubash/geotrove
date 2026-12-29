@@ -1,4 +1,4 @@
-//! What the catalog finds. Every query starts from what the visitor may see, so that no list, count or
+//! What the catalog finds. Every query starts from what the visitor may see or find, so that no list, count or
 //! outline can show more than the dataset's page would.
 
 use std::collections::{HashMap, HashSet};
@@ -175,15 +175,30 @@ fn bounds(text: &str) -> Option<[f64; 4]> {
         .then_some([west, south, east, north])
 }
 
-/// The datasets that match, in the order asked for.
+/// The datasets that match and that the visitor may open, in the order asked for.
 pub fn matching(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
+    narrowed(Dataset::visible_to(visitor), visitor, filters)
+}
+
+/// The same with those that the visitor can only find. For the list of the catalog, and for nothing else.
+///
+/// A search by area leaves those out: whoever finds a dataset must not learn where it lies, box by box.
+pub fn findable(visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
+    if filters.area.is_some() {
+        return matching(visitor, filters);
+    }
+
+    narrowed(Dataset::found_by(visitor), visitor, filters)
+}
+
+fn narrowed(among: Condition, visitor: &Visitor, filters: &Filters) -> Builder<Dataset> {
     let search = filters.words.as_deref().map(|words| {
         db::search(["title", "description", "keywords"], words)
             .language("simple")
             .websearch()
     });
 
-    let mut query = Dataset::query().filter(Dataset::visible_to(visitor));
+    let mut query = Dataset::query().filter(among);
     if let Some(search) = search {
         query = query.filter(search.clone());
         if filters.sort.is_none() {
@@ -237,9 +252,9 @@ struct Choice {
     name: String,
 }
 
-/// What the datasets that the visitor may see have. Anything from others would tell that they exist.
+/// What the datasets that the visitor can find have. Anything from others would tell that they exist.
 pub async fn choices(visitor: &Visitor) -> laravel::Result<Choices> {
-    let found = || Dataset::query().filter(Dataset::visible_to(visitor));
+    let found = || Dataset::query().filter(Dataset::found_by(visitor));
 
     let licences = db::table(db::sub(found(), "found"))
         .select([db::raw!("licence").alias("name")])
@@ -349,7 +364,8 @@ pub struct Shown {
     pub bounds: Option<[f64; 4]>,
 }
 
-/// The shown versions of datasets that the caller has found with `matching`.
+/// The shown versions of datasets that the caller has found with `matching` or `findable`. Show the bounds only for the
+/// first.
 pub async fn shown(visitor: &Visitor, ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, Shown>> {
     if ids.is_empty() {
         return Ok(HashMap::new());

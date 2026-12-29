@@ -25,6 +25,9 @@ pub struct Wish {
     agreed_access: Option<AgreedAccess>,
     /// The moment from which everyone may see it. Empty or left out, there is none, also if there was one before.
     public_from: Option<Timestamp>,
+    /// Whether everyone may find it and ask for access. Left out, they may not. A public dataset needs no asking.
+    #[serde(default)]
+    on_request: bool,
     /// Opening it to all staff or to everyone, now or on a date, needs these two: the versions that the owner was shown,
     /// and that they agree to open them.
     #[serde(default)]
@@ -40,6 +43,7 @@ impl Wish {
             project: Sometimes::Present(dataset.project_id),
             agreed_access: Some(AgreedAccess::Public),
             public_from: None,
+            on_request: false,
             versions: opening.versions.iter().map(|version| version.id).collect(),
             confirmed,
         }
@@ -282,11 +286,13 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         // Whoever closes a dataset further may have forgotten the date, so it counts as a new one then.
         let sets_date = public_from.is_some() && (public_from != public_before || moves || agreed < agreed_before);
         let opens = moves && agreed.is_some() || agreed > agreed_before || sets_date;
+        let on_request = wish.on_request && agreed != Some(AgreedAccess::Public);
+        let offers = on_request && (moves || !dataset.is_on_request());
 
-        if (moves || opens) && !wish.project.is_missing() && project_id.is_some() && project.is_none() {
+        if (moves || opens || offers) && !wish.project.is_missing() && project_id.is_some() && project.is_none() {
             return Err(laravel::abort(404));
         }
-        if opens && wish.project.is_missing() {
+        if (opens || offers) && wish.project.is_missing() {
             invalid!(project => match dataset.kind {
                 DatasetKind::Data => lang::get!("Choose a project, or none, to open the dataset further."),
                 DatasetKind::Images => lang::get!("Choose a project, or none, to open the collection further."),
@@ -295,6 +301,9 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         if project_id.is_none() && moves && (agreed.is_some() || public_from.is_some()) {
             // What was agreed for the project must not carry over: without one it could open to everyone.
             invalid!(agreed_access => lang::get!("A dataset that leaves its project is held back first. Open it again afterwards."));
+        }
+        if project_id.is_none() && moves && on_request {
+            invalid!(on_request => lang::get!("A dataset that leaves its project is held back first. Open it again afterwards."));
         }
         if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
             invalid!(agreed_access => lang::get!("Choose the project whose members should see it."));
@@ -326,10 +335,16 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
             }
         }
 
+        // Nobody asks for a file that is not there. The page lists what everyone learns.
+        if offers && let Some(reason) = opening(&dataset).await?.blocked {
+            invalid!(on_request => reason);
+        }
+
         update!(dataset {
             project_id: project_id,
             agreed_access: agreed,
             public_from: public_from,
+            on_request: on_request,
         })
         .await?;
 

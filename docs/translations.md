@@ -46,6 +46,7 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | make public | veröffentlichen |
 | member | Mitglied |
 | number plate | Kennzeichen |
+| on request | auf Anfrage |
 | owner | Eigentümer |
 | privacy | Datenschutz |
 | project | Projekt |

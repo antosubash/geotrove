@@ -51,6 +51,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
             project_id: None,
             agreed_access: None::<AgreedAccess>,
             public_from: None::<Timestamp>,
+            on_request: false,
         })
         .await?;
 

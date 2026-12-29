@@ -2,12 +2,22 @@ import { Button, Callout, Checkbox, Heading, Input, Link, Radio, Select, Text } 
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import Offer from '@/components/Offer';
 import Status from '@/components/Status';
 import WhatOpens, { type Opening, PhotosThatOpen } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
-import { type Agreed, dateAfter, levels, needsConfirmation, offersDate, setsDate, STAYS } from '@/lib/openness';
+import {
+    type Agreed,
+    dateAfter,
+    levels,
+    needsConfirmation,
+    offersDate,
+    offersFinding,
+    setsDate,
+    STAYS,
+} from '@/lib/openness';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { rich, t } from '@/lib/i18n';
 
@@ -23,6 +33,8 @@ interface Props {
         title: string;
         agreed_access: AgreedAccess | null;
         public_from: string | null;
+        /** Everyone may find it who may not open it. */
+        on_request: boolean;
         is_in_project: boolean;
     };
     /** Its project, if the owner of the dataset may still open that. */
@@ -41,7 +53,7 @@ export default function DatasetProject(props: Props) {
         <AppLayout>
             <Head title={t('Project and access of :title', { title: dataset.title })} />
             <ProjectForm
-                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from}`}
+                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from} ${dataset.on_request}`}
                 {...props}
             />
         </AppLayout>
@@ -60,6 +72,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         project: now.project,
         agreed_access: now.agreed as Agreed,
         public_from: now.date,
+        on_request: dataset.on_request,
         confirmed: false,
     });
     const { data, errors } = form;
@@ -75,6 +88,9 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
     const toStaff = data.agreed_access === 'internal' && !isDated;
     const asks = needsConfirmation(data.project, data.agreed_access, date, now);
     const { photos } = opening;
+    const hasOffer = offersFinding(data.project, data.agreed_access, dataset.on_request, now);
+    const isOffered = hasOffer && data.on_request;
+    const isNewOffer = isOffered && (!dataset.on_request || data.project !== now.project);
     const blocked = opening.blocked ?? (toStaff ? null : opening.blocked_for_everyone);
 
     function choose(next: string) {
@@ -85,6 +101,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
             project: next,
             agreed_access: allowed.includes(agreed) ? agreed : '',
             public_from: next === now.project ? now.date : '',
+            on_request: next === now.project && dataset.on_request,
             confirmed: false,
         });
     }
@@ -94,6 +111,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         form.transform(({ project: wanted, agreed_access, confirmed }) => ({
             ...(wanted === STAYS ? {} : { project: wanted }),
             agreed_access,
+            on_request: isOffered,
             // The moment that is stored, if the day is the same: elsewhere, that day may start at another moment.
             public_from: date === now.date && date ? dataset.public_from : startOfDay(date),
             ...(asks ? { confirmed, versions: opening.versions.map(({ id }) => id) } : {}),
@@ -254,6 +272,17 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 />
             )}
 
+            {hasOffer && (
+                <Offer
+                    checked={isOffered}
+                    onChange={(on_request) => form.setData('on_request', on_request)}
+                    isNew={isNewOffer}
+                    isNarrowed={isNarrowed}
+                    opening={opening}
+                    error={errors.on_request}
+                />
+            )}
+
             {photos && data.agreed_access === 'shared' && <PhotosThatOpen photos={photos} to="members" />}
             {asks &&
                 (blocked ? (
@@ -286,7 +315,11 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 <Button
                     type="submit"
                     variant="primary"
-                    disabled={form.processing || (asks && (blocked !== null || !data.confirmed))}
+                    disabled={
+                        form.processing ||
+                        (isNewOffer && opening.blocked !== null) ||
+                        (asks && (blocked !== null || !data.confirmed))
+                    }
                 >
                     {t('Save')}
                 </Button>

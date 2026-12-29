@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 use crate::models::{AgreedAccess, Dataset, Grant, Invitation};
-use crate::policies::{DatasetPolicy, SeenBy, Visitor};
+use crate::policies::{DatasetPolicy, Offered, SeenBy, Visitor};
 use crate::services::{groups, projects};
 
 /// Only the owner learns who else has access. For anyone else, all but the project stays empty.
@@ -20,6 +20,7 @@ pub struct Shares {
     pub seen_by: Option<SeenBy>,
     pub agreed_access: Option<AgreedAccess>,
     pub public_from: Option<Timestamp>,
+    pub on_request: Option<Offered>,
 }
 
 impl Shares {
@@ -62,6 +63,7 @@ impl Shares {
             seen_by: Some(dataset.seen_by().await?),
             agreed_access,
             public_from,
+            on_request: dataset.offered().await?,
         })
     }
 }

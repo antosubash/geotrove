@@ -8,7 +8,7 @@ import type { Unfinished } from '@/components/UnfinishedUploads';
 import type { OpenVersion } from '@/components/WhatOpens';
 import type { Withdrawal } from '@/components/Withdrawn';
 import type { MapVersion } from '@/lib/dataset-map';
-import type { AgreedAccess } from '@/lib/project';
+import type { AgreedAccess, Offered } from '@/lib/project';
 import type { UploadLimit } from '@/lib/uploader';
 import type { ShownVersion, Version } from '@/lib/version';
 
@@ -70,6 +70,7 @@ export interface Owner {
     /** What the owner agreed to, which the project may still narrow. */
     agreed_access: AgreedAccess | null;
     public_from: string | null;
+    on_request: Offered | null;
     grants: Grant[];
     groups: string[];
     invitations: Invitation[];

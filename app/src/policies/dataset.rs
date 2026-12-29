@@ -25,6 +25,10 @@ pub struct DatasetPolicy;
 
 #[policy]
 impl DatasetPolicy {
+    pub async fn find(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access> {
+        allows(dataset, Dataset::found_by(visitor)).await
+    }
+
     pub async fn view(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Access> {
         allows(dataset, Dataset::visible_to(visitor)).await
     }
@@ -143,6 +147,13 @@ fn by_level() -> Condition {
     opened_to([AgreedAccess::Public], [ProjectAccess::Public])
 }
 
+/// Its owner lets everyone find the dataset, and its project, if it has one, is public. It opens nothing. Assistants are
+/// not narrowed either: everyone can read those details.
+fn by_offer() -> Condition {
+    Dataset::on_request.eq(true)
+        & (Dataset::project_id.is_null() | Dataset::project.exists_where(Project::access.eq(ProjectAccess::Public)))
+}
+
 /// The dataset is open to all staff, whoever they are.
 fn open_to_staff() -> Condition {
     opened_to(
@@ -180,13 +191,14 @@ fn if_open_to(visitor: &Visitor, reasons: Condition) -> Condition {
     }
 }
 
-/// Nobody but the owner can open the dataset, or could by accepting an invitation, or once someone else changes its
+/// Nobody but the owner can open the dataset or read its details, or could by accepting an invitation, or once someone else changes its
 /// project, or on the day that it becomes public. An administrator with an opening does not count: it must not stop the
 /// owner's work.
 fn only_for_its_owner() -> Condition {
     !(Dataset::grants.exists_where(Grant::active()) | Dataset::invitations.exists_where(Invitation::open()))
         & Dataset::agreed_access.is_null()
         & Dataset::public_from.is_null()
+        & Dataset::on_request.eq(false)
 }
 
 /// The visitor is the assistant that created the dataset. It may finish the upload although the
@@ -228,8 +240,23 @@ pub enum SeenBy {
     Everyone,
 }
 
+/// Since when everyone can find a dataset that they may not open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Offered {
+    Now,
+    /// Its project is not public yet.
+    OnceProjectIsPublic,
+}
+
 impl Dataset {
-    /// The datasets this visitor may open and find.
+    /// The datasets whose details this visitor may read. For the catalog and the page of a dataset, and for nothing else:
+    /// whoever may only find one gets nothing of its files, and does not learn where it lies.
+    pub fn found_by(visitor: &Visitor) -> Condition {
+        Self::visible_to(visitor) | by_offer()
+    }
+
+    /// The datasets this visitor may open.
     pub fn visible_to(visitor: &Visitor) -> Condition {
         if_open_to(
             visitor,
@@ -275,7 +302,7 @@ impl Dataset {
         }
     }
 
-    /// Whether someone besides the owner can open the dataset, or could by accepting an invitation.
+    /// Whether someone besides the owner can open the dataset or read its details, or could by accepting an invitation.
     pub async fn is_open_to_others(&self) -> laravel::Result<bool> {
         Self::query()
             .filter(Dataset::id.eq(self.id) & !only_for_its_owner())
@@ -313,6 +340,28 @@ impl Dataset {
     /// keeps out what they could not open.
     pub fn own_or_shared_with(visitor: &Visitor) -> Condition {
         (by_ownership(visitor) | by_grant(visitor) | by_project(visitor)) & Self::visible_to(visitor)
+    }
+
+    /// Whether everyone finds it, or will. For its owner.
+    pub async fn offered(&self) -> laravel::Result<Option<Offered>> {
+        if !self.is_on_request() {
+            return Ok(None);
+        }
+        let is_found = Self::query()
+            .filter(Dataset::id.eq(self.id) & by_offer())
+            .exists()
+            .await?;
+
+        Ok(Some(if is_found {
+            Offered::Now
+        } else {
+            Offered::OnceProjectIsPublic
+        }))
+    }
+
+    /// For the page of a dataset alone. Check `DatasetPolicy::view` before anything of its files is shown.
+    pub async fn found_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::found_by(visitor)).await
     }
 
     /// For the page of its owner. It leaves out people without a verified account, who are never members.
