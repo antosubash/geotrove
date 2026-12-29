@@ -202,6 +202,9 @@ pub async fn way_in(visitor: &Visitor, dataset_id: Uuid) -> laravel::Result<Opti
         .order_by(GroupMember::id.asc())
         .get()
         .await?;
+    if memberships.is_empty() {
+        return Ok(None);
+    }
     // Not everyone in a group that reviews a dataset does that, or came in that way.
     let reviewed = Dataset::id.eq(dataset_id) & Dataset::reviewed_by(visitor);
     let reviews = Dataset::query().filter(reviewed).exists().await?;
