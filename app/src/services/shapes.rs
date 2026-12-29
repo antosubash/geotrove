@@ -34,7 +34,7 @@ async fn searches() -> laravel::Result<Searches> {
 impl Searches {
     /// A place to search in, or `None` if none came free within `wait`. It is taken before a connection is.
     pub async fn place(&self, person: &Person, wait: Duration) -> laravel::Result<Option<Place>> {
-        self.places.take(person, wait).await
+        self.places.take(Some(person), wait).await
     }
 }
 
