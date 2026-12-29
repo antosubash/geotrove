@@ -97,7 +97,7 @@ impl File<'_> {
         let array = format!("/{}", dimension.name);
         let source = format!("NETCDF:{SOURCE}");
         let args = ["-array", &array, "-detailed", "-nopretty", &source];
-        let finished = self.tools.run("gdalmdiminfo", &args)?;
+        let finished = self.tools.gdal(&["netCDF"], "gdalmdiminfo", &args)?;
         #[derive(Deserialize)]
         struct Values {
             #[serde(default)]

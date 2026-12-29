@@ -114,10 +114,10 @@ fn pick(tools: &Tools, variable: &Variable) -> Result<Info, Failure> {
         VALUES,
         PICKED,
     ];
-    if tools.run("gdal_translate", &args)?.code != 0 {
+    if tools.gdal(raster::PICKED_DRIVERS, "gdal_translate", &args)?.code != 0 {
         return Err(Failure::refused("This file has no coordinate system that can be used"));
     }
-    raster::info(tools, &[PICKED])
+    raster::info(tools, raster::PICKED_DRIVERS, &[PICKED])
 }
 
 #[derive(Serialize)]

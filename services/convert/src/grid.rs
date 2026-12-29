@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 
 use crate::job::{Failure, Tools};
-use crate::raster::{Info, PICKED, info};
+use crate::raster::{self, Info, PICKED, info};
 
 /// Half the width of the web map, in metres.
 const HALF_WORLD: f64 = 20_037_508.342_789_244;
@@ -168,7 +168,7 @@ impl Pixel {
 fn degrees(tools: &Tools, x: u64, y: u64) -> Result<Option<[f64; 2]>, Failure> {
     let (x, y) = (x.to_string(), y.to_string());
     let args = ["-t_srs", "EPSG:4326", "-output_xy", "-coord", &x, &y, PICKED];
-    let finished = tools.run("gdaltransform", &args)?;
+    let finished = tools.gdal(raster::PICKED_DRIVERS, "gdaltransform", &args)?;
     let answer = String::from_utf8_lossy(&finished.output);
     let mut numbers = answer.split_whitespace().map_while(|text| text.parse::<f64>().ok());
     let place = numbers.next().zip(numbers.next());
@@ -215,13 +215,17 @@ fn extent(tools: &Tools, longitude: f64) -> Result<Option<([f64; 4], f64)>, Fail
     // the Earth.
     let map = format!("+proj=merc +datum=WGS84 +lon_0={longitude} +units=m +no_defs");
     if tools
-        .run("gdalwarp", &["-of", "VRT", "-t_srs", &map, PICKED, FILE])?
+        .gdal(
+            raster::PICKED_DRIVERS,
+            "gdalwarp",
+            &["-of", "VRT", "-t_srs", &map, PICKED, FILE],
+        )?
         .code
         != 0
     {
         return Ok(None);
     }
-    let warped = info(tools, &[FILE])?;
+    let warped = info(tools, raster::PICKED_DRIVERS, &[FILE])?;
     let centre = longitude / 180.0 * HALF_WORLD;
     Ok(warped.geo_transform.and_then(|[west, across, _, north, _, down]| {
         let east = west + across * warped.size[0] as f64;

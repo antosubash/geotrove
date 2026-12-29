@@ -23,6 +23,7 @@ const MOST_EXPANSION: u64 = 200;
 /// The files that may lie beside a GeoTIFF, by what follows its name without or with its ending.
 /// Overviews are left out, because the map gets its own.
 const WORLD_FILES: [&str; 4] = ["tfw", "tifw", "tiffw", "wld"];
+/// The GeoTIFF driver does not read the two tables, but they belong to the file.
 const BESIDE_TIFF: [&str; 3] = ["aux.xml", "vat.dbf", "vat.cpg"];
 
 #[derive(Serialize, Deserialize)]

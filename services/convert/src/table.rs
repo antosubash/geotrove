@@ -88,7 +88,7 @@ pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) ->
         args.extend(["-mapFieldType", "Time=String"]);
     }
     args.extend([COPY, layer.path]);
-    formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
+    formats::check_copy(format, &tools.gdal(&[format.driver(), "GPKG"], "ogr2ogr", &args)?)?;
 
     let spec = Spec {
         columns: layer.columns,

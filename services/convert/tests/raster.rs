@@ -249,3 +249,13 @@ fn the_announced_size_is_the_size_of_the_output() {
         assert_eq!(announced, size[0] * size[1] * bands * bytes, "{}", file.display());
     }
 }
+
+#[test]
+fn a_geotiff_that_names_another_file_for_its_overviews_is_refused() {
+    const REASON: &str =
+        "This file names another file for its overviews. Save it without them, because the map gets its own";
+    Converter::start().refuses(&[
+        (fixture("other-overviews.tif"), REASON),
+        (fixture("other-overviews.zip"), REASON),
+    ]);
+}

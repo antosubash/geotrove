@@ -257,7 +257,7 @@ pub fn read(tools: &Tools, most_maps: usize) -> Result<Header, Failure> {
     let damaged = || Format::Netcdf.damaged();
     // The prefix lets no other driver look at the file.
     let source = format!("NETCDF:{SOURCE}");
-    let finished = tools.run("gdalmdiminfo", &[&source])?;
+    let finished = tools.gdal(&["netCDF"], "gdalmdiminfo", &[&source])?;
     let group: Group = finished.json().filter(|_| finished.code == 0).ok_or_else(damaged)?;
     let mut file = File {
         tools,
@@ -374,7 +374,9 @@ fn of_variable(
 ) -> Result<Vec<Variable>, Failure> {
     let damaged = || Format::Netcdf.damaged();
     let source = format!("NETCDF:\"{SOURCE}\":{name}");
-    let finished = file.tools.run("gdalinfo", &["-json", "-if", "netCDF", &source])?;
+    let finished = file
+        .tools
+        .gdal(&["netCDF"], "gdalinfo", &["-json", "-if", "netCDF", &source])?;
     let raster: Raster = finished.json().filter(|_| finished.code == 0).ok_or_else(damaged)?;
     let band = raster.bands.first().ok_or_else(damaged)?;
 

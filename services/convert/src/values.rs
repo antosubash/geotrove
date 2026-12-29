@@ -94,7 +94,7 @@ fn ask(
         &["-sql", &sql, path],
     ]
     .concat();
-    let finished = tools.run("ogrinfo", &args)?;
+    let finished = tools.gdal(&[format.driver()], "ogrinfo", &args)?;
     let found = finished.json::<Found>().filter(|_| finished.code == 0);
     let found = found.and_then(|found| found.layers.into_iter().next()?.features.into_iter().next());
     let found = found.ok_or_else(|| format.damaged())?.properties;

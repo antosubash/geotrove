@@ -79,7 +79,12 @@ impl Format {
         matches!(self, Self::Csv | Self::Parquet)
     }
 
-    /// How GDAL opens what it reads for this format. Only these drivers ever see an upload.
+    /// The one driver that opens an upload of this format, or the table that was made from it.
+    pub fn driver(self) -> &'static str {
+        self.open_options()[1]
+    }
+
+    /// How GDAL opens what it reads for this format, with the driver first.
     pub fn open_options(self) -> &'static [&'static str] {
         match self {
             Self::Geotiff => &["-if", "GTiff"],
@@ -189,7 +194,11 @@ pub fn check_text(tools: &Tools, file: &str) -> Result<(), Failure> {
     const TEXT: &str = "text.csv";
     let format = Format::Shapefile;
     if tools
-        .run("ogr2ogr", &["-if", "FlatGeobuf", "-f", "CSV", TEXT, file])?
+        .gdal(
+            &["FlatGeobuf", "CSV"],
+            "ogr2ogr",
+            &["-if", "FlatGeobuf", "-f", "CSV", TEXT, file],
+        )?
         .code
         != 0
     {

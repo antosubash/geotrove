@@ -123,7 +123,7 @@ pub fn read(tools: &Tools, variable: &Variable, steps: Range<usize>, stored: &st
         let source = format!("NETCDF:{SOURCE}");
         let view = variable.view(&steps);
         let args = ["-of", "netCDF", "-array", &view, &source, COPY];
-        if tools.run("gdalmdimtranslate", &args)?.code != 0 {
+        if tools.gdal(&["netCDF"], "gdalmdimtranslate", &args)?.code != 0 {
             return Err(damaged());
         }
         let copy = format!("NETCDF:\"{COPY}\":{}", variable.name);
@@ -148,7 +148,7 @@ pub fn read(tools: &Tools, variable: &Variable, steps: Range<usize>, stored: &st
         args.extend(["-b", band]);
     }
     args.extend([source.as_str(), stored]);
-    if tools.run("gdal_translate", &args)?.code != 0 {
+    if tools.gdal(&["netCDF", "ENVI"], "gdal_translate", &args)?.code != 0 {
         return Err(damaged());
     }
     if steps.len() > 1 {
