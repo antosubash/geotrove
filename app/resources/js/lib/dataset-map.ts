@@ -94,7 +94,7 @@ interface State {
     /** Versions whose tiles were refused. They are not drawn again. */
     refused: Set<string>;
     over: boolean;
-    add: (id: string, version: MapVersion, title: string, source?: string) => Layer;
+    add: (id: string, version: MapVersion, title: string) => Layer;
     /** Closes the popup of a tap. */
     close: () => void;
     /** Where the button for the whole map goes, kept up to date for it. */
@@ -184,8 +184,15 @@ function createMap(
         layers: [],
         refused: new Set(),
         over: false,
-        add: (id, version, title, name = source()) => {
-            const layer: Layer = createLayer(name, id, version, title, (status) => refused(layer, status));
+        add: (id, version, title) => {
+            const layer: Layer = createLayer(
+                source(),
+                id,
+                version,
+                title,
+                (status) => refused(layer, status),
+                label !== undefined || undefined,
+            );
 
             return layer;
         },
@@ -214,6 +221,8 @@ function createMap(
         state.layers = state.layers.filter((other) => !lost.includes(other));
         lost.forEach(dropLayer);
         frame(state);
+        // It may tell of a dataset that has just gone.
+        state.close();
         if (label) redraw(map!);
         lost.forEach((other) => onRefused(other.id, reason));
     }
@@ -253,8 +262,10 @@ function frame({ layers, view, bounds, fit }: State): void {
     const [west, south, east, north] = view ?? around(shown.map((layer) => layer.version.bounds));
     bounds[0] = [west, south];
     bounds[1] = [east, north];
-    // A single point has no size, and would otherwise be shown as close as the map goes.
-    fit.maxZoom = Math.max(4, ...shown.map((layer) => layer.version.maxzoom));
+    // A view that was asked for is shown as it is. A single point has no size, and would otherwise be shown as close
+    // as the map goes.
+    fit.padding = view ? 0 : 24;
+    fit.maxZoom = view ? 22 : Math.max(4, ...shown.map((layer) => layer.version.maxzoom));
 }
 
 /** The smallest box around these, or the world. */
@@ -311,6 +322,7 @@ export function setLayers(map: Map, layers: MapLayer[]): void {
             // A raster on the map changes one step at a time.
             redrawn.push([layer, version]);
         } else {
+            layer.turn += 1;
             layer.version = version;
             layer.url = tileUrl(layer.scheme, version);
         }
@@ -451,7 +463,7 @@ export function drawLatest(map: Map, version: MapVersion, look?: Look, onDrawn?:
 /** The style of a map with this version alone. */
 export function datasetStyle(version: MapVersion, scheme: string, off?: ReadonlySet<string>): StyleSpecification {
     const url = tileUrl(scheme, version);
-    const layer = { source: 'data', version, url, opacity: 1, off: off ?? new Set<string>() };
+    const layer = { source: 'data', version, url, opacity: 1, shown: true, off: off ?? new Set<string>() };
 
-    return overOutline({ data: sourceOf(layer) }, partsOf(layer));
+    return composed({ layers: [layer as Layer] });
 }

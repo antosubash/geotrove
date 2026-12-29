@@ -89,8 +89,10 @@ vi.mock('maplibre-gl', () => ({
                   }
                 : undefined;
         }
+        /** A test sets this to hold tiles back, and calls `fire('idle')` to end them. */
+        loaded = true;
         areTilesLoaded() {
-            return true;
+            return this.loaded;
         }
         queryRenderedFeatures(_near: unknown, { layers }: { layers: string[] }) {
             const id = layers.find((one) => fake.features.has(one));
@@ -167,10 +169,10 @@ const three: MapLayer[] = [
     { id: 'c', version: step, title: 'Rain' },
 ];
 
-async function open(layers: MapLayer[] = three) {
+async function open(layers: MapLayer[] = three, view?: MapVersion['bounds']) {
     const onEnded = vi.fn();
     const onLayerEnded = vi.fn();
-    const map = await createLayeredMap({} as HTMLElement, layers, { onEnded, onLayerEnded });
+    const map = await createLayeredMap({} as HTMLElement, layers, { view, onEnded, onLayerEnded });
     const seen = fake.maps.at(-1)!;
     /** The versions whose data is in the style, from bottom to top. */
     const drawn = () =>
@@ -260,6 +262,32 @@ describe('a map with several datasets', () => {
         expect([tiles('ground'), tiles('places'), tiles('rain')]).toEqual(before);
         expect(seen.style.layers.find((part: any) => part.id === 'layer-3').paint['raster-opacity']).toBe(0.5);
         expect(seen.asked).toEqual([]);
+    });
+
+    it('keeps a late change from undoing one made while the layer was hidden', async () => {
+        const { map, seen, tiles } = await open();
+        const at = (number: number, shown = true) => [
+            three[0]!,
+            three[1]!,
+            { ...three[2]!, shown, version: { ...step, at: { variable: 0, step: number } } },
+        ];
+
+        seen.loaded = false;
+        setLayers(map, at(4));
+        setLayers(map, at(4, false));
+        setLayers(map, at(5));
+        seen.loaded = true;
+        seen.fire('idle');
+        await new Promise((resolve) => setTimeout(resolve));
+
+        expect(tiles('rain')).toContain('step=5');
+        expect(seen.asked).toEqual([]);
+    });
+
+    it('opens a saved view as it is, however close', async () => {
+        const { seen } = await open(three, [16, 48, 16.01, 48.01]);
+
+        expect(seen.options.fitBoundsOptions).toEqual({ padding: 0, maxZoom: 22 });
     });
 
     it('asks for nothing of a layer that is not shown', async () => {

@@ -141,7 +141,7 @@ async function answerFrom(
         if (target.bounds && !within(place, target.bounds)) continue;
         const answer = await valuesAt(target.versionId, place, target.at, signal);
         if (signal.aborted) return undefined;
-        if (typeof answer === 'string') return answer;
+        if (typeof answer === 'string') return target.title ? `${target.title}: ${answer}` : answer;
         const shown = described(answer, target.style);
         const list = popupContent(Object.keys(shown), shown);
         const nodes = [titled(target.title, list)];

@@ -27,6 +27,8 @@ interface Change {
     version: MapVersion;
     look?: Look;
     onDrawn?: () => void;
+    /** The layer's `turn` when this was asked for. */
+    turn?: number;
 }
 
 export interface Layer {
@@ -46,19 +48,25 @@ export interface Layer {
     url: string;
     /** The changes of a raster that wait their turn. */
     queue?: (change: Change) => void;
+    /** Counts the changes made past the queue, which those waiting in it must not undo. */
+    turn: number;
     /** Set once it is off the map for good. */
     gone: boolean;
 }
 
 let schemes = 0;
 
-/** `refused` hears the status of every tile that the server does not give. */
+/**
+ * `refused` hears the status of every tile that the server does not give. With `timed`, no tile is waited for longer
+ * than `SLOWEST`: the changes of a raster wait for those of every layer on the map.
+ */
 export function createLayer(
     source: string,
     id: string,
     version: MapVersion,
     title: string,
     refused: (status: number) => void,
+    timed = version.kind === 'raster',
 ): Layer {
     // A protocol of its own lets each layer see the status of its tiles, which MapLibre does not pass on.
     const scheme = `tiles${++schemes}`;
@@ -68,10 +76,7 @@ export function createLayer(
             // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
             headers: { accept: 'application/json' },
             // The changes of a raster wait for one another, so none waits for ever for a tile.
-            signal:
-                version.kind === 'raster'
-                    ? AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)])
-                    : abort.signal,
+            signal: timed ? AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)]) : abort.signal,
         });
         if (response.status === 204) {
             return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };
@@ -94,6 +99,7 @@ export function createLayer(
         off: new Set(),
         scheme,
         url: tileUrl(scheme, version),
+        turn: 0,
         gone: false,
     };
 }
@@ -254,12 +260,14 @@ export function drawLayer(map: Map, layer: Layer, change: Change, placeChanged: 
         (next) => draw(map, layer, next, placeChanged),
         (next) => next.onDrawn?.(),
     );
-    layer.queue(change);
+    layer.queue({ ...change, turn: layer.turn });
 }
 
 /** The old picture stays until the new one is there, which is when the answer resolves. */
 function draw(map: Map, layer: Layer, change: Change, placeChanged: () => void): Promise<void> {
-    const { version, look } = change;
+    const { version, look, turn } = change;
+    const overtaken = () => turn !== layer.turn;
+    if (overtaken()) return Promise.resolve();
     // A layer that is not on the map has no tiles to wait for.
     const away = layer.gone || !layer.shown;
     if (!away && !map.getSource<RasterTileSource>(layer.source)) {
@@ -284,6 +292,7 @@ function draw(map: Map, layer: Layer, change: Change, placeChanged: () => void):
         return map.areTilesLoaded() ? Promise.resolve() : idle(map);
     }
     const ask = () => {
+        if (overtaken()) return Promise.resolve();
         layer.url = url;
         map.getSource<RasterTileSource>(layer.source)?.setTiles([url]);
 
