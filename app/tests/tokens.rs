@@ -9,7 +9,7 @@ use laravel::db;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use support::assistants::{arrange_for_assistants, assistant_levels, token};
-use support::levels::{OPENED, Right, hold_all_back};
+use support::levels::{Right, hold_all_back, only_in_browser};
 use support::{dataset_of, people, user, version_of};
 
 async fn rights_of(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Right> {
@@ -83,13 +83,12 @@ async fn an_assistant_gets_what_the_owner_allows(app: Application) -> laravel::R
                 "during a download: {case}"
             );
 
-            // A script may do all that the person may, except what an administrator opened for an hour.
+            // A script may do all that the person may, except what they see in the browser only.
             let script = Visitor::with_token(person.clone(), token(person, Holder::Script).await?.token());
             let browser = Visitor::in_browser(Some(person.clone()));
-            let has_opened = who == "administrator" && situation.ends_with(OPENED);
             assert_eq!(
                 rights_of(&script, &people.dataset).await?,
-                if has_opened {
+                if only_in_browser(who, &situation) {
                     Right::None
                 } else {
                     rights_of(&browser, &people.dataset).await?

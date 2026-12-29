@@ -118,6 +118,19 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Whether this person sees the dataset in the browser only, and not with a token of a script: an administrator who has
+/// opened it, and someone who reviews it.
+pub fn only_in_browser(who: &str, situation: &str) -> bool {
+    let is_for_review = match who {
+        "reviewer" => situation.ends_with("waits for review") || situation.ends_with("someone reviews it"),
+        // In the group too, and nothing is shared with them there.
+        "editor" => situation == "open to assistants, someone reviews it",
+        _ => false,
+    };
+
+    who == "administrator" && situation.ends_with(OPENED) || is_for_review
+}
+
 /// Takes back the release of the version, if there is one. An archive of photos never waits.
 async fn hold_version(dataset: &Dataset) -> laravel::Result<Option<DatasetVersion>> {
     let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);

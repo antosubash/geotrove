@@ -11,7 +11,9 @@ use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::Value;
 use support::assistants::token;
-use support::levels::{OPENED, Right, UNRELEASED, WITHDRAWN, arrange, hold_all_back, levels};
+use support::levels::{
+    Right, UNRELEASED, UNRELEASED_IN_REVIEW, WITHDRAWN, arrange, hold_all_back, levels, only_in_browser,
+};
 use support::{dataset_of, grant, in_days, outlined_version, people, user};
 
 const ITEMS: &str = "/api/stac/collections/datasets/items";
@@ -105,9 +107,8 @@ async fn each_person_gets_and_counts_only_their_datasets(app: Application) -> la
                 None => None,
             };
             let secret = secret.as_deref();
-            // An opening by an administrator holds in the browser only.
-            let by_opening = situation == OPENED && who == "administrator";
-            let sees = rights[who] >= Right::See && !by_opening && situation != WITHDRAWN && situation != UNRELEASED;
+            let is_released = ![WITHDRAWN, UNRELEASED, UNRELEASED_IN_REVIEW].contains(&situation.as_str());
+            let sees = rights[who] >= Right::See && !only_in_browser(who, &situation) && is_released;
             let case = format!("{who} ({situation})");
 
             app.travel(1.minutes());
