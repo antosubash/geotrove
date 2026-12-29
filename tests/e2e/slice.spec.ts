@@ -266,6 +266,60 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
     await test.step('the owner tells a story of five sections, and reads it on a phone', async () => {
         await tellsAStory(owner.page, files[0]!.title);
     });
+
+    await test.step('the owner makes a map of three datasets on a phone, and a guest opens it', async () => {
+        const { page } = owner;
+        await page.setViewportSize({ width: 360, height: 740 });
+        await page.goto('/projects');
+        await page.getByLabel('Name').fill('Open maps');
+        await page.getByRole('button', { name: 'Create project' }).click();
+        await expect(page.getByRole('heading', { name: 'Open maps', level: 1 })).toBeVisible();
+        await page.getByRole('radio', { name: 'Everyone' }).click();
+        await page.getByRole('button', { name: 'Save access' }).click();
+        await expect(page.getByRole('status')).toBeVisible();
+        // What a guest may not open is left out, so the other two become public as well.
+        for (const dataset of shared) {
+            await page.goto(`${new URL(dataset.url).pathname}/project`);
+            await page.getByRole('radio', { name: 'Everyone' }).click();
+            await page.getByRole('checkbox', { name: /everyone may see and download it/ }).click();
+            await page.getByRole('button', { name: 'Save' }).click();
+            await expect(page.getByRole('status')).toHaveText('Saved.');
+        }
+
+        await page.goto('/datasets');
+        await page.getByRole('link', { name: /Monthly/ }).first().click();
+        await page.getByRole('button', { name: 'Use in a map' }).click();
+        await expect(page).toHaveURL(/\/presentations\/[0-9a-f-]{36}\/edit$/);
+        const map = new URL(page.url()).pathname.replace(/\/edit$/, '');
+        for (const { title } of files) {
+            await page.getByRole('button', { name: 'Add a dataset' }).click();
+            await page.getByLabel('Search for a dataset').fill(title);
+            await page.getByRole('button', { name: `Add ${title}` }).first().click();
+            await expect(page.getByRole('button', { name: `Remove ${title}` })).toBeVisible();
+            await expect(page.getByText('All changes are saved.')).toBeVisible();
+        }
+        await fits(page, `${map}/edit`);
+        await page.getByRole('link', { name: 'Publish' }).click();
+        await page.getByLabel('Project').selectOption('Open maps');
+        await page.getByRole('checkbox', { name: 'I have checked who can read it' }).click();
+        await page.getByRole('button', { name: 'Publish', exact: true }).click();
+        await expect(page.getByRole('status')).toHaveText('Published.');
+
+        const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true });
+        try {
+            const guest = await context.newPage();
+            const tile = drawnTile(guest, /\/versions\/[^/]+\/(raster|vector)\/\d/);
+            await fits(guest, map);
+            await expect(guest.getByRole('heading', { name: 'Monthly', level: 1 })).toBeVisible();
+            await expect(guest.locator('canvas')).toBeVisible();
+            await tile;
+            for (const title of ['Monthly', ...files.map((file) => file.title)]) {
+                await expect(guest.getByRole('link', { name: title, exact: true })).toBeVisible();
+            }
+        } finally {
+            await context.close();
+        }
+    });
 });
 
 /** Writes and publishes a story as its author does, then reads it: the map and its layers follow the sections. */

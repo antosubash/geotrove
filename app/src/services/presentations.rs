@@ -17,6 +17,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::presentation::Content;
+use crate::models::presentation::MapLayer;
 use crate::models::{
     Dataset, DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, ProjectAccess, User,
 };
@@ -87,12 +88,43 @@ const CHOICES: u64 = 10;
 /// The datasets that an author can add to a map, as [`sources`] has them: each with the newest version that everyone who
 /// has the dataset gets, if that can be drawn. Never those that the author can only find.
 pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
-    let drawable: Condition = db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into();
     let datasets = catalog::matching(visitor, &catalog::Filters::searching(words))
-        .filter(catalog::newest_where(drawable))
+        .filter(drawable())
         .limit(CHOICES)
         .get()
         .await?;
+    let newest = newest_of(visitor, &datasets).await?;
+
+    Ok(newest
+        .iter()
+        .map(|(dataset, version)| source(version, dataset))
+        .collect())
+}
+
+/// The version of a dataset that a map of this visitor would get, if there is one.
+pub async fn addable(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<DatasetVersion>> {
+    let drawable = Dataset::query()
+        .filter(Dataset::id.eq(dataset.id) & drawable())
+        .exists()
+        .await?;
+    if !drawable {
+        return Ok(None);
+    }
+    let newest = newest_of(visitor, std::slice::from_ref(dataset)).await?;
+
+    Ok(newest.into_iter().next().map(|(_, version)| version))
+}
+
+/// Datasets whose newest version can be drawn.
+fn drawable() -> Condition {
+    catalog::newest_where(db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into())
+}
+
+/// Each dataset with the newest version of it that this visitor gets. One without is left out.
+async fn newest_of<'a>(
+    visitor: &Visitor,
+    datasets: &'a [Dataset],
+) -> laravel::Result<Vec<(&'a Dataset, DatasetVersion)>> {
     if datasets.is_empty() {
         return Ok(Vec::new());
     }
@@ -108,7 +140,7 @@ pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Valu
         .filter_map(|dataset| {
             let newest = versions.iter().find(|version| version.dataset_id == dataset.id)?;
 
-            Some(source(newest, dataset))
+            Some((dataset, newest.clone()))
         })
         .collect())
 }
@@ -153,10 +185,40 @@ pub async fn tables(visitor: &Visitor, content: &Content) -> laravel::Result<BTr
 
 /// Starts a draft, which only its author sees.
 pub async fn create(author: &User, kind: PresentationKind, title: String) -> laravel::Result<Presentation> {
-    create!(Presentation {
-        author_id: author.id,
-        kind: kind,
-        draft: serde_json::to_value(Content::titled(title))?,
+    create_with(author, kind, Content::titled(title)).await
+}
+
+/// A draft that starts with one dataset, as its own page offers it.
+pub async fn start_with(author: &User, title: String, version: &DatasetVersion) -> laravel::Result<Presentation> {
+    let mut content = Content::titled(title);
+    content.layers.push(MapLayer::of(laravel::str::random(16), version.id));
+
+    create_with(author, PresentationKind::Map, content).await
+}
+
+async fn create_with(author: &User, kind: PresentationKind, content: Content) -> laravel::Result<Presentation> {
+    let draft = serde_json::to_value(&content)?;
+    let named: Vec<Uuid> = content.versions().into_iter().collect();
+    db::transaction(async |_| {
+        // As in `save`: whoever deletes the dataset waits until the draft names it.
+        let held = DatasetVersion::query()
+            .filter(DatasetVersion::id.is_in(named.clone()))
+            .order_by(DatasetVersion::id.asc())
+            .shared_lock()
+            .get()
+            .await?;
+        if held.len() < named.len() {
+            return Err(has_changed());
+        }
+        let presentation = create!(Presentation {
+            author_id: author.id,
+            kind: kind,
+            draft: draft.clone(),
+        })
+        .await?;
+        note_versions(&presentation).await?;
+
+        Ok(presentation)
     })
     .await
 }

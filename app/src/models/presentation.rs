@@ -133,6 +133,23 @@ pub struct MapLayer {
     pub off: Vec<String>,
 }
 
+impl MapLayer {
+    /// As a layer is added: all of the dataset, as the dataset has it.
+    pub fn of(id: String, version_id: Uuid) -> Self {
+        Self {
+            id,
+            version_id,
+            title: None,
+            style: None,
+            opacity: opaque(),
+            shown: yes(),
+            variable: 0,
+            step: 0,
+            off: Vec::new(),
+        }
+    }
+}
+
 fn opaque() -> f64 {
     1.0
 }

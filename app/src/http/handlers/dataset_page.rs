@@ -29,7 +29,7 @@ use crate::services::stac;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
 use crate::services::usage;
-use crate::services::{facts, map, openness, originals, reports, reviews, uploads, versions};
+use crate::services::{facts, map, openness, originals, presentations, reports, reviews, uploads, versions};
 use crate::settings::{self, Reviewers, UploadLimit};
 
 /// What this person is to the dataset.
@@ -112,6 +112,8 @@ async fn viewer(rights: &Rights, dataset: &Dataset) -> laravel::Result<Value> {
         "can_edit": rights.can_edit,
         "is_favourite": is_favourite(&rights.visitor, dataset).await?,
         "can_contact": contact::is_offered_to(&rights.visitor, dataset).await?,
+        // For whoever can have a map: an account with a verified address, and a file that a map can draw.
+        "can_map": rights.visitor.account().is_some() && presentations::addable(&rights.visitor, dataset).await?.is_some(),
         "opened_until": dataset.opened_until(&rights.visitor).await?,
         "reviews": reviews::waits_for(&rights.visitor, dataset).await?,
     }))

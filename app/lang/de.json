@@ -1109,6 +1109,8 @@
     "Not saved.": "Nicht gespeichert.",
     "Maps": "Karten",
     "Your map": "Ihre Karte",
+    "dataset": "Datensatz",
+    "Use in a map": "In einer Karte verwenden",
     "There is a newer version of this dataset (version :number).": "Es gibt eine neuere Version dieses Datensatzes (Version :number).",
     "With it, the map loses:": "Damit verliert die Karte:",
     "Use version :number": "Version :number verwenden",
