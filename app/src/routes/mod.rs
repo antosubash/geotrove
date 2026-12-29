@@ -9,6 +9,7 @@ mod projects;
 mod proposals;
 pub mod public;
 mod reports;
+mod stac;
 mod tokens;
 mod uploads;
 mod versions;

@@ -3,4 +3,5 @@
 pub mod datasets;
 pub mod grants;
 pub mod questions;
+pub mod stac;
 pub mod versions;

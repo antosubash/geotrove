@@ -18,6 +18,8 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 
 ## Routes
 
+Programs that speak STAC find datasets [below `/api/stac`](#find-datasets-with-stac).
+
 | Request | Token | Does |
 | --- | --- | --- |
 | `GET /api/datasets` | read | Lists the datasets you can open, public ones too, 50 per page. Without a token, only public ones. `next_page_url` leads to the next page. |
@@ -40,6 +42,38 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
 
 The owner sees in the access log that you read the details or rows, or downloaded the file, and that you did it with a script or an assistant.
+
+## Find datasets with STAC
+
+[STAC](https://stacspec.org) is a common way to list maps and images by place and time. Point a STAC program at `$GEOTROVE/api/stac`. Without a token it finds the public datasets. With a token, in the header `Authorization`, it finds what the token may open.
+
+```python
+from pystac_client import Client
+
+client = Client.open("https://geotrove.example.org/api/stac", headers={"Authorization": "Bearer geotrove_…"})
+for item in client.search(bbox=[9.5, 46.4, 17.2, 49.0]).items():
+    print(item.properties["title"], item.assets["original"].href)
+```
+
+The download at `href` needs the same header.
+
+| Request | Gives |
+| --- | --- |
+| `GET /api/stac` | The landing page. |
+| `GET /api/stac/conformance` | The parts of the standard that are answered. |
+| `GET /api/stac/collections` | The one collection, `datasets`, which holds every dataset. |
+| `GET /api/stac/collections/datasets/items` | Its items, the newest dataset first. Takes `bbox`, `datetime`, `limit` and `token`. |
+| `GET /api/stac/collections/datasets/items/{dataset}` | One item. |
+| `GET` and `POST /api/stac/search` | A search by `bbox`, `datetime`, `ids`, `collections`, `limit` and `token`. By `POST`, send them as JSON. |
+| `GET /api/stac/api` | The addresses, as OpenAPI. |
+
+- An item is a dataset with its newest released version: outline, time, licence, keywords, its DOI if it has one from elsewhere, the page, and the original file with its size and SHA-256 checksum.
+- Collections of photos are left out, and so is a dataset whose newest version is withdrawn or not released yet.
+- The time of an item is the whole days that its data covers. **A dataset without a time gives the day on which its newest version was released.** A search by `datetime` goes by the same days.
+- `license` is the SPDX name of the licence, or `other`. `geotrove:licence` has the words of the owner.
+- A page holds 10 items, or `limit` up to 100. The link `next` leads to the next one. `token` there is the place in the list, not an access token.
+- A wrong search answers 400, with the reason in `description`. So does `intersects`: a search by a shape is not supported yet.
+- The limits on requests and the access log are those of the rest of the API. Reading one item is logged, a list of them is not.
 
 ## Answers
 

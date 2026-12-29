@@ -157,7 +157,7 @@ fn some(text: &str) -> Option<&str> {
 }
 
 /// West, south, east and north, if the text is a box on the globe.
-fn bounds(text: &str) -> Option<[f64; 4]> {
+pub(super) fn bounds(text: &str) -> Option<[f64; 4]> {
     let numbers: Vec<f64> = text
         .split(',')
         .map(|number| number.trim().parse().ok())
@@ -173,6 +173,16 @@ fn bounds(text: &str) -> Option<[f64; 4]> {
         && latitudes.contains(&north)
         && south <= north)
         .then_some([west, south, east, north])
+}
+
+impl Filters {
+    /// Only an area, for a list that has its own other filters.
+    pub(super) fn within(area: Option<[f64; 4]>) -> Self {
+        Self {
+            area,
+            ..Self::default()
+        }
+    }
 }
 
 /// The datasets that match, in the order asked for.
@@ -293,14 +303,14 @@ fn shown_where(visitor: &Visitor, condition: Condition) -> Condition {
 }
 
 /// The condition is about the newest version, so that an older one never takes its place.
-fn newest_where(condition: Condition) -> Condition {
+pub(super) fn newest_where(condition: Condition) -> Condition {
     let dataset = Dataset::id.into_expr();
     let shown = DatasetVersion::shown().into_expr();
     // Read once for the whole query: a subquery for each dataset made large catalogs slow.
     db::raw!(
         "{dataset} IN (
             SELECT dataset_id FROM (
-                SELECT DISTINCT ON (dataset_id) dataset_id, kind, footprint, withdrawn_at FROM dataset_versions
+                SELECT DISTINCT ON (dataset_id) dataset_id, kind, footprint, withdrawn_at, released_at FROM dataset_versions
                 WHERE {shown} ORDER BY dataset_id, number DESC
             ) AS newest WHERE {condition})"
     )

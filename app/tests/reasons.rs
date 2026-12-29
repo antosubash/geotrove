@@ -54,12 +54,14 @@ fn every_reason_of_the_converter_and_the_worker_has_a_german_text() -> std::io::
         "GeoJSON file",
         "CSV file",
         "GeoParquet file",
+        "NetCDF file",
     ]
     .map(|name| format!("This file is damaged or is not a {name}"))
     .into_iter()
     .chain(
         [
             "This archive holds more than :value photos",
+            "This file would make :value maps, and at most 1000 can be made. Split it, for example into one file for each year or each variable",
             ":value arrived damaged: its checksum is not the one on Zenodo.",
             ":value is larger than Zenodo says.",
         ]

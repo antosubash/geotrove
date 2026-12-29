@@ -38,6 +38,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Uploaded files are converted for the map.
 - A public record of Zenodo can be imported as a private dataset.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
+- Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
@@ -149,7 +150,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles`, of `crates/tables` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
-The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
+The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later, `netcdf-bin` and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
 The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
 
