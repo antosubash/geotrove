@@ -41,6 +41,7 @@ export default function Reviews({ reviews }: { reviews: List }) {
 
     function onGone() {
         setGone(true);
+        heading.current?.focus();
         router.reload();
     }
 

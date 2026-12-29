@@ -432,13 +432,8 @@ pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> larave
     let Some(review) = last else {
         return Ok(None);
     };
-    let is_over = match review.approved {
-        // It was opened without a review since, or closed and opened again.
-        Some(true) => version.is_none() && dataset.reviewed_at.is_none(),
-        Some(false) => reviewers().await?.is_none(),
-        None => false,
-    };
-    if is_over {
+    // It was opened without a review since, or closed and opened again.
+    if version.is_none() && review.approved == Some(true) && dataset.reviewed_at.is_none() {
         return Ok(None);
     }
     let decided_by = match review.decided_by {

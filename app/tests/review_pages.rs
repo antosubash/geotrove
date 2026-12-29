@@ -3,10 +3,9 @@
 mod support;
 
 use app::models::{AgreedAccess, ProjectAccess, User};
-use app::settings;
-use laravel::feature;
 use laravel::model::update;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use serde_json::Value;
 use support::reviewing::{Case, corrected, waiting};
 use support::{administrator, editor, in_days, join, user};
@@ -125,11 +124,26 @@ async fn the_owner_reads_who_reviews_and_what_became_of_it(app: Application) -> 
     assert_eq!(page["review"]["answer"], "Too much");
     assert_eq!(page["review"]["decided_by"], case.reviewer.name);
 
-    // It is no news any more once nobody reviews.
-    feature::deactivate(settings::reviewers).await?;
-    let page = props(&case, &format!("{path}/project"), &case.owner).await;
+    // An approval says nothing any more once everyone has got the dataset without one.
+    case.publish().await?;
+    let shown = async || props(&case, &format!("{path}/project"), &case.owner).await["review"].clone();
+    assert_eq!(shown().await["approved"], true);
+    let mut dataset = case.now().await?;
+    update!(dataset {
+        reviewed_at: None::<Timestamp>
+    })
+    .await?;
+    assert_eq!(shown().await, Value::Null);
+
+    // What an owner wrote is not for the next one.
+    let next = user().await?;
+    update!(dataset {
+        reviewed_at: laravel::now(),
+        owner_id: next.id,
+    })
+    .await?;
+    let page = props(&case, &format!("{path}/project"), &next).await;
     assert_eq!(page["review"], Value::Null);
-    assert_eq!(page["reviewers"], Value::Null);
 
     Ok(())
 }

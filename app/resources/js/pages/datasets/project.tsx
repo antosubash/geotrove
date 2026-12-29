@@ -374,7 +374,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening, re
                 (isSent ? (
                     <Text>{t('This dataset waits for a review already. Take that back first.')}</Text>
                 ) : (
-                    <Text>{t('If you save another choice here, the review ends.')}</Text>
+                    <Text>{t('If you save here, the review ends.')}</Text>
                 ))}
             {errors.review && !isSent && (
                 <Text role="alert" className="text-red-600 dark:text-red-400">
