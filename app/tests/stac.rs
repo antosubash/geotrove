@@ -277,26 +277,6 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
     assert_eq!(search("collections=other").await, Vec::<String>::new());
     assert_eq!(search("ids=not-an-id").await, Vec::<String>::new());
 
-    let triangle = json!({ "type": "Polygon", "coordinates": [[[16, 48], [17, 48], [17, 49], [16, 48]]] });
-    let answer = post(&app, Some(&script), json!({ "intersects": triangle })).await;
-    assert_eq!(titles(&answer), ["Vienna"]);
-    let answer = post(
-        &app,
-        Some(&script),
-        json!({ "intersects": { "type": "Point", "coordinates": [178, -17] } }),
-    )
-    .await;
-    assert_eq!(titles(&answer), ["Fiji"]);
-
-    for extra in [
-        json!({ "type": "Point", "Coordinates": "x", "coordinates": [178, -17] }),
-        json!({ "type": "Point", "Coordinates": [900, 900], "coordinates": [178, -17] }),
-        json!({ "type": "Point", "coordinates": [178, -17], "crs": { "type": "name", "properties": { "name": "EPSG:3857" } } }),
-    ] {
-        let answer = post(&app, Some(&script), json!({ "intersects": extra })).await;
-        assert_eq!(titles(&answer), ["Fiji"], "{extra}");
-    }
-
     for wrong in [
         "bbox=1,2,3",
         "bbox=1,2,3,x",
@@ -313,8 +293,7 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
         "datetime=0000-01-01T00:00:00Z",
         "datetime=../0000-06-01T00:00:00Z",
         "datetime=0000-01-01T00:00:00%2B01:00/..",
-        "intersects=nonsense",
-        "bbox=1,2,3,4&intersects=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B1%2C2%5D%7D",
+        "intersects=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B1%2C2%5D%7D",
     ] {
         let response = app.get(format!("{SEARCH}?{wrong}")).token(&script).await;
         assert_eq!(response.status().as_u16(), 400, "{wrong}");
@@ -326,13 +305,7 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
         json!({ "limit": -1 }),
         json!({ "datetime": 2001 }),
         json!({ "datetime": "0000-01-01T00:00:00Z" }),
-        // A ring that crosses itself, which would be costly to repair.
-        json!({ "intersects": { "type": "Polygon", "coordinates": [[[1, 1], [2, 2], [2, 1], [1, 2], [1, 1]]] } }),
-        // PostGIS reads keys without regard to case, so only the checked ones may reach it.
-        json!({ "intersects": { "type": "Polygon", "Coordinates": [[[1, 1], [2, 1], [2, 2], [1, 1]]] } }),
-        json!({ "intersects": { "type": "Polygon", "coordinates": [[[1, 1], [2, 2]]] } }),
-        json!({ "intersects": { "type": "Point", "coordinates": [500, 2] } }),
-        json!({ "intersects": { "type": "Circle", "coordinates": [1, 2] } }),
+        json!({ "intersects": { "type": "Point", "coordinates": [1, 2] } }),
     ] {
         let response = app.post(SEARCH).json(wrong.clone()).token(&script).await;
         assert_eq!(response.status().as_u16(), 400, "{wrong}");
@@ -531,34 +504,6 @@ async fn a_program_downloads_what_it_found_and_the_owner_sees_it(app: Applicatio
         actions,
         [(Some(ben.id), Action::Open), (Some(ben.id), Action::Download)]
     );
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn a_collection_of_shapes_is_searched_shape_by_shape(app: Application) -> laravel::Result<()> {
-    let ada = user().await?;
-    let script = secret(&ada, Holder::Script).await?;
-    // The outline of a file with a single point has no area, where GEOS fails on parts that overlap.
-    for x in [1.05, 1.5, 1.95] {
-        found(&ada, "Here", [x, 1.2, x, 1.2]).await?;
-    }
-    found(&ada, "There", [30.0, 30.0, 30.0, 30.0]).await?;
-    let triangles: Vec<_> = (0..10)
-        .map(|step| {
-            let x = f64::from(step) / 10.0;
-            json!({ "type": "Polygon", "coordinates": [[[x, 0.0], [x + 2.0, 0.0], [x + 1.0, 3.0], [x, 0.0]]] })
-        })
-        .collect();
-    let collection =
-        |geometries: &[Value]| json!({ "intersects": { "type": "GeometryCollection", "geometries": geometries } });
-
-    let answer = post(&app, Some(&script), collection(&triangles)).await;
-    assert_eq!(titles(&answer), ["Here", "Here", "Here"]);
-
-    let many = vec![triangles[0].clone(); 101];
-    let response = app.post(SEARCH).json(collection(&many)).token(&script).await;
-    assert_eq!(response.status().as_u16(), 400);
 
     Ok(())
 }

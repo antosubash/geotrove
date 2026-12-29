@@ -23,10 +23,8 @@ pub const GEOJSON: &str = "application/geo+json";
 
 const DEFAULT_LIMIT: u64 = 10;
 const MAX_LIMIT: u64 = 100;
-/// More than any sensible list of ids, or corners of a shape.
+/// More than any sensible list of ids.
 const MAX_IDS: usize = 1000;
-const MAX_POSITIONS: usize = 10_000;
-const MAX_PARTS: usize = 100;
 
 const FILE_EXTENSION: &str = "https://stac-extensions.github.io/file/v2.1.0/schema.json";
 const SCIENTIFIC_EXTENSION: &str = "https://stac-extensions.github.io/scientific/v1.0.0/schema.json";
@@ -38,8 +36,6 @@ pub type Wrong = String;
 #[derive(Default)]
 pub struct Search {
     area: Option<[f64; 4]>,
-    /// A GeoJSON geometry.
-    shape: Option<String>,
     /// The first and last day that the time of a dataset has to touch.
     from: Option<Date>,
     to: Option<Date>,
@@ -68,9 +64,9 @@ pub fn search(sent: &Map<String, Value>) -> Result<Search, Wrong> {
             .min(MAX_LIMIT),
     };
     let area = present("bbox").map(area).transpose()?;
-    let shape = present("intersects").map(shape).transpose()?;
-    if area.is_some() && shape.is_some() {
-        return Err("Send a box or a shape, not both.".to_owned());
+    // Said, and not ignored, or the answer would hold what lies outside the shape.
+    if present("intersects").is_some() {
+        return Err("A search by a shape is not supported yet. Send `bbox`.".to_owned());
     }
     let (from, to) = match present("datetime") {
         Some(value) => interval(value)?,
@@ -101,7 +97,6 @@ pub fn search(sent: &Map<String, Value>) -> Result<Search, Wrong> {
 
     Ok(Search {
         area,
-        shape,
         from,
         to,
         ids,
@@ -182,81 +177,6 @@ fn is_rfc3339(time: &str) -> bool {
     matches!(bytes.get(10), Some(b'T' | b't')) && !time.contains([',', '[']) && (utc || offset)
 }
 
-/// A GeoJSON geometry that PostGIS can read. It would fail on anything else.
-fn shape(value: &Value) -> Result<String, Wrong> {
-    let wrong = || "The shape is a GeoJSON geometry with longitudes and latitudes.".to_owned();
-    let parsed;
-    let value = match value {
-        Value::String(text) => {
-            parsed = serde_json::from_str::<Value>(text).map_err(|_| wrong())?;
-            &parsed
-        }
-        value => value,
-    };
-    let mut left = MAX_POSITIONS;
-
-    geometry(value, &mut left, 0)
-        .map(|geometry| geometry.to_string())
-        .ok_or_else(wrong)
-}
-
-/// A copy with only what was checked. PostGIS reads keys without regard to case, and takes the first that fits, so
-/// anything else that was sent could reach it in place of what was checked.
-fn geometry(value: &Value, left: &mut usize, depth: u8) -> Option<Value> {
-    let kind = value["type"].as_str()?;
-    if kind == "GeometryCollection" {
-        let geometries = value["geometries"]
-            .as_array()
-            .filter(|list| depth == 0 && (1..=MAX_PARTS).contains(&list.len()))?;
-        let geometries: Vec<_> = geometries
-            .iter()
-            .map(|part| geometry(part, left, depth + 1))
-            .collect::<Option<_>>()?;
-
-        return Some(json!({ "type": kind, "geometries": geometries }));
-    }
-
-    let coordinates = &value["coordinates"];
-    let mut line = |value: &Value, at_least: usize| {
-        value.as_array().is_some_and(|line| {
-            line.len() >= at_least && line.iter().all(|position| position_of(position, left).is_some())
-        })
-    };
-    let each = |value: &Value, check: &mut dyn FnMut(&Value) -> bool| {
-        value
-            .as_array()
-            .is_some_and(|list| !list.is_empty() && list.iter().all(check))
-    };
-    let checked = match kind {
-        "Point" => position_of(coordinates, left).is_some(),
-        "MultiPoint" => line(coordinates, 1),
-        "LineString" => line(coordinates, 2),
-        "MultiLineString" => each(coordinates, &mut |part| line(part, 2)),
-        "Polygon" => each(coordinates, &mut |ring| closed(ring) && line(ring, 4)),
-        "MultiPolygon" => each(coordinates, &mut |polygon| {
-            each(polygon, &mut |ring| closed(ring) && line(ring, 4))
-        }),
-        _ => false,
-    };
-
-    checked.then(|| json!({ "type": kind, "coordinates": coordinates }))
-}
-
-fn closed(ring: &Value) -> bool {
-    ring.as_array().is_some_and(|ring| ring.first() == ring.last())
-}
-
-/// A longitude and latitude, maybe with a height.
-fn position_of(value: &Value, left: &mut usize) -> Option<()> {
-    *left = left.checked_sub(1)?;
-    let numbers: Vec<f64> = value.as_array()?.iter().map(Value::as_f64).collect::<Option<_>>()?;
-    let ([longitude, latitude] | [longitude, latitude, _]) = numbers[..] else {
-        return None;
-    };
-
-    ((-180.0..=180.0).contains(&longitude) && (-90.0..=90.0).contains(&latitude)).then_some(())
-}
-
 /// Every dataset that the visitor may find here, whatever the search.
 fn listable(visitor: &Visitor, area: Option<[f64; 4]>) -> Builder<Dataset> {
     catalog::matching(visitor, &catalog::Filters::within(area))
@@ -271,18 +191,6 @@ fn matching(visitor: &Visitor, search: &Search) -> Builder<Dataset> {
     }
     if let Some(ids) = &search.ids {
         query = query.filter(Dataset::id.is_in(ids.clone()));
-    }
-    if let Some(shape) = &search.shape {
-        let shape = shape.as_str();
-        query = query.filter(catalog::newest_where(
-            // Part by part: the parts of a collection may overlap, and for an outline without an area GEOS then fails
-            // on them as a whole, or takes gigabytes.
-            db::raw!(
-                "EXISTS (SELECT 1 FROM ST_Dump(ST_GeomFromGeoJSON({shape})) AS part
-                    WHERE ST_Intersects(footprint, part.geom))"
-            )
-            .into(),
-        ));
     }
     if search.from.is_some() || search.to.is_some() {
         query = query.filter(during(search.from, search.to));
@@ -321,17 +229,7 @@ pub struct Page {
     pub next: Option<String>,
 }
 
-pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<Page, Wrong>> {
-    // Such a shape can only be searched with after repairing it, which can take a small one minutes and gigabytes.
-    if let Some(shape) = &search.shape {
-        let shape = shape.as_str();
-        let valid = db::query!("SELECT ST_IsValid(ST_GeomFromGeoJSON({shape}))")
-            .scalar::<bool>()
-            .await?;
-        if valid != Some(true) {
-            return Ok(Err("The shape is not valid. It may cross or overlap itself.".to_owned()));
-        }
-    }
+pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Page> {
     let matched = matching(visitor, search).count().await?;
     let mut query = matching(visitor, search);
     if let Some((created, id)) = search.after {
@@ -352,11 +250,11 @@ pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<
         .filter(|_| more)
         .map(|last| format!("{}~{}", last.created_at, last.id));
 
-    Ok(Ok(Page {
+    Ok(Page {
         items: items(&datasets).await?,
         matched,
         next,
-    }))
+    })
 }
 
 /// The item of one dataset and the id of its version, if the visitor gets one.

@@ -64,7 +64,7 @@ The download at `href` needs the same header.
 | `GET /api/stac/collections` | The one collection, `datasets`, which holds every dataset. |
 | `GET /api/stac/collections/datasets/items` | Its items, the newest dataset first. Takes `bbox`, `datetime`, `limit` and `token`. |
 | `GET /api/stac/collections/datasets/items/{dataset}` | One item. |
-| `GET` and `POST /api/stac/search` | A search by `bbox` or `intersects`, `datetime`, `ids`, `collections`, `limit` and `token`. By `POST`, send them as JSON. |
+| `GET` and `POST /api/stac/search` | A search by `bbox`, `datetime`, `ids`, `collections`, `limit` and `token`. By `POST`, send them as JSON. |
 | `GET /api/stac/api` | The addresses, as OpenAPI. |
 
 - An item is a dataset with its newest released version: outline, time, licence, keywords, its DOI if it has one from elsewhere, the page, and the original file with its size and SHA-256 checksum.
@@ -72,7 +72,7 @@ The download at `href` needs the same header.
 - The time of an item is the whole days that its data covers. **A dataset without a time gives the day on which its newest version was released.** A search by `datetime` goes by the same days.
 - `license` is the SPDX name of the licence, or `other`. `geotrove:licence` has the words of the owner.
 - A page holds 10 items, or `limit` up to 100. The link `next` leads to the next one. `token` there is the place in the list, not an access token.
-- A wrong search answers 400, with the reason in `description`. So does a shape in `intersects` that crosses or overlaps itself, or has more than 10,000 positions or a collection of more than 100 shapes.
+- A wrong search answers 400, with the reason in `description`. So does `intersects`: a search by a shape is not supported yet.
 - The limits on requests and the access log are those of the rest of the API. Reading one item is logged, a list of them is not.
 
 ## Answers
