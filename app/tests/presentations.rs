@@ -245,7 +245,7 @@ async fn sections_and_tiles_are_checked(app: Application) -> laravel::Result<()>
     let raster = raster_version(&app, &dataset_of(&board.author).await?, &file).await?;
     let chart = |version: Uuid, question: Value| json!({ "id": "c", "version_id": version, "question": question });
     let tile = |more: Value| {
-        let mut tile = json!({ "id": "a", "type": "bars" });
+        let mut tile = json!({ "id": "a", "type": "number" });
         tile.as_object_mut()
             .expect("an object")
             .extend(more.as_object().expect("an object").clone());
@@ -289,6 +289,50 @@ async fn sections_and_tiles_are_checked(app: Application) -> laravel::Result<()>
     Ok(())
 }
 
+/// Otherwise a page would have to guess what to draw, and a line would join groups that do not follow each other.
+#[laravel::test]
+async fn a_chart_has_the_question_that_it_can_draw(app: Application) -> laravel::Result<()> {
+    let it = case(PresentationKind::Dashboard).await?;
+    let story = case(PresentationKind::Story).await?;
+    let (all, groups) = (json!({}), json!({ "group_by": ["country"] }));
+    let in_order = json!({ "group_by": [{ "column": "people ", "step": 10 }], "in_order": true });
+    let two = json!({ "group_by": ["country", "people "], "in_order": true });
+    let count = json!({ "of": "count", "column": "country" });
+    let results = json!({ "group_by": ["country"], "summaries": [count, count] });
+
+    let mut wrong = Vec::new();
+    for (kind, fitting) in [
+        (Some("number"), vec![&all]),
+        (Some("bars"), vec![&groups, &in_order]),
+        (Some("line"), vec![&in_order]),
+        (None, vec![&all, &groups, &in_order]),
+    ] {
+        for question in [&all, &groups, &in_order, &two, &results] {
+            let (it, place) = if kind.is_some() {
+                (&it, "tiles")
+            } else {
+                (&story, "sections")
+            };
+            let mut part = json!({ "id": "a", "chart": {
+                "id": "b", "version_id": it.version.id, "question": question,
+            } });
+            if let Some(kind) = kind {
+                part["type"] = json!(kind);
+            }
+            let mut content = json!({ "title": "Rain" });
+            content[place] = json!([part]);
+            let revision = now(&it.made).await?.revision;
+            let status = save(&app, &it.made, &it.author, revision, &content).await.status();
+            if (status == 200) != fitting.contains(&question) {
+                wrong.push(format!("{kind:?} {question}: {status}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    Ok(())
+}
+
 /// Which colours a raster takes is only in its file.
 #[laravel::test]
 async fn a_style_is_checked_against_the_raster_too(app: Application) -> laravel::Result<()> {
@@ -319,7 +363,7 @@ async fn a_hidden_version_is_refused_like_a_missing_one(app: Application) -> lar
         let content = json!({
             "title": "Rain",
             "layers": [{ "id": "a", "version_id": version, "style": style, "off": ["no such"], "step": 7 }],
-            "tiles": [{ "id": "b", "type": "bars",
+            "tiles": [{ "id": "b", "type": "number",
                 "chart": { "id": "c", "version_id": version, "question": { "layer": 9 } } }],
         });
         let answer = save(&app, &it.made, &it.author, 0, &content).await;
@@ -340,7 +384,7 @@ async fn an_author_goes_on_without_access_to_a_dataset(app: Application) -> lara
     let content = json!({
         "title": "Rain",
         "layers": [{ "id": "a", "version_id": version.id }],
-        "tiles": [{ "id": "b", "type": "bars", "chart": { "id": "c", "version_id": version.id, "question": {} } }],
+        "tiles": [{ "id": "b", "type": "number", "chart": { "id": "c", "version_id": version.id, "question": {} } }],
     });
     let answer = save(&app, &it.made, &it.author, 0, &content).await.assert_ok().json();
     access.delete().await?;

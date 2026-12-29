@@ -35,12 +35,21 @@ type DatasetMapProps = {
     pinned?: boolean;
     /** The variable of a NetCDF file that the editor works on, and how the map says that another was chosen. */
     onVariable?: (variable: number) => void;
+    /** On another website: the map fills the frame, and there is only its legend and time slider beside it. */
+    embedded?: boolean;
     /** Gets the map once it is made. */
     onMap?: (map: Awaited<ReturnType<Loaded['createDatasetMap']>>) => void;
 };
 
 /** Give it the version's id as its `key`, so that another version starts afresh. */
-export default function DatasetMap({ version, preview, pinned = false, onVariable, onMap }: DatasetMapProps) {
+export default function DatasetMap({
+    version,
+    preview,
+    pinned = false,
+    embedded = false,
+    onVariable,
+    onMap,
+}: DatasetMapProps) {
     const editing = preview !== undefined;
     const series = version.series;
     // A link to the page may name the map. The editor starts with the first.
@@ -134,7 +143,8 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
 
     // Once a map is there and stays, its place goes into the address, so that a link shows the same.
     useEffect(() => {
-        if (!series || editing || playing || settled !== asked) return;
+        // The address of a map on another website is that website's to choose.
+        if (!series || editing || embedded || playing || settled !== asked) return;
         const url = searchWith(window.location.href, at);
         if (url !== window.location.pathname + window.location.search + window.location.hash) {
             router.replace({ url, preserveState: true, preserveScroll: true });
@@ -150,6 +160,9 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
         setAt(next);
     };
 
+    if (problem === 'ended' && embedded) {
+        return <Callout variant="warning" heading={t('This map is not shown to everyone any more')} />;
+    }
     if (problem === 'ended') {
         return (
             <Callout variant="danger" heading={t('Your access to this dataset has ended')}>
@@ -174,24 +187,34 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
     const activeBasemap = basemapOf(basemap);
 
     return (
-        <div className={pinned ? 'contents' : 'flex flex-col gap-4'}>
+        <div className={pinned ? 'contents' : `flex flex-col gap-4 ${embedded ? 'flex-1' : ''}`}>
             {/* A wrapper, because the library's own styles set the map's position, and win over ours. */}
-            <div className={pinned ? 'pinned-map relative pin:sticky pin:top-0 pin:z-10' : 'relative'}>
+            <div
+                className={
+                    pinned
+                        ? 'pinned-map relative pin:sticky pin:top-0 pin:z-10'
+                        : embedded
+                          ? 'relative flex min-h-48 flex-1 flex-col'
+                          : 'relative'
+                }
+            >
                 <div
                     ref={element}
                     role="region"
                     aria-label={t('Map of the dataset')}
-                    className={`h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
+                    className={`${embedded ? 'flex-1' : 'h-[60dvh] min-h-72'} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
                         // Tall enough for the map's own buttons.
                         pinned ? 'pin:h-56 pin:min-h-0' : ''
                     }`}
                 />
-                <BasemapControl
-                    basemap={basemap}
-                    onBasemap={setBasemap}
-                    opacity={version.kind === 'raster' ? opacity : undefined}
-                    onOpacity={version.kind === 'raster' ? setOpacity : undefined}
-                />
+                {!embedded && (
+                    <BasemapControl
+                        basemap={basemap}
+                        onBasemap={setBasemap}
+                        opacity={version.kind === 'raster' ? opacity : undefined}
+                        onOpacity={version.kind === 'raster' ? setOpacity : undefined}
+                    />
+                )}
                 {activeBasemap.attribution && (
                     <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-white/85 px-1.5 py-0.5 text-xs text-zinc-800 dark:bg-zinc-900/85 dark:text-zinc-200">
                         {activeBasemap.attribution}
@@ -208,7 +231,7 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
                     onChange={show}
                 />
             )}
-            {!editing && current.range && style?.type !== 'classes' && (
+            {!editing && !embedded && current.range && style?.type !== 'classes' && (
                 <Colours
                     key={at.variable}
                     applied={
@@ -223,6 +246,12 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
             )}
             {editing && style?.type === 'ramp' && (
                 <Scale min={style.min} max={style.max} ramp={version.ramp ? style.ramp : null} />
+            )}
+            {embedded && current.range && style?.type !== 'classes' && (
+                <Scale
+                    {...(style?.type === 'ramp' ? style : current.range)}
+                    ramp={version.ramp ? (style?.type === 'ramp' ? style.ramp : 'viridis') : null}
+                />
             )}
             {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
             {version.layers.length > 0 && (

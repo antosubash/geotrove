@@ -2,6 +2,7 @@ pub mod access_requests;
 pub mod accounts;
 pub mod ai;
 pub mod catalog;
+pub mod charts;
 pub mod checking;
 pub mod collections;
 pub mod contact;

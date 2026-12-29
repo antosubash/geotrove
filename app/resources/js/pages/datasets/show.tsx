@@ -7,6 +7,7 @@ import Content from '@/components/dataset-page/Content';
 import Header from '@/components/dataset-page/Header';
 import Notices from '@/components/dataset-page/Notices';
 import OtherPrograms from '@/components/dataset-page/OtherPrograms';
+import OtherWebsites from '@/components/dataset-page/OtherWebsites';
 import OwnerControls from '@/components/dataset-page/OwnerControls';
 import Upload from '@/components/dataset-page/Upload';
 import UsageTotals from '@/components/UsageTotals';
@@ -23,10 +24,22 @@ interface Props {
     uploads: Uploads;
     owner: Owner | null;
     programs: Programs | null;
+    embed: string | null;
     usage: Totals;
 }
 
-export default function Show({ dataset, project, viewer, versions, file, uploads, owner, programs, usage }: Props) {
+export default function Show({
+    dataset,
+    project,
+    viewer,
+    versions,
+    file,
+    uploads,
+    owner,
+    programs,
+    embed,
+    usage,
+}: Props) {
     return (
         <AppLayout>
             <Head title={dataset.title} />
@@ -42,6 +55,7 @@ export default function Show({ dataset, project, viewer, versions, file, uploads
                 <UsageTotals datasetId={dataset.id} usage={usage} />
                 <About dataset={dataset} file={file} versions={versions} />
                 <OtherPrograms programs={programs} />
+                <OtherWebsites address={embed} title={dataset.title} />
                 <Upload dataset={dataset} viewer={viewer} uploads={uploads} file={file} versions={versions} />
                 <OwnerControls dataset={dataset} owner={owner} file={file} versions={versions} />
             </div>

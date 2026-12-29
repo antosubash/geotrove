@@ -1,6 +1,8 @@
 // The whole first slice in a browser: upload, convert, draw, share, and refuse everyone else.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 import { accessible } from './accessible.ts';
 import { account, root } from './accounts.ts';
@@ -242,7 +244,82 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
         await fits(page, new URL(page.url()).pathname);
     });
+
+    await test.step('a website elsewhere shows the map of a public dataset, also on a phone', async () => {
+        const { page } = owner;
+        await page.goto('/datasets');
+        await page.getByRole('link', { name: /Monthly/ }).first().click();
+        await expect(page.getByRole('heading', { name: 'Monthly' })).toBeVisible();
+        const path = new URL(page.url()).pathname;
+        await page.goto(`${path}/project`);
+        await page.getByRole('radio', { name: 'Everyone' }).click();
+        await page.getByRole('checkbox', { name: /everyone may see and download it/ }).click();
+        await page.getByRole('button', { name: 'Save' }).click();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(path);
+        const lines = await page.getByLabel('Lines of HTML').inputValue();
+
+        await onAnotherWebsite(browser, lines);
+    });
 });
+
+/** A finger that moves up across the middle of this box. */
+async function swipeUp(session: CDPSession, box: { x: number; y: number; width: number; height: number }) {
+    const x = box.x + box.width / 2;
+    // The top of the box may be out of sight by now.
+    const y = Math.max(box.y + box.height / 2, 20);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 10; step++) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - step * 20 }] });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+/** Puts the lines into a page of another address, and looks at it as someone on a phone would. */
+async function onAnotherWebsite(browser: Browser, lines: string) {
+    const website = createServer((_request, response) => {
+        response.setHeader('content-type', 'text/html');
+        response.end(
+            `<!doctype html><meta name="viewport" content="width=device-width">${lines}<div style="height: 2000px"></div>`,
+        );
+    });
+    await new Promise<void>((resolve) => website.listen(0, '127.0.0.1', resolve));
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true });
+    try {
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        const tile = drawnTile(page, /\/embed\/versions\/[^/]+\/raster\/\d/);
+        await page.goto(`http://127.0.0.1:${(website.address() as AddressInfo).port}/`);
+
+        const frame = page.frameLocator('iframe');
+        await expect(frame.getByRole('region', { name: 'Map of the dataset' }).locator('canvas')).toBeVisible();
+        await tile;
+        await expect(frame.getByRole('slider', { name: 'Time step' })).toBeVisible();
+        await expect(frame.getByRole('link', { name: 'Monthly' })).toBeVisible();
+        expect(await frame.locator('html').evaluate((html) => html.scrollWidth - html.clientWidth)).toBeLessThanOrEqual(0);
+
+        // One finger on the map scrolls the website, not the map. A frame that is too low for all of it scrolls to
+        // its own end first, so it can take a second swipe.
+        const map = frame.getByRole('region', { name: 'Map of the dataset' });
+        const session = await context.newCDPSession(page);
+        await expect
+            .poll(async () => {
+                await swipeUp(session, (await map.boundingBox())!);
+                return page.evaluate(() => window.scrollY);
+            })
+            .toBeGreaterThan(50);
+
+        await page.goto((await page.locator('iframe').getAttribute('src'))!);
+        await expect(page.getByRole('slider', { name: 'Time step' })).toBeVisible();
+        await accessible(page);
+        expect(errors).toEqual([]);
+    } finally {
+        await context.close();
+        website.close();
+    }
+}
 
 async function fits(page: Page, path: string) {
     expect((await page.goto(path))?.status(), path).toBe(200);

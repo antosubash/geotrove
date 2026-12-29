@@ -105,7 +105,7 @@ Each task adds its own migration.
 | `presentations` | `id uuid, author_id, project_id nullable, kind enum[map,story,dashboard], draft jsonb, revision int, drafted_through nullable, open_to_assistants bool, published jsonb nullable, published_at nullable, for_everyone bool, timestamps`, and from [#365](https://github.com/antosubash/geotrove/issues/365) on `reviewed_at nullable` and `reviewed_parts jsonb nullable`. `project_id` is set exactly while it is published. `revision` grows with each change of the draft. `drafted_through` is the token of the last change, if an assistant made it | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `presentation_versions` | `presentation_id, version_id, in_draft bool, in_published bool`, unique on the first two. Written together with the contents. For finding presentations that use a dataset, never for access | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `presentation_photos` | the same with `image_id` | [#367](https://github.com/antosubash/geotrove/issues/367) |
-| `chart_answers` | `id, version_id, question_hash, answer jsonb, used_at`, unique on version and hash, deleted with the version | [#368](https://github.com/antosubash/geotrove/issues/368) |
+| `chart_answers` | `id, version_id, question_hash, answer text, used_at`, unique on version and hash, deleted with the version | [#368](https://github.com/antosubash/geotrove/issues/368) |
 | `reviews` | `dataset_id` becomes nullable, and `presentation_id nullable` is new. Exactly one of them is set | [#365](https://github.com/antosubash/geotrove/issues/365) |
 | `projects` | `about text nullable`, `leading_presentation_id nullable` | [#373](https://github.com/antosubash/geotrove/issues/373) |
 

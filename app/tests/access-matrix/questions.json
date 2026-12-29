@@ -32,6 +32,13 @@
         "answer": 200,
         "withdrawn": 410
     },
+    "POST /versions/{version}/summary": {
+        "right": "see",
+        "version": "vector",
+        "send": {},
+        "answer": 200,
+        "withdrawn": 410
+    },
     "GET /versions/{version}/values/{longitude}/{latitude}": {
         "right": "see",
         "version": "raster",
