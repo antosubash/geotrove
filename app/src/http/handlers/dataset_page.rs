@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::http::handlers::{datasets, exports};
 use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
+use crate::services::access_requests;
 use crate::services::catalog;
 use crate::services::collections;
 use crate::services::contact;
@@ -322,7 +323,7 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
 
 /// The page of a dataset for someone who can find it but not open it: its details, its released versions, and whom to
 /// ask. Never the name, the content or the place of a file, nor a note about it.
-pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Page> {
+pub async fn found(visitor: &Visitor, dataset: &Dataset, number: Option<i32>) -> laravel::Result<Page> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let versions = versions::released(dataset.id).get().await?;
     let shown = match number {
@@ -347,6 +348,9 @@ pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Pa
         .collect::<laravel::Result<Vec<_>>>()?;
     let shown = shown.map(|version| released(dataset, version)).transpose()?;
     let contact = feature::value(settings::help_contact).await?;
+    // Whether this person can ask for access, and what they have to accept.
+    let mut asking = json!(access_requests::standing(visitor, dataset).await?);
+    asking["terms"] = json!(dataset.terms);
 
     Ok(inertia::render(
         "datasets/found",
@@ -354,6 +358,7 @@ pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Pa
             "dataset" => details::shown(dataset, &owner),
             kind,
             "versions" => json!({ "shown": shown, "all": all }),
+            "asking" => asking,
             "contact" => contact.as_ref().map(settings::HelpContact::text),
         },
     ))

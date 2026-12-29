@@ -94,6 +94,13 @@ impl<S: Source> Table<S> {
         &self.columns
     }
 
+    /// The names of all columns but the one with the shapes, in the order of the file.
+    pub fn value_names(&self) -> Vec<String> {
+        let shape = self.shape_column();
+        let fields = self.schema().fields().iter().map(|field| field.name().clone());
+        fields.filter(|name| Some(name) != shape.as_ref()).collect()
+    }
+
     /// All columns of the file, also those that cannot be asked about.
     pub(crate) fn schema(&self) -> &Schema {
         self.header.schema()

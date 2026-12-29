@@ -1,4 +1,4 @@
-import { Callout, Heading, Switch, Text } from '@fluxui-dev/react';
+import { Callout, Heading, Switch, Text, Textarea } from '@fluxui-dev/react';
 
 import type { Opening } from '@/components/WhatOpens';
 import { t } from '@/lib/i18n';
@@ -11,11 +11,25 @@ interface Props {
     /** The dataset is in a project that is not public. */
     isNarrowed: boolean;
     opening: Opening;
+    /** What people have to accept who ask. */
+    terms: string;
+    onTerms: (terms: string) => void;
+    termsError?: string;
     error?: string;
 }
 
 /** Lets the owner decide whether everyone finds the dataset who may not open it. */
-export default function Offer({ checked, onChange, isNew, isNarrowed, opening, error }: Props) {
+export default function Offer({
+    checked,
+    onChange,
+    isNew,
+    isNarrowed,
+    opening,
+    terms,
+    onTerms,
+    termsError,
+    error,
+}: Props) {
     return (
         <div className="flex flex-col gap-4">
             <Switch
@@ -34,6 +48,20 @@ export default function Offer({ checked, onChange, isNew, isNarrowed, opening, e
                 <Text role="alert" className="text-red-600 dark:text-red-400">
                     {error}
                 </Text>
+            )}
+            {checked && (
+                <Textarea
+                    label={t('Terms for those who ask')}
+                    badge={t('Optional')}
+                    description={t(
+                        'Everyone can read them, and whoever asks has to accept them. A change counts for those who ask afterwards.',
+                    )}
+                    rows={4}
+                    maxLength={5000}
+                    value={terms}
+                    onChange={(event) => onTerms(event.target.value)}
+                    error={termsError}
+                />
             )}
             {checked &&
                 isNew &&

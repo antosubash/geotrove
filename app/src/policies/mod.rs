@@ -1,3 +1,4 @@
+mod access_request;
 mod admin;
 mod dataset;
 mod group;

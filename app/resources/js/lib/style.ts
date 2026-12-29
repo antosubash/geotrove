@@ -35,7 +35,9 @@ export interface LayerStyle {
 export type Style =
     | { type: 'ramp'; min: number; max: number; ramp: Ramp }
     | { type: 'classes'; classes: ClassStyle[] }
-    | { type: 'vector'; layers: LayerStyle[] };
+    | { type: 'vector'; layers: LayerStyle[] }
+    /** A NetCDF file: each variable that was styled has its own. */
+    | { type: 'series'; variables: { variable: string; level: string | null; style: Style }[] };
 
 export interface ClassDraft {
     value: string;

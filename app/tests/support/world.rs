@@ -19,7 +19,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::levels::{arrange, hold_all_back};
-use super::{People, group_of, people, photos, raster, tile_at, user, vector};
+use super::{People, ask_for, group_of, people, photos, raster, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -81,6 +81,8 @@ impl World {
             .await?;
         // Gives access to nothing.
         let group = group_of(&[&people.colleague]).await?;
+        // From someone else than the people who try, because its sender can take it back.
+        let request = ask_for(dataset, &user().await?).await?;
         let mut values = BTreeMap::from([
             ("group", group.id.to_string()),
             ("project", people.project.id.to_string()),
@@ -90,6 +92,7 @@ impl World {
             ("invitation", invitation.id.to_string()),
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
+            ("request", request.id.to_string()),
             ("number", "1".to_owned()),
             ("size", "small".to_owned()),
             ("email", user().await?.email),
@@ -104,7 +107,7 @@ impl World {
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);
-        let mut private = vec![dataset.id.to_string(), dataset.title.clone()];
+        let mut private = vec![dataset.id.to_string(), dataset.title.clone(), request.id.to_string()];
         let mut of_version = Vec::new();
 
         if let Some(version) = version {
@@ -137,10 +140,16 @@ impl World {
                     raster::raster_version(app, dataset, &files.raster.1).await?,
                     Some((raster::ZOOM, tile_at(raster::ZOOM, raster::LONGITUDE, raster::LATITUDE))),
                 ),
-                Version::Vector => (
-                    vector::vector_version(app, dataset, &files.vector.1).await?,
-                    Some((vector::ZOOM, tile_at(vector::ZOOM, vector::VIENNA.0, vector::VIENNA.1))),
-                ),
+                Version::Vector => {
+                    let mut version = vector::vector_version(app, dataset, &files.vector.1).await?;
+                    vector::store_features(app, &mut version, &files.features).await?;
+                    values.insert("layer", "1".to_owned());
+                    values.insert("row", "1".to_owned());
+                    (
+                        version,
+                        Some((vector::ZOOM, tile_at(vector::ZOOM, vector::VIENNA.0, vector::VIENNA.1))),
+                    )
+                }
             };
             values.insert("version", version.id.to_string());
             // An upload has no attachments.
@@ -222,6 +231,7 @@ impl World {
 pub struct Files {
     raster: (TempDir, PathBuf),
     vector: (TempDir, PathBuf),
+    features: vector::Searchable,
 }
 
 impl Files {
@@ -229,6 +239,7 @@ impl Files {
         Self {
             raster: raster::elevation(),
             vector: vector::cities(),
+            features: vector::searchable_cities().expect("the cities as shapes"),
         }
     }
 }

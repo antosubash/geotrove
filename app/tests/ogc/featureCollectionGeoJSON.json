@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "required": [
+    "type",
+    "features"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "FeatureCollection"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "featureGeoJSON.json"
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "link.json"
+      }
+    },
+    "timeStamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "numberMatched": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "numberReturned": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

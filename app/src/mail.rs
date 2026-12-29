@@ -155,6 +155,33 @@ impl DatasetSharedEmail {
     }
 }
 
+/// Tells the owner of a dataset that someone asks for access to it. The reason stays on the page.
+#[derive(Mailable)]
+#[mail(subject = "Someone asks for access to your data")]
+pub struct AccessRequestedEmail {
+    pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
+    pub person: Contact,
+    pub title: String,
+    pub url: String,
+    pub account_url: String,
+}
+
+/// Tells someone what the owner of a dataset has answered.
+#[derive(Mailable)]
+#[mail(subject = "Your request for access was answered")]
+pub struct AccessAnsweredEmail {
+    pub app: String,
+    pub granted: bool,
+    /// Not once they cannot find the dataset any more.
+    pub title: Option<String>,
+    /// What the owner wrote, line by line, because a mail shows no line breaks of its own.
+    pub lines: Vec<String>,
+    pub url: String,
+    pub account_url: String,
+}
+
 /// Tells the owner of a dataset that a file in it was converted.
 #[derive(Mailable)]
 #[mail(subject = Self::subject)]

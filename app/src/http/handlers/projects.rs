@@ -1,7 +1,7 @@
 use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::lang;
-use laravel::model::{create, row, update};
+use laravel::model::{create, row};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -157,15 +157,11 @@ async fn members_of(project_id: Uuid) -> laravel::Result<Vec<Value>> {
 
 pub async fn update(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
-    let mut project = Project::managed_or_404(&auth, id).await?;
+    let project = Project::managed_or_404(&auth, id).await?;
     let form = request.validate::<Changes>().await?;
     let name = form.name.present().cloned().unwrap_or_else(|| project.name.clone());
     let access = form.access.present().copied().unwrap_or(project.access);
-    update!(project {
-        name: name,
-        access: access,
-    })
-    .await?;
+    projects::change(&project, name, access).await?;
 
     Ok(redirect!(show, id).with("status", lang::get!("Saved.")))
 }

@@ -243,7 +243,7 @@ pub async fn show(
     let visitor = Visitor::of(&auth).await?;
     let dataset = Dataset::found_or_404(&visitor, id).await?;
     if !visitor.can(DatasetPolicy::view, &dataset).await? {
-        return dataset_page::found(&dataset, None).await;
+        return dataset_page::found(&visitor, &dataset, None).await;
     }
     if dataset.kind == DatasetKind::Images {
         return dataset_page::collection(&auth, &dataset, &request).await;
@@ -265,7 +265,7 @@ pub async fn version(
     let visitor = Visitor::of(&auth).await?;
     let dataset = Dataset::found_or_404(&visitor, id).await?;
     if !visitor.can(DatasetPolicy::view, &dataset).await? {
-        return dataset_page::found(&dataset, Some(number)).await;
+        return dataset_page::found(&visitor, &dataset, Some(number)).await;
     }
     let latest = dataset_page::followed(&auth, &dataset).await?;
     let version = versions::listed(dataset.id, &visitor)

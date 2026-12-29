@@ -117,6 +117,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             {t(
+                                'When you ask for access to a dataset: what you write, the time, the terms that you accepted, and the answer of its owner. That stays until the dataset is deleted or you close your account. A request that ended without an answer is removed after the same time as an old invitation.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
                                 'What you report about a photo, with the time and that it was you. The owner and the editors of the collection and the administrators read the report, but do not see who sent it. You see what became of it. It stays until the collection is deleted, without your name once you close your account. Who decided about it is stored too. The owner sees that in the access log if the photo was withheld or deleted, and nobody sees it otherwise.',
                             )}
                         </Fact>
@@ -143,6 +148,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             {t(
                                 'When you write to the owner of a dataset, they get your name and email address with the message. You do not see their address unless they answer.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'When you ask for access to a dataset, its owner sees your name, your email address, whether you are staff, and what you wrote. If the dataset gets a new owner, they see the requests that were answered.',
                             )}
                         </Fact>
                         <Fact>

@@ -130,7 +130,11 @@ fn by_project(visitor: &Visitor) -> Condition {
 /// The owner agreed to one of these levels, which must include `Public`, or the day has come on which they wanted the
 /// dataset to be public. No job runs then: each request compares the date with the clock.
 fn agreed_to<const N: usize>(levels: [AgreedAccess; N]) -> Condition {
-    Dataset::agreed_access.is_in(levels) | Dataset::public_from.le(laravel::now())
+    // Comparing with an empty column gives neither true nor false, and its opposite would then match nothing.
+    let agreed = Dataset::agreed_access.is_not_null() & Dataset::agreed_access.is_in(levels);
+    let has_day_come = Dataset::public_from.is_not_null() & Dataset::public_from.le(laravel::now());
+
+    agreed | has_day_come
 }
 
 fn agreed_to_anything() -> Condition {
@@ -254,6 +258,11 @@ impl Dataset {
     /// whoever may only find one gets nothing of its files, and does not learn where it lies.
     pub fn found_by(visitor: &Visitor) -> Condition {
         Self::visible_to(visitor) | by_offer()
+    }
+
+    /// The datasets that people can ask for at this moment: everyone finds them, and not everyone may open them.
+    pub fn on_offer() -> Condition {
+        by_offer() & !by_level()
     }
 
     /// The datasets this visitor may open.

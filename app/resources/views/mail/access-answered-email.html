@@ -1,0 +1,32 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("Your request for access was answered") }}</h1>
+    <p>
+        {% if granted %}
+            {% if title %}
+                {{ __("You can now see “:title”. Its owner has granted your request.", title=title) }}
+            {% else %}
+                {{ __("The owner has granted your request, but you cannot open the data any more.") }}
+            {% endif %}
+        {% else %}
+            {% if title %}
+                {{ __("The owner of “:title” has refused your request.", title=title) }}
+            {% else %}
+                {{ __("The owner has refused your request.") }}
+            {% endif %}
+        {% endif %}
+    </p>
+
+    {% if lines %}
+        <p>{{ __("The owner writes:") }}</p>
+        {% for line in lines %}
+            <p>{{ line }}</p>
+        {% endfor %}
+    {% endif %}
+
+    {{ mail.button(__("Open the page"), url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

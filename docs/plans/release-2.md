@@ -186,7 +186,7 @@ Each task writes the failing tests first, adds its routes to the access matrix, 
 
 On the page where the owner chooses who may see a dataset, a switch says “Everyone may find it and ask for access”. It is there for each level but “Everyone”. Before it is saved, the page lists what everyone then learns. Like the public level, it needs a released version that is not withdrawn. It goes off when the dataset leaves its project, when the project is deleted, when the dataset gets a new owner, and when it becomes public. Saving another level or a date leaves it as the form has it.
 
-Someone who may only find the dataset gets the page `found.tsx`: its details, how to cite it, and how to ask. Until #313, it says to contact the institute, with the setting `help_contact`.
+Someone who may only find the dataset gets the page `found.tsx`: its details, how to cite it, and how to ask. If the owner cannot be reached, it says to contact the institute, with the setting `help_contact`.
 
 **Tests**
 
@@ -474,6 +474,8 @@ QGIS asks for the shapes in the part of the map that it shows. The [attribute ta
 **Files:** `app/src/routes/features.rs`, handler `api/features`, `app/tests/features.rs`
 
 `/api/datasets/{dataset}/features` is the landing page of a small service with the layers of one dataset as collections, by the [standard](https://docs.ogc.org/is/17-069r4/17-069r4.html), parts Core and GeoJSON. It has `conformance`, `collections`, `collections/{layer}`, `…/items` with `bbox`, `limit` and paging, and `…/items/{row}`. An answer holds at most 1000 shapes. The coordinates are longitude and latitude. Filters by column stay with the API's [questions](../api.md#questions-about-the-data).
+
+A page counts as a request of the API and not as a question. Thirty questions a minute would stop QGIS after 30,000 shapes. At most 4 pages are read at once, 3 of them for guests.
 
 **Tests**
 

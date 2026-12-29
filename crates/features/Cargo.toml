@@ -14,7 +14,8 @@ flatbuffers = "25"
 flatgeobuf = { version = "7.2", default-features = false }
 # Whether a shape really meets a box, not only the box around it.
 geo = { version = "0.34", default-features = false }
-geotrove-tables = { path = "../tables" }
+serde = { version = "1", features = ["derive"] }
+geotrove-tables = { version = "0.1.0", path = "../tables" }
 geozero = { version = "0.15.1", default-features = false, features = ["with-geo", "with-geojson"] }
 serde_json = "1"
 thiserror = "2"

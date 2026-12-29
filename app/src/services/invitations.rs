@@ -18,6 +18,7 @@ use crate::http::handlers::invitations;
 use crate::mail::{Contact, InvitationEmail};
 use crate::models::{Dataset, Grant, GrantRole, Invitation, User};
 use crate::policies::Visitor;
+use crate::services::access_requests;
 use crate::services::hex_sha256;
 use crate::services::institute_brand;
 use crate::services::language;
@@ -154,6 +155,7 @@ pub async fn accept(token: &str, details: Option<Details>) -> laravel::Result<(U
         // Owners who take the address that they once invited need no grant on their own dataset.
         if invitation.invited_by != Some(user.id) {
             Grant::give(dataset_id, user.id, invitation.role, invitation.access_until).await?;
+            access_requests::end_for(dataset_id, user.id).await?;
         }
 
         Ok((user, Some(dataset_id)))

@@ -1,4 +1,5 @@
 pub mod access_logs;
+pub mod access_requests;
 pub mod account;
 pub mod admin;
 pub mod api;
