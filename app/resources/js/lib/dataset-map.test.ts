@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({
         removed: number;
         tiles: string[];
         loaded: boolean;
+        drawn: boolean;
         load: () => void;
         idle: () => void;
     }[],
@@ -226,6 +227,18 @@ describe('createDatasetMap', () => {
         expect(drawn).not.toHaveBeenCalled();
         await drawnBy(seen);
         expect(drawn).toHaveBeenCalledOnce();
+    });
+
+    it('lets tiles that are still on their way arrive before it asks for others', async () => {
+        const { map, seen } = await open(raster);
+        // The first tiles, or those of a place just moved to.
+        seen.drawn = false;
+
+        drawLatest(map, raster, { min: 200, max: 300, ramp: 'magma' });
+        expect(seen.tiles).toEqual([]);
+        seen.drawn = true;
+        await drawnBy(seen);
+        expect(seen.tiles[0]).toContain('ramp=magma');
     });
 
     it('does not ask again for the tiles that the map already has', async () => {

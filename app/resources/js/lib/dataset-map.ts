@@ -271,10 +271,22 @@ function draw(map: Map, version: MapVersion, look?: Look): Promise<void> {
 
     const url = tileUrl(scheme, version, look);
     // Asked for again, every tile would be fetched and checked a second time.
-    const same = url === shown.get(map);
-    if (same && map.areTilesLoaded()) return Promise.resolve();
-    shown.set(map, url);
+    if (url === shown.get(map)) {
+        return map.areTilesLoaded() ? Promise.resolve() : idle(map);
+    }
+    const change = () => {
+        shown.set(map, url);
+        map.getSource<RasterTileSource>('data')?.setTiles([url]);
 
+        return idle(map);
+    };
+
+    // Tiles on their way, such as the first ones, would otherwise arrive later and cover the new ones.
+    return map.areTilesLoaded() ? change() : idle(map).then(change);
+}
+
+/** Resolves once every tile asked for has ended and is drawn, or the map is gone. */
+function idle(map: Map): Promise<void> {
     return new Promise((resolve) => {
         const done = () => {
             map.off('idle', done);
@@ -283,7 +295,6 @@ function draw(map: Map, version: MapVersion, look?: Look): Promise<void> {
         };
         map.on('idle', done);
         map.on('remove', done);
-        if (!same) source.setTiles([url]);
     });
 }
 

@@ -78,8 +78,8 @@ export function draftFrom(map: MapVersion): Draft {
 
     return {
         kind: map.kind === 'vector' ? 'vector' : style?.type === 'classes' || !map.range ? 'classes' : 'ramp',
-        min: range ? String(range.min) : '',
-        max: range ? String(above(range)) : '',
+        min: range ? String(below(range)) : '',
+        max: range ? String(range.max) : '',
         ramp: style?.type === 'ramp' ? style.ramp : 'viridis',
         classes:
             style?.type === 'classes'
@@ -105,10 +105,13 @@ export function draftFrom(map: MapVersion): Draft {
     };
 }
 
-/** The highest value, or a little more for a file with one value everywhere, so that the range can be saved. */
-function above({ min, max }: { min: number; max: number }): number {
-    // Far from zero, one more would be the same number again.
-    return max > min ? max : min + Math.max(Math.abs(min) * 1e-6, 1);
+/**
+ * The lowest value, or a little less for a file with one value everywhere, so that the range can be saved. Less and
+ * not more, because without a style that value is drawn in the colour of the highest.
+ */
+function below({ min, max }: { min: number; max: number }): number {
+    // Far from zero, one less would be the same number again.
+    return max > min ? min : max - Math.max(Math.abs(max) * 1e-6, 1);
 }
 
 /** What is sent to the server, which checks it and says what is wrong. */
