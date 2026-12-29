@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{Presentation, PresentationKind, Project, User};
+use crate::models::{Dataset, Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
@@ -24,6 +24,9 @@ pub struct NewPresentation {
     kind: PresentationKind,
     #[validate(required, max_length(255), Storable)]
     title: String,
+    /// A dataset that a map starts with.
+    #[validate(label = "dataset")]
+    dataset: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -50,6 +53,9 @@ pub struct Publishing {
 pub struct Search {
     #[default]
     q: String,
+    /// The collection whose photos the author looks through.
+    #[default]
+    collection: Option<Uuid>,
 }
 
 /// The visitor's own ones, published or not.
@@ -77,8 +83,22 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewPresentation>) -> laravel::Result<Redirect> {
-    let presentation = presentations::create(&user, form.kind, form.title).await?;
+pub async fn store(
+    auth: Auth<User>,
+    user: Authenticated<User>,
+    Valid(form): Valid<NewPresentation>,
+) -> laravel::Result<Redirect> {
+    let presentation = match form.dataset.filter(|_| form.kind == PresentationKind::Map) {
+        Some(id) => {
+            let visitor = Visitor::of(&auth).await?;
+            let dataset = Dataset::seen_or_404(&visitor, id).await?;
+            let Some(version) = presentations::addable(&visitor, &dataset).await? else {
+                return Err(laravel::abort(404));
+            };
+            presentations::start_with(&user, form.title, &version).await?
+        }
+        None => presentations::create(&user, form.kind, form.title).await?,
+    };
 
     Ok(redirect!(edit, presentation.id))
 }
@@ -99,6 +119,7 @@ pub async fn show(
     let author = User::find_or_fail(presentation.author_id).await?;
     let sources = presentations::sources(&visitor, &content).await?;
     let maps = presentations::maps(&visitor, &content, &tiles, &files).await?;
+    let photos = presentations::photos(&visitor, &content).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
     let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
 
@@ -116,6 +137,7 @@ pub async fn show(
             content,
             sources,
             maps,
+            photos,
             is_author,
             can_take_down,
         },
@@ -159,6 +181,21 @@ pub async fn edit(
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
     };
+    let photos = {
+        let (visitor, content) = (visitor.clone(), content.clone());
+        inertia::lazy(async move || presentations::photos(&visitor, &content).await)
+    };
+    let collections = {
+        let (visitor, words) = (visitor.clone(), search.q.clone());
+        inertia::optional(async move || presentations::collections(&visitor, &words).await)
+    };
+    let photo_choices = {
+        let visitor = visitor.clone();
+        inertia::optional(async move || match search.collection {
+            Some(collection) => presentations::photo_choices(&visitor, collection).await,
+            None => Ok(Value::Null),
+        })
+    };
     let table_choices = {
         let (visitor, words) = (visitor.clone(), search.q.clone());
         inertia::optional(async move || presentations::table_choices(&visitor, &words).await)
@@ -181,6 +218,9 @@ pub async fn edit(
             maps => maps,
             newer => newer,
             choices => choices,
+            photos => photos,
+            collections => collections,
+            photo_choices => photo_choices,
             table_choices => table_choices,
         },
     ))

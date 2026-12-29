@@ -268,6 +268,24 @@ describe('the layers of a vector file', () => {
     });
 });
 
+it('gives a new photo the id that the server answers with', async () => {
+    const section = { id: 's', text: '', view: null, shown: [], steps: {}, chart: null };
+    const photo = { id: 'new-photo', image_id: 'image', description: '' };
+    const send = vi.fn((content: Draft, revision: number) =>
+        Promise.resolve<Answer>({
+            kind: 'saved',
+            revision: revision + 1,
+            content: { ...content, sections: [{ ...section, photo: { ...photo, id: 'id-photo' } }] },
+        }),
+    );
+    const saver = createSaver({ content: empty, revision: 0, send });
+    saver.change((draft) => ({ ...draft, sections: [{ ...section, photo }] }));
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(saver.get().content.sections?.[0]?.photo?.id).toBe('id-photo');
+    expect(saver.key('id-photo')).toBe('new-photo');
+});
+
 describe('a newer version of a dataset', () => {
     const offer = {
         from: 'old',

@@ -22,7 +22,7 @@ use crate::services::collections;
 use crate::services::covering::{Edges, MOST_AREAS};
 use crate::services::images::lock_status;
 use crate::services::large_files::LargeFiles;
-use crate::services::{originals, reports};
+use crate::services::{originals, presentations, reports};
 
 /// How many photos the page gets at once.
 const LISTED: u64 = 60;
@@ -256,6 +256,7 @@ pub async fn delete(visitor: &Visitor, image: &Image, files: &LargeFiles) -> lar
         )
         .await?;
         reports::close_for_deleted(&image, owner.id).await?;
+        presentations::forget_photo(id).await?;
         image.delete().await?;
         // An original that has ended in the meantime was taken off then.
         let bytes = copies + if has_original { original } else { 0 };

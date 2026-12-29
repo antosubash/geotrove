@@ -6,7 +6,7 @@ use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::presentations::{draft_by, save, vector_of};
+use support::presentations::{draft_by, noted, save, vector_of};
 use support::raster::{elevation, raster_version};
 use support::{dataset_of, grant, in_days, user};
 
@@ -169,6 +169,43 @@ async fn colours_on_a_map_change_nothing_of_the_dataset(app: Application) -> lar
         .assert_inertia();
     let file = of_dataset.prop("file").expect("its file");
     assert_eq!(file["map"]["style"], Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_dataset_page_starts_a_map_with_its_newest_version(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let author = user().await?;
+    let (dataset, _) = titled(&author, "Rain").await?;
+    let newest = vector_of(&dataset).await?;
+    let can_map = async |person: &app::models::User| {
+        let page = app.get(format!("/datasets/{}", dataset.id)).acting_as(person).await;
+        page.assert_ok().assert_inertia().prop("viewer").expect("the viewer")["can_map"].clone()
+    };
+    assert_eq!(can_map(&author).await, true);
+
+    let form = json!({ "kind": "map", "title": "Rain", "dataset": dataset.id });
+    let started = app.post("/presentations").acting_as(&author).json(&form).await;
+
+    let made = app::models::Presentation::query().first().await?.expect("a map");
+    // The host is that of the setting `APP_URL`, which differs between machines.
+    let location = started.assert_redirect().header("location").expect("an address");
+    assert!(
+        location.ends_with(&format!("/presentations/{}/edit", made.id)),
+        "{location}"
+    );
+    assert_eq!(made.draft["layers"][0]["version_id"], json!(newest.id));
+    // Found again when the version is deleted.
+    assert_eq!(noted(&made).await?.first().map(|row| row.0), Some(newest.id));
+
+    let stranger = user().await?;
+    // As for a dataset that does not exist.
+    let hidden = app.post("/presentations").acting_as(&stranger).json(&form).await;
+    let none = json!({ "kind": "map", "title": "Rain", "dataset": laravel::str::Uuid::nil() });
+    let missing = app.post("/presentations").acting_as(&stranger).json(&none).await;
+    assert_eq!(hidden.assert_not_found().text(), missing.assert_not_found().text());
+    assert_eq!(app::models::Presentation::query().count().await?, 1);
 
     Ok(())
 }
