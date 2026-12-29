@@ -1,6 +1,6 @@
 /** The outlines of datasets, drawn over the countries that come with the app. */
 
-import { type GeoJSONSourceSpecification, Map } from 'maplibre-gl';
+import { type FilterSpecification, type GeoJSONSourceSpecification, Map } from 'maplibre-gl';
 
 import { areaOf, boundsOfArea } from '@/lib/map-area';
 import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
@@ -19,6 +19,22 @@ export interface Found {
     id: string;
     title: string;
 }
+
+// Another colour and a thicker line, so that it does not rest on colour alone.
+const MARK = '#ea580c';
+
+/** The outlines of these datasets, and with `shape` only those of one kind of shape. */
+function only(ids: string[], shape?: 'Polygon' | 'Point'): FilterSpecification {
+    const these: FilterSpecification = ['in', ['get', 'id'], ['literal', ids]];
+
+    return shape ? ['all', ['==', ['geometry-type'], shape], these] : these;
+}
+
+const MARKS = [
+    ['marked-area', 'Polygon'],
+    ['marked-edge', undefined],
+    ['marked-point', 'Point'],
+] as const;
 
 /** `area` is the `bbox` that was searched, or nothing. */
 export function createCatalogMap(
@@ -50,6 +66,28 @@ export function createCatalogMap(
                 filter: ['==', ['geometry-type'], 'Point'],
                 paint: { 'circle-color': '#2563eb', 'circle-radius': 5 },
             },
+            // Drawn last, so that a marked outline lies over the others.
+            {
+                id: 'marked-area',
+                type: 'fill',
+                source: 'data',
+                filter: only([], 'Polygon'),
+                paint: { 'fill-color': MARK, 'fill-opacity': 0.2 },
+            },
+            {
+                id: 'marked-edge',
+                type: 'line',
+                source: 'data',
+                filter: only([]),
+                paint: { 'line-color': MARK, 'line-width': 3.5 },
+            },
+            {
+                id: 'marked-point',
+                type: 'circle',
+                source: 'data',
+                filter: only([], 'Point'),
+                paint: { 'circle-color': MARK, 'circle-radius': 8 },
+            },
         ]),
         // A searched area stays in view, so that searching it again finds the same.
         bounds: area ? boundsOfArea(area) : boundsOf(outlines),
@@ -71,7 +109,22 @@ export function createCatalogMap(
         onPick([...new globalThis.Map(found.map((dataset) => [dataset.id, dataset])).values()]);
     });
 
+    let marked: string[] = [];
+    const mark = () => {
+        for (const [layer, shape] of MARKS) {
+            // Until the style is read there is no layer to change.
+            if (map.getLayer(layer)) {
+                map.setFilter(layer, only(marked, shape));
+            }
+        }
+    };
+    map.once('load', mark);
+
     return {
+        highlight: (ids: string[]) => {
+            marked = ids;
+            mark();
+        },
         remove: () => map.remove(),
         area: () => {
             const view = map.getBounds();

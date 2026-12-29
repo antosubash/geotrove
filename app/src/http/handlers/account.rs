@@ -12,7 +12,7 @@ use laravel::validation::{InvalidInput, invalid};
 
 use crate::http::handlers::auth::sessions;
 use crate::mail::{AddressChangeEmail, ConfirmNewAddressEmail};
-use crate::models::{Invitation, User};
+use crate::models::{Invitation, Presentation, User};
 use crate::services::language;
 use crate::services::{accounts, hex_sha256, institute_brand};
 use crate::validation::Storable;
@@ -29,6 +29,8 @@ pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {
             "two_step" => user.has_two_factor(),
             "only_through_institute" => user.signs_in_only_through_institute(),
             "owned" => accounts::owned_by(&user).await?,
+            // What closing the account deletes or passes on.
+            "has_presentations" => Presentation::query().filter(Presentation::author_id.eq(user.id)).exists().await?,
         },
     ))
 }

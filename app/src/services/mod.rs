@@ -1,5 +1,6 @@
 pub mod access_requests;
 pub mod accounts;
+pub mod ai;
 pub mod catalog;
 pub mod checking;
 pub mod collections;
@@ -10,6 +11,7 @@ pub mod covering;
 pub mod deletions;
 pub mod derived_files;
 pub mod details;
+pub mod drafts;
 pub mod exports;
 pub mod facts;
 pub mod features;

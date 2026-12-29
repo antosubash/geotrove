@@ -19,6 +19,8 @@ If you log in with a password, **Account**, in the menu under your name or initi
 
 The map appears once the file has been converted. A new dataset is yours alone until you share it.
 
+**Let AI draft the texts.** If your institute has set an AI provider, the page where you edit the details offers **Draft with AI**. It says who gets what: the present title, description and keywords, and names such as those of columns, but no rows, values, file names or people. A provider outside the institute gets this only if everyone can open the dataset, or its owner has switched on **AI assistants may read this**. Accept or reject each draft, and check what it says. Nothing is stored until you save.
+
 Of a NetCDF file, choose the variable in the list below the map, and the time with the slider, **Step back**, **Step on** or **Play**. A tap shows the value at that time. The address of the page then names the map, so a link shows the same one. In **Edit map style**, each variable has its own style.
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page.

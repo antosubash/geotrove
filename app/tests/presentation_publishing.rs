@@ -217,13 +217,18 @@ async fn the_owner_of_the_project_takes_it_down(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn a_deleted_project_leaves_the_drafts(app: Application) -> laravel::Result<()> {
-    let _app = app;
     let it = case(PresentationKind::Map).await?;
-    let project = project_of(&user().await?, ProjectAccess::Public).await?;
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
     let content = json!({ "title": "Rain", "layers": [{ "id": "a", "version_id": it.version.id }] });
     let mut made = draft_by(&it.author, PresentationKind::Map, &content).await?;
     publish_in(&mut made, &project).await?;
 
+    // Its owner is told before how many go, and nobody else is.
+    for (person, count) in [(&owner, 1), (&it.author, 0)] {
+        let page = app.get(format!("/projects/{}", project.id)).acting_as(person).await;
+        page.assert_inertia().equals("published", count);
+    }
     projects::delete(&project).await?;
     let stored = now(&made).await?;
     assert_eq!(stored.draft, content);
@@ -316,7 +321,6 @@ async fn a_dataset_that_stays_deleted_after_a_restore_leaves_too(app: Applicatio
 /// The owner of the project gets what is published, without what they may not open, for readers too.
 #[laravel::test]
 async fn a_closed_account_leaves_what_is_published(app: Application) -> laravel::Result<()> {
-    let _app = app;
     let (author, owner) = (user().await?, user().await?);
     let project = project_of(&owner, ProjectAccess::Public).await?;
     let someone = user().await?;
@@ -347,6 +351,10 @@ async fn a_closed_account_leaves_what_is_published(app: Application) -> laravel:
         others.push(made);
     }
 
+    for (person, has_some) in [(&author, true), (&owner, false)] {
+        let page = app.get("/account").acting_as(person).await;
+        page.assert_inertia().equals("has_presentations", has_some);
+    }
     assert!(accounts::close(&author).await?);
     assert!(Presentation::find(draft.id).await?.is_none());
     let stored = now(&made).await?;
@@ -389,9 +397,14 @@ async fn with_reviewers_everyone_waits_for_an_approval(app: Application) -> lara
     let mut before = draft_by(&it.author, PresentationKind::Map, &json!({ "title": "Before" })).await?;
     publish_in(&mut before, &project).await?;
 
+    let form = format!("/presentations/{}/publish", it.made.id);
+    let page = app.get(&form).acting_as(&it.author).await;
+    page.assert_inertia().equals("is_reviewed", false);
     let group = group_of(&[&user().await?]).await?;
     let reviewers = Reviewers::try_from(group.name).expect("a name");
     feature::activate_with(settings::reviewers, reviewers).await?;
+    let page = app.get(&form).acting_as(&it.author).await;
+    page.assert_inertia().equals("is_reviewed", true);
     // It was published while nobody reviewed, and a project that opens now does not take it along.
     projects::change(&project, project.name.clone(), ProjectAccess::Public).await?;
     project = Project::find_or_fail(project.id).await?;

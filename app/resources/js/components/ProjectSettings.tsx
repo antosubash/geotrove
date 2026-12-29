@@ -2,14 +2,16 @@ import { Button, Heading, Input, Modal, Radio, Text } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 
 import type { ProjectAccess } from '@/lib/project';
-import { t } from '@/lib/i18n';
+import { t, tc } from '@/lib/i18n';
 
 interface Props {
     project: { id: string; name: string; access: ProjectAccess };
+    /** How many maps, stories and dashboards are published in it. */
+    published: number;
 }
 
 /** The name of a project, who can open it, and its end. Only its owner is given this. */
-export default function ProjectSettings({ project }: Props) {
+export default function ProjectSettings({ project, published }: Props) {
     const url = `/projects/${project.id}`;
 
     return (
@@ -75,6 +77,15 @@ export default function ProjectSettings({ project }: Props) {
                                 'Its datasets stay with their owners. Nobody sees them through the project any more, and their owners get an email. You cannot undo this.',
                             )}
                         </Text>
+                        {published > 0 && (
+                            <Text>
+                                {tc(
+                                    published,
+                                    ':count map, story or dashboard is published here. It is taken down, and its author keeps the draft.',
+                                    ':count maps, stories and dashboards are published here. They are taken down, and their authors keep the drafts.',
+                                )}
+                            </Text>
+                        )}
                     </div>
                     <div className="flex flex-wrap justify-end gap-3">
                         <Modal.Close>
