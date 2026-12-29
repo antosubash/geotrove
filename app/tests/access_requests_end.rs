@@ -6,7 +6,7 @@ use app::mail::InvitationEmail;
 use app::models::{AccessDecision, AccessRequest, AgreedAccess, Dataset, Grant, GrantRole, ProjectAccess, User};
 use app::policies::Visitor;
 use app::services::{access_requests, deletions, invitations, owners, projects};
-use laravel::mail::{self};
+use laravel::mail;
 use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;

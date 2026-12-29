@@ -49,6 +49,8 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
     // Whoever has just answered the last one on a page would read that none waits.
     let last = requests.last_page();
     if pagination::current_page() > last {
+        // Or the page would not say why an answer failed.
+        request.session()?.reflash();
         return Ok(Redirect::to(requests.with_query_string().url(last)).into_response());
     }
 

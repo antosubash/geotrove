@@ -10,7 +10,7 @@ use app::policies::Visitor;
 use app::services::access_requests;
 use app::settings;
 use laravel::feature;
-use laravel::mail::{self};
+use laravel::mail;
 use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
@@ -318,7 +318,18 @@ async fn a_page_past_the_end_leads_to_the_last_one(app: Application) -> laravel:
         .expect("an address")
         .to_owned();
     assert!(to.contains("view=waiting") && to.contains("page=1"), "{to}");
-    assert_eq!(listed(&app, &owner, "waiting").await.len(), 20);
+
+    // Who answers it once more there still reads why that failed.
+    let again = app
+        .post(format!("/access-requests/{last}/decision"))
+        .form([("decision", "granted")])
+        .from("/access-requests?view=waiting&page=2")
+        .follow_redirects()
+        .acting_as(&owner)
+        .await;
+    let props = again.assert_inertia().page().props.clone();
+    assert_eq!(props["requests"]["data"].as_array().map(Vec::len), Some(20));
+    assert!(props["errors"]["decision"].is_string(), "{}", props["errors"]);
     assert!(listed(&app, &owner, "sent").await.is_empty());
 
     Ok(())
