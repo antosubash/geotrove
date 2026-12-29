@@ -127,6 +127,12 @@ impl ConvertVersion {
         .update()
         .await?;
         if failed > 0 {
+            // An attempt that stopped halfway may have stored some of its maps.
+            let derived = format!("derived/{id}");
+            match laravel::resolve::<LargeFiles>().await {
+                Ok(files) => files.remove_folder(&derived).await.unwrap_or_else(laravel::report),
+                Err(error) => laravel::report(error),
+            }
             TellAboutFile { version_id: id }.dispatch().await?;
         }
         // The hourly clean-up tries again.
@@ -191,6 +197,7 @@ async fn convert(
             let format = match extension {
                 "tif" | "gpkg" => None,
                 "zip" => Some("shapefile"),
+                "nc" => Some("netcdf"),
                 other => Some(other),
             };
             (extension, format)
@@ -261,8 +268,13 @@ async fn store(
     scratch: &Scratch,
 ) -> laravel::Result<()> {
     let work = scratch.folder(attempt).join("work");
-    let output = work.join(version.derived_name());
     let meta = Meta::read(version.kind, &value);
+    // A NetCDF file has a map for each variable and time step.
+    let maps: Vec<String> = match &meta {
+        Ok(Meta::Raster(meta)) => meta.map_names(),
+        _ => vec![version.derived_name().to_owned()],
+    };
+    let outputs: Vec<PathBuf> = maps.iter().map(|name| work.join(name)).collect();
     // A vector map has a table for each of its layers.
     let tables: Vec<PathBuf> = match &meta {
         Ok(Meta::Vector(meta)) => (0..meta.layers.len())
@@ -272,7 +284,7 @@ async fn store(
     };
     // The converter checks all of them too. But what opened the file may have been taken over by it.
     let is_file = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|about| about.is_file());
-    let are_files = is_file(&output) && tables.iter().all(is_file);
+    let are_files = outputs.iter().chain(&tables).all(is_file);
     let meta = match meta {
         Ok(meta) if are_files => meta,
         result => {
@@ -289,13 +301,15 @@ async fn store(
     for (number, table) in tables.iter().enumerate() {
         files.store_file(&version.table_key(number), table).await?;
     }
-    files.store_file(&version.derived_key(), &output).await?;
+    for (name, output) in maps.iter().zip(&outputs) {
+        files.store_file(&version.map_key(name), output).await?;
+    }
     if version.kind == Kind::Vector {
         value["tables"] = json!(tables.len());
     }
-    let mut derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
-    for table in &tables {
-        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(table)?.len())?);
+    let mut derived_bytes: i64 = 0;
+    for file in outputs.iter().chain(&tables) {
+        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(file)?.len())?);
     }
 
     let [west, south, east, north] = meta.extent().bounds;

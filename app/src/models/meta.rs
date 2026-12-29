@@ -31,6 +31,104 @@ pub struct RasterMeta {
     #[serde(flatten)]
     pub extent: Extent,
     pub source: RasterSource,
+    /// Only for a file with more than one map, such as NetCDF. The other fields are about the first map then.
+    pub series: Option<Series>,
+}
+
+/// The most maps of one version, as the converter keeps to it too.
+const MOST_MAPS: usize = 1000;
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Series {
+    pub variables: Vec<Variable>,
+    /// What the file holds and no map shows.
+    #[serde(default)]
+    pub left_out: Vec<String>,
+}
+
+/// One variable of a NetCDF file, with a map for each of its time steps.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Variable {
+    pub name: String,
+    pub title: String,
+    pub unit: Option<String>,
+    /// Such as a depth, where the file has several.
+    pub level: Option<String>,
+    /// The 2nd and the 98th percentile over all steps.
+    pub min: f64,
+    pub max: f64,
+    /// As texts, because some calendars have years of 360 days. Nothing for a variable without time.
+    pub times: Vec<Option<String>>,
+}
+
+/// Which map of a raster: the place of its variable and of its time step, both from 0. A file with one map has
+/// only the first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MapAt {
+    pub variable: usize,
+    pub step: usize,
+}
+
+impl MapAt {
+    /// What a request names. What it leaves out is 0, and `None` means that no map can have this name.
+    pub fn asked(variable: Option<&str>, step: Option<&str>) -> Option<Self> {
+        let place = |asked: Option<&str>| asked.map_or(Some(0), |text| text.parse().ok());
+
+        Some(Self {
+            variable: place(variable)?,
+            step: place(step)?,
+        })
+    }
+
+    /// The name of the map's file.
+    fn name(self) -> String {
+        format!("raster-{}-{}.tif", self.variable, self.step)
+    }
+}
+
+impl RasterMeta {
+    /// The name of the file that holds this map, or `None` if there is no such map.
+    pub fn map_name(&self, at: MapAt) -> Option<String> {
+        match &self.series {
+            None => (at == MapAt::default()).then(|| "raster.tif".to_owned()),
+            Some(series) => {
+                let variable = series.variables.get(at.variable)?;
+                (at.step < variable.times.len()).then(|| at.name())
+            }
+        }
+    }
+
+    /// The names of the files of all maps.
+    pub fn map_names(&self) -> Vec<String> {
+        match &self.series {
+            None => vec!["raster.tif".to_owned()],
+            Some(series) => series
+                .variables
+                .iter()
+                .enumerate()
+                .flat_map(|(variable, of)| (0..of.times.len()).map(move |step| MapAt { variable, step }.name()))
+                .collect(),
+        }
+    }
+
+    /// The values that the colours of this map run between, if nobody says otherwise.
+    pub fn range(&self, at: MapAt) -> (f64, f64) {
+        self.series
+            .as_ref()
+            .and_then(|series| series.variables.get(at.variable))
+            .map_or((self.min, self.max), |variable| (variable.min, variable.max))
+    }
+}
+
+impl Series {
+    fn is_usable(&self) -> bool {
+        let maps = self.variables.iter().map(|variable| variable.times.len());
+
+        !self.variables.is_empty()
+            && maps.clone().all(|steps| steps > 0)
+            && maps.sum::<usize>() <= MOST_MAPS
+            && self.variables.iter().all(|variable| variable.min <= variable.max)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -147,7 +245,9 @@ impl Meta {
 
         let is_usable = meta.extent().is_usable()
             && match &meta {
-                Self::Raster(raster) => raster.bands > 0 && raster.min <= raster.max,
+                Self::Raster(raster) => {
+                    raster.bands > 0 && raster.min <= raster.max && raster.series.as_ref().is_none_or(Series::is_usable)
+                }
                 Self::Vector(vector) => !vector.layers.is_empty(),
             };
         if !is_usable {

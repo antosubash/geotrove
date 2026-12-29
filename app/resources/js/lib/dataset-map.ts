@@ -46,6 +46,8 @@ export interface MapVersion {
     }[];
     /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */
     complete_from: number | null;
+    /** Which of the maps of a NetCDF file this is. Missing or `null` for a file with one map. */
+    shown?: { title: string; level: string | null; unit: string | null; time?: string | null } | null;
 }
 
 export interface Look {

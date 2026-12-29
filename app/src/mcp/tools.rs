@@ -22,7 +22,7 @@ use crate::services::details::{self, Described};
 use crate::services::facts;
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
-use crate::services::tiles::Tiles;
+use crate::services::tiles::{MapFile, Tiles};
 use crate::validation::reasons;
 
 /// Datasets in one answer.
@@ -227,22 +227,27 @@ impl Geotrove {
 
         let tiles = laravel::resolve::<Tiles>().await?;
         let files = laravel::resolve::<LargeFiles>().await?;
-        let colouring = tiles.colouring(files.clone(), &version).await?;
+        let map = MapFile::first(&version)?;
+        let colouring = tiles.colouring(files.clone(), &map).await?;
         let (Fitted { style, .. }, _) = styles::fitted(&version, &meta, Some(colouring)).await;
         let drawn = styles::raster(style.as_ref(), raster);
         let range = colouring.range && drawn.classes.is_empty();
-        let Some(drawing) = tiles
-            .preview(files, &version, raster.extent.bounds, drawn.clone())
-            .await?
-        else {
+        let Some(drawing) = tiles.preview(files, &map, raster.extent.bounds, drawn.clone()).await? else {
             return Err(laravel::abort_with(422, "This raster has no data to show."));
         };
         AccessLog::opened(&self.visitor, None, &dataset, Some(version.id)).await?;
-        let shown = json!({
+        let mut shown = json!({
             "picture_bounds": drawing.bounds,
             "colours": if range { json!({ "from": drawn.min, "to": drawn.max }) } else { Value::Null },
             "style": style,
         });
+        // A picture of one map among many means nothing without saying which.
+        if let Some(variable) = raster.series.as_ref().and_then(|series| series.variables.first()) {
+            shown["variable"] = json!(variable.title);
+            shown["level"] = json!(variable.level);
+            shown["unit"] = json!(variable.unit);
+            shown["time"] = json!(variable.times.first());
+        }
 
         let mut result = CallToolResult::structured(shown);
         result

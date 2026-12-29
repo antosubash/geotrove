@@ -36,6 +36,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The catalog searches what a person may see, with a map of outlines.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
 - Uploaded files are converted for the map.
+- NetCDF files are taken too. Each variable and time step is a map of its own; pages show the first, and tiles and values take `?variable=&step=` for the others.
 - A public record of Zenodo can be imported as a private dataset.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).

@@ -17,6 +17,7 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
 
     match (dataset, extension.to_ascii_lowercase().as_str()) {
         (DatasetKind::Data, "tif" | "tiff") => Some((Kind::Raster, "tif")),
+        (DatasetKind::Data, "nc") => Some((Kind::Raster, "nc")),
         (DatasetKind::Data, "gpkg") => Some((Kind::Vector, "gpkg")),
         // A zipped Shapefile. The converter refuses an archive without one.
         (DatasetKind::Data, "zip") => Some((Kind::Vector, "zip")),

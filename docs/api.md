@@ -137,6 +137,8 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 
 `values` has one value for each band, and `null` where there is no data. A band that only says where data is (alpha) has none. Infinity comes as text. `inside` is `false` for a place outside the raster. The values are those of the copy for the map, so one may come from the pixel beside. `bands` is the number of all bands in the file, also that one. If there are more than four, the copy has only those that the map draws: the first, or the first three if they are colours. Values are as stored, without the scale and offset that some files name.
 
+A NetCDF file has a map for each variable and time step. `get_dataset` lists them, and `"variable"` and `"step"` name one, both from 0 and both 0 if left out. The answer then also holds `variable`, `title`, `level`, `unit` and `time`, and its values have the scale and offset of the file applied. A map that does not exist answers 404.
+
 The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table and taps on a raster count as well, for each account. Guests are counted by their network address.
 
 ## Collections of photos
@@ -174,10 +176,10 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | --- | --- |
 | `find_datasets` | Finds the datasets it may read by words, area, time, type, keyword and licence, in a chosen order, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
-| `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute. |
+| `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute, of a NetCDF file its first map. |
 | `read_rows` | Gives rows of a vector file that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
-| `read_values` | Gives the values of a raster at a place. |
+| `read_values` | Gives the values of a raster at a place, of a NetCDF file for one variable and time step. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. If others could see the file before you release it, it gives only the page: for the first file of a dataset that others can open, and where someone else may edit. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. For any other of yours, it proposes the change. |

@@ -7,6 +7,9 @@ export interface RasterFacts {
     /** Across and down, in the units of the coordinate system. */
     pixel_size: [number, number];
     bands: number;
+    /** Only for a NetCDF file. */
+    variable_count?: number;
+    variables?: { name: string; title: string; unit: string | null; level: string | null; times: (string | null)[] }[];
 }
 
 export interface VectorFacts {

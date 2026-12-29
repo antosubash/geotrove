@@ -10,7 +10,7 @@ use serde_json::error::Category;
 use crate::models::{AccessLog, Dataset, DatasetVersion, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
-use crate::services::questions::{self, Questions};
+use crate::services::questions::{self, PlaceAsked, Questions};
 
 /// The rows of a vector file that fit some filters.
 pub async fn rows(
@@ -51,9 +51,10 @@ pub async fn values(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
-    let (version, place) = asked(&auth, id, &request).await?;
+    let (version, wanted): (_, PlaceAsked) = asked(&auth, id, &request).await?;
 
-    let answer = questions::values(files, &version, place).await?;
+    let (place, at) = wanted.parts();
+    let answer = questions::values(files, &version, place, at).await?;
     log(&auth, &version, &request).await?;
 
     Ok(Json(answer))

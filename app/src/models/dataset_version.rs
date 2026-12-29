@@ -102,6 +102,11 @@ impl DatasetVersion {
         format!("derived/{}/{}", self.id, self.derived_name())
     }
 
+    /// Where the file of one map is stored. `name` is one that the version's facts give.
+    pub fn map_key(&self, name: &str) -> String {
+        format!("derived/{}/{name}", self.id)
+    }
+
     /// Where the attribute table of layer `number` of the map is stored.
     pub fn table_key(&self, number: usize) -> String {
         format!("derived/{}/{}", self.id, table_name(number))

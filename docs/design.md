@@ -112,7 +112,7 @@ The platform keeps the original file untouched and makes a map-ready copy. The d
 
 |  | Rasters | Vectors |
 | --- | --- | --- |
-| Accepted first | GeoTIFF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV with coordinates |
+| Accepted first | GeoTIFF, NetCDF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV with coordinates |
 | Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table |
 | Drawn by | Own Rust code on the async-tiff library | The pmtiles Rust library |
 | Styling | Colour ramp, value range, class colours, no-data | Colour by attribute, labels, popups |
@@ -122,7 +122,7 @@ Martin cannot draw the rasters: its [raster support](https://maplibre.org/martin
 
 Vector tiles are built with tippecanoe-rs, a Rust port of tippecanoe that works from temporary disk. Faster tools such as manby hold every feature in memory, which rules them out for the largest files. The original C++ tippecanoe takes the same commands and is the fallback. If the raster code proves too slow to finish, TiTiler (Python) can stand in behind the same permission check.
 
-Map copies can roughly double storage, so budget for twice the size of the originals. The worker also needs fast temporary disk to convert a file: small tests used 2.4 to 6.1 times the size of the source, so plan at least 3 TB for files of 300 GB. A strongly compressed file can need more; the platform then says so instead of filling the disk. NetCDF comes in release 2, with a time slider.
+Map copies can roughly double storage, so budget for twice the size of the originals. The worker also needs fast temporary disk to convert a file: small tests used 2.4 to 6.1 times the size of the source, so plan at least 3 TB for files of 300 GB. A strongly compressed file can need more; the platform then says so instead of filling the disk. Of a NetCDF file, each variable and time step is a map of its own. A time slider on the page comes in release 2.
 
 ## Image collections
 
