@@ -11,7 +11,9 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::http::handlers::{datasets, exports};
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
+use crate::models::{
+    AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Kind, Meta, Status, User, ZenodoImport,
+};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::access_requests;
 use crate::services::catalog;
@@ -506,7 +508,12 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     // The row stays when an import fails, so it tells that from a failed conversion.
     let is_import = ZenodoImport::find(version.id).await?.is_some();
 
+    let columns = version.columns_to_choose().filter(|_| version.status == Status::Failed);
+
     Ok(Some(json!({
+            "id": version.id,
+            // To choose longitude and latitude from, for a table that made no points.
+            "points_from": columns,
             "is_import": is_import,
             "status": version.status,
             "name": version.original_name,
