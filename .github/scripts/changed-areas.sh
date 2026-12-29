@@ -26,6 +26,10 @@ while IFS= read -r line; do
         rust=true pages=true system=true
       fi
       ;;
+    # The app draws small pictures of maps in the same colours and on the same outlines. Its tests compare them.
+    app/resources/js/lib/basemaps.ts | app/resources/js/lib/layer-colour.ts | app/resources/js/assets/world.json)
+      rust=true pages=true system=true
+      ;;
     app/resources/js/* | app/resources/css/* | app/lang/*.json | app/public/* | app/package.json | app/package-lock.json | app/vite.config.ts | app/tsconfig.json | app/.npmrc)
       pages=true system=true
       ;;

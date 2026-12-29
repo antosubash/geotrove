@@ -1,5 +1,6 @@
 //! Vector tiles from PMTiles archives. Tiles are passed on as they are stored.
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -15,6 +16,10 @@ pub enum VectorError {
     Read(#[from] PmtError),
     #[error("the archive does not hold vector tiles")]
     NotVector,
+    #[error("cannot read a tile: {0}")]
+    Tile(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("drawing stopped: {0}")]
+    Stopped(#[from] tokio::task::JoinError),
 }
 
 /// An opened archive. It holds the header and the first directory only, so it is cheap to keep.
@@ -36,6 +41,18 @@ impl Archive {
     /// How the tiles are compressed, as a `Content-Encoding` header says it.
     pub fn content_encoding(&self) -> Option<&'static str> {
         self.reader.get_header().tile_compression.content_encoding()
+    }
+
+    /// The zoom levels that it has tiles for.
+    pub(crate) fn zooms(&self) -> RangeInclusive<u8> {
+        let header = self.reader.get_header();
+        // A damaged header may have them the wrong way round.
+        header.min_zoom.min(header.max_zoom)..=header.max_zoom
+    }
+
+    /// A tile without its compression.
+    pub(crate) async fn unpacked(&self, tile: TileCoord) -> Result<Option<Bytes>, VectorError> {
+        Ok(self.reader.get_tile_decompressed(tile).await?)
     }
 }
 

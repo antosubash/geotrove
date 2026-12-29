@@ -19,6 +19,12 @@
         "version": "raster",
         "answer": "302 /versions/{id}/style"
     },
+    "GET /versions/{version}/picture": {
+        "right": "see",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    },
     "GET /versions/{version}/raster/{z}/{x}/{y}": {
         "right": "see",
         "version": "raster",

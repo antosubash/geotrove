@@ -9,8 +9,10 @@ use async_tiff::error::AsyncTiffError;
 
 pub use cog::{Cog, Level, Shading};
 pub use render::{Class, Ramp, Style, render};
+pub(crate) use render::{colours, encode};
 pub use values::values_at;
 use window::picture_bounds;
+pub(crate) use window::picture_square;
 pub use window::{PixelWindow, Window, preview_window, read_window, tile_window};
 
 #[derive(Debug, thiserror::Error)]
