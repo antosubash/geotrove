@@ -3,8 +3,9 @@
 //! Whoever locks more than one kind of row does it in this order, or two requests could wait for each other: the project,
 //! the versions of datasets, then the presentation. Rows of one kind go by their id.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use futures_util::future::join_all;
 use laravel::container::Inject;
 use laravel::db::{self, Condition};
 use laravel::lang;
@@ -21,6 +22,7 @@ use crate::models::{
 };
 use crate::policies::{Through, Visitor};
 use crate::services::large_files::LargeFiles;
+use crate::services::map;
 use crate::services::presentation_checks::{self as checks, Change};
 use crate::services::reviews;
 use crate::services::tiles::Tiles;
@@ -73,6 +75,33 @@ pub async fn sources(visitor: &Visitor, content: &Content) -> laravel::Result<Ve
             })
         })
         .collect())
+}
+
+/// What the page draws for each layer of a content, by version, as far as this visitor may open it. The same for all
+/// readers: nobody gets what only an editor of a dataset is told. A version that cannot be drawn is left out.
+pub async fn maps(
+    visitor: &Visitor,
+    content: &Content,
+    tiles: &Tiles,
+    files: &Inject<LargeFiles>,
+) -> laravel::Result<BTreeMap<Uuid, Value>> {
+    let named: BTreeSet<Uuid> = content.layers.iter().map(|layer| layer.version_id).collect();
+    let versions = if named.is_empty() {
+        Vec::new()
+    } else {
+        DatasetVersion::query()
+            .filter(DatasetVersion::id.is_in(named) & DatasetVersion::usable_by(visitor))
+            .get()
+            .await?
+    };
+    // At once, because each raster can make the page wait for its file.
+    let drawn = join_all(versions.iter().map(|version| async {
+        let drawn = map::of(tiles, files.clone(), version, false).await?;
+
+        Some((version.id, drawn.map))
+    }));
+
+    Ok(drawn.await.into_iter().flatten().collect())
 }
 
 /// Starts a draft, which only its author sees.

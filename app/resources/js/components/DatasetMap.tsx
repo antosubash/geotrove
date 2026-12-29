@@ -321,8 +321,8 @@ function Colours({
     );
 }
 
-/** The legend of a preview, which has no fields for its values. */
-function Scale({ min, max, ramp }: { min: number; max: number; ramp: Ramp | null }) {
+/** The legend of colours between two values, where no fields hold them. */
+export function Scale({ min, max, ramp }: { min: number | string; max: number | string; ramp: Ramp | null }) {
     return (
         <div>
             {ramp && <div className="h-3 rounded" style={{ background: RAMPS[ramp].gradient }} />}
