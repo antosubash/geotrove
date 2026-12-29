@@ -4,17 +4,22 @@
 //! leaves out collections of photos, and datasets whose newest released version is missing or withdrawn.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use laravel::db::{self, Builder, Condition};
+use laravel::feature;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
-use super::{catalog, details};
+use super::catalog::Area;
+use super::shapes::Shape;
+use super::{catalog, details, shapes};
 use crate::models::{Dataset, DatasetKind, DatasetVersion};
 use crate::policies::Visitor;
+use crate::settings;
 
 pub const VERSION: &str = "1.1.0";
 /// The only collection, which holds every dataset.
@@ -35,7 +40,7 @@ pub type Wrong = String;
 /// What a search asks for, after checking.
 #[derive(Default)]
 pub struct Search {
-    area: Option<[f64; 4]>,
+    area: Option<Area>,
     /// The first and last day that the time of a dataset has to touch.
     from: Option<Date>,
     to: Option<Date>,
@@ -63,11 +68,12 @@ pub fn search(sent: &Map<String, Value>) -> Result<Search, Wrong> {
             .ok_or_else(|| "The limit is a whole number of at least 1.".to_owned())?
             .min(MAX_LIMIT),
     };
-    let area = present("bbox").map(area).transpose()?;
-    // Said, and not ignored, or the answer would hold what lies outside the shape.
-    if present("intersects").is_some() {
-        return Err("A search by a shape is not supported yet. Send `bbox`.".to_owned());
-    }
+    let area = match (present("bbox"), present("intersects")) {
+        (Some(_), Some(_)) => return Err("Send `bbox` or `intersects`, not both.".to_owned()),
+        (Some(box_), None) => Some(Area::Box(area(box_)?)),
+        (None, Some(shape)) => Some(Area::Shape(shape_of(shape).ok_or_else(wrong_shape)?)),
+        (None, None) => None,
+    };
     let (from, to) = match present("datetime") {
         Some(value) => interval(value)?,
         None => (None, None),
@@ -104,6 +110,14 @@ pub fn search(sent: &Map<String, Value>) -> Result<Search, Wrong> {
         limit,
         after,
     })
+}
+
+/// The shape itself, or in an address its text.
+fn shape_of(value: &Value) -> Option<Shape> {
+    match value {
+        Value::String(text) => Shape::read(&serde_json::from_str(text).ok()?),
+        sent => Shape::read(sent),
+    }
 }
 
 /// A list, or one text with commas as in an address. An empty list narrows nothing elsewhere, but here it holds no name.
@@ -178,14 +192,14 @@ fn is_rfc3339(time: &str) -> bool {
 }
 
 /// Every dataset that the visitor may find here, whatever the search.
-fn listable(visitor: &Visitor, area: Option<[f64; 4]>) -> Builder<Dataset> {
+fn listable(visitor: &Visitor, area: Option<Area>) -> Builder<Dataset> {
     catalog::matching(visitor, &catalog::Filters::within(area))
         .filter(Dataset::kind.eq(DatasetKind::Data))
         .filter(catalog::newest_where(db::raw!("withdrawn_at IS NULL").into()))
 }
 
 fn matching(visitor: &Visitor, search: &Search) -> Builder<Dataset> {
-    let mut query = listable(visitor, search.area);
+    let mut query = listable(visitor, search.area.clone());
     if search.nothing {
         query = query.filter(Dataset::id.is_in(Vec::<Uuid>::new()));
     }
@@ -229,7 +243,39 @@ pub struct Page {
     pub next: Option<String>,
 }
 
-pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Page> {
+/// The page, or what is wrong with the search. A shape is checked here and its search has a time limit,
+/// because only the database knows what it costs.
+pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<Page, Wrong>> {
+    let Some(Area::Shape(shape)) = &search.area else {
+        return Ok(Ok(found(visitor, search).await?));
+    };
+    let limit = feature::value(settings::search_seconds).await?;
+    let Some(limit) = limit else {
+        if !shape.is_valid().await? {
+            return Ok(Err(wrong_shape()));
+        }
+        return Ok(Ok(found(visitor, search).await?));
+    };
+    let answer = shapes::within(Duration::from_secs(limit.get().into()), async || {
+        Ok(match shape.is_valid().await? {
+            true => Ok(found(visitor, search).await?),
+            false => Err(wrong_shape()),
+        })
+    })
+    .await?;
+
+    Ok(answer.unwrap_or_else(|| Err("This search takes too long. Draw a simpler shape.".to_owned())))
+}
+
+fn wrong_shape() -> Wrong {
+    format!(
+        "Send a GeoJSON geometry in longitude and latitude, with at most {} positions and no lines that cross \
+         in a polygon.",
+        shapes::MAX_POSITIONS
+    )
+}
+
+async fn found(visitor: &Visitor, search: &Search) -> laravel::Result<Page> {
     let matched = matching(visitor, search).count().await?;
     let mut query = matching(visitor, search);
     if let Some((created, id)) = search.after {

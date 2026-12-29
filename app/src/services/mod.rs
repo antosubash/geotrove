@@ -36,6 +36,7 @@ pub mod reasons;
 pub mod reports;
 pub mod scratch;
 pub mod series_styles;
+pub mod shapes;
 pub mod shares;
 pub mod sizes;
 pub mod smtp;

@@ -150,6 +150,9 @@ pub async fn search_sent(auth: Auth<User>, request: Request) -> laravel::Result<
     {
         return Ok(refused("Send `bbox`, `ids` and `collections` as lists.".to_owned()));
     }
+    if sent.get("intersects").is_some_and(Value::is_string) {
+        return Ok(refused("Send `intersects` as a GeoJSON object.".to_owned()));
+    }
 
     found(&auth, sent, "/search", true).await
 }
@@ -197,7 +200,10 @@ async fn found(auth: &Auth<User>, mut sent: Map<String, Value>, path: &str, post
         Ok(search) => search,
         Err(wrong) => return Ok(refused(wrong)),
     };
-    let page = stac::page(&Visitor::of(auth).await?, &search).await?;
+    let page = match stac::page(&Visitor::of(auth).await?, &search).await? {
+        Ok(page) => page,
+        Err(wrong) => return Ok(refused(wrong)),
+    };
 
     let own = address(path);
     // The address of this page, which a search by `POST` has none of.

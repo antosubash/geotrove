@@ -11,6 +11,7 @@ use laravel::validation::InvalidInput;
 
 use crate::models::{Dataset, DatasetVersion, Kind};
 use crate::policies::Visitor;
+use crate::services::shapes::Shape;
 
 /// The longest text to search for.
 const WORDS: usize = 200;
@@ -44,12 +45,19 @@ pub struct Asked {
     pub sort: String,
 }
 
+/// Where the outline of a dataset has to be.
+#[derive(Clone)]
+pub enum Area {
+    /// West, south, east and north in degrees. West is above east for a box across longitude 180.
+    Box([f64; 4]),
+    Shape(Shape),
+}
+
 /// Nothing set narrows nothing.
 #[derive(Default)]
 pub struct Filters {
     words: Option<String>,
-    /// West, south, east and north in degrees. West is above east for a box across longitude 180.
-    area: Option<[f64; 4]>,
+    area: Option<Area>,
     from: Option<Date>,
     to: Option<Date>,
     kind: Option<Kind>,
@@ -138,7 +146,7 @@ impl Asked {
         if errors.errors().is_empty() {
             Ok(Filters {
                 words: words.map(str::to_owned),
-                area,
+                area: area.map(Area::Box),
                 from,
                 to,
                 kind,
@@ -177,7 +185,7 @@ pub(super) fn bounds(text: &str) -> Option<[f64; 4]> {
 
 impl Filters {
     /// Only an area, for a list that has its own other filters.
-    pub(super) fn within(area: Option<[f64; 4]>) -> Self {
+    pub(super) fn within(area: Option<Area>) -> Self {
         Self {
             area,
             ..Self::default()
@@ -224,7 +232,7 @@ fn narrowed(among: Condition, visitor: &Visitor, filters: &Filters) -> Builder<D
     if filters.from.is_some() || filters.to.is_some() {
         query = query.filter(overlapping(filters.from, filters.to));
     }
-    let shown = match (filters.kind.map(of_kind), filters.area.map(touching)) {
+    let shown = match (filters.kind.map(of_kind), filters.area.as_ref().map(touching)) {
         (Some(kind), Some(area)) => Some(kind & area),
         (kind, area) => kind.or(area),
     };
@@ -341,7 +349,15 @@ fn of_kind(kind: Kind) -> Condition {
     db::raw!("kind = {kind}").into()
 }
 
-fn touching([west, south, east, north]: [f64; 4]) -> Condition {
+fn touching(area: &Area) -> Condition {
+    let [west, south, east, north] = match area {
+        Area::Box(edges) => *edges,
+        Area::Shape(shape) => {
+            let shape = shape.as_geojson().to_owned();
+            // In brackets of its own, so that it is read once and not for every dataset.
+            return db::raw!("ST_Intersects(footprint, (SELECT ST_SetSRID(ST_GeomFromGeoJSON({shape}), 4326)))").into();
+        }
+    };
     // A box across longitude 180 is one part on each side of it.
     let (first_east, second_west) = if west <= east { (east, west) } else { (180.0, -180.0) };
     db::raw!(
