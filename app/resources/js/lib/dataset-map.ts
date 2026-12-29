@@ -247,6 +247,8 @@ function createMap(
         // Each source keeps tiles for zoom levels left behind, which ten of them on a phone cannot all do.
         ...(label ? { maxTileCacheZoomLevels: 1 } : {}),
         ...plainMap(),
+        // A printed page would else have an empty box where the map is.
+        canvasContextAttributes: { preserveDrawingBuffer: true },
     });
     keepNorthUp(map);
     addMapTools(map, state.bounds, state.fit, label);

@@ -154,6 +154,10 @@ pub async fn edit(
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
     };
+    let table_choices = {
+        let (visitor, words) = (visitor.clone(), search.q.clone());
+        inertia::optional(async move || presentations::table_choices(&visitor, &words).await)
+    };
     let choices = inertia::optional(async move || presentations::choices(&visitor, &search.q).await);
 
     Ok(inertia::render(
@@ -171,6 +175,7 @@ pub async fn edit(
             tables => tables,
             maps => maps,
             choices => choices,
+            table_choices => table_choices,
         },
     ))
 }

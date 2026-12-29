@@ -1,19 +1,17 @@
 import { Button, Heading, Link, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
-import { useState } from 'react';
-
-import MapKeys from '@/components/MapKeys';
+import Dashboard from '@/components/Dashboard';
 import Markdown from '@/components/Markdown';
 import PresentationCharts, { type Parts } from '@/components/PresentationCharts';
-import PresentationMap from '@/components/PresentationMap';
-
+import ReadersMap from '@/components/ReadersMap';
 import Status from '@/components/Status';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
-import type { MapLayer, MapVersion } from '@/lib/dataset-map';
+import type { MapVersion } from '@/lib/dataset-map';
 import { day } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
+import type { ContentTile } from '@/lib/map-draft';
 import { mapLayers, type ContentLayer, type PresentationKind, type Source } from '@/lib/presentation';
 
 interface Props {
@@ -25,7 +23,14 @@ interface Props {
         project: { id: string; name: string } | null;
     };
     /** Only what this reader may see. Nothing says that more was there. */
-    content: { title: string; summary: string; layers?: ContentLayer[]; view?: MapVersion['bounds'] | null } & Parts;
+    content: {
+        title: string;
+        summary: string;
+        layers?: ContentLayer[];
+        view?: MapVersion['bounds'] | null;
+        sections: Parts['sections'];
+        tiles: ContentTile[];
+    };
     sources: Source[];
     /** What the map draws, by version. */
     maps: Record<string, MapVersion>;
@@ -42,7 +47,7 @@ export default function Show({ presentation, content, sources, maps, is_author, 
         <AppLayout>
             <Head title={content.title} />
 
-            <div className="flex max-w-3xl flex-col gap-6">
+            <div className={`flex flex-col gap-6 ${presentation.kind === 'dashboard' ? 'max-w-6xl' : 'max-w-3xl'}`}>
                 <Status message={status} />
 
                 <div>
@@ -60,7 +65,17 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                     </Text>
                 </div>
                 {content.summary && <Markdown text={content.summary} />}
-                <PresentationCharts id={presentation.id} content={content} />
+                {presentation.kind === 'story' && <PresentationCharts id={presentation.id} content={content} />}
+                {presentation.kind === 'dashboard' && (
+                    <Dashboard
+                        // Published again, it starts afresh.
+                        key={presentation.published_at}
+                        id={presentation.id}
+                        tiles={content.tiles}
+                        layers={mapLayers(content.layers ?? [], maps, sources)}
+                        view={content.view ?? null}
+                    />
+                )}
 
                 {presentation.kind === 'map' && (
                     // Published again, the map starts afresh.
@@ -102,32 +117,5 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                 )}
             </div>
         </AppLayout>
-    );
-}
-
-/** The map and its legend, where the reader switches layers for themselves. */
-function ReadersMap({ layers, view }: { layers: MapLayer[]; view: MapVersion['bounds'] | null }) {
-    const [changes, setChanges] = useState<Record<string, Partial<MapLayer>>>({});
-    // A layer that the reader may not see any more is off the map and out of the list, without a word.
-    const [ended, setEnded] = useState<string[]>([]);
-    const [zoom, setZoom] = useState<number>();
-    const shown = layers
-        .filter((layer) => !ended.includes(layer.id))
-        .map((layer) => ({ ...layer, ...changes[layer.id] }));
-
-    return (
-        <>
-            <PresentationMap
-                layers={shown}
-                view={view}
-                onZoom={setZoom}
-                onLayerEnded={(id) => setEnded((all) => [...all, id])}
-            />
-            <MapKeys
-                layers={shown}
-                zoom={zoom}
-                onChange={(id, change) => setChanges((all) => ({ ...all, [id]: { ...all[id], ...change } }))}
-            />
-        </>
     );
 }

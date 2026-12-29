@@ -30,10 +30,12 @@ interface Props {
     title?: string | null;
     /** Where it is published. Without it, the file is asked, which only its author does and which counts as a question. */
     presentationId?: string;
+    /** The level of the heading of its title. */
+    level?: 2 | 3;
 }
 
 /** A number, bars or a line from the rows of a dataset. Each loads on its own, and says itself if it cannot. */
-export default function Chart({ chart, kind, title, presentationId }: Props) {
+export default function Chart({ chart, kind, title, presentationId, level = 3 }: Props) {
     const [tries, setTries] = useState(0);
     // What is asked. An answer to anything else is not shown.
     const asking = JSON.stringify([presentationId, chart, tries]);
@@ -59,7 +61,7 @@ export default function Chart({ chart, kind, title, presentationId }: Props) {
         <figure className="flex min-w-0 flex-col gap-3" aria-busy={!asked}>
             <figcaption>
                 {title && (
-                    <Heading level={3} className="wrap-anywhere">
+                    <Heading level={level} className="wrap-anywhere">
                         {title}
                     </Heading>
                 )}
@@ -173,7 +175,7 @@ function Bars({ answer, chart }: { answer: Answer; chart: ChartPart }) {
                             {/* Zero has a mark too, but no value has none. */}
                             {bar.value !== null && (
                                 <div
-                                    className="h-full min-w-px rounded-sm bg-[#257de0] dark:bg-[#338ced]"
+                                    className="h-full min-w-px rounded-sm bg-[#257de0] [print-color-adjust:exact] dark:bg-[#338ced]"
                                     style={{ marginInlineStart: `${bar.start}%`, width: `${bar.size}%` }}
                                 />
                             )}
