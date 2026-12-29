@@ -15,6 +15,7 @@ use super::tools::{NOT_FOUND, One, finish};
 use crate::models::meta::MapAt;
 use crate::models::{AccessLog, DatasetVersion, Meta};
 use crate::services::large_files::LargeFiles;
+use crate::services::places::Person;
 use crate::services::questions::{self, Questions};
 use crate::services::tiles::Place;
 
@@ -104,8 +105,8 @@ impl Geotrove {
     }
 
     async fn answer(&self, dataset_id: String, question: Question) -> laravel::Result<CallToolResult> {
-        // Without a token there is no answer.
-        let person = questions::person(&self.visitor, "");
+        // Guests get no answer here, so there is no network.
+        let person = Person::of(&self.visitor, "");
         self.answered(dataset_id, async |files, version| {
             let questions = laravel::resolve::<Questions>().await?;
             questions.answer(files, version, Some(&person), question).await

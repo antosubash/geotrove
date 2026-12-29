@@ -413,7 +413,7 @@ QGIS asks for the shapes in the part of the map that it shows. The [attribute ta
 
 `/api/datasets/{dataset}/features` is the landing page of a small service with the layers of one dataset as collections, by the [standard](https://docs.ogc.org/is/17-069r4/17-069r4.html), parts Core and GeoJSON. It has `conformance`, `collections`, `collections/{layer}`, `…/items` with `bbox`, `limit` and paging, and `…/items/{row}`. An answer holds at most 1000 shapes. The coordinates are longitude and latitude. Filters by column stay with the API's [questions](../api.md#questions-about-the-data).
 
-A page counts as a request of the API and not as a question. Thirty questions a minute would stop QGIS after 30,000 shapes. At most 4 pages are read at once, 3 of them for guests.
+A page counts as a request of the API and not as a question. Thirty questions a minute would stop QGIS after 30,000 shapes. At most 4 pages are read at once, 3 of them for guests and 2 for one person. Further requests wait.
 
 **Tests**
 

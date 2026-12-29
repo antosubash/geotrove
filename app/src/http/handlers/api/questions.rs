@@ -10,6 +10,7 @@ use serde_json::error::Category;
 use crate::models::{AccessLog, Dataset, DatasetVersion, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
+use crate::services::places::Person;
 use crate::services::questions::{self, PlaceAsked, Questions};
 
 /// The rows of a vector file that fit some filters.
@@ -22,7 +23,7 @@ pub async fn rows(
 ) -> laravel::Result<Json<Value>> {
     let (version, asked) = asked(&auth, id, &request).await?;
 
-    let person = questions::person(&Visitor::of(&auth).await?, &request.ip_network());
+    let person = Person::of(&Visitor::of(&auth).await?, &request.ip_network());
     let answer = questions
         .answer(files, &version, Some(&person), Question::Rows(asked))
         .await?;
@@ -41,7 +42,7 @@ pub async fn summary(
 ) -> laravel::Result<Json<Value>> {
     let (version, asked) = asked(&auth, id, &request).await?;
 
-    let person = questions::person(&Visitor::of(&auth).await?, &request.ip_network());
+    let person = Person::of(&Visitor::of(&auth).await?, &request.ip_network());
     let answer = questions
         .answer(files, &version, Some(&person), Question::Summary(asked))
         .await?;

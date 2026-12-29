@@ -36,7 +36,7 @@ pub struct Charts {
 async fn charts() -> laravel::Result<Charts> {
     Ok(Charts {
         places: Arc::new(Semaphore::new(AT_ONCE)),
-        authors: Turns::default(),
+        authors: Turns::new(1),
     })
 }
 
@@ -154,7 +154,7 @@ impl Charts {
     }
 
     async fn wait_for(&self, files: Inject<LargeFiles>, author_id: u64, asked: Asked) -> laravel::Result<Value> {
-        let author = self.authors.take(&author_id.to_string()).await;
+        let author = self.authors.take(&author_id.to_string()).await?;
         // Whoever was here before may have asked the same. All readers of a chart would otherwise wait for a place, one
         // after the other.
         if let Some(known) = asked.known().await? {

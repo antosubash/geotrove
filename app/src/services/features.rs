@@ -18,7 +18,7 @@ use tokio::time::timeout;
 use crate::models::{DatasetVersion, Meta};
 use crate::services::exports::{self, Pieces};
 use crate::services::large_files::LargeFiles;
-use crate::services::places::Places;
+use crate::services::places::{Person, Places};
 use crate::services::questions::{Asking, size_of};
 use crate::settings;
 
@@ -29,6 +29,8 @@ pub const ANSWER_FEATURES: &str = "answer-features";
 const AT_ONCE: usize = 4;
 /// How many of those people without a confirmed account may have together, so that one place stays for the others.
 const GUESTS_AT_ONCE: usize = 3;
+/// How many of those one person may have, with all their tokens together.
+const EACH_AT_ONCE: usize = 2;
 
 pub struct Shapes {
     places: Places,
@@ -37,7 +39,7 @@ pub struct Shapes {
 #[singleton]
 async fn shapes() -> laravel::Result<Shapes> {
     Ok(Shapes {
-        places: Places::new(AT_ONCE, GUESTS_AT_ONCE),
+        places: Places::new(AT_ONCE, GUESTS_AT_ONCE, EACH_AT_ONCE),
     })
 }
 
@@ -95,7 +97,7 @@ impl Shapes {
         version: &DatasetVersion,
         layer: usize,
         asked: Asked,
-        is_guest: bool,
+        person: &Person,
         end: impl FnOnce(Value) -> laravel::Result<Option<Bytes>> + Send + 'static,
     ) -> laravel::Result<Pieces> {
         let seconds = feature::value(settings::question_seconds).await?;
@@ -103,7 +105,7 @@ impl Shapes {
         // A program such as QGIS asks for several pages at once, so they wait for a place.
         let places = self
             .places
-            .take(is_guest, Duration::from_secs(seconds))
+            .take(person, Duration::from_secs(seconds))
             .await?
             .ok_or_else(|| {
                 laravel::abort_with(

@@ -25,6 +25,7 @@ use crate::models::meta::MapAt;
 use crate::models::{DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
+use crate::services::places::Person;
 use crate::services::tiles::MapFile;
 use crate::services::tiles::{Place, Tiles};
 use crate::services::turns::{Turns, attempt_in_turn};
@@ -54,7 +55,7 @@ pub struct Questions {
 async fn questions() -> laravel::Result<Questions> {
     Ok(Questions {
         places: Semaphore::new(AT_ONCE),
-        turns: Turns::default(),
+        turns: Turns::new(1),
     })
 }
 
@@ -171,13 +172,6 @@ pub async fn asker(auth: &Auth<User>, request: &Request) -> laravel::Result<Stri
     Ok(asker)
 }
 
-/// Whose turn a question takes: that of the account, whatever token it uses, or else of `guest`, such as its network.
-pub fn person(visitor: &Visitor, guest: &str) -> String {
-    visitor
-        .account()
-        .map_or_else(|| format!("guest:{guest}"), |account| format!("account:{}", account.id))
-}
-
 /// Counts a question of `asker`, and refuses it if there were too many in the last minute.
 pub async fn count(asker: &str) -> laravel::Result<()> {
     let limit = feature::value(settings::questions_per_minute).await?;
@@ -194,7 +188,7 @@ impl Questions {
         &self,
         files: Inject<LargeFiles>,
         version: &DatasetVersion,
-        person: Option<&str>,
+        person: Option<&Person>,
         question: Question,
     ) -> laravel::Result<Value> {
         let key = version.table_key(layer_of(version, question.layer())?);
@@ -202,13 +196,15 @@ impl Questions {
         let limit = Duration::from_secs(seconds);
         let deadline = Instant::now() + limit;
         // First the turn, or someone's second question would hold a place while it waits.
-        let _turn =
-            match person {
-                Some(person) => Some(timeout_at(deadline, self.turns.take(person)).await.map_err(|_| {
-                    laravel::abort_with(429, lang::get!("Wait until your other question is answered."))
-                })?),
-                None => None,
-            };
+        let _turn = match person {
+            Some(person) => {
+                let turn = timeout_at(deadline, self.turns.take(person.key()))
+                    .await
+                    .map_err(|_| laravel::abort_with(429, lang::get!("Wait until your other question is answered.")))?;
+                Some(turn?)
+            }
+            None => None,
+        };
         let place = timeout_at(deadline, self.places.acquire()).await.map_err(|_| busy())?;
 
         // Counted from here, or a question that had to wait would seem to take too long. Giving up also ends the

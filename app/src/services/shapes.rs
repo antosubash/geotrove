@@ -8,7 +8,7 @@ use laravel::db::{self, DatabaseError};
 use laravel::task;
 use serde_json::{Value, json};
 
-use crate::services::places::{Place, Places};
+use crate::services::places::{Person, Place, Places};
 
 /// Far more than anyone draws by hand. With 10,000 datasets, each query of a guest's search by the slowest shapes tried
 /// takes under two seconds on a quiet server.
@@ -17,6 +17,8 @@ pub const MAX_POSITIONS: usize = 1000;
 /// A search by a shape keeps a processor and a database connection busy, so only so many run at once.
 const AT_ONCE: usize = 4;
 const GUESTS_AT_ONCE: usize = 3;
+/// How many of those one person may have, with all their tokens together.
+const EACH_AT_ONCE: usize = 2;
 
 pub struct Searches {
     places: Places,
@@ -25,14 +27,14 @@ pub struct Searches {
 #[singleton]
 async fn searches() -> laravel::Result<Searches> {
     Ok(Searches {
-        places: Places::new(AT_ONCE, GUESTS_AT_ONCE),
+        places: Places::new(AT_ONCE, GUESTS_AT_ONCE, EACH_AT_ONCE),
     })
 }
 
 impl Searches {
     /// A place to search in, or `None` if none came free within `wait`. It is taken before a connection is.
-    pub async fn place(&self, is_guest: bool, wait: Duration) -> laravel::Result<Option<Place>> {
-        self.places.take(is_guest, wait).await
+    pub async fn place(&self, person: &Person, wait: Duration) -> laravel::Result<Option<Place>> {
+        self.places.take(person, wait).await
     }
 }
 
