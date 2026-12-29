@@ -69,6 +69,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             {t('Projects')}
                         </Sidebar.Item>
                     )}
+                    {user && (
+                        <Sidebar.Item icon={MapIcon} href="/presentations">
+                            {t('Maps')}
+                        </Sidebar.Item>
+                    )}
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
                         {t('Catalog')}
                     </Sidebar.Item>

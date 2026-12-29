@@ -184,6 +184,14 @@ pub(super) fn bounds(text: &str) -> Option<[f64; 4]> {
 }
 
 impl Filters {
+    /// Only words, for a search box that has nothing else. What the database cannot take is left out, and the rest cut off.
+    pub(super) fn searching(text: &str) -> Self {
+        Self {
+            words: some(text).map(|words| words.chars().filter(|c| *c != '\0').take(WORDS).collect()),
+            ..Self::default()
+        }
+    }
+
     /// Only an area, for a list that has its own other filters.
     pub(super) fn within(area: Option<Area>) -> Self {
         Self {

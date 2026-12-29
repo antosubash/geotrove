@@ -45,6 +45,13 @@ pub struct Publishing {
     confirmed: bool,
 }
 
+/// What an author types to find a dataset for their map.
+#[laravel::query]
+pub struct Search {
+    #[default]
+    q: String,
+}
+
 /// The visitor's own ones, published or not.
 pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
     let visitor = Visitor::of(&auth).await?;
@@ -124,11 +131,26 @@ async fn has(presentation: &Presentation, condition: Condition) -> laravel::Resu
 }
 
 /// The draft, for its author. A dataset that they may not open any more is missing in `sources`.
-pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+pub async fn edit(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    Query(search): Query<Search>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Page> {
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::drafted_or_404(&visitor, id).await?;
     let content = presentation.draft_content()?;
-    let sources = presentations::sources(&visitor, &content).await?;
+    // The page asks for these again while the author builds the map, each only when it needs it.
+    let sources = {
+        let (visitor, content) = (visitor.clone(), content.clone());
+        inertia::lazy(async move || presentations::sources(&visitor, &content).await)
+    };
+    let maps = {
+        let (visitor, content) = (visitor.clone(), content.clone());
+        inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
+    };
+    let choices = inertia::optional(async move || presentations::choices(&visitor, &search.q).await);
 
     Ok(inertia::render(
         "presentations/edit",
@@ -141,7 +163,9 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "open_to_assistants": presentation.open_to_assistants,
             }),
             content,
-            sources,
+            sources => sources,
+            maps => maps,
+            choices => choices,
         },
     ))
 }

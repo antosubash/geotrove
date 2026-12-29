@@ -18,11 +18,15 @@ type PresentationMapProps = {
     onLayerEnded: (id: string) => void;
     /** Hears the zoom level of the map. */
     onZoom?: (zoom: number) => void;
+    /** Gets the map once it is there, for a page that also steers it. */
+    onMap?: (map: DrawnMap) => void;
 };
 
-export default function PresentationMap({ layers, view, onLayerEnded, onZoom }: PresentationMapProps) {
+export type DrawnMap = Awaited<ReturnType<Loaded['createLayeredMap']>>;
+
+export default function PresentationMap({ layers, view, onLayerEnded, onZoom, onMap }: PresentationMapProps) {
     const element = useRef<HTMLDivElement>(null);
-    const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createLayeredMap']>> }>();
+    const [drawn, setDrawn] = useState<{ library: Loaded; map: DrawnMap }>();
     const [problem, setProblem] = useState<'two-step' | 'failed' | null>(null);
     // The layers as they are when the library has arrived.
     const latest = useRef(layers);
@@ -57,6 +61,7 @@ export default function PresentationMap({ layers, view, onLayerEnded, onZoom }: 
             map.on('zoomend', () => onZoom?.(map.getZoom()));
             onZoom?.(map.getZoom());
             setDrawn({ library, map });
+            onMap?.(map);
         };
         open().catch((error: unknown) => {
             reportError(error);
