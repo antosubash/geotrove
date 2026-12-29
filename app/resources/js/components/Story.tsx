@@ -33,7 +33,10 @@ export default function Story({ id, content, maps, sources }: Props) {
     const bring = (index: number) => {
         const item = items()[index];
         if (!item) return;
-        const above = stage.current && !isBeside(stage.current, item) ? stage.current.offsetHeight : 0;
+        const map = stage.current;
+        // On a screen too low for both, the map scrolls away and leaves the whole height to the text.
+        const covers = map && !isBeside(map, item) && getComputedStyle(map).position === 'sticky';
+        const above = covers ? map.offsetHeight : 0;
         const scroller = scrollerOf(item);
         // Not `scrollIntoView`, which would add the room that the page keeps free for fields under the map.
         const by = item.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0) - above - 8;
@@ -44,7 +47,8 @@ export default function Story({ id, content, maps, sources }: Props) {
     const uncover = (focused: HTMLElement) => {
         requestAnimationFrame(() => {
             const map = stage.current;
-            if (!map || isBeside(map, focused)) return;
+            // Not after a tap or a click, which was on what can be seen: the page must not jump under the pointer.
+            if (!map || isBeside(map, focused) || !focused.matches(':focus-visible')) return;
             const by = focused.getBoundingClientRect().top - map.getBoundingClientRect().bottom - 8;
             if (by < 0) (scrollerOf(focused) ?? window).scrollBy({ top: by });
         });
