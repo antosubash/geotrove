@@ -175,7 +175,7 @@ fn query<T: DeserializeOwned>(
 ) -> Result<Vec<Row<T>>, Failure> {
     let query = ["-ro", "-json", "-features"];
     let args = [&query[..], config, format.open_options(), &["-sql", sql, path]].concat();
-    let finished = tools.run("ogrinfo", &args)?;
+    let finished = tools.gdal(&[format.driver()], "ogrinfo", &args)?;
     let answer = finished.json::<Answer<T>>().filter(|_| finished.code == 0);
     let rows = answer.ok_or_else(|| format.damaged())?.layers.pop();
     Ok(rows.ok_or_else(|| format.damaged())?.features)

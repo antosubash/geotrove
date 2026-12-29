@@ -1,5 +1,6 @@
 //! Makes a Cloud-Optimized GeoTIFF on the web map grid.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 
@@ -12,10 +13,15 @@ use crate::job::{Failure, Tools};
 pub const OUTPUT: &str = "raster.tif";
 
 const DAMAGED: &str = "This file is damaged or is not a GeoTIFF";
+const OTHER_OVERVIEWS: &str =
+    "This file names another file for its overviews. Save it without them, because the map gets its own";
 pub const NOTHING_TO_SHOW: &str = "This file has nothing to show on a map";
 
 /// The source with only the bands that the map draws.
 pub const PICKED: &str = "picked.vrt";
+
+/// What reads `picked.vrt` and the source that it names, which is a GeoTIFF or, for NetCDF, an ENVI file.
+pub const PICKED_DRIVERS: &[&str] = &["VRT", "GTiff", "ENVI"];
 
 /// Emptied, because the tile code cannot read a file with an accent in one of them.
 const TEXT_TAGS: [&str; 7] = [
@@ -40,6 +46,9 @@ pub struct Info {
     pub geo_transform: Option<[f64; 6]>,
     #[serde(default)]
     bands: Vec<Band>,
+    /// By domain.
+    #[serde(default)]
+    metadata: HashMap<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -197,7 +206,15 @@ pub struct Source {
 }
 
 pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
-    let source = info(tools, &["-if", "GTiff", "/source/source.tif"])?;
+    let source = info(
+        tools,
+        &["GTiff"],
+        &["-mdd", "OVERVIEWS", "-if", "GTiff", "/source/source.tif"],
+    )?;
+    // Only the GeoTIFF driver opens an upload, but the next steps also have the one of `picked.vrt`.
+    if source.metadata.contains_key("OVERVIEWS") {
+        return Err(Failure::refused(OTHER_OVERVIEWS));
+    }
     let first = source.bands.first().ok_or_else(|| Failure::refused(DAMAGED))?;
     let pixels = pixel_type(&first.pixel_type)?;
     let system = source.coordinate_system.as_ref();
@@ -218,7 +235,7 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
         pick.extend(["-a_srs", &repaired]);
     }
     pick.extend(["/source/source.tif", PICKED]);
-    if tools.run("gdal_translate", &pick)?.code != 0 {
+    if tools.gdal(PICKED_DRIVERS, "gdal_translate", &pick)?.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
 
@@ -278,7 +295,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     warp(tools, &plan.grid, plan.empty_pixels)?;
     write_map(tools, &plan.grid, OUTPUT)?;
 
-    let output = info(tools, &[OUTPUT])?;
+    let output = info(tools, &["GTiff"], &[OUTPUT])?;
     let mut values = sample(tools, OUTPUT, &output)?;
     let range = match percentiles(&mut values) {
         Some(range) => range,
@@ -294,7 +311,7 @@ pub fn meta(tools: &Tools, map: &str, grid: &Grid, source: &Info, range: (f64, f
         .as_ref()
         .ok_or_else(|| Failure::refused(DAMAGED))?;
     let source = Source::of(source, system, source.bands.len())?;
-    describe(&info(tools, &[map])?, grid, source, range)
+    describe(&info(tools, &["GTiff"], &[map])?, grid, source, range)
 }
 
 fn describe(output: &Info, grid: &Grid, source: Source, (min, max): (f64, f64)) -> Result<Meta, Failure> {
@@ -321,7 +338,7 @@ pub fn warp(tools: &Tools, grid: &Grid, empty_pixels: EmptyPixels) -> Result<(),
     warp.extend(["-wo", "NUM_THREADS=ALL_CPUS"]);
     warp.extend(empty_pixels.options());
     warp.extend([PICKED, "warped.vrt"]);
-    if tools.run("gdalwarp", &warp)?.code != 0 {
+    if tools.gdal(PICKED_DRIVERS, "gdalwarp", &warp)?.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
     Ok(())
@@ -351,7 +368,8 @@ pub fn write_map(tools: &Tools, grid: &Grid, output: &str) -> Result<(), Failure
         args.extend(["-mo", tag]);
     }
     args.extend(["warped.vrt", output]);
-    if tools.run("gdal_translate", &args)?.code != 0 {
+    let drivers = [PICKED_DRIVERS, &["COG"]].concat();
+    if tools.gdal(&drivers, "gdal_translate", &args)?.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }
     Ok(())
@@ -376,7 +394,7 @@ fn sample(tools: &Tools, map: &str, output: &Info) -> Result<Vec<f64>, Failure> 
     let mut args = vec!["-of", "ENVI", "-ot", "Float64", "-b", "1", "-b", &counts];
     args.extend(["-co", "INTERLEAVE=BSQ", "-ovr"]);
     args.extend([level.as_str(), map, SAMPLE]);
-    if tools.run("gdal_translate", &args)?.code != 0 {
+    if tools.gdal(&["GTiff", "ENVI"], "gdal_translate", &args)?.code != 0 {
         return Err(io::Error::other("cannot read back the output").into());
     }
 
@@ -410,7 +428,7 @@ pub fn percentiles(values: &mut [f64]) -> Option<(f64, f64)> {
 
 /// Reads every pixel, because the overview has missed the few that hold data. Nothing if none does.
 fn full_range(tools: &Tools, map: &str) -> Result<Option<(f64, f64)>, Failure> {
-    let output = info(tools, &["-stats", map])?;
+    let output = info(tools, &["GTiff"], &["-stats", map])?;
     let is_blank = |band: &Band| band.is_alpha() && band.maximum == Some(0.0);
     let first = output.bands.first();
     Ok(first
@@ -418,8 +436,8 @@ fn full_range(tools: &Tools, map: &str) -> Result<Option<(f64, f64)>, Failure> {
         .and_then(|band| band.minimum.zip(band.maximum)))
 }
 
-pub fn info(tools: &Tools, args: &[&str]) -> Result<Info, Failure> {
-    let finished = tools.run("gdalinfo", &[&["-json"], args].concat())?;
+pub fn info(tools: &Tools, drivers: &[&str], args: &[&str]) -> Result<Info, Failure> {
+    let finished = tools.gdal(drivers, "gdalinfo", &[&["-json"], args].concat())?;
     if finished.code != 0 {
         return Err(Failure::refused(DAMAGED));
     }

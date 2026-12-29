@@ -55,6 +55,9 @@ gdal_translate -q -b 1 -mask 3 --config GDAL_TIFF_INTERNAL_MASK YES -a_nodata no
 rgb="$data/satellite-rgb-uint8.tif"
 gdal_translate -q -b 1 -b 2 -b 3 -b 1 -b 2 -b 3 "$rgb" six-colour.tif
 gdal_translate -q -b 3 -b 2 -b 1 -b 1 -b 2 -a_nodata none -colorinterp gray,undefined,undefined,undefined,alpha "$rgb" five.tif
+# Names another file as the one with its overviews. GDAL writes no item with a domain, so the name makes room for it.
+gdal_translate -q -mo OVERVIEW_FILE___________________=other.vrt "$elevation" other-overviews.tif
+sed -i 's|OVERVIEW_FILE___________________|OVERVIEW_FILE" domain="OVERVIEWS|' other-overviews.tif
 unzip -q "$data/countries.shp.zip" -d shapefile
 cp "$data/countries.shp.zip" zip.tif
 
@@ -396,6 +399,8 @@ make("empty-geojson.zip", [("a.geojson", b"")])
 make("long-ending.zip", [("a.tiff", tif), ("a.tiffw", read("archive/placed.tfw")),
                          # Without the place, which only the world file may give.
                          ("a.tiff.aux.xml", re.sub(rb"<GeoTransform>.*</GeoTransform>", b"", read("archive/placed.tif.aux.xml")))])
+named = b'<PAMDataset><Metadata domain="OVERVIEWS"><MDI key="OVERVIEW_FILE">other.vrt</MDI></Metadata></PAMDataset>'
+make("other-overviews.zip", [("a.tif", read(f"{data}/elevation-float32.tif")), ("a.tif.aux.xml", named)])
 # The table of contents claims a size that is not the file's.
 def claim(name, size):
     make(name, [("large.tif", bytes(100_000))])

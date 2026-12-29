@@ -236,14 +236,21 @@ impl Tools {
         Instant::now() >= self.deadline.get()
     }
 
-    /// Runs a program in the sandbox, where the folders of the job are `/source` and `/work`.
-    /// It may end with any exit code; what remains is an answer about the file.
+    /// Runs a program that does not need GDAL, as [`Self::gdal`] does.
     pub fn run(&self, program: &str, args: &[&str]) -> Result<Finished, Failure> {
+        self.gdal(&[], program, args)
+    }
+
+    /// Runs a program of GDAL in the sandbox, where the folders of the job are `/source` and `/work`.
+    /// It has only the named drivers.
+    /// It may end with any exit code; what remains is an answer about the file.
+    pub fn gdal(&self, drivers: &[&str], program: &str, args: &[&str]) -> Result<Finished, Failure> {
         let work = self.work();
         let sandbox = Sandbox {
             source: &self.source(),
             work: &work,
             largest_file: self.space.get().saturating_sub(space_used(&work)?),
+            drivers,
         };
         let measured = Cell::new(Instant::now());
         let is_full = Cell::new(false);
@@ -306,6 +313,7 @@ impl Tools {
             source: &self.source(),
             work: &self.work(),
             largest_file: 0,
+            drivers: &[],
         };
         let what = [".", "-mindepth", "1", "-maxdepth", "1", "!", "-name", kept];
         let args = [&what[..], &["-exec", "rm", "-rf", "--", "{}", "+"]].concat();
