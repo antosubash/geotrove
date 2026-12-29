@@ -356,6 +356,15 @@ async fn nothing_but_the_catalog_and_the_page_names_it(app: Application) -> lara
             .token(token.plain_text())
             .await
             .assert_not_found();
+        for url in ["/api/stac/search", "/api/stac/collections/datasets/items"] {
+            let list = app.get(url).token(token.plain_text()).await;
+            list.assert_ok();
+            assert!(!list.text().contains("Snow depth"), "{url}");
+        }
+        app.get(format!("/api/stac/collections/datasets/items/{}", people.dataset.id))
+            .token(token.plain_text())
+            .await
+            .assert_not_found();
     }
     let found = call(
         &app,

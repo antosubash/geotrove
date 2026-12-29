@@ -27,6 +27,8 @@
 //!   `images` the dataset is a collection, which no administrator can open, and `{image}` is a checked photo in it.
 //! - `withdrawn` is what people who see the dataset but may not edit it get while the version is withdrawn, if that
 //!   differs from `answer`. While it is not released, they get 404 on every route with a `version` but `images`.
+//! - `released_only` is true for an address that holds only the newest released version, so that nobody gets it while
+//!   that one is withdrawn or there is none, also not those who may edit the dataset.
 //! - `as_guest` is true for an address that gives everyone what a guest gets, whatever right they have themselves.
 //! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
 //! - `finds` is true for a route with the right `none` that also names datasets which the person can only find.
@@ -104,6 +106,8 @@ struct Guarded {
     #[serde(default)]
     upload: bool,
     withdrawn: Option<Value>,
+    #[serde(default)]
+    released_only: bool,
     deleted: Option<Value>,
     #[serde(default)]
     as_guest: bool,
@@ -187,6 +191,12 @@ impl Route {
         // An archive of photos never waits.
         let waits = self.version().is_some_and(|version| version != Version::Images);
         if situation == UNRELEASED && has == Right::See && waits {
+            return json!(404);
+        }
+        if let Some((_, route)) = self.guarded()
+            && route.released_only
+            && (situation == WITHDRAWN || situation == UNRELEASED)
+        {
             return json!(404);
         }
         if let Some((
