@@ -5,9 +5,16 @@ import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Institute from '@/components/Institute';
 import LanguageSwitch from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
+import PresentationCards from '@/components/PresentationCards';
 import { t } from '@/lib/i18n';
+import type { PresentationEntry } from '@/lib/presentation';
 
-export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
+interface Props {
+    datasets: ListedDataset[];
+    presentations: PresentationEntry[];
+}
+
+export default function Welcome({ datasets, presentations }: Props) {
     const { name, auth, registration_open } = usePage().props;
 
     return (
@@ -43,6 +50,15 @@ export default function Welcome({ datasets }: { datasets: ListedDataset[] }) {
                     )}
                 </div>
             </div>
+
+            {presentations.length > 0 && (
+                <section className="flex w-full max-w-2xl flex-col gap-4" aria-labelledby="public-presentations">
+                    <Heading size="lg" level={2} id="public-presentations">
+                        {t('Newest maps, stories and dashboards')}
+                    </Heading>
+                    <PresentationCards presentations={presentations} />
+                </section>
+            )}
 
             <section className="w-full max-w-2xl" aria-labelledby="public-datasets">
                 <Heading size="lg" level={2} id="public-datasets">

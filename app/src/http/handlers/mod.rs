@@ -36,6 +36,7 @@ pub mod releases;
 pub mod reports;
 pub mod reviews;
 pub mod rows;
+pub mod shared_links;
 pub mod styles;
 pub mod tiles;
 pub mod tokens;
