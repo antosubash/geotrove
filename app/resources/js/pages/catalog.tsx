@@ -68,7 +68,8 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
         focus: null,
     });
     const [chosenOnMap, setChosenOnMap] = useState({ query, ids: [] as string[] });
-    const picked = chosenOnMap.query === query ? chosenOnMap.ids : undefined;
+    // Without the map, what was chosen on it is not marked either.
+    const picked = withMap && chosenOnMap.query === query ? chosenOnMap.ids : undefined;
     const marked = useMemo(
         () => [...(picked ?? []), pointed.mouse, pointed.focus].filter((id) => id !== null),
         [picked, pointed],
@@ -79,7 +80,7 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
         if (found.length === 1) {
             const card = document.querySelector<HTMLElement>(`[data-dataset="${CSS.escape(found[0]!.id)}"]`);
             card?.focus({ preventScroll: true });
-            card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            card?.scrollIntoView({ block: 'nearest' });
         }
     };
     // A refused filter has to be in sight.
