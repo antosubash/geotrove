@@ -40,6 +40,16 @@ export default function Story({ id, content, maps, sources }: Props) {
         (scroller ?? window).scrollBy({ top: by });
     };
 
+    /** A link or button that is reached with the keyboard must not lie under the map. */
+    const uncover = (focused: HTMLElement) => {
+        requestAnimationFrame(() => {
+            const map = stage.current;
+            if (!map || isBeside(map, focused)) return;
+            const by = focused.getBoundingClientRect().top - map.getBoundingClientRect().bottom - 8;
+            if (by < 0) (scrollerOf(focused) ?? window).scrollBy({ top: by });
+        });
+    };
+
     useEffect(() => {
         let frame = 0;
         const read = () => {
@@ -68,6 +78,8 @@ export default function Story({ id, content, maps, sources }: Props) {
             LET_GO.forEach((event) => window.removeEventListener(event, letGo));
         };
         const enough = setTimeout(letGo, 3000);
+        // A chart that arrives or a table that opens moves the sections without a scroll.
+        const resized = new ResizeObserver(() => later());
         const onScroll = () => {
             hold();
             later();
@@ -77,6 +89,7 @@ export default function Story({ id, content, maps, sources }: Props) {
                 grown.observe(list.current!.parentElement!);
                 LET_GO.forEach((event) => window.addEventListener(event, letGo, { passive: true }));
             }
+            resized.observe(list.current!);
             document.addEventListener('scroll', onScroll, { capture: true, passive: true });
             window.addEventListener('resize', later);
             read();
@@ -85,6 +98,7 @@ export default function Story({ id, content, maps, sources }: Props) {
         return () => {
             letGo();
             clearTimeout(enough);
+            resized.disconnect();
             cancelAnimationFrame(start);
             cancelAnimationFrame(frame);
             document.removeEventListener('scroll', onScroll, { capture: true });
@@ -144,7 +158,7 @@ export default function Story({ id, content, maps, sources }: Props) {
                     )}
                 </div>
             )}
-            <div ref={list} className="flex min-w-0 flex-col gap-10 lg:flex-1">
+            <div ref={list} className="flex min-w-0 flex-col gap-10 lg:flex-1" onFocus={(e) => uncover(e.target)}>
                 {sections.map((section, index) => (
                     <section
                         key={section.id}
@@ -152,8 +166,9 @@ export default function Story({ id, content, maps, sources }: Props) {
                         data-section={anchorOf(section)}
                         aria-label={t('Section :number', { number: index + 1 })}
                         aria-current={index === active ? 'step' : undefined}
-                        // Room for the last one to be scrolled up to where it is read.
-                        className="flex flex-col gap-4 last:min-h-[55dvh]"
+                        // As high as the space above the reading line, or a short one would give way to the next as soon
+                        // as it is brought there. The last has room to be scrolled up to it.
+                        className="flex min-h-[40dvh] flex-col gap-4 last:min-h-[60dvh]"
                     >
                         {section.text && <Markdown text={section.text} />}
                         {section.chart && (
@@ -199,6 +214,7 @@ function StoryMap({ layers, maps, sources, section, opening }: StoryMapProps) {
     const [map, setMap] = useState<DrawnMap>();
 
     const asSaid = mapLayers(layersAt(layers, section), maps, sources).filter((layer) => !ended.includes(layer.id));
+    if (changes.at !== undefined && changes.at !== section?.id) setChanges({ of: {} });
     const own = changes.at === section?.id ? changes.of : {};
     const shown = asSaid.map((layer) => ({ ...layer, ...own[layer.id] }));
 

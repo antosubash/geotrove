@@ -2,6 +2,7 @@
 
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import type { ChartPart } from '@/lib/chart';
+import { framing, type Camera } from '@/lib/frame';
 import type { ContentLayer } from '@/lib/presentation';
 
 /** A section as a reader gets it. */
@@ -36,12 +37,6 @@ export function layersAt(layers: ContentLayer[], section: ReadSection | undefine
     }));
 }
 
-export interface Camera {
-    box: MapVersion['bounds'];
-    padding: number;
-    maxZoom: number;
-}
-
 /**
  * Where the map is at a section, the same whichever way a reader got there. `layers` are those of the section. Without a
  * view and without layers, the map stays where it is.
@@ -52,23 +47,14 @@ export function cameraOf(
     layers: MapLayer[],
 ): Camera | null {
     const view = section.view ?? opening;
-    if (view) return { box: view, padding: 0, maxZoom: 22 };
     const shown = layers.filter((layer) => layer.shown);
     const held = shown.length > 0 ? shown : layers;
-    if (held.length === 0) return null;
-    const boxes = held.map((layer) => layer.version.bounds);
+    if (!view && held.length === 0) return null;
 
-    return {
-        box: [
-            Math.min(...boxes.map((box) => box[0])),
-            Math.min(...boxes.map((box) => box[1])),
-            Math.max(...boxes.map((box) => box[2])),
-            Math.max(...boxes.map((box) => box[3])),
-        ],
-        padding: 24,
-        // As the map does when it opens: a single point would otherwise be shown as close as it goes.
-        maxZoom: Math.max(4, ...held.map((layer) => layer.version.maxzoom)),
-    };
+    return framing(
+        view,
+        held.map((layer) => layer.version),
+    );
 }
 
 export const anchorOf = ({ id }: ReadSection) => `section-${id}`;
