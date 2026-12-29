@@ -18,9 +18,10 @@ use serde_json::{Value, json};
 
 use crate::models::presentation::Content;
 use crate::models::{
-    DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, ProjectAccess, User,
+    Dataset, DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, ProjectAccess, User,
 };
 use crate::policies::{Through, Visitor};
+use crate::services::catalog;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::presentation_checks::{self as checks, Change};
@@ -66,14 +67,48 @@ pub async fn sources(visitor: &Visitor, content: &Content) -> laravel::Result<Ve
 
     Ok(versions
         .iter()
-        .map(|version| {
-            json!({
-                "version_id": version.id,
-                "number": version.number,
-                "dataset_id": version.dataset_id,
-                "title": version.dataset.title,
-                "licence": version.dataset.licence,
-            })
+        .map(|version| source(version, &version.dataset))
+        .collect())
+}
+
+fn source(version: &DatasetVersion, dataset: &Dataset) -> Value {
+    json!({
+        "version_id": version.id,
+        "number": version.number,
+        "dataset_id": version.dataset_id,
+        "title": dataset.title,
+        "licence": dataset.licence,
+    })
+}
+
+/// How many datasets an author is offered at once. Whoever wants another one searches for it.
+const CHOICES: u64 = 10;
+
+/// The datasets that an author can add to a map, as [`sources`] has them: each with the newest version that everyone who
+/// has the dataset gets, if that can be drawn. Never those that the author can only find.
+pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
+    let drawable: Condition = db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into();
+    let datasets = catalog::matching(visitor, &catalog::Filters::searching(words))
+        .filter(catalog::newest_where(drawable))
+        .limit(CHOICES)
+        .get()
+        .await?;
+    if datasets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let theirs = DatasetVersion::dataset_id.is_in(datasets.iter().map(|dataset| dataset.id));
+    let versions = DatasetVersion::query()
+        .filter(theirs & DatasetVersion::shown() & DatasetVersion::usable_by(visitor))
+        .order_by(DatasetVersion::number.desc())
+        .get()
+        .await?;
+
+    Ok(datasets
+        .iter()
+        .filter_map(|dataset| {
+            let newest = versions.iter().find(|version| version.dataset_id == dataset.id)?;
+
+            Some(source(newest, dataset))
         })
         .collect())
 }
@@ -134,7 +169,8 @@ fn has_changed() -> laravel::Error {
 }
 
 /// Stores a changed draft and gives it back as it is stored, with ids of its own. Refuses it with 409 if the draft has
-/// changed since the revision that the change was made on.
+/// changed since the revision that the change was made on. The change that was stored last may be sent again, because
+/// its answer can get lost.
 pub async fn save(
     visitor: &Visitor,
     presentation: &Presentation,
@@ -143,10 +179,16 @@ pub async fn save(
     files: &Inject<LargeFiles>,
 ) -> laravel::Result<Presentation> {
     let Change { revision, mut content } = change;
-    if presentation.revision != revision {
-        return Err(has_changed());
-    }
     let stored = presentation.draft_content()?;
+    if presentation.revision != revision {
+        let is_repeat = revision.checked_add(1) == Some(presentation.revision) && content.is_repeat_of(&stored);
+
+        return if is_repeat {
+            Ok(presentation.clone())
+        } else {
+            Err(has_changed())
+        };
+    }
     checks::shape(&content, presentation.kind)?;
     // Before the transaction, because it can wait for a file.
     checks::parts(visitor, &mut content, &stored, tiles, files).await?;

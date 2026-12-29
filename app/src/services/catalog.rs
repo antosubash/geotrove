@@ -11,6 +11,7 @@ use laravel::validation::InvalidInput;
 
 use crate::models::{Dataset, DatasetVersion, Kind};
 use crate::policies::Visitor;
+use crate::services::collections::OPEN_LICENCES;
 use crate::services::shapes::Shape;
 
 /// The longest text to search for.
@@ -26,6 +27,7 @@ const KEYWORDS: u64 = 200;
 /// All are text, and checked in `filters`: the framework drops a query parameter that is wrong, and a
 /// wrong box must not quietly show the whole catalog.
 #[laravel::query]
+#[derive(Default)]
 pub struct Asked {
     #[default]
     pub q: String,
@@ -184,6 +186,14 @@ pub(super) fn bounds(text: &str) -> Option<[f64; 4]> {
 }
 
 impl Filters {
+    /// Only words, for a search box that has nothing else. What the database cannot take is left out, and the rest cut off.
+    pub(super) fn searching(text: &str) -> Self {
+        Self {
+            words: some(text).map(|words| words.chars().filter(|c| *c != '\0').take(WORDS).collect()),
+            ..Self::default()
+        }
+    }
+
     /// Only an area, for a list that has its own other filters.
     pub(super) fn within(area: Option<Area>) -> Self {
         Self {
@@ -224,7 +234,7 @@ fn narrowed(among: Condition, visitor: &Visitor, filters: &Filters) -> Builder<D
         }
     }
     if let Some(licence) = &filters.licence {
-        query = query.filter(Dataset::licence.eq(licence.as_str()));
+        query = query.filter(Dataset::licence.is_in(spellings(licence)));
     }
     if let Some(keyword) = &filters.keyword {
         query = query.filter(has_keyword(keyword));
@@ -250,6 +260,24 @@ fn narrowed(among: Condition, visitor: &Visitor, filters: &Filters) -> Builder<D
     };
     // The id keeps the order, and with it the pages, the same between requests.
     query.order_by(Dataset::id.asc())
+}
+
+/// Collections of photos write a CC licence with hyphens, datasets with spaces. Either finds both.
+fn spellings(licence: &str) -> Vec<String> {
+    let spaced = |hyphens: &str| {
+        let text = hyphens.replacen('-', " ", 1);
+        match text.rsplit_once('-') {
+            Some((name, version)) if version.starts_with(|first: char| first.is_ascii_digit()) => {
+                format!("{name} {version}")
+            }
+            _ => text,
+        }
+    };
+    OPEN_LICENCES
+        .iter()
+        .map(|hyphens| [(*hyphens).to_owned(), spaced(hyphens)])
+        .find(|both| both.iter().any(|one| one == licence))
+        .map_or_else(|| vec![licence.to_owned()], Vec::from)
 }
 
 /// Datasets with this keyword among their lines, however it is capitalised.

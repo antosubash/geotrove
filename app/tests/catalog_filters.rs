@@ -70,6 +70,21 @@ async fn a_licence_is_found_exactly(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn a_cc_licence_is_found_however_photos_or_datasets_write_it(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    named(&owner, "Data", "", "CC BY-SA 4.0").await?;
+    named(&owner, "Photos", "", "CC-BY-SA-4.0").await?;
+    named(&owner, "Other", "", "CC BY 4.0").await?;
+
+    for licence in ["CC+BY-SA+4.0", "CC-BY-SA-4.0"] {
+        let query = format!("?licence={licence}&sort=title");
+        assert_eq!(found(&app, &owner, &query).await, ["Data", "Photos"]);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn photo_collections_are_a_type(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let mut photos = named(&owner, "Photos", "", "CC0 1.0").await?;

@@ -66,6 +66,7 @@ You can open public datasets without an account. For an account we need a name a
 - [Name of the email provider], which delivers our emails.
 - [Name of the sign-in provider, such as our own sign-in system, Microsoft or Google], if you log in with an institute account.
 - [Name of the AI provider], if someone asks for a draft by AI: the title, description and keywords of the dataset, and names from its file, such as those of columns. It does not learn who asked. [Delete this line if you use no AI provider, or a server of your own.]
+- [Name of the AI provider], if someone asks the catalog a question: the question and the date. It does not learn who asked. [Delete this line if you use no AI provider, or a server of your own.]
 - The OpenStreetMap Foundation, Esri or OpenTopoMap, only if you choose one of their maps as the background of a map: your browser then asks them for it directly. The one you choose learns which part of the world you look at, your network address, the kind of browser and its language, and the address of our system.
 - [Others, or delete this line.]
 [We do not sell your data.]
@@ -139,6 +140,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
 - [Name des Anmeldedienstes, etwa unser eigenes Anmeldesystem, Microsoft oder Google], wenn Sie sich mit einem Institutskonto anmelden.
 - [Name des KI-Anbieters], wenn jemand einen Entwurf durch KI anfordert: Titel, Beschreibung und Schlagwörter des Datensatzes und Namen aus seiner Datei, etwa die der Spalten. Wer gefragt hat, erfährt der Anbieter nicht. [Diese Zeile löschen, wenn Sie keinen KI-Anbieter oder einen eigenen Server verwenden.]
+- [Name des KI-Anbieters], wenn jemand dem Katalog eine Frage stellt: die Frage und das Datum. Wer gefragt hat, erfährt der Anbieter nicht. [Diese Zeile löschen, wenn Sie keinen KI-Anbieter oder einen eigenen Server verwenden.]
 - Die OpenStreetMap Foundation, Esri oder OpenTopoMap, nur wenn Sie eine ihrer Karten als Hintergrund einer Karte wählen: Ihr Browser holt sie dann direkt dort. Der Anbieter erfährt, welchen Teil der Welt Sie ansehen, Ihre Netzwerkadresse, die Art und die Sprache des Browsers und die Adresse unseres Systems.
 - [Weitere, oder diese Zeile löschen.]
 [Wir verkaufen Ihre Daten nicht.]

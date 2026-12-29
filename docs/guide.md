@@ -21,6 +21,8 @@ The map appears once the file has been converted. A new dataset is yours alone u
 
 **Let AI draft the texts.** If your institute has set an AI provider, the page where you edit the details offers **Draft with AI**. It says who gets what: the present title, description and keywords, and names such as those of columns, but no rows, values, file names or people. A provider outside the institute gets this only if everyone can open the dataset, or its owner has switched on **AI assistants may read this**. Accept or reject each draft, and check what it says. Nothing is stored until you save.
 
+**Ask the catalog.** With an AI provider set, the **Catalog** also takes a question, such as “rasters about rain in Austria since 2015”. A model turns it into words, a map area, dates, the type, a keyword, a licence and an order, and the catalog opens with these set, where you can change or remove each. It finds nothing that the same filters would not. The provider gets your question, the types of data and the date of today, and nothing from the catalog, so do not put into a question what it should not learn. You need an account for this, and it counts towards the same limit for a day as the drafts.
+
 Of a NetCDF file, choose the variable in the list below the map, and the time with the slider, **Step back**, **Step on** or **Play**. A tap shows the value at that time. The address of the page then names the map, so a link shows the same one. In **Edit map style**, each variable has its own style.
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page. A record that lists the files of a shapefile one by one offers them as one map, with `.shx` and `.dbf` beside the `.shp`; they are kept as one zip.

@@ -104,9 +104,11 @@ impl Geotrove {
     }
 
     async fn answer(&self, dataset_id: String, question: Question) -> laravel::Result<CallToolResult> {
+        // Without a token there is no answer.
+        let person = questions::person(&self.visitor, "");
         self.answered(dataset_id, async |files, version| {
             let questions = laravel::resolve::<Questions>().await?;
-            questions.answer(files, version, question).await
+            questions.answer(files, version, Some(&person), question).await
         })
         .await
     }

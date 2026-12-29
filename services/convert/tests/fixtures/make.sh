@@ -55,6 +55,9 @@ gdal_translate -q -b 1 -mask 3 --config GDAL_TIFF_INTERNAL_MASK YES -a_nodata no
 rgb="$data/satellite-rgb-uint8.tif"
 gdal_translate -q -b 1 -b 2 -b 3 -b 1 -b 2 -b 3 "$rgb" six-colour.tif
 gdal_translate -q -b 3 -b 2 -b 1 -b 1 -b 2 -a_nodata none -colorinterp gray,undefined,undefined,undefined,alpha "$rgb" five.tif
+# Names another file as the one with its overviews. GDAL writes no item with a domain, so the name makes room for it.
+gdal_translate -q -mo OVERVIEW_FILE___________________=other.vrt "$elevation" other-overviews.tif
+sed -i 's|OVERVIEW_FILE___________________|OVERVIEW_FILE" domain="OVERVIEWS|' other-overviews.tif
 unzip -q "$data/countries.shp.zip" -d shapefile
 cp "$data/countries.shp.zip" zip.tif
 
@@ -396,6 +399,8 @@ make("empty-geojson.zip", [("a.geojson", b"")])
 make("long-ending.zip", [("a.tiff", tif), ("a.tiffw", read("archive/placed.tfw")),
                          # Without the place, which only the world file may give.
                          ("a.tiff.aux.xml", re.sub(rb"<GeoTransform>.*</GeoTransform>", b"", read("archive/placed.tif.aux.xml")))])
+named = b'<PAMDataset><Metadata domain="OVERVIEWS"><MDI key="OVERVIEW_FILE">other.vrt</MDI></Metadata></PAMDataset>'
+make("other-overviews.zip", [("a.tif", read(f"{data}/elevation-float32.tif")), ("a.tif.aux.xml", named)])
 # The table of contents claims a size that is not the file's.
 def claim(name, size):
     make(name, [("large.tif", bytes(100_000))])
@@ -405,3 +410,15 @@ def claim(name, size):
 claim("claims-too-much.zip", 4_000_000_000)
 claim("claims-too-little.zip", 100)
 PY
+
+# A layer that is a view which needs SpatiaLite.
+cp "$data/europe.gpkg" view.gpkg
+chmod u+w view.gpkg
+ogrinfo -q view.gpkg -sql "CREATE VIEW centres AS SELECT fid AS OGC_FID, ST_Centroid(geom) AS geom FROM countries" >/dev/null
+ogrinfo -q view.gpkg -sql "INSERT INTO gpkg_contents (table_name, data_type, identifier, srs_id) SELECT 'centres', 'features', 'centres', srs_id FROM gpkg_contents WHERE table_name = 'countries'" >/dev/null
+ogrinfo -q view.gpkg -sql "INSERT INTO gpkg_geometry_columns SELECT 'centres', 'geom', 'POINT', srs_id, 0, 0 FROM gpkg_geometry_columns WHERE table_name = 'countries'" >/dev/null
+
+# A view without shapes that cannot be read, which was never going to be on the map.
+cp "$data/europe.gpkg" stale-view.gpkg
+chmod u+w stale-view.gpkg
+ogrinfo -q stale-view.gpkg -sql "CREATE VIEW stale AS SELECT fid, ST_Perimeter(geom) AS length FROM countries" >/dev/null

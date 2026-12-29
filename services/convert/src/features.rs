@@ -45,7 +45,7 @@ pub fn from_copy(tools: &Tools, format: Format, spec: &Spec, number: usize) -> R
     );
     let features = name(number);
     let args = [&["-if", "GPKG"], WRITTEN, &["-sql", &sql, &features, table::COPY]].concat();
-    formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
+    formats::check_copy(format, &tools.gdal(&["GPKG", "FlatGeobuf"], "ogr2ogr", &args)?)?;
     index(tools, number)
 }
 
@@ -66,7 +66,7 @@ pub fn from_upload(tools: &Tools, format: Format, number: usize) -> Result<(), F
     args.extend(["-spat", "-1e300", "-1e300", "1e300", "1e300"]);
     args.extend(["-where", "OGR_GEOMETRY IS NOT NULL", "-mapFieldType", "Time=String"]);
     args.extend([features.as_str(), reader::TABLE]);
-    formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
+    formats::check_copy(format, &tools.gdal(&[format.driver(), "FlatGeobuf"], "ogr2ogr", &args)?)?;
     fs::remove_file(tools.work().join(reader::TABLE))?;
     index(tools, number)
 }

@@ -188,6 +188,16 @@ pub fn inputs(
     config: &'static [&'static str],
 ) -> Result<Vec<Input>, Failure> {
     let mut layers = info(tools, format, path, config)?.layers;
+    // GDAL counts below zero what a layer whose query fails holds, such as a view with an unknown
+    // function. With shapes, it must not pass for an empty one.
+    if layers
+        .iter()
+        .any(|layer| !layer.geometry_fields.is_empty() && layer.feature_count < 0)
+    {
+        return Err(Failure::refused(
+            "This file has a layer that cannot be read, such as a view. Save it as a table and upload the file again",
+        ));
+    }
     layers.retain(|layer| !layer.geometry_fields.is_empty() && layer.feature_count > 0);
     if format == Format::Gpkg {
         for layer in &mut layers {
@@ -480,13 +490,14 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
     }
     args.extend(["-mapFieldType", &types]);
     args.extend([file, &input.path]);
-    formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
+    let drivers = [format.driver(), "FlatGeobuf"];
+    formats::check_copy(format, &tools.gdal(&drivers, "ogr2ogr", &args)?)?;
 
     // Without rows, GDAL writes nothing at all.
     if fs::symlink_metadata(tools.work().join(file))?.len() == 0 {
         return Ok(None);
     }
-    let finished = tools.run("ogrinfo", &["-json", "-if", "FlatGeobuf", file])?;
+    let finished = tools.gdal(&["FlatGeobuf"], "ogrinfo", &["-json", "-if", "FlatGeobuf", file])?;
     let copied = finished.json::<Info>().filter(|_| finished.code == 0);
     let copied = copied.ok_or_else(|| format.damaged())?.layers.pop();
     Ok(copied.filter(|layer| layer.feature_count > 0).and_then(|layer| {
@@ -565,13 +576,19 @@ fn too_small(tools: &Tools, file: &str, layer: &str, maxzoom: u8) -> Result<Opti
         "-features",
         "-if",
         "FlatGeobuf",
+        // For the functions in this query, which reads our own copy.
+        "--config",
+        "SPATIALITE_LOAD",
+        "YES",
         "-dialect",
         "SQLite",
         "-sql",
         &sql,
         file,
     ];
-    let counted = tools.run("ogrinfo", &args)?.json::<Counted>();
+    let counted = tools
+        .gdal(&["FlatGeobuf", "SQLite"], "ogrinfo", &args)?
+        .json::<Counted>();
     Ok(counted.map(|counted| counted.layers[0].features[0].properties.shapes))
 }
 
@@ -670,7 +687,7 @@ impl Field {
 
 fn info(tools: &Tools, format: Format, path: &str, config: &[&str]) -> Result<Info, Failure> {
     let args = [&["-json"], config, format.open_options(), &[path]].concat();
-    let finished = tools.run("ogrinfo", &args)?;
+    let finished = tools.gdal(&[format.driver()], "ogrinfo", &args)?;
     if finished.code != 0 {
         return Err(format.damaged());
     }

@@ -7,6 +7,7 @@ use std::io::{self, BufReader, PipeReader, Read, Write};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
@@ -33,6 +34,8 @@ pub struct Sandbox<'a> {
     pub work: &'a Path,
     /// In bytes.
     pub largest_file: u64,
+    /// The only drivers of rasters and vector files that GDAL has.
+    pub drivers: &'a [&'a str],
 }
 
 pub struct Finished {
@@ -58,6 +61,7 @@ pub enum Ended {
 impl Sandbox<'_> {
     pub fn run(&self, program: &str, args: &[&str], must_stop: impl Fn() -> bool) -> io::Result<Ended> {
         let mut command = bwrap();
+        command.args(["--setenv", "GDAL_SKIP", &all_drivers_but(self.drivers)?]);
         command.arg("--ro-bind").arg(self.source).arg("/source");
         command.arg("--bind").arg(self.work).arg("/work");
         // This program reads some formats itself.
@@ -76,12 +80,54 @@ impl Sandbox<'_> {
 
 /// Runs GDAL inside the sandbox, which proves that both work here.
 pub fn gdal_version() -> io::Result<String> {
-    let mut command = bwrap();
-    command.args(["--", "gdalinfo", "--version"]);
-    match run(command, || false)? {
-        Ended::ByItself(finished) if finished.code == 0 => {
-            Ok(String::from_utf8_lossy(&finished.output).trim().to_owned())
+    Ok(about_gdal("gdalinfo", "--version")?.trim().to_owned())
+}
+
+/// The value of `GDAL_SKIP` that leaves only these drivers. GDAL has no setting that names the ones to keep.
+/// Drivers for networks of features are in neither list, and open no raster or vector file.
+fn all_drivers_but(kept: &[&str]) -> io::Result<String> {
+    static ALL: OnceLock<Vec<String>> = OnceLock::new();
+    let all = match ALL.get() {
+        Some(all) => all,
+        None => {
+            // One lists those for rasters, the other those for vector files.
+            let lists = about_gdal("gdalinfo", "--formats")? + &about_gdal("ogrinfo", "--formats")?;
+            let found = driver_names(&lists);
+            if !["VRT", "GTiff", "GPKG"]
+                .iter()
+                .all(|name| found.iter().any(|one| one == name))
+            {
+                return Err(io::Error::other("cannot tell which drivers GDAL has"));
+            }
+            ALL.get_or_init(|| found)
         }
+    };
+    let skipped: Vec<&str> = all
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !kept.contains(name))
+        .collect();
+    Ok(skipped.join(","))
+}
+
+/// The names in lines such as `  GTiff -raster- (rw+vs): GeoTIFF`.
+fn driver_names(lists: &str) -> Vec<String> {
+    let mut names: Vec<_> = lists
+        .lines()
+        .filter_map(|line| Some(line.strip_prefix("  ")?.split_once(" -")?.0.to_owned()))
+        .collect();
+    names.sort();
+    // GDAL warns about one that it cannot find any more.
+    names.dedup();
+    names
+}
+
+/// What a program of GDAL says when it gets no file.
+fn about_gdal(program: &str, question: &str) -> io::Result<String> {
+    let mut command = bwrap();
+    command.args(["--", program, question]);
+    match run(command, || false)? {
+        Ended::ByItself(finished) if finished.code == 0 => Ok(String::from_utf8_lossy(&finished.output).into_owned()),
         Ended::ByItself(finished) => Err(io::Error::other(finished.errors)),
         Ended::Stopped => Err(io::ErrorKind::Interrupted.into()),
     }
@@ -99,6 +145,8 @@ fn bwrap() -> Command {
         .args(["--setenv", "LC_ALL", "C.UTF-8"])
         .args(["--setenv", "TMPDIR", "/work/tmp"])
         .args(["--setenv", "CPL_TMPDIR", "/work/tmp"])
+        // It has readers of its own for other formats, which no upload needs.
+        .args(["--setenv", "SPATIALITE_LOAD", "NO"])
         .args(["--ro-bind", "/usr", "/usr"])
         // GDAL finds its linear algebra libraries through links in this folder.
         .args(["--ro-bind", "/etc/alternatives", "/etc/alternatives"])
@@ -338,6 +386,7 @@ mod tests {
             source: &scratch.path().join("mine/source"),
             work: &scratch.path().join("mine/work"),
             largest_file: 1000,
+            drivers: &[],
         };
         let script = script.replace("SCRATCH", scratch.path().to_str().unwrap());
         sandbox.run("bash", &["-c", &script], must_stop).unwrap()
@@ -388,6 +437,43 @@ mod tests {
     }
 
     #[test]
+    fn gdal_has_only_the_named_drivers() {
+        for drivers in [&["GTiff"][..], &["VRT", "ESRI Shapefile", "GPKG"], &[]] {
+            let folder = tempfile::tempdir().unwrap();
+            let sandbox = Sandbox {
+                source: folder.path(),
+                work: folder.path(),
+                largest_file: 1000,
+                drivers,
+            };
+            let lists = "gdalinfo --formats && ogrinfo --formats && gdalmdiminfo --formats";
+            let Ended::ByItself(finished) = sandbox.run("bash", &["-c", lists], || false).unwrap() else {
+                panic!("nobody stopped it");
+            };
+            assert_eq!((finished.code, finished.errors.as_str()), (0, ""));
+            let mut expected = drivers.to_vec();
+            expected.sort_unstable();
+            assert_eq!(driver_names(&String::from_utf8_lossy(&finished.output)), expected);
+        }
+    }
+
+    #[test]
+    fn a_geopackage_is_read_without_spatialite() {
+        let folder = tempfile::tempdir().unwrap();
+        let sandbox = Sandbox {
+            source: &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data"),
+            work: folder.path(),
+            largest_file: 1000,
+            drivers: &["GPKG"],
+        };
+        let args = ["-ro", "/source/europe.gpkg", "-sql", "SELECT spatialite_version()"];
+        let Ended::ByItself(finished) = sandbox.run("ogrinfo", &args, || false).unwrap() else {
+            panic!("nobody stopped it");
+        };
+        assert!(finished.errors.contains("no such function"), "{}", finished.errors);
+    }
+
+    #[test]
     fn a_job_cannot_make_namespaces() {
         let flags = libc::CLONE_NEWUSER | libc::SIGCHLD;
         for call in [
@@ -429,6 +515,7 @@ mod tests {
             source: Path::new("/does/not/exist"),
             work: Path::new("/does/not/exist"),
             largest_file: 1000,
+            drivers: &[],
         };
         assert!(sandbox.run("true", &[], || false).is_err());
     }

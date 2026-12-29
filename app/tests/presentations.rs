@@ -95,6 +95,24 @@ async fn new_parts_get_random_ids_and_are_still_named_right(app: Application) ->
     Ok(())
 }
 
+/// The answer to a save can get lost. The same request again gets the same answer, and not that the draft has changed.
+#[laravel::test]
+async fn a_save_sent_again_is_answered_as_saved(app: Application) -> laravel::Result<()> {
+    let it = case(PresentationKind::Map).await?;
+    let content = json!({ "title": "Rain", "layers": [{ "id": "new-1", "version_id": it.version.id }] });
+    let first = save(&app, &it.made, &it.author, 0, &content).await.assert_ok().json();
+
+    let made = now(&it.made).await?;
+    let again = save(&app, &made, &it.author, 0, &content).await.assert_ok().json();
+    assert_eq!(again, first);
+    assert_eq!(now(&it.made).await?.revision, 1);
+
+    let other = json!({ "title": "Snow", "layers": [{ "id": "new-1", "version_id": it.version.id }] });
+    assert_eq!(save(&app, &made, &it.author, 0, &other).await.status(), 409);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn an_old_revision_changes_nothing(app: Application) -> laravel::Result<()> {
     let it = case(PresentationKind::Map).await?;

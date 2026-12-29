@@ -11,6 +11,7 @@ import {
     MagnifyingGlassIcon,
     MapIcon,
     QuestionMarkCircleIcon,
+    Square3Stack3DIcon,
     ShieldCheckIcon,
     UserIcon,
     WrenchScrewdriverIcon,
@@ -67,6 +68,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {user && (
                         <Sidebar.Item icon={FolderIcon} href="/projects">
                             {t('Projects')}
+                        </Sidebar.Item>
+                    )}
+                    {user && (
+                        <Sidebar.Item icon={Square3Stack3DIcon} href="/presentations">
+                            {t('Maps')}
                         </Sidebar.Item>
                     )}
                     <Sidebar.Item icon={MagnifyingGlassIcon} href="/catalog">
