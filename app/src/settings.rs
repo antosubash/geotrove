@@ -5,6 +5,7 @@
 //! default does not reach a system that is already in use. If a stored value no longer fits its type, Laravel goes
 //! back to the default. So when a type changes, convert the stored values in a migration.
 
+mod ai;
 mod brand;
 mod cleanup;
 mod help;
@@ -21,8 +22,10 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
 use laravel::lang;
+use serde::Deserialize;
 use serde_json::Value;
 
+pub use self::ai::{AiAddress, AiModel, AiProvider};
 pub use self::brand::{InstituteLogo, InstituteName};
 pub use self::cleanup::Days;
 pub use self::help::HelpContact;
@@ -40,6 +43,7 @@ use crate::services::language::Language;
 /// Also the limits while there is no value, because questions without a limit could keep the server busy for ever.
 pub const QUESTION_SECONDS: NonZeroU32 = NonZeroU32::new(20).unwrap();
 pub const QUESTIONS_PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).unwrap();
+pub const AI_REQUESTS_PER_DAY: NonZeroU32 = NonZeroU32::new(50).unwrap();
 
 /// What `settings:list` and the page of the administrators say about each setting.
 pub fn describe(name: &str) -> Option<&'static str> {
@@ -158,6 +162,28 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How many questions about the data of datasets each token or account may ask in a minute, also by looking \
              through a table or tapping a raster. Guests count by their network address"
         }
+        "ai_provider" => {
+            "Whose language model drafts titles, descriptions and keywords: anthropic, openai, gemini, or compatible \
+             for a server that speaks OpenAI's protocol, such as Ollama. The first three also need ai_key, and \
+             compatible needs ai_address and ai_model. Set it first, because a new provider removes ai_key, ai_model \
+             and ai_in_house. Not set: no AI in the app"
+        }
+        "ai_model" => {
+            "The name of the language model, as the provider writes it. Not set: the one that Geotrove has chosen for \
+             that provider"
+        }
+        "ai_key" => "The key for the AI provider",
+        "ai_address" => {
+            "The address of a compatible AI server, such as http://ollama:11434/v1. A new address removes \
+             ai_key and ai_in_house"
+        }
+        "ai_in_house" => {
+            "Whether the server at ai_address belongs to the institute. Then people can also use AI for datasets that \
+             AI assistants may not read. Turn it on only if nothing leaves the institute"
+        }
+        "ai_requests_per_day" => {
+            "How many drafts by AI each person may ask for in a row. The allowance fills up again over a day"
+        }
         _ => return None,
     })
 }
@@ -176,14 +202,14 @@ pub fn title(name: &str) -> String {
 pub fn is_secret(name: &str) -> bool {
     matches!(
         name,
-        "mail_password" | "microsoft_client_secret" | "google_client_secret" | "openid_client_secret"
+        "ai_key" | "mail_password" | "microsoft_client_secret" | "google_client_secret" | "openid_client_secret"
     )
 }
 
 /// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
 /// where email goes gets the links that reset passwords, and could open private data with them. `require_two_step` is
 /// about signing in too, but it opens nothing in either position. Those in the group of `reviewers` see data before it
-/// is public.
+/// is public. The settings of the AI provider say where the titles of private datasets go.
 pub fn is_open_to_administrators(name: &str) -> bool {
     can_be_off(name)
         || is_text(name)
@@ -197,6 +223,7 @@ pub fn is_open_to_administrators(name: &str) -> bool {
                 | "storage_limit"
                 | "conversion_space"
                 | "leftovers_days"
+                | "ai_requests_per_day"
         )
 }
 
@@ -260,7 +287,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
     }
     let value = if is_secret(setting.name()) {
         serde_json::to_value(Secret::new(text)?)?
-    } else if is_text(setting.name()) || setting.name() == "reviewers" {
+    } else if is_text(setting.name()) || matches!(setting.name(), "reviewers" | "ai_model" | "ai_address") {
         Value::from(text)
     } else {
         match serde_json::from_str(text) {
@@ -276,11 +303,34 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
         }
     };
 
+    forget_the_last_ai_provider(setting, &value).await?;
+
     if value == Value::Bool(false) && (can_be_off(setting.name()) || !setting.is_rich()) {
         feature::deactivate(setting).await
     } else {
         feature::activate_with(setting, value).await
     }
+}
+
+/// What was said about one AI provider need not hold for the next: it would get the key of another company, or private
+/// data that was only meant for a server of the institute. Before the new value counts, so that no request comes between.
+async fn forget_the_last_ai_provider(setting: &AnyFlag, value: &Value) -> laravel::Result<()> {
+    let fits = match setting.name() {
+        "ai_provider" => AiProvider::deserialize(value).is_ok(),
+        "ai_address" => AiAddress::deserialize(value).is_ok(),
+        _ => return Ok(()),
+    };
+    if !fits || feature::value(setting).await? == *value {
+        return Ok(());
+    }
+
+    feature::deactivate(ai_in_house).await?;
+    feature::forget(ai_key).await?;
+    if setting.name() == "ai_provider" {
+        feature::forget(ai_model).await?;
+    }
+
+    Ok(())
 }
 
 /// Gives a setting its default again.
@@ -469,4 +519,34 @@ pub fn conversion_warning() -> Option<Hours> {
 #[flag]
 pub fn leftovers_days() -> Option<Days> {
     Some(Days::default())
+}
+
+#[flag]
+pub fn ai_provider() -> Option<AiProvider> {
+    None
+}
+
+#[flag]
+pub fn ai_model() -> Option<AiModel> {
+    None
+}
+
+#[flag]
+pub fn ai_key() -> Option<Secret> {
+    None
+}
+
+#[flag]
+pub fn ai_address() -> Option<AiAddress> {
+    None
+}
+
+#[flag]
+pub fn ai_in_house() -> bool {
+    false
+}
+
+#[flag]
+pub fn ai_requests_per_day() -> Option<NonZeroU32> {
+    Some(AI_REQUESTS_PER_DAY)
 }

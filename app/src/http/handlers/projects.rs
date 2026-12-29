@@ -9,7 +9,7 @@ use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
 use crate::models::grant::named;
-use crate::models::{Dataset, Project, ProjectAccess, ProjectMember, Role, User};
+use crate::models::{Dataset, Presentation, Project, ProjectAccess, ProjectMember, Role, User};
 use crate::policies::Visitor;
 use crate::services::{accounts, collections, deletions, groups, projects};
 use crate::validation::Storable;
@@ -113,6 +113,15 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
     } else {
         (Vec::new(), Vec::new())
     };
+    // What ends if they delete the project.
+    let published = if is_owner {
+        Presentation::query()
+            .filter(Presentation::project_id.eq(id))
+            .count()
+            .await?
+    } else {
+        0
+    };
 
     Ok(inertia::render(
         "projects/show",
@@ -128,6 +137,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             datasets,
             members,
             groups,
+            published,
         },
     ))
 }

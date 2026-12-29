@@ -25,6 +25,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - An owner can upload a file on the dataset page, and continue after an interruption.
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
+- Once a setting names an AI provider, it drafts the title, description and keywords of a dataset for whoever edits it, who accepts or rejects each.
 - People who see a dataset can send its owner a message, without learning their email address.
 - A dataset page copies its own address with one button.
 - The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude on WGS 84.
@@ -38,6 +39,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
+- On the catalog, pointing at a card marks its outline on the map, and choosing an outline marks the card.
 - Uploaded files are converted for the map.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
@@ -83,6 +85,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Those who check a collection get an email at once when a report hides a photo, and at most one a day about other reports.
 - People see on a page what became of the photos that they have reported.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
+- People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open. The pages only show its texts so far, and nothing in the menu leads there.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.

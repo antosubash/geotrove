@@ -31,7 +31,9 @@ interface Line {
         | 'withhold'
         | 'show_again'
         | 'delete_photo'
-        | 'admin_open_photo';
+        | 'admin_open_photo'
+        | 'draft'
+        | 'draft_outside';
     name: string | null;
     guest: boolean;
     version: number | null;
@@ -67,10 +69,10 @@ export default function Log({ dataset, entries }: Props) {
                 <Text>
                     {dataset.is_collection
                         ? t(
-                              'Who opened the collection or downloaded its files, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator gives the collection to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at.',
+                              'Who opened the collection or downloaded its files, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator gives the collection to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at. Requests of editors for a draft of the details by AI are listed as well.',
                           )
                         : t(
-                              'Who opened the dataset or downloaded its file, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at.',
+                              'Who opened the dataset or downloaded its file, newest first, also with a script or through an AI assistant. Of your own use, only downloads are listed. When an administrator opens the dataset for an hour, gives it to a new owner, or changes a group that it is open to, that is listed too, as are photos that someone withholds, shows again or deletes, and reported photos that an administrator looks at. Requests of editors for a draft of the details by AI are listed as well.',
                           )}
                 </Text>
 
@@ -124,10 +126,12 @@ function who(line: Line): string {
 function what(line: Line, isCollection: boolean): string {
     if (line.details && line.details.kind !== 'through_group') return changed(line.details, isCollection);
 
-    const action = line.action === 'download' ? t('Downloaded') : t('Opened');
+    const action = actionOf(line);
     const version = line.version === null ? '' : t('version :number', { number: line.version });
     const file = line.attached ? (line.attachment ?? t('an attached file')) : line.pictured ? photoOf(line) : null;
-    const object = file === null ? version : `${t(':name of', { name: file })} ${version}`.trim();
+    // A draft is about the dataset, whichever version its facts came from.
+    const isDraft = line.action === 'draft' || line.action === 'draft_outside';
+    const object = isDraft ? '' : file === null ? version : `${t(':name of', { name: file })} ${version}`.trim();
     const what = object ? t(':action :object', { action, object }) : action;
     const way = {
         browser: '',
@@ -140,6 +144,19 @@ function what(line: Line, isCollection: boolean): string {
         : '';
 
     return `${what}${way}${times}${group}`;
+}
+
+function actionOf(line: Line): string {
+    switch (line.action) {
+        case 'download':
+            return t('Downloaded');
+        case 'draft':
+            return t("Asked the institute's own AI for a draft of the details");
+        case 'draft_outside':
+            return t('Asked AI outside the institute for a draft of the details');
+        default:
+            return t('Opened');
+    }
 }
 
 function changed(details: Change, isCollection: boolean): string {

@@ -17,6 +17,7 @@ use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
 use crate::services::deletions;
 use crate::services::details::{self, Details};
+use crate::services::drafts::Offer;
 use crate::services::large_files::LargeFiles;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
@@ -193,6 +194,7 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) 
                 "source_url": dataset.source_url,
                 "source_doi": dataset.source_doi,
             }),
+            "drafts" => Offer::of(&dataset).await?,
             // Nothing for data, whose licence is typed.
             "photo_licences" => (dataset.kind == DatasetKind::Images).then(collections::choices),
             // An editor cannot change the one of a collection, because that can open photos to everyone.

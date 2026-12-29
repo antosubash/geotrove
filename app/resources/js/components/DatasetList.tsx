@@ -18,7 +18,19 @@ export interface ListedDataset {
 
 export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
 
-export default function DatasetList({ datasets, className = '' }: { datasets: ListedDataset[]; className?: string }) {
+export default function DatasetList({
+    datasets,
+    className = '',
+    marked = [],
+    onPoint,
+}: {
+    datasets: ListedDataset[];
+    className?: string;
+    /** The ids of the datasets whose cards are marked. */
+    marked?: string[];
+    /** Told which card the mouse or the focus is on, and `null` once it has left. */
+    onPoint?: (by: 'mouse' | 'focus', id: string | null) => void;
+}) {
     return (
         <ul className={`flex flex-col gap-3 ${className}`}>
             {datasets.map((dataset) => {
@@ -28,8 +40,20 @@ export default function DatasetList({ datasets, className = '' }: { datasets: Li
 
                 return (
                     <li key={dataset.id}>
-                        <Link href={`/datasets/${dataset.id}`} className="block">
-                            <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
+                        <Link
+                            href={`/datasets/${dataset.id}`}
+                            className="block scroll-my-20"
+                            data-dataset={dataset.id}
+                            // A finger does not hover: it opens the card or scrolls past it.
+                            onPointerEnter={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', dataset.id)}
+                            onPointerLeave={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', null)}
+                            onFocus={() => onPoint?.('focus', dataset.id)}
+                            onBlur={() => onPoint?.('focus', null)}
+                        >
+                            <Card
+                                size="sm"
+                                className={`hover:bg-zinc-50 dark:hover:bg-zinc-700 ${marked.includes(dataset.id) ? 'ring-2 ring-orange-600' : ''}`}
+                            >
                                 <Heading className="wrap-anywhere">{dataset.title}</Heading>
                                 {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
                                 <div className="mt-2 flex flex-wrap items-center gap-2">

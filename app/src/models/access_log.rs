@@ -29,6 +29,10 @@ pub enum Action {
     DeletePhoto,
     /// An administrator looked at one that was reported, and that they could not see otherwise.
     AdminOpenPhoto,
+    /// An editor asked the institute's own AI server for a draft of the details.
+    Draft,
+    /// The same with an AI provider outside the institute.
+    DraftOutside,
 }
 
 /// What an administrator did, how they let someone in, or what someone decided about a photo. It holds names and no ids,
@@ -162,6 +166,30 @@ impl AccessLog {
                 Ok(())
             })
             .await
+    }
+
+    /// Writes that an editor asked for a draft of the details by AI. The owner's own requests say nothing.
+    pub async fn drafted(
+        visitor: &Visitor,
+        dataset: &Dataset,
+        version_id: Option<Uuid>,
+        action: Action,
+    ) -> laravel::Result<()> {
+        let Some(user) = visitor.account().filter(|user| user.id != dataset.owner_id) else {
+            return Ok(());
+        };
+        create!(AccessLog {
+            user_id: user.id,
+            dataset_id: dataset.id,
+            version_id: version_id,
+            action: action,
+            through: visitor.through().way(),
+            token_id: visitor.token_id(),
+            details: groups::way_in(visitor, dataset.id).await?,
+        })
+        .await?;
+
+        Ok(())
     }
 
     /// `opened` for the tiles of a map, which come in great numbers. Tiles of guests are not written: they only show public

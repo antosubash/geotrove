@@ -1,7 +1,7 @@
 import { Badge, Button, Callout, Heading, Input, Select, Text } from '@fluxui-dev/react';
 import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon, MapIcon } from '@fluxui-dev/react/icons';
 import { Form, Head, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import CatalogMap from '@/components/CatalogMap';
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
@@ -61,6 +61,28 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
     const [asked, setAsked] = useState(false);
     const [mapAsked, setMapAsked] = useState(false);
     const withMap = wide || mapAsked || filters.bbox !== '';
+    // What the mouse and the focus are on, and what was chosen on this map. Another search starts a new map.
+    // The mouse may rest on one card while the keyboard moves to another, so each is kept by itself.
+    const [pointed, setPointed] = useState<{ mouse: string | null; focus: string | null }>({
+        mouse: null,
+        focus: null,
+    });
+    const [chosenOnMap, setChosenOnMap] = useState({ query, ids: [] as string[] });
+    // Without the map, what was chosen on it is not marked either.
+    const picked = withMap && chosenOnMap.query === query ? chosenOnMap.ids : undefined;
+    const marked = useMemo(
+        () => [...(picked ?? []), pointed.mouse, pointed.focus].filter((id) => id !== null),
+        [picked, pointed],
+    );
+    const pick = (found: { id: string }[]) => {
+        setChosenOnMap({ query, ids: found.map((dataset) => dataset.id) });
+        // Of several, the list under the map lets the person choose, so the page stays where it is.
+        if (found.length === 1) {
+            const card = document.querySelector<HTMLElement>(`[data-dataset="${CSS.escape(found[0]!.id)}"]`);
+            card?.focus({ preventScroll: true });
+            card?.scrollIntoView({ block: 'nearest' });
+        }
+    };
     // A refused filter has to be in sight.
     const withFilters = asked || Object.keys(errors).length > 0;
 
@@ -161,6 +183,8 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                     <CatalogMap
                         key={query}
                         query={query}
+                        highlighted={marked}
+                        onPick={pick}
                         onArea={(bbox) => router.get('/catalog', { ...filters, bbox })}
                     />
                 ) : (
@@ -211,7 +235,12 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                                 : t('Log in to see the datasets that are yours or shared with you.')}
                     </Text>
                 ) : (
-                    <DatasetList datasets={results.data} className="mt-3" />
+                    <DatasetList
+                        datasets={results.data}
+                        className="mt-3"
+                        marked={marked}
+                        onPoint={(by, id) => setPointed((now) => ({ ...now, [by]: id }))}
+                    />
                 )}
 
                 {results.last_page > 1 && (
