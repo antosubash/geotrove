@@ -8,7 +8,7 @@ import EditorLayers from '@/components/EditorLayers';
 import PresentationMap, { type DrawnMap } from '@/components/PresentationMap';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import { layerFor, takeVersion, viewOf, type Draft, type Offer, type Saving } from '@/lib/map-draft';
+import { layerFor, readingOf, takeVersion, viewOf, type Draft, type Offer, type Saving } from '@/lib/map-draft';
 import { mapLayers, type Source } from '@/lib/presentation';
 import { columnValues } from '@/lib/style';
 import { useLatestReload } from '@/lib/use-latest-reload';
@@ -44,8 +44,18 @@ export default function DraftMap(props: DraftMapProps) {
     // Asked again after each save while one is missing, so that a lost request or a removed and added layer comes back.
     const missing = content.layers.map((layer) => layer.version_id).filter((version) => !maps[version]);
     useEffect(() => {
-        if (state === 'saved' && missing.length > 0) reload({ only: ['sources', 'maps', 'newer'] });
+        if (state === 'saved' && missing.length > 0) reload({ only: ['sources', 'maps'] });
     }, [state, missing.join()]);
+
+    // An offer is worked out from the draft as it was saved, so a later change makes it stale until it is asked again.
+    const reading = readingOf(content.layers);
+    const [offeredFor, setOfferedFor] = useState(reading);
+    const reloadOffers = useLatestReload();
+    useEffect(() => {
+        if (state === 'saved' && reading !== offeredFor) {
+            reloadOffers({ only: ['newer'], onSuccess: () => setOfferedFor(reading) });
+        }
+    }, [state, reading]);
 
     const map = useRef<DrawnMap>(undefined);
     const [ready, setReady] = useState(false);
@@ -112,6 +122,7 @@ export default function DraftMap(props: DraftMapProps) {
                 maps={maps}
                 keyOf={keyOf}
                 newer={newer}
+                stale={reading !== offeredFor}
                 onTake={(id, offer) => {
                     setAdded((all) => [...all, offer.source]);
                     change((draft) => takeVersion(draft, id, offer));

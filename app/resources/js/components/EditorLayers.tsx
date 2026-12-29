@@ -24,6 +24,8 @@ type EditorLayersProps = {
     /** By the id of a layer. */
     newer: Record<string, Offer>;
     onTake: (id: string, offer: Offer) => void;
+    /** The offers do not fit the draft yet. */
+    stale: boolean;
 };
 
 export default function EditorLayers({
@@ -35,6 +37,7 @@ export default function EditorLayers({
     onChange,
     newer,
     onTake,
+    stale,
 }: EditorLayersProps) {
     const [dragged, setDragged] = useState<number>();
 
@@ -117,6 +120,7 @@ export default function EditorLayers({
                                         <NewerVersion
                                             offer={newer[layer.id]}
                                             name={name}
+                                            stale={stale}
                                             onTake={() => onTake(layer.id, newer[layer.id])}
                                         />
                                     )}

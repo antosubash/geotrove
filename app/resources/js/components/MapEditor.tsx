@@ -7,10 +7,9 @@ import DraftMap from '@/components/DraftMap';
 import { DraftChanged, DraftStatus, DraftTexts } from '@/components/DraftParts';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import type { Draft } from '@/lib/map-draft';
+import type { Draft, Offer } from '@/lib/map-draft';
 import type { Source } from '@/lib/presentation';
 import { useDraft } from '@/lib/use-draft';
-import type { Offer } from '@/lib/map-draft';
 
 type MapEditorProps = {
     id: string;
@@ -22,8 +21,9 @@ type MapEditorProps = {
     maps: Record<string, MapVersion>;
     /** Only after the page asked for them. */
     choices?: Source[];
-    /** What goes below the title, and what the author can do with the whole draft. */
+    /** By the id of a layer. */
     newer: Record<string, Offer>;
+    /** What goes below the title, and what the author can do with the whole draft. */
     heading: ReactNode;
     actions: (saved: boolean) => ReactNode;
 };

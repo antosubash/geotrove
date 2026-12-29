@@ -153,3 +153,73 @@ async fn a_variable_and_a_time_are_found_again_by_their_names(app: Application) 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn parts_and_variables_that_are_gone_are_said_once(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let author = user().await?;
+    let (netcdf, vector) = (dataset_of(&author).await?, dataset_of(&author).await?);
+    let series = netcdf_of(&netcdf, &[("heat", &["2001"])]).await?;
+    let file = vector_of(&vector).await?;
+    let content = json!({ "title": "Rain", "layers": [
+        { "id": "a", "version_id": series.id },
+        { "id": "b", "version_id": file.id, "off": ["places"], "style": { "type": "vector", "layers": [
+            { "layer": "places", "mode": "single", "colour": "#ff0000", "stops": [], "popup": [] },
+        ] } },
+    ] });
+    let made = draft_by(&author, PresentationKind::Map, &json!({ "title": "Rain" })).await?;
+    save(&app, &made, &author, 0, &content).await.assert_ok();
+
+    // One file with one map takes the place of the NetCDF file, and the part has another name.
+    let mut single = netcdf_of(&netcdf, &[]).await?;
+    let mut facts = single.meta.clone().expect("facts");
+    facts.as_object_mut().expect("facts").remove("series");
+    laravel::model::update!(single { meta: facts }).await?;
+    let mut renamed = vector_of(&vector).await?;
+    let mut facts = renamed.meta.clone().expect("facts");
+    facts["layers"][0]["name"] = json!("towns");
+    laravel::model::update!(renamed { meta: facts }).await?;
+
+    let offered = newer(&app, &made, &author).await;
+    let mut notes: Vec<&Value> = offered
+        .as_object()
+        .expect("offers")
+        .values()
+        .map(|one| &one["left_out"])
+        .collect();
+    notes.sort_by_key(|note| note.to_string());
+    assert_eq!(
+        json!(notes),
+        json!([
+            ["The file has no layer “places”."],
+            ["The new version has no variable “heat”."]
+        ])
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_raster_that_cannot_be_read_now_is_not_offered_to_a_coloured_layer(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let author = user().await?;
+    let dataset = dataset_of(&author).await?;
+    let mut old = netcdf_of(&dataset, &[]).await?;
+    let mut facts = old.meta.clone().expect("facts");
+    facts.as_object_mut().expect("facts").remove("series");
+    laravel::model::update!(old { meta: facts.clone() }).await?;
+    let style = json!({ "type": "ramp", "min": 0.0, "max": 1.0, "ramp": "magma" });
+    let content = json!({ "title": "Rain", "layers": [{ "id": "a", "version_id": old.id, "style": style }] });
+    let made = draft_by(&author, PresentationKind::Map, &content).await?;
+    // Has facts, and no stored file to open.
+    let mut new = support::version_of(&dataset).await?;
+    laravel::model::update!(new {
+        kind: app::models::Kind::Raster,
+        meta: facts
+    })
+    .await?;
+
+    assert_eq!(newer(&app, &made, &author).await, json!({}));
+
+    Ok(())
+}

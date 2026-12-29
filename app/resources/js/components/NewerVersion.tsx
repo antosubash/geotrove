@@ -9,10 +9,12 @@ type NewerVersionProps = {
     offer: Offer;
     /** What the list calls the layer. */
     name: string;
+    /** The offer does not fit the layer yet. */
+    stale: boolean;
     onTake: () => void;
 };
 
-export default function NewerVersion({ offer, name, onTake }: NewerVersionProps) {
+export default function NewerVersion({ offer, name, stale, onTake }: NewerVersionProps) {
     const { number } = offer.source;
 
     return (
@@ -30,7 +32,12 @@ export default function NewerVersion({ offer, name, onTake }: NewerVersionProps)
                     </ul>
                 </>
             )}
-            <Button size="sm" aria-label={t('Use version :number of :title', { number, title: name })} onClick={onTake}>
+            <Button
+                size="sm"
+                aria-label={t('Use version :number of :title', { number, title: name })}
+                disabled={stale}
+                onClick={onTake}
+            >
                 {t('Use version :number', { number })}
             </Button>
         </div>

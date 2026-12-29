@@ -234,6 +234,13 @@ export function layerFor({ version_id }: Source): ContentLayer {
     };
 }
 
+/** What an offer of a newer version is worked out from. It is asked again when this changes. */
+export function readingOf(layers: ContentLayer[]): string {
+    return JSON.stringify(
+        layers.map(({ version_id, style, variable, step, off }) => [version_id, style, variable, step, off]),
+    );
+}
+
 /** A newer version of a layer's dataset, as the server offers it. */
 export interface Offer {
     /** The version that the layer showed when this was said. */

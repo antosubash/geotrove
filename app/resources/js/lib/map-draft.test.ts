@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { createSaver, layerFor, moved, switched, takeVersion, viewOf, type Answer, type Draft } from './map-draft';
+import {
+    createSaver,
+    layerFor,
+    moved,
+    readingOf,
+    switched,
+    takeVersion,
+    viewOf,
+    type Answer,
+    type Draft,
+} from './map-draft';
 import type { Source } from './presentation';
 
 const source = (version_id: string): Source => ({
@@ -283,5 +293,16 @@ describe('a newer version of a dataset', () => {
 
         expect(taken.layers).toEqual([{ ...layer, ...offer.take }]);
         expect(taken.sections!.map((one) => one.steps)).toEqual([{ a: 1, b: 7 }, {}]);
+    });
+});
+
+describe('what an offer of a newer version is worked out from', () => {
+    it('changes with what a layer reads, and not with its name or opacity', () => {
+        const layer = layerFor(source('a'));
+        const before = readingOf([layer]);
+
+        expect(readingOf([{ ...layer, title: 'Mine', opacity: 0.2, shown: false }])).toBe(before);
+        expect(readingOf([{ ...layer, step: 1 }])).not.toBe(before);
+        expect(readingOf([{ ...layer, off: ['places'] }])).not.toBe(before);
     });
 });
