@@ -15,8 +15,7 @@ import { FailedPhotos, UnplacedPhotos } from '@/components/PhotoLists';
 import KeepOriginals, { type OriginalsEnding } from '@/components/KeepOriginals';
 import PhotoMap from '@/components/PhotoMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
-import type { Storage } from '@/components/StorageUse';
-import UnfinishedUploads, { type Unfinished } from '@/components/UnfinishedUploads';
+import UnfinishedUploads from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
@@ -25,7 +24,7 @@ import { licenceName } from '@/lib/licence';
 import type { Photos } from '@/lib/photos';
 import type { AgreedAccess } from '@/lib/project';
 import type { ReportForm } from '@/lib/reports';
-import type { UploadLimit } from '@/lib/uploader';
+import type { Uploads } from '@/lib/dataset-page';
 
 interface Props {
     /** Nothing for those who keep no favourites. */
@@ -44,11 +43,7 @@ interface Props {
     /** Only the owner is told these two. */
     keep_originals: boolean | null;
     originals_ending: OriginalsEnding | null;
-    latest: Latest | null;
-    /** Only the owner is told. */
-    storage: Storage | null;
-    unfinished: Unfinished[];
-    upload_limit: UploadLimit;
+    uploads: Uploads;
     /** Only for those who may open its page. */
     project: { id: string; name: string } | null;
     /** Only the owner is told these. */
@@ -72,10 +67,7 @@ export default function Collection({
     photos,
     keep_originals,
     originals_ending,
-    latest,
-    storage,
-    unfinished,
-    upload_limit,
+    uploads,
     project,
     seen_by,
     agreed_access,
@@ -85,6 +77,7 @@ export default function Collection({
     invitations,
 }: Props) {
     const { url } = usePage();
+    const { latest, unfinished } = uploads;
     const [placing, setPlacing] = useState<{ id: string; name: string } | null>(null);
     const hasPhotos = photos.placed + photos.unplaced.count > 0;
 
@@ -192,8 +185,8 @@ export default function Collection({
                         {latest?.status !== 'converting' ? (
                             <UploadForm
                                 datasetId={dataset.id}
-                                limit={upload_limit}
-                                storage={storage}
+                                limit={uploads.limit}
+                                storage={uploads.storage}
                                 unfinished={unfinished}
                                 label={
                                     hasPhotos

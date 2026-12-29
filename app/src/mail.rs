@@ -31,9 +31,10 @@ pub struct WarningEmail {
     pub url: String,
 }
 
-/// Tells the owner of datasets that their project is gone, and that nobody sees them through it any more.
+/// Tells the owner of data that their project is gone, and that nobody sees it through the project any more.
+/// One email covers datasets and collections of photos, so it names neither.
 #[derive(Mailable)]
-#[mail(subject = "Your datasets are held back")]
+#[mail(subject = "Your data is held back")]
 pub struct HeldBackEmail {
     pub app: String,
     pub titles: Vec<String>,

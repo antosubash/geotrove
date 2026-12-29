@@ -200,11 +200,11 @@ async fn only_the_owner_learns_the_date(app: Application) -> laravel::Result<()>
     page(&app, &people, Some("owner"))
         .await
         .assert_inertia()
-        .equals("public_from", date.clone())
-        .equals("seen_by", "staff");
+        .equals("owner.public_from", date.clone())
+        .equals("owner.seen_by", "staff");
     for who in ["colleague", "staff"] {
         let response = page(&app, &people, Some(who)).await;
-        response.assert_ok().assert_inertia().equals("public_from", json!(null));
+        response.assert_ok().assert_inertia().equals("owner", json!(null));
         assert!(!response.text().contains(date.as_str().expect("a date")), "{who}");
     }
     for person in [&people.owner, &people.colleague] {
@@ -221,9 +221,9 @@ async fn only_the_owner_learns_the_date(app: Application) -> laravel::Result<()>
     page(&app, &people, Some("owner"))
         .await
         .assert_inertia()
-        .equals("public_from", json!(null))
-        .equals("agreed_access", "public")
-        .equals("seen_by", "everyone");
+        .equals("owner.public_from", json!(null))
+        .equals("owner.agreed_access", "public")
+        .equals("owner.seen_by", "everyone");
 
     Ok(())
 }

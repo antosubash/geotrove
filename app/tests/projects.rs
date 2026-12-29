@@ -1,7 +1,7 @@
 mod support;
 
 use app::mail::HeldBackEmail;
-use app::models::{AgreedAccess, Dataset, Project, ProjectAccess, ProjectMember, Role, User};
+use app::models::{AgreedAccess, Dataset, DatasetKind, Project, ProjectAccess, ProjectMember, Role, User};
 use app::policies::Visitor;
 use app::services::tokens::Holder;
 use laravel::mail;
@@ -424,6 +424,33 @@ async fn deleting_a_project_holds_its_datasets_back_and_tells_their_owners(app: 
     assert_eq!(sent.len(), 1);
     assert!(sent[0].has_to(&people.owner.email));
     assert_eq!(sent[0].mailable().titles, ["Second", people.dataset.title.as_str()]);
+
+    Ok(())
+}
+
+/// The one email also has to fit a collection of photos, alone or beside datasets.
+#[laravel::test]
+async fn the_email_about_held_back_data_does_not_call_a_collection_a_dataset(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let people = people().await?;
+    let mut held = people.dataset.clone();
+    update!(held {
+        kind: DatasetKind::Images,
+        project_id: Some(people.project.id),
+        agreed_access: Some(AgreedAccess::Shared),
+    })
+    .await?;
+    let owner = people.named("project owner");
+
+    app.delete(format!("/projects/{}", people.project.id))
+        .acting_as(owner)
+        .await
+        .assert_redirect_to("/projects");
+
+    let sent = mail.queued::<HeldBackEmail>();
+    assert_eq!(sent[0].subject(), "Your data is held back");
+    let text = sent[0].html().expect("a page");
+    assert!(!text.contains(" dataset"), "{text}");
 
     Ok(())
 }

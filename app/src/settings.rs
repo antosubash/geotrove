@@ -6,26 +6,32 @@
 //! back to the default. So when a type changes, convert the stored values in a migration.
 
 mod brand;
+mod cleanup;
+mod help;
 mod institute;
 mod mail;
 mod privacy;
 mod secret;
+mod uploads;
+mod warnings;
 
 use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
 use laravel::lang;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use self::brand::{InstituteLogo, InstituteName};
+pub use self::cleanup::Days;
+pub use self::help::HelpContact;
 pub use self::institute::{Google, Institute, Microsoft, OPENID, OpenId, System};
 pub use self::mail::{Encryption, MailServer};
 pub use self::privacy::PrivacyNotice;
 pub use self::secret::Secret;
+pub use self::uploads::UploadLimit;
+pub use self::warnings::{FreePercent, Hours};
 use crate::services::institute_brand;
 use crate::services::language::Language;
-use crate::services::large_files::{MAX_PARTS, PART_SIZE};
 
 /// Also the limits while there is no value, because questions without a limit could keep the server busy for ever.
 pub const QUESTION_SECONDS: NonZeroU32 = NonZeroU32::new(20).unwrap();
@@ -297,34 +303,6 @@ pub fn help_contact() -> Option<HelpContact> {
     None
 }
 
-/// The institute's own words on whom to ask. The page shows them as text.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String")]
-pub struct HelpContact(String);
-
-impl HelpContact {
-    const LONGEST: usize = 500;
-
-    pub fn text(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for HelpContact {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, String> {
-        // Browsers send the lines of a form with `\r\n`.
-        match text.trim().replace("\r\n", "\n") {
-            text if text.is_empty() => Err(lang::get!("give a text")),
-            text if text.chars().count() > Self::LONGEST => {
-                Err(lang::get!("give at most :max characters", max = Self::LONGEST))
-            }
-            text => Ok(Self(text)),
-        }
-    }
-}
-
 #[flag]
 pub fn upload_limit() -> Option<UploadLimit> {
     Some(UploadLimit::default())
@@ -442,115 +420,4 @@ pub fn conversion_warning() -> Option<Hours> {
 #[flag]
 pub fn leftovers_days() -> Option<Days> {
     Some(Days::default())
-}
-
-/// How long to keep something, in days. Ten years at most, so that it can be taken from the current time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u64")]
-pub struct Days(u16);
-
-impl Days {
-    const MOST: u16 = 3650;
-
-    pub fn get(self) -> i64 {
-        self.0.into()
-    }
-}
-
-impl Default for Days {
-    fn default() -> Self {
-        Self(30)
-    }
-}
-
-impl TryFrom<u64> for Days {
-    type Error = String;
-
-    fn try_from(days: u64) -> Result<Self, String> {
-        match u16::try_from(days) {
-            Ok(days @ 1..=Self::MOST) => Ok(Self(days)),
-            _ => Err(lang::get!("give a number of days from 1 to :max", max = Self::MOST)),
-        }
-    }
-}
-
-/// A share of the disk that is free, in percent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u64")]
-pub struct FreePercent(u8);
-
-impl FreePercent {
-    pub fn get(self) -> u8 {
-        self.0
-    }
-}
-
-impl TryFrom<u64> for FreePercent {
-    type Error = String;
-
-    fn try_from(percent: u64) -> Result<Self, String> {
-        match u8::try_from(percent) {
-            Ok(percent @ 1..=99) => Ok(Self(percent)),
-            _ => Err(lang::get!("give a number of percent from 1 to 99")),
-        }
-    }
-}
-
-/// A time to wait, in hours. Ten years at most, so that it can be taken from the current time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u64")]
-pub struct Hours(u32);
-
-impl Hours {
-    const MOST: u32 = 87_600;
-
-    pub fn get(self) -> i64 {
-        self.0.into()
-    }
-}
-
-impl TryFrom<u64> for Hours {
-    type Error = String;
-
-    fn try_from(hours: u64) -> Result<Self, String> {
-        match u32::try_from(hours) {
-            Ok(hours @ 1..=Self::MOST) => Ok(Self(hours)),
-            _ => Err(lang::get!("give a number of hours from 1 to :max", max = Self::MOST)),
-        }
-    }
-}
-
-/// The largest file, in bytes, that people may upload. No other place holds this number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u64")]
-pub struct UploadLimit(u64);
-
-impl UploadLimit {
-    /// The largest limit that can work: S3 takes no more parts than this.
-    const HIGHEST: u64 = MAX_PARTS * PART_SIZE;
-
-    pub async fn current() -> laravel::Result<Self> {
-        Ok(feature::value(upload_limit).await?.unwrap_or_default())
-    }
-
-    pub fn bytes(self) -> u64 {
-        self.0
-    }
-}
-
-impl Default for UploadLimit {
-    fn default() -> Self {
-        Self(1_000_000_000)
-    }
-}
-
-impl TryFrom<u64> for UploadLimit {
-    type Error = String;
-
-    fn try_from(bytes: u64) -> Result<Self, String> {
-        match bytes {
-            1..=Self::HIGHEST => Ok(Self(bytes)),
-            _ => Err(lang::get!("give a number of bytes from 1 to :max", max = Self::HIGHEST)),
-        }
-    }
 }

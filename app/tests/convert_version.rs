@@ -101,7 +101,7 @@ async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> V
         .into_iter()
         .fold(request, |request, (name, value)| request.header(name, value))
         .await;
-    page.json()["props"]["latest"].clone()
+    page.json()["props"]["uploads"]["latest"].clone()
 }
 
 async fn waiting_jobs_named(name: &str) -> laravel::Result<i64> {

@@ -60,7 +60,7 @@ async fn save(app: &Application, person: &User, version: &DatasetVersion, style:
 
 /// The style of the map on the dataset page, as this person gets it.
 async fn shown(app: &Application, person: &User, dataset: &Dataset) -> Value {
-    props(app, person, format!("/datasets/{}", dataset.id)).await["map"]["style"].clone()
+    props(app, person, format!("/datasets/{}", dataset.id)).await["file"]["map"]["style"].clone()
 }
 
 async fn props(app: &Application, person: &User, url: String) -> Value {

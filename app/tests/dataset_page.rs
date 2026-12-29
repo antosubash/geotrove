@@ -119,8 +119,8 @@ async fn a_dataset_without_a_file_has_nothing_to_download(app: Application) -> l
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .equals("file", None::<()>)
-        .equals("latest", None::<()>);
+        .equals("file.ready", None::<()>)
+        .equals("uploads.latest", None::<()>);
 
     Ok(())
 }
@@ -145,17 +145,17 @@ async fn everyone_with_access_gets_the_newest_ready_file_and_only_the_owner_its_
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .equals("file.id", ready.id.to_string())
-        .equals("file.name", "snow.tif")
-        .equals("file.size", "1.2 MB")
-        .equals("latest.status", "failed")
-        .equals("latest.name", "broken.tif")
-        .equals("latest.reason", "This file has no coordinate system");
+        .equals("file.ready.id", ready.id.to_string())
+        .equals("file.ready.name", "snow.tif")
+        .equals("file.ready.size", "1.2 MB")
+        .equals("uploads.latest.status", "failed")
+        .equals("uploads.latest.name", "broken.tif")
+        .equals("uploads.latest.reason", "This file has no coordinate system");
 
     let page = app.get(&url).acting_as(&colleague).await;
     page.assert_inertia()
-        .equals("file.id", ready.id.to_string())
-        .equals("latest", None::<()>);
+        .equals("file.ready.id", ready.id.to_string())
+        .equals("uploads.latest", None::<()>);
     assert!(!page.text().contains("broken.tif"));
     assert!(!page.text().contains("coordinate system"));
 
@@ -179,8 +179,8 @@ async fn a_file_that_is_not_ready_is_not_offered(app: Application) -> laravel::R
             .acting_as(&owner)
             .await
             .assert_inertia()
-            .equals("file", None::<()>)
-            .equals("latest.status", name);
+            .equals("file.ready", None::<()>)
+            .equals("uploads.latest.status", name);
     }
 
     Ok(())
@@ -212,17 +212,17 @@ async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Applic
             .acting_as(person)
             .await
             .assert_inertia()
-            .equals("map.version_id", ready.id.to_string())
-            .equals("map.kind", "vector")
-            .equals("map.bounds", BOUNDS)
-            .equals("map.minzoom", 0)
-            .equals("map.maxzoom", 5)
-            .equals("map.range", None::<()>)
-            .equals("map.ramp", false)
-            .equals("map.layers.0.name", "countries")
-            .equals("map.layers.0.geometry", "polygon")
-            .equals("map.layers.0.too_small", 7)
-            .equals("map.complete_from", 3);
+            .equals("file.map.version_id", ready.id.to_string())
+            .equals("file.map.kind", "vector")
+            .equals("file.map.bounds", BOUNDS)
+            .equals("file.map.minzoom", 0)
+            .equals("file.map.maxzoom", 5)
+            .equals("file.map.range", None::<()>)
+            .equals("file.map.ramp", false)
+            .equals("file.map.layers.0.name", "countries")
+            .equals("file.map.layers.0.geometry", "polygon")
+            .equals("file.map.layers.0.too_small", 7)
+            .equals("file.map.complete_from", 3);
     }
 
     // Only the owner learns that rows of their table are not on the map.
@@ -231,7 +231,7 @@ async fn everyone_with_access_gets_what_a_map_of_a_vector_file_needs(app: Applic
             .acting_as(person)
             .await
             .assert_inertia()
-            .equals("map.layers.0.skipped", skipped);
+            .equals("file.map.layers.0.skipped", skipped);
     }
 
     Ok(())
@@ -262,11 +262,11 @@ async fn a_raster_of_values_offers_its_range_and_a_colour_ramp(app: Application)
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .equals("map.kind", "raster")
-        .equals("map.range.min", 150.0)
-        .equals("map.range.max", 1000.0)
-        .equals("map.ramp", true)
-        .has_count("map.layers", 0);
+        .equals("file.map.kind", "raster")
+        .equals("file.map.range.min", 150.0)
+        .equals("file.map.range.max", 1000.0)
+        .equals("file.map.ramp", true)
+        .has_count("file.map.layers", 0);
 
     Ok(())
 }
@@ -280,7 +280,7 @@ async fn there_is_no_map_without_a_ready_file_and_its_facts(app: Application) ->
 
     // Ready, but with no facts: the page still works.
     let page = app.get(&url).acting_as(&owner).await;
-    page.assert_inertia().equals("map", None::<()>);
+    page.assert_inertia().equals("file.map", None::<()>);
 
     update!(only {
         status: Status::Converting
@@ -290,7 +290,7 @@ async fn there_is_no_map_without_a_ready_file_and_its_facts(app: Application) ->
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .equals("map", None::<()>);
+        .equals("file.map", None::<()>);
 
     Ok(())
 }
