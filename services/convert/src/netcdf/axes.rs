@@ -170,11 +170,13 @@ impl File<'_> {
             let across = (stored(last) - stored(first)) / between;
             let edge = stored(first) - across / 2.0;
             // GDAL turns kilometres into metres for some systems.
+            let unit = self.dimension(name).and_then(|dimension| dimension.about("unit"));
+            let factors: &[f64] = if unit == Some("km") { &[1.0, 1000.0] } else { &[1.0] };
             let is_stored = |factor: &f64| {
                 let near = |a: f64, b: f64| (a - b * factor).abs() <= (across * factor).abs() / 100.0;
                 near(gdal[origin], edge) && near(gdal[step], across)
             };
-            if let Some(factor) = [1.0, 1000.0].into_iter().find(is_stored) {
+            if let Some(&factor) = factors.iter().find(|factor| is_stored(factor)) {
                 let across = (last - first) / between;
                 transform[origin] = (first - across / 2.0) * factor;
                 transform[step] = across * factor;

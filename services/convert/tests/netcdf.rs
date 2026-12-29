@@ -536,6 +536,30 @@ data:
     assert_close(&meta["bounds"], &[15.337, 48.258, 15.607, 48.438], 0.002);
     assert_eq!(on_map(&attempt.output("raster-0-0.tif"), 15.405, 48.39), 1.0);
 
+    // Whole kilometres in metres, which GDAL unpacks itself.
+    let thousands = netcdf(
+        &folder,
+        "thousands",
+        &fs::read_to_string(folder.path().join("packed-utm.cdl"))
+            .unwrap()
+            .split_once('{')
+            .unwrap()
+            .1
+            .trim_end()
+            .trim_end_matches('}')
+            .replace(
+                "y:scale_factor = -10000. ; y:add_offset = 5350000.",
+                "y:scale_factor = 1000. ; y:add_offset = 0.",
+            )
+            .replace(
+                "x:scale_factor = 10000. ; x:add_offset = 530000.",
+                "x:scale_factor = 1000. ; x:add_offset = 0.",
+            )
+            .replace("y = -1, 0 ; x = 0, 1 ;", "y = 5360, 5350 ; x = 530, 540 ;"),
+    );
+    let attempt = convert(&converter, &thousands);
+    assert_close(&attempt.meta()["bounds"], &[15.337, 48.258, 15.607, 48.438], 0.002);
+
     // As weather satellites write it, in angles seen from the satellite.
     let geostationary = netcdf(
         &folder,
