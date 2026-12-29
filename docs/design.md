@@ -97,7 +97,7 @@ flowchart TB
 - **Martin** is not needed at first, because vector tiles come from PMTiles files. It can be added later as a library for tiles straight from PostGIS.
 - **GDAL** is the one part not written in Rust. It reads far more formats, and has decades more use, than the Rust alternatives.
 - **Settings** that can change while the system runs are application-wide feature flags of Laravel, which keeps them in the database and reads them again for every request and job. A command on the server changes them. Administrators can also change those on a page that cannot open private data. Where email goes and how the institute signs people in stay with the command: whoever changes them could get into any account. So does the AI provider, because the titles of private datasets can go there. Environment variables hold only what the system needs to start.
-- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. There is no street map for now.
+- **MapLibre** draws the maps in the browser, inside React pages that Laravel serves through Inertia. The default background is an outline of the countries that comes with the app, so no outside service learns which place someone looks at. Readers can switch to a dark outline, or opt in to external basemaps (OpenStreetMap, satellite or terrain) on a dataset map.
 - **Laravel for Rust** is in beta: it was announced on 1 December 2026, and versions before 1.0 may break things. The project pins an exact version and upgrades in pull requests of their own.
 
 ## Large rasters and vectors
