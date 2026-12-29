@@ -113,7 +113,7 @@ export default function UploadForm({
             }
             if (error.reason === 'refused') {
                 // Another upload may have started since the page was opened.
-                router.reload({ only: ['unfinished', 'storage'] });
+                router.reload({ only: ['uploads.unfinished', 'uploads.storage'] });
             }
             setState({ step: 'stopped', error });
         }

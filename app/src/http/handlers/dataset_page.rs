@@ -1,0 +1,364 @@
+//! Builds the page of one dataset. Each part of the page is one prop with an object, built by one function here and
+//! drawn by one component in `resources/js/components/dataset-page/`.
+
+use laravel::auth::Auth;
+use laravel::axum::http::Method;
+use laravel::container::Inject;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::http::handlers::{datasets, exports};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Meta, User, ZenodoImport};
+use crate::policies::{DatasetPolicy, Visitor};
+use crate::services::collections;
+use crate::services::contact;
+use crate::services::details;
+use crate::services::imports;
+use crate::services::large_files::LargeFiles;
+use crate::services::questions;
+use crate::services::reasons;
+use crate::services::shares::Shares;
+use crate::services::sizes::readable_size;
+use crate::services::storage_use::Allowance;
+use crate::services::tiles::Tiles;
+use crate::services::{facts, map, openness, originals, reports, uploads, versions};
+use crate::settings::UploadLimit;
+
+/// What this person is to the dataset.
+struct Rights {
+    visitor: Visitor,
+    is_owner: bool,
+    can_edit: bool,
+}
+
+impl Rights {
+    async fn of(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Self> {
+        let visitor = Visitor::of(auth).await?;
+        let is_owner = visitor.can(DatasetPolicy::manage, dataset).await?;
+        let can_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
+
+        Ok(Self {
+            visitor,
+            is_owner,
+            can_edit,
+        })
+    }
+}
+
+/// The page of a dataset with one of the versions that this person may see.
+pub async fn of(
+    auth: &Auth<User>,
+    dataset: Dataset,
+    latest: Option<Value>,
+    version: Option<DatasetVersion>,
+    tiles: &Tiles,
+    files: Inject<LargeFiles>,
+    request: &Request,
+) -> laravel::Result<Page> {
+    let rights = Rights::of(auth, &dataset).await?;
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let mut shares = Shares::of(&rights.visitor, &dataset).await?;
+
+    // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
+    let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
+    if withdrawn.is_none() {
+        name_in_shared_links(&dataset).await?;
+    }
+    let ready = version.as_ref().filter(|_| withdrawn.is_none() || rights.can_edit);
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        let version_id = ready.as_ref().map(|version| version.id);
+        AccessLog::opened(&rights.visitor, Some(&request.ip_network()), &dataset, version_id).await?;
+    }
+
+    let mut dataset_shown = details::shown(&dataset, &owner);
+    dataset_shown["open_to_assistants"] = rights.is_owner.then_some(dataset.open_to_assistants).into();
+    let project = shares.project.take();
+
+    Ok(inertia::render(
+        "datasets/show",
+        props! {
+            "dataset" => dataset_shown,
+            project,
+            "viewer" => viewer(&rights, &dataset).await?,
+            "versions" => history(&rights, &dataset, version.as_ref(), ready).await?,
+            "file" => file(&rights, ready, withdrawn, tiles, files).await?,
+            "uploads" => upload(&rights, &dataset, &owner, latest).await?,
+            "owner" => for_owner(&rights, shares),
+        },
+    ))
+}
+
+/// What this person may do here.
+async fn viewer(rights: &Rights, dataset: &Dataset) -> laravel::Result<Value> {
+    Ok(json!({
+        "is_owner": rights.is_owner,
+        "can_edit": rights.can_edit,
+        "is_favourite": is_favourite(&rights.visitor, dataset).await?,
+        "can_contact": contact::is_offered_to(&rights.visitor, dataset).await?,
+        "opened_until": dataset.opened_until(&rights.visitor).await?,
+    }))
+}
+
+/// The version on the page, all that this person may see, and what releasing it would open.
+async fn history(
+    rights: &Rights,
+    dataset: &Dataset,
+    shown: Option<&DatasetVersion>,
+    ready: Option<&DatasetVersion>,
+) -> laravel::Result<Value> {
+    let all = versions::listed(dataset.id, &rights.visitor).get().await?;
+    let all: Vec<_> = all.iter().map(|version| listed(version, rights.can_edit)).collect();
+    let shown = match shown {
+        Some(version) => {
+            let mut shown = listed(version, rights.can_edit);
+            shown["address"] = route!(datasets::version, dataset.id, version.number)?.into();
+            Some(shown)
+        }
+        None => None,
+    };
+    let to_release = match ready {
+        Some(version) if rights.can_edit && version.released_at.is_none() && version.withdrawn_at.is_none() => {
+            Some(openness::contents(version).await?)
+        }
+        _ => None,
+    };
+
+    Ok(json!({ "shown": shown, "all": all, "to_release": to_release }))
+}
+
+/// What the version on the page holds: the file, what came with it and the map. Nothing of a withdrawn one for those
+/// who may not edit the dataset.
+async fn file(
+    rights: &Rights,
+    ready: Option<&DatasetVersion>,
+    withdrawn: Option<Value>,
+    tiles: &Tiles,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Value> {
+    let map = match ready {
+        Some(version) => map::of(tiles, files, version, rights.can_edit)
+            .await
+            .map(|drawn| drawn.map),
+        None => None,
+    };
+    let attachments = match ready {
+        Some(version) => imports::attachments_of(version.id).await?,
+        None => Vec::new(),
+    };
+    let attachments: Vec<_> = attachments
+        .iter()
+        .map(|attachment| {
+            json!({
+                "id": attachment.id,
+                "name": attachment.name,
+                "size": readable_size(attachment.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect();
+    let ready = ready.map(|version| {
+        // Nothing while the file is not ready, or if its facts cannot be read, which the map says.
+        let facts = Meta::of(version).ok().map(|meta| facts::of(&meta));
+        json!({
+            "id": version.id,
+            "name": version.original_name,
+            "size": readable_size(version.size_bytes.unsigned_abs()),
+            // Rasters have none, nor do files from before tables were kept.
+            "has_table": questions::layers(version).is_ok(),
+            "uploaded_at": version.created_at,
+            "facts": facts,
+            "exports": exports::offered(version),
+        })
+    });
+
+    Ok(json!({ "ready": ready, "withdrawn": withdrawn, "attachments": attachments, "map": map }))
+}
+
+/// What uploading a file needs, and what became of the newest one. Empty but for the limit for those who may not edit.
+async fn upload(rights: &Rights, dataset: &Dataset, owner: &User, latest: Option<Value>) -> laravel::Result<Value> {
+    let unfinished = if rights.can_edit {
+        unfinished(dataset).await?
+    } else {
+        Vec::new()
+    };
+    // An editor's files take the owner's storage too, but how much is left is only for the owner to know.
+    let storage = if rights.is_owner {
+        Some(Allowance::of(owner).await?.shown())
+    } else {
+        None
+    };
+    let limit = UploadLimit::current().await?.bytes();
+
+    Ok(json!({
+        "latest": latest,
+        "storage": storage,
+        "unfinished": unfinished,
+        "limit": { "max_bytes": limit, "max_size": readable_size(limit) },
+    }))
+}
+
+/// Who else gets to see the dataset, which only its owner is told.
+fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
+    rights.is_owner.then(|| {
+        json!({
+            "seen_by": shares.seen_by,
+            "agreed_access": shares.agreed_access,
+            "public_from": shares.public_from,
+            "grants": shares.grants,
+            "groups": shares.groups,
+            "invitations": shares.invitations,
+        })
+    })
+}
+
+/// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
+/// link. Only if guests can open the dataset, whoever asks: a page that its owner saves or forwards tells nothing.
+async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
+    if !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await? {
+        return Ok(());
+    }
+
+    let mut page = Head::new().title(&dataset.title);
+    let description = dataset.description.squish();
+    if !description.is_empty() {
+        page = page.description(description.limit(200));
+    }
+    head::merge(page);
+
+    Ok(())
+}
+
+/// What the page says about a version. Of a withdrawn one, others learn only that it is.
+fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
+    let is_open = version.withdrawn_at.is_none() || can_edit;
+
+    json!({
+        "number": version.number,
+        "name": is_open.then_some(&version.original_name),
+        "size": is_open.then(|| readable_size(version.size_bytes.unsigned_abs())),
+        "released_at": version.released_at,
+        "withdrawn_at": version.withdrawn_at,
+        "change_note": version.change_note.as_ref().filter(|_| is_open),
+        "checksum": version.checksum.as_ref().filter(|_| is_open),
+    })
+}
+
+/// The page of a collection of photos, with those that this person may see.
+pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request) -> laravel::Result<Page> {
+    let rights = Rights::of(auth, dataset).await?;
+    let Rights {
+        ref visitor,
+        is_owner,
+        can_edit,
+    } = rights;
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let shares = Shares::of(visitor, dataset).await?;
+    name_in_shared_links(dataset).await?;
+    // `HEAD` shows nothing.
+    if request.method() != Method::HEAD {
+        AccessLog::opened(visitor, Some(&request.ip_network()), dataset, None).await?;
+    }
+
+    let is_favourite = is_favourite(visitor, dataset).await?;
+    let can_contact = contact::is_offered_to(visitor, dataset).await?;
+    // Only those who may upload follow an upload and its conversion.
+    let latest = followed(auth, dataset).await?;
+    let photos = collections::summary(visitor, dataset).await?;
+    let reports = reports::count_waiting(visitor, Some(dataset)).await?;
+    let originals_ending = if is_owner {
+        originals::ending(dataset).await?
+    } else {
+        None
+    };
+
+    Ok(inertia::render(
+        "datasets/collection",
+        props! {
+            "dataset" => details::shown(dataset, &owner),
+            is_owner,
+            can_edit,
+            is_favourite,
+            can_contact,
+            "report_form" => reports::form(visitor, can_edit).await?,
+            reports,
+            photos,
+            "keep_originals" => is_owner.then_some(dataset.keep_originals),
+            originals_ending,
+            "uploads" => upload(&rights, dataset, &owner, latest).await?,
+            "project" => shares.project,
+            "seen_by" => shares.seen_by,
+            "agreed_access" => shares.agreed_access,
+            "public_from" => shares.public_from,
+            "grants" => shares.grants,
+            "groups" => shares.groups,
+            "invitations" => shares.invitations,
+        },
+    ))
+}
+
+/// Nothing for those who keep no favourites, such as guests.
+async fn is_favourite(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<bool>> {
+    match visitor.account() {
+        Some(user) => Favourite::is_marked(user.id, dataset.id).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The newest version, for those who may upload: they follow its conversion, and learn why one failed.
+///
+/// Read this before the file or the photos. The page asks again until this says `ready`, so if the conversion ended
+/// between the two reads, it would stop with the content of a moment ago.
+pub async fn followed(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    if Visitor::of(auth).await?.can(DatasetPolicy::edit, dataset).await? {
+        latest(dataset).await
+    } else {
+        Ok(None)
+    }
+}
+
+/// The newest version, whatever became of it.
+async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    let version = DatasetVersion::query()
+        .filter(DatasetVersion::dataset_id.eq(dataset.id))
+        .order_by(DatasetVersion::number.desc())
+        .first()
+        .await?;
+
+    let Some(version) = version else {
+        return Ok(None);
+    };
+    // The row stays when an import fails, so it tells that from a failed conversion.
+    let is_import = ZenodoImport::find(version.id).await?.is_some();
+
+    Ok(Some(json!({
+            "is_import": is_import,
+            "status": version.status,
+            "name": version.original_name,
+            "reason": version.failure_reason.as_deref().map(reasons::in_readers_language),
+            // What an archive held besides new photos.
+            "duplicates": count(&version, "duplicates"),
+            "skipped": count(&version, "skipped"),
+    })))
+}
+
+/// The uploads that take up the owner's storage without having arrived, so that they can be given up.
+async fn unfinished(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
+    let versions = uploads::unfinished(dataset.id).await?;
+
+    Ok(versions
+        .iter()
+        .map(|version| {
+            json!({
+                "id": version.id,
+                "name": version.original_name,
+                "size": readable_size(version.size_bytes.unsigned_abs()),
+            })
+        })
+        .collect())
+}
+
+fn count(version: &DatasetVersion, name: &str) -> Option<u64> {
+    version.meta.as_ref()?.get(name)?.as_u64()
+}

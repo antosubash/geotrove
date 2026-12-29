@@ -266,12 +266,16 @@ async fn counts_leave_out_what_a_visitor_does_not_get(app: Application) -> larav
 
     let props = page(&app, &people.dataset, Some(&people.colleague)).await.json()["props"].clone();
     assert_eq!(props["photos"]["failed"]["count"], 0);
-    for name in ["keep_originals", "latest", "storage", "seen_by", "agreed_access"] {
+    for name in ["keep_originals", "seen_by", "agreed_access"] {
         assert!(props[name].is_null(), "{name}");
     }
-    for name in ["grants", "groups", "invitations", "unfinished"] {
+    for name in ["latest", "storage"] {
+        assert!(props["uploads"][name].is_null(), "{name}");
+    }
+    for name in ["grants", "groups", "invitations"] {
         assert_eq!(props[name], json!([]), "{name}");
     }
+    assert_eq!(props["uploads"]["unfinished"], json!([]));
     Ok(())
 }
 

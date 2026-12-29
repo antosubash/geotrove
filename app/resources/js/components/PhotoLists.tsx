@@ -117,7 +117,7 @@ export function FailedPhotos({ list }: { list: PhotoList }) {
                             focusAfter={() => rows.current}
                             onDelete={async () => {
                                 await deleteNow(photo);
-                                router.reload({ only: ['photos', 'storage'] });
+                                router.reload({ only: ['photos', 'uploads.storage'] });
                             }}
                         />
                     </li>

@@ -58,12 +58,11 @@ async fn guests_open_everything_of_a_public_dataset(app: Application) -> laravel
         let page = as_person(app.get(format!("/datasets/{}", people.dataset.id)), person).await;
         page.assert_ok()
             .assert_inertia()
-            .equals("is_owner", false)
-            .equals("file.id", version.id.to_string())
-            .equals("map.version_id", version.id.to_string())
-            .equals("grants", json!([]))
-            .equals("invitations", json!([]))
-            .equals("latest", json!(null));
+            .equals("viewer.is_owner", false)
+            .equals("file.ready.id", version.id.to_string())
+            .equals("file.map.version_id", version.id.to_string())
+            .equals("owner", json!(null))
+            .equals("uploads.latest", json!(null));
         as_person(app.get(tile(&version)), person).await.assert_ok();
         for url in [
             format!("/versions/{}/download", version.id),

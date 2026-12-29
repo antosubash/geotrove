@@ -108,19 +108,17 @@ async fn an_editor_sees_what_they_can_do_and_nothing_of_the_owner(app: Applicati
     let url = format!("/datasets/{}", dataset.id);
     let page = app.get(&url).acting_as(&person).await;
     page.assert_inertia()
-        .equals("is_owner", false)
-        .equals("can_edit", true)
-        .equals("latest.name", "snow.tif")
-        .equals("grants", json!([]))
-        .equals("invitations", json!([]))
-        .equals("agreed_access", json!(null))
+        .equals("viewer.is_owner", false)
+        .equals("viewer.can_edit", true)
+        .equals("uploads.latest.name", "snow.tif")
+        .equals("owner", json!(null))
         .equals("dataset.open_to_assistants", json!(null));
     assert!(!page.text().contains(&viewer.email) && !page.text().contains(&owner.email));
 
     let page = app.get(&url).acting_as(&viewer).await;
     page.assert_inertia()
-        .equals("can_edit", false)
-        .equals("latest", json!(null));
+        .equals("viewer.can_edit", false)
+        .equals("uploads.latest", json!(null));
 
     Ok(())
 }
@@ -214,7 +212,7 @@ async fn an_editor_whose_time_is_up_cannot_go_on_with_an_upload(app: Application
         app.delete(&give_up).acting_as(&person).await.assert_not_found();
 
         let page = app.get(format!("/datasets/{}", dataset.id)).acting_as(&owner).await;
-        let shown = page.assert_inertia().prop("unfinished.0.id").cloned();
+        let shown = page.assert_inertia().prop("uploads.unfinished.0.id").cloned();
         assert_eq!(shown, Some(json!(id)), "the owner needs it to give the upload up");
         if finishes {
             app.post(&complete).acting_as(&owner).await.assert_no_content();
