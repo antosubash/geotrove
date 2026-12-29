@@ -9,10 +9,11 @@ import Chart from '@/components/Chart';
 import MapKeys from '@/components/MapKeys';
 import Markdown from '@/components/Markdown';
 import PresentationMap, { type DrawnMap } from '@/components/PresentationMap';
+import StoryPhoto from '@/components/StoryPhoto';
 import { kindOf } from '@/lib/chart';
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import { mapLayers, type ContentLayer, type Source } from '@/lib/presentation';
+import { mapLayers, type ContentLayer, type Source, type PhotoAbout } from '@/lib/presentation';
 import { anchorOf, cameraOf, layersAt, sectionAt, sectionOfHash, type ReadSection } from '@/lib/story';
 
 interface Props {
@@ -20,9 +21,11 @@ interface Props {
     content: { layers?: ContentLayer[]; view?: MapVersion['bounds'] | null; sections: ReadSection[] };
     maps: Record<string, MapVersion>;
     sources: Source[];
+    /** By the id of the photo. */
+    photos: Record<string, PhotoAbout>;
 }
 
-export default function Story({ id, content, maps, sources }: Props) {
+export default function Story({ id, content, maps, sources, photos }: Props) {
     const { sections } = content;
     const [active, setActive] = useState(0);
     const list = useRef<HTMLDivElement>(null);
@@ -175,6 +178,7 @@ export default function Story({ id, content, maps, sources }: Props) {
                         className="flex min-h-[40dvh] flex-col gap-4 last:min-h-[60dvh]"
                     >
                         {section.text && <Markdown text={section.text} />}
+                        {section.photo && <StoryPhoto photo={section.photo} about={photos[section.photo.image_id]} />}
                         {section.chart && (
                             <Chart chart={section.chart} kind={kindOf(section.chart.question)} presentationId={id} />
                         )}

@@ -97,6 +97,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The author of a dashboard adds numbers, charts, texts and a map as tiles, orders them and gives each half or the full width; readers see them in that order, also on a phone and on paper.
 - The text of a map may use headings, bold, italics, lists and links.
 - Someone writes a story: sections with a text, a chart and a view of its one map. Readers scroll through them and the map follows, on a phone too.
+- A section of a story can show a photo of a collection, with its licence and credit. Each reader gets only the photos that they can open and that nothing hides.
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.
 - The author of a map chooses which variable and time step of a NetCDF file a layer shows, and which parts of a vector file.
 - The author of a map gives a layer colours of its own on that map, without changing the dataset.

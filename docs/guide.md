@@ -97,7 +97,7 @@ Owners can also delete the whole dataset. That cannot be undone.
 
 ## Tell a story
 
-Choose **Maps**, create a story and add its datasets. Then add sections. Each section has a text and can hold one chart from the rows of a dataset. Move the map in the section to the place that it should show, choose **Use this view**, and switch the layers that readers see there. Publish the story in a project when it is ready. Readers scroll through the text, and the map follows. A link copied while reading opens the story at that section.
+Choose **Maps**, create a story and add its datasets. Then add sections. Each section has a text and can hold one chart from the rows of a dataset and one photo. The photo is one of a collection that you may open, and shows its licence and credit; describe what is in it for those who cannot see it. Readers get only the photos that they could open in the collection, and a photo that is withheld, reported, deleted or waiting for a new check is gone from the story at once. Before publishing, you see which photos some readers will miss. Move the map in the section to the place that it should show, choose **Use this view**, and switch the layers that readers see there. Publish the story in a project when it is ready. Readers scroll through the text, and the map follows. A link copied while reading opens the story at that section.
 
 ## Show a map on another website
 

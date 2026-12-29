@@ -42,6 +42,7 @@ pub async fn show(
     let guest = Visitor::in_browser(None);
     let sources = presentations::sources(&guest, &content).await?;
     let maps = presentations::maps(&guest, &content, &tiles, &files).await?;
+    let photos = presentations::photos(&guest, &content).await?;
 
     Ok(inertia::render(
         "reviews/show",
@@ -51,6 +52,7 @@ pub async fn show(
             content,
             sources,
             maps,
+            photos,
         },
     ))
 }

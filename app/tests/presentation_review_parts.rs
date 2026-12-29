@@ -2,7 +2,7 @@
 //! later. `presentation_reviews.rs` tests the review itself.
 mod support;
 
-use app::models::{PresentationKind, ProjectAccess, Review, Role, User};
+use app::models::{Image, PresentationKind, ProjectAccess, Review, Role, User};
 use app::policies::Visitor;
 use app::services::presentations;
 use app::services::tokens::Holder;
@@ -10,6 +10,7 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::assistants::token;
+use support::photos::{archive_of, check, photo};
 use support::presentation_reviewing::{Case, open_to_everyone};
 use support::presentations::{KINDS, content_with, now, vector_of};
 use support::{dataset_of, member, project_of, user, vector};
@@ -161,6 +162,52 @@ async fn charts_answer_only_for_what_was_seen(app: Application) -> laravel::Resu
     assert_eq!(chart(published("open"), None).await, 200);
     assert_eq!(chart(published("closed"), None).await, 404);
     assert_eq!(chart(published("closed"), Some(&case.author)).await, 200);
+
+    Ok(())
+}
+
+/// Photos too, whose collection opens after the review.
+#[laravel::test]
+async fn a_collection_that_opens_later_adds_no_photo_for_everyone(app: Application) -> laravel::Result<()> {
+    let case = Case::new(app, PresentationKind::Story, &json!({ "title": "Harvest" })).await?;
+    let (open, closed) = (dataset_of(&case.author).await?, dataset_of(&case.author).await?);
+    let mut sections = Vec::new();
+    let mut images: Vec<Image> = Vec::new();
+    for (name, dataset) in [("open", &open), ("closed", &closed)] {
+        let image = photo(&archive_of(dataset).await?, "harvest.jpg", None).await?;
+        check(&image).await?;
+        // With words, so that the section stays without its photo.
+        sections.push(json!({ "id": format!("section-{name}"), "text": "In June.",
+            "photo": { "id": format!("photo-{name}"), "image_id": image.id, "description": "Stubble" } }));
+        images.push(image);
+    }
+    open_to_everyone(&open).await?;
+    let mut made = now(&case.made).await?;
+    update!(made {
+        draft: json!({ "title": "Harvest", "sections": sections })
+    })
+    .await?;
+
+    let review = case.send().await?;
+    let page = case.page(&review, &case.reviewer).await;
+    let about = page
+        .assert_ok()
+        .assert_inertia()
+        .prop("photos")
+        .cloned()
+        .expect("the photos");
+    let named: Vec<_> = about.as_object().expect("by photo").keys().cloned().collect();
+    assert_eq!(named, [images[0].id.to_string()]);
+    assert!(!page.text().contains(&images[1].id.to_string()));
+    case.approve(&review).await.assert_valid(&[]);
+    let approved = case.read_by(None).await.expect("it is public");
+    assert!(approved.to_string().contains("photo-open"), "{approved}");
+    assert!(!approved.to_string().contains("photo-closed"), "{approved}");
+
+    open_to_everyone(&closed).await?;
+    assert_eq!(case.read_by(None).await, Some(approved));
+    let whole = case.read_by(Some(&case.author)).await.expect("it is theirs");
+    assert!(whole.to_string().contains("photo-closed"), "{whole}");
 
     Ok(())
 }

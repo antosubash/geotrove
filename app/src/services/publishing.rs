@@ -12,7 +12,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde_json::Value;
 
-use super::presentations::note_versions;
+use super::presentations::note_parts;
 use super::reviews::{self, Wanted};
 use crate::models::{Presentation, Project, ProjectAccess, User};
 use crate::policies::Visitor;
@@ -112,7 +112,7 @@ async fn publish_as(
         .await?;
         // It may have been sent while someone had to look at it, or for another project.
         reviews::end_for_presentation(id).await?;
-        note_versions(&presentation).await?;
+        note_parts(&presentation).await?;
 
         Ok(true)
     })
@@ -131,7 +131,7 @@ async fn end(presentation: &mut Presentation) -> laravel::Result<()> {
     })
     .await?;
 
-    note_versions(presentation).await
+    note_parts(presentation).await
 }
 
 /// Ends the publishing for its author or for the owner of the project.

@@ -11,7 +11,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::models::{Project, Review, Style, User};
+use crate::models::{Image, Project, Review, Style, User};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -60,6 +60,8 @@ pub struct Presentation {
     pub versions: HasMany<PresentationVersion>,
     #[has_many]
     pub reviews: HasMany<Review>,
+    #[has_many]
+    pub photos: HasMany<PresentationPhoto>,
 }
 
 impl Presentation {
@@ -85,6 +87,19 @@ pub struct PresentationVersion {
     pub version_id: Uuid,
     pub in_draft: bool,
     pub in_published: bool,
+}
+
+/// Which photos the contents of a presentation name, as [`PresentationVersion`] notes its versions.
+#[model]
+pub struct PresentationPhoto {
+    pub id: u64,
+    pub presentation_id: Uuid,
+    pub image_id: Uuid,
+    pub in_draft: bool,
+    pub in_published: bool,
+
+    #[belongs_to]
+    pub image: BelongsTo<Image>,
 }
 
 /// What the file answered to the question of a chart. A version never changes, so the answer does not either.
@@ -173,9 +188,16 @@ pub struct Section {
     pub photo: Option<Photo>,
 }
 
-/// Nobody can choose a photo yet.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub enum Photo {}
+/// A photo of a collection that a section shows. Its licence and credit come from the photo itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Photo {
+    pub id: String,
+    pub image_id: Uuid,
+    /// What is in it, for those who cannot see it.
+    #[serde(default)]
+    pub description: String,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -250,6 +272,22 @@ impl Content {
         of_layers.chain(self.charts().map(|chart| chart.version_id)).collect()
     }
 
+    pub fn photos(&self) -> impl Iterator<Item = &Photo> {
+        self.sections.iter().filter_map(|section| section.photo.as_ref())
+    }
+
+    /// Every photo that a part of it shows.
+    pub fn images(&self) -> BTreeSet<Uuid> {
+        self.photos().map(|photo| photo.image_id).collect()
+    }
+
+    /// Leaves out each photo that is not kept.
+    pub fn keep_photos(&mut self, is_kept: impl Fn(&Uuid) -> bool) {
+        for section in &mut self.sections {
+            section.photo.take_if(|photo| !is_kept(&photo.image_id));
+        }
+    }
+
     /// The ids of all parts.
     pub fn ids(&self) -> Vec<&str> {
         let layers = self.layers.iter().map(|layer| &layer.id);
@@ -260,6 +298,7 @@ impl Content {
             .chain(sections)
             .chain(tiles)
             .chain(self.charts().map(|chart| &chart.id))
+            .chain(self.photos().map(|photo| &photo.id))
             .map(String::as_str)
             .collect()
     }
@@ -273,6 +312,9 @@ impl Content {
     pub fn keep_parts(&mut self, ids: &HashSet<String>) {
         self.keep_where(|layer| ids.contains(&layer.id), |chart| ids.contains(&chart.id));
         self.sections.retain(|section| ids.contains(&section.id));
+        for section in &mut self.sections {
+            section.photo.take_if(|photo| !ids.contains(&photo.id));
+        }
         self.tiles.retain(|tile| ids.contains(&tile.id));
     }
 
@@ -350,6 +392,9 @@ impl Content {
                 .collect();
             if let Some(chart) = &mut section.chart {
                 rename(&mut chart.id);
+            }
+            if let Some(photo) = &mut section.photo {
+                rename(&mut photo.id);
             }
         }
         for tile in &mut self.tiles {
