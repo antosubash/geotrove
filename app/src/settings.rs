@@ -11,6 +11,7 @@ mod help;
 mod institute;
 mod mail;
 mod privacy;
+mod review;
 mod secret;
 mod uploads;
 mod warnings;
@@ -27,6 +28,7 @@ pub use self::help::HelpContact;
 pub use self::institute::{Google, Institute, Microsoft, OPENID, OpenId, System};
 pub use self::mail::{Encryption, MailServer};
 pub use self::privacy::PrivacyNotice;
+pub use self::review::Reviewers;
 pub use self::secret::Secret;
 pub use self::uploads::UploadLimit;
 pub use self::warnings::{FreePercent, Hours};
@@ -85,6 +87,12 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "Whether everyone who logs in with a password must use two-step sign-in. People without it can then only \
              set it up, and their access tokens wait until they have. People who have only \
              an institute account and no password here are not asked"
+        }
+        "reviewers" => {
+            "The name of a group whose members look at a dataset before everyone may see or find it, and at each \
+             version of it before its release. They see it from the moment its owner sends it until they decide. \
+             Administrators never review. What waits already stays with the group that it was sent to. Not set: \
+             nobody has to look"
         }
         "help_contact" => {
             "Whom to ask for help, as the help page and the form that reports a photo say it, such as a sentence with an email address, of up to 500 \
@@ -171,7 +179,8 @@ pub fn is_secret(name: &str) -> bool {
 
 /// Whether administrators may change it on their page. The others can only be changed on the server: whoever decides
 /// where email goes gets the links that reset passwords, and could open private data with them. `require_two_step` is
-/// about signing in too, but it opens nothing in either position.
+/// about signing in too, but it opens nothing in either position. Those in the group of `reviewers` see data before it
+/// is public.
 pub fn is_open_to_administrators(name: &str) -> bool {
     can_be_off(name)
         || is_text(name)
@@ -248,7 +257,7 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
     }
     let value = if is_secret(setting.name()) {
         serde_json::to_value(Secret::new(text)?)?
-    } else if is_text(setting.name()) {
+    } else if is_text(setting.name()) || setting.name() == "reviewers" {
         Value::from(text)
     } else {
         match serde_json::from_str(text) {
@@ -308,6 +317,11 @@ pub fn open_registration() -> bool {
 #[flag]
 pub fn require_two_step() -> bool {
     false
+}
+
+#[flag]
+pub fn reviewers() -> Option<Reviewers> {
+    None
 }
 
 #[flag]
