@@ -25,20 +25,53 @@ export interface Values {
 /** The copy for the map has all bands of a file with up to this many. */
 const KEPT_BANDS = 4;
 
-/** `at` says which map of a NetCDF file is on the page. The answer closes the popup, and its question. */
+/** One thing that a tap can tell of: the shape of a vector file that it found, or a raster to ask. */
+export type Target = { title?: string } & (
+    | { content: HTMLElement }
+    | {
+          versionId: string;
+          style: Style | null;
+          at?: MapAt;
+          /** Outside these the raster is not asked. */
+          bounds?: [number, number, number, number];
+      }
+);
+
+/** A tap on a raster alone. `at` says which map of a NetCDF file is on the page. */
 export function showValues(
     map: Map,
     versionId: string,
     style: () => Style | null,
     at: () => MapAt | undefined = () => undefined,
 ): () => void {
+    return showTaps(map, () => [{ versionId, style: style(), at: at() }]);
+}
+
+/**
+ * A tap shows what the highest of `targets` has at that place: a shape, or the values of a raster that has one
+ * there. The answer closes the popup, and its question.
+ */
+export function showTaps(map: Map, targets: (place: LngLat) => Target[]): () => void {
     let popup: Popup | undefined;
     let asking: AbortController | undefined;
     const back = () => map.getCanvas().focus({ preventScroll: true });
+    const close = () => {
+        asking?.abort();
+        // The focus stays where it is, such as on the time slider, unless it was in the popup that goes.
+        if (!popup?.getElement()?.contains(document.activeElement)) popup?.off('close', back);
+        popup?.remove();
+    };
 
-    const ask = async (place: LngLat) => {
+    const ask = async (place: LngLat, found: Target[]) => {
         popup?.remove();
         asking?.abort();
+        const top = found[0];
+        if (!top) return;
+        if ('content' in top) {
+            popup = openPopup(map, place, titled(top.title, top.content));
+
+            return;
+        }
         const { signal } = (asking = new AbortController());
         const box = document.createElement('div');
         box.className = 'pr-6 text-sm text-zinc-900';
@@ -49,27 +82,32 @@ export function showValues(
         opened.on('close', back);
         popup = opened;
 
-        const answer = await valuesAt(versionId, place.wrap(), at(), signal);
+        const shown = await answerFrom(found, place.wrap(), signal);
         if (signal.aborted) {
             return;
         }
-        if (typeof answer === 'string') {
-            box.textContent = answer;
+        if (shown === undefined) {
+            opened.remove();
+
+            return;
+        }
+        if (typeof shown === 'string') {
+            box.textContent = shown;
         } else {
-            const shown = described(answer, style());
-            box.replaceChildren(popupContent(Object.keys(shown), shown));
+            box.replaceChildren(...shown);
         }
         // Chooses its side again: the answer is larger than the text before, and could reach out of the map.
         opened.setLngLat(place);
     };
 
     map.on('click', ({ lngLat, originalEvent }) => {
-        if (originalEvent.detail > 1) {
+        const found = targets(lngLat);
+        if (originalEvent.detail > 1 && found.some((target) => 'versionId' in target)) {
             // The second half of a double click, which zooms.
             asking?.abort();
             popup?.remove();
         } else {
-            void ask(lngLat);
+            void ask(lngLat, found);
         }
     });
     // A keyboard has no pointer, so it asks about the middle of the map.
@@ -77,17 +115,60 @@ export function showValues(
         if (event.key === 'Enter') {
             // Or the same key would also press the button that closes the popup, which gets the focus.
             event.preventDefault();
-            void ask(map.getCenter());
+            const place = map.getCenter();
+            void ask(place, targets(place));
         }
     });
     map.once('remove', () => asking?.abort());
 
-    return () => {
-        asking?.abort();
-        // The focus stays where it is, such as on the time slider, unless it was in the popup that goes.
-        if (!popup?.getElement()?.contains(document.activeElement)) popup?.off('close', back);
-        popup?.remove();
-    };
+    return close;
+}
+
+/**
+ * What the popup shows: the highest target that has something, or else what the highest raster says of having
+ * nothing. A text says why nothing can be told, and `undefined` that there is nothing to tell.
+ */
+async function answerFrom(
+    found: Target[],
+    place: { lng: number; lat: number },
+    signal: AbortSignal,
+): Promise<Node[] | string | undefined> {
+    let empty: Node[] | undefined;
+    for (const target of found) {
+        if ('content' in target) {
+            return [titled(target.title, target.content)];
+        }
+        if (target.bounds && !within(place, target.bounds)) continue;
+        const answer = await valuesAt(target.versionId, place, target.at, signal);
+        if (signal.aborted) return undefined;
+        if (typeof answer === 'string') return answer;
+        const shown = described(answer, target.style);
+        const list = popupContent(Object.keys(shown), shown);
+        const nodes = [titled(target.title, list)];
+        if (answer.inside && answer.values.some((value) => value !== null)) {
+            return nodes;
+        }
+        empty ??= nodes;
+    }
+
+    return empty;
+}
+
+function within({ lng, lat }: { lng: number; lat: number }, [west, south, east, north]: number[]): boolean {
+    return lng >= west! && lng <= east! && lat >= south! && lat <= north!;
+}
+
+/** The content with the name of its layer above it, where the map has several. */
+function titled(title: string | undefined, content: HTMLElement): HTMLElement {
+    if (!title) return content;
+    const box = document.createElement('div');
+    const heading = document.createElement('p');
+    heading.className = 'pr-6 text-sm font-semibold text-zinc-900 wrap-anywhere';
+    // A title comes from a person, so it is only ever text.
+    heading.textContent = title;
+    box.append(heading, content);
+
+    return box;
 }
 
 /** What the server says, or why it says nothing. */

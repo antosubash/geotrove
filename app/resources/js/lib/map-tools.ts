@@ -13,11 +13,17 @@ import {
 
 import './map-tools.css';
 
-export function addMapTools(map: Map, bounds: LngLatBoundsLike, fit: FitBoundsOptions): void {
+/** `bounds` and `fit` are read when the button is pressed. `label` names it where the map shows more than one. */
+export function addMapTools(
+    map: Map,
+    bounds: LngLatBoundsLike,
+    fit: FitBoundsOptions,
+    label: string = msg('Show the whole dataset'),
+): void {
     // Where a browser cannot do full screen, as on an iPhone, the control fills the window instead. It is told
     // so: left to find out by itself, it cannot always leave again.
     map.addControl(new FullscreenControl({ pseudo: !document.fullscreenEnabled }), 'top-right');
-    map.addControl(wholeDataset(bounds, fit), 'top-right');
+    map.addControl(wholeMap(bounds, fit, label), 'top-right');
     // Both in one corner, the coordinates above the scale: side by side they do not fit on a phone.
     map.addControl(new ScaleControl(), 'bottom-left');
     map.addControl(coordinates(), 'bottom-left');
@@ -35,7 +41,7 @@ export function coordinatesText({ lng, lat }: { lng: number; lat: number }): str
     return `${part(lat, msg('N'), msg('S'))}, ${part(lng, msg('E'), msg('W'))}`;
 }
 
-function wholeDataset(bounds: LngLatBoundsLike, fit: FitBoundsOptions): IControl {
+function wholeMap(bounds: LngLatBoundsLike, fit: FitBoundsOptions, label: string): IControl {
     const group = document.createElement('div');
 
     return {
@@ -43,7 +49,7 @@ function wholeDataset(bounds: LngLatBoundsLike, fit: FitBoundsOptions): IControl
             group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
             const button = document.createElement('button');
             button.type = 'button';
-            button.title = t('Show the whole dataset');
+            button.title = t(label);
             button.setAttribute('aria-label', button.title);
             button.className = 'map-whole';
             button.addEventListener('click', () => map.fitBounds(bounds, fit));

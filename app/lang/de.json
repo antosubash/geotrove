@@ -1271,6 +1271,7 @@
     "Show more": "Mehr anzeigen",
     "Show on a tap": "Beim Antippen zeigen",
     "Show the whole dataset": "Ganzen Datensatz anzeigen",
+    "Show the whole map": "Ganze Karte anzeigen",
     "Sign in": "Anmelden",
     "Sign up": "Registrieren",
     "Sign-in with any other OpenID Connect system: authorize_url, token_url, user_url, client_id, and if wanted name and staff_claim. Works once openid_client_secret is set too. The README has examples. Not set: no such button": "Anmeldung mit einem anderen OpenID-Connect-System: authorize_url, token_url, user_url, client_id und bei Bedarf name und staff_claim. Funktioniert, sobald auch openid_client_secret gesetzt ist. Beispiele stehen in der README. Nicht festgelegt: keine solche Schaltfläche",
