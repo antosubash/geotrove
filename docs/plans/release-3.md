@@ -312,7 +312,7 @@ A chart is one summary: a number, bars for groups, or a line over a column of nu
 
 **A line needs more than the summary can do today.** It gives at most 100 groups, those with the highest value first, which would draw the 100 highest days of a year as if they followed each other. So `crates/tables` learns to sort groups by their own value, and to group a date by day, month or year and a number by steps of equal size. The API and the MCP server gain the same. A line that would still have more points than an answer holds is refused, with the advice to take larger steps.
 
-Flux for React has no charts. [Recharts](https://recharts.github.io) (MIT, maintained) draws them; only pages with a chart load it. Each chart also has a table with the same numbers, as the usage page has.
+Flux for React has no charts. [Recharts](https://recharts.github.io) (MIT, maintained) draws the lines; only pages with a line load it. Bars are plain elements of the page, so that a long name takes as many rows as it needs, also on a phone. Each chart also has a table with the same numbers, as the usage page has.
 
 **Tests**
 

@@ -381,6 +381,43 @@ pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
         .collect())
 }
 
+/// The layers with a table and their columns, for a page on which someone chooses what to ask. The names of the types are
+/// those of the answers. Columns that cannot be asked about are left out, and so is everything of a version without tables.
+pub fn tables(version: &DatasetVersion) -> laravel::Result<Vec<Value>> {
+    if version.kind != Kind::Vector {
+        return Ok(Vec::new());
+    }
+    let Meta::Vector(meta) = Meta::of(version)? else {
+        return Ok(Vec::new());
+    };
+    let tables = meta.layers.iter().take(meta.tables).enumerate();
+
+    Ok(tables
+        .map(|(index, layer)| {
+            let columns = layer.source.columns.iter().filter_map(|column| {
+                let kind = type_of(&column.kind)?;
+
+                Some(json!({ "name": column.name, "type": kind }))
+            });
+
+            json!({ "layer": index + 1, "name": layer.name, "columns": columns.collect::<Vec<_>>() })
+        })
+        .collect())
+}
+
+/// What `geotrove_tables` calls a type of GDAL, or `None` if nobody can ask about it, such as a list.
+fn type_of(gdal: &str) -> Option<&'static str> {
+    Some(match gdal {
+        "Boolean" => "boolean",
+        "Integer" | "Integer64" | "Int16" => "integer",
+        "Real" | "Float32" => "number",
+        "Date" => "date",
+        "DateTime" => "time",
+        "String" => "text",
+        _ => return None,
+    })
+}
+
 /// The number of the layer, from 0.
 pub fn layer_of(version: &DatasetVersion, asked: Option<usize>) -> laravel::Result<usize> {
     let count = layers(version)?.len();

@@ -89,6 +89,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
 - People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open.
 - The page of a published map draws its layers, with a legend that switches each one, its text and its datasets.
+- A published story or dashboard shows numbers, bars and lines from the rows of a dataset, each with a table of the same numbers.
 - The text of a map may use headings, bold, italics, lists and links.
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.
 - Administrators are warned by email and on their screens when something breaks.
