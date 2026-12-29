@@ -35,7 +35,7 @@ type DraftMapProps = {
 };
 
 export default function DraftMap(props: DraftMapProps) {
-    const { content, state, change, keyOf, sources, maps, newer = {}, choices, onMap } = props;
+    const { content, state, change, keyOf, sources, maps, newer, choices, onMap } = props;
 
     // Datasets that were added since the page came, which the map does not have yet.
     const [added, setAdded] = useState<Source[]>([]);
@@ -53,7 +53,8 @@ export default function DraftMap(props: DraftMapProps) {
     const [offeredFor, setOfferedFor] = useState<string>();
     const reloadOffers = useLatestReload();
     useEffect(() => {
-        if (state === 'saved' && reading !== offeredFor) {
+        // Only the editor of a map offers newer versions.
+        if (newer && state === 'saved' && reading !== offeredFor) {
             reloadOffers({ only: ['newer'], onSuccess: () => setOfferedFor(reading) });
         }
     }, [state, reading, offeredFor]);
@@ -122,7 +123,7 @@ export default function DraftMap(props: DraftMapProps) {
                 sources={known}
                 maps={maps}
                 keyOf={keyOf}
-                newer={newer}
+                newer={newer ?? {}}
                 stale={reading !== offeredFor}
                 onTake={(id, offer) => {
                     setAdded((all) => [...all, offer.source]);
