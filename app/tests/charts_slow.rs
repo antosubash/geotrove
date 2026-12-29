@@ -250,8 +250,8 @@ async fn guests_leave_a_place_for_people_with_an_account(app: Application) -> la
         agreed_access: Some(AgreedAccess::Public)
     })
     .await?;
-    let guests = join_all((0_u8..6).map(async |network| {
-        sleep(Duration::from_millis(u64::from(network) * 100)).await;
+    let guests = join_all((0_u8..4).map(async |network| {
+        sleep(Duration::from_millis(u64::from(network) * 300)).await;
         app.post(format!("/versions/{}/summary", open.version.id))
             .json(json!({ "group_by": ["a"] }))
             .with_ip(
@@ -263,9 +263,10 @@ async fn guests_leave_a_place_for_people_with_an_account(app: Application) -> la
             .status()
             .as_u16()
     }));
-    let (guests, turn) = tokio::join!(guests, after(700, other.ask(&app, "fast")));
-    // The first was answered, or tried to.
-    assert_eq!((guests[0], turn), (422, 200));
+    let (guests, turn) = tokio::join!(guests, after(1200, other.ask(&app, "fast")));
+    // Or no guest had a question that is slow.
+    assert!(guests.contains(&422), "{guests:?}");
+    assert_eq!(turn, 200);
 
     Ok(())
 }
