@@ -1,0 +1,100 @@
+/** The datasets of a map, a story or a dashboard on one map. */
+
+import { Callout, Text } from '@fluxui-dev/react';
+import { useEffect, useRef, useState } from 'react';
+
+import NeedsTwoStep from '@/components/NeedsTwoStep';
+import type { MapLayer, MapVersion } from '@/lib/dataset-map';
+import { t } from '@/lib/i18n';
+
+type Loaded = typeof import('@/lib/dataset-map');
+
+type PresentationMapProps = {
+    /** From bottom to top. */
+    layers: MapLayer[];
+    /** West, south, east and north of what the map opens with. Without it, all layers. */
+    view: MapVersion['bounds'] | null;
+    /** The tiles of a layer were refused, and it is off the map. */
+    onLayerEnded: (id: string) => void;
+    /** Hears the zoom level of the map. */
+    onZoom?: (zoom: number) => void;
+};
+
+export default function PresentationMap({ layers, view, onLayerEnded, onZoom }: PresentationMapProps) {
+    const element = useRef<HTMLDivElement>(null);
+    const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createLayeredMap']>> }>();
+    const [problem, setProblem] = useState<'two-step' | 'failed' | null>(null);
+    // The layers as they are when the library has arrived.
+    const latest = useRef(layers);
+    latest.current = layers;
+
+    useEffect(() => {
+        let left = false;
+        let remove: (() => void) | undefined;
+        const open = async () => {
+            // Only pages with a map download the library.
+            const library = await import('@/lib/dataset-map');
+            if (left || !element.current) {
+                return;
+            }
+            let removed = false;
+            const map = await library.createLayeredMap(element.current, latest.current, {
+                view: view ?? undefined,
+                // Only two-step sign-in ends the whole map.
+                onEnded: () => {
+                    removed = true;
+                    setProblem('two-step');
+                },
+                onLayerEnded,
+            });
+            remove = () => {
+                if (!removed) map.remove();
+            };
+            if (left) {
+                remove();
+                return;
+            }
+            map.on('zoomend', () => onZoom?.(map.getZoom()));
+            onZoom?.(map.getZoom());
+            setDrawn({ library, map });
+        };
+        open().catch((error: unknown) => {
+            reportError(error);
+            setProblem('failed');
+        });
+
+        return () => {
+            left = true;
+            remove?.();
+        };
+    }, []);
+
+    // Compared as text, so that a page that asks again does not draw the same again.
+    const asked = JSON.stringify(layers);
+    useEffect(() => {
+        if (!problem) drawn?.library.setLayers(drawn.map, latest.current);
+    }, [asked, drawn, problem]);
+
+    if (problem === 'two-step') {
+        return <NeedsTwoStep />;
+    }
+    if (problem === 'failed') {
+        return (
+            <Callout variant="warning">
+                <Text>{t('The map cannot be shown in this browser')}</Text>
+            </Callout>
+        );
+    }
+
+    return (
+        // A wrapper, because the library's own styles set the map's position, and win over ours.
+        <div>
+            <div
+                ref={element}
+                role="region"
+                aria-label={t('Map of the datasets')}
+                className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
+            />
+        </div>
+    );
+}

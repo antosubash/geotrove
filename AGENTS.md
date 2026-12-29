@@ -36,6 +36,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
 - A tap on a raster shows the value of each band there.
+- Visitors can switch the basemap on a dataset map (light or dark outline by default, or opt-in OpenStreetMap, satellite or terrain) and adjust the opacity of a raster.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
@@ -57,6 +58,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People group datasets in projects with members, and owners of a project open it to its members or to everyone.
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
 - A link to a public dataset shows its title and description where it is shared.
+- The map of a public dataset can be shown on other websites, in a frame.
 - Datasets and projects can also be opened to all staff.
 - The owner of a dataset can let everyone find it, with its details but without its files, map or place.
 - People with an account ask the owner of such a dataset for access and accept their terms, and the owner grants or refuses it on a page.
@@ -85,7 +87,8 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Those who check a collection get an email at once when a report hides a photo, and at most one a day about other reports.
 - People see on a page what became of the photos that they have reported.
 - The original of a photo is deleted 30 days after the check, unless its owner keeps the originals; an email tells the owner a week before.
-- People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open. The pages only show its texts so far, and nothing in the menu leads there.
+- People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open. Nothing in the menu leads there yet.
+- The page of a published map draws its layers, with a legend that switches each one, its text and its datasets.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.
@@ -114,7 +117,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, one without the right for the action, or one whose owner must first set up two-step sign-in may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
 - Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. `found_or_404` is only for the page of a dataset and of a version: whoever may only find a dataset reads its details there and in the list of the catalog, and gets 404 everywhere else. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
-- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it. The one of `/public` does not, because it never looks at who asks.
+- While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it. Those of `/public` and `/embed` do not, because they never look at who asks.
 - A map, a story or a dashboard never opens a dataset. `app/src/policies/presentation.rs` decides who may read, change or take down one, and `presentations::shown_to` makes what a reader gets: it leaves out each layer, chart and photo that this reader could not open without it. Send no content that has not gone through it, except a draft to whoever writes it, and never say that something was left out, nor how much.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
 - The administration screens show no title, file name or id of a dataset, and `administrators_only` guards them all. An administrator sees private data only through `openings::open`, which writes the reason to the log of its owner in the same transaction, or one reported photo at a time through `reports::open`, which writes that there too. Whatever they cannot open answers like a dataset that does not exist.

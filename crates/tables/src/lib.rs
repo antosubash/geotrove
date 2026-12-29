@@ -11,10 +11,14 @@ mod export;
 mod filter;
 mod process;
 mod rows;
+mod step;
 mod summary;
 mod table;
 
-pub use ask::{Calculation, Filter, MOST_FILTERS, MOST_ROWS, RowsAsked, Sort, Summary, SummaryAsked, Test};
+pub use ask::{
+    Calculation, Filter, GroupBy, MOST_FILTERS, MOST_ROWS, RowsAsked, Sort, Span, Step, Stepped, Summary, SummaryAsked,
+    Test,
+};
 pub use export::{ExportAsked, Format};
 pub use process::{Input, Line, MOST_MEMORY, Question, Task, answer_question, in_limited_process, limit_time, say};
 pub use rows::Rows;

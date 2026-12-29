@@ -37,6 +37,7 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes)
                 .routes(routes::mcp::routes)
                 .routes(routes::public::routes)
+                .routes(routes::embed::routes)
                 .health("/up");
         })
         .with_head(|head, config| {

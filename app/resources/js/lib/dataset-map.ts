@@ -2,6 +2,7 @@
 
 import { Map, type LngLat, type StyleSpecification } from 'maplibre-gl';
 
+import { type BasemapId, DEFAULT_BASEMAP } from '@/lib/basemaps';
 import { msg } from '@/lib/i18n';
 import { createLayer, drawLayer, dropLayer, partsOf, sourceOf, tileUrl, type Layer } from '@/lib/map-layer';
 import { addMapTools } from '@/lib/map-tools';
@@ -101,6 +102,7 @@ interface State {
     bounds: Bounds;
     fit: { padding: number; maxZoom: number };
     view?: MapVersion['bounds'];
+    basemap: BasemapId;
 }
 
 const states = new WeakMap<Map, State>();
@@ -203,6 +205,7 @@ function createMap(
         ],
         fit: { padding: 24, maxZoom: 4 },
         view,
+        basemap: DEFAULT_BASEMAP,
     };
 
     function refused(layer: Layer, status: number): void {
@@ -368,12 +371,13 @@ function reorder(map: Map, wanted: string[]): void {
     }
 }
 
-function composed({ layers }: Pick<State, 'layers'>): StyleSpecification {
+function composed({ layers, basemap }: Pick<State, 'layers' | 'basemap'>): StyleSpecification {
     const shown = layers.filter((layer) => layer.shown);
 
     return overOutline(
         Object.fromEntries(shown.map((layer) => [layer.source, sourceOf(layer)])),
         shown.flatMap(partsOf),
+        basemap,
     );
 }
 
@@ -460,10 +464,32 @@ export function drawLatest(map: Map, version: MapVersion, look?: Look, onDrawn?:
     if (layer) drawLayer(map, layer, { version, look, onDrawn }, () => states.get(map)!.close());
 }
 
+/** Switches the background map. The map keeps its place and its dataset tiles. */
+export function setBasemap(map: Map, basemap: BasemapId): void {
+    const state = states.get(map);
+    if (!state || state.over || state.basemap === basemap) return;
+    state.basemap = basemap;
+    redraw(map);
+}
+
+/** Changes how opaque the dataset layer is drawn, from 0 to 1. */
+export function setOpacity(map: Map, opacity: number): void {
+    const layer = only(map);
+    const clamped = Math.max(0, Math.min(1, opacity));
+    if (!layer || layer.opacity === clamped) return;
+    layer.opacity = clamped;
+    redraw(map);
+}
+
 /** The style of a map with this version alone. */
-export function datasetStyle(version: MapVersion, scheme: string, off?: ReadonlySet<string>): StyleSpecification {
+export function datasetStyle(
+    version: MapVersion,
+    scheme: string,
+    off?: ReadonlySet<string>,
+    basemap: BasemapId = DEFAULT_BASEMAP,
+): StyleSpecification {
     const url = tileUrl(scheme, version);
     const layer = { source: 'data', version, url, opacity: 1, shown: true, off: off ?? new Set<string>() };
 
-    return composed({ layers: [layer as Layer] });
+    return composed({ layers: [layer as Layer], basemap });
 }

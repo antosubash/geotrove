@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { applyStyle, createDatasetMap, datasetStyle, hideLayers, drawLatest, type MapVersion } from './dataset-map';
+import {
+    applyStyle,
+    createDatasetMap,
+    datasetStyle,
+    drawLatest,
+    hideLayers,
+    setBasemap,
+    setOpacity,
+    type MapVersion,
+} from './dataset-map';
 
 type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
 
@@ -365,5 +374,35 @@ describe('hideLayers', () => {
         } as never);
 
         expect([...new Set(drawn(seen.style))]).toEqual(['countries']);
+    });
+});
+
+describe('setBasemap', () => {
+    it('switches between local outlines and external basemaps while keeping dataset tiles', async () => {
+        const { map, seen } = await open(raster);
+
+        setBasemap(map, 'satellite');
+        expect(seen.style.sources.basemap?.type).toBe('raster');
+        expect(seen.style.sources.data).toBeDefined();
+        expect(seen.style.layers.some((layer: any) => layer.id === 'basemap')).toBe(true);
+
+        setBasemap(map, 'dark');
+        expect(seen.style.sources.basemap).toBeUndefined();
+        expect(seen.style.sources.outline).toBeDefined();
+        expect(seen.style.sources.data).toBeDefined();
+    });
+});
+
+describe('setOpacity', () => {
+    it('changes raster opacity and clamps out-of-range values', async () => {
+        const { map, seen } = await open(raster);
+
+        setOpacity(map, 0.5);
+        const layer = seen.style.layers.find((part: any) => part.id === 'data');
+        expect(layer.paint['raster-opacity']).toBe(0.5);
+
+        setOpacity(map, 2);
+        const full = seen.style.layers.find((part: any) => part.id === 'data');
+        expect(full.paint['raster-opacity']).toBeUndefined();
     });
 });

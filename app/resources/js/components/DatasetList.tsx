@@ -1,6 +1,7 @@
 import { Badge, Card, Heading, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 
+import DatasetKindBadge from '@/components/DatasetKindBadge';
 import { msg, t } from '@/lib/i18n';
 
 export interface ListedDataset {
@@ -32,42 +33,39 @@ export default function DatasetList({
 }) {
     return (
         <ul className={`flex flex-col gap-3 ${className}`}>
-            {datasets.map((dataset) => (
-                <li key={dataset.id}>
-                    <Link
-                        href={`/datasets/${dataset.id}`}
-                        className="block scroll-my-20"
-                        data-dataset={dataset.id}
-                        // A finger does not hover: it opens the card or scrolls past it.
-                        onPointerEnter={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', dataset.id)}
-                        onPointerLeave={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', null)}
-                        onFocus={() => onPoint?.('focus', dataset.id)}
-                        onBlur={() => onPoint?.('focus', null)}
-                    >
-                        <Card
-                            size="sm"
-                            className={`hover:bg-zinc-50 dark:hover:bg-zinc-700 ${marked.includes(dataset.id) ? 'ring-2 ring-orange-600' : ''}`}
+            {datasets.map((dataset) => {
+                const details = [years(dataset.covers_from, dataset.covers_to), dataset.owner]
+                    .filter(Boolean)
+                    .join(' · ');
+
+                return (
+                    <li key={dataset.id}>
+                        <Link
+                            href={`/datasets/${dataset.id}`}
+                            className="block scroll-my-20"
+                            data-dataset={dataset.id}
+                            // A finger does not hover: it opens the card or scrolls past it.
+                            onPointerEnter={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', dataset.id)}
+                            onPointerLeave={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', null)}
+                            onFocus={() => onPoint?.('focus', dataset.id)}
+                            onBlur={() => onPoint?.('focus', null)}
                         >
-                            <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                            {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
-                            <Text className="mt-2 wrap-anywhere">
-                                {[
-                                    dataset.kind && t(KINDS[dataset.kind]),
-                                    years(dataset.covers_from, dataset.covers_to),
-                                    dataset.owner,
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                            </Text>
-                            {dataset.on_request && (
-                                <Badge size="sm" className="mt-2">
-                                    {t('On request')}
-                                </Badge>
-                            )}
-                        </Card>
-                    </Link>
-                </li>
-            ))}
+                            <Card
+                                size="sm"
+                                className={`hover:bg-zinc-50 dark:hover:bg-zinc-700 ${marked.includes(dataset.id) ? 'ring-2 ring-orange-600' : ''}`}
+                            >
+                                <Heading className="wrap-anywhere">{dataset.title}</Heading>
+                                {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    {dataset.kind && <DatasetKindBadge kind={dataset.kind} />}
+                                    {dataset.on_request && <Badge size="sm">{t('On request')}</Badge>}
+                                    {details && <Text className="wrap-anywhere">{details}</Text>}
+                                </div>
+                            </Card>
+                        </Link>
+                    </li>
+                );
+            })}
         </ul>
     );
 }

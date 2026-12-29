@@ -18,10 +18,15 @@ use serde_json::json;
 use support::{administrator, dataset_of, user};
 
 /// All that is left to someone who has not set it up.
-const SETUP: [&str; 16] = [
+const SETUP: [&str; 20] = [
     "DELETE /account/two-step",
     "GET /account/two-step",
     "GET /confirm-password",
+    // The map on other websites never looks at who asks, so everyone gets what a guest gets.
+    "GET /embed/datasets/{dataset}",
+    "GET /embed/versions/{version}/raster/{z}/{x}/{y}",
+    "GET /embed/versions/{version}/values/{longitude}/{latitude}",
+    "GET /embed/versions/{version}/vector/{z}/{x}/{y}",
     // Where someone who is stuck reads whom to ask. It shows nothing about them.
     "GET /help",
     "GET /privacy",

@@ -6,6 +6,8 @@ use serde_json::Value;
 
 /// The most rows or groups in one answer, and how many there are if the question does not say.
 pub const MOST_ROWS: usize = 100;
+/// The most groups in one answer if they come in their own order, so that the days of a year fit.
+pub const MOST_IN_ORDER: usize = 500;
 const USUAL_ROWS: usize = 20;
 /// The most filters in one question, and the most values in one of them.
 pub const MOST_FILTERS: usize = 20;
@@ -48,16 +50,74 @@ pub struct SummaryAsked {
     pub filters: Vec<Filter>,
     /// Rows with the same values in these columns, at most 3, are summed up together. Without this, all rows are.
     #[serde(default)]
-    pub group_by: Vec<String>,
+    pub group_by: Vec<GroupBy>,
     /// What to calculate, at most 10. The number of rows is always given.
     #[serde(default)]
     pub summaries: Vec<Summary>,
     /// The groups come in the order of the first summary, or of the number of rows if there is no summary: the highest
-    /// first, or with `true` the lowest.
+    /// first, or with `true` the lowest. Not together with `in_order`.
     #[serde(default)]
     pub lowest_first: bool,
-    /// How many groups to give, from 1 to 100. 20 if you leave it out.
+    /// With `true`, the groups come in the order of their own values instead, such as one day after the other, and
+    /// those without a value last. `limit` then can be up to 500 and gives the first ones. Without it all come,
+    /// and more than 500 are refused.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_order: bool,
+    /// How many groups to give, from 1 to 100, or to 500 with `in_order`. Without that, 20 if you leave it out.
     pub limit: Option<usize>,
+}
+
+/// The exact name of a column, or with a step.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    untagged,
+    expecting = "Give the name of a column, or its `column` and a `step`: `day`, `month`, `year` or a number."
+)]
+pub enum GroupBy {
+    Column(String),
+    Stepped(Stepped),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Stepped {
+    pub column: String,
+    pub step: Step,
+}
+
+/// Puts values together that lie close to each other. The group has the first day of its span, or the number at which
+/// it starts.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Step {
+    /// For dates and times.
+    Of(Span),
+    /// For numbers: with 10, the groups are 0 to under 10, 10 to under 20 and so on.
+    Number(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Span {
+    Day,
+    Month,
+    Year,
+}
+
+impl GroupBy {
+    pub fn column(&self) -> &str {
+        match self {
+            Self::Column(column) => column,
+            Self::Stepped(stepped) => &stepped.column,
+        }
+    }
+
+    pub(crate) fn step(&self) -> Option<Step> {
+        match self {
+            Self::Column(_) => None,
+            Self::Stepped(stepped) => Some(stepped.step),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -117,10 +177,10 @@ pub enum Calculation {
 }
 
 /// How many rows or groups to give.
-pub(crate) fn limit(asked: Option<usize>) -> Result<usize, crate::TableError> {
+pub(crate) fn limit(asked: Option<usize>, most: usize) -> Result<usize, crate::TableError> {
     let limit = asked.unwrap_or(USUAL_ROWS);
-    if !(1..=MOST_ROWS).contains(&limit) {
-        return Err(crate::refused("limit", format!("Ask for 1 to {MOST_ROWS}.")));
+    if !(1..=most).contains(&limit) {
+        return Err(crate::refused("limit", format!("Ask for 1 to {most}.")));
     }
     Ok(limit)
 }
