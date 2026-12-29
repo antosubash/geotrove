@@ -150,3 +150,33 @@ With 800 people, Docker's forwarding of the port on this machine stopped, so req
 - The maps are of two small files. A catalog of copies is not a real catalog.
 - Nobody uploaded, and no file was converted, while people looked. A conversion also needs the processor.
 - A step of 60 seconds does not show what happens over hours.
+
+## Shapes searched by area
+
+Measured on 28 December 2026 with the converter's release build on the cloud machine above, but with GDAL 3.8.4. The vector file is the 963 MB GeoPackage of 1,062,961 polygons from `tests/e2e/large/make.sh 1`.
+
+| | |
+| --- | --- |
+| Writing the shapes and their index, within the whole conversion of 170 s | 7 s |
+| The file with the shapes | 870 MB, and 8.5 MB for the list of rows |
+| Memory of GDAL while writing it, alone | 216 MB |
+| A box with 1,000 shapes | 20 ms, 12 reads of 3 MB in all |
+| A box with 117 shapes | 2 ms |
+| The first or a late page of 1,000 | 14 ms |
+| A box over almost everything, the first 1,000 | 1.1 s, which reads the whole index; a box around all of the file needs no search |
+| Most memory of the search | 56 MB |
+
+The times of the search are from a local file. From the storage, each read is a request of its own.
+
+GDAL writes the shapes to a temporary file before it sorts them, and removes the name of that file at once, so measuring `work/` misses it. This counts what the whole disk lost:
+
+| Upload | Size | Reserved | Most disk used |
+| --- | --- | --- | --- |
+| GeoPackage, polygons | 963 MB | 9.7 GB | 3.8 GB |
+| CSV, 1.5 million points | 96 MB | 1.6 GB | 1.1 GB |
+| Zipped Shapefile, 250,000 polygons | 66 MB | 2.2 GB | 0.6 GB |
+| GeoJSON, 250,000 polygons | 322 MB | 3.3 GB | 0.8 GB |
+
+The CSV had little to spare before the room set aside for CSV and GeoParquet files was raised by 100 bytes for each row. The GeoPackage takes more than at first, because its layer is copied once more with declared types, so that no value is cut short.
+
+GDAL's memory grows with the number of shapes: 10 million points took 1 GB in `ogr2ogr` alone. That holds for the 1 GB limit, but not for 300 GB, so the index has to be written another way before the limit rises that far. The list of rows is written straight to disk and does not grow in memory.

@@ -107,6 +107,16 @@ impl DatasetVersion {
         format!("derived/{}/{}", self.id, table_name(number))
     }
 
+    /// Where the shapes of layer `number` are stored, to be searched by area.
+    pub fn features_key(&self, number: usize) -> String {
+        format!("derived/{}/{}", self.id, features_name(number))
+    }
+
+    /// Where the list is stored that says where each row is in those shapes.
+    pub fn features_rows_key(&self, number: usize) -> String {
+        format!("derived/{}/{}", self.id, features_rows_name(number))
+    }
+
     /// The converter gives its output the same name.
     pub fn derived_name(&self) -> &'static str {
         match self.kind {
@@ -121,4 +131,13 @@ impl DatasetVersion {
 /// The converter gives the table it writes the same name.
 pub fn table_name(number: usize) -> String {
     format!("table-{number}.parquet")
+}
+
+/// The converter gives the files of the shapes these names.
+pub fn features_name(number: usize) -> String {
+    format!("features-{number}.fgb")
+}
+
+pub fn features_rows_name(number: usize) -> String {
+    format!("features-{number}.rows")
 }

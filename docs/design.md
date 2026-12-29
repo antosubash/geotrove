@@ -114,7 +114,7 @@ The platform keeps the original file untouched and makes a map-ready copy. The d
 |  | Rasters | Vectors |
 | --- | --- | --- |
 | Accepted first | GeoTIFF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV with coordinates |
-| Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table |
+| Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table, FlatGeobuf in longitude and latitude to search shapes by area |
 | Drawn by | Own Rust code on the async-tiff library | The pmtiles Rust library |
 | Styling | Colour ramp, value range, class colours, no-data | Colour by attribute, labels, popups |
 | Main risk | The drawing code is new, so its values are checked against GDAL | The Rust tile builder is young and untested at 300 GB |

@@ -172,18 +172,24 @@ fn vector_meta(converter_says: Option<u64>) -> Value {
     });
     if let Some(tables) = converter_says {
         meta["tables"] = json!(tables);
+        meta["features"] = json!(tables);
     }
     meta
 }
 
+/// The files that the converter writes for layer `number`, besides the map.
+fn layer_files(number: usize) -> [String; 3] {
+    [
+        format!("table-{number}.parquet"),
+        format!("features-{number}.fgb"),
+        format!("features-{number}.rows"),
+    ]
+}
+
 fn give_vector(folder: &Path, tables: &[usize]) -> bool {
     fs::write(folder.join("work/vector.pmtiles"), "a map").unwrap();
-    for number in tables {
-        fs::write(
-            folder.join(format!("work/table-{number}.parquet")),
-            format!("table {number}"),
-        )
-        .unwrap();
+    for name in tables.iter().flat_map(|&number| layer_files(number)) {
+        fs::write(folder.join("work").join(&name), &name).unwrap();
     }
     // What the converter says about the tables is not believed.
     give(folder, &json!({"ok": true, "meta": vector_meta(Some(7))}))
@@ -209,12 +215,15 @@ async fn a_vector_conversion_stores_a_table_for_each_layer() -> laravel::Result<
         assert_eq!(version.meta, Some(vector_meta(Some(2))));
         let files = app.resolve::<LargeFiles>().await;
         let id = version.id;
-        for number in 0..2 {
-            let key = format!("derived/{id}/table-{number}.parquet");
-            let stored = files.read(&key, 0..7).await?;
-            assert_eq!(stored.collect().await?.to_vec(), format!("table {number}").as_bytes());
+        let names: Vec<String> = (0..2).flat_map(layer_files).collect();
+        for name in &names {
+            let key = format!("derived/{id}/{name}");
+            let stored = files.read(&key, 0..name.len() as u64).await?;
+            assert_eq!(stored.collect().await?.to_vec(), name.as_bytes());
             storage::disk("s3")?.delete(&key).await?;
         }
+        let bytes: usize = names.iter().map(String::len).sum();
+        assert_eq!(version.derived_bytes, Some(("a map".len() + bytes) as i64));
         storage::disk("s3")?
             .delete(&format!("derived/{id}/vector.pmtiles"))
             .await?;
@@ -225,8 +234,13 @@ async fn a_vector_conversion_stores_a_table_for_each_layer() -> laravel::Result<
 
 #[laravel::test]
 async fn a_table_that_is_missing_or_a_link_ends_as_failed() -> laravel::Result<()> {
-    let cases: [fn(&Path) -> bool; 2] = [
+    let cases: [fn(&Path) -> bool; 3] = [
         |folder| give_vector(folder, &[0]),
+        |folder| {
+            let given = give_vector(folder, &[0, 1]);
+            fs::remove_file(folder.join("work/features-1.rows")).unwrap();
+            given
+        },
         |folder| {
             symlink("/etc/passwd", folder.join("work/table-1.parquet")).unwrap();
             give_vector(folder, &[0])
