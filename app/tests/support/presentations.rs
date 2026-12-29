@@ -10,8 +10,10 @@ use app::models::{
     Dataset, DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, ProjectAccess,
     ProjectMember, User,
 };
+use laravel::Application;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
+use laravel::testing::{MakesHttpRequests, TestRequest};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -213,4 +215,57 @@ pub async fn vector_of(dataset: &Dataset) -> laravel::Result<DatasetVersion> {
     vector_facts(&mut version).await?;
 
     Ok(version)
+}
+
+pub fn save(app: &Application, made: &Presentation, author: &User, revision: i32, content: &Value) -> TestRequest {
+    app.put(format!("/presentations/{}/draft", made.id))
+        .header("accept", "application/json")
+        .json(json!({ "revision": revision, "content": content }))
+        .acting_as(author)
+}
+
+pub fn publish(app: &Application, made: &Presentation, author: &User, project: Uuid, revision: i32) -> TestRequest {
+    app.post(format!("/presentations/{}/publish", made.id))
+        .json(json!({ "project": project, "revision": revision, "confirmed": true }))
+        .acting_as(author)
+}
+
+/// Someone with a dataset of their own, a vector file in it, and an empty draft.
+pub struct Case {
+    pub author: User,
+    pub dataset: Dataset,
+    pub version: DatasetVersion,
+    pub made: Presentation,
+}
+
+pub async fn case(kind: PresentationKind) -> laravel::Result<Case> {
+    let author = super::user().await?;
+    let dataset = super::dataset_of(&author).await?;
+    let version = vector_of(&dataset).await?;
+    let made = draft_by(&author, kind, &json!({ "title": "Rain" })).await?;
+
+    Ok(Case {
+        author,
+        dataset,
+        version,
+        made,
+    })
+}
+
+pub async fn now(made: &Presentation) -> laravel::Result<Presentation> {
+    Presentation::find_or_fail(made.id).await
+}
+
+/// Which versions the database says that it names, and whether in the draft and in what is published.
+pub async fn noted(made: &Presentation) -> laravel::Result<Vec<(Uuid, bool, bool)>> {
+    let rows = PresentationVersion::query()
+        .filter(PresentationVersion::presentation_id.eq(made.id))
+        .order_by(PresentationVersion::version_id.asc())
+        .get()
+        .await?;
+
+    Ok(rows
+        .iter()
+        .map(|row| (row.version_id, row.in_draft, row.in_published))
+        .collect())
 }
