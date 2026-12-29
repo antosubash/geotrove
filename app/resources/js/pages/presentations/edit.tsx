@@ -10,7 +10,7 @@ import AppLayout from '@/layouts/AppLayout';
 import type { TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import type { Draft } from '@/lib/map-draft';
+import type { Draft, Offer } from '@/lib/map-draft';
 import { kindNames, type PresentationKind, type Source } from '@/lib/presentation';
 
 interface Props {
@@ -21,13 +21,16 @@ interface Props {
     maps: Record<string, MapVersion>;
     /** The tables that a chart can ask about, by version. */
     tables: Record<string, TableLayer[]>;
+    /** By layer. */
+    newer: Record<string, Offer>;
     choices?: Source[];
     /** Only those with rows, for a new chart. */
     table_choices?: Source[];
 }
 
 /** The draft, and what its author can do with it. */
-export default function Edit({ presentation, content, sources, maps, choices, tables, table_choices }: Props) {
+export default function Edit(props: Props) {
+    const { presentation, content, sources, maps, tables, newer, choices, table_choices } = props;
     const { status } = usePage().props;
     const url = `/presentations/${presentation.id}`;
     const isMap = presentation.kind === 'map';
@@ -109,6 +112,7 @@ export default function Edit({ presentation, content, sources, maps, choices, ta
                         content={content}
                         sources={sources}
                         maps={maps}
+                        newer={newer}
                         choices={choices}
                         heading={heading}
                         actions={actions}

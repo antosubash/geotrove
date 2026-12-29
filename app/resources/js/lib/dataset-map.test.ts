@@ -1,3 +1,4 @@
+import { tileUrl } from '@/lib/map-layer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import {
@@ -279,6 +280,16 @@ describe('a saved style', () => {
 
         expect(ramp.sources.data).toMatchObject({ tiles: [expect.stringContaining('?min=2&max=3&ramp=grey')] });
         expect(classes.sources.data).toMatchObject({ tiles: [expect.stringContaining('?classes=1e%2B21%3A1f77b4')] });
+    });
+
+    it('leaves a hidden value out of the tiles, also while the colours are changed', () => {
+        const style = { type: 'ramp' as const, min: 2, max: 3, ramp: 'grey' as const, hidden: -128 };
+        const hidden = datasetStyle({ ...raster, style }, 'tiles1');
+
+        expect(hidden.sources.data).toMatchObject({ tiles: [expect.stringContaining('ramp=grey&hidden=-128')] });
+        expect(tileUrl('tiles1', { ...raster, style }, { min: 1, max: 2, ramp: 'magma' })).toContain(
+            '?min=1&max=2&ramp=magma&hidden=-128',
+        );
     });
 
     it('draws a preview without saying that the saved one changed', async () => {

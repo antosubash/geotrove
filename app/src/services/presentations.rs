@@ -71,7 +71,7 @@ pub async fn sources(visitor: &Visitor, content: &Content) -> laravel::Result<Ve
         .collect())
 }
 
-fn source(version: &DatasetVersion, dataset: &Dataset) -> Value {
+pub(super) fn source(version: &DatasetVersion, dataset: &Dataset) -> Value {
     json!({
         "version_id": version.id,
         "number": version.number,

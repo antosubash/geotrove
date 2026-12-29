@@ -8,10 +8,11 @@ import EditorLayers from '@/components/EditorLayers';
 import PresentationMap, { type DrawnMap } from '@/components/PresentationMap';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import { layerFor, viewOf, type Draft, type Saving } from '@/lib/map-draft';
+import { layerFor, readingOf, takeVersion, viewOf, type Draft, type Offer, type Saving } from '@/lib/map-draft';
 import { mapLayers, type Source } from '@/lib/presentation';
 import { columnValues } from '@/lib/style';
 import { useDraftSources } from '@/lib/use-draft-sources';
+import { useLatestReload } from '@/lib/use-latest-reload';
 
 /** As the server has it. */
 const MOST_LAYERS = 10;
@@ -26,6 +27,8 @@ type DraftMapProps = {
     sources: Source[];
     /** What the map draws, by version. */
     maps: Record<string, MapVersion>;
+    /** By the id of a layer. */
+    newer?: Record<string, Offer>;
     /** Only after the page asked for them. */
     choices?: Source[];
     /** Gets the map once it is there, for an editor that reads its view. */
@@ -33,10 +36,22 @@ type DraftMapProps = {
 };
 
 export default function DraftMap(props: DraftMapProps) {
-    const { content, state, change, keyOf, sources, maps, choices, onMap } = props;
+    const { content, state, change, keyOf, sources, maps, newer, choices, onMap } = props;
 
     const missing = content.layers.map((layer) => layer.version_id).filter((version) => !maps[version]);
     const { known, add } = useDraftSources(sources, state, missing, ['sources', 'maps']);
+
+    // An offer is worked out from the draft as it was saved, so a later change makes it stale until it is asked again.
+    const reading = readingOf(content.layers);
+    // Nothing at first: a page that comes back from the history can hold offers that are older than its draft.
+    const [offeredFor, setOfferedFor] = useState<string>();
+    const reloadOffers = useLatestReload();
+    useEffect(() => {
+        // Only the editor of a map offers newer versions.
+        if (newer && state === 'saved' && reading !== offeredFor) {
+            reloadOffers({ only: ['newer'], onSuccess: () => setOfferedFor(reading) });
+        }
+    }, [state, reading, offeredFor]);
 
     const map = useRef<DrawnMap>(undefined);
     const [ready, setReady] = useState(false);
@@ -102,6 +117,12 @@ export default function DraftMap(props: DraftMapProps) {
                 sources={known}
                 maps={maps}
                 keyOf={keyOf}
+                newer={newer ?? {}}
+                stale={reading !== offeredFor}
+                onTake={(id, offer) => {
+                    add(offer.source);
+                    change((draft) => takeVersion(draft, id, offer));
+                }}
                 valuesInView={(key, sourceLayer) => (column) =>
                     columnValues(
                         map.current && library.current ? library.current.shapesOf(map.current, key, sourceLayer) : [],
