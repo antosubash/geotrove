@@ -23,9 +23,11 @@ interface Props {
     };
     members: Member[];
     groups: string[];
+    /** How many maps, stories and dashboards are published in it. Only its owner is told. */
+    published: number;
 }
 
-export default function Show({ project, is_owner, photos_address, datasets, members, groups }: Props) {
+export default function Show({ project, is_owner, photos_address, datasets, members, groups, published }: Props) {
     const { status } = usePage().props;
 
     return (
@@ -94,7 +96,7 @@ export default function Show({ project, is_owner, photos_address, datasets, memb
                         <Separator />
                         <ProjectMembers projectId={project.id} members={members} groups={groups} />
                         <Separator />
-                        <ProjectSettings project={project} />
+                        <ProjectSettings project={project} published={published} />
                     </>
                 )}
             </div>
