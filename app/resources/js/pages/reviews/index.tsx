@@ -1,4 +1,4 @@
-import { Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
+import { Badge, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { type OpenPhotos, type OpenVersion, VersionThatOpens } from '@/component
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { t, tc } from '@/lib/i18n';
+import { kindNames, type PresentationKind } from '@/lib/presentation';
 import { asked, type Asks, opensFiles } from '@/lib/reviews';
 
 /** Something that waits for this person. */
@@ -26,7 +27,16 @@ interface Waiting {
     seen: string;
 }
 
-type List = PaginationProps['paginator'] & { data: Waiting[]; last_page: number };
+/** A map, a story or a dashboard that waits for this person. */
+interface WaitingDraft {
+    id: string;
+    presentation: { kind: PresentationKind; title: string };
+    owner: string;
+    note: string | null;
+    created_at: string;
+}
+
+type List = PaginationProps['paginator'] & { data: (Waiting | WaitingDraft)[]; last_page: number };
 
 /** What this person looks at before everyone gets it. */
 export default function Reviews({ reviews }: { reviews: List }) {
@@ -77,7 +87,11 @@ export default function Reviews({ reviews }: { reviews: List }) {
                     <ul className="flex flex-col gap-4">
                         {reviews.data.map((review) => (
                             <li key={review.id}>
-                                <Item review={review} onDecided={onDecided} onGone={onGone} />
+                                {'presentation' in review ? (
+                                    <Draft review={review} />
+                                ) : (
+                                    <Item review={review} onDecided={onDecided} onGone={onGone} />
+                                )}
                             </li>
                         ))}
                     </ul>
@@ -90,6 +104,23 @@ export default function Reviews({ reviews }: { reviews: List }) {
                 )}
             </div>
         </AppLayout>
+    );
+}
+
+function Draft({ review: { presentation, owner, note, created_at } }: { review: WaitingDraft }) {
+    return (
+        <Card size="sm" className="flex flex-col gap-2">
+            <div className="flex">
+                <Badge size="sm">{t(kindNames[presentation.kind])}</Badge>
+            </div>
+            <Heading level={2} className="wrap-anywhere">
+                {presentation.title}
+            </Heading>
+            <Text size="sm" className="wrap-anywhere">
+                {t('Sent by :name on :date', { name: owner, date: day(created_at) })}
+            </Text>
+            {note && <Text className="whitespace-pre-line wrap-anywhere">{t('“:text”', { text: note })}</Text>}
+        </Card>
     );
 }
 

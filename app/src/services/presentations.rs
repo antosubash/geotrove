@@ -1,7 +1,8 @@
-//! Maps, stories and dashboards: how they are saved, published and taken down, and what each reader gets of them.
+//! Maps, stories and dashboards: how they are saved and what each reader gets of them. `publishing` publishes them and
+//! takes them down.
 //!
 //! Whoever locks more than one kind of row does it in this order, or two requests could wait for each other: the project,
-//! the versions of datasets, then the presentation. Rows of one kind go by their id.
+//! the author's account, the versions of datasets, the presentation, then its reviews. Rows of one kind go by their id.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,15 +13,13 @@ use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
-use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::presentation::Content;
 use crate::models::presentation::MapLayer;
 use crate::models::{
     Dataset, DatasetVersion, Image, Presentation, PresentationKind, PresentationPhoto, PresentationVersion, Project,
-    ProjectAccess, User,
+    User,
 };
 use crate::policies::{Through, Visitor};
 use crate::services::catalog;
@@ -31,9 +30,30 @@ use crate::services::questions;
 use crate::services::reviews;
 use crate::services::tiles::Tiles;
 
-/// What this reader gets of a content. Nothing in the answer says that something was left out, or how much. The only
-/// function that makes it, for each way in.
-pub async fn shown_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
+/// What this reader gets of a presentation, if anything is published. Nothing in the answer says that something was left
+/// out, or how much. The only function that makes it, for each way in.
+pub async fn shown_to(visitor: &Visitor, presentation: &Presentation) -> laravel::Result<Option<Content>> {
+    let Some(mut content) = presentation.published_content()? else {
+        return Ok(None);
+    };
+    if let Some(approved) = presentation.approved_parts()? {
+        let in_full = Presentation::id.eq(presentation.id) & Presentation::read_in_full_by(visitor);
+        if !Presentation::query().filter(in_full).exists().await? {
+            // A dataset that has opened since the review does not take with it what nobody has approved.
+            content.keep_parts(&approved);
+        }
+    }
+
+    Ok(Some(opened_to(visitor, content).await?))
+}
+
+/// What everyone would get of a draft, for whoever reviews it.
+pub async fn seen_by_guests(draft: Content) -> laravel::Result<Content> {
+    opened_to(&Visitor::in_browser(None), draft).await
+}
+
+/// The content without the parts that this visitor may not open.
+async fn opened_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
     let content = with_only(DatasetVersion::presented_to(visitor), content).await?;
     let mut content = with_only_photos(Image::presented_to(visitor), content).await?;
     content.drop_empty();
@@ -407,6 +427,7 @@ pub async fn save(
         })
         .await?;
         note_parts(&presentation).await?;
+        reviews::end_for_presentation(id).await?;
 
         Ok(presentation)
     })
@@ -455,7 +476,7 @@ async fn note_photos(presentation: &Presentation) -> laravel::Result<()> {
 }
 
 /// Writes down which versions and photos the two contents name. The caller holds the presentation.
-async fn note_parts(presentation: &Presentation) -> laravel::Result<()> {
+pub(super) async fn note_parts(presentation: &Presentation) -> laravel::Result<()> {
     note_photos(presentation).await?;
     note_versions(presentation).await
 }
@@ -521,57 +542,6 @@ pub async fn open_to_assistants(visitor: &Visitor, id: Uuid, open: bool) -> lara
     .await
 }
 
-/// Shows the draft to whoever sees the project, instead of what was published before.
-pub async fn publish(visitor: &Visitor, id: Uuid, project_id: Uuid, revision: i32) -> laravel::Result<()> {
-    db::transaction(async |_| {
-        // Whoever deletes the project or changes it waits, or has done so before the next question.
-        let held = Project::query().filter(Project::id.eq(project_id)).lock_for_update();
-        held.first().await?;
-        let mut presentation = Presentation::locked_or_404(id, Presentation::written_by(visitor)).await?;
-        let theirs = Project::id.eq(project_id) & Project::contributed_by(visitor);
-        if !Project::query().filter(theirs).exists().await? {
-            // The same for a project that is hidden from them.
-            invalid!(project => lang::get!("There is no project with this id that you can publish in."));
-        }
-        if presentation.revision != revision {
-            invalid!(revision => lang::get!("The draft has changed in the meantime. Look at it again before you publish it."));
-        }
-        update!(presentation {
-            project_id: project_id,
-            published: presentation.draft.clone(),
-            published_at: laravel::now(),
-            // While a group reviews, only its approval says so.
-            for_everyone: reviews::reviewers().await?.is_none(),
-        })
-        .await?;
-
-        note_parts(&presentation).await
-    })
-    .await
-}
-
-/// Ends the publishing, and keeps the draft. The caller holds the presentation.
-async fn end(presentation: &mut Presentation) -> laravel::Result<()> {
-    update!(presentation {
-        project_id: None::<Uuid>,
-        published: None::<Value>,
-        published_at: None::<Timestamp>,
-        for_everyone: false,
-    })
-    .await?;
-
-    note_parts(presentation).await
-}
-
-/// Ends the publishing for its author or for the owner of the project.
-pub async fn take_down(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
-    db::transaction(async |_| {
-        let mut presentation = Presentation::locked_or_404(id, Presentation::taken_down_by(visitor)).await?;
-        end(&mut presentation).await
-    })
-    .await
-}
-
 pub async fn delete(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
     db::transaction(async |_| {
         let presentation = Presentation::locked_or_404(id, Presentation::written_by(visitor)).await?;
@@ -580,37 +550,6 @@ pub async fn delete(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
         Ok(())
     })
     .await
-}
-
-/// Takes down all that is published in a project which is being deleted. The caller holds the project, so nobody
-/// publishes there any more.
-pub async fn end_in_project(project_id: Uuid) -> laravel::Result<()> {
-    let there = Presentation::query()
-        .filter(Presentation::project_id.eq(project_id))
-        .order_by(Presentation::id.asc())
-        .lock_for_update();
-    for mut presentation in there.get().await? {
-        end(&mut presentation).await?;
-    }
-
-    Ok(())
-}
-
-/// Closes to everyone what nobody has approved, when a project becomes public while a group reviews what everyone gets.
-/// The caller holds the project.
-pub async fn hold_back_unreviewed(project: &Project, access: ProjectAccess) -> laravel::Result<()> {
-    let opens = access == ProjectAccess::Public && project.access != ProjectAccess::Public;
-    if opens && reviews::reviewers().await?.is_some() {
-        let there = Presentation::project_id.eq(project.id) & Presentation::for_everyone.eq(true);
-        let held = Presentation::query().filter(there).order_by(Presentation::id.asc());
-        let ids = held.lock_for_update().get().await?.into_iter().map(|found| found.id);
-        update!(Presentation::query().filter(Presentation::id.is_in(ids.collect::<Vec<_>>())) {
-            for_everyone: false
-        })
-        .await?;
-    }
-
-    Ok(())
 }
 
 /// Removes every part that names one of these versions, or a photo of one, from all drafts and all that is published: a
@@ -710,6 +649,7 @@ async fn remove_from(
         })
         .await?;
         note_parts(&presentation).await?;
+        reviews::end_for_presentation(presentation.id).await?;
     }
 
     Ok(())
@@ -748,6 +688,7 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
         })
         .await?;
         note_parts(&presentation).await?;
+        reviews::end_for_presentation(presentation.id).await?;
     }
 
     Ok(())

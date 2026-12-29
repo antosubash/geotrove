@@ -1,7 +1,8 @@
-//! Lets someone else look at a dataset before everyone gets it, while the setting `reviewers` names a group.
+//! Lets someone else look at a dataset, a map, a story or a dashboard before everyone gets it, while the setting
+//! `reviewers` names a group.
 //!
-//! `openness` and `versions` ask here before they open something to everyone, so that no page, program or assistant can
-//! leave it out. They call `send` instead, and `decide` calls them again once someone has approved.
+//! `openness`, `versions` and `publishing` ask here before they open something to everyone, so that no page, program or
+//! assistant can leave it out. They call `send` instead, and `decide` calls them again once someone has approved.
 
 use laravel::db::{self, Condition};
 use laravel::feature;
@@ -14,10 +15,11 @@ use laravel::validation::{InvalidInput, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::details::Settled;
 use super::openness::{self, Agreement};
-use super::{hex_sha256, proposals, versions};
-use crate::models::{Dataset, DatasetKind, DatasetVersion, Group, GroupMember, Project, ProjectAccess, Review, User};
+use super::review_subjects::{Subject, asks, parts_in, state_of_presentation};
+use super::{hex_sha256, presentations, publishing, versions};
+use crate::models::presentation::Content;
+use crate::models::{Dataset, DatasetVersion, Group, GroupMember, Presentation, Project, ProjectAccess, Review, User};
 use crate::policies::Visitor;
 use crate::settings::{self, Reviewers};
 use crate::validation::{Storable, reasons};
@@ -29,7 +31,14 @@ const PER_PAGE: u64 = 20;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Wanted {
     Open(Agreement),
-    Release { version_id: Uuid },
+    Release {
+        version_id: Uuid,
+    },
+    /// Of a presentation. The draft has this revision, or the review has ended.
+    Publish {
+        project_id: Uuid,
+        revision: i32,
+    },
 }
 
 /// The group that has to look at what goes to everyone. Without the setting, nobody has to.
@@ -69,8 +78,8 @@ pub async fn has_people(reviewers: &Reviewers) -> laravel::Result<bool> {
         .await
 }
 
-/// Whether someone in the group neither owns nor edits the dataset.
-async fn can_review(group: &Group, dataset: &Dataset) -> laravel::Result<bool> {
+/// Whether someone in the group neither owns it nor can change it.
+async fn can_review(group: &Group, subject: &Subject) -> laravel::Result<bool> {
     let members = GroupMember::query()
         .filter(GroupMember::group_id.eq(group.id))
         .pluck(GroupMember::user_id)
@@ -80,8 +89,7 @@ async fn can_review(group: &Group, dataset: &Dataset) -> laravel::Result<bool> {
         .get()
         .await?;
     for person in able {
-        let theirs = Dataset::id.eq(dataset.id) & Dataset::edited_by(&Visitor::in_browser(Some(person)));
-        if !Dataset::query().filter(theirs).exists().await? {
+        if !subject.is_theirs(person).await? {
             return Ok(true);
         }
     }
@@ -89,9 +97,15 @@ async fn can_review(group: &Group, dataset: &Dataset) -> laravel::Result<bool> {
     Ok(false)
 }
 
-/// Stores what the owner wants, so that the reviewers see the dataset until one of them decides. The caller holds the
-/// dataset, and has checked that the owner may do this and that it can be done.
-pub async fn send(owner: &User, dataset: &Dataset, wanted: &Wanted, note: Option<&str>) -> laravel::Result<()> {
+/// Stores what the owner wants, so that the reviewers see it until one of them decides. The caller holds the dataset or
+/// the presentation, and has checked that the owner may do this and that it can be done.
+pub async fn send(
+    owner: &User,
+    subject: impl Into<Subject>,
+    wanted: &Wanted,
+    note: Option<&str>,
+) -> laravel::Result<()> {
+    let subject = subject.into();
     let group = match reviewers().await? {
         // Nobody deletes it until the review is stored.
         Some(name) => {
@@ -103,25 +117,27 @@ pub async fn send(owner: &User, dataset: &Dataset, wanted: &Wanted, note: Option
     let Some(group) = group else {
         invalid!(review => lang::get!("Nobody can review this at the moment. Ask the administrators."));
     };
-    if !can_review(&group, dataset).await? {
+    if !can_review(&group, &subject).await? {
         invalid!(review => lang::get!("Nobody can review this at the moment. Ask the administrators."));
     }
-    let waiting = Review::dataset_id.eq(dataset.id) & Review::waiting();
+    let waiting = subject.reviews() & Review::waiting();
     if Review::query().filter(waiting).exists().await? {
-        invalid!(review => lang::get!("This dataset waits for a review already. Take that back first."));
+        invalid!(review => subject.waits_already());
     }
 
     let version_id = match wanted {
-        Wanted::Open(_) => None,
+        Wanted::Open(_) | Wanted::Publish { .. } => None,
         Wanted::Release { version_id } => Some(*version_id),
     };
     let wish = serde_json::to_value(wanted)?;
+    let (dataset_id, presentation_id) = subject.ids();
     create!(Review {
-        dataset_id: dataset.id,
+        dataset_id: dataset_id,
+        presentation_id: presentation_id,
         group_id: group.id,
         version_id: version_id,
         asked_by: owner.id,
-        seen: state(dataset, version_id, &wish).await?,
+        seen: subject.state(version_id, &wish).await?,
         wish: wish,
         note: note.map(str::to_owned),
     })
@@ -146,10 +162,55 @@ pub async fn end_for_version(version_id: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-/// `end` for the datasets that their owners want to put into a project, which is being deleted.
-/// The caller holds only the project. That is enough, because sending and deciding hold it too. Two projects deleted at
-/// the same moment can stop each other in rare cases; then one person has to try again.
+/// `end` for a presentation: its draft or its publishing changes. The caller holds it.
+pub async fn end_for_presentation(presentation_id: Uuid) -> laravel::Result<()> {
+    let waiting = Review::presentation_id.eq(presentation_id) & Review::waiting();
+    Review::query().filter(waiting).delete().await?;
+
+    Ok(())
+}
+
+/// Whether what waits of a presentation is to be published in this project.
+pub async fn is_for_project(presentation_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<bool> {
+    let waiting = Review::presentation_id.eq(presentation_id) & Review::waiting();
+    let review = Review::query().filter(waiting).first().await?;
+
+    Ok(review
+        .is_some_and(|review| review.wish["project_id"].as_str() == project_id.map(|id| id.to_string()).as_deref()))
+}
+
+/// `end` for what waits to be published in a project that is being deleted or is not public any more, where nobody has to
+/// look at it. The caller holds the project, so nothing new is sent for it.
+pub async fn end_publishing_in(project_id: Uuid) -> laravel::Result<()> {
+    let waiting = db::query!(
+        "SELECT presentation_id FROM reviews
+        WHERE approved IS NULL AND presentation_id IS NOT NULL AND wish ->> 'project_id' = {project_id}::text"
+    )
+    .select_as::<Uuid>()
+    .await?;
+    // Before their reviews, as whoever saves a draft does. Also those that are published there, which the caller may
+    // take down next, or two orders would mix.
+    Presentation::query()
+        .filter(Presentation::id.is_in(waiting.clone()) | Presentation::project_id.eq(project_id))
+        .order_by(Presentation::id.asc())
+        .lock_for_update()
+        .get()
+        .await?;
+    db::query!(
+        "DELETE FROM reviews
+        WHERE approved IS NULL AND presentation_id IS NOT NULL AND wish ->> 'project_id' = {project_id}::text"
+    )
+    .delete()
+    .await?;
+
+    Ok(())
+}
+
+/// `end` for all that someone wants to put into a project, which is being deleted.
+/// Of the datasets, the caller holds only the project. That is enough, because sending and deciding hold it too. Two
+/// projects deleted at the same moment can stop each other in rare cases; then one person has to try again.
 pub async fn end_for_project(project_id: Uuid) -> laravel::Result<()> {
+    end_publishing_in(project_id).await?;
     db::query!("DELETE FROM reviews WHERE approved IS NULL AND wish ->> 'project_id' = {project_id}::text")
         .delete()
         .await?;
@@ -160,7 +221,11 @@ pub async fn end_for_project(project_id: Uuid) -> laravel::Result<()> {
 /// `end` for the owner. A decision that was faster stays.
 pub async fn take_back(owner: &Visitor, review: &Review) -> laravel::Result<()> {
     db::transaction(async |_| {
-        Dataset::locked_or_404(review.dataset_id, Dataset::managed_by(owner)).await?;
+        if let Some(id) = review.dataset_id {
+            Dataset::locked_or_404(id, Dataset::managed_by(owner)).await?;
+        } else if let Some(id) = review.presentation_id {
+            Presentation::locked_or_404(id, Presentation::written_by(owner)).await?;
+        }
         let waiting = Review::id.eq(review.id) & Review::waiting();
         if Review::query().filter(waiting).delete().await? == 0 {
             invalid!(review => lang::get!("Someone has decided about this already."));
@@ -171,53 +236,15 @@ pub async fn take_back(owner: &Visitor, review: &Review) -> laravel::Result<()> 
     .await
 }
 
-/// Everything that an approval counts for: what the owner wants, and the details, the level and the versions that everyone
-/// would get. Not the photos of a collection, because someone checks each one that comes later, and not how a map looks.
-async fn state(dataset: &Dataset, version_id: Option<Uuid>, wish: &Value) -> laravel::Result<Value> {
-    // The project that it goes to can be another one.
-    let next_project = match wish["project_id"].as_str().and_then(|id| id.parse::<Uuid>().ok()) {
-        Some(id) => Project::find(id).await?.map(|project| project.access),
-        None => None,
-    };
-    let versions = if dataset.kind == DatasetKind::Images {
-        Vec::new()
-    } else {
-        let mut opens = DatasetVersion::released_at.is_not_null();
-        if let Some(id) = version_id {
-            opens |= DatasetVersion::id.eq(id);
-        }
-        DatasetVersion::query()
-            .filter(DatasetVersion::dataset_id.eq(dataset.id) & opens)
-            .order_by(DatasetVersion::number.asc())
-            .get()
-            .await?
-    };
-    let versions: Vec<_> = versions
-        .iter()
-        .map(|version| json!([version.id, version.withdrawn_at, version.released_at]))
-        .collect();
+/// A value that stands for the state of what the review is about, for whoever is about to decide.
+pub async fn seen(review: &Review, subject: impl Into<Subject>) -> laravel::Result<String> {
+    let state = subject.into().state(review.version_id, &review.wish).await?;
 
-    Ok(json!({
-        "wish": wish,
-        "details": Settled::of(dataset),
-        "terms": dataset.terms,
-        "level": [
-            dataset.agreed_access,
-            dataset.public_from,
-            dataset.on_request,
-            dataset.project_id,
-            proposals::project_access(dataset).await?,
-            next_project,
-        ],
-        "versions": versions,
-    }))
+    Ok(stands_for(&state))
 }
 
-/// A value that stands for the state of the dataset, for whoever is about to decide.
-pub async fn seen(review: &Review, dataset: &Dataset) -> laravel::Result<String> {
-    let state = state(dataset, review.version_id, &review.wish).await?;
-
-    Ok(hex_sha256(&state.to_string()))
+pub fn stands_for(state: &Value) -> String {
+    hex_sha256(&state.to_string())
 }
 
 #[laravel::input]
@@ -248,10 +275,11 @@ pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> 
     let wanted: Wanted = serde_json::from_value(review.wish.clone())?;
 
     db::transaction(async |_| {
-        // The project before the dataset, as when the owner changes who sees it.
+        // The project before the dataset or the presentation, as when the owner changes who sees it.
         if let Wanted::Open(Agreement {
             project_id: Some(id), ..
-        }) = &wanted
+        })
+        | Wanted::Publish { project_id: id, .. } = &wanted
         {
             Project::query()
                 .filter(Project::id.eq(*id))
@@ -259,7 +287,7 @@ pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> 
                 .first()
                 .await?;
         }
-        let dataset = Dataset::locked_or_404(review.dataset_id, Dataset::reviewed_by(reviewer)).await?;
+        let subject = Subject::held_for(reviewer, review).await?;
         // As it is now that nobody else can decide.
         let theirs = Review::id.eq(review.id) & Review::waits_for(reviewer);
         let mut review = Review::query()
@@ -267,15 +295,15 @@ pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> 
             .first()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        let state = state(&dataset, review.version_id, &review.wish).await?;
-        if approved && decision.seen.as_deref() != Some(hex_sha256(&state.to_string()).as_str()) {
-            invalid!(seen => lang::get!("The dataset has changed in the meantime. Look at everything again before you decide."));
+        let state = subject.state(review.version_id, &review.wish).await?;
+        if approved && decision.seen.as_deref() != Some(stands_for(&state).as_str()) {
+            invalid!(seen => subject.has_changed());
         }
 
         update!(review {
             approved: Some(approved),
             answer: decision.answer.clone(),
-            seen: state,
+            seen: state.clone(),
             decided_by: person.id,
             decided_at: laravel::now(),
         })
@@ -283,9 +311,9 @@ pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> 
         tracing::info!(review.id = %review.id, by = person.id, approved, "review decided");
 
         if approved {
-            let owner = User::find_or_fail(dataset.owner_id).await?;
+            let owner = Visitor::in_browser(Some(User::find_or_fail(subject.owner_id()).await?));
             // On the heap, because one transaction in another needs more stack than a debug build has.
-            Box::pin(carry_out(&Visitor::in_browser(Some(owner)), dataset.id, wanted.clone())).await?;
+            Box::pin(carry_out(&owner, &subject, wanted.clone(), &state)).await?;
         }
 
         Ok(())
@@ -294,10 +322,18 @@ pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> 
 }
 
 /// Does what was approved, with the rights of the owner. If they could not do it any more, the reviewer reads that.
-async fn carry_out(owner: &Visitor, dataset_id: Uuid, wanted: Wanted) -> laravel::Result<()> {
-    let done = match wanted {
-        Wanted::Open(agreement) => openness::open_reviewed(owner, dataset_id, agreement).await,
-        Wanted::Release { version_id } => versions::release_reviewed(owner, dataset_id, version_id).await,
+async fn carry_out(owner: &Visitor, subject: &Subject, wanted: Wanted, state: &Value) -> laravel::Result<()> {
+    let done = match (subject, wanted) {
+        (Subject::Dataset(dataset), Wanted::Open(agreement)) => {
+            openness::open_reviewed(owner, dataset.id, agreement).await
+        }
+        (Subject::Dataset(dataset), Wanted::Release { version_id }) => {
+            versions::release_reviewed(owner, dataset.id, version_id).await
+        }
+        (Subject::Presentation(made), Wanted::Publish { project_id, revision }) => {
+            publishing::publish_reviewed(owner, made.id, project_id, revision, parts_in(state)).await
+        }
+        _ => Err(laravel::abort(404)),
     };
 
     done.or_else(|error| {
@@ -356,7 +392,7 @@ pub async fn waits_for(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<
 /// What waits for this person, the oldest first, with what everyone would get.
 pub async fn waiting_for(visitor: &Visitor) -> laravel::Result<Paginator<Value>> {
     let waiting = Review::query()
-        .with(Review::dataset)
+        .with((Review::dataset, Review::presentation))
         .filter(Review::waits_for(visitor))
         .order_by(Review::created_at.asc())
         .order_by(Review::id.asc())
@@ -372,9 +408,21 @@ pub async fn waiting_for(visitor: &Visitor) -> laravel::Result<Paginator<Value>>
 }
 
 async fn for_reviewer(review: &Review) -> laravel::Result<Value> {
-    let dataset = &review.dataset;
-    let owner = User::find_or_fail(dataset.owner_id).await?;
-    let state = state(dataset, review.version_id, &review.wish).await?;
+    let (dataset, presentation) = (review.dataset.as_ref(), review.presentation.as_ref());
+    let mut shown = json!({
+        "id": review.id,
+        "asks": asks(review).await?,
+        "note": review.note,
+        "created_at": review.created_at,
+    });
+    if let Some(presentation) = presentation {
+        // Its page shows the rest, and there the reviewer decides.
+        shown["owner"] = json!(User::find_or_fail(presentation.author_id).await?.name);
+        shown["presentation"] = json!({ "kind": presentation.kind, "title": presentation.draft["title"] });
+        return Ok(shown);
+    }
+    let dataset = dataset.ok_or_else(|| laravel::abort(404))?;
+    let state = Subject::from(dataset).state(review.version_id, &review.wish).await?;
     let (versions, photos) = match review.version_id {
         Some(id) => {
             let version = DatasetVersion::find_or_fail(id).await?;
@@ -385,31 +433,36 @@ async fn for_reviewer(review: &Review) -> laravel::Result<Value> {
             (opening.versions, opening.photos)
         }
     };
+    shown["owner"] = json!(User::find_or_fail(dataset.owner_id).await?.name);
+    shown["dataset"] = json!({ "id": dataset.id, "title": dataset.title });
+    shown["versions"] = json!(versions);
+    shown["photos"] = json!(photos);
+    // Since the owner has sent it.
+    shown["has_changed"] = json!(review.seen != state);
+    shown["seen"] = json!(stands_for(&state));
 
-    Ok(json!({
+    Ok(shown)
+}
+
+/// The draft that a review is about, as guests would get it, and what its reviewer reads beside it. Both come from one
+/// reading, so that an approval counts for what the page shows.
+pub async fn draft_in(review: &Review) -> laravel::Result<(Presentation, Content, Value)> {
+    let id = review.presentation_id.ok_or_else(|| laravel::abort(404))?;
+    let presentation = Presentation::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    let content = presentations::seen_by_guests(presentation.draft_content()?).await?;
+    let state = state_of_presentation(&content, &review.wish)?;
+    let author = User::find_or_fail(presentation.author_id).await?;
+    let shown = json!({
         "id": review.id,
-        "dataset": { "id": dataset.id, "title": dataset.title },
-        "owner": owner.name,
+        "owner": author.name,
         "asks": asks(review).await?,
         "note": review.note,
         "created_at": review.created_at,
-        "versions": versions,
-        "photos": photos,
-        // Since the owner has sent it.
         "has_changed": review.seen != state,
-        "seen": hex_sha256(&state.to_string()),
-    }))
-}
+        "seen": stands_for(&state),
+    });
 
-/// What is done if someone approves.
-async fn asks(review: &Review) -> laravel::Result<Value> {
-    match serde_json::from_value(review.wish.clone())? {
-        Wanted::Open(agreement) => agreement.shown().await,
-        Wanted::Release { version_id } => {
-            let version = DatasetVersion::find_or_fail(version_id).await?;
-            Ok(json!({ "kind": "release", "number": version.number }))
-        }
-    }
+    Ok((presentation, content, shown))
 }
 
 /// The last thing that the owner has sent about this version, and what became of it. Without a version, what waits now,
@@ -420,8 +473,28 @@ pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> larave
         // Nothing else can be sent while one waits, so that is always the newest.
         None => Review::version_id.is_null() | Review::waiting(),
     };
+    // It was opened without a review since, or closed and opened again.
+    let is_reviewed = version.is_some() || dataset.reviewed_at.is_some();
+
+    last_about(dataset, about, is_reviewed).await
+}
+
+/// The last thing that the author has sent of a presentation, and what became of it. Only for the author.
+pub async fn last_of_presentation(presentation: &Presentation) -> laravel::Result<Option<Value>> {
+    let about = Review::presentation_id.eq(presentation.id);
+
+    last_about(presentation, about, presentation.reviewed_at.is_some()).await
+}
+
+/// An approval is left out unless it still counts.
+async fn last_about(
+    subject: impl Into<Subject>,
+    about: Condition,
+    is_reviewed: bool,
+) -> laravel::Result<Option<Value>> {
+    let subject = subject.into();
     // What an earlier owner wrote is not for this one.
-    let theirs = Review::dataset_id.eq(dataset.id) & Review::asked_by.eq(dataset.owner_id);
+    let theirs = subject.reviews() & Review::asked_by.eq(subject.owner_id());
     let last = Review::query()
         .with(Review::group)
         .filter(theirs & about)
@@ -429,13 +502,9 @@ pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> larave
         .order_by(Review::id.desc())
         .first()
         .await?;
-    let Some(review) = last else {
+    let Some(review) = last.filter(|review| review.approved != Some(true) || is_reviewed) else {
         return Ok(None);
     };
-    // It was opened without a review since, or closed and opened again.
-    if version.is_none() && review.approved == Some(true) && dataset.reviewed_at.is_none() {
-        return Ok(None);
-    }
     let decided_by = match review.decided_by {
         Some(id) => User::find(id).await?.map(|person| person.name),
         None => None,

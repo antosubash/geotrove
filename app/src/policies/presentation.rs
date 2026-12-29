@@ -7,7 +7,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{DatasetVersion, Kind, Presentation, Project, ProjectAccess, Status};
+use crate::models::{DatasetVersion, Kind, Presentation, Project, ProjectAccess, Review, Status};
 
 fn nothing() -> Condition {
     Presentation::id.is_in(Vec::<Uuid>::new())
@@ -40,17 +40,30 @@ fn by_level() -> Condition {
     Presentation::for_everyone.eq(true) & Presentation::project.exists_where(Project::access.eq(ProjectAccess::Public))
 }
 
+/// A reason that counts whether or not it is for everyone. Never for an assistant, which gets what guests get.
+fn by_belonging(visitor: &Visitor) -> Condition {
+    match visitor.through() {
+        Through::Browser | Through::Script(_) => by_authorship(visitor) | by_project(visitor) | by_staff(visitor),
+        Through::Assistant(_) => nothing(),
+    }
+}
+
 impl Presentation {
     /// Those of which this visitor may read what is published. An assistant gets what guests get.
     pub fn visible_to(visitor: &Visitor) -> Condition {
-        let reasons = match visitor.through() {
-            Through::Browser | Through::Script(_) => {
-                by_authorship(visitor) | by_project(visitor) | by_staff(visitor) | by_level()
-            }
-            Through::Assistant(_) => by_level(),
-        };
+        Presentation::published.is_not_null() & (by_belonging(visitor) | by_level())
+    }
 
-        Presentation::published.is_not_null() & reasons
+    /// Those of which this visitor also gets the parts that the reviewer did not see, as far as they may open them.
+    /// Others get it only because someone approved it, and nobody has approved those parts.
+    pub fn read_in_full_by(visitor: &Visitor) -> Condition {
+        Presentation::published.is_not_null() & by_belonging(visitor)
+    }
+
+    /// Those whose draft waits for this visitor to decide whether everyone gets it. They get it through the review, and
+    /// only as a guest would.
+    pub fn reviewed_by(visitor: &Visitor) -> Condition {
+        Presentation::reviews.exists_where(Review::sent_to(visitor)) & !by_authorship(visitor)
     }
 
     /// Those that this visitor may publish, take down and delete, and whose draft is theirs. Never an assistant: what
