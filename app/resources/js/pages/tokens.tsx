@@ -156,7 +156,7 @@ function NewToken() {
                     value="assistant"
                     label={t('An AI assistant')}
                     description={t(
-                        'It sees public datasets and those whose owner lets AI assistants read them, and changes those of yours that nobody else can open, now or from a day already set. A file that it uploads to your other datasets waits until you release it. Other changes, sharing and deleting wait until you confirm them here.',
+                        'It sees public datasets and those whose owner lets AI assistants read them, and changes those of yours that nobody else can find or open, now or from a day already set. A file that it uploads to your other datasets waits until you release it. Other changes, sharing and deleting wait until you confirm them here.',
                     )}
                 />
             </Radio.Group>

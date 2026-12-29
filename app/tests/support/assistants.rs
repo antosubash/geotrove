@@ -11,7 +11,7 @@ use laravel::auth::NewAccessToken;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
-use super::levels::{Right, open, open_as_administrator, open_from};
+use super::levels::{Right, offer_to_find, open, open_as_administrator, open_from};
 use super::{People, in_days};
 
 const LEVELS: &str = include_str!("../access-assistants.json");
@@ -23,7 +23,6 @@ pub fn assistant_levels() -> BTreeMap<String, BTreeMap<String, Right>> {
 
 /// Brings the dataset into a situation from `access-assistants.json`.
 pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel::Result<()> {
-    let mut dataset = people.dataset.clone();
     let (to_assistants, shared, invited) = match situation {
         "held back" => (false, true, None),
         "held back, shared with nobody" => (false, false, None),
@@ -75,6 +74,14 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
             open(people, Some(AgreedAccess::Public), Some(ProjectAccess::Shared)).await?;
             (false, false, None)
         }
+        "everyone may find it" => {
+            offer_to_find(&people.dataset).await?;
+            (false, false, None)
+        }
+        "open to assistants, everyone may find it" => {
+            offer_to_find(&people.dataset).await?;
+            (true, false, None)
+        }
         "public" => {
             open(people, Some(AgreedAccess::Public), None).await?;
             (false, false, None)
@@ -82,6 +89,7 @@ pub async fn arrange_for_assistants(situation: &str, people: &People) -> laravel
         other => panic!("say in `arrange_for_assistants` how a dataset gets into: {other}"),
     };
 
+    let mut dataset = Dataset::find_or_fail(people.dataset.id).await?;
     update!(dataset {
         open_to_assistants: to_assistants
     })

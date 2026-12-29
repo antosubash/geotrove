@@ -166,6 +166,25 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             expect((await stranger.page.request.get(dataset.tile)).status()).toBe(404);
         });
     }
+
+    await test.step('the owner lets everyone find a dataset, and the third person gets only its details', async () => {
+        const { page } = owner;
+        const { url, tile } = shared[1]!;
+        const path = new URL(url).pathname;
+        await fits(page, `${path}/project`);
+        await page.getByRole('switch', { name: 'Everyone may find it' }).click();
+        await expect(page.getByRole('heading', { name: 'What everyone will learn' })).toBeVisible();
+        await page.getByRole('button', { name: 'Save' }).click();
+        await expect(page.getByRole('status')).toHaveText('Saved.');
+
+        await stranger.page.setViewportSize({ width: 360, height: 740 });
+        await stranger.page.goto('/catalog');
+        await stranger.page.getByRole('link', { name: /Europe.*On request/ }).first().click();
+        await expect(stranger.page.getByText('You have to ask for this data')).toBeVisible();
+        await fits(stranger.page, path);
+        await expect(stranger.page.getByText('europe.gpkg')).toHaveCount(0);
+        expect((await stranger.page.request.get(tile)).status()).toBe(404);
+    });
 });
 
 async function fits(page: Page, path: string) {

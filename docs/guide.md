@@ -51,6 +51,8 @@ On the dataset's page:
 - **Share with people** gives someone access by email address. A viewer sees and downloads. An editor also changes details and map style, and uploads and releases files: what an editor releases reaches everyone who sees the dataset, also the public. Only you, the owner, can share it. You can set a last day of access.
 - **Project and access**, then **Change**, puts the dataset in a project or opens it to all staff of the institute. A project alone shows it to nobody: choose under **Who may see it** how far it may go.
 
+**Let people find data that they have to ask for.** Under **Project and access**, then **Change**, switch on **Everyone may find it and ask for access**. The dataset is then in the catalog for everyone, with its title, description and other details, your name, and the number, date and size of each released version. Nobody gets the map, the place, the file or its name that way. The page lists what everyone learns before you save. Read your own description again: it must not give away what has to stay secret. The page of the dataset says whom to contact for access. You then share it with the people you agree to.
+
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
 
 The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted. If an administrator has to look at a private dataset, they open it for one hour with a reason. You get an email with the reason, and it is listed there too.
@@ -65,7 +67,7 @@ Public means that people without an account can find and download the data. You 
 
 ## Find and download
 
-**Catalog** lists everything you may see. Search for words, or narrow by type, licence, keyword, time or an area on the map.
+**Catalog** lists everything you may see, and what you can find but have to ask for, marked **On request**. A search by area leaves those out, because their place is not shown. Search for words, or narrow by type, licence, keyword, time or an area on the map.
 
 On a dataset's page, **Download** gives you the file as it was uploaded. **How to cite**, with the details and versions, has the text to copy into your own work.
 

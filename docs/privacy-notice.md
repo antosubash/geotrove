@@ -66,7 +66,7 @@ You can open public datasets without an account. For an account we need a name a
 - [Others, or delete this line.]
 [We do not sell your data.]
 [We do not transfer data to countries outside the European Economic Area. / Data is transferred to (country), because (reason). It is protected by (adequacy decision, standard contractual clauses). You can get a copy from (address).]
-Everyone in the world can open what is public, and then also sees the name of its owner.
+Everyone in the world can open what is public, and then also sees the name of its owner. The same holds for the name of someone who lets everyone find a dataset.
 When someone who can open a dataset uses an AI assistant, the company that runs the assistant receives what it reads. That can include your name and personal data in the files. The owner of a dataset decides whether assistants may read it. Public datasets are always open to them.
 
 6. How long we keep it
@@ -135,7 +135,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 - [Weitere, oder diese Zeile löschen.]
 [Wir verkaufen Ihre Daten nicht.]
 [Wir übermitteln keine Daten in Länder außerhalb des Europäischen Wirtschaftsraums. / Daten werden nach (Land) übermittelt, weil (Grund). Sie sind geschützt durch (Angemessenheitsbeschluss, Standardvertragsklauseln). Eine Kopie erhalten Sie bei (Adresse).]
-Was öffentlich ist, kann jeder Mensch auf der Welt öffnen und sieht dabei auch den Namen der Eigentümerin oder des Eigentümers.
+Was öffentlich ist, kann jeder Mensch auf der Welt öffnen und sieht dabei auch den Namen der Eigentümerin oder des Eigentümers. Dasselbe gilt für den Namen von Personen, die einen Datensatz von allen finden lassen.
 Wenn jemand, der einen Datensatz öffnen kann, einen KI-Assistenten nutzt, erhält dessen Anbieter, was der Assistent liest. Das können auch Ihr Name und personenbezogene Daten in den Dateien sein. Ob Assistenten einen Datensatz lesen dürfen, entscheidet die Person, der er gehört. Öffentliche Datensätze stehen ihnen immer offen.
 
 6. Wie lange wir sie aufbewahren

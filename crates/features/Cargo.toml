@@ -1,0 +1,24 @@
+[package]
+name = "geotrove-features"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = "1"
+# The version that `flatgeobuf` builds with, for the limits of its verifier.
+flatbuffers = "25"
+# Only the format: its own reader takes any length that a file names.
+flatgeobuf = { version = "7.2", default-features = false }
+# Whether a shape really meets a box, not only the box around it.
+geo = { version = "0.34", default-features = false }
+geotrove-tables = { path = "../tables" }
+geozero = { version = "0.15.1", default-features = false, features = ["with-geo", "with-geojson"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+bytes = "1"

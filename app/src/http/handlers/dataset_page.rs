@@ -4,6 +4,7 @@
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
+use laravel::feature;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use crate::http::handlers::{datasets, exports};
 use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
+use crate::services::catalog;
 use crate::services::collections;
 use crate::services::contact;
 use crate::services::details;
@@ -24,7 +26,7 @@ use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
 use crate::services::{facts, map, openness, originals, reports, uploads, versions};
-use crate::settings::UploadLimit;
+use crate::settings::{self, UploadLimit};
 
 /// What this person is to the dataset.
 struct Rights {
@@ -206,6 +208,7 @@ fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
             "seen_by": shares.seen_by,
             "agreed_access": shares.agreed_access,
             "public_from": shares.public_from,
+            "on_request": shares.on_request,
             "grants": shares.grants,
             "groups": shares.groups,
             "invitations": shares.invitations,
@@ -214,9 +217,9 @@ fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
 }
 
 /// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
-/// link. Only if guests can open the dataset, whoever asks: a page that its owner saves or forwards tells nothing.
+/// link. Only if guests can read them here too, whoever asks: a page that its owner saves or forwards tells nothing.
 async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
-    if !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await? {
+    if !Visitor::in_browser(None).can(DatasetPolicy::find, dataset).await? {
         return Ok(());
     }
 
@@ -291,11 +294,64 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
             "seen_by" => shares.seen_by,
             "agreed_access" => shares.agreed_access,
             "public_from" => shares.public_from,
+            "on_request" => shares.on_request,
             "grants" => shares.grants,
             "groups" => shares.groups,
             "invitations" => shares.invitations,
         },
     ))
+}
+
+/// The page of a dataset for someone who can find it but not open it: its details, its released versions, and whom to
+/// ask. Never the name, the content or the place of a file, nor a note about it.
+pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Page> {
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let versions = versions::released(dataset.id).get().await?;
+    let shown = match number {
+        Some(number) => Some(
+            versions
+                .iter()
+                .find(|version| version.number == number)
+                .ok_or_else(|| laravel::abort(404))?,
+        ),
+        None => versions.first(),
+    };
+    if shown.is_none_or(|version| version.withdrawn_at.is_none()) {
+        name_in_shared_links(dataset).await?;
+    }
+    let kind = catalog::shown(&Visitor::in_browser(None), &[dataset.id])
+        .await?
+        .remove(&dataset.id)
+        .map(|version| version.kind);
+    let all = versions
+        .iter()
+        .map(|version| released(dataset, version))
+        .collect::<laravel::Result<Vec<_>>>()?;
+    let shown = shown.map(|version| released(dataset, version)).transpose()?;
+    let contact = feature::value(settings::help_contact).await?;
+
+    Ok(inertia::render(
+        "datasets/found",
+        props! {
+            "dataset" => details::shown(dataset, &owner),
+            kind,
+            "versions" => json!({ "shown": shown, "all": all }),
+            "contact" => contact.as_ref().map(settings::HelpContact::text),
+        },
+    ))
+}
+
+/// What everyone learns about a version of a dataset that they can only find.
+fn released(dataset: &Dataset, version: &DatasetVersion) -> laravel::Result<Value> {
+    let is_open = version.withdrawn_at.is_none();
+
+    Ok(json!({
+        "number": version.number,
+        "size": is_open.then(|| readable_size(version.size_bytes.unsigned_abs())),
+        "released_at": version.released_at,
+        "withdrawn_at": version.withdrawn_at,
+        "address": route!(datasets::version, dataset.id, version.number)?,
+    }))
 }
 
 /// Nothing for those who keep no favourites, such as guests.

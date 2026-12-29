@@ -23,6 +23,13 @@
             <p>{{ __("The owner before you had agreed to open it to more people than its project does now. That no longer counts. If the project opens further, the dataset stays as it is until you agree.") }}</p>
         {% endif %}
     {% endif %}
+    {% if was_on_request %}
+        {% if of_collection %}
+            <p>{{ __("The owner before you had let everyone find the collection and ask for access. That has ended. Switch it on again if you want it.") }}</p>
+        {% else %}
+            <p>{{ __("The owner before you had let everyone find it and ask for access. That has ended. Switch it on again if you want it.") }}</p>
+        {% endif %}
+    {% endif %}
     
     {% if of_collection %}
         {{ mail.button(__("Open the collection"), url) }}

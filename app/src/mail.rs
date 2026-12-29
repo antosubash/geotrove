@@ -116,6 +116,7 @@ pub struct DatasetReceivedEmail {
     pub date_ended: bool,
     /// The old owner had agreed to more than the project allows.
     pub narrowed: bool,
+    pub was_on_request: bool,
     pub url: String,
 }
 

@@ -301,10 +301,10 @@ impl Survey {
     }
 }
 
-pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
+pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal> {
     let survey = Survey::of(source)?;
     let columns = survey.columns();
-    let mut writer = Writer::create(Some(table), &columns)?;
+    let mut writer = Writer::create(Some(table), &columns, numbered)?;
     rows(source, survey.delimiter, |row, fields| {
         let Some((x, y)) = survey.place_of(fields).filter(|_| row > 0) else {
             return Ok(());
@@ -318,7 +318,7 @@ pub fn read(source: &str, table: &str) -> Result<Table, Refusal> {
                 _ => decimal(value, survey.comma()),
             })
             .collect();
-        writer.row([shape.as_str()].into_iter().chain(values.iter().map(String::as_str)))?;
+        writer.numbered_row(row, &shape, values.iter().map(String::as_str))?;
         Ok(())
     })?;
     writer.finish()?;

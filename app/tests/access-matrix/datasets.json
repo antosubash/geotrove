@@ -22,7 +22,7 @@
         "verified": 200
     },
     "GET /datasets/{dataset}": {
-        "right": "see",
+        "right": "find",
         "answer": 200
     },
     "GET /datasets/{dataset}/edit": {
@@ -57,7 +57,7 @@
         "answer": "302 /datasets/{id}/project"
     },
     "GET /datasets/{dataset}/versions/{number}": {
-        "right": "see",
+        "right": "find",
         "version": "raster",
         "answer": 200
     }

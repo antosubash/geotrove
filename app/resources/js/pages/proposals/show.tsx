@@ -10,7 +10,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { authorName } from '@/lib/stored';
 import { calendarDay, day } from '@/lib/day';
 import { licenceName } from '@/lib/licence';
-import type { AgreedAccess, ProjectAccess } from '@/lib/project';
+import type { AgreedAccess, Offered, ProjectAccess } from '@/lib/project';
 import { type DetailName, detailNames } from '@/lib/proposal';
 
 type Details = Record<DetailName, string | null>;
@@ -30,6 +30,7 @@ interface Level {
     seen_by: SeenBy;
     agreed_access: AgreedAccess | null;
     public_from: string | null;
+    on_request: Offered | null;
 }
 
 type Change =
@@ -290,8 +291,8 @@ function readable(name: DetailName, value: string | null): string | null {
     return name === 'covers_from' || name === 'covers_to' ? calendarDay(value) : value;
 }
 
-function levelNow({ seen_by, agreed_access, public_from }: Level): string {
-    return whoSees(seen_by, agreed_access, public_from).join(' ');
+function levelNow({ seen_by, agreed_access, public_from, on_request }: Level): string {
+    return whoSees(seen_by, agreed_access, public_from, on_request).join(' ');
 }
 
 function accessNow({ has_account, role, until, invited_as }: Access): string {

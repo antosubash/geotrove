@@ -147,12 +147,12 @@ async fn other_files_and_impossible_sizes_are_refused(app: Application) -> larav
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
 
-    for name in ["sea-surface-temperature.nc", "tif", "map.tif.exe", "map"] {
+    for name in ["sea-surface-temperature.hdf", "tif", "map.tif.exe", "map"] {
         let refused = announce(&app, &owner, &dataset, name, 5).await;
         assert_eq!(refused.status(), 422, "{name}");
         assert_eq!(
             refused.json()["errors"]["name"][0],
-            "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+            "This kind of file does not work here. Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
         );
     }
     let empty = announce(&app, &owner, &dataset, "map.tif", 0).await;

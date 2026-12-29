@@ -194,6 +194,12 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                     </div>
                 </div>
 
+                {filters.bbox && (
+                    <Text className="mt-2">
+                        {t('Datasets that you have to ask for are left out here, because their place is not shown.')}
+                    </Text>
+                )}
+
                 {results.total === 0 ? (
                     <Text className="mt-2">
                         {filtered

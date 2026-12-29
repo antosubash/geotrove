@@ -22,7 +22,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { licenceName } from '@/lib/licence';
 import type { Photos } from '@/lib/photos';
-import type { AgreedAccess } from '@/lib/project';
+import type { AgreedAccess, Offered } from '@/lib/project';
 import type { ReportForm } from '@/lib/reports';
 import type { Uploads } from '@/lib/dataset-page';
 
@@ -50,6 +50,7 @@ interface Props {
     seen_by: SeenBy | null;
     agreed_access: AgreedAccess | null;
     public_from: string | null;
+    on_request: Offered | null;
     grants: Grant[];
     groups: string[];
     invitations: Invitation[];
@@ -72,6 +73,7 @@ export default function Collection({
     seen_by,
     agreed_access,
     public_from,
+    on_request,
     grants,
     groups,
     invitations,
@@ -208,6 +210,7 @@ export default function Collection({
                             seenBy={seen_by ?? 'nobody'}
                             agreed={agreed_access}
                             publicFrom={public_from}
+                            onRequest={on_request}
                             isCollection
                         />
                         <Separator />

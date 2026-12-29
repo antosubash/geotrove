@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::jobs::{CoverPhotos, TellAboutFile};
 use crate::models::meta::RasterMeta;
-use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
+use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, features_name, features_rows_name, table_name};
 use crate::services::converter::{self, Ended};
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
@@ -276,16 +276,24 @@ async fn store(
         _ => vec![version.derived_name().to_owned()],
     };
     let outputs: Vec<PathBuf> = maps.iter().map(|name| work.join(name)).collect();
-    // A vector map has a table for each of its layers.
-    let tables: Vec<PathBuf> = match &meta {
-        Ok(Meta::Vector(meta)) => (0..meta.layers.len())
-            .map(|number| work.join(table_name(number)))
-            .collect(),
-        _ => Vec::new(),
+    // Beside its map, a vector version has a table and its shapes for each layer.
+    let layers = match &meta {
+        Ok(Meta::Vector(meta)) => meta.layers.len(),
+        _ => 0,
     };
+    let beside: Vec<(PathBuf, String)> = (0..layers)
+        .flat_map(|number| {
+            [
+                (table_name(number), version.table_key(number)),
+                (features_name(number), version.features_key(number)),
+                (features_rows_name(number), version.features_rows_key(number)),
+            ]
+        })
+        .map(|(name, key)| (work.join(name), key))
+        .collect();
     // The converter checks all of them too. But what opened the file may have been taken over by it.
     let is_file = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|about| about.is_file());
-    let are_files = outputs.iter().chain(&tables).all(is_file);
+    let are_files = outputs.iter().all(is_file) && beside.iter().all(|(path, _)| is_file(path));
     let meta = match meta {
         Ok(meta) if are_files => meta,
         result => {
@@ -299,14 +307,17 @@ async fn store(
     if status != Some(Status::Converting) || !scratch.is_current(attempt).await? {
         return Ok(());
     }
-    for (number, table) in tables.iter().enumerate() {
-        files.store_file(&version.table_key(number), table).await?;
+    for (path, key) in &beside {
+        files.store_file(key, path).await?;
     }
     for (name, output) in maps.iter().zip(&outputs) {
         files.store_file(&version.map_key(name), output).await?;
     }
     match &meta {
-        Meta::Vector(_) => value["tables"] = json!(tables.len()),
+        Meta::Vector(_) => {
+            value["tables"] = json!(layers);
+            value["features"] = json!(layers);
+        }
         // How many steps each variable has, for the backup, which names each map.
         Meta::Raster(RasterMeta {
             series: Some(series), ..
@@ -321,8 +332,8 @@ async fn store(
         }
     }
     let mut derived_bytes: i64 = 0;
-    for file in outputs.iter().chain(&tables) {
-        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(file)?.len())?);
+    for path in outputs.iter().chain(beside.iter().map(|(path, _)| path)) {
+        derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(path)?.len())?);
     }
 
     let [west, south, east, north] = meta.extent().bounds;
