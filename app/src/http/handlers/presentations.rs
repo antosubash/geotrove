@@ -77,7 +77,12 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewPresentation
 }
 
 /// What is published, as this visitor gets it.
-pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+pub async fn show(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Response> {
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::visible_or_own_or_404(&visitor, id).await?;
     let (Some(published), Some(project_id)) = (presentation.published_content()?, presentation.project_id) else {
@@ -86,6 +91,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
     let content = presentations::shown_to(&visitor, published).await?;
     let author = User::find_or_fail(presentation.author_id).await?;
     let sources = presentations::sources(&visitor, &content).await?;
+    let maps = presentations::maps(&visitor, &content, &tiles, &files).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
     let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
 
@@ -102,6 +108,7 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             }),
             content,
             sources,
+            maps,
             is_author,
             can_take_down,
         },

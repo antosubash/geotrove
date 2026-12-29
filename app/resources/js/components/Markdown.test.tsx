@@ -1,0 +1,36 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vite-plus/test';
+
+import Markdown from './Markdown';
+
+const drawn = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
+
+describe('Markdown', () => {
+    it('draws headings, bold, italics, lists and links', () => {
+        const html = drawn('# Rain\n\n**Much** and *little*\n\n- one\n\n1. two\n\n[more](https://example.org)');
+
+        for (const part of ['<h2', '<strong>Much</strong>', '<em>little</em>', '<ul', '<ol']) {
+            expect(html).toContain(part);
+        }
+        expect(html).toContain('href="https://example.org"');
+        expect(drawn('[write](mailto:a@example.org)')).toContain('href="mailto:a@example.org"');
+    });
+
+    it('does nothing with HTML, scripts, pictures and other links', () => {
+        const html = drawn(
+            '<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\nHello <b onclick="x()">you</b> ' +
+                '![picture](https://example.org/a.png)\n\n[a](javascript:alert(1)) [b](data:text/html,x) [c](/logout)',
+        );
+
+        for (const part of ['<script', '<img', 'onclick', 'onerror', 'href', 'javascript:', 'example.org']) {
+            expect(html).not.toContain(part);
+        }
+        // The words of a link that leads nowhere stay.
+        expect(html).toContain('Hello ');
+        expect(html).toContain('a b c');
+    });
+
+    it('keeps the words of what it does not draw', () => {
+        expect(drawn('> said `once`')).toContain('said once');
+    });
+});

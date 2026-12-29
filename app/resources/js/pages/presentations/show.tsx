@@ -1,12 +1,19 @@
 import { Button, Heading, Link, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+
+import MapKeys from '@/components/MapKeys';
+import Markdown from '@/components/Markdown';
+import PresentationMap from '@/components/PresentationMap';
 
 import Status from '@/components/Status';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
+import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { day } from '@/lib/day';
 import { t } from '@/lib/i18n';
-import type { PresentationKind } from '@/lib/presentation';
+import { licenceName } from '@/lib/licence';
+import { mapLayers, type ContentLayer, type PresentationKind, type Source } from '@/lib/presentation';
 
 interface Props {
     presentation: {
@@ -17,14 +24,16 @@ interface Props {
         project: { id: string; name: string } | null;
     };
     /** Only what this reader may see. Nothing says that more was there. */
-    content: { title: string; summary: string };
-    sources: { version_id: string; dataset_id: string; title: string; number: number }[];
+    content: { title: string; summary: string; layers?: ContentLayer[]; view?: MapVersion['bounds'] | null };
+    sources: Source[];
+    /** What the map draws, by version. */
+    maps: Record<string, MapVersion>;
     is_author: boolean;
     can_take_down: boolean;
 }
 
 /** What is published, for its readers. */
-export default function Show({ presentation, content, sources, is_author, can_take_down }: Props) {
+export default function Show({ presentation, content, sources, maps, is_author, can_take_down }: Props) {
     const { status } = usePage().props;
     const { project } = presentation;
 
@@ -49,7 +58,16 @@ export default function Show({ presentation, content, sources, is_author, can_ta
                         )}
                     </Text>
                 </div>
-                {content.summary && <Text className="wrap-anywhere whitespace-pre-wrap">{content.summary}</Text>}
+                {content.summary && <Markdown text={content.summary} />}
+
+                {presentation.kind === 'map' && (
+                    // Published again, the map starts afresh.
+                    <ReadersMap
+                        key={presentation.published_at}
+                        layers={mapLayers(content.layers ?? [], maps, sources)}
+                        view={content.view ?? null}
+                    />
+                )}
 
                 {sources.length > 0 && (
                     <section className="flex flex-col gap-3">
@@ -60,8 +78,11 @@ export default function Show({ presentation, content, sources, is_author, can_ta
                             {sources.map((source) => (
                                 <li key={source.version_id}>
                                     <Text className="wrap-anywhere">
-                                        <Link href={`/datasets/${source.dataset_id}`}>{source.title}</Link> (
-                                        {t('Version :number', { number: source.number })})
+                                        <Link href={`/datasets/${source.dataset_id}`}>{source.title}</Link>
+                                        {' · '}
+                                        {t('Version :number', { number: source.number })}
+                                        {' · '}
+                                        {licenceName(source.licence)}
                                     </Text>
                                 </li>
                             ))}
@@ -79,5 +100,32 @@ export default function Show({ presentation, content, sources, is_author, can_ta
                 )}
             </div>
         </AppLayout>
+    );
+}
+
+/** The map and its legend, where the reader switches layers for themselves. */
+function ReadersMap({ layers, view }: { layers: MapLayer[]; view: MapVersion['bounds'] | null }) {
+    const [changes, setChanges] = useState<Record<string, Partial<MapLayer>>>({});
+    // A layer that the reader may not see any more is off the map and out of the list, without a word.
+    const [ended, setEnded] = useState<string[]>([]);
+    const [zoom, setZoom] = useState<number>();
+    const shown = layers
+        .filter((layer) => !ended.includes(layer.id))
+        .map((layer) => ({ ...layer, ...changes[layer.id] }));
+
+    return (
+        <>
+            <PresentationMap
+                layers={shown}
+                view={view}
+                onZoom={setZoom}
+                onLayerEnded={(id) => setEnded((all) => [...all, id])}
+            />
+            <MapKeys
+                layers={shown}
+                zoom={zoom}
+                onChange={(id, change) => setChanges((all) => ({ ...all, [id]: { ...all[id], ...change } }))}
+            />
+        </>
     );
 }

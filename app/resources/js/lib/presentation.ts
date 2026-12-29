@@ -1,4 +1,7 @@
+import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { msg } from '@/lib/i18n';
+import { mapAt } from '@/lib/series';
+import type { Style } from '@/lib/style';
 
 export type PresentationKind = 'map' | 'story' | 'dashboard';
 
@@ -8,6 +11,43 @@ export const kindNames: Record<PresentationKind, string> = {
     story: msg('Story'),
     dashboard: msg('Dashboard'),
 };
+
+/** A layer as a content holds it. */
+export interface ContentLayer {
+    id: string;
+    version_id: string;
+    title: string | null;
+    style: Style | null;
+    opacity: number;
+    shown: boolean;
+    variable: number;
+    step: number;
+    off: string[];
+}
+
+/** A dataset behind a content. */
+export interface Source {
+    version_id: string;
+    dataset_id: string;
+    title: string;
+    number: number;
+    licence: string;
+}
+
+/**
+ * The layers of a content as the map draws them, from bottom to top: in the colours and at the time that the content
+ * says, and else as the dataset has them. A layer without a map is left out.
+ */
+export function mapLayers(layers: ContentLayer[], maps: Record<string, MapVersion>, sources: Source[]): MapLayer[] {
+    return layers.flatMap(({ id, version_id, title, style, opacity, shown, variable, step, off }) => {
+        const map = maps[version_id];
+        if (!map) return [];
+        const version = mapAt({ ...map, style: style ?? map.style }, { variable, step });
+        const name = title || sources.find((source) => source.version_id === version_id)?.title || '';
+
+        return [{ id, version, title: name, opacity, shown, off }];
+    });
+}
 
 /** A dataset in a draft, as its author is told about it before publishing. */
 export interface Used {
