@@ -15,13 +15,14 @@ use crate::services::large_files::LargeFiles;
 use crate::services::styles::{MOST, rgb};
 use crate::services::tiles::{MapFile, Tiles};
 
-/// What `?min=&max=&ramp=` asks for. What cannot be used is left out. `?classes=` is `value:rrggbb`
+/// What `?min=&max=&ramp=&hidden=` asks for. What cannot be used is left out. `?classes=` is `value:rrggbb`
 /// with commas between, and is refused if it says anything else.
 #[laravel::query]
 pub struct Look {
     min: Option<f64>,
     max: Option<f64>,
     ramp: Option<RampName>,
+    hidden: Option<f64>,
     classes: Option<String>,
     variable: Option<String>,
     step: Option<String>,
@@ -66,10 +67,14 @@ pub(super) async fn raster_for(
             }
             None => Vec::new(),
         },
+        hidden: look.hidden.filter(|hidden| hidden.is_finite()),
     };
 
     // Short, however many classes there are.
-    let drawn = format!("{}-{}-{:?}-{:?}", style.min, style.max, style.ramp, style.classes);
+    let drawn = format!(
+        "{}-{}-{:?}-{:?}-{:?}",
+        style.min, style.max, style.ramp, style.classes, style.hidden
+    );
     let etag = format!("\"{id}-{}-{}-{}\"", at.variable, at.step, hex_sha256(&drawn));
     if already_has(&request, &etag) {
         return Ok(cached(Response::new(()).with_status(304), etag));

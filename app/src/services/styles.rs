@@ -44,6 +44,7 @@ pub struct StyleForm {
     min: Option<f64>,
     max: Option<f64>,
     ramp: Option<RampName>,
+    hidden: Option<f64>,
     #[validate(max_items(64), label = "classes")]
     classes: Option<Vec<ClassForm>>,
     #[validate(max_items(1000), distinct(layer), label = "layers")]
@@ -70,6 +71,7 @@ pub struct RasterForm {
     min: Option<f64>,
     max: Option<f64>,
     ramp: Option<RampName>,
+    hidden: Option<f64>,
     #[validate(max_items(64), label = "classes")]
     classes: Option<Vec<ClassForm>>,
 }
@@ -130,8 +132,14 @@ impl StyleForm {
                     .into_iter()
                     .map(|form| {
                         let raster = form.style;
-                        let style = match raster_style(raster.kind, raster.min, raster.max, raster.ramp, raster.classes)
-                        {
+                        let style = match raster_style(
+                            raster.kind,
+                            raster.min,
+                            raster.max,
+                            raster.ramp,
+                            raster.hidden,
+                            raster.classes,
+                        ) {
                             Ok(style) => style,
                             Err((_, problem)) => {
                                 let problem = series::named(meta, &form.variable, form.level.as_deref(), &problem);
@@ -147,7 +155,7 @@ impl StyleForm {
                     })
                     .collect::<laravel::Result<_>>()?,
             },
-            kind => match raster_style(kind, self.min, self.max, self.ramp, self.classes) {
+            kind => match raster_style(kind, self.min, self.max, self.ramp, self.hidden, self.classes) {
                 Ok(style) => style,
                 Err((true, problem)) => invalid!(min => problem),
                 Err((false, problem)) => invalid!(style => problem),
@@ -168,6 +176,7 @@ fn raster_style(
     min: Option<f64>,
     max: Option<f64>,
     ramp: Option<RampName>,
+    hidden: Option<f64>,
     classes: Option<Vec<ClassForm>>,
 ) -> Result<Style, (bool, String)> {
     // The flag says that the problem is with the lowest value, and not with the style as a whole.
@@ -180,6 +189,7 @@ fn raster_style(
                 min,
                 max,
                 ramp: ramp.unwrap_or(RampName::Viridis),
+                hidden,
             }
         }
         StyleKind::Classes => Style::Classes {
@@ -316,15 +326,17 @@ pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
 
 pub(super) fn fit_one(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
     match (style, meta) {
-        (Style::Ramp { min, max, ramp }, Meta::Raster(_)) => {
+        (Style::Ramp { min, max, ramp, hidden }, Meta::Raster(_)) => {
             if colouring.is_some_and(|colouring| !colouring.range) {
                 Fitted::none(lang::get!(
                     "This file has colours of its own, so it takes no value range."
                 ))
             } else if !(min.is_finite() && max.is_finite() && min < max) {
                 Fitted::none(lang::get!("The lowest value must be below the highest."))
+            } else if hidden.is_some_and(|hidden| !hidden.is_finite()) {
+                Fitted::none(lang::get!("Enter a number for the hidden value."))
             } else {
-                Fitted::all(Style::Ramp { min, max, ramp })
+                Fitted::all(Style::Ramp { min, max, ramp, hidden })
             }
         }
         (Style::Classes { classes }, Meta::Raster(raster)) => {
@@ -571,9 +583,12 @@ pub fn raster(style: Option<&Style>, meta: &RasterMeta) -> geotrove_tiles::Style
         max: meta.max,
         ramp: Ramp::default(),
         classes: Vec::new(),
+        hidden: None,
     };
     match style {
-        Some(Style::Ramp { min, max, ramp }) => (drawn.min, drawn.max, drawn.ramp) = (*min, *max, (*ramp).into()),
+        Some(Style::Ramp { min, max, ramp, hidden }) => {
+            (drawn.min, drawn.max, drawn.ramp, drawn.hidden) = (*min, *max, (*ramp).into(), *hidden);
+        }
         Some(Style::Classes { classes }) => {
             drawn.classes = classes
                 .iter()

@@ -74,6 +74,7 @@ async fn the_map_of_a_raster_holds_the_colours_of_its_dataset(app: Application) 
         min: 200.0,
         max: 300.0,
         ramp: RampName::Magma,
+        hidden: None,
     };
     app::services::styles::save(
         &app::policies::Visitor::in_browser(Some(author.clone())),

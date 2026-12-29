@@ -105,7 +105,7 @@ impl Shapes {
         // A program such as QGIS asks for several pages at once, so they wait for a place.
         let places = self
             .places
-            .take(person, Duration::from_secs(seconds))
+            .take(Some(person), Duration::from_secs(seconds))
             .await?
             .ok_or_else(|| {
                 laravel::abort_with(

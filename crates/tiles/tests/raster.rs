@@ -264,6 +264,7 @@ fn style(ramp: Ramp) -> Style {
         max: 1000.0,
         ramp,
         classes: Vec::new(),
+        hidden: None,
     }
 }
 
