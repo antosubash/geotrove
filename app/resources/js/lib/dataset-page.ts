@@ -38,6 +38,8 @@ export interface Viewer {
     opened_until: string | null;
     /** Whether this person decides whether everyone gets it. */
     reviews: boolean;
+    /** Whether a map can start with this dataset. */
+    can_map: boolean;
 }
 
 export interface Versions {
