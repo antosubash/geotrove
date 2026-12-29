@@ -200,7 +200,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 
 A NetCDF file has a map for each variable and time step. The dataset page and the MCP tool `get_dataset` list them in the order of their numbers, up to the first 100 variables, and `"variable"` and `"step"` name one, both from 0 and both 0 if left out. The answer then also holds `variable`, `title`, `level`, `unit` and `time`, and its values have the scale and offset of the file applied. A map that does not exist answers 404.
 
-The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table and taps on a raster count as well, for each account. Guests are counted by their network address.
+The setting `questions_per_minute` holds how many questions a token may ask in a minute, 30 by default, and `question_seconds` how long one answer may take, 20 by default. The page that shows the table and taps on a raster count as well, for each account. Guests are counted by their network address. Questions about rows are answered one at a time for each person, so ask the next when the answer is there: one that has to wait longer than an answer may take gets 429.
 
 ## Collections of photos
 

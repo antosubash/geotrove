@@ -2,7 +2,6 @@
 //! page with many readers would otherwise take the places of everyone else's questions. It does not check access: ask only
 //! after `presentations::shown_to` has left the chart in.
 
-use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,12 +11,13 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::{cache, db, lang, task};
 use serde_json::Value;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use crate::models::{ChartAnswer, DatasetVersion};
 use crate::services::large_files::LargeFiles;
 use crate::services::questions::{self, Questions};
+use crate::services::turns::Turns;
 
 /// Fewer than there are places for questions, so that charts never take all.
 const AT_ONCE: usize = 1;
@@ -28,18 +28,15 @@ const MOST_KEPT: i64 = 1000;
 
 pub struct Charts {
     places: Arc<Semaphore>,
-    /// Only one chart of each author waits for a place, or someone with many slow ones would shut out all others. A
-    /// fixed number, as in `turns.rs`: two authors that share one only wait for each other.
-    authors: [Arc<Mutex<()>>; 64],
-    hasher: RandomState,
+    /// Only one chart of each author waits for a place, or someone with many slow ones would shut out all others.
+    authors: Turns,
 }
 
 #[singleton]
 async fn charts() -> laravel::Result<Charts> {
     Ok(Charts {
         places: Arc::new(Semaphore::new(AT_ONCE)),
-        authors: std::array::from_fn(|_| Arc::default()),
-        hasher: RandomState::new(),
+        authors: Turns::default(),
     })
 }
 
@@ -102,7 +99,7 @@ impl Asked {
             })?;
         let questions = laravel::resolve::<Questions>().await?;
         let question = Question::Summary(self.question.clone());
-        match questions.answer(files, &self.version, question).await {
+        match questions.answer(files, &self.version, None, question).await {
             Ok(answer) => {
                 self.keep(&answer).await?;
                 Ok(answer)
@@ -157,8 +154,7 @@ impl Charts {
     }
 
     async fn wait_for(&self, files: Inject<LargeFiles>, author_id: u64, asked: Asked) -> laravel::Result<Value> {
-        let author = &self.authors[self.hasher.hash_one(author_id) as usize % self.authors.len()];
-        let author = Arc::clone(author).lock_owned().await;
+        let author = self.authors.take(&author_id.to_string()).await;
         // Whoever was here before may have asked the same. All readers of a chart would otherwise wait for a place, one
         // after the other.
         if let Some(known) = asked.known().await? {

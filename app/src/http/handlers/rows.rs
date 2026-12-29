@@ -56,7 +56,10 @@ pub async fn index(
         limit: Some(PER_PAGE),
         ..RowsAsked::default()
     };
-    let mut table = questions.answer(files, &version, Question::Rows(asked)).await?;
+    let person = questions::person(&visitor, &request.ip_network());
+    let mut table = questions
+        .answer(files, &version, Some(&person), Question::Rows(asked))
+        .await?;
     keep_exact(&mut table["rows"]);
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {

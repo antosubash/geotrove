@@ -19,7 +19,7 @@ use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Semaphore;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::models::meta::MapAt;
 use crate::models::{DatasetVersion, Kind, Meta, User};
@@ -27,7 +27,7 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::MapFile;
 use crate::services::tiles::{Place, Tiles};
-use crate::services::turns::attempt_in_turn;
+use crate::services::turns::{Turns, attempt_in_turn};
 use crate::settings;
 
 /// The argument with which the server's own program answers one question and ends. `geotrove_tables` says why that
@@ -45,12 +45,16 @@ const AT_ONCE: usize = 2;
 
 pub struct Questions {
     places: Semaphore,
+    /// Each person has one question answered at a time, so that the questions of one leave a place for others. Published
+    /// charts have turns of their own, or an author's questions would hold up the readers of their charts.
+    turns: Turns,
 }
 
 #[singleton]
 async fn questions() -> laravel::Result<Questions> {
     Ok(Questions {
         places: Semaphore::new(AT_ONCE),
+        turns: Turns::default(),
     })
 }
 
@@ -167,6 +171,13 @@ pub async fn asker(auth: &Auth<User>, request: &Request) -> laravel::Result<Stri
     Ok(asker)
 }
 
+/// Whose turn a question takes: that of the account, whatever token it uses, or else of `guest`, such as its network.
+pub fn person(visitor: &Visitor, guest: &str) -> String {
+    visitor
+        .account()
+        .map_or_else(|| format!("guest:{guest}"), |account| format!("account:{}", account.id))
+}
+
 /// Counts a question of `asker`, and refuses it if there were too many in the last minute.
 pub async fn count(asker: &str) -> laravel::Result<()> {
     let limit = feature::value(settings::questions_per_minute).await?;
@@ -177,17 +188,28 @@ pub async fn count(asker: &str) -> laravel::Result<()> {
 }
 
 impl Questions {
-    /// The rows or groups that `geotrove_tables` finds, as JSON.
+    /// The rows or groups that `geotrove_tables` finds, as JSON. Questions of the same `person` wait for each other.
+    /// Only charts pass none: they never take all places.
     pub async fn answer(
         &self,
         files: Inject<LargeFiles>,
         version: &DatasetVersion,
+        person: Option<&str>,
         question: Question,
     ) -> laravel::Result<Value> {
         let key = version.table_key(layer_of(version, question.layer())?);
         let seconds = seconds().await?;
         let limit = Duration::from_secs(seconds);
-        let place = timeout(limit, self.places.acquire()).await.map_err(|_| busy())?;
+        let deadline = Instant::now() + limit;
+        // First the turn, or someone's second question would hold a place while it waits.
+        let _turn =
+            match person {
+                Some(person) => Some(timeout_at(deadline, self.turns.take(person)).await.map_err(|_| {
+                    laravel::abort_with(429, lang::get!("Wait until your other question is answered."))
+                })?),
+                None => None,
+            };
+        let place = timeout_at(deadline, self.places.acquire()).await.map_err(|_| busy())?;
 
         // Counted from here, or a question that had to wait would seem to take too long. Giving up also ends the
         // process, so the place is free for the next question.
