@@ -26,6 +26,7 @@ const MAX_LIMIT: u64 = 100;
 /// More than any sensible list of ids, or corners of a shape.
 const MAX_IDS: usize = 1000;
 const MAX_POSITIONS: usize = 10_000;
+const MAX_PARTS: usize = 100;
 
 const FILE_EXTENSION: &str = "https://stac-extensions.github.io/file/v2.1.0/schema.json";
 const SCIENTIFIC_EXTENSION: &str = "https://stac-extensions.github.io/scientific/v1.0.0/schema.json";
@@ -206,7 +207,7 @@ fn geometry(value: &Value, left: &mut usize, depth: u8) -> Option<Value> {
     if kind == "GeometryCollection" {
         let geometries = value["geometries"]
             .as_array()
-            .filter(|list| depth == 0 && !list.is_empty())?;
+            .filter(|list| depth == 0 && (1..=MAX_PARTS).contains(&list.len()))?;
         let geometries: Vec<_> = geometries
             .iter()
             .map(|part| geometry(part, left, depth + 1))
@@ -274,7 +275,13 @@ fn matching(visitor: &Visitor, search: &Search) -> Builder<Dataset> {
     if let Some(shape) = &search.shape {
         let shape = shape.as_str();
         query = query.filter(catalog::newest_where(
-            db::raw!("ST_Intersects(footprint, ST_GeomFromGeoJSON({shape}))").into(),
+            // Part by part: the parts of a collection may overlap, and for an outline without an area GEOS then fails
+            // on them as a whole, or takes gigabytes.
+            db::raw!(
+                "EXISTS (SELECT 1 FROM ST_Dump(ST_GeomFromGeoJSON({shape})) AS part
+                    WHERE ST_Intersects(footprint, part.geom))"
+            )
+            .into(),
         ));
     }
     if search.from.is_some() || search.to.is_some() {
@@ -322,7 +329,7 @@ pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<
             .scalar::<bool>()
             .await?;
         if valid != Some(true) {
-            return Ok(Err("The shape crosses or overlaps itself.".to_owned()));
+            return Ok(Err("The shape is not valid. It may cross or overlap itself.".to_owned()));
         }
     }
     let matched = matching(visitor, search).count().await?;
@@ -462,7 +469,9 @@ fn described(dataset: &Dataset, version: &DatasetVersion, outline: Option<&Outli
     let doi = dataset.source_doi.as_deref().filter(|doi| {
         doi.strip_prefix("10.")
             .and_then(|rest| rest.split_once('/'))
-            .is_some_and(|(registrant, _)| registrant.len() >= 4)
+            .is_some_and(|(registrant, _)| {
+                registrant.len() >= 4 && registrant.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            })
     });
     if let Some(doi) = doi {
         extensions.push(SCIENTIFIC_EXTENSION);

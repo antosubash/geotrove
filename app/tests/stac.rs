@@ -476,7 +476,7 @@ async fn answers_follow_the_schemas(app: Application) -> laravel::Result<()> {
     ] {
         update!(bare {
             licence: licence,
-            source_doi: Some("10.1/x".to_owned())
+            source_doi: Some("10.1000.10/x".to_owned())
         })
         .await?;
         let item = get(&app, Some(&script), &format!("{ITEMS}/{}", bare.id)).await;
@@ -531,6 +531,34 @@ async fn a_program_downloads_what_it_found_and_the_owner_sees_it(app: Applicatio
         actions,
         [(Some(ben.id), Action::Open), (Some(ben.id), Action::Download)]
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_collection_of_shapes_is_searched_shape_by_shape(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let script = secret(&ada, Holder::Script).await?;
+    // The outline of a file with a single point has no area, where GEOS fails on parts that overlap.
+    for x in [1.05, 1.5, 1.95] {
+        found(&ada, "Here", [x, 1.2, x, 1.2]).await?;
+    }
+    found(&ada, "There", [30.0, 30.0, 30.0, 30.0]).await?;
+    let triangles: Vec<_> = (0..10)
+        .map(|step| {
+            let x = f64::from(step) / 10.0;
+            json!({ "type": "Polygon", "coordinates": [[[x, 0.0], [x + 2.0, 0.0], [x + 1.0, 3.0], [x, 0.0]]] })
+        })
+        .collect();
+    let collection =
+        |geometries: &[Value]| json!({ "intersects": { "type": "GeometryCollection", "geometries": geometries } });
+
+    let answer = post(&app, Some(&script), collection(&triangles)).await;
+    assert_eq!(titles(&answer), ["Here", "Here", "Here"]);
+
+    let many = vec![triangles[0].clone(); 101];
+    let response = app.post(SEARCH).json(collection(&many)).token(&script).await;
+    assert_eq!(response.status().as_u16(), 400);
 
     Ok(())
 }
