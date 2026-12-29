@@ -138,7 +138,7 @@ pub async fn write(service: &Service, visitor: &Visitor, person: &User, dataset:
     match ask(service, prompt, ai::LONGEST_WAIT).await? {
         Some(draft) => Ok(draft),
         None => {
-            invalid!(draft => lang::get!("The AI provider gave no usable answer. Try again later, or write the texts yourself."))
+            invalid!(draft => lang::get!("The AI provider gave no usable answer. Try again later, or write the texts yourself."));
         }
     }
 }
