@@ -1,5 +1,6 @@
 //! Answers questions about the values in a dataset. It does not check access: ask only after the policy has allowed it.
 
+use std::ops::Range;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::OnceLock;
@@ -189,8 +190,8 @@ async fn ask(files: &LargeFiles, key: &str, seconds: u64, question: Question) ->
 pub struct Asking {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
-    size: u64,
-    key: String,
+    /// The files that the process reads, which it sees as one, and their sizes.
+    files: Vec<(String, u64)>,
     _process: Child,
 }
 
@@ -202,14 +203,25 @@ impl Asking {
         seconds: u64,
         question: Question,
     ) -> laravel::Result<Option<Self>> {
-        let size = files.size(key).await?;
-        let size = size.ok_or_else(|| laravel::Error::msg(format!("the file {key} is missing in storage")))?;
+        let size = size_of(files, key).await?;
+        let task = serde_json::to_vec(&Task {
+            size,
+            seconds,
+            question,
+        })?;
+
+        Self::spawn(ANSWER_QUESTION, vec![(key.to_owned(), size)], task).await
+    }
+
+    /// Starts the server's program with an argument that says what to answer, and gives it the task, which is one
+    /// line of JSON.
+    pub async fn spawn(argument: &str, files: Vec<(String, u64)>, mut task: Vec<u8>) -> laravel::Result<Option<Self>> {
         let program = match PROGRAM.get() {
             Some(program) => program.clone(),
             None => std::env::current_exe()?,
         };
         let mut process = Command::new(program)
-            .arg(ANSWER_QUESTION)
+            .arg(argument)
             .env_clear()
             // mimalloc otherwise reserves a gigabyte at the start. That is more than the process may have, and what it
             // takes from there later is not counted.
@@ -223,11 +235,6 @@ impl Asking {
             return Err(laravel::Error::msg("a process without its input or output"));
         };
 
-        let mut task = serde_json::to_vec(&Task {
-            size,
-            seconds,
-            question,
-        })?;
         task.push(b'\n');
         if input.write_all(&task).await.is_err() {
             return Ok(None);
@@ -236,8 +243,7 @@ impl Asking {
         Ok(Some(Self {
             input,
             output: BufReader::new(output),
-            size,
-            key: key.to_owned(),
+            files,
             _process: process,
         }))
     }
@@ -255,11 +261,11 @@ impl Asking {
                 return Ok(None);
             }
             let range = match serde_json::from_slice(&line)? {
-                Line::Read(range) if range.start < range.end && range.end <= self.size => range,
-                Line::Read(_) => return Err(laravel::Error::msg("a part that is not in the file was asked for")),
+                Line::Read(range) => range,
                 line => return Ok(Some(line)),
             };
-            let mut part = files.read(&self.key, range).await?;
+            let (key, range) = self.within(range)?;
+            let mut part = files.read(key, range).await?;
             while let Some(bytes) = part.next().await {
                 if self.input.write_all(&bytes?).await.is_err() {
                     return Ok(None);
@@ -267,6 +273,24 @@ impl Asking {
             }
         }
     }
+
+    /// The file that holds a range, and the range in it.
+    fn within(&self, range: Range<u64>) -> laravel::Result<(&str, Range<u64>)> {
+        let mut start = 0;
+        for (key, size) in &self.files {
+            if range.start >= start && range.start < range.end && range.end <= start + size {
+                return Ok((key, range.start - start..range.end - start));
+            }
+            start += size;
+        }
+        Err(laravel::Error::msg("a part that is not in the file was asked for"))
+    }
+}
+
+/// The size of a file that the converter wrote.
+pub async fn size_of(files: &LargeFiles, key: &str) -> laravel::Result<u64> {
+    let size = files.size(key).await?;
+    size.ok_or_else(|| laravel::Error::msg(format!("the file {key} is missing in storage")))
 }
 
 fn invalid(field: &str, message: String) -> laravel::Error {

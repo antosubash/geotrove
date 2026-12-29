@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RequireVerifiedEmail};
 use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
-use super::{stac, uploads};
+use super::{features, stac, uploads};
 use crate::http::handlers::api::{datasets, grants, questions, versions};
 use crate::http::handlers::downloads;
 use crate::http::middleware::{Needs, limit_guest_downloads, limit_requests, require_two_step};
@@ -29,6 +29,7 @@ pub fn routes(route: &mut Router) {
                     .get("/versions/{version}/download", downloads::show)
                     .middleware(limit_guest_downloads);
                 stac::routes(route);
+                features::routes(route);
             });
 
             route.middleware(Needs(WRITE)).group(|route| {

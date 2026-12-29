@@ -137,10 +137,16 @@ impl World {
                     raster::raster_version(app, dataset, &files.raster.1).await?,
                     Some((raster::ZOOM, tile_at(raster::ZOOM, raster::LONGITUDE, raster::LATITUDE))),
                 ),
-                Version::Vector => (
-                    vector::vector_version(app, dataset, &files.vector.1).await?,
-                    Some((vector::ZOOM, tile_at(vector::ZOOM, vector::VIENNA.0, vector::VIENNA.1))),
-                ),
+                Version::Vector => {
+                    let mut version = vector::vector_version(app, dataset, &files.vector.1).await?;
+                    vector::add_features(app, &mut version).await?;
+                    values.insert("layer", "1".to_owned());
+                    values.insert("row", "1".to_owned());
+                    (
+                        version,
+                        Some((vector::ZOOM, tile_at(vector::ZOOM, vector::VIENNA.0, vector::VIENNA.1))),
+                    )
+                }
             };
             values.insert("version", version.id.to_string());
             // An upload has no attachments.

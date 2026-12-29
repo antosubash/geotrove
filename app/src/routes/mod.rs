@@ -3,6 +3,7 @@ mod accounts;
 mod admin;
 pub mod api;
 mod datasets;
+mod features;
 mod images;
 pub mod mcp;
 mod projects;

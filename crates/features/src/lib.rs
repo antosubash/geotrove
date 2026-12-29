@@ -10,6 +10,7 @@
 mod cache;
 mod feature;
 mod file;
+mod process;
 mod rows;
 
 use std::io::{self, Read, Seek, SeekFrom};
@@ -22,6 +23,7 @@ use crate::cache::Cached;
 pub use crate::feature::Feature;
 use crate::feature::Read as ReadFeature;
 pub use crate::file::OnDisk;
+pub use crate::process::{Asked, Task, answer_features};
 pub use crate::rows::{index_rows, position_of, rows_in};
 
 /// The most shapes in one page.

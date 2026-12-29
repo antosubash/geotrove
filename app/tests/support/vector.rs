@@ -9,6 +9,7 @@ use app::models::{Dataset, DatasetVersion, Kind};
 use app::services::large_files::LargeFiles;
 use app::services::questions::PROGRAM;
 use arrow_array::{ArrayRef, BinaryArray, Int64Array, RecordBatch, StringArray};
+use geotrove_features::{Features, OnDisk, index_rows};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use parquet::arrow::ArrowWriter;
@@ -117,4 +118,34 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
         .await?;
 
     Ok(version)
+}
+
+/// Adds what the converter writes so that the shapes can be searched by area.
+pub async fn add_features(app: &Application, version: &mut DatasetVersion) -> laravel::Result<()> {
+    let folder = tempfile::tempdir().unwrap();
+    let (features, rows) = (
+        folder.path().join("features-0.fgb"),
+        folder.path().join("features-0.rows"),
+    );
+    // As the converter does: the columns are named by their place, the number of the row first.
+    #[rustfmt::skip]
+    run("ogr2ogr", &[
+        "-if", "GPKG", "-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY", "-nlt", "GEOMETRY",
+        "-unsetFid", "-dialect", "SQLite",
+        "-sql", "SELECT geom, ROWID + 0 AS c0, name AS c1, adm0name AS c2, pop_max AS c3 FROM places",
+        features.to_str().unwrap(), "../tests/data/europe.gpkg",
+    ]);
+    let mut shapes = Features::open(OnDisk::open(&features)?).unwrap();
+    let list = File::options().read(true).write(true).create_new(true).open(&rows)?;
+    let count = shapes.count();
+    index_rows(&mut shapes, count, &list).unwrap();
+
+    let files = app.resolve::<LargeFiles>().await;
+    files.store_file(&version.features_key(0), &features).await?;
+    files.store_file(&version.features_rows_key(0), &rows).await?;
+    let mut facts = version.meta.clone().expect("the facts of a vector version");
+    facts["features"] = 1.into();
+    update!(version { meta: facts }).await?;
+
+    Ok(())
 }

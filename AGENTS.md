@@ -39,6 +39,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A public record of Zenodo can be imported as a private dataset.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
+- QGIS and other programs open a vector file with its attributes through [OGC API Features](docs/api.md#open-vector-files-with-ogc-api-features), a private one with a token.
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
