@@ -157,7 +157,9 @@ pub async fn store(
         .filter(|file| Use::of(file, limit) != Use::TooLarge)
         .collect();
 
-    let dataset = imports::start(&user, &record, bundle.as_ref().unwrap_or(map), kind, &others).await?;
+    let parts: Option<Vec<&File>> = shapefile.as_ref().map(|shapefile| shapefile.files().collect());
+    let original = bundle.as_ref().unwrap_or(map);
+    let dataset = imports::start(&user, &record, original, kind, &others, parts.as_deref()).await?;
 
     Ok(redirect!(super::datasets::show, dataset.id))
 }

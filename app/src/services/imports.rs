@@ -99,6 +99,7 @@ pub async fn start(
     map: &File,
     (kind, extension): (Kind, &str),
     others: &[&File],
+    parts: Option<&[&File]>,
 ) -> laravel::Result<Dataset> {
     db::transaction(async |_| {
         let files = others.iter().copied().chain([map]);
@@ -131,6 +132,7 @@ pub async fn start(
             version_id: id,
             record_id: record.id,
             checksum: &map.checksum,
+            parts: parts.map(serde_json::to_value).transpose()?,
         })
         .await?;
         for file in others {
@@ -161,9 +163,17 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
     };
     let import = ZenodoImport::find_or_fail(version_id).await?;
 
-    let is_bundle = import.checksum.is_empty();
+    let parts: Option<Vec<File>> = import.parts.map(serde_json::from_value).transpose()?;
     let mut wanted = Vec::new();
-    if !is_bundle {
+    // The original that is to be zipped from the parts, unless an earlier attempt has done that.
+    let mut to_zip = None;
+    if let Some(parts) = &parts {
+        if files.size(&version.original_key).await?.is_none() {
+            let waiting = |file: &File| (zenodo_bundle::part_key(version_id, &file.name), file.clone());
+            wanted.extend(parts.iter().map(waiting));
+            to_zip = Some(parts);
+        }
+    } else {
         let original = File {
             name: version.original_name.clone(),
             size: version.size_bytes,
@@ -196,19 +206,30 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
         }
     }
 
-    let mut bundled = None;
-    if is_bundle {
-        let Some(size) = bundle(zenodo, files, &version, import.record_id).await? else {
-            return files.abort_unfinished(&version.original_key).await;
-        };
-        bundled = Some(i64::try_from(size)?);
+    if let Some(parts) = to_zip
+        && !zenodo_bundle::zip(files, version_id, &version.original_key, parts).await?
+    {
+        return Ok(());
+    }
+    let mut zipped = None;
+    if let Some(parts) = &parts {
+        for part in parts {
+            storage::disk("s3")?
+                .delete(&zenodo_bundle::part_key(version_id, &part.name))
+                .await?;
+        }
+        zipped = files
+            .size(&version.original_key)
+            .await?
+            .map(i64::try_from)
+            .transpose()?;
     }
 
     db::transaction(async |_| {
         let Some(mut version) = importing(version_id).await? else {
             return Ok(());
         };
-        let size_bytes = bundled.unwrap_or(version.size_bytes);
+        let size_bytes = zipped.unwrap_or(version.size_bytes);
         update!(version {
             status: Status::Converting,
             size_bytes: size_bytes
@@ -223,36 +244,6 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
         Ok(())
     })
     .await
-}
-
-/// Makes the original from the files of a shapefile, unless an earlier attempt has. Returns its size, or nothing
-/// if the import has ended in the meantime.
-async fn bundle(
-    zenodo: &Zenodo,
-    files: &LargeFiles,
-    version: &DatasetVersion,
-    record_id: i64,
-) -> laravel::Result<Option<u64>> {
-    let key = &version.original_key;
-    if let Some(size) = files.size(key).await? {
-        return Ok(Some(size));
-    }
-    let record = zenodo.record(record_id).await?;
-    let shapefile = record
-        .files
-        .iter()
-        .filter_map(|file| Shapefile::of(file, &record.files))
-        .find(|shapefile| shapefile.name() == version.original_name)
-        .ok_or_else(|| Trouble::Refused("The files of this record have changed on Zenodo.".to_owned()))?;
-
-    let folder = tempfile::tempdir()?;
-    let archive = folder.path().join("original.zip");
-    if !zenodo_bundle::fetch(zenodo, record_id, &shapefile, archive.clone(), version.id).await? {
-        return Ok(None);
-    }
-    files.store_file(key, &archive).await?;
-
-    files.size(key).await
 }
 
 /// Ends an import for good and removes what has arrived.
@@ -321,10 +312,12 @@ pub async fn remove_leftovers(files: &LargeFiles) -> laravel::Result<usize> {
 async fn remove_files(files: &LargeFiles, version: &DatasetVersion) -> laravel::Result<()> {
     let attachments = attachments_of(version.id).await?;
     let keys = attachments.iter().map(|attachment| &attachment.key);
-    for key in keys.chain([&version.original_key]) {
+    for key in keys {
         files.abort_unfinished(key).await?;
         storage::disk("s3")?.delete(key).await?;
     }
+    // The original, and the parts it may have been zipped from.
+    files.remove_folder(&format!("originals/{}", version.id)).await?;
 
     Ok(())
 }

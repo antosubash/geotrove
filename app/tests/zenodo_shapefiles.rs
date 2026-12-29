@@ -9,7 +9,9 @@ use app::models::{Attachment, DatasetVersion, Kind, Status, ZenodoImport};
 use app::services::imports::{self, Use};
 use app::services::large_files::LargeFiles;
 use app::services::zenodo::File;
+use app::services::zenodo_bundle::Shapefile;
 use laravel::http::client::{self, HttpFake};
+use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
 use laravel::{queue, storage};
 use md5::{Digest, Md5};
@@ -112,6 +114,14 @@ async fn the_files_of_a_shapefile_become_one_zipped_original(app: Application) -
     assert_eq!(version.size_bytes, i64::try_from(original.len())?);
     let mut archive = ZipArchive::new(Cursor::new(original.to_vec()))?;
     assert_eq!(archive.len(), 5);
+    // The parts have made way for the archive.
+    let folder = format!("originals/{}", version.id);
+    let mut stored = Vec::new();
+    let mut listed = storage::disk("s3")?.all_files(&folder);
+    while let Some(key) = listed.next().await {
+        stored.push(key?);
+    }
+    assert_eq!(stored, std::slice::from_ref(&version.original_key));
     for (name, content) in &files[1..] {
         let mut stored = Vec::new();
         archive.by_name(name)?.read_to_end(&mut stored)?;
@@ -170,4 +180,49 @@ fn a_shapefile_above_the_upload_limit_is_not_zipped() {
     };
 
     assert_eq!((mapped(30), mapped(29)), (2, 0));
+}
+
+/// GDAL finds the files beside a `.shp` file only under exactly its name.
+#[laravel::test]
+async fn parts_with_a_name_in_another_case_are_zipped_under_the_name_of_the_shapes(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut files = files();
+    for (name, _) in &mut files[3..] {
+        *name = name.to_ascii_uppercase();
+    }
+    let _zenodo = zenodo(&files, |_, content| content.to_vec());
+    let version = waiting(&app).await?;
+
+    let _queue = queue::fake();
+    app.job(ImportZenodo { version_id: version.id })
+        .await
+        .assert_succeeded();
+
+    let original = storage::disk("s3")?.get(&version.original_key).await?;
+    let archive = ZipArchive::new(Cursor::new(original.to_vec()))?;
+    let mut names = archive
+        .file_names()
+        .map(|name| name.map(|name| name.into_owned()))
+        .collect::<Result<Vec<_>, _>>()?;
+    names.sort();
+    assert_eq!(
+        names,
+        ["cpg", "dbf", "prj", "shp", "shx"].map(|ending| format!("{STEM}.{ending}"))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_part_of_another_shapefile_is_not_taken() {
+    let listed: Vec<File> = ["a.shp", "A.shp", "A.shx", "A.dbf"]
+        .map(|name| File {
+            name: name.to_owned(),
+            size: 10,
+            checksum: String::new(),
+        })
+        .into();
+
+    assert!(Shapefile::of(&listed[0], &listed).is_none());
+    assert!(Shapefile::of(&listed[1], &listed).is_some());
 }

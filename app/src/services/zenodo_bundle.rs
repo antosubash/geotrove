@@ -1,23 +1,22 @@
 //! A record of Zenodo may list the files of a shapefile one by one. The import then zips them,
 //! because an original is one file.
 
-use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
+use std::io::{self, Write};
+use std::mem;
+use std::pin::pin;
 
-use laravel::axum::body::Bytes;
-use laravel::lang;
+use laravel::axum::body::{Body, Bytes};
 use laravel::str::Uuid;
 use laravel::stream::StreamExt;
 use laravel::task;
-use md5::{Digest, Md5};
 use tokio::sync::mpsc;
 use zip::ZipWriter;
 use zip::result::ZipResult;
 use zip::write::SimpleFileOptions;
 
-use crate::services::zenodo::{File, Trouble, Zenodo};
-use crate::services::{hex, imports};
+use crate::services::imports;
+use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::zenodo::File;
 
 /// Without these, there is nothing to draw.
 const NEEDED: [&str; 2] = ["shx", "dbf"];
@@ -37,9 +36,24 @@ impl<'a> Shapefile<'a> {
             return None;
         }
         let part = |wanted: &str| {
-            files.iter().find(|file| {
-                split(&file.name).is_some_and(|(other, ending)| ending == wanted && other.eq_ignore_ascii_case(stem))
-            })
+            let of_ending = || {
+                files.iter().filter_map(|file| {
+                    let (other, ending) = split(&file.name)?;
+                    (ending == wanted).then_some((other, file))
+                })
+            };
+            if let Some((_, file)) = of_ending().find(|(other, _)| *other == stem) {
+                return Some(file);
+            }
+            // Another case only if there is no doubt, and it is not the part of a `.shp` file of its own.
+            let mut alike = of_ending().filter(|(other, _)| {
+                other.eq_ignore_ascii_case(stem)
+                    && !files
+                        .iter()
+                        .any(|file| split(&file.name).is_some_and(|(stem, ending)| ending == "shp" && stem == *other))
+            });
+            let (_, file) = alike.next()?;
+            alike.next().is_none().then_some(file)
         };
         NEEDED.iter().all(|ending| part(ending).is_some()).then(|| Self {
             shp,
@@ -67,71 +81,144 @@ fn split(name: &str) -> Option<(&str, String)> {
     Some((stem, ending.to_ascii_lowercase()))
 }
 
+/// Where a file of the shapefile waits until all of them are zipped.
+pub fn part_key(version_id: Uuid, name: &str) -> String {
+    format!(
+        "originals/{version_id}/part.{}",
+        split(name).map_or_else(String::new, |(_, ending)| ending)
+    )
+}
+
+/// The name in the archive. GDAL finds the files beside a `.shp` file only under exactly its name.
+fn entry(shp: &str, name: &str) -> String {
+    let base = shp.rsplit('/').next().unwrap_or(shp);
+    format!(
+        "{}.{}",
+        split(base).map_or(base, |(stem, _)| stem),
+        split(name).map_or_else(String::new, |(_, ending)| ending)
+    )
+}
+
 enum Piece {
     Start(String),
     Bytes(Bytes),
 }
 
-/// Fetches the files into a zip archive at `path`. Returns false if the import of the version has ended in the
-/// meantime.
-pub async fn fetch(
-    zenodo: &Zenodo,
-    record_id: i64,
-    shapefile: &Shapefile<'_>,
-    path: PathBuf,
-    version_id: Uuid,
-) -> laravel::Result<bool> {
-    let (pieces, received) = mpsc::channel(4);
-    let writer = task::spawn_blocking(move || write(path, received));
+/// Zips the stored parts into the file at `key`, without a copy on the local disk. The `.shp` file is the first
+/// part. Returns false if the import of the version has ended in the meantime.
+pub async fn zip(files: &LargeFiles, version_id: Uuid, key: &str, parts: &[File]) -> laravel::Result<bool> {
+    let Some(shp) = parts.first() else {
+        return Err(laravel::Error::msg("an import without parts to zip"));
+    };
+    files.abort_unfinished(key).await?;
+    let upload_id = files.start(key).await?;
 
-    for file in shapefile.files() {
-        if !imports::is_importing(version_id).await? {
-            return Ok(false);
-        }
-        let name = &file.name;
-        let mut incoming = zenodo.file(record_id, name, 0).await?;
-        let entry = name.rsplit('/').next().unwrap_or(name).to_owned();
-        // A send fails only once the writer has, and it says why below.
-        if pieces.send(Piece::Start(entry)).await.is_err() {
-            break;
-        }
-        let (mut hash, mut size) = (Md5::new(), 0_u64);
-        while let Some(chunk) = incoming.next().await {
-            let chunk =
-                chunk.map_err(|_| Trouble::Passing(lang::get!("The download from Zenodo keeps breaking off.")))?;
-            size = size.saturating_add(chunk.len() as u64);
-            if size > file.size.unsigned_abs() {
-                return Err(Trouble::Refused(format!("{name} is larger than Zenodo says.")).into());
-            }
-            hash.update(&chunk);
-            if pieces.send(Piece::Bytes(chunk)).await.is_err() {
+    let (pieces, received) = mpsc::channel(4);
+    let (chunks, mut made) = mpsc::channel::<Vec<u8>>(1);
+    let writer = task::spawn_blocking(move || write(received, Chunks::new(chunks)));
+    let feed = async move {
+        for file in parts {
+            // A send fails only once the writer has, and it says why below.
+            if pieces.send(Piece::Start(entry(&shp.name, &file.name))).await.is_err() {
                 break;
             }
+            let key = part_key(version_id, &file.name);
+            let mut stored = pin!(files.read_whole(&key, file.size.unsigned_abs()));
+            while let Some(chunk) = stored.next().await {
+                if pieces.send(Piece::Bytes(chunk?)).await.is_err() {
+                    return Ok(());
+                }
+            }
         }
-        if size != file.size.unsigned_abs() || hex(hash.finalize()) != file.checksum {
-            return Err(Trouble::Refused(format!(
-                "{name} arrived damaged: its checksum is not the one on Zenodo."
-            ))
-            .into());
+        Ok::<_, laravel::Error>(())
+    };
+    let store = async {
+        let mut number = 0;
+        while let Some(chunk) = made.recv().await {
+            number += 1;
+            if !imports::is_importing(version_id).await? {
+                return Ok(false);
+            }
+            let size = chunk.len() as u64;
+            if !files
+                .store_part(key, &upload_id, number, size, Body::from(chunk))
+                .await?
+            {
+                return Err(laravel::Error::msg("another worker has ended the upload of an archive"));
+            }
         }
+        Ok(true)
+    };
+    let ((), is_wanted) = tokio::try_join!(feed, store)?;
+    if !is_wanted {
+        files.abort(key, &upload_id).await?;
+        return Ok(false);
     }
-
-    drop(pieces);
     writer.await??;
+
+    // Without parts, another worker has joined them.
+    let stored = files.parts(key, &upload_id).await?.unwrap_or_default();
+    if !stored.is_empty() {
+        files.complete(key, &upload_id, &stored).await?;
+    }
 
     Ok(true)
 }
 
-fn write(path: PathBuf, mut pieces: mpsc::Receiver<Piece>) -> ZipResult<()> {
+fn write(mut pieces: mpsc::Receiver<Piece>, chunks: Chunks) -> ZipResult<()> {
     let options = SimpleFileOptions::default().large_file(true);
-    let mut archive = ZipWriter::new(fs::File::create(path)?);
+    let mut archive = ZipWriter::new_stream(chunks);
     while let Some(piece) = pieces.blocking_recv() {
         match piece {
             Piece::Start(name) => archive.start_file(name, options)?,
             Piece::Bytes(bytes) => archive.write_all(&bytes)?,
         }
     }
-    archive.finish()?;
+    archive.finish()?.into_inner().send_rest()?;
 
     Ok(())
+}
+
+/// What the archive is written into: it sends on each full part of an upload.
+struct Chunks {
+    buffer: Vec<u8>,
+    made: mpsc::Sender<Vec<u8>>,
+}
+
+impl Chunks {
+    fn new(made: mpsc::Sender<Vec<u8>>) -> Self {
+        Self {
+            buffer: Vec::new(),
+            made,
+        }
+    }
+
+    fn send(&self, chunk: Vec<u8>) -> io::Result<()> {
+        self.made
+            .blocking_send(chunk)
+            .map_err(|_| io::Error::other("nothing takes the archive any more"))
+    }
+
+    fn send_rest(mut self) -> io::Result<()> {
+        let rest = mem::take(&mut self.buffer);
+        self.send(rest)
+    }
+}
+
+impl Write for Chunks {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.buffer.extend_from_slice(bytes);
+        let part = usize::try_from(PART_SIZE).map_err(io::Error::other)?;
+        while self.buffer.len() >= part {
+            let rest = self.buffer.split_off(part);
+            let full = mem::replace(&mut self.buffer, rest);
+            self.send(full)?;
+        }
+
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
