@@ -93,6 +93,11 @@ pub struct Input {
 }
 
 impl Input {
+    /// The system of the file, where GDAL cannot find it out itself.
+    pub fn system(&self) -> Option<&str> {
+        self.system.as_deref()
+    }
+
     /// What the table of this layer is made from.
     fn table_layer(&self) -> table::Layer<'_> {
         let shape = &self.layer.geometry_fields[0];
@@ -267,7 +272,7 @@ impl Meta {
 pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
     let read;
     let found = if plan.format.is_table() {
-        read = formats::read_table(tools, plan.format)?;
+        read = formats::read_table(tools, plan.format, false)?;
         &read
     } else {
         &plan.inputs

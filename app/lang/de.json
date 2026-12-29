@@ -657,7 +657,8 @@
     "How long the answer to a question about the data of one dataset may take, in seconds": "Wie lange die Antwort auf eine Frage zu den Daten eines Datensatzes dauern darf, in Sekunden",
     "How many datasets each person may ask for in a row. The allowance fills up again over a day": "Um Zugang zu wie vielen Datensätzen jede Person hintereinander bitten darf. Im Lauf eines Tages füllt sich das wieder auf",
     "How many downloads of public datasets, or pieces of them, one network address may start in a minute without a confirmed account. The public list of photos counts for everyone": "Wie viele Downloads öffentlicher Datensätze oder von Teilen davon eine Netzwerkadresse ohne bestätigtes Konto pro Minute starten darf. Die öffentliche Liste der Fotos zählt für alle",
-    "How many map tiles and photos of public datasets one network address may ask for in a minute without a confirmed account. The photos of the public list count for everyone": "Wie viele Kartenkacheln und Fotos öffentlicher Datensätze eine Netzwerkadresse ohne bestätigtes Konto pro Minute abrufen darf. Die Fotos der öffentlichen Liste zählen für alle",
+    "How many map tiles and map descriptions one access token may ask for in a minute, for programs such as QGIS": "Wie viele Kartenkacheln und Kartenbeschreibungen ein Zugriffstoken pro Minute abrufen darf, für Programme wie QGIS",
+    "How many map tiles, map descriptions and photos of public datasets one network address may ask for in a minute without a confirmed account. The photos of the public list count for everyone": "Wie viele Kartenkacheln, Kartenbeschreibungen und Fotos öffentlicher Datensätze eine Netzwerkadresse ohne bestätigtes Konto pro Minute abrufen darf. Die Fotos der öffentlichen Liste zählen für alle",
     "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a day": "Wie viele Nachrichten jede Person nacheinander an Eigentümer von Datensätzen senden darf. Das Kontingent füllt sich über einen Tag wieder auf",
     "How many photos each person may report in a row. The allowance fills up again over a day": "Wie viele Fotos jede Person nacheinander melden darf. Das Kontingent füllt sich über einen Tag wieder auf",
     "How many photos one network address may report in a row without a confirmed account. The allowance fills up again over a day": "Wie viele Fotos eine Netzwerkadresse ohne bestätigtes Konto nacheinander melden darf. Das Kontingent füllt sich über einen Tag wieder auf",
@@ -1685,6 +1686,7 @@
     "To only hide it from others, withhold it instead. Backups of the server may keep a copy.": "Um es nur vor anderen zu verbergen, halten Sie es stattdessen zurück. Sicherungen des Servers können eine Kopie behalten.",
     "Token": "Token",
     "token": "Token",
+    "Token tiles": "Kacheln je Zugriffstoken",
     "Too many attempts. Please try again in :seconds seconds.": {
         "one": "Zu viele Versuche. Bitte versuchen Sie es in :seconds Sekunde erneut.",
         "other": "Zu viele Versuche. Bitte versuchen Sie es in :seconds Sekunden erneut."

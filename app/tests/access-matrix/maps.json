@@ -1,0 +1,23 @@
+{
+    "GET /api/datasets/{dataset}/wmts": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/versions/{version}/raster/{z}/{x}/{y}": {
+        "right": "see",
+        "scope": "read",
+        "version": "raster",
+        "answer": 200,
+        "withdrawn": 410
+    },
+    "GET /api/versions/{version}/vector/{z}/{x}/{y}": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "answer": 200,
+        "withdrawn": 410
+    }
+}

@@ -51,7 +51,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 
 ## AI assistants, scripts and the command line
 
-People can also use the platform through a JSON API, a command-line program and an MCP server, the standard way for AI assistants to use other software. All three are part of the app or call it, and use the same access check as the pages. Other programs also find datasets by place and time through [STAC](api.md#find-datasets-with-stac), which is part of the API. The [build plan](plans/ai-access.md) has the steps.
+People can also use the platform through a JSON API, a command-line program and an MCP server, the standard way for AI assistants to use other software. All three are part of the app or call it, and use the same access check as the pages. Other programs also find datasets by place and time through [STAC](api.md#find-datasets-with-stac), which is part of the API, and QGIS [shows the maps](api.md#show-maps-in-qgis) through WMTS and vector tiles. The [build plan](plans/ai-access.md) has the steps.
 
 What an outside assistant reads goes to the company that runs it. So a person's own access is not enough for data that is not public:
 
@@ -114,7 +114,7 @@ The platform keeps the original file untouched and makes a map-ready copy. The d
 |  | Rasters | Vectors |
 | --- | --- | --- |
 | Accepted first | GeoTIFF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV with coordinates |
-| Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table |
+| Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table, FlatGeobuf in longitude and latitude to search shapes by area |
 | Drawn by | Own Rust code on the async-tiff library | The pmtiles Rust library |
 | Styling | Colour ramp, value range, class colours, no-data | Colour by attribute, labels, popups |
 | Main risk | The drawing code is new, so its values are checked against GDAL | The Rust tile builder is young and untested at 300 GB |

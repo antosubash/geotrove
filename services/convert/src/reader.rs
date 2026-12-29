@@ -7,6 +7,7 @@ mod geopackage;
 pub mod geoparquet;
 mod parquet;
 pub mod photos;
+mod rows;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -32,6 +33,7 @@ pub const CSV_TABLE: &str = "csv-table";
 pub const PARQUET_TABLE: &str = "parquet-table";
 pub const GPKG_TABLE: &str = "gpkg-table";
 pub const UTF_8: &str = "utf-8";
+pub const INDEX_ROWS: &str = "index-rows";
 pub const LIST_PHOTOS: &str = "list-photos";
 pub const UNPACK_PHOTOS: &str = "unpack-photos";
 pub const CLEAN_PHOTO: &str = "clean-photo";
@@ -40,6 +42,10 @@ pub const FIND_AREAS: &str = "find-areas";
 
 /// The table of a CSV or GeoParquet file, in `work/`. A `.csvt` file beside it names the types.
 pub const TABLE: &str = "read.csv";
+/// Asks for a table of which each row says which row of the original it is, from 1.
+pub const NUMBERED: &str = "numbered";
+/// The layer in the copy of a GeoPackage that the shapes are written from.
+pub const FEATURES_LAYER: &str = "f";
 /// The column of the table that holds the shapes.
 const SHAPE: &str = "geom_wkt";
 /// GDAL reads no more columns than this from a table.
@@ -149,8 +155,11 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [UTF_8, table] => answer(is_utf8(table)),
         [CSV_SIZE, source] => answer(csv::measure(source)),
         [PARQUET_SIZE, source] => answer(parquet::measure(source)),
-        [CSV, source, table] => answer(csv::read(source, table)),
-        [PARQUET, source, table] => answer(parquet::read(source, table)),
+        [CSV, source, table] => answer(csv::read(source, table, false)),
+        [PARQUET, source, table] => answer(parquet::read(source, table, false)),
+        [CSV, source, table, NUMBERED] => answer(csv::read(source, table, true)),
+        [PARQUET, source, table, NUMBERED] => answer(parquet::read(source, table, true)),
+        [INDEX_ROWS, features, table, list] => answer(rows::index(features, table, list)),
         [CSV_TABLE, source, table] => answer(csv::table(source, table)),
         [PARQUET_TABLE, source, table] => answer(parquet::table(source, table)),
         [GPKG_TABLE, copy, spec, table] => answer(geopackage::read(copy, spec, table)),
@@ -282,10 +291,21 @@ fn names(given: impl Iterator<Item = String>) -> Result<Vec<String>, Refusal> {
 struct Writer {
     file: Option<::csv::Writer<File>>,
     bytes: u64,
+    /// Whether the column after the shapes numbers the rows.
+    numbered: bool,
 }
 
 impl Writer {
-    fn create(path: Option<&str>, columns: &[(&str, &str)]) -> io::Result<Self> {
+    /// A numbered table is for the shapes that are searched by area. It names its columns by their place, the number
+    /// of the row first, as `geopackage::FEATURES_LAYER` does.
+    fn create(path: Option<&str>, columns: &[(&str, &str)], numbered: bool) -> io::Result<Self> {
+        let places: Vec<String> = (0..=columns.len()).map(|number| format!("c{number}")).collect();
+        let columns: Vec<(&str, &str)> = if numbered {
+            let kinds = ["Integer64"].into_iter().chain(columns.iter().map(|(_, kind)| *kind));
+            places.iter().map(String::as_str).zip(kinds).collect()
+        } else {
+            columns.to_vec()
+        };
         let file = match path {
             Some(path) => {
                 let types: Vec<&str> = ["WKT"]
@@ -297,9 +317,29 @@ impl Writer {
             }
             None => None,
         };
-        let mut writer = Self { file, bytes: 0 };
+        let mut writer = Self {
+            file,
+            bytes: 0,
+            numbered,
+        };
         writer.row([SHAPE].into_iter().chain(columns.iter().map(|(name, _)| *name)))?;
         Ok(writer)
+    }
+
+    /// A row of the original, which is number `number`.
+    fn numbered_row<'a>(
+        &mut self,
+        number: u64,
+        shape: &'a str,
+        values: impl IntoIterator<Item = &'a str>,
+    ) -> io::Result<()> {
+        let number = number.to_string();
+        let number = self.numbered.then_some(number.as_str());
+        let mut row: Vec<&str> = [shape].into_iter().chain(number).collect();
+        for value in values {
+            row.push(value);
+        }
+        self.row(row)
     }
 
     fn row<'a>(&mut self, values: impl IntoIterator<Item = &'a str>) -> io::Result<()> {

@@ -53,6 +53,7 @@ rmcp = { version = "3.17", default-features = false, features = [
     "server",
     "transport-streamable-http-server",
 ] }
+quick-xml = "0.43.0"
 
 [dev-dependencies]
 arrow-array = { version = "60", default-features = false }
