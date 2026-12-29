@@ -1,9 +1,13 @@
 //! The classes that a raster brings along: a colour table, or the tables that ArcGIS and GDAL write beside a
 //! file. The map draws them until its owner saves a style. They are only a suggestion, so a table that cannot be
 //! read gives none and never fails the conversion.
+//!
+//! A value without a class is not drawn. So a table is checked against the pixels, because it may be older than
+//! they are, or name only some of them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::io::Write;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -18,10 +22,12 @@ const FEW: usize = 16;
 const LONGEST_LABEL: usize = 100;
 /// A table of values is far smaller.
 const LARGEST_TABLE: u64 = 1024 * 1024;
-/// Counting reads the whole file.
-const COUNTING: Duration = Duration::from_mins(3);
+/// Checking the values reads the whole file.
+const LOOKING: Duration = Duration::from_mins(3);
 const SOURCE: &str = "/source/source.tif";
 const VAT: &str = "source.tif.vat.dbf";
+/// Shows the file through a table of values, so that GDAL can answer questions about them.
+const VIEW: &str = "view.vrt";
 
 /// The columns that hold the names of classes, the likeliest first.
 const NAMES: [&str; 10] = [
@@ -53,6 +59,7 @@ pub struct Class {
 
 #[derive(Deserialize)]
 struct Info {
+    size: [u64; 2],
     /// Where GDAL before 3.10 puts the table of a band.
     rat: Option<Table>,
     bands: Vec<Band>,
@@ -71,6 +78,7 @@ struct Band {
     metadata: HashMap<String, Value>,
     rat: Option<Table>,
     histogram: Option<Histogram>,
+    computed_max: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -126,11 +134,18 @@ struct Feature {
     properties: serde_json::Map<String, Value>,
 }
 
-/// What a table says: values in use, and the name of each that has one.
+/// Values, and the name of each that has one.
 type Listed = BTreeMap<i64, Option<String>>;
 
 /// The classes of the one band of `source.tif`, or none. Ask only for a file with one band.
 pub fn of(tools: &Tools) -> Result<Vec<Class>, Failure> {
+    match tools.within(LOOKING, || found(tools)) {
+        Err(Failure::Cancelled) => Err(Failure::Cancelled),
+        classes => Ok(classes.unwrap_or_default()),
+    }
+}
+
+fn found(tools: &Tools) -> Result<Vec<Class>, Failure> {
     let Some(info) = read(tools, &[])? else {
         return Ok(Vec::new());
     };
@@ -146,37 +161,50 @@ pub fn of(tools: &Tools) -> Result<Vec<Class>, Failure> {
     }
     let thematic = thematic == Some("THEMATIC");
     let colours = band.color_table.as_ref().filter(|table| table.palette == "RGB");
+    let mut no_data = band.no_data_value.as_ref().and_then(Value::as_f64);
+    // ArcGIS writes the empty value of a signed byte as if the byte had no sign.
+    if band.pixel_type == "Int8" {
+        no_data = no_data.map(|value| if value > 127.0 { value - 256.0 } else { value });
+    }
 
     let tables = [band.rat.as_ref().or(info.rat.as_ref()).and_then(listed), dbf(tools)?];
     let has_names = |table: &Listed| table.values().any(Option::is_some);
     let table = tables.iter().flatten().find(|table| has_names(table));
-    let table = table.or_else(|| tables.iter().flatten().next()).cloned();
-
-    let mut values = match table {
-        Some(values) => values,
-        // Without a table, the values are those in the file. Only of 8-bit ones can all be told apart.
-        None if matches!(band.pixel_type.as_str(), "Byte" | "UInt8" | "Int8")
-            && (colours.is_some() || thematic || !band.categories.is_empty()) =>
-        {
-            counted(tools)?
-        }
-        None => return Ok(Vec::new()),
-    };
-    for (value, name) in &mut values {
-        if name.is_none() {
-            let category = usize::try_from(*value).ok().and_then(|at| band.categories.get(at));
-            *name = category.and_then(|category| label(category));
-        }
+    let table = table.or_else(|| tables.iter().flatten().next());
+    if table.is_none() && colours.is_none() && !thematic && band.categories.is_empty() {
+        return Ok(Vec::new());
     }
 
-    let no_data = band.no_data_value.as_ref().and_then(Value::as_f64);
+    // The values of 8-bit pixels can all be told apart, so the file says which there are. Of wider ones, only a
+    // table can, and it must list all of them.
+    let is_byte = matches!(band.pixel_type.as_str(), "Byte" | "UInt8" | "Int8");
+    let mut values = match table {
+        _ if is_byte => counted(tools, info.size, band.pixel_type == "Int8")?,
+        Some(table) => table.clone(),
+        None => return Ok(Vec::new()),
+    };
     values.retain(|value, _| no_data != Some(*value as f64));
+    if values.is_empty() || values.len() > MOST {
+        return Ok(Vec::new());
+    }
+    if !is_byte && has_unlisted(tools, info.size, &values, no_data)? {
+        return Ok(Vec::new());
+    }
+    for (value, name) in &mut values {
+        let listed = table.and_then(|table| table.get(value).cloned().flatten());
+        let category = || {
+            let category = usize::try_from(*value).ok().and_then(|at| band.categories.get(at));
+            category.and_then(|category| label(category))
+        };
+        *name = listed.or_else(category);
+    }
+
     let entry = |value: i64| colours?.entries.get(usize::try_from(value).ok()?);
     // Fully see-through in the colour table means that it is not drawn.
     values.retain(|value, _| entry(*value).is_none_or(|entry| entry.get(3) != Some(&0)));
 
     let is_told = colours.is_some() || thematic || values.values().any(Option::is_some);
-    if values.len() > MOST || (!is_told && values.len() > FEW) {
+    if !is_told && values.len() > FEW {
         return Ok(Vec::new());
     }
     let classes = values.into_iter().enumerate().map(|(place, (value, name))| Class {
@@ -198,22 +226,72 @@ fn read(tools: &Tools, options: &[&str]) -> Result<Option<Info>, Failure> {
 }
 
 /// The values that pixels of an 8-bit file hold.
-fn counted(tools: &Tools) -> Result<Listed, Failure> {
-    let info = match tools.within(COUNTING, || read(tools, &["-hist"])) {
-        Err(Failure::Cancelled) => return Err(Failure::Cancelled),
-        info => info.ok().flatten(),
+fn counted(tools: &Tools, size: [u64; 2], is_signed: bool) -> Result<Listed, Failure> {
+    // Without what the files beside it say, because a histogram saved there may be rough or old. GDAL counts
+    // signed bytes in buckets that are not one value wide, so it sees them without their sign.
+    let info = if is_signed {
+        view(tools, size, "-128:0,127:255", "-hist")?
+    } else {
+        read(tools, &["--config", "GDAL_PAM_ENABLED", "NO", "-hist"])?
     };
     let Some(histogram) = info.and_then(|info| info.bands.into_iter().next()?.histogram) else {
         return Ok(Listed::new());
     };
-    // One bucket for each value. A histogram that a file brought along may be any other.
+    // One bucket for each value.
     if histogram.count == 0 || (histogram.max - histogram.min - histogram.count as f64).abs() > 1e-6 {
         return Ok(Listed::new());
     }
-    let first = (histogram.min + 0.5).round() as i64;
+    let shift = if is_signed { 128 } else { 0 };
+    let first = (histogram.min + 0.5).round() as i64 - shift;
     let held = histogram.buckets.iter().enumerate().filter(|(_, pixels)| **pixels > 0);
 
     Ok(held.map(|(at, _)| (first.saturating_add(at as i64), None)).collect())
+}
+
+/// Whether a pixel holds a value that is neither listed nor that of empty pixels.
+fn has_unlisted(tools: &Tools, size: [u64; 2], listed: &Listed, no_data: Option<f64>) -> Result<bool, Failure> {
+    let mut known: BTreeSet<i64> = listed.keys().copied().collect();
+    known.extend(no_data.filter(|value| value.fract() == 0.0).map(|value| value as i64));
+    // Each point of the table is a value and what it is shown as. Between points the answer runs straight, so
+    // the neighbours of each listed value are points too.
+    let mut points = BTreeMap::new();
+    for value in &known {
+        for near in [value.saturating_sub(1), value.saturating_add(1)] {
+            points.insert(near, u8::from(!known.contains(&near)));
+        }
+        points.insert(*value, 0);
+    }
+    let points: Vec<String> = points.iter().map(|(value, shown)| format!("{value}:{shown}")).collect();
+    let info = view(tools, size, &points.join(","), "-mm")?;
+    let highest = info.and_then(|info| info.bands.first()?.computed_max);
+
+    Ok(highest != Some(0.0))
+}
+
+/// What `gdalinfo` says with this option about the file as a table of `value:shown` points turns it into bytes.
+fn view(tools: &Tools, [width, height]: [u64; 2], points: &str, option: &str) -> Result<Option<Info>, Failure> {
+    let vrt = format!(
+        "<VRTDataset rasterXSize=\"{width}\" rasterYSize=\"{height}\"><VRTRasterBand dataType=\"Byte\" band=\"1\">\
+         <ComplexSource><SourceFilename>{SOURCE}</SourceFilename><SourceBand>1</SourceBand><LUT>{points}</LUT>\
+         </ComplexSource></VRTRasterBand></VRTDataset>"
+    );
+    // What the sandbox left under this name may be a link to another file.
+    let file = tools.work().join(VIEW);
+    let _ = fs::remove_file(&file);
+    fs::File::create_new(&file)?.write_all(vrt.as_bytes())?;
+    let args = [
+        "-json",
+        "--config",
+        "GDAL_PAM_ENABLED",
+        "NO",
+        option,
+        "-if",
+        "VRT",
+        VIEW,
+    ];
+    let finished = tools.gdal(&["VRT", "GTiff"], "gdalinfo", &args)?;
+
+    Ok(finished.json().filter(|_| finished.code == 0))
 }
 
 fn listed(table: &Table) -> Option<Listed> {
@@ -230,9 +308,14 @@ fn listed(table: &Table) -> Option<Listed> {
         })
     });
 
+    let count = table.field_defn.iter().position(|field| {
+        // GDAL's `GFU_PixelCount`.
+        field.usage == 1 || field.name.eq_ignore_ascii_case("count")
+    });
+
     rows(table.row.iter().map(|row| {
-        let name = name.and_then(|name| row.f.get(name));
-        (row.f.get(value), name)
+        let part = |column: Option<usize>| column.and_then(|column| row.f.get(column));
+        (row.f.get(value), part(name), part(count))
     }))
 }
 
@@ -255,27 +338,29 @@ fn dbf(tools: &Tools) -> Result<Option<Listed>, Failure> {
         let found = columns.find(|(name, _)| name.eq_ignore_ascii_case(wanted));
         found.map(|(_, value)| value.clone())
     };
-    let held: Vec<(Option<Value>, Option<Value>)> = layer
+    let held: Vec<(Option<Value>, Option<Value>, Option<Value>)> = layer
         .features
         .iter()
         .map(|feature| {
             let name = NAMES.iter().find_map(|wanted| column(feature, wanted));
-            (column(feature, "value"), name)
+            (column(feature, "value"), name, column(feature, "count"))
         })
         .collect();
 
-    Ok(rows(held.iter().map(|(value, name)| (value.as_ref(), name.as_ref()))))
+    let held = held.iter();
+    Ok(rows(held.map(|(value, name, count)| {
+        (value.as_ref(), name.as_ref(), count.as_ref())
+    })))
 }
 
-/// Nothing for a table that names no whole value, or more values than make classes.
-fn rows<'a>(rows: impl Iterator<Item = (Option<&'a Value>, Option<&'a Value>)>) -> Option<Listed> {
+/// The values that a table says are in use: all but those that it counts no pixel of. Nothing for a table that
+/// names no whole value.
+fn rows<'a>(rows: impl Iterator<Item = (Option<&'a Value>, Option<&'a Value>, Option<&'a Value>)>) -> Option<Listed> {
     let mut listed = Listed::new();
-    for (value, name) in rows {
+    for (value, name, count) in rows {
         let value = value?.as_f64().filter(|value| value.fract() == 0.0)?;
-        listed.insert(value as i64, name.and_then(Value::as_str).and_then(label));
-        // One more than fits, for the value without data.
-        if listed.len() > MOST + 1 {
-            return None;
+        if count.and_then(Value::as_f64) != Some(0.0) {
+            listed.insert(value as i64, name.and_then(Value::as_str).and_then(label));
         }
     }
 
