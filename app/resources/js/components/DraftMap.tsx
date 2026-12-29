@@ -49,13 +49,14 @@ export default function DraftMap(props: DraftMapProps) {
 
     // An offer is worked out from the draft as it was saved, so a later change makes it stale until it is asked again.
     const reading = readingOf(content.layers);
-    const [offeredFor, setOfferedFor] = useState(reading);
+    // Nothing at first: a page that comes back from the history can hold offers that are older than its draft.
+    const [offeredFor, setOfferedFor] = useState<string>();
     const reloadOffers = useLatestReload();
     useEffect(() => {
         if (state === 'saved' && reading !== offeredFor) {
             reloadOffers({ only: ['newer'], onSuccess: () => setOfferedFor(reading) });
         }
-    }, [state, reading]);
+    }, [state, reading, offeredFor]);
 
     const map = useRef<DrawnMap>(undefined);
     const [ready, setReady] = useState(false);
