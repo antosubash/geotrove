@@ -27,7 +27,7 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::MapFile;
 use crate::services::tiles::{Place, Tiles};
-use crate::services::turns::attempt_in_turn;
+use crate::services::turns::{Turns, attempt_in_turn};
 use crate::settings;
 
 /// The argument with which the server's own program answers one question and ends. `geotrove_tables` says why that
@@ -45,12 +45,15 @@ const AT_ONCE: usize = 2;
 
 pub struct Questions {
     places: Semaphore,
+    /// Each person has one question answered at a time, so that nobody takes all places.
+    turns: Turns,
 }
 
 #[singleton]
 async fn questions() -> laravel::Result<Questions> {
     Ok(Questions {
         places: Semaphore::new(AT_ONCE),
+        turns: Turns::default(),
     })
 }
 
@@ -167,6 +170,13 @@ pub async fn asker(auth: &Auth<User>, request: &Request) -> laravel::Result<Stri
     Ok(asker)
 }
 
+/// Whose turn a question takes: that of the account, whatever token it uses, or else of `guest`, such as its network.
+pub fn person(visitor: &Visitor, guest: &str) -> String {
+    visitor
+        .account()
+        .map_or_else(|| format!("guest:{guest}"), |account| format!("account:{}", account.id))
+}
+
 /// Counts a question of `asker`, and refuses it if there were too many in the last minute.
 pub async fn count(asker: &str) -> laravel::Result<()> {
     let limit = feature::value(settings::questions_per_minute).await?;
@@ -177,17 +187,28 @@ pub async fn count(asker: &str) -> laravel::Result<()> {
 }
 
 impl Questions {
-    /// The rows or groups that `geotrove_tables` finds, as JSON.
+    /// The rows or groups that `geotrove_tables` finds, as JSON. Questions of the same `person` wait for each other.
+    /// Whoever passes none makes sure that some place stays free.
     pub async fn answer(
         &self,
         files: Inject<LargeFiles>,
         version: &DatasetVersion,
+        person: Option<&str>,
         question: Question,
     ) -> laravel::Result<Value> {
         let key = version.table_key(layer_of(version, question.layer())?);
         let seconds = seconds().await?;
         let limit = Duration::from_secs(seconds);
-        let place = timeout(limit, self.places.acquire()).await.map_err(|_| busy())?;
+        // First the turn, or someone's second question would hold a place while it waits.
+        let waiting = async {
+            let turn = match person {
+                Some(person) => Some(self.turns.take(person).await),
+                None => None,
+            };
+
+            (turn, self.places.acquire().await)
+        };
+        let place = timeout(limit, waiting).await.map_err(|_| busy())?;
 
         // Counted from here, or a question that had to wait would seem to take too long. Giving up also ends the
         // process, so the place is free for the next question.

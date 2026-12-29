@@ -239,7 +239,7 @@ Two pull requests: first the rows of vector files, then the values of rasters at
 - **No query language.** A question names columns and picks from fixed lists of tests and calculations. SQL would need an engine that can also read files and addresses, and rules to keep it from doing so. Here there is nothing to keep from anything.
 - **Access** is that of a download: the policy decides before the question is even read. The access log counts a question as opening the dataset.
 - **The page** `/versions/{version}/rows` shows the same table to people, 50 rows and 20 columns at a time, and asks in the same way.
-- **Time:** the settings `question_seconds` and `questions_per_minute`. Two questions are answered at once, and others wait for as long at most.
+- **Time:** the settings `question_seconds` and `questions_per_minute`. Two questions are answered at once, one of each person, and others wait for as long at most.
 - **Memory:** a program that broke out of its limits in the converter could have written the file, and there are more ways to make a reader ask for gigabytes, or never end, than checks could cover. So each question gets a process of its own: the server's program, started with `answer-question`. The operating system limits its memory to 768 MiB. It gets no settings and no secrets, and the server hands it only the parts of that one table. The server ends it when the time is over. This limits what a question uses. It is no sandbox like that of the converter, which is the only place where uploaded files are opened.
 - **Text from the data** stands only in fields of the answer. A refusal names the place in the question, never a column or value of the file.
 

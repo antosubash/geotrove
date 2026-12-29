@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use app::models::{ChartAnswer, DatasetVersion, Presentation, PresentationKind, ProjectAccess, User};
 use app::services::questions::PROGRAM;
+use app::services::tokens::{self, Holder};
 use app::settings;
 use futures_util::future::join_all;
 use laravel::feature;
@@ -102,6 +103,38 @@ impl Case {
 
         (answer.status().as_u16(), answer.text())
     }
+
+    /// What its author gets for a question about this column.
+    async fn ask(&self, app: &Application, column: &str) -> u16 {
+        let answer = app
+            .post(format!("/versions/{}/summary", self.version.id))
+            .json(json!({ "group_by": [column] }))
+            .acting_as(&self.author)
+            .await;
+
+        answer.status().as_u16()
+    }
+
+    /// The same for a slow question of a program.
+    async fn ask_with(&self, app: &Application, token: &str) -> u16 {
+        let answer = app
+            .post(format!("/api/v1/versions/{}/summary", self.version.id))
+            .json(json!({ "group_by": ["a"] }))
+            .token(token)
+            .await;
+
+        answer.status().as_u16()
+    }
+
+    /// And for the page with the rows, which is slow here too.
+    async fn look(&self, app: &Application) -> u16 {
+        let page = app
+            .get(format!("/versions/{}/rows", self.version.id))
+            .acting_as(&self.author)
+            .await;
+
+        page.status().as_u16()
+    }
 }
 
 async fn after<T>(milliseconds: u64, work: impl Future<Output = T>) -> T {
@@ -174,17 +207,32 @@ async fn readers_of_one_chart_do_not_wait_behind_slow_ones(app: Application) -> 
 #[laravel::test]
 async fn waiting_does_not_count_as_answering(app: Application) -> laravel::Result<()> {
     let _starts = Starts::begin().await?;
-    let it = case(&app, &["a"]).await?;
-    let ask = async |column: &str| {
-        let answer = app
-            .post(format!("/versions/{}/summary", it.version.id))
-            .json(json!({ "group_by": [column] }))
-            .acting_as(&it.author)
-            .await;
-        answer.status().as_u16()
-    };
-    let (_, _, waited) = tokio::join!(ask("a"), ask("b"), after(800, ask("fast")));
+    // Of three people, as those of one wait for each other.
+    let (one, two, three) = (case(&app, &[]).await?, case(&app, &[]).await?, case(&app, &[]).await?);
+    let (_, _, waited) = tokio::join!(
+        one.ask(&app, "a"),
+        two.ask(&app, "a"),
+        after(800, three.ask(&app, "fast"))
+    );
     assert_eq!(waited, 200);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn many_slow_questions_of_one_person_do_not_shut_out_others(app: Application) -> laravel::Result<()> {
+    let starts = Starts::begin().await?;
+    let (slow, other) = (case(&app, &[]).await?, case(&app, &[]).await?);
+    let token = tokens::issue(&slow.author, "Test", Holder::Script, false, 30).await?;
+    let ways = join_all((0..6).map(async |way| match way % 3 {
+        0 => slow.ask(&app, "a").await,
+        1 => slow.ask_with(&app, token.plain_text()).await,
+        _ => slow.look(&app).await,
+    }));
+    let running = after(1500, async { starts.count() });
+    let (_, turn, running) = tokio::join!(ways, after(300, other.ask(&app, "fast")), running);
+    // One slow question and the fast one.
+    assert_eq!((turn, running), (200, 2));
 
     Ok(())
 }
