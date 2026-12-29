@@ -183,7 +183,11 @@ fn a_value_that_would_be_read_as_another_one_is_refused() {
         (fixture("bad-time.gpkg"), date),
         (fixture("nul-in-text.gpkg"), &note),
         (fixture("time-in-date.gpkg"), &misfit("day")),
+        (fixture("slashed-time.gpkg"), &misfit("day")),
+        (fixture("line-break-bad.gpkg"), &misfit("two\nlines")),
     ]);
-    converter.convert(&fixture("long-names.gpkg")).meta();
+    for good in ["long-names.gpkg", "line-break-good.gpkg", "utf-16.gpkg"] {
+        converter.convert(&fixture(good)).meta();
+    }
     converter.convert(&fixture("values.gpkg")).meta();
 }

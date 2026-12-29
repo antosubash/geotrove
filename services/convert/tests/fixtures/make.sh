@@ -114,6 +114,24 @@ typed bad-date day DATE "'2020-13-45'"
 typed bad-time seen DATETIME 2459000.5
 typed nul-in-text note TEXT "'ab' || char(0) || 'cd'"
 typed time-in-date day DATE "'2020-01-02T03:04:05Z'"
+broken=$'two\nlines'
+typed line-break-bad "$broken" MEDIUMINT 3000000000
+typed line-break-good "$broken" MEDIUMINT 1
+# A database may keep its text in two bytes a letter, each with a byte of zero.
+ogr2ogr utf-8.gpkg point.csv -nln typed -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON -lco SPATIAL_INDEX=NO
+ogrinfo -q utf-8.gpkg -sql "ALTER TABLE typed ADD COLUMN note TEXT"
+ogrinfo -q utf-8.gpkg -sql "UPDATE typed SET note = 'hello'"
+# GDAL does not write it, so SQLite copies the file into a new database that does.
+python3 - <<'PY'
+import sqlite3
+
+old, new = sqlite3.connect("utf-8.gpkg"), sqlite3.connect("utf-16.gpkg")
+new.execute("PRAGMA encoding = 'UTF-16le'")
+new.executescript("\n".join(old.iterdump()))
+new.execute(f"PRAGMA application_id = {old.execute('PRAGMA application_id').fetchone()[0]}")
+new.commit()
+PY
+typed slashed-time day DATE "'2020/01/02 10:00:00'"
 # Names so long that the question about all columns would not fit on a command line.
 long=$(printf 'n%.0s' {1..400})
 {
