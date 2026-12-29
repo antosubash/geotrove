@@ -55,7 +55,7 @@ impl Format {
             Self::Shapefile => "zip archive",
             Self::Geojson => "GeoJSON file",
             Self::Csv => "CSV file",
-            Self::Parquet => "GeoParquet file",
+            Self::Parquet => "Parquet file",
             Self::Netcdf => "NetCDF file",
         };
         Failure::refused(format!("This file is damaged or is not a {name}"))
@@ -253,7 +253,12 @@ pub fn read_table(tools: &Tools, format: Format, numbered: bool) -> Result<Vec<I
     let mut args = vec![command, &source, reader::TABLE];
     args.extend(numbered.then_some(reader::NUMBERED));
     let table: Table = tools.read(format, &args)?;
-    if table.rows <= table.skipped.unwrap_or(0) {
+    if table.rows > 0 && table.skipped == Some(table.rows) {
+        return Err(Failure::refused(
+            "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
+        ));
+    }
+    if table.rows == 0 {
         return Ok(Vec::new());
     }
     Ok(vec![Input::table(table)])

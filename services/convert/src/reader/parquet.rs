@@ -22,7 +22,7 @@ const ROWS_AT_ONCE: usize = 32;
 /// many times the size of the file, or a gigabyte.
 const MOST_EXPANSION: u64 = 100;
 const TOO_LARGE: &str = "This file needs far more disk space than its size suggests";
-const DAMAGED: &str = "This file is damaged or is not a GeoParquet file";
+const DAMAGED: &str = "This file is damaged or is not a Parquet file";
 const NO_SYSTEM: &str = "This file has no coordinate system";
 const ODD_SYSTEM: &str = "This file names its coordinate system in a way that is not supported";
 const NOT_WKB: &str = "This GeoParquet file stores shapes in a way that is not supported. Save them as WKB";
@@ -215,7 +215,16 @@ fn geo_of(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> 
 /// The place of each row of a batch of a file with columns of coordinates.
 fn places(batch: &RecordBatch, (longitude, latitude): (usize, usize)) -> Result<Vec<Option<(f64, f64)>>, Refusal> {
     let numbers = |column: usize| {
-        let texts = texts(batch.column(column), Column::kind(batch.column(column).data_type()))?;
+        let mut values = batch.column(column).clone();
+        // Some programs store text as bytes. Read as such, those would be other numbers.
+        if Column::kind(values.data_type()) == "Binary" {
+            values = cast(&values, &DataType::Utf8).map_err(damaged)?;
+        }
+        let kind = Column::kind(values.data_type());
+        let texts = match kind {
+            "Integer(Boolean)" => vec![String::new(); values.len()],
+            _ => texts(&values, kind)?,
+        };
         Ok::<_, Refusal>(texts.into_iter().map(|text| text.trim().parse::<f64>().ok()))
     };
     Ok(numbers(longitude)?
@@ -359,9 +368,11 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
             .map(|column| texts(batch.column(column.number), column.kind))
             .collect::<Result<Vec<_>, _>>()?;
         for (row, shape) in shapes.iter().enumerate() {
-            // As in a CSV file, a row without usable coordinates is left out of the map.
+            // As in a CSV file, a row without usable coordinates is left out of the map. The attribute table keeps it,
+            // so it counts towards the room.
             if shape.is_none() && geo.points.is_some() {
                 skipped += 1;
+                writer.left_out(values.iter().map(|column| column[row].as_str()));
                 continue;
             }
             writer.numbered_row(

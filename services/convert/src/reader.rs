@@ -401,6 +401,11 @@ impl Writer {
         }
     }
 
+    /// Counts the text of a row that is not written.
+    fn left_out<'a>(&mut self, values: impl IntoIterator<Item = &'a str>) {
+        self.bytes += values.into_iter().map(|value| value.len() as u64 + 1).sum::<u64>();
+    }
+
     fn finish(mut self) -> io::Result<u64> {
         if let Some(file) = &mut self.file {
             file.flush()?;

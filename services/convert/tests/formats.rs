@@ -6,8 +6,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use arrow_array::{
-    ArrayRef, BinaryArray, DictionaryArray, Float64Array, Int32Array, ListArray, RecordBatch, StringArray,
-    types::Int32Type,
+    ArrayRef, BinaryArray, BooleanArray, DictionaryArray, Float64Array, Int32Array, ListArray, RecordBatch,
+    StringArray, types::Int32Type,
 };
 use parquet::arrow::ArrowWriter;
 use parquet::file::metadata::KeyValue;
@@ -202,14 +202,17 @@ fn files_of_the_new_formats_that_cannot_be_read_are_refused() {
             fixture("no-columns.csv"),
             "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y",
         ),
-        (fixture("no-coordinates.csv"), "This file has nothing to show on a map"),
+        (
+            fixture("no-coordinates.csv"),
+            "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
+        ),
         (
             fixture("truncated.parquet"),
-            "This file is damaged or is not a GeoParquet file",
+            "This file is damaged or is not a Parquet file",
         ),
         (
             fixture("renamed.parquet"),
-            "This file is damaged or is not a GeoParquet file",
+            "This file is damaged or is not a Parquet file",
         ),
     ]);
 }
@@ -352,6 +355,44 @@ fn parquet_with_columns_of_coordinates_becomes_points() {
         .collect();
     names.sort();
     assert_eq!(names, ["Graz", "Wien"]);
+}
+
+#[test]
+fn coordinates_stored_as_bytes_are_read_as_text_and_yes_or_no_places_nothing() {
+    let converter = Converter::start();
+    let bytes = |values: [&str; 2]| -> ArrayRef { Arc::new(BinaryArray::from_iter_values(values)) };
+    let columns: [(&str, ArrayRef); 2] = [("lon", bytes(["5", "15.4"])), ("lat", bytes(["1", "47.1"]))];
+    let attempt = converter.convert(&written("bytes.parquet", columns, None));
+    assert_close(&attempt.meta()["bounds"], &[5.0, 1.0, 15.4, 47.1], 0.001);
+
+    let flags = || -> ArrayRef { Arc::new(BooleanArray::from(vec![true, false])) };
+    converter.refuses(&[(
+        written("flags.parquet", [("lon", flags()), ("lat", flags())], None),
+        "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
+    )]);
+}
+
+/// Rows without coordinates are still in the attribute table, however little room they take in the file.
+#[test]
+fn rows_without_coordinates_count_towards_what_a_file_unpacks_to() {
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("unplaced");
+    fs::create_dir_all(&folder).unwrap();
+    let text = "a".repeat(1000);
+    let columns: [(&str, ArrayRef); 3] = [
+        ("lon", Arc::new(Float64Array::from(vec![None::<f64>; 1000]))),
+        ("lat", Arc::new(Float64Array::from(vec![None::<f64>; 1000]))),
+        ("text", Arc::new(StringArray::from(vec![text.as_str(); 1000]))),
+    ];
+    fs::copy(
+        written("unplaced.parquet", columns, None),
+        folder.join("unplaced.parquet"),
+    )
+    .unwrap();
+    let output = run(Command::new(env!("CARGO_BIN_EXE_geotrove-convert"))
+        .args(["read", "parquet-size", "unplaced.parquet"])
+        .current_dir(&folder));
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(answer["Ok"]["bytes"].as_u64().unwrap() > 1_000_000, "{answer}");
 }
 
 /// The names that the Geo-Wiki validation data use.
