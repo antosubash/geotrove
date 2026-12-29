@@ -62,8 +62,8 @@ services:
       storage: { condition: service_healthy }
 
   # Hands uploads to the converter. Apart from the other worker, so that emails never wait for a
-  # file that takes hours. Two files of one person are converted at once, and the third place is for
-  # others. `services/fair_queue.rs` counts on that.
+  # file that takes hours. At most two files of one person are converted at once, so the third place
+  # is for others. `services/fair_queue.rs` counts on that.
   convert-worker:
     <<: *app
     command: geotrove queue:work --queue=conversions --concurrency=3

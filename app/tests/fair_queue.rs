@@ -3,14 +3,18 @@
 mod support;
 
 use std::fs;
+use std::num::NonZeroU64;
 use std::path::Path;
 
 use app::models::{Dataset, DatasetVersion, Kind, Status, User};
 use app::services::fair_queue::{self, Work};
 use app::services::{deletions, lost_jobs, owners};
+use app::settings;
+use futures_util::future::join_all;
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
+use laravel::{db, feature};
 use support::converter::{Converter, fresh, give, work};
 use support::{administrator, dataset_of, user, version_with};
 
@@ -78,8 +82,8 @@ async fn only_two_files_of_each_person_are_in_the_queue() -> laravel::Result<()>
         for (kind, status) in [(Work::Convert, Status::Converting), (Work::Import, Status::Importing)] {
             let many = arrived(&app, &one, 4, status).await?;
             let single = arrived(&app, &other, 1, status).await?;
-            assert_eq!(fair_queue::send_next(kind, one.id).await?, 2);
-            assert_eq!(fair_queue::send_next(kind, one.id).await?, 0);
+            let sent = join_all((0..3).map(|_| fair_queue::send_next(kind, one.id))).await;
+            assert_eq!(sent.into_iter().sum::<laravel::Result<usize>>()?, 2);
             assert_eq!(fair_queue::send_next(kind, other.id).await?, 1);
             assert_eq!(queued(kind, &many).await?, [true, true, false, false]);
             assert_eq!(queued(kind, &single).await?, [true]);
@@ -110,6 +114,49 @@ async fn the_next_file_follows_when_one_is_done_or_refused() -> laravel::Result<
     }
 
     Ok(())
+}
+
+/// An upload that began first may end last.
+#[laravel::test]
+async fn whatever_waits_longest_comes_first() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let app = converter.app();
+    app.scope(async || {
+        let owner = user().await?;
+        let mut versions = arrived(&app, &owner, 3, Status::Converting).await?;
+        app.travel(1.minutes());
+        for status in [Status::Uploading, Status::Converting] {
+            update!(versions[0] { status: status }).await?;
+        }
+        fair_queue::send_next(Work::Convert, owner.id).await?;
+        assert_eq!(queued(Work::Convert, &versions).await?, [false, true, true]);
+
+        Ok(())
+    })
+    .await
+}
+
+/// There is no disk space, so the jobs come back later.
+#[laravel::test]
+async fn a_job_that_has_to_wait_keeps_its_place() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let app = converter.app();
+    app.scope(async || {
+        feature::activate_with(settings::conversion_space, NonZeroU64::new(1_000_000).unwrap()).await?;
+        let owner = user().await?;
+        let versions = arrived(&app, &owner, 3, Status::Converting).await?;
+        let (attempt, other, bytes) = (laravel::str::uuid7(), versions[2].id, 999_999_i64);
+        db::query!("INSERT INTO scratch_reservations VALUES ({attempt}, {other}, {bytes}, now())")
+            .insert()
+            .await?;
+        fair_queue::send_next(Work::Convert, owner.id).await?;
+        work(&app).await;
+        assert_eq!(converter.starts(), 0);
+        assert_eq!(queued(Work::Convert, &versions).await?, [true, true, false]);
+
+        Ok(())
+    })
+    .await
 }
 
 #[laravel::test]

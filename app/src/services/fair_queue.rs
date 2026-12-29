@@ -1,15 +1,16 @@
 //! Sends uploads to be converted and records to be imported. These can take hours, so only so many of each person are in
 //! the queue at a time. The others wait outside it, or a person with many files would keep everyone else waiting.
 
-use laravel::db;
+use laravel::prelude::*;
 use laravel::queue::{Next, middleware};
 use laravel::str::Uuid;
+use laravel::{cache, db};
 
 use crate::jobs::{ConvertVersion, ImportZenodo, convert_version, import_zenodo};
 use crate::models::{Dataset, DatasetVersion, Status};
 use crate::services::lost_jobs;
 
-/// One fewer than the workers in `docker-compose.yml`, so that one is always left for others.
+/// One fewer than the workers in `docker-compose.yml`, so that nobody takes them all.
 const EACH_AT_ONCE: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,16 +46,26 @@ impl Work {
     }
 }
 
-/// Sends the oldest files of this person that wait, as many as may be in the queue. Call it whenever one of them starts
-/// to wait or no longer needs its place; twice does no harm. Returns how many it sent.
+/// Sends the files of this person that have waited longest, as many as may be in the queue. Call it whenever one of them
+/// starts to wait or no longer needs its place; twice does no harm. Returns how many it sent.
 pub async fn send_next(work: Work, owner_id: u64) -> laravel::Result<usize> {
+    // One after the other for each person, or two at the same time could send more than there are places. Not in a
+    // transaction: the queue gets its jobs only once that has ended.
+    cache::lock(&format!("fair-queue:{}:{owner_id}", work.job()), 1.minutes())?
+        .block(20.seconds())
+        .get(async || send_next_in_turn(work, owner_id).await)
+        .await
+}
+
+async fn send_next_in_turn(work: Work, owner_id: u64) -> laravel::Result<usize> {
     let datasets = Dataset::query()
         .filter(Dataset::owner_id.eq(owner_id))
         .pluck(Dataset::id)
         .await?;
+    // The last change of these is when they got this status.
     let versions = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.is_in(datasets) & DatasetVersion::status.eq(work.status()))
-        .order_by(DatasetVersion::created_at.asc())
+        .order_by(DatasetVersion::updated_at.asc())
         .order_by(DatasetVersion::id.asc())
         .pluck(DatasetVersion::id)
         .await?;
@@ -62,9 +73,10 @@ pub async fn send_next(work: Work, owner_id: u64) -> laravel::Result<usize> {
     let waiting: Vec<Uuid> = versions.iter().copied().filter(|id| !queued.contains(id)).collect();
     let free = EACH_AT_ONCE.saturating_sub(versions.len() - waiting.len());
 
-    // Two requests at the same time choose the same ones, and the queue takes only one job for each.
     let mut sent = 0;
     for id in waiting.into_iter().take(free) {
+        // It may have had a job that got lost.
+        lost_jobs::forget(work.job(), id).await?;
         sent += usize::from(work.send(id).await?);
     }
 
@@ -74,7 +86,9 @@ pub async fn send_next(work: Work, owner_id: u64) -> laravel::Result<usize> {
 /// `send_next` for the owner of a version that starts to wait, once the open transaction has ended.
 pub async fn send_after_commit(work: Work, version_id: Uuid) -> laravel::Result<()> {
     db::after_commit(async move || {
-        if let Some(owner_id) = owner_of(version_id).await? {
+        if let Some(version) = DatasetVersion::find(version_id).await?
+            && let Some(owner_id) = owner_of(&version).await?
+        {
             send_next(work, owner_id).await?;
         }
 
@@ -83,11 +97,7 @@ pub async fn send_after_commit(work: Work, version_id: Uuid) -> laravel::Result<
     .await
 }
 
-async fn owner_of(version_id: Uuid) -> laravel::Result<Option<u64>> {
-    let Some(version) = DatasetVersion::find(version_id).await? else {
-        return Ok(None);
-    };
-
+async fn owner_of(version: &DatasetVersion) -> laravel::Result<Option<u64>> {
     Ok(Dataset::find(version.dataset_id).await?.map(|dataset| dataset.owner_id))
 }
 
@@ -114,8 +124,8 @@ pub async fn send_for_after_commit(owners: impl IntoIterator<Item = u64>) -> lar
 pub async fn send_lost(work: Work) -> laravel::Result<usize> {
     let mut owners = Vec::new();
     // Among them are those that still wait for their turn.
-    for id in lost_jobs::versions(work.status(), work.job()).await? {
-        owners.extend(owner_of(id).await?);
+    for version in lost_jobs::versions(work.status(), work.job()).await? {
+        owners.extend(owner_of(&version).await?);
     }
     owners.sort_unstable();
     owners.dedup();
@@ -150,7 +160,7 @@ async fn send_after(work: Work, version_id: Uuid) -> laravel::Result<()> {
     };
     // Otherwise the job comes back later and keeps its place.
     if version.status != work.status()
-        && let Some(owner_id) = owner_of(version_id).await?
+        && let Some(owner_id) = owner_of(&version).await?
     {
         send_next(work, owner_id).await?;
     }
