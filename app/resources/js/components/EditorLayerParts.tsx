@@ -7,6 +7,7 @@ import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { switched } from '@/lib/map-draft';
 import type { ContentLayer } from '@/lib/presentation';
+import { stepFor, timeOf } from '@/lib/series';
 
 type EditorLayerPartsProps = {
     map: MapVersion;
@@ -17,7 +18,9 @@ type EditorLayerPartsProps = {
 export default function EditorLayerParts({ map, layer, onChange }: EditorLayerPartsProps) {
     const stepId = useId();
     const series = map.series ?? [];
-    const times = series[layer.variable]?.times ?? [];
+    const variable = series[layer.variable];
+    const times = variable?.times ?? [];
+    const time = variable ? timeOf(variable, layer.step) : null;
 
     return (
         <>
@@ -25,8 +28,10 @@ export default function EditorLayerParts({ map, layer, onChange }: EditorLayerPa
                 <Select
                     label={t('Variable')}
                     value={String(layer.variable)}
-                    // Each variable has time steps of its own.
-                    onValueChange={(variable) => onChange({ variable: Number(variable), step: 0 })}
+                    onValueChange={(chosen) => {
+                        const next = Number(chosen);
+                        onChange({ variable: next, step: stepFor(series, layer, next) });
+                    }}
                 >
                     {series.map((variable, index) => (
                         <Select.Option key={`${variable.name} ${variable.level}`} value={String(index)}>
@@ -39,9 +44,7 @@ export default function EditorLayerParts({ map, layer, onChange }: EditorLayerPa
                 <div className="flex flex-col gap-1 text-sm font-medium text-zinc-800 dark:text-zinc-100">
                     <div className="flex justify-between gap-3">
                         <label htmlFor={stepId}>{t('Time step')}</label>
-                        <span className="text-zinc-500 tabular-nums dark:text-zinc-300">
-                            {times[layer.step] ?? `${layer.step + 1} / ${times.length}`}
-                        </span>
+                        <span className="text-zinc-500 tabular-nums dark:text-zinc-300">{time}</span>
                     </div>
                     <input
                         id={stepId}
@@ -49,6 +52,7 @@ export default function EditorLayerParts({ map, layer, onChange }: EditorLayerPa
                         min={0}
                         max={times.length - 1}
                         value={layer.step}
+                        aria-valuetext={time ?? undefined}
                         onChange={(event) => onChange({ step: Number(event.target.value) })}
                         className="h-6 w-full cursor-pointer accent-zinc-900 dark:accent-white"
                     />
