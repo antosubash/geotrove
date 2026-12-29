@@ -3,6 +3,7 @@
 use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 
 use crate::jobs::{convert_version, cover_photos};
 use crate::models::{DatasetVersion, Status};
@@ -48,7 +49,7 @@ pub async fn remove_failed_maps(files: &LargeFiles) -> laravel::Result<usize> {
     let mut done = 0;
     for version in failed {
         // Trouble with one must not keep the others.
-        match remove_maps_if_failed(files, version.id, version.updated_at < settled).await {
+        match remove_maps_if_failed(files, version.id, Some(settled)).await {
             Ok(true) => done += 1,
             Ok(false) => {}
             Err(error) => laravel::report(error),
@@ -58,20 +59,22 @@ pub async fn remove_failed_maps(files: &LargeFiles) -> laravel::Result<usize> {
     Ok(done)
 }
 
-/// Removes the maps of a version if it is still failed, and with `is_settled` is done with it. Returns whether it is.
+/// Removes the maps of a version if it is still failed, and is done with one that failed before `settled`. Returns
+/// whether it is.
 ///
 /// Its owner may have it converted again at any moment. The lock makes that wait, or this finds it converting, so that
 /// the maps of a new conversion are never removed.
-pub async fn remove_maps_if_failed(files: &LargeFiles, id: Uuid, is_settled: bool) -> laravel::Result<bool> {
+pub async fn remove_maps_if_failed(files: &LargeFiles, id: Uuid, settled: Option<Timestamp>) -> laravel::Result<bool> {
     db::transaction(async |_| {
         let failed = DatasetVersion::query()
             .filter(DatasetVersion::id.eq(id) & DatasetVersion::status.eq(Status::Failed))
             .lock_for_update()
             .first()
             .await?;
-        if failed.is_none() {
+        let Some(failed) = failed else {
             return Ok(false);
-        }
+        };
+        let is_settled = settled.is_some_and(|settled| failed.updated_at < settled);
         files.remove_folder(&format!("derived/{id}")).await?;
         if is_settled {
             db::query!("UPDATE dataset_versions SET derived_bytes = 0 WHERE id = {id}")

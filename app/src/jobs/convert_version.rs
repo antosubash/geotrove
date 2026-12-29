@@ -138,7 +138,7 @@ impl ConvertVersion {
             // An attempt that stopped halfway may have stored some of its maps.
             match laravel::resolve::<LargeFiles>().await {
                 Ok(files) => {
-                    let removed = conversions::remove_maps_if_failed(&files, id, false).await;
+                    let removed = conversions::remove_maps_if_failed(&files, id, None).await;
                     removed.map(drop).unwrap_or_else(laravel::report);
                 }
                 Err(error) => laravel::report(error),

@@ -7,7 +7,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use app::models::{DatasetVersion, Kind, Status, User};
+use app::services::conversions::remove_maps_if_failed;
+use app::services::large_files::LargeFiles;
 use laravel::model::update;
+use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::converter::{Converter, fresh, give, send, work};
@@ -83,4 +86,27 @@ async fn the_owner_chooses_the_columns_and_the_file_is_converted_again() -> lara
         converter.assert_clean().await
     })
     .await
+}
+
+#[laravel::test]
+async fn the_clean_up_keeps_the_maps_of_a_version_that_is_converted_again(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let mut version = version_with(&app, &dataset_of(&owner).await?, "places.csv", &file).await?;
+    let key = format!("derived/{}/map.pmtiles", version.id);
+    storage::disk("s3")?.put(&key, "a map").await?;
+    let files = app.resolve::<LargeFiles>().await;
+
+    update!(version {
+        status: Status::Converting
+    })
+    .await?;
+    assert!(!remove_maps_if_failed(&files, version.id, None).await?);
+    assert!(storage::disk("s3")?.exists(&key).await?);
+
+    update!(version { status: Status::Failed }).await?;
+    remove_maps_if_failed(&files, version.id, None).await?;
+    assert!(!storage::disk("s3")?.exists(&key).await?);
+
+    Ok(())
 }

@@ -34,7 +34,13 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
 
     db::transaction(async |_| {
         Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(&visitor)).await?;
-        let mut version = DatasetVersion::find_or_fail(version.id).await?;
+        // Locked, because the clean-up of failed conversions writes to it too.
+        let mut version = DatasetVersion::query()
+            .filter(DatasetVersion::id.eq(version.id))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
         // A newer file takes the place of this one.
         let newest = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(version.dataset_id))
