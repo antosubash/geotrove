@@ -57,6 +57,8 @@ On the dataset's page:
 
 The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted. If an administrator has to look at a private dataset, they open it for one hour with a reason. You get an email with the reason, and it is listed there too.
 
+The page of your dataset also says how often it was opened and downloaded, counted each night. **See each month** shows this by month and by way in: browser, scripts and AI assistants. Your own use and search engines are not counted. Everyone sees the totals of a public dataset.
+
 ## Publish
 
 Under **Project and access**, choose **Everyone**, or set a day on which the dataset becomes public. The page lists what everyone will see, every released version included. Read it: each download is the file as it was uploaded, with everything in it. Then tick that you have checked the list, and **Save**.

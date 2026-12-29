@@ -26,7 +26,7 @@ export default function Usage({ dataset, months }: Props) {
 
                 <Text>
                     {t(
-                        'Counted each night from the access log, for the days before. An opening is one person, script or guest in one hour, and a download one person and version on one day. Your own use and search engines are not counted.',
+                        'Counted each night from the access log, for the days before. A visit counts as one opening an hour for each person, version and way in. A download counts once a day for each person and version. Your own use and search engines are not counted.',
                     )}
                 </Text>
 

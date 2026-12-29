@@ -13,7 +13,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("usage_days", |table| {
             table.id();
-            // Not constrained: the totals of the whole system keep what was deleted since.
+            // Not constrained: the totals of the whole system keep what was counted before a dataset was deleted.
             table.foreign_uuid("dataset_id");
             table.date("day");
             table.enumeration("through", ["browser", "script", "assistant"]);

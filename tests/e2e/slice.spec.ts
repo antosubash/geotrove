@@ -151,8 +151,8 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await expect(page.getByRole('region', { name: 'Map of the dataset' })).toBeInViewport({ ratio: 0.9 });
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
-        await fits(page, `${path}/usage`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
+        await fits(page, `${path}/usage`);
         // The second file is a vector file, which has a table of its own.
         await fits(page, new URL(shared[1]!.url).pathname);
         await fits(page, (await page.getByRole('link', { name: 'Look at the table' }).getAttribute('href'))!);
@@ -252,7 +252,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await expect(found).toHaveCount(0);
     await page.getByLabel('Search your datasets').fill('snow_DEPTH');
     await expect(found).toBeVisible();
-    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings', '/admin/groups', '/admin/reports']) {
+    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/usage', '/admin/conversions', '/admin/settings', '/admin/groups', '/admin/reports']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.
         const tabs = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');
