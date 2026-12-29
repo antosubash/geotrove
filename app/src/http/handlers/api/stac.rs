@@ -215,7 +215,7 @@ async fn found(
         Ok(search) => search,
         Err(wrong) => return Ok(refused(wrong)),
     };
-    let page = match stac::page(&Visitor::of(auth).await?, &search, searches).await? {
+    let page = match stac::page(Visitor::of(auth).await?, search, searches).await? {
         Ok(page) => page,
         Err(wrong) => return Ok(refused(wrong)),
     };

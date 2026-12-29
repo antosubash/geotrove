@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use laravel::container::singleton;
 use laravel::db::{self, DatabaseError};
+use laravel::task;
 use serde_json::{Value, json};
 
 use crate::services::places::{Place, Places};
@@ -120,6 +121,19 @@ fn rings(sent: &Value, left: &mut usize) -> Option<Value> {
 
         closed.then_some(ring)
     })
+}
+
+/// Runs a search in a task of its own, which keeps the place until the search has ended. A caller who hangs up would
+/// otherwise give the place back while the database still works for them.
+pub async fn holding<T: Send + 'static>(
+    place: Place,
+    search: impl Future<Output = laravel::Result<T>> + Send + 'static,
+) -> laravel::Result<T> {
+    task::spawn(async move {
+        let _place = place;
+        search.await
+    })
+    .await?
 }
 
 /// What `search` answers, or `None` if the database stopped one of its queries after `limit`.

@@ -246,27 +246,30 @@ pub struct Page {
 
 /// The page, or what is wrong with the search. A shape is checked here, because only the database knows what it costs,
 /// and its search waits for a place and has a time limit.
-pub async fn page(visitor: &Visitor, search: &Search, searches: &Searches) -> laravel::Result<Result<Page, Wrong>> {
-    let Some(Area::Shape(shape)) = &search.area else {
-        return Ok(Ok(found(visitor, search).await?));
+pub async fn page(visitor: Visitor, search: Search, searches: &Searches) -> laravel::Result<Result<Page, Wrong>> {
+    let Some(Area::Shape(shape)) = search.area.clone() else {
+        return Ok(Ok(found(&visitor, &search).await?));
     };
     let limit = feature::value(settings::search_seconds).await?;
     let limit = Duration::from_secs(limit.unwrap_or_default().get());
-    let Some(_place) = searches.place(visitor.account().is_none(), limit).await? else {
+    let Some(place) = searches.place(visitor.account().is_none(), limit).await? else {
         return Err(laravel::abort_with(
             429,
             lang::get!("Geotrove is busy with other searches by a shape. Try again in a minute."),
         ));
     };
-    let answer = shapes::within(limit, async || {
-        Ok(match shape.is_valid().await? {
-            true => Ok(found(visitor, search).await?),
-            false => Err(wrong_shape()),
+    shapes::holding(place, async move {
+        let answer = shapes::within(limit, async || {
+            Ok(match shape.is_valid().await? {
+                true => Ok(found(&visitor, &search).await?),
+                false => Err(wrong_shape()),
+            })
         })
-    })
-    .await?;
+        .await?;
 
-    Ok(answer.unwrap_or_else(|| Err("This search takes too long. Draw a simpler shape.".to_owned())))
+        Ok(answer.unwrap_or_else(|| Err("This search takes too long. Draw a simpler shape.".to_owned())))
+    })
+    .await
 }
 
 fn wrong_shape() -> Wrong {

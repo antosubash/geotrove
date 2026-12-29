@@ -239,6 +239,27 @@ async fn only_a_few_searches_by_a_shape_run_at_once(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn a_caller_who_hangs_up_keeps_the_place_until_the_search_ends(app: Application) -> laravel::Result<()> {
+    let searches = app.resolve::<Searches>().await;
+    let place = searches.place(true, Duration::ZERO).await?.expect("a place");
+    let mut others = Vec::new();
+    while let Some(other) = searches.place(true, Duration::ZERO).await? {
+        others.push(other);
+    }
+
+    let search = shapes::holding(place, async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        Ok(())
+    });
+    // The caller is gone before the search is done.
+    assert!(tokio::time::timeout(Duration::from_millis(50), search).await.is_err());
+    assert!(searches.place(true, Duration::ZERO).await?.is_none());
+    assert!(searches.place(true, Duration::from_secs(5)).await?.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_search_that_runs_too_long_is_stopped(_app: Application) -> laravel::Result<()> {
     let slow = shapes::within(Duration::from_millis(50), async || {
         db::query!("SELECT pg_sleep(2)::text").scalar::<String>().await?;
