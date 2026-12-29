@@ -8,12 +8,16 @@ use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
-use crate::models::{AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Meta, Project, Status};
+use crate::models::{
+    AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Meta, Project, ProjectAccess, Status,
+};
 use crate::policies::Visitor;
 use crate::services::access_requests;
 use crate::services::imports;
+use crate::services::reviews::{self, Wanted};
 use crate::services::sizes::readable_size;
 use crate::validation::Storable;
 
@@ -39,6 +43,59 @@ pub struct Wish {
     versions: BTreeSet<Uuid>,
     #[serde(default)]
     confirmed: bool,
+    /// While someone has to review what goes to everyone: the owner sends it to them. It is done once they approve.
+    #[serde(default)]
+    review: bool,
+    /// What the reviewers should know.
+    #[validate(max_length(1000), Storable)]
+    review_note: Option<String>,
+}
+
+/// What the owner of a dataset lets others do, as it waits for a review.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Agreement {
+    pub project_id: Option<Uuid>,
+    agreed_access: Option<AgreedAccess>,
+    public_from: Option<Timestamp>,
+    on_request: bool,
+    terms: Option<String>,
+    /// Those that the owner was shown.
+    versions: BTreeSet<Uuid>,
+}
+
+impl Agreement {
+    /// What the owner wants, for whoever decides about it, and for the owner. The name of the project is left out,
+    /// because not everyone who decides may open it.
+    pub async fn shown(&self) -> laravel::Result<Value> {
+        let project = match self.project_id {
+            Some(id) => Project::find(id).await?,
+            None => None,
+        };
+
+        Ok(json!({
+            "kind": "open",
+            "is_public": self.agreed_access == Some(AgreedAccess::Public),
+            "public_from": self.public_from,
+            "on_request": self.on_request,
+            // Everyone reads them who can ask.
+            "terms": self.terms.as_ref().filter(|_| self.on_request),
+            "waits_for_project": project.is_some_and(|project| project.access != ProjectAccess::Public),
+        }))
+    }
+
+    fn into_wish(self) -> Wish {
+        Wish {
+            project: Sometimes::Present(self.project_id),
+            agreed_access: self.agreed_access,
+            public_from: self.public_from,
+            on_request: self.on_request,
+            terms: Sometimes::Present(self.terms),
+            versions: self.versions,
+            confirmed: true,
+            review: false,
+            review_note: None,
+        }
+    }
 }
 
 impl Wish {
@@ -52,6 +109,8 @@ impl Wish {
             terms: Sometimes::Missing,
             versions: opening.versions.iter().map(|version| version.id).collect(),
             confirmed,
+            review: false,
+            review_note: None,
         }
     }
 }
@@ -277,11 +336,35 @@ pub fn unread_reason() -> String {
     lang::get!("It is not known what is in the file, so it cannot be shown to you first.")
 }
 
+/// Whether a dataset that moves gets into a project that everyone can open, from one that they cannot.
+async fn enters_public(dataset: &Dataset, project: Option<&Project>) -> laravel::Result<bool> {
+    let (Some(old), Some(_)) = (
+        dataset.project_id,
+        project.filter(|project| project.access == ProjectAccess::Public),
+    ) else {
+        return Ok(false);
+    };
+    let old = Project::find(old).await?;
+
+    Ok(old.is_none_or(|old| old.access != ProjectAccess::Public))
+}
+
 /// Does what the owner asks for, or refuses it. Returns what to tell them.
 ///
 /// Opening a dataset further, or putting it into a project, needs the right to put datasets there. Without it the answer
 /// is the usual 404, which comes before every other reason, so that nobody learns whether a project exists.
 pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel::Result<String> {
+    change_as(visitor, dataset_id, wish, false).await
+}
+
+/// `change` for what the owner has sent and someone has approved.
+pub async fn open_reviewed(owner: &Visitor, dataset_id: Uuid, agreement: Agreement) -> laravel::Result<()> {
+    change_as(owner, dataset_id, agreement.into_wish(), true).await?;
+
+    Ok(())
+}
+
+async fn change_as(visitor: &Visitor, dataset_id: Uuid, wish: Wish, is_reviewed: bool) -> laravel::Result<String> {
     db::transaction(async |_| {
         // The project before the dataset, as when a project is deleted, or two requests could wait for each other.
         let project = match wish.project.present().copied().flatten() {
@@ -313,6 +396,9 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         let opens = moves && agreed.is_some() || agreed > agreed_before || sets_date;
         let on_request = wish.on_request && agreed != Some(AgreedAccess::Public);
         let offers = on_request && (moves || !dataset.is_on_request());
+        let is_for_everyone = agreed == Some(AgreedAccess::Public) || public_from.is_some() || on_request;
+        // It stays as it is, but nobody has reviewed it yet.
+        let is_sent_again = wish.review && is_for_everyone && dataset.reviewed_at.is_none();
 
         if (moves || opens || offers) && !wish.project.is_missing() && project_id.is_some() && project.is_none() {
             return Err(laravel::abort(404));
@@ -333,12 +419,13 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         if project_id.is_none() && agreed == Some(AgreedAccess::Shared) {
             invalid!(agreed_access => lang::get!("Choose the project whose members should see it."));
         }
-        if sets_date && public_from <= Some(laravel::now().into()) {
+        // The day may come while someone reviews.
+        if sets_date && !is_reviewed && public_from <= Some(laravel::now().into()) {
             invalid!(public_from => lang::get!("Choose a date in the future."));
         }
-        if sets_date || opens && agreed >= Some(AgreedAccess::Internal) {
+        let to_everyone = agreed == Some(AgreedAccess::Public) || public_from.is_some();
+        if sets_date || opens && agreed >= Some(AgreedAccess::Internal) || is_sent_again && to_everyone {
             let opening = opening(&dataset).await?;
-            let to_everyone = sets_date || agreed == Some(AgreedAccess::Public);
             let blocked = opening
                 .blocked
                 .or(opening.blocked_for_everyone.filter(|_| to_everyone));
@@ -361,27 +448,64 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
         }
 
         // Nobody asks for a file that is not there. The page lists what everyone learns.
-        if offers && let Some(reason) = opening(&dataset).await?.blocked {
+        if (offers || is_sent_again && on_request) && let Some(reason) = opening(&dataset).await?.blocked {
             invalid!(on_request => reason);
         }
 
-        // One that a day has ended must not wait again.
-        access_requests::end_lost(dataset_id).await?;
         let terms = match wish.terms.present() {
             Some(terms) => terms.clone(),
             None => dataset.terms.clone(),
         };
+        // An earlier day opens more, and a later one less.
+        let is_sooner = public_from.is_some_and(|day| public_before.is_none_or(|before| day < before));
+        let opens_to_everyone = agreed_before != Some(AgreedAccess::Public)
+            && (agreed == Some(AgreedAccess::Public) || is_sooner || on_request && !dataset.is_on_request());
+        if !is_reviewed
+            && let Some(reviewers) = reviews::reviewers().await?
+            && (opens_to_everyone
+                || is_sent_again
+                || is_for_everyone
+                    && dataset.reviewed_at.is_none()
+                    && enters_public(&dataset, project.as_ref().filter(|_| moves)).await?)
+        {
+            let owner = visitor.account().filter(|_| wish.review);
+            let Some(owner) = owner else {
+                invalid!(review => reviews::needed(&reviewers));
+            };
+            let agreement = Agreement {
+                project_id,
+                agreed_access: agreed,
+                public_from,
+                on_request,
+                terms,
+                versions: wish.versions.clone(),
+            };
+            reviews::send(owner, &dataset, &Wanted::Open(agreement), wish.review_note.as_deref()).await?;
+            return Ok(lang::get!("Sent to “:group” for a review. Nothing has changed yet.", group = reviewers.group()));
+        }
+        let reviewed_at = if is_reviewed {
+            Some(laravel::now().into())
+        } else {
+            dataset.reviewed_at.filter(|_| !opens_to_everyone)
+        };
+
+        // One that a day has ended must not wait again.
+        access_requests::end_lost(dataset_id).await?;
+        // What waits was to replace something else.
+        let was_waiting = reviews::end(dataset_id).await?;
         update!(dataset {
             project_id: project_id,
             agreed_access: agreed,
             public_from: public_from,
             on_request: on_request,
             terms: terms,
+            reviewed_at: reviewed_at,
         })
         .await?;
         access_requests::end_lost(dataset_id).await?;
 
         Ok(match dataset.kind {
+            _ if was_waiting => lang::get!("Saved. The dataset does not wait for a review any more."),
             _ if !moves || project_id.is_some() => lang::get!("Saved."),
             DatasetKind::Data => lang::get!("The dataset has left its project and is held back. Only you and the people you share it with can see it."),
             DatasetKind::Images => lang::get!("The collection has left its project and is held back. Only you and the people you share it with can see it."),

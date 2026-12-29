@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    AccessRequest, AdminOpening, DatasetVersion, Grant, Image, ImageReport, Invitation, Project, User,
+    AccessRequest, AdminOpening, DatasetVersion, Grant, Image, ImageReport, Invitation, Project, Review, User,
 };
 
 /// What the owner of a dataset has agreed to. Each level opens more than the one before, and `None` opens nothing.
@@ -76,6 +76,9 @@ pub struct Dataset {
     pub on_request: bool,
     /// What people have to accept who ask for access from now on. Those whom the owner adds accept nothing.
     pub terms: Option<String>,
+    /// When someone last approved what its owner lets everyone see or find. Empty if nobody has: it was agreed, or a version
+    /// released, while nobody reviewed.
+    pub reviewed_at: Option<Timestamp>,
     /// The token that created it, if a program did.
     pub created_through: Option<i64>,
     pub created_at: Timestamp,
@@ -99,6 +102,8 @@ pub struct Dataset {
     pub reports: HasMany<ImageReport>,
     #[has_many]
     pub access_requests: HasMany<AccessRequest>,
+    #[has_many]
+    pub reviews: HasMany<Review>,
 }
 
 impl Dataset {
@@ -108,6 +113,11 @@ impl Dataset {
             Some(moment) if moment <= laravel::now().into() => (Some(AgreedAccess::Public), None),
             moment => (self.agreed_access, moment),
         }
+    }
+
+    /// Whether its owner agreed that everyone may see or find it, now or on a day, whatever its project allows.
+    pub fn is_meant_for_everyone(&self) -> bool {
+        self.agreed_access == Some(AgreedAccess::Public) || self.public_from.is_some() || self.on_request
     }
 
     /// Whether its owner lets everyone find it who may not open it.

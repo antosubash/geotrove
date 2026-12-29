@@ -18,6 +18,7 @@ use app::services::scratch::Scratch;
 use app::settings;
 use laravel::model::update;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use laravel::{db, feature, storage};
 use serde_json::Value;
 use support::converter::{Converter, attempts, fresh, give, send, work};
@@ -690,6 +691,49 @@ async fn the_clean_up_finds_lost_conversions() -> laravel::Result<()> {
         app.travel_back();
         work(&app).await;
         assert_eq!(fresh(&waiting).await?.status, Status::Ready);
+        Ok(())
+    })
+    .await
+}
+
+/// The storage did not answer when the conversion failed, so what it had stored is still there.
+#[laravel::test]
+async fn the_clean_up_removes_the_maps_of_a_failed_conversion() -> laravel::Result<()> {
+    let converter = Converter::start(succeed);
+    let app = converter.app();
+    app.scope(async || {
+        let files = app.resolve::<LargeFiles>().await;
+        let owner = user().await?;
+        let mut versions = Vec::new();
+        for (status, hours_ago) in [
+            (Status::Failed, 3),
+            (Status::Failed, 0),
+            (Status::Converting, 3),
+            (Status::Ready, 3),
+        ] {
+            let mut version = uploaded(&app, &owner).await?;
+            update!(version { status: status }).await?;
+            let (id, then) = (version.id, Timestamp::from(laravel::now().minus(hours_ago.hours())));
+            db::query!("UPDATE dataset_versions SET updated_at = {then} WHERE id = {id}")
+                .update()
+                .await?;
+            files.store_file(&version.derived_key(), Path::new(TIFF)).await?;
+            versions.push(version);
+        }
+
+        app.command("conversions:clean").await.assert_successful();
+
+        let mut left = Vec::new();
+        for version in &versions {
+            let is_stored = files.size(&version.derived_key()).await?.is_some();
+            let bytes = DatasetVersion::find_or_fail(version.id).await?.derived_bytes;
+            left.push((is_stored, bytes));
+        }
+        // A worker that was taken over may still store a map a while after the failure, so a fresh one is looked at again.
+        assert_eq!(left, [(false, Some(0)), (false, None), (true, None), (true, None)]);
+        // The originals stay.
+        assert!(files.size(&versions[0].original_key).await?.is_some());
+
         Ok(())
     })
     .await

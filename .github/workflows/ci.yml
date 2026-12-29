@@ -84,6 +84,10 @@ jobs:
       AWS_SECRET_ACCESS_KEY: password
     steps:
       - uses: actions/checkout@v7
+      # A test never commits its rows. Autovacuum, passing a test database, then writes down that its tables are empty,
+      # and PostgreSQL plans for one row: a query of milliseconds takes minutes, and its request ends with 503.
+      - name: Keep autovacuum away from the test databases
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'alter system set autovacuum = off' -c 'select pg_reload_conf()'
       # Not under `services`, which cannot pass a command to the image.
       - name: Start the storage
         run: |

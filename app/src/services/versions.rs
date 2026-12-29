@@ -5,9 +5,11 @@ use laravel::lang;
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::policies::Visitor;
+use crate::services::reviews::{self, Wanted};
 
 /// The moment to store for a version that becomes ready now, or `None` if someone has to look at it first.
 ///
@@ -76,10 +78,41 @@ pub fn unreleasable(version: &DatasetVersion) -> Option<String> {
 ///
 /// The right to edit counts at this moment: an assistant loses it when someone else gets access.
 pub async fn release(visitor: &Visitor, version: &DatasetVersion) -> laravel::Result<DatasetVersion> {
+    release_as(visitor, version.dataset_id, version.id, Review::Missing).await
+}
+
+/// What `release` does for a version that everyone gets, once someone has approved it.
+pub async fn release_reviewed(owner: &Visitor, dataset_id: Uuid, version_id: Uuid) -> laravel::Result<()> {
+    release_as(owner, dataset_id, version_id, Review::Approved).await?;
+
+    Ok(())
+}
+
+/// Asks the reviewers to release a version, or releases it at once if nobody has to look at it.
+pub async fn send_for_release(visitor: &Visitor, version: &DatasetVersion, note: Option<&str>) -> laravel::Result<()> {
+    release_as(visitor, version.dataset_id, version.id, Review::Asked(note)).await?;
+
+    Ok(())
+}
+
+/// Whether someone else has looked at what everyone gets.
+enum Review<'a> {
+    Missing,
+    /// The owner sends it, with a note.
+    Asked(Option<&'a str>),
+    Approved,
+}
+
+async fn release_as(
+    visitor: &Visitor,
+    dataset_id: Uuid,
+    version_id: Uuid,
+    review: Review<'_>,
+) -> laravel::Result<DatasetVersion> {
     db::transaction(async |_| {
-        Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(visitor)).await?;
+        let mut dataset = Dataset::locked_or_404(dataset_id, Dataset::edited_by(visitor)).await?;
         let mut version = DatasetVersion::query()
-            .filter(DatasetVersion::id.eq(version.id))
+            .filter(DatasetVersion::id.eq(version_id) & DatasetVersion::dataset_id.eq(dataset_id))
             .lock_for_update()
             .first()
             .await?
@@ -91,11 +124,36 @@ pub async fn release(visitor: &Visitor, version: &DatasetVersion) -> laravel::Re
         if let Some(reason) = unreleasable(&version) {
             return Err(laravel::abort_with(409, reason));
         }
+        if let Review::Approved = review {
+            update!(dataset {
+                reviewed_at: laravel::now()
+            })
+            .await?;
+        } else if let Some(reason) = reviews::needed_to_release(&dataset).await? {
+            let Review::Asked(note) = review else {
+                invalid!(review => reason);
+            };
+            // It lets the reviewers in, and only the owner decides who sees the dataset.
+            let owner = visitor.account().filter(|person| person.id == dataset.owner_id);
+            let Some(owner) = owner else {
+                invalid!(review => lang::get!("Only the owner of the dataset can send it for a review, on its page."));
+            };
+            reviews::send(owner, &dataset, &Wanted::Release { version_id }, note).await?;
+            return Ok(version);
+        } else if dataset.reviewed_at.is_some() {
+            // Should someone review again one day, they have not seen this one.
+            update!(dataset {
+                reviewed_at: None::<Timestamp>
+            })
+            .await?;
+        }
 
         update!(version {
             released_at: laravel::now()
         })
         .await?;
+        // It may have been sent while someone had to look at it.
+        reviews::end_for_version(version_id).await?;
 
         Ok(version)
     })

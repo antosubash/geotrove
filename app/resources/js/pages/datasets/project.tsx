@@ -3,6 +3,8 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import Offer from '@/components/Offer';
+import ReviewState from '@/components/ReviewState';
+import SendForReview from '@/components/SendForReview';
 import Status from '@/components/Status';
 import WhatOpens, { type Opening, PhotosThatOpen } from '@/components/WhatOpens';
 import AppLayout from '@/layouts/AppLayout';
@@ -11,15 +13,18 @@ import { dateField, startOfDay, tomorrow } from '@/lib/end-of-day';
 import {
     type Agreed,
     dateAfter,
+    entersPublic,
     levels,
     needsConfirmation,
     offersDate,
     offersFinding,
+    reachesEveryone,
     setsDate,
     STAYS,
 } from '@/lib/openness';
 import type { AgreedAccess, ProjectAccess } from '@/lib/project';
 import { rich, t } from '@/lib/i18n';
+import type { Review } from '@/lib/reviews';
 
 interface Project {
     id: string;
@@ -38,6 +43,9 @@ interface Props {
         /** What people have to accept who ask for access. */
         terms: string | null;
         is_in_project: boolean;
+        is_in_public_project: boolean;
+        /** Someone has approved what everyone gets. */
+        is_reviewed: boolean;
     };
     /** Its project, if the owner of the dataset may still open that. */
     project: Project | null;
@@ -45,6 +53,10 @@ interface Props {
     projects: Project[];
     may_open_further: boolean;
     opening: Opening;
+    /** The group that looks at what goes to everyone, if there is one. */
+    reviewers: string | null;
+    /** What waits there now, also a version, or else what was last sent about this. */
+    review: Review | null;
 }
 
 /** Starts again after each change, so that the form shows what is stored. */
@@ -55,14 +67,14 @@ export default function DatasetProject(props: Props) {
         <AppLayout>
             <Head title={t('Project and access of :title', { title: dataset.title })} />
             <ProjectForm
-                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from} ${dataset.on_request} ${dataset.terms}`}
+                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from} ${dataset.on_request} ${dataset.terms} ${props.review?.id}`}
                 {...props}
             />
         </AppLayout>
     );
 }
 
-function ProjectForm({ dataset, project, projects, may_open_further, opening }: Props) {
+function ProjectForm({ dataset, project, projects, may_open_further, opening, reviewers, review }: Props) {
     const { status } = usePage().props;
     const now = {
         project: !dataset.is_in_project ? '' : may_open_further && project ? project.id : STAYS,
@@ -77,8 +89,12 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         on_request: dataset.on_request,
         terms: dataset.terms ?? '',
         confirmed: false,
+        again: false,
+        review_note: '',
     });
-    const { data, errors } = form;
+    const { data } = form;
+    // Also of `review`, which is no field.
+    const errors: Partial<Record<string, string>> = form.errors;
 
     const offered = levels(data.project, now);
     const chosen = projects.find(({ id }) => id === data.project) ?? (data.project === STAYS ? project : null);
@@ -89,11 +105,25 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
     const isNarrowed = data.project !== '' && chosen?.access !== 'public';
     const isDated = setsDate(data.project, data.agreed_access, date, now);
     const toStaff = data.agreed_access === 'internal' && !isDated;
-    const asks = needsConfirmation(data.project, data.agreed_access, date, now);
     const { photos } = opening;
     const hasOffer = offersFinding(data.project, data.agreed_access, dataset.on_request, now);
     const isOffered = hasOffer && data.on_request;
     const isNewOffer = isOffered && (!dataset.on_request || data.project !== now.project);
+    const isForEveryone = data.agreed_access === 'public' || date !== '' || isOffered;
+    const isUnreviewed = reviewers !== null && isForEveryone && !dataset.is_reviewed;
+    const isWaiting = review?.approved === null;
+    const needsReview =
+        reviewers !== null &&
+        (reachesEveryone(data.agreed_access, date, isOffered, now, dataset.on_request) ||
+            (isUnreviewed &&
+                entersPublic(data.project, chosen?.access === 'public', now, dataset.is_in_public_project)));
+    // What was agreed before anyone reviewed stays, but its project cannot be opened to everyone.
+    const canSendAgain =
+        isUnreviewed && !needsReview && !isWaiting && isNarrowed && data.project === now.project && !!project;
+    const isSent = needsReview || (canSendAgain && data.again);
+    const asks =
+        needsConfirmation(data.project, data.agreed_access, date, now) ||
+        (isSent && (data.agreed_access === 'public' || date !== ''));
     const blocked = opening.blocked ?? (toStaff ? null : opening.blocked_for_everyone);
 
     function choose(next: string) {
@@ -112,10 +142,11 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.transform(({ project: wanted, agreed_access, terms, confirmed }) => ({
+        form.transform(({ project: wanted, agreed_access, terms, confirmed, review_note }) => ({
             ...(wanted === STAYS ? {} : { project: wanted }),
             agreed_access,
             on_request: isOffered,
+            ...(isSent ? { review: true, review_note } : {}),
             // Not shown otherwise, so they stay as they are.
             ...(isOffered ? { terms } : {}),
             // The moment that is stored, if the day is the same: elsewhere, that day may start at another moment.
@@ -138,6 +169,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                 <Text className="mt-2 wrap-anywhere">{dataset.title}</Text>
             </div>
             <Status message={status} />
+            {review && <ReviewState review={review} isOwner />}
 
             <Select
                 label={t('Project')}
@@ -320,17 +352,48 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     </>
                 ))}
 
+            {canSendAgain && (
+                <Checkbox
+                    label={t('Have it reviewed as it is')}
+                    description={t('Nobody has done that yet. Its project can be opened to everyone only afterwards.')}
+                    checked={data.again}
+                    onCheckedChange={(again) => form.setData({ ...data, again, confirmed: false })}
+                />
+            )}
+            {isSent && reviewers && !isWaiting && (
+                <SendForReview
+                    group={reviewers}
+                    isCollection={photos !== null}
+                    value={data.review_note}
+                    onChange={(note) => form.setData('review_note', note)}
+                    error={errors.review}
+                    noteError={errors.review_note}
+                />
+            )}
+            {isWaiting &&
+                (isSent ? (
+                    <Text>{t('This dataset waits for a review already. Take that back first.')}</Text>
+                ) : (
+                    <Text>{t('If you save here, the review ends.')}</Text>
+                ))}
+            {errors.review && !isSent && (
+                <Text role="alert" className="text-red-600 dark:text-red-400">
+                    {errors.review}
+                </Text>
+            )}
+
             <div className="flex flex-wrap gap-3">
                 <Button
                     type="submit"
                     variant="primary"
                     disabled={
                         form.processing ||
+                        (isSent && isWaiting) ||
                         (isNewOffer && opening.blocked !== null) ||
                         (asks && (blocked !== null || !data.confirmed))
                     }
                 >
-                    {t('Save')}
+                    {isSent ? t('Send for review') : t('Save')}
                 </Button>
                 <Button href={`/datasets/${dataset.id}`} variant="ghost">
                     {photos ? t('Back to the collection') : t('Back to the dataset')}

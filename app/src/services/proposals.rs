@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use super::details::{self, Details, Settled};
 use super::invitations::{self, Offer};
 use super::openness::{self, OpenVersion, Opening, Wish};
-use super::{accounts, deletions, hex_sha256, tokens, versions};
+use super::{accounts, deletions, hex_sha256, reviews, tokens, versions};
 use crate::http::handlers::grants::{self, NewGrant};
 use crate::models::{
     AdminOpening, AgreedAccess, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Invitation, Project,
@@ -287,7 +287,9 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             blocked = if version.released_at.is_some() {
                 Some(lang::get!("This version is released already."))
             } else {
-                versions::unreleasable(&version).or_else(|| contents.unread.then(openness::unread_reason))
+                versions::unreleasable(&version)
+                    .or_else(|| contents.unread.then(openness::unread_reason))
+                    .or(reviews::needed_to_release(dataset).await?)
             };
             let newest = DatasetVersion::newest_shown(dataset.id).await?;
             let change = ShownChange::Release {
@@ -306,7 +308,8 @@ async fn describe(user: &User, proposal: &Proposal, dataset: &Dataset) -> larave
             blocked = openness::unopenable(&owner, dataset)
                 .await?
                 .or(opens.opening.blocked.clone())
-                .or(opens.opening.blocked_for_everyone.clone());
+                .or(opens.opening.blocked_for_everyone.clone())
+                .or(reviews::reviewers().await?.as_ref().map(reviews::needed));
             let change = ShownChange::Publish {
                 now: level_of(dataset).await?,
                 project: project_access(dataset).await?,
@@ -366,7 +369,7 @@ async fn level_of(dataset: &Dataset) -> laravel::Result<Level> {
     })
 }
 
-async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
+pub async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
     Ok(match dataset.project_id {
         Some(id) => Project::find(id).await?.map(|project| project.access),
         None => None,

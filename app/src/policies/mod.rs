@@ -2,6 +2,7 @@ mod access_request;
 mod admin;
 mod dataset;
 mod group;
+mod review;
 mod visitor;
 
 pub use admin::AdminPolicy;

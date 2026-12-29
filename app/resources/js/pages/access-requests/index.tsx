@@ -174,7 +174,7 @@ function SentCard({ request }: { request: Sent }) {
             <Outcome request={request} state={request.state} />
             {request.state === 'waiting' && (
                 <div>
-                    <TakeBack id={request.id} />
+                    <TakeBack path={`/access-requests/${request.id}`} label={t('Take the request back')} />
                 </div>
             )}
         </Card>
