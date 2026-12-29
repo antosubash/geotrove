@@ -211,6 +211,57 @@ async fn reading_shapes_is_written_in_the_log_of_the_dataset(app: Application) -
     Ok(())
 }
 
+/// Checks an answer against a schema of the standard, from `tests/ogc`.
+fn assert_fits(schema: &str, document: &Value) {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ogc");
+    let resources = std::fs::read_dir(folder)
+        .expect("the schemas")
+        .map(|entry| entry.expect("a file").path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
+        .map(|path| {
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            let content: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            (
+                format!("https://ogc.invalid/{name}"),
+                jsonschema::Resource::from_contents(content),
+            )
+        });
+    let registry = jsonschema::Registry::new()
+        .extend(resources)
+        .expect("addresses")
+        .prepare()
+        .expect("schemas");
+    let options = jsonschema::options().with_registry(&registry);
+    let root = json!({ "$ref": format!("https://ogc.invalid/{schema}.json") });
+    let validator = options.build(&root).expect("a schema");
+    let errors: Vec<_> = validator
+        .iter_errors(document)
+        .map(|error| format!("{}: {error}", error.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "{schema}: {errors:?}\n{document:#}");
+}
+
+#[laravel::test]
+async fn the_answers_follow_the_schemas_of_the_standard(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (dataset, _) = cities(&app, &ada).await?;
+
+    for (rest, schema) in [
+        ("", "landingPage"),
+        ("/conformance", "confClasses"),
+        ("/collections", "collections"),
+        ("/collections/1", "collection"),
+        ("/collections/1/items?limit=5", "featureCollectionGeoJSON"),
+        ("/collections/1/items/1", "featureGeoJSON"),
+    ] {
+        let response = app.get(features(&dataset, rest)).acting_as(&ada).await;
+        response.assert_ok();
+        assert_fits(schema, &response.json());
+    }
+
+    Ok(())
+}
+
 /// As QGIS does, with a token, over the network.
 #[laravel::test]
 async fn gdal_reads_a_private_file_completely() -> laravel::Result<()> {
