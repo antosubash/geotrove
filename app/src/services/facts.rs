@@ -4,11 +4,13 @@ use laravel::str::Str;
 use serde_json::{Value, json};
 
 use crate::models::Meta;
-use crate::models::meta::{Layer, RasterMeta};
+use crate::models::meta::{Layer, RasterMeta, Variable};
 
 /// The most layers in one answer, and the most columns of a layer. A file may have thousands.
 const LAYERS: usize = 50;
 const COLUMNS: usize = 100;
+/// The most variables in one answer. There are at most 1000 time steps in all of them together.
+const VARIABLES: usize = 100;
 /// The most characters of a name or a coordinate system from the file. Without a code, the system is a long text that
 /// starts with its name.
 const TEXT: usize = 200;
@@ -28,7 +30,7 @@ pub fn of(meta: &Meta) -> Value {
 
 fn of_raster(raster: &RasterMeta) -> Value {
     let source = &raster.source;
-    json!({
+    let mut facts = json!({
         "crs": source.crs.limit(TEXT),
         "crs_name": crs_name(&source.crs),
         "width": source.width,
@@ -37,6 +39,29 @@ fn of_raster(raster: &RasterMeta) -> Value {
         "bands": source.bands,
         // Of the first band, between the 2nd and the 98th percentile.
         "typical_range": [raster.min, raster.max],
+    });
+    if let Some(series) = &raster.series {
+        // Each variable has a range of its own.
+        if let Some(facts) = facts.as_object_mut() {
+            facts.remove("typical_range");
+        }
+        facts["variable_count"] = json!(series.variables.len());
+        // In the order of their numbers, which a question about one map names.
+        facts["variables"] = series.variables.iter().take(VARIABLES).map(of_variable).collect();
+    }
+
+    facts
+}
+
+fn of_variable(variable: &Variable) -> Value {
+    let text = |text: &String| text.limit(TEXT);
+    json!({
+        "name": text(&variable.name),
+        "title": text(&variable.title),
+        "unit": variable.unit.as_ref().map(text),
+        "level": variable.level.as_ref().map(text),
+        "typical_range": [variable.min, variable.max],
+        "times": variable.times.iter().map(|time| time.as_ref().map(text)).collect::<Vec<_>>(),
     })
 }
 

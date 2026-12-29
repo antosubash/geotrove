@@ -38,7 +38,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await expect(page.getByRole('heading', { name: file.title })).toBeVisible();
 
             const tile = drawnTile(page, file.tiles);
-            await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
+            await page.getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,').setInputFiles(`${root}tests/data/${file.name}`);
             // A cancelled upload leaves nothing behind, and the same file can go up at once.
             const part = '**/versions/*/parts/*';
             await page.route(part, () => {});
@@ -269,7 +269,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await accessible(page);
     // Parts that never arrive keep the upload running.
     await page.route('**/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()));
-    await page.getByLabel('Upload a GeoTIFF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);
+    await page.getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,').setInputFiles(`${root}tests/data/${files[0]!.name}`);
     await page.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(page.getByText(/^Uploading/)).toBeVisible();
     const asked = page.waitForEvent('dialog');

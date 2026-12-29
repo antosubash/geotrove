@@ -8,7 +8,7 @@ Ten small public datasets, 3.8 MB in total, that the tests share. Tests read the
 | `satellite-red-uint16.tif` | GeoTIFF, 16-bit | Sentinel-2 red band, 512 × 512 | EPSG:32633 | Value ranges, no-data 0, reprojection from UTM |
 | `satellite-rgb-uint8.tif` | GeoTIFF, 3 bands, 8-bit | Sentinel-2 true colour, same area | EPSG:32633 | Images that must keep their colours |
 | `landcover-classes-uint8.tif` | GeoTIFF, 8-bit with colour table | Land cover classes, 720 × 480 | EPSG:4326 | Class codes that must not be averaged |
-| `sea-surface-temperature.nc` | NetCDF | Global sea temperature on 1 January 2020, 4 variables | Longitude and latitude, 0 to 360 | NetCDF, planned for release 2 |
+| `sea-surface-temperature.nc` | NetCDF | Global sea temperature on 1 January 2020, 4 variables | Longitude and latitude, 0 to 360 | NetCDF, one map for each variable |
 | `countries.shp.zip` | Shapefile, zipped | 177 countries | EPSG:4326 | Polygons, shapes reaching the South Pole and 180° |
 | `europe.gpkg` | GeoPackage | 36 country polygons and 48 city points | EPSG:3035 | Two layers in one file, reprojection |
 | `rivers.geojson` | GeoJSON | 13 rivers and lake centre lines | EPSG:4326 | Lines |

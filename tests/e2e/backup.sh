@@ -125,6 +125,8 @@ raster_dataset=$(dataset Elevation)
 raster=$(upload "$raster_dataset" tests/data/elevation-float32.tif)
 vector_dataset=$(dataset Europe)
 vector=$(upload "$vector_dataset" tests/data/europe.gpkg)
+# A map for each of its four variables.
+netcdf=$(upload "$(dataset Sea)" tests/data/sea-surface-temperature.nc)
 photos_dataset=$(dataset Photos)
 sql "UPDATE datasets SET kind = 'images' WHERE id = '$photos_dataset'" >/dev/null
 (cd tests/data/images && zip -q -0 "$work/photos.zip" brick-wall.jpg)
@@ -140,6 +142,7 @@ removed=$(upload "$removed_dataset" tests/data/elevation-float32.tif)
 
 converted "$raster"
 converted "$vector"
+converted "$netcdf"
 converted "$photos"
 cover_photos
 photo_id=$(sql "SELECT id FROM images WHERE version_id = '$photos'")
@@ -313,7 +316,7 @@ check "a changed file fails the check by name" refuses_damage changed
 check "a ready version's file that no list names fails the check too" refuses_damage unlisted
 check "so does an attachment that no list names" refuses_damage unlisted "$attachment"
 
-# `$1` is the name of a file that was made from the vector upload.
+# `$1` is the name of a file that was made from an upload.
 lost_in_storage() {
     local status=0
     rm -rf "${work:?}/incomplete"
@@ -323,6 +326,8 @@ lost_in_storage() {
     [ "$status" -ne 0 ] && grep -q "$1" "$work/check.log" && [ ! -e "$work/incomplete/database.dump" ]
 }
 check "a backup of a system that lost a map fails and names it" lost_in_storage "derived/$vector/vector.pmtiles"
+check "a backup of a system that lost one of the maps of a NetCDF file fails and names it" \
+    lost_in_storage "derived/$netcdf/raster-2-0.tif"
 check "a backup of a system that lost a table fails and names it" \
     lost_in_storage "derived/$vector/table-1.parquet"
 check "a backup of a system that lost a photo fails and names it" \

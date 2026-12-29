@@ -11,6 +11,7 @@ use laravel::{db, task};
 use serde_json::{Value, json};
 
 use crate::jobs::{CoverPhotos, TellAboutFile};
+use crate::models::meta::RasterMeta;
 use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, features_name, features_rows_name, table_name};
 use crate::services::converter::{self, Ended};
 use crate::services::images::{self, Imported};
@@ -127,6 +128,12 @@ impl ConvertVersion {
         .update()
         .await?;
         if failed > 0 {
+            // An attempt that stopped halfway may have stored some of its maps.
+            let derived = format!("derived/{id}");
+            match laravel::resolve::<LargeFiles>().await {
+                Ok(files) => files.remove_folder(&derived).await.unwrap_or_else(laravel::report),
+                Err(error) => laravel::report(error),
+            }
             TellAboutFile { version_id: id }.dispatch().await?;
         }
         // The hourly clean-up tries again.
@@ -191,6 +198,7 @@ async fn convert(
             let format = match extension {
                 "tif" | "gpkg" => None,
                 "zip" => Some("shapefile"),
+                "nc" => Some("netcdf"),
                 other => Some(other),
             };
             (extension, format)
@@ -261,8 +269,13 @@ async fn store(
     scratch: &Scratch,
 ) -> laravel::Result<()> {
     let work = scratch.folder(attempt).join("work");
-    let output = work.join(version.derived_name());
     let meta = Meta::read(version.kind, &value);
+    // A NetCDF file has a map for each variable and time step.
+    let maps: Vec<String> = match &meta {
+        Ok(Meta::Raster(meta)) => meta.map_names(),
+        _ => vec![version.derived_name().to_owned()],
+    };
+    let outputs: Vec<PathBuf> = maps.iter().map(|name| work.join(name)).collect();
     // Beside its map, a vector version has a table and its shapes for each layer.
     let layers = match &meta {
         Ok(Meta::Vector(meta)) => meta.layers.len(),
@@ -280,7 +293,7 @@ async fn store(
         .collect();
     // The converter checks all of them too. But what opened the file may have been taken over by it.
     let is_file = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|about| about.is_file());
-    let are_files = is_file(&output) && beside.iter().all(|(path, _)| is_file(path));
+    let are_files = outputs.iter().all(is_file) && beside.iter().all(|(path, _)| is_file(path));
     let meta = match meta {
         Ok(meta) if are_files => meta,
         result => {
@@ -297,13 +310,29 @@ async fn store(
     for (path, key) in &beside {
         files.store_file(key, path).await?;
     }
-    files.store_file(&version.derived_key(), &output).await?;
-    if version.kind == Kind::Vector {
-        value["tables"] = json!(layers);
-        value["features"] = json!(layers);
+    for (name, output) in maps.iter().zip(&outputs) {
+        files.store_file(&version.map_key(name), output).await?;
     }
-    let mut derived_bytes = i64::try_from(fs::metadata(&output)?.len())?;
-    for (path, _) in &beside {
+    match &meta {
+        Meta::Vector(_) => {
+            value["tables"] = json!(layers);
+            value["features"] = json!(layers);
+        }
+        // How many steps each variable has, for the backup, which names each map.
+        Meta::Raster(RasterMeta {
+            series: Some(series), ..
+        }) => {
+            value["maps"] = series.variables.iter().map(|variable| variable.times.len()).collect();
+        }
+        // Or the backup would look for maps that the converter only said there are.
+        Meta::Raster(_) => {
+            if let Some(facts) = value.as_object_mut() {
+                facts.remove("maps");
+            }
+        }
+    }
+    let mut derived_bytes: i64 = 0;
+    for path in outputs.iter().chain(beside.iter().map(|(path, _)| path)) {
         derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(path)?.len())?);
     }
 

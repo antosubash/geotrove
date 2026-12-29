@@ -12,7 +12,8 @@ use serde_json::Value;
 
 use super::Geotrove;
 use super::tools::{NOT_FOUND, One, finish};
-use crate::models::{AccessLog, DatasetVersion};
+use crate::models::meta::MapAt;
+use crate::models::{AccessLog, DatasetVersion, Meta};
 use crate::services::large_files::LargeFiles;
 use crate::services::questions::{self, Questions};
 use crate::services::tiles::Place;
@@ -41,6 +42,12 @@ struct AboutPlace {
     /// The `id` of a dataset, as `find_datasets` gives it.
     dataset_id: String,
     place: Place,
+    /// For a file with several maps: the number of the variable, as `get_dataset` lists them, from 0.
+    #[serde(default)]
+    variable: usize,
+    /// The number of the time step within that variable, from 0.
+    #[serde(default)]
+    step: usize,
 }
 
 #[tool_router(router = question_router, vis = "pub(super)")]
@@ -77,7 +84,9 @@ impl Geotrove {
             says where data is. `inside` is false outside the \
             raster, and a value is null where there is no data. The values are those of the map, which may lie up to \
             a pixel beside those of the file. Of a file with more than four `bands`, only those that the map draws \
-            are given: the first, or the first three if they are colours. Not for vector data or photos.",
+            are given: the first, or the first three if they are colours. A NetCDF file has a map for each variable and \
+            time step: name one with `variable` and `step`, or the first is read, and the answer says which it was, \
+            with its time and unit. Not for vector data or photos.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn read_values(&self, Parameters(asked): Parameters<AboutPlace>) -> Result<CallToolResult, ErrorData> {
@@ -103,8 +112,21 @@ impl Geotrove {
     }
 
     async fn values(&self, asked: AboutPlace) -> laravel::Result<CallToolResult> {
+        let at = MapAt {
+            variable: asked.variable,
+            step: asked.step,
+        };
         self.answered(asked.dataset_id, async |files, version| {
-            questions::values(files, version, asked.place).await
+            // The answer to 404 here would say that the dataset does not exist.
+            if let Meta::Raster(raster) = Meta::of(version)?
+                && raster.map_name(at).is_none()
+            {
+                return Err(laravel::abort_with(
+                    422,
+                    "This dataset has no such map. `get_dataset` lists the variables and their times.",
+                ));
+            }
+            questions::values(files, version, asked.place, at).await
         })
         .await
     }

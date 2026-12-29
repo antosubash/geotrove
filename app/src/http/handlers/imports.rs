@@ -55,7 +55,7 @@ fn rank(name: &str) -> u8 {
         .rsplit_once('.')
         .map_or(String::new(), |(_, ending)| ending.to_ascii_lowercase());
     match ending.as_str() {
-        "tif" | "tiff" | "gpkg" => 0,
+        "tif" | "tiff" | "nc" | "gpkg" => 0,
         "geojson" | "parquet" => 1,
         _ => 2,
     }
@@ -125,7 +125,7 @@ pub async fn store(
         Use::Map(kind, extension) => (kind, extension),
         Use::TooLarge => invalid!(file => lang::get!("Files can be at most :size", size = readable_size(limit))),
         Use::Attachment => {
-            invalid!(file => lang::get!("Choose a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"))
+            invalid!(file => lang::get!("Choose a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"))
         }
     };
     let others: Vec<_> = record

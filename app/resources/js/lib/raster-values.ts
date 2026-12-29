@@ -14,6 +14,11 @@ export interface Values {
     values: (number | string | null)[];
     /** All bands of the file, also those that its copy for the map leaves out. */
     bands: number;
+    /** These four say which map of a NetCDF file was read, and are missing for a file with one map. */
+    title?: string;
+    level?: string | null;
+    unit?: string | null;
+    time?: string | null;
 }
 
 /** The copy for the map has all bands of a file with up to this many. */
@@ -98,7 +103,20 @@ async function valuesAt(
 }
 
 /** Names and texts for the popup. */
-export function described({ inside, values, bands }: Values, style: Style | null): Record<string, string> {
+export function described(answer: Values, style: Style | null): Record<string, string> {
+    const { title, time } = answer;
+    if (title === undefined) {
+        return bandsOf(answer, style);
+    }
+
+    return {
+        [t('Variable')]: title,
+        ...(time ? { [t('Time step')]: time } : {}),
+        ...bandsOf(answer, style),
+    };
+}
+
+function bandsOf({ inside, values, bands, unit }: Values, style: Style | null): Record<string, string> {
     if (!inside) {
         return { [t('Value')]: t('Outside the raster') };
     }
@@ -108,7 +126,9 @@ export function described({ inside, values, bands }: Values, style: Style | null
     const text = (value: Values['values'][number]) => {
         const label = style?.type === 'classes' && style.classes.find((entry) => entry.value === value)?.label;
 
-        return value === null ? t('No data') : label ? `${value} (${label})` : String(value);
+        const read = unit ? `${value} ${unit}` : String(value);
+
+        return value === null ? t('No data') : label ? `${read} (${label})` : read;
     };
     if (bands === 1) {
         return { [t('Value')]: text(values[0]) };
