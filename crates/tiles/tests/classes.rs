@@ -124,6 +124,29 @@ async fn a_hidden_value_of_a_range_is_transparent() {
 }
 
 #[tokio::test]
+async fn a_colour_image_of_wide_values_hides_where_all_its_bands_hold_the_value() {
+    let three_bands = ["-b", "1", "-b", "1", "-b", "1", "-colorinterp", "red,green,blue"];
+    let (_dir, _, file) = changed("satellite-red-uint16.tif", "gdal_translate", &three_bands, HAS_NODATA);
+    let cog = open(&file).await;
+    let level = cog.levels()[0];
+    let shown = drawn_pixels(&cog, &file, &style(Vec::new())).await;
+    let hidden = shown.iter().find(|(_, rgba)| rgba[3] == 255).expect("a pixel").0;
+
+    let style = Style {
+        hidden: Some(hidden),
+        ..style(Vec::new())
+    };
+    let drawn = drawn_pixels(&cog, &file, &style).await;
+
+    assert!(drawn.iter().any(|(_, rgba)| rgba[3] == 255), "{level:?}");
+    for (value, rgba) in drawn {
+        if value == hidden {
+            assert_eq!(rgba[3], 0, "{value}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn classes_on_a_float_raster_match_only_the_exact_value() {
     let (_dir, file) = ready("elevation-float32.tif", DECIMAL);
     let cog = open(&file).await;
