@@ -137,7 +137,7 @@ export default function Show({
                                 {t('Settings and members')}
                             </summary>
                             <div className="mt-4 flex flex-col gap-6">
-                                <ProjectAbout project={project} choices={choices} leading={leading?.id ?? ''} />
+                                <ProjectAbout project={project} choices={choices} leading={leading} />
                                 <Separator />
                                 <ProjectMembers projectId={project.id} members={members} groups={groups} />
                                 <Separator />
