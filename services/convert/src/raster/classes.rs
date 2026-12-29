@@ -28,8 +28,6 @@ const SOURCE: &str = "/source/source.tif";
 const VAT: &str = "source.tif.vat.dbf";
 /// Shows the file through a table of values, so that GDAL can answer questions about them.
 const VIEW: &str = "view.vrt";
-/// GDAL looks values up as 32-bit decimals, which tell whole numbers apart only up to here.
-const EXACT: u64 = 1 << 24;
 
 /// The columns that hold the names of classes, the likeliest first.
 const NAMES: [&str; 10] = [
@@ -163,7 +161,10 @@ fn found(tools: &Tools) -> Result<Vec<Class>, Failure> {
     let Some(band) = info.bands.first() else {
         return Ok(Vec::new());
     };
-    if band.pixel_type.starts_with("Float") {
+    let is_byte = matches!(band.pixel_type.as_str(), "Byte" | "UInt8" | "Int8");
+    // Classes are codes of one or two bytes. GDAL looks values up as 32-bit decimals, which would round
+    // together some of the wider ones.
+    if !is_byte && !matches!(band.pixel_type.as_str(), "UInt16" | "Int16") {
         return Ok(Vec::new());
     }
     let thematic = band.metadata.get("").and_then(|own| own["RepresentationType"].as_str());
@@ -188,7 +189,6 @@ fn found(tools: &Tools) -> Result<Vec<Class>, Failure> {
 
     // The values of 8-bit pixels can all be told apart, so the file says which there are. Of wider ones, only a
     // table can, and it must list all of them.
-    let is_byte = matches!(band.pixel_type.as_str(), "Byte" | "UInt8" | "Int8");
     let mut values = match table {
         _ if is_byte => counted(tools, info.size, band.pixel_type == "Int8")?,
         Some(table) => {
@@ -269,9 +269,6 @@ fn has_unlisted(tools: &Tools, size: [u64; 2], listed: &Listed, no_data: Option<
     known.extend(no_data.filter(|value| value.fract() == 0.0).map(|value| value as i64));
     // Each point of the table is a value and what it is shown as. Between points the answer runs straight, so
     // the neighbours of each listed value are points too.
-    if known.iter().any(|value| value.unsigned_abs() >= EXACT) {
-        return Ok(true);
-    }
     let mut points = BTreeMap::new();
     for value in &known {
         for near in [value.saturating_sub(1), value.saturating_add(1)] {

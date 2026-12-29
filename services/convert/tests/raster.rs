@@ -439,20 +439,19 @@ fn counts_that_were_never_made_lose_no_names() {
 }
 
 #[test]
-fn values_too_large_to_tell_apart_give_no_classes() {
+fn values_of_four_bytes_give_no_classes() {
     let converter = Converter::start();
     let folder = tempfile::tempdir().unwrap();
-    let large = folder.path().join("large.tif");
-    // Every code becomes 100000000 or a little more, which 32-bit decimals round together.
+    let wide = folder.path().join("wide.tif");
     support::run(
         std::process::Command::new("gdal_translate")
-            .args(["-q", "-ot", "UInt32", "-scale", "0", "1", "100000000", "100000001"])
+            .args(["-q", "-ot", "Int32"])
             .arg(data("landcover-classes-uint8.tif"))
-            .arg(&large),
+            .arg(&wide),
     );
-    let table = table_of(folder.path(), "100000000,1,Trees\n");
+    let table = table_of(folder.path(), "10,1,a\n30,1,b\n40,1,c\n50,1,d\n60,1,e\n80,1,f\n");
 
-    let classes = classes_with(&converter, "a", &large, &[(&table, "source.tif.vat.dbf")]);
+    let classes = classes_with(&converter, "a", &wide, &[(&table, "source.tif.vat.dbf")]);
 
     assert_eq!(classes, Value::Null);
 }
