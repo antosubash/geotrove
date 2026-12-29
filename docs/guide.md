@@ -75,7 +75,7 @@ Owners can also delete the whole dataset. That cannot be undone.
 
 ## Programs and AI assistants
 
-Python, R, QGIS and other programs find datasets through [STAC](api.md#find-datasets-with-stac). Public datasets need no token.
+Python, R, QGIS and other programs find datasets through [STAC](api.md#find-datasets-with-stac). QGIS also [shows the maps](api.md#show-maps-in-qgis), with the colours of the dataset page. Public datasets need no token.
 
 Scripts and AI assistants use an access token, which you create under **Access tokens**, in the menu under your name or initials.
 

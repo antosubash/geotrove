@@ -45,6 +45,7 @@ pub mod turns;
 pub mod uploads;
 pub mod versions;
 pub mod warnings;
+pub mod wmts;
 pub mod zenodo;
 
 use sha2::{Digest, Sha256};

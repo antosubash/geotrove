@@ -19,6 +19,24 @@ pub async fn limit_guest_tiles(auth: Auth<User>, request: Request, next: Next) -
     limit_guests(limit, "guest-tiles", &auth, request, next).await
 }
 
+/// Tiles for programs. A token has a count of its own. Whoever counts as a guest shares that of the pages.
+#[middleware]
+pub async fn limit_api_tiles(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    if Visitor::of(&auth).await?.account().is_some()
+        && let Some(token) = auth.token().await?
+    {
+        let Some(limit) = feature::value(settings::token_tiles).await? else {
+            return Ok(next.run(request).await);
+        };
+        let key = format!("tiles:token:{}", token.id);
+
+        return count_in_turn(&key, Limit::per_minute(limit.get()), request, next).await;
+    }
+    let limit = feature::value(settings::guest_tiles).await?;
+
+    limit_guests(limit, "guest-tiles", &auth, request, next).await
+}
+
 /// The same for the photos under `/public`, where everyone counts as a guest. Both share one allowance.
 #[middleware]
 pub async fn limit_public_photos(request: Request, next: Next) -> laravel::Result<Response> {

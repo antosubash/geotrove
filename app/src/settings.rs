@@ -125,6 +125,9 @@ pub fn describe(name: &str) -> Option<&'static str> {
             "How many map tiles and photos of public datasets one network address may ask for in a minute without a \
              confirmed account. The photos of the public list count for everyone"
         }
+        "token_tiles" => {
+            "How many map tiles and map descriptions one access token may ask for in a minute, for programs such as QGIS"
+        }
         "guest_downloads" => {
             "How many downloads of public datasets, or pieces of them, one network address may start in a minute without \
              a confirmed account. The public list of photos counts for everyone"
@@ -336,6 +339,11 @@ pub fn guest_reports_per_day() -> Option<NonZeroU32> {
 
 #[flag]
 pub fn guest_tiles() -> Option<NonZeroU32> {
+    NonZeroU32::new(6000)
+}
+
+#[flag]
+pub fn token_tiles() -> Option<NonZeroU32> {
     NonZeroU32::new(6000)
 }
 
