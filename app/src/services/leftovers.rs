@@ -18,8 +18,9 @@ pub struct Removed {
 /// Removes what failed or ended longer ago than the setting `leftovers_days` says.
 pub async fn remove_old() -> laravel::Result<Removed> {
     let days = feature::value(settings::leftovers_days).await?.unwrap_or_default();
-    access_requests::end_all_lost().await?;
+    access_requests::end_old().await?;
     let before = laravel::now().minus(days.get().days());
+    access_requests::forget_guests(before.clone().into()).await?;
 
     Ok(Removed {
         // As `queue:flush --hours` does, which cannot read a setting. The rows hold whole emails with their addresses.

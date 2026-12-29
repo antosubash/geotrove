@@ -31,7 +31,7 @@ impl AccessRequest {
                 let may_have_access = User::disabled_at.is_null() & User::email_verified_at.is_not_null();
 
                 AccessRequest::dataset.exists_where(Dataset::managed_by(visitor))
-                    & AccessRequest::user.exists_where(may_have_access)
+                    & (AccessRequest::user_id.is_null() | AccessRequest::user.exists_where(may_have_access))
             }
             Through::Script(_) | Through::Assistant(_) => nothing(),
         }

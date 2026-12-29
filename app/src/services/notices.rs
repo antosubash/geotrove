@@ -10,7 +10,7 @@ use crate::http::handlers::{access_requests, account, datasets};
 use crate::jobs::TellReporter;
 use crate::mail::{
     AccessAnsweredEmail, AccessRequestedEmail, Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail,
-    PhotoReportedEmail, ReportOutcomeEmail, ReportsWaitEmail,
+    PhotoReportedEmail, ReportOutcomeEmail, ReportsWaitEmail, lines_of,
 };
 use crate::models::{
     AccessDecision, AccessRequest, Dataset, DatasetKind, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport,
@@ -78,8 +78,13 @@ pub async fn access_request(request_id: Uuid) -> laravel::Result<()> {
         .filter(waits)
         .first()
         .await?;
-    let Some(person) = request.as_ref().and_then(|request| request.user.as_ref()) else {
+    let Some(request) = request else {
         return Ok(());
+    };
+    let person = match (request.user.as_ref(), request.name, request.email) {
+        (Some(person), ..) => Contact::from(person),
+        (None, Some(name), Some(email)) => Contact { name, email },
+        _ => return Ok(()),
     };
 
     institute_brand::show_in_emails().await?;
@@ -88,7 +93,8 @@ pub async fn access_request(request_id: Uuid) -> laravel::Result<()> {
         .send(AccessRequestedEmail {
             app: laravel::config().app.name.clone(),
             of_collection: dataset.kind == DatasetKind::Images,
-            person: Contact::from(person),
+            person,
+            is_guest: request.user_id.is_none(),
             title: dataset.title.clone(),
             url: route!(access_requests::index)? + "?view=waiting",
             account_url: route!(account::show)?,
@@ -104,8 +110,11 @@ pub async fn access_answer(request_id: Uuid) -> laravel::Result<()> {
         .filter(AccessRequest::id.eq(request_id))
         .first()
         .await?;
-    let Some((request, user_id)) = request.and_then(|request| request.user_id.map(|id| (request, id))) else {
+    let Some(request) = request else {
         return Ok(());
+    };
+    let Some(user_id) = request.user_id else {
+        return refusal_to_guest(request).await;
     };
     let (Some((person, visitor)), Some(decision)) = (reader(user_id).await?, request.decision) else {
         return Ok(());
@@ -128,18 +137,45 @@ pub async fn access_answer(request_id: Uuid) -> laravel::Result<()> {
         .send(AccessAnsweredEmail {
             app: laravel::config().app.name.clone(),
             granted,
-            lines: request
-                .answer
-                .iter()
-                .flat_map(|answer| answer.lines())
-                .map(str::to_owned)
-                .collect(),
-            url: match &dataset {
+            lines: lines_of(request.answer.as_deref()),
+            url: Some(match &dataset {
                 Some(dataset) => route!(datasets::show, dataset.id)?,
                 None => route!(access_requests::index)? + "?view=sent",
-            },
+            }),
             title: dataset.map(|dataset| dataset.title),
-            account_url: route!(account::show)?,
+            account_url: Some(route!(account::show)?),
+        })
+        .await?;
+
+    Ok(())
+}
+
+/// To an address that nobody has confirmed, so it repeats nothing that came with the request. Whoever is granted access
+/// gets an invitation instead.
+async fn refusal_to_guest(request: AccessRequest) -> laravel::Result<()> {
+    let (Some(email), Some(AccessDecision::Refused)) = (request.email, request.decision) else {
+        return Ok(());
+    };
+    let found = Dataset::found_by(&Visitor::in_browser(None));
+    let dataset = match request.dataset_id {
+        Some(id) => Dataset::query().filter(Dataset::id.eq(id) & found).first().await?,
+        None => None,
+    };
+    let language = match request.language {
+        Some(language) => language,
+        None => language::of_reader(None).await?.to_owned(),
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&email)
+        .locale(&language)
+        .send(AccessAnsweredEmail {
+            app: laravel::config().app.name.clone(),
+            granted: false,
+            lines: lines_of(request.answer.as_deref()),
+            url: None,
+            title: dataset.map(|dataset| dataset.title),
+            account_url: None,
         })
         .await?;
 

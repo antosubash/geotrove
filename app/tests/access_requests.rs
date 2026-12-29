@@ -102,8 +102,8 @@ async fn whoever_sees_the_dataset_or_waits_cannot_ask(app: Application) -> larav
     ask(&app, &stranger, &dataset).await.assert_invalid(&["reason"]);
     assert_eq!(times(&mail), (1, 0));
 
-    // Guests cannot ask yet, nor can someone whose address nobody has confirmed.
-    let form = json!({ "reason": "For my thesis" });
+    // Without a mail server, guests cannot ask, nor can someone whose address nobody has confirmed.
+    let form = json!({ "reason": "For my thesis", "name": "Gwen", "email": "gwen@example.org" });
     app.post(format!("/datasets/{}/access-requests", dataset.id))
         .json(form.clone())
         .await
@@ -113,7 +113,9 @@ async fn whoever_sees_the_dataset_or_waits_cannot_ask(app: Application) -> larav
         email_verified_at: None::<laravel::time::Timestamp>
     })
     .await?;
-    ask(&app, &unverified, &dataset).await.assert_invalid(&["reason"]);
+    ask_with(&app, &unverified, &dataset, form)
+        .await
+        .assert_invalid(&["reason"]);
     only().await?;
 
     Ok(())

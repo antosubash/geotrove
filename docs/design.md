@@ -26,7 +26,7 @@ The project fails if a private dataset leaks, or if uploading is more work than 
 
 ## Access
 
-Every upload starts private to its owner. The owner then picks one of five levels. “On request” is a switch that goes with each of the first three: everyone finds the dataset, and whoever could open it still can. People with an account ask for access on its page, with a reason, and accept the terms if the owner has written any. The owner grants that, if they like until a day, or refuses it.
+Every upload starts private to its owner. The owner then picks one of five levels. “On request” is a switch that goes with each of the first three: everyone finds the dataset, and whoever could open it still can. People ask for access on its page, with a reason, and accept the terms if the owner has written any. Without an account, they give a name and an email address, and get an invitation there if the owner agrees. The owner grants that, if they like until a day, or refuses it.
 
 | Level | Who can find it | Who can open it |
 | --- | --- | --- |

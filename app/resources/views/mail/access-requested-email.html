@@ -11,6 +11,10 @@
         {% endif %}
     </p>
 
+    {% if is_guest %}
+        <p>{{ __("This person has no account and has not confirmed the address. If you agree, they get an invitation by email.") }}</p>
+    {% endif %}
+
     {{ mail.button(__("Read the request"), url) }}
 
     {% include "mail.turn-off" %}

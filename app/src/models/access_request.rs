@@ -21,9 +21,11 @@ pub struct AccessRequest {
     pub dataset_id: Option<Uuid>,
     /// Who asks. The request goes when they close their account.
     pub user_id: Option<u64>,
-    /// Of someone without an account, like `email`. Nobody can ask that way yet.
+    /// Of someone without an account, like `email` and `language`. Nobody has confirmed it, and it goes some time after
+    /// the decision.
     pub name: Option<String>,
     pub email: Option<String>,
+    pub language: Option<String>,
     pub reason: String,
     /// What they accepted, word for word: the owner may change the terms later.
     pub terms: Option<String>,

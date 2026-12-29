@@ -216,6 +216,18 @@ export default function Privacy({ notice }: { notice: string | null }) {
                             {t('The pages have no advertising and no tracking, and load nothing from other websites.')}
                         </Fact>
                     </Part>
+                    <Part title={t('Requests without an account')}>
+                        <Fact>
+                            {t(
+                                'When you ask for access to a dataset without an account: your name, your email address, your language, what you write, the time and the terms that you accepted. The owner of the dataset sees that, except your language.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'Your name, address and language are removed some time after the owner has answered, after 30 days unless the institute chose a longer time. What you wrote and the answer stay until the dataset is deleted. A request that nobody answers ends after 90 days, and is removed after the same time.',
+                            )}
+                        </Fact>
+                    </Part>
                     <Part title={t('Reports without an account')}>
                         <Fact>
                             {t(

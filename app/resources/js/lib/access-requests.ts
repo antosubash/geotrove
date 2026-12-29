@@ -21,7 +21,7 @@ export const states: Record<State, string> = {
 
 /** Where someone who can only find a dataset stands with it. */
 export type Asking = { terms: string | null } & (
-    | { state: 'guest' | 'open' | 'unreachable' }
+    | { state: 'guest' | 'login' | 'open' | 'unreachable' }
     | { state: 'waiting'; id: string; created_at: string }
     | { state: 'refused'; decided_at: string; answer: string | null; again_from: string }
 );

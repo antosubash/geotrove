@@ -489,6 +489,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
     let _queue = queue::fake();
     // It is for a day, and all guests here share a network. A minute between two requests fills up the other limits.
     feature::deactivate(settings::guest_reports_per_day).await?;
+    feature::deactivate(settings::guest_access_requests_per_day).await?;
     let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
