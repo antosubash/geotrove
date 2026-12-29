@@ -38,6 +38,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The catalog searches what a person may see, with a map of outlines.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
 - Uploaded files are converted for the map.
+- A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead of a shapefile.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.

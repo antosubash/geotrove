@@ -50,7 +50,7 @@ fn every_reason_of_the_converter_and_the_worker_has_a_german_text() -> std::io::
     for text in [
         "GeoTIFF",
         "GeoPackage",
-        "zipped Shapefile",
+        "zip archive",
         "GeoJSON file",
         "CSV file",
         "GeoParquet file",

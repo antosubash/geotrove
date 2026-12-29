@@ -95,6 +95,83 @@ async fn the_converter_is_told_the_format_of_the_file() -> laravel::Result<()> {
     .await
 }
 
+fn unpacked_raster(folder: &Path) -> bool {
+    fs::write(folder.join("work/raster.tif"), "a map").unwrap();
+    let mut meta = meta();
+    meta["kind"] = json!("raster");
+    give(folder, &json!({"ok": true, "meta": meta}))
+}
+
+/// What a `.zip` holds is only known once the converter has opened it.
+async fn uploaded_zip(app: &Application, owner: &User, name: &str) -> laravel::Result<DatasetVersion> {
+    let mut version = uploaded(app, owner).await?;
+    update!(version {
+        kind: Kind::Vector,
+        original_name: name
+    })
+    .await?;
+    Ok(version)
+}
+
+#[laravel::test]
+async fn a_zip_becomes_the_kind_of_map_that_the_converter_found_in_it() -> laravel::Result<()> {
+    let converter = Converter::unpacking(5000, |folder| {
+        assert!(folder.join("unpack-go").exists());
+        unpacked_raster(folder)
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_zip(&app, &user().await?, "Classes.ZIP").await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, version.kind), (Status::Ready, Kind::Raster));
+        assert_eq!(version.meta, Some(meta()));
+        assert_eq!(version.derived_bytes, Some("a map".len() as i64));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn only_a_zip_may_turn_out_to_be_another_kind() -> laravel::Result<()> {
+    let converter = Converter::start(unpacked_raster);
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_zip(&app, &user().await?, "europe.gpkg").await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, version.kind), (Status::Failed, Kind::Vector));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn an_archive_that_needs_more_space_than_there_is_is_not_unpacked() -> laravel::Result<()> {
+    let converter = Converter::unpacking(u64::MAX, |_| panic!("there was no room"));
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_zip(&app, &user().await?, "classes.zip").await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!(
+            (version.status, version.failure_reason.as_deref()),
+            (
+                Status::Failed,
+                Some("This file needs more disk space than the server has")
+            )
+        );
+        converter.assert_clean().await
+    })
+    .await
+}
+
 async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> Value {
     let [.., open_page] = ways_to_ask(app).await;
     let request = app.get(format!("/datasets/{}", version.dataset_id)).acting_as(owner);

@@ -363,3 +363,40 @@ printf 'WKT,small,single,flag\n"POINT (15 48)",1,0.5,1\n' >oversized.csv
 printf '"WKT","Integer(Int16)","Real(Float32)","Integer(Boolean)"\n' >oversized.csvt
 ogr2ogr -f GPKG -a_srs EPSG:4326 -nln oversized -lco GEOMETRY_NAME=geom oversized.gpkg oversized.csv -oo KEEP_GEOM_COLUMNS=NO
 ogrinfo -q oversized.gpkg -dialect SQLite -sql "UPDATE oversized SET small = 100000, single = 0.1" >/dev/null
+
+# Archives that hold one file that can become a map, with what belongs to it.
+mkdir archive
+# Only the files beside it say where this GeoTIFF lies.
+GDAL_PAM_ENABLED=YES gdal_translate -q -co PROFILE=BASELINE -co TFW=YES "$data/landcover-classes-uint8.tif" archive/placed.tif
+python3 - "$data" <<'PY'
+import struct, sys, zipfile
+data = sys.argv[1]
+def make(name, entries):
+    with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED) as archive:
+        for entry, content in entries:
+            archive.writestr(zipfile.ZipInfo(entry), content, zipfile.ZIP_DEFLATED)
+def read(path):
+    return open(path, "rb").read()
+tif = read("archive/placed.tif")
+make("raster.zip", [
+    ("Land cover /Classes.TIF", tif),
+    ("Land cover /Classes.TFW", read("archive/placed.tfw")),
+    ("Land cover /Classes.TIF.aux.xml", read("archive/placed.tif.aux.xml")),
+    # Never read, because the map gets overviews of its own.
+    ("Land cover /Classes.TIF.ovr", b"not a TIFF"),
+    ("Land cover /classes.csv", b"code,name\n10,Trees\n"),
+    ("Land cover /readme.txt", b"About this file"),
+    ("__MACOSX/Land cover /._Classes.TIF", b"junk"),
+])
+for name, source in (("netcdf", "sea-surface-temperature.nc"), ("geopackage", "europe.gpkg"), ("geojson", "rivers.geojson")):
+    make(f"{name}.zip", [(f"folder/{source}", read(f"{data}/{source}"))])
+make("two-maps.zip", [("a.tif", tif), ("b.gpkg", read(f"{data}/europe.gpkg"))])
+# The table of contents claims a size that is not the file's.
+def claim(name, size):
+    make(name, [("large.tif", bytes(100_000))])
+    content = bytearray(read(name))
+    struct.pack_into("<I", content, content.index(b"PK\x01\x02") + 24, size)
+    open(name, "wb").write(content)
+claim("claims-too-much.zip", 4_000_000_000)
+claim("claims-too-little.zip", 100)
+PY
