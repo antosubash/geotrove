@@ -170,6 +170,11 @@ pub fn check_copy(format: Format, copy: &Finished) -> Result<(), Failure> {
             _ => "This file has text that is not valid UTF-8",
         }));
     }
+    // GDAL reads such a date as the first day of 1970, and only warns.
+    let dates = ["Invalid content for record", "Unexpected data type for record"];
+    if format == Format::Gpkg && dates.iter().any(|warning| copy.errors.contains(warning)) {
+        return Err(Failure::refused("This file has a date or time that cannot be read"));
+    }
     if copy.code != 0 {
         return Err(Failure::refused(
             "This file is damaged or has shapes that cannot be placed on the map",

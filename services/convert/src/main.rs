@@ -13,6 +13,7 @@ mod raster;
 mod reader;
 mod sandbox;
 mod table;
+mod values;
 mod vector;
 
 use std::collections::HashMap;

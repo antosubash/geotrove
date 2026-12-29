@@ -4,7 +4,12 @@
 use laravel::lang;
 
 /// Reasons with a name or a number in them: what stands before it, what stands after it, and the key in `lang/`.
-const WITH_A_VALUE: [(&str, &str, &str); 4] = [
+const WITH_A_VALUE: [(&str, &str, &str); 5] = [
+    (
+        "This file has a value in the column “",
+        "” that does not fit the type of the column",
+        "This file has a value in the column “:value” that does not fit the type of the column",
+    ),
     (
         "This archive holds more than ",
         " photos",

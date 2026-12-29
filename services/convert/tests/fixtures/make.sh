@@ -98,6 +98,33 @@ quietly table.gpkg "$countries" -nln table -nlt NONE
 # A photo column and names that need quotes.
 quietly odd.gpkg "$countries" -limit 5 -nln odd -dialect SQLite \
     -sql "SELECT geometry, NAME AS \"a, \"\"b\"\"\", CAST('x' AS BLOB) AS photo, POP_EST FROM ne_110m_admin_0_countries"
+# A column of a type, with a value in it that SQLite takes and GDAL would read as another one.
+typed() {
+    ogr2ogr "$1.gpkg" point.csv -nln typed -a_srs EPSG:4326 -oo SEPARATOR=SEMICOLON
+    ogrinfo -q "$1.gpkg" -sql "ALTER TABLE typed ADD COLUMN \"$2\" $3"
+    ogrinfo -q "$1.gpkg" -sql "UPDATE typed SET \"$2\" = $4"
+}
+typed medium-overflow count MEDIUMINT 3000000000
+typed small-overflow count SMALLINT 3000000000
+typed fraction count SMALLINT 2.7
+typed text-as-number height FLOAT "'high'"
+typed not-boolean open BOOLEAN 5
+typed blob-as-text note TEXT "x'00'"
+typed bad-date day DATE "'2020-13-45'"
+typed bad-time seen DATETIME 2459000.5
+# The same types with values that they can hold, at their ends, and a date written in another way.
+typed values medium MEDIUMINT -2147483648
+fit() {
+    ogrinfo -q values.gpkg -sql "ALTER TABLE typed ADD COLUMN $1 $2"
+    ogrinfo -q values.gpkg -sql "UPDATE typed SET $1 = $3"
+}
+fit small SMALLINT 100000
+fit big INTEGER 9223372036854775807
+fit half FLOAT 2.5
+fit open BOOLEAN 1
+fit note TEXT 42
+fit day DATE "'2020/01/02'"
+fit gap MEDIUMINT NULL
 head -c 60000 many.gpkg >truncated.gpkg
 rm shapefile/*.prj
 quietly no-crs.gpkg "$countries" -nln countries
