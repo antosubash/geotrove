@@ -117,6 +117,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             {t(
+                                'When you ask for access to a dataset: what you write, the time, the terms that you accepted, and the answer of its owner. That stays until the dataset is deleted or you close your account. A request that ended without an answer is removed after the same time as an old invitation.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
                                 'What you report about a photo, with the time and that it was you. The owner and the editors of the collection and the administrators read the report, but do not see who sent it. You see what became of it. It stays until the collection is deleted, without your name once you close your account. Who decided about it is stored too. The owner sees that in the access log if the photo was withheld or deleted, and nobody sees it otherwise.',
                             )}
                         </Fact>
@@ -143,6 +148,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             {t(
                                 'When you write to the owner of a dataset, they get your name and email address with the message. You do not see their address unless they answer.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'When you ask for access to a dataset, its owner sees your name, your email address, whether you are staff, and what you wrote. If the dataset gets a new owner, they see the requests that were answered.',
                             )}
                         </Fact>
                         <Fact>
@@ -184,6 +194,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                                 'When an administrator looks at a reported photo that they could not see otherwise, the log keeps their name and email address and the name of the file.',
                             )}
                         </Fact>
+                        <Fact>
+                            {t(
+                                'If a search engine asks, the line says so, without its name. The software counts from this log how often each dataset was opened and downloaded on each day, without any names. The owner sees those numbers, everyone who can open a public dataset sees its totals, and administrators see only the totals of all datasets.',
+                            )}
+                        </Fact>
                         <Fact>{t('The software deletes no lines from this log by itself, however old they are.')}</Fact>
                     </Part>
                     <Part title={t('Your visits')}>
@@ -204,6 +219,18 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             {t('The pages have no advertising and no tracking, and load nothing from other websites.')}
+                        </Fact>
+                    </Part>
+                    <Part title={t('Requests without an account')}>
+                        <Fact>
+                            {t(
+                                'When you ask for access to a dataset without an account: your name, your email address, your language, what you write, the time and the terms that you accepted. The owner of the dataset sees that, except your language.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'Your name, address and language are removed some time after the owner has answered, after 30 days unless the institute chose a longer time. What you wrote and the answer stay until the dataset is deleted. A request that nobody answers ends after 90 days, and is removed after the same time.',
+                            )}
                         </Fact>
                     </Part>
                     <Part title={t('Reports without an account')}>

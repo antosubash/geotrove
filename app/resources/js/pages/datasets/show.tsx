@@ -9,8 +9,10 @@ import Notices from '@/components/dataset-page/Notices';
 import OtherPrograms from '@/components/dataset-page/OtherPrograms';
 import OwnerControls from '@/components/dataset-page/OwnerControls';
 import Upload from '@/components/dataset-page/Upload';
+import UsageTotals from '@/components/UsageTotals';
 import AppLayout from '@/layouts/AppLayout';
 import type { Dataset, Owner, Programs, Project, Uploads, VersionFile, Versions, Viewer } from '@/lib/dataset-page';
+import type { Totals } from '@/lib/usage';
 
 interface Props {
     dataset: Dataset;
@@ -21,9 +23,10 @@ interface Props {
     uploads: Uploads;
     owner: Owner | null;
     programs: Programs | null;
+    usage: Totals;
 }
 
-export default function Show({ dataset, project, viewer, versions, file, uploads, owner, programs }: Props) {
+export default function Show({ dataset, project, viewer, versions, file, uploads, owner, programs, usage }: Props) {
     return (
         <AppLayout>
             <Head title={dataset.title} />
@@ -36,6 +39,7 @@ export default function Show({ dataset, project, viewer, versions, file, uploads
                     <Text className="whitespace-pre-line wrap-anywhere">{dataset.description}</Text>
                 )}
                 <Actions dataset={dataset} viewer={viewer} />
+                <UsageTotals datasetId={dataset.id} usage={usage} />
                 <About dataset={dataset} file={file} versions={versions} />
                 <OtherPrograms programs={programs} />
                 <Upload dataset={dataset} viewer={viewer} uploads={uploads} file={file} versions={versions} />

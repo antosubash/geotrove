@@ -8,6 +8,13 @@
     {% else %}
         <p>{{ __("You can create an account on :app.", app=app) }}</p>
     {% endif %}
+
+    {% if lines %}
+        <p>{{ __("The owner writes:") }}</p>
+        {% for line in lines %}
+            <p>{{ line }}</p>
+        {% endfor %}
+    {% endif %}
     
     {{ mail.button(__("Open the invitation"), url) }}
     

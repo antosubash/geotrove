@@ -12,9 +12,12 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::meta::{FieldType, Layer, RasterMeta};
-use crate::models::{Class, Dataset, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VersionStyle};
+use crate::models::{
+    Class, Dataset, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VariableStyle, VersionStyle,
+};
 use crate::policies::Visitor;
 use crate::services::deletions;
+use crate::services::series_styles::{self as series, first};
 use crate::services::tiles::Colouring;
 use crate::validation::Storable;
 
@@ -29,6 +32,7 @@ pub enum StyleKind {
     Ramp,
     Classes,
     Vector,
+    Series,
 }
 
 /// A style as the editor sends it.
@@ -44,6 +48,30 @@ pub struct StyleForm {
     classes: Option<Vec<ClassForm>>,
     #[validate(max_items(1000), distinct(layer), label = "layers")]
     layers: Option<Vec<LayerForm>>,
+    #[validate(max_items(1000), label = "variables")]
+    variables: Option<Vec<VariableForm>>,
+}
+
+/// The style of one variable of a NetCDF file.
+#[laravel::input]
+pub struct VariableForm {
+    #[validate(required, max_length(1000), Storable, label = "variable")]
+    variable: String,
+    #[validate(max_length(1000), Storable, label = "level")]
+    level: Option<String>,
+    #[validate(required, label = "style")]
+    style: RasterForm,
+}
+
+#[laravel::input]
+pub struct RasterForm {
+    #[serde(rename = "type")]
+    kind: StyleKind,
+    min: Option<f64>,
+    max: Option<f64>,
+    ramp: Option<RampName>,
+    #[validate(max_items(64), label = "classes")]
+    classes: Option<Vec<ClassForm>>,
 }
 
 #[laravel::input]
@@ -87,28 +115,6 @@ impl StyleForm {
     /// The style that the form describes, checked against the file it is for.
     pub fn into_style(self, meta: &Meta, colouring: Option<Colouring>) -> laravel::Result<Style> {
         let style = match self.kind {
-            StyleKind::Ramp => {
-                let (Some(min), Some(max)) = (self.min, self.max) else {
-                    invalid!(min => lang::get!("Enter the lowest and the highest value."));
-                };
-                Style::Ramp {
-                    min,
-                    max,
-                    ramp: self.ramp.unwrap_or(RampName::Viridis),
-                }
-            }
-            StyleKind::Classes => Style::Classes {
-                classes: self
-                    .classes
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|class| Class {
-                        value: class.value,
-                        colour: class.colour.to_ascii_lowercase(),
-                        label: class.label,
-                    })
-                    .collect(),
-            },
             StyleKind::Vector => Style::Vector {
                 layers: self
                     .layers
@@ -116,6 +122,35 @@ impl StyleForm {
                     .into_iter()
                     .map(LayerForm::into_style)
                     .collect(),
+            },
+            StyleKind::Series => Style::Series {
+                variables: self
+                    .variables
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|form| {
+                        let raster = form.style;
+                        let style = match raster_style(raster.kind, raster.min, raster.max, raster.ramp, raster.classes)
+                        {
+                            Ok(style) => style,
+                            Err((_, problem)) => {
+                                let problem = series::named(meta, &form.variable, form.level.as_deref(), &problem);
+                                invalid!(style => problem);
+                            }
+                        };
+
+                        Ok(VariableStyle {
+                            variable: form.variable,
+                            level: form.level,
+                            style: Box::new(style),
+                        })
+                    })
+                    .collect::<laravel::Result<_>>()?,
+            },
+            kind => match raster_style(kind, self.min, self.max, self.ramp, self.classes) {
+                Ok(style) => style,
+                Err((true, problem)) => invalid!(min => problem),
+                Err((false, problem)) => invalid!(style => problem),
             },
         };
 
@@ -129,6 +164,42 @@ impl StyleForm {
             }
         }
     }
+}
+
+fn raster_style(
+    kind: StyleKind,
+    min: Option<f64>,
+    max: Option<f64>,
+    ramp: Option<RampName>,
+    classes: Option<Vec<ClassForm>>,
+) -> Result<Style, (bool, String)> {
+    // The flag says that the problem is with the lowest value, and not with the style as a whole.
+    Ok(match kind {
+        StyleKind::Ramp => {
+            let (Some(min), Some(max)) = (min, max) else {
+                return Err((true, lang::get!("Enter the lowest and the highest value.")));
+            };
+            Style::Ramp {
+                min,
+                max,
+                ramp: ramp.unwrap_or(RampName::Viridis),
+            }
+        }
+        StyleKind::Classes => Style::Classes {
+            classes: classes
+                .unwrap_or_default()
+                .into_iter()
+                .map(|class| Class {
+                    value: class.value,
+                    colour: class.colour.to_ascii_lowercase(),
+                    label: class.label,
+                })
+                .collect(),
+        },
+        StyleKind::Vector | StyleKind::Series => {
+            return Err((false, lang::get!("The style was made for another kind of file.")));
+        }
+    })
 }
 
 impl LayerForm {
@@ -177,7 +248,7 @@ impl Fitted {
         }
     }
 
-    fn none(reason: String) -> Self {
+    pub(super) fn none(reason: String) -> Self {
         Self {
             style: None,
             dropped: vec![reason],
@@ -188,6 +259,17 @@ impl Fitted {
 /// Keeps what the file can show of a style, which may have been made for an earlier file.
 /// Without `colouring`, a raster is not asked which colours it can take.
 pub fn fit(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
+    if let Meta::Raster(RasterMeta {
+        series: Some(series), ..
+    }) = meta
+    {
+        return series::fit_series(style, series, meta, colouring);
+    }
+
+    fit_one(style, meta, colouring)
+}
+
+pub(super) fn fit_one(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Fitted {
     match (style, meta) {
         (Style::Ramp { min, max, ramp }, Meta::Raster(_)) => {
             if colouring.is_some_and(|colouring| !colouring.range) {
@@ -438,6 +520,7 @@ pub async fn forget(visitor: &Visitor, version: &DatasetVersion) -> laravel::Res
 
 /// The colours of a raster as the map first shows it. `style` is what `fit` has kept.
 pub fn raster(style: Option<&Style>, meta: &RasterMeta) -> geotrove_tiles::Style {
+    let style = first(style, meta);
     let mut drawn = geotrove_tiles::Style {
         min: meta.min,
         max: meta.max,
@@ -457,7 +540,7 @@ pub fn raster(style: Option<&Style>, meta: &RasterMeta) -> geotrove_tiles::Style
                 })
                 .collect();
         }
-        Some(Style::Vector { .. }) | None => {}
+        Some(Style::Vector { .. } | Style::Series { .. }) | None => {}
     }
 
     drawn

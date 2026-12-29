@@ -10,6 +10,7 @@ use laravel::validation::invalid;
 
 use crate::jobs::DeleteFiles;
 use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Image, ImageDeletion, Invitation};
+use crate::services::access_requests;
 use crate::services::large_files::LargeFiles;
 
 /// The folders in the storage that hold a folder for each version.
@@ -72,6 +73,7 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
             .filter(DatasetVersion::dataset_id.eq(id))
             .delete()
             .await?;
+        access_requests::end_with(id).await?;
         found.delete().await?;
 
         Ok(())

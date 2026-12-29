@@ -1,4 +1,5 @@
 pub mod access_logs;
+pub mod access_requests;
 pub mod account;
 pub mod admin;
 pub mod api;
@@ -32,6 +33,7 @@ pub mod tiles;
 pub mod tokens;
 pub mod two_step;
 pub mod uploads;
+pub mod usage;
 pub mod values;
 pub mod welcome;
 pub mod withdrawals;

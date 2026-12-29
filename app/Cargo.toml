@@ -49,6 +49,7 @@ sync_wrapper = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 tracing = "0.1"
+woothee = "0.13"
 rmcp = { version = "3.17", default-features = false, features = [
     "macros",
     "server",

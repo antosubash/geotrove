@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::http::handlers::{datasets, exports};
 use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
+use crate::services::access_requests;
 use crate::services::catalog;
 use crate::services::collections;
 use crate::services::contact;
@@ -27,6 +28,7 @@ use crate::services::sizes::readable_size;
 use crate::services::stac;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
+use crate::services::usage;
 use crate::services::{facts, map, openness, originals, reports, uploads, versions};
 use crate::settings::{self, UploadLimit};
 
@@ -92,6 +94,7 @@ pub async fn of(
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
             "owner" => for_owner(&rights, shares),
             "programs" => programs(&rights.visitor, &dataset).await?,
+            "usage" => totals_for(&rights, &dataset).await?,
         },
     ))
 }
@@ -257,6 +260,19 @@ async fn programs(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Optio
     ))
 }
 
+/// How often the dataset was used: everyone who opens a public one is told, and the owner of any, who can also see each
+/// month.
+async fn totals_for(rights: &Rights, dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    if !rights.is_owner && !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await? {
+        return Ok(None);
+    }
+    let usage::Totals { opens, downloads } = usage::totals(dataset.id).await?;
+
+    Ok(Some(
+        json!({ "opens": opens, "downloads": downloads, "by_month": rights.is_owner }),
+    ))
+}
+
 /// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
 /// link. Only if guests can read them here too, whoever asks: a page that its owner saves or forwards tells nothing.
 async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
@@ -317,6 +333,8 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
         None
     };
 
+    let usage = totals_for(&rights, dataset).await?;
+
     Ok(inertia::render(
         "datasets/collection",
         props! {
@@ -331,6 +349,7 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
             "keep_originals" => is_owner.then_some(dataset.keep_originals),
             originals_ending,
             "uploads" => upload(&rights, dataset, &owner, latest).await?,
+            usage,
             "project" => shares.project,
             "seen_by" => shares.seen_by,
             "agreed_access" => shares.agreed_access,
@@ -345,7 +364,7 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
 
 /// The page of a dataset for someone who can find it but not open it: its details, its released versions, and whom to
 /// ask. Never the name, the content or the place of a file, nor a note about it.
-pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Page> {
+pub async fn found(visitor: &Visitor, dataset: &Dataset, number: Option<i32>) -> laravel::Result<Page> {
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let versions = versions::released(dataset.id).get().await?;
     let shown = match number {
@@ -370,6 +389,9 @@ pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Pa
         .collect::<laravel::Result<Vec<_>>>()?;
     let shown = shown.map(|version| released(dataset, version)).transpose()?;
     let contact = feature::value(settings::help_contact).await?;
+    // Whether this person can ask for access, and what they have to accept.
+    let mut asking = json!(access_requests::standing(visitor, dataset).await?);
+    asking["terms"] = json!(dataset.terms);
 
     Ok(inertia::render(
         "datasets/found",
@@ -377,6 +399,7 @@ pub async fn found(dataset: &Dataset, number: Option<i32>) -> laravel::Result<Pa
             "dataset" => details::shown(dataset, &owner),
             kind,
             "versions" => json!({ "shown": shown, "all": all }),
+            "asking" => asking,
             "contact" => contact.as_ref().map(settings::HelpContact::text),
         },
     ))

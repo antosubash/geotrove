@@ -17,6 +17,7 @@ use crate::models::{AccessLog, Action, Dataset, DatasetKind, Image, ImageSize, U
 use crate::policies::Visitor;
 use crate::services::collections;
 use crate::services::large_files::LargeFiles;
+use crate::services::usage;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -114,6 +115,7 @@ pub async fn original(
             bytes_from: 0,
             through: visitor.through().way(),
             token_id: visitor.token_id(),
+            robot: usage::by_robot(),
         })
         .await?;
     }

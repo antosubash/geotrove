@@ -49,9 +49,10 @@ export default function Account({ new_email, wants_emails, two_step, only_throug
                 <Separator />
                 <Emails wanted={wants_emails} />
                 <Separator />
-                <Link href="/reports/mine" className="self-start">
-                    {t('Photos you have reported')}
-                </Link>
+                <div className="flex flex-col items-start gap-3">
+                    <Link href="/access-requests">{t('Requests for access')}</Link>
+                    <Link href="/reports/mine">{t('Photos you have reported')}</Link>
+                </div>
                 <Separator />
                 <Close owned={owned} withPassword={!only_through_institute} />
             </div>
@@ -155,7 +156,7 @@ function Emails({ wanted }: { wanted: boolean }) {
                 align="start"
                 label={t('Send me emails about my data')}
                 description={t(
-                    'When someone shares a dataset with you directly, when a file in a dataset of yours is ready or could not be used, and when someone reports a photo in a collection that you check. Emails that keep your account safe are always sent.',
+                    'When someone shares a dataset with you directly, when a file in a dataset of yours is ready or could not be used, when someone asks you for access or answers your request, and when someone reports a photo in a collection that you check. Emails that keep your account safe are always sent.',
                 )}
                 checked={wanted}
                 onCheckedChange={(on) => router.put('/account/emails', { wanted: on }, { preserveScroll: true })}

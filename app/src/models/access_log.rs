@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{Dataset, DatasetVersion};
 use crate::policies::Visitor;
-use crate::services::groups;
+use crate::services::{groups, usage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -118,6 +118,9 @@ pub struct AccessLog {
     /// The token of a script or an assistant. It may have ended since.
     pub token_id: Option<i64>,
     pub details: Option<Details>,
+    /// Set when a search engine asked. Such lines are not counted.
+    #[default]
+    pub robot: bool,
     pub created_at: Timestamp,
 }
 
@@ -224,7 +227,8 @@ impl AccessLog {
             Some(_) => format!("{:?}", visitor.through()),
             None => network.unwrap_or_default().to_owned(),
         };
-        let key = format!("open:{guest}:{dataset_id}");
+        // A search engine must not take the place of a person on the same network, who counts.
+        let key = format!("open:{guest}:{dataset_id}:{}", usage::by_robot());
         if cache::add(&key, true, 1.hours()).await?
             && let Err(error) = Self::write_opening(visitor, dataset_id, version_id).await
         {
@@ -245,6 +249,7 @@ impl AccessLog {
             through: visitor.through().way(),
             token_id: visitor.token_id(),
             details: groups::way_in(visitor, dataset_id).await?,
+            robot: usage::by_robot(),
         })
         .await?;
 

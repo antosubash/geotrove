@@ -6,13 +6,15 @@
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
-use crate::http::handlers::{account, datasets};
+use crate::http::handlers::{access_requests, account, datasets};
 use crate::jobs::TellReporter;
 use crate::mail::{
-    Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail, PhotoReportedEmail, ReportOutcomeEmail,
-    ReportsWaitEmail,
+    AccessAnsweredEmail, AccessRequestedEmail, Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail,
+    PhotoReportedEmail, ReportOutcomeEmail, ReportsWaitEmail, lines_of,
 };
-use crate::models::{Dataset, DatasetKind, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport};
+use crate::models::{
+    AccessDecision, AccessRequest, Dataset, DatasetKind, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport,
+};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
@@ -60,6 +62,131 @@ pub async fn share(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
         .await?;
 
     Ok(())
+}
+
+/// To the owner, unless the request has been answered or has ended while this waited.
+pub async fn access_request(request_id: Uuid) -> laravel::Result<()> {
+    let Some(dataset) = asked_for(request_id).await? else {
+        return Ok(());
+    };
+    let Some((owner, visitor)) = reader(dataset.owner_id).await? else {
+        return Ok(());
+    };
+    let waits = AccessRequest::id.eq(request_id) & AccessRequest::waiting() & AccessRequest::decided_by(&visitor);
+    let request = AccessRequest::query()
+        .with(AccessRequest::user)
+        .filter(waits)
+        .first()
+        .await?;
+    let Some(request) = request else {
+        return Ok(());
+    };
+    let person = match (request.user.as_ref(), request.name, request.email) {
+        (Some(person), ..) => Contact::from(person),
+        (None, Some(name), Some(email)) => Contact { name, email },
+        _ => return Ok(()),
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&owner)
+        .locale(language::of_reader(Some(&owner)).await?)
+        .send(AccessRequestedEmail {
+            app: laravel::config().app.name.clone(),
+            of_collection: dataset.kind == DatasetKind::Images,
+            person,
+            is_guest: request.user_id.is_none(),
+            title: dataset.title.clone(),
+            url: route!(access_requests::index)? + "?view=waiting",
+            account_url: route!(account::show)?,
+        })
+        .await?;
+
+    Ok(())
+}
+
+/// To whoever asked. It names the dataset only while they can find it, or open it if that is what it says.
+pub async fn access_answer(request_id: Uuid) -> laravel::Result<()> {
+    let request = AccessRequest::query()
+        .filter(AccessRequest::id.eq(request_id))
+        .first()
+        .await?;
+    let Some(request) = request else {
+        return Ok(());
+    };
+    let Some(user_id) = request.user_id else {
+        return refusal_to_guest(request).await;
+    };
+    let (Some((person, visitor)), Some(decision)) = (reader(user_id).await?, request.decision) else {
+        return Ok(());
+    };
+    let granted = decision == AccessDecision::Granted;
+    // The access may have been taken away again while this waited.
+    let still_true = if granted {
+        Dataset::visible_to(&visitor)
+    } else {
+        Dataset::found_by(&visitor)
+    };
+    let dataset = match request.dataset_id {
+        Some(id) => Dataset::query().filter(Dataset::id.eq(id) & still_true).first().await?,
+        None => None,
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&person)
+        .locale(language::of_reader(Some(&person)).await?)
+        .send(AccessAnsweredEmail {
+            app: laravel::config().app.name.clone(),
+            granted,
+            lines: lines_of(request.answer.as_deref()),
+            url: Some(match &dataset {
+                Some(dataset) => route!(datasets::show, dataset.id)?,
+                None => route!(access_requests::index)? + "?view=sent",
+            }),
+            title: dataset.map(|dataset| dataset.title),
+            account_url: Some(route!(account::show)?),
+        })
+        .await?;
+
+    Ok(())
+}
+
+/// To an address that nobody has confirmed, so it repeats nothing that came with the request. Whoever is granted access
+/// gets an invitation instead.
+async fn refusal_to_guest(request: AccessRequest) -> laravel::Result<()> {
+    let (Some(email), Some(AccessDecision::Refused)) = (request.email, request.decision) else {
+        return Ok(());
+    };
+    let found = Dataset::found_by(&Visitor::in_browser(None));
+    let dataset = match request.dataset_id {
+        Some(id) => Dataset::query().filter(Dataset::id.eq(id) & found).first().await?,
+        None => None,
+    };
+    let language = match request.language {
+        Some(language) => language,
+        None => language::of_reader(None).await?.to_owned(),
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&email)
+        .locale(&language)
+        .send(AccessAnsweredEmail {
+            app: laravel::config().app.name.clone(),
+            granted: false,
+            lines: lines_of(request.answer.as_deref()),
+            url: None,
+            title: dataset.map(|dataset| dataset.title),
+            account_url: None,
+        })
+        .await?;
+
+    Ok(())
+}
+
+async fn asked_for(request_id: Uuid) -> laravel::Result<Option<Dataset>> {
+    Dataset::query()
+        .filter(Dataset::access_requests.exists_where(AccessRequest::id.eq(request_id)))
+        .first()
+        .await
 }
 
 pub async fn file(version_id: Uuid) -> laravel::Result<()> {

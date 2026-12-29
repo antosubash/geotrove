@@ -30,6 +30,18 @@ pub enum Style {
     Classes { classes: Vec<Class> },
     /// Layers that are not named look as they do without a style.
     Vector { layers: Vec<LayerStyle> },
+    /// A NetCDF file, whose variables each have a look of their own. One that is not named looks as it does without a
+    /// style.
+    Series { variables: Vec<VariableStyle> },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VariableStyle {
+    pub variable: String,
+    /// Which of the levels of the variable, where the file has several.
+    pub level: Option<String>,
+    /// A ramp or classes.
+    pub style: Box<Style>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

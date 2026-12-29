@@ -1,6 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{self, accounts, conversions, datasets, groups, reports, settings, storage};
+use crate::http::handlers::usage;
 use crate::http::middleware::administrators_only;
 
 pub fn routes(route: &mut Router) {
@@ -25,6 +26,7 @@ pub fn routes(route: &mut Router) {
         route.get("/reports/{report}/image", reports::image);
         route.post("/reports/{report}/decision", reports::decide);
         route.get("/storage", storage::index);
+        route.get("/usage", usage::all);
         route.get("/conversions", conversions::index);
         route.get("/settings", settings::index);
         route.post("/settings/institute_logo", settings::store_logo);

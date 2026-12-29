@@ -13,6 +13,7 @@ const SCREENS = [
     [msg('Groups'), '/admin/groups'],
     [msg('Reports'), '/admin/reports'],
     [msg('Storage'), '/admin/storage'],
+    [msg('Usage'), '/admin/usage'],
     [msg('Failed conversions'), '/admin/conversions'],
     [msg('Settings'), '/admin/settings'],
 ];

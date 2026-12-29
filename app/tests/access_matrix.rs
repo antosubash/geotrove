@@ -19,7 +19,8 @@
 //!
 //! - `public` is true if a name in braces in the address says nothing about a dataset. All other such
 //!   addresses hide what the name stands for, so they need a right. It is also true for a proposal of an assistant,
-//!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is.
+//!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is. The same
+//!   holds for a request for access that someone takes back, in `access_requests.rs`.
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant needs only the right to upload for, or to have created the
 //!   dataset, before the owner lets assistants read it.
@@ -460,8 +461,8 @@ fn in_project(who: &str) -> bool {
     .contains(&who)
 }
 
-/// Every page names the account of whoever asks, which is another one in each world. It also counts the reports that wait
-/// for them, whatever the address: none do once their dataset is deleted.
+/// Every page names the account of whoever asks, which is another one in each world. It also counts the reports and
+/// the requests for access that wait for them, whatever the address: none do once their dataset is deleted.
 fn without_account(answer: Vec<String>) -> Vec<String> {
     let cut = |part: String| match part.split_once("\"auth\":{\"user\":{") {
         Some((before, after)) => {
@@ -470,12 +471,17 @@ fn without_account(answer: Vec<String>) -> Vec<String> {
         }
         None => part,
     };
-    let cut_count = |part: String| match part.split_once("\"reports_waiting\":") {
+    let cut_count = |part: String, name: &str| match part.split_once(name) {
         Some((before, after)) => format!("{before}{}", after.trim_start_matches(|c: char| c.is_ascii_digit())),
         None => part,
     };
+    let cut_counts = |part: String| {
+        ["\"reports_waiting\":", "\"requests_waiting\":"]
+            .into_iter()
+            .fold(part, cut_count)
+    };
 
-    answer.into_iter().map(cut).map(cut_count).collect()
+    answer.into_iter().map(cut).map(cut_counts).collect()
 }
 
 async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Result<()> {
@@ -483,6 +489,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
     let _queue = queue::fake();
     // It is for a day, and all guests here share a network. A minute between two requests fills up the other limits.
     feature::deactivate(settings::guest_reports_per_day).await?;
+    feature::deactivate(settings::guest_access_requests_per_day).await?;
     let files = Files::make();
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();

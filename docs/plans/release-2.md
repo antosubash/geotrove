@@ -109,7 +109,7 @@ impl Dataset {
 | --- | --- | --- |
 | `datasets` | `on_request bool`, false by default | #312 |
 | `datasets` | `terms text nullable` | #313 |
-| `access_requests` | `id uuid, dataset_id, user_id nullable, name nullable, email nullable, reason, terms nullable, terms_accepted_at nullable, decision enum[granted,refused] nullable, answer nullable, decided_at nullable, ended_at nullable, timestamps`. `terms` is a copy. `ended_at` is set when a request ends without a decision. At most one that is neither decided nor ended for each dataset and person | #313; `name` and `email` are used from #314 on |
+| `access_requests` | `id uuid, dataset_id, user_id nullable, name nullable, email nullable, reason, terms nullable, terms_accepted_at nullable, decision enum[granted,refused] nullable, answer nullable, decided_at nullable, ended_at nullable, timestamps`, and `language nullable` of a guest. `terms` is a copy. `ended_at` is set when a request ends without a decision. At most one that is neither decided nor ended for each dataset and person, or address of a guest | #313; `name`, `email` and `language` are used from #314 on |
 | `reviews` | `id uuid, dataset_id, asked_by nullable, wish jsonb, seen jsonb, note nullable, approved bool nullable, answer nullable, decided_by nullable, decided_at nullable, timestamps`. At most one without an answer for each dataset | #315 |
 | `dois` | `id uuid, doi unique, system enum[test,live], dataset_id, version_id unique, number, title, authors, publisher, year, licence, state enum[waiting,findable,hidden,failed], error nullable, sent_at nullable, gone_at nullable, timestamps`, without foreign keys, because a row outlives its dataset | #316 |
 | `access_logs` | `robot bool`, false by default | #318 |
@@ -186,7 +186,7 @@ Each task writes the failing tests first, adds its routes to the access matrix, 
 
 On the page where the owner chooses who may see a dataset, a switch says “Everyone may find it and ask for access”. It is there for each level but “Everyone”. Before it is saved, the page lists what everyone then learns. Like the public level, it needs a released version that is not withdrawn. It goes off when the dataset leaves its project, when the project is deleted, when the dataset gets a new owner, and when it becomes public. Saving another level or a date leaves it as the form has it.
 
-Someone who may only find the dataset gets the page `found.tsx`: its details, how to cite it, and how to ask. Until #313, it says to contact the institute, with the setting `help_contact`.
+Someone who may only find the dataset gets the page `found.tsx`: its details, how to cite it, and how to ask. If the owner cannot be reached, it says to contact the institute, with the setting `help_contact`.
 
 **Tests**
 
@@ -226,15 +226,16 @@ Only the owner writes the terms and decides, not an editor and never a token. Te
 
 **Files:** `app/src/services/access_requests.rs`, `found.tsx`, `app/tests/guest_access_requests.rs`
 
-Registration is closed by default, so outsiders have no account with which to ask. A guest also gives a name and an email address. The owner sees that nobody has confirmed the address. Granting sends the [invitation](release-1.md#65-invitations) that exists already, so only the reader of that mailbox gets in. Before the decision, nothing is sent to the address.
+Registration is closed by default, so outsiders have no account with which to ask. A guest also gives a name and an email address. The owner sees that nobody has confirmed the address. Granting sends the [invitation](release-1.md#65-invitations) that exists already, so only the reader of that mailbox gets in. Before the decision, nothing is sent to the address. A second request from the same address, while one waits or within 30 days of a refusal, gets the same answer as the first and is not stored. Without a mail server nobody could be answered, so the page then asks people to log in or to contact the institute.
 
 **Tests**
 
 - granting invites with the owner's end date, and the invited person sees the dataset
 - the answer to a guest is the same whether or not the address has an account
 - the email after a refusal holds nothing that the guest wrote, and goes out once
+- granting takes nothing away from an address that has access or an invitation already: an editor keeps role and end date, a viewer gets the later end date
 - the limit counts for each network address, also when many requests arrive at once
-- name and address are deleted once the days in `leftovers_days` have passed since `decided_at` or `ended_at`; a guest's request that nobody decides ends after 90 days
+- name and address are deleted once the days in `leftovers_days` have passed since `decided_at` or `ended_at`, and at least 30 days after `decided_at`, because a refused address has to wait that long; a guest's request that nobody decides ends after 90 days
 
 **Done when** someone without an account asks, is invited and opens the dataset.
 

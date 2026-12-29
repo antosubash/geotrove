@@ -28,6 +28,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A dataset page copies its own address with one button.
 - The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude on WGS 84.
 - People mark datasets as favourites and find them again in their list of datasets.
+- Owners see how often their datasets were opened and downloaded in each month, everyone sees the totals of public ones, and administrators those of the whole system.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
@@ -36,7 +37,8 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The catalog searches what a person may see, with a map of outlines.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
 - Uploaded files are converted for the map.
-- NetCDF files are taken too. Each variable and time step is a map of its own; pages show the first, and tiles and values take `?variable=&step=` for the others.
+- NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
+- A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
@@ -53,6 +55,8 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A link to a public dataset shows its title and description where it is shared.
 - Datasets and projects can also be opened to all staff.
 - The owner of a dataset can let everyone find it, with its details but without its files, map or place.
+- People with an account ask the owner of such a dataset for access and accept their terms, and the owner grants or refuses it on a page.
+- People without an account can ask in the same way with a name and an email address, and get an invitation if the owner agrees.
 - The owner of a dataset can set a day on which it becomes public.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
 - A dataset can be shared with a group, and a group can be in a project.

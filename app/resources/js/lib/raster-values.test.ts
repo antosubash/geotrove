@@ -21,8 +21,18 @@ vi.mock('maplibre-gl', () => ({
             this.calls.push('open');
             return this;
         }
-        on() {}
+        private closed: (() => void)[] = [];
+        on(_event: string, listener: () => void) {
+            this.closed.push(listener);
+        }
+        off(_event: string, listener: () => void) {
+            this.closed = this.closed.filter((other) => other !== listener);
+        }
+        getElement() {
+            return { contains: () => false };
+        }
         remove() {
+            this.closed.forEach((listener) => listener());
             this.calls.push('remove');
         }
     },
@@ -33,18 +43,21 @@ function fakeMap() {
     const handlers: Record<string, (event: unknown) => void> = {};
     const listen = (name: string, handler: (event: unknown) => void) => (handlers[name] = handler);
     const place = { wrap: () => ({ lng: 15.5, lat: 48.25 }) };
-    showValues(
+    const focus = vi.fn();
+    const close = showValues(
         {
             on: listen,
             once: listen,
             getCenter: () => place,
-            getCanvas: () => ({ addEventListener: listen, focus() {} }),
+            getCanvas: () => ({ addEventListener: listen, focus }),
         } as never,
         'v1',
         () => null,
     );
 
     return {
+        close,
+        focus,
         click: (detail: number) => handlers.click({ lngLat: place, originalEvent: { detail } }),
         press: (key: string) => handlers.keydown({ key, preventDefault() {} }),
     };
@@ -68,6 +81,15 @@ describe('showValues', () => {
         fakeMap().click(1);
         await vi.waitFor(() => expect(popups[0].calls).toEqual(['place', 'open', 'place']));
         expect(asked.mock.calls[0][0]).toBe('/versions/v1/values/15.5/48.25');
+    });
+
+    it('leaves the focus where it is when the map closes the popup', () => {
+        vi.stubGlobal('document', { createElement: () => ({ setAttribute() {} }), activeElement: null });
+        const map = fakeMap();
+        map.click(1);
+        map.close();
+        expect(popups[0].calls).toContain('remove');
+        expect(map.focus).not.toHaveBeenCalled();
     });
 
     it('says when two-step sign-in must be set up first', async () => {

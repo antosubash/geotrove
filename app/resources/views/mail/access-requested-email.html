@@ -1,0 +1,21 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("Someone asks for access to your data") }}</h1>
+    <p>
+        {% if of_collection %}
+            {{ __(":name (:email) would like to see your collection “:title”. You decide whether they may.", name=person.name, email=person.email, title=title) }}
+        {% else %}
+            {{ __(":name (:email) would like to see “:title”. You decide whether they may.", name=person.name, email=person.email, title=title) }}
+        {% endif %}
+    </p>
+
+    {% if is_guest %}
+        <p>{{ __("This person has no account and has not confirmed the address. If you agree, they get an invitation by email.") }}</p>
+    {% endif %}
+
+    {{ mail.button(__("Read the request"), url) }}
+
+    {% include "mail.turn-off" %}
+{% endblock %}

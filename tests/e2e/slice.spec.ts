@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 import { accessible } from './accessible.ts';
 import { account, root } from './accounts.ts';
+import { monthly } from './monthly.ts';
 
 const files = [
     { name: 'elevation-float32.tif', title: 'Elevation', tiles: /\/versions\/[^/]+\/raster\/\d/ },
@@ -152,6 +153,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
+        await fits(page, `${path}/usage`);
         // The second file is a vector file, which has a table of its own.
         await fits(page, new URL(shared[1]!.url).pathname);
         await fits(page, (await page.getByRole('link', { name: 'Look at the table' }).getAttribute('href'))!);
@@ -174,6 +176,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(page, `${path}/project`);
         await page.getByRole('switch', { name: 'Everyone may find it' }).click();
         await expect(page.getByRole('heading', { name: 'What everyone will learn' })).toBeVisible();
+        await page.getByLabel('Terms for those who ask').fill('Only for research.');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
 
@@ -184,6 +187,60 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(stranger.page, path);
         await expect(stranger.page.getByText('europe.gpkg')).toHaveCount(0);
         expect((await stranger.page.request.get(tile)).status()).toBe(404);
+    });
+
+    await test.step('the third person asks for access, and opens the dataset once the owner agrees', async () => {
+        const { url, tile } = shared[1]!;
+        const path = new URL(url).pathname;
+        await stranger.page.goto(path);
+        await stranger.page.getByLabel('What do you need it for?').fill('For my thesis');
+        await stranger.page.getByRole('checkbox', { name: 'I accept these terms' }).click();
+        await stranger.page.getByRole('button', { name: 'Ask for access' }).click();
+        await expect(stranger.page.getByText('The owner has not answered yet.')).toBeVisible();
+        await fits(stranger.page, '/access-requests');
+
+        const { page } = owner;
+        await fits(page, '/access-requests');
+        await expect(page.getByText('“For my thesis”')).toBeVisible();
+        await page.getByRole('button', { name: 'Grant access' }).click();
+        await expect(page.getByText('No request waits for you.')).toBeVisible();
+
+        expect((await stranger.page.goto(path))?.status()).toBe(200);
+        await expect(stranger.page.getByText('You have to ask for this data')).toHaveCount(0);
+        expect((await stranger.page.request.get(tile)).status()).toBe(200);
+    });
+
+    await test.step('a year of monthly maps plays, and a link shows the same map', async () => {
+        const { page } = owner;
+        await page.goto('/datasets/create');
+        await page.getByLabel('Title').fill('Monthly');
+        await page.getByLabel('Licence').selectOption('CC BY 4.0');
+        await page.getByRole('button', { name: 'Create dataset' }).click();
+        await expect(page.getByRole('heading', { name: 'Monthly' })).toBeVisible();
+        await page
+            .getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,')
+            .setInputFiles({ name: 'monthly.nc', mimeType: 'application/x-netcdf', buffer: monthly() });
+        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+
+        const slider = page.getByRole('slider', { name: 'Time step' });
+        await expect(slider).toHaveAttribute('aria-valuetext', /^1980-01/);
+        await page.getByRole('button', { name: 'Play' }).click();
+        // It stops by itself at the last month.
+        await expect(slider).toHaveValue('11');
+        await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+        await slider.press('ArrowLeft');
+        await expect(page).toHaveURL(/step=10/);
+        await page.reload();
+        await expect(slider).toHaveValue('10');
+
+        await page.getByLabel('Variable').selectOption({ label: 'ice' });
+        await expect(page.getByRole('status').filter({ hasText: 'ice, %' })).toBeVisible();
+        await expect(page).toHaveURL(/variable=1&step=10/);
+        const path = new URL(page.url()).pathname;
+        await fits(page, path);
+        await page.getByRole('link', { name: 'Edit map style' }).click();
+        await expect(page.getByRole('button', { name: 'Save as default view' })).toBeVisible();
+        await fits(page, new URL(page.url()).pathname);
     });
 });
 
@@ -251,7 +308,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await expect(found).toHaveCount(0);
     await page.getByLabel('Search your datasets').fill('snow_DEPTH');
     await expect(found).toBeVisible();
-    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/conversions', '/admin/settings', '/admin/groups', '/admin/reports']) {
+    for (const path of ['/admin', '/admin/accounts', '/admin/storage', '/admin/usage', '/admin/conversions', '/admin/settings', '/admin/groups', '/admin/reports']) {
         await fits(page, path);
         // The tabs wrap, so that each screen is in sight.
         const tabs = page.getByRole('navigation', { name: 'Administration' }).getByRole('link');

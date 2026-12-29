@@ -48,6 +48,8 @@ pub struct InvitationEmail {
     pub app: String,
     /// Nobody, if the invitation was made on the server.
     pub inviter: Option<Contact>,
+    /// What the inviter wrote, if this answers a request.
+    pub lines: Vec<String>,
     /// Holds the secret, so it goes nowhere but into this email.
     pub url: String,
     pub days: i64,
@@ -153,6 +155,36 @@ impl DatasetSharedEmail {
             lang::get!("A dataset is shared with you")
         }
     }
+}
+
+/// Tells the owner of a dataset that someone asks for access to it. The reason stays on the page.
+#[derive(Mailable)]
+#[mail(subject = "Someone asks for access to your data")]
+pub struct AccessRequestedEmail {
+    pub app: String,
+    /// A collection of photos is not called a dataset.
+    pub of_collection: bool,
+    pub person: Contact,
+    /// They have no account, so nobody has confirmed the address.
+    pub is_guest: bool,
+    pub title: String,
+    pub url: String,
+    pub account_url: String,
+}
+
+/// Tells someone what the owner of a dataset has answered.
+#[derive(Mailable)]
+#[mail(subject = "Your request for access was answered")]
+pub struct AccessAnsweredEmail {
+    pub app: String,
+    pub granted: bool,
+    /// Not once they cannot find the dataset any more.
+    pub title: Option<String>,
+    /// What the owner wrote.
+    pub lines: Vec<String>,
+    /// Nothing for someone without an account, who has no page with the answer.
+    pub url: Option<String>,
+    pub account_url: Option<String>,
 }
 
 /// Tells the owner of a dataset that a file in it was converted.
@@ -263,4 +295,9 @@ pub struct ReportsWaitEmail {
     pub waiting: u64,
     pub url: String,
     pub account_url: String,
+}
+
+/// A text line by line, because an email shows no line breaks of its own.
+pub fn lines_of(text: Option<&str>) -> Vec<String> {
+    text.iter().flat_map(|text| text.lines()).map(str::to_owned).collect()
 }
