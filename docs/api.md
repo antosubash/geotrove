@@ -77,7 +77,7 @@ The download at `href` needs the same header.
 
 ## Show maps in QGIS
 
-Both kinds of map have addresses for programs such as QGIS. Public datasets need no token. For the others, send the token in the header `Authorization`: in QGIS, add an authentication configuration of the type **API Header** with the key `Authorization` and the value `Bearer geotrove_…`, and choose it for the connection.
+Both kinds of map have addresses for programs such as QGIS. A dataset's page shows the one that fits, with the [steps](guide.md#qgis-and-other-programs). Public datasets need no token. For the others, send the token in the header `Authorization`: in QGIS, add an authentication configuration of the type **API Header** with the key `Authorization` and the value `Bearer geotrove_…`, and choose it for the connection.
 
 | Request | Gives |
 | --- | --- |

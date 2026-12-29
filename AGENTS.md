@@ -44,6 +44,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
 - QGIS and other map programs [show maps](docs/api.md#show-maps-in-qgis), rasters with their saved style, private ones with a token.
 - QGIS and other programs open a vector file with its attributes through [OGC API Features](docs/api.md#open-vector-files-with-ogc-api-features), a private one with a token.
+- A dataset page shows the address for QGIS and other programs, with the steps. The [guide](docs/guide.md#qgis-and-other-programs) says more, also for Python and R.
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.

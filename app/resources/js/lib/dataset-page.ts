@@ -85,6 +85,16 @@ export interface Owner {
     invitations: Invitation[];
 }
 
+/** How other programs open the newest released version. */
+export interface Programs {
+    /** A map service of a raster, shapes with their attributes, or for older vector files only map tiles. */
+    kind: 'raster' | 'features' | 'tiles';
+    address: string;
+    /** The levels of the map tiles. */
+    zoom: [number, number] | null;
+    needs_token: boolean;
+}
+
 export function newestReleased(versions: Versions): Version | undefined {
     return versions.all.find((version) => version.released_at);
 }
