@@ -1,8 +1,9 @@
 use laravel::container::Inject;
 use laravel::lang;
-use laravel::queue::{Attempt, Queueable, job};
+use laravel::queue::{Attempt, IntoMiddleware, Queueable, job};
 use laravel::str::Uuid;
 
+use crate::services::fair_queue::{self, Work, then_the_next};
 use crate::services::large_files::LargeFiles;
 use crate::services::zenodo::{Trouble, Zenodo};
 use crate::services::{deletions, imports};
@@ -32,6 +33,10 @@ impl ImportZenodo {
         self.version_id
     }
 
+    fn middleware(&self) -> impl IntoMiddleware {
+        then_the_next(Work::Import, self.version_id)
+    }
+
     pub async fn handle(self, job: &Attempt, zenodo: Inject<Zenodo>, files: Inject<LargeFiles>) -> laravel::Result<()> {
         in_english();
         let result = imports::run(&zenodo, &files, self.version_id).await;
@@ -54,7 +59,10 @@ impl ImportZenodo {
         // Without a reason, the page says that the server is to blame.
         let reason = error.downcast_ref::<Trouble>().map(ToString::to_string);
 
-        imports::give_up(&files, self.version_id, reason).await
+        let result = imports::give_up(&files, self.version_id, reason).await;
+        fair_queue::when_ended(Work::Import, self.version_id).await;
+
+        result
     }
 }
 

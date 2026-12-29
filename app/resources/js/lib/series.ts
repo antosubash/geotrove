@@ -87,3 +87,17 @@ export function stepFor(series: Variable[], at: MapAt, variable: number): number
 export function timeOf({ times }: Variable, step: number): string | null {
     return times[step] ?? (times.length > 1 ? `${step + 1} / ${times.length}` : null);
 }
+
+/**
+ * The style that a layer of a map gets when its author changes the colours of the map that is shown. A NetCDF file has
+ * colours for each variable: the others stay as the layer had them, and else as the dataset has them.
+ */
+export function restyled(version: MapVersion, own: Style | null, variable: number, style: Style): Style {
+    const chosen = version.series?.[variable];
+    if (!chosen) return style;
+    const before = own ?? version.style;
+    const entries = before?.type === 'series' ? before.variables : [];
+    const others = entries.filter((one) => one.variable !== chosen.name || one.level !== chosen.level);
+
+    return { type: 'series', variables: [...others, { variable: chosen.name, level: chosen.level, style }] };
+}

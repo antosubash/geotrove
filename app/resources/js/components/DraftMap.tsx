@@ -10,6 +10,7 @@ import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { layerFor, viewOf, type Draft, type Saving } from '@/lib/map-draft';
 import { mapLayers, type Source } from '@/lib/presentation';
+import { columnValues } from '@/lib/style';
 import { useLatestReload } from '@/lib/use-latest-reload';
 
 /** As the server has it. */
@@ -46,6 +47,8 @@ export default function DraftMap(props: DraftMapProps) {
 
     const map = useRef<DrawnMap>(undefined);
     const [ready, setReady] = useState(false);
+    // Comes with the map, which only pages with one download.
+    const library = useRef<typeof import('@/lib/dataset-map')>(undefined);
     // A new dataset is brought into view, once the map has it.
     const [show, setShow] = useState<string>();
     useEffect(() => {
@@ -72,6 +75,7 @@ export default function DraftMap(props: DraftMapProps) {
                 view={content.view}
                 onMap={(drawn) => {
                     map.current = drawn;
+                    void import('@/lib/dataset-map').then((loaded) => (library.current = loaded));
                     setReady(true);
                     onMap?.(drawn);
                 }}
@@ -105,6 +109,12 @@ export default function DraftMap(props: DraftMapProps) {
                 sources={known}
                 maps={maps}
                 keyOf={keyOf}
+                valuesInView={(key, sourceLayer) => (column) =>
+                    columnValues(
+                        map.current && library.current ? library.current.shapesOf(map.current, key, sourceLayer) : [],
+                        column,
+                    )
+                }
                 onChange={(update) => change((draft) => ({ ...draft, layers: update(draft.layers) }))}
             />
             {content.layers.length >= MOST_LAYERS ? (

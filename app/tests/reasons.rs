@@ -53,7 +53,7 @@ fn every_reason_of_the_converter_and_the_worker_has_a_german_text() -> std::io::
         "zip archive",
         "GeoJSON file",
         "CSV file",
-        "GeoParquet file",
+        "Parquet file",
         "NetCDF file",
     ]
     .map(|name| format!("This file is damaged or is not a {name}"))
@@ -65,6 +65,7 @@ fn every_reason_of_the_converter_and_the_worker_has_a_german_text() -> std::io::
             ":value arrived damaged: its checksum is not the one on Zenodo.",
             ":value is larger than Zenodo says.",
             "The files of this record have changed on Zenodo.",
+            "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
             "This file has a value in the column “:value” that does not fit the type of the column",
         ]
         .map(str::to_owned),

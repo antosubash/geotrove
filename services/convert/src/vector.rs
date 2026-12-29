@@ -98,6 +98,7 @@ pub struct Input {
     /// What the original says, where the file that GDAL reads no longer does.
     source: Option<Source>,
     skipped: Option<i64>,
+    coordinates: Option<[String; 2]>,
 }
 
 impl Input {
@@ -164,6 +165,7 @@ impl Input {
             config: &[],
             system: Some(table.system),
             skipped: table.skipped,
+            coordinates: table.coordinates,
         }
     }
 }
@@ -251,6 +253,7 @@ pub fn inputs(
         system: None,
         source: None,
         skipped: None,
+        coordinates: None,
     };
     Ok(layers.into_iter().map(input).collect())
 }
@@ -279,9 +282,12 @@ struct LayerMeta {
     /// may not show them. Nothing if they could not be counted.
     too_small: Option<i64>,
     source: Source,
-    /// Rows of a CSV file without usable coordinates.
+    /// Rows of a table without usable coordinates.
     #[serde(skip_serializing_if = "Option::is_none")]
     skipped: Option<i64>,
+    /// The columns of longitude and latitude that the points of a table are made from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coordinates: Option<[String; 2]>,
 }
 
 /// What the original says about itself, which the tiles no longer show.
@@ -354,6 +360,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Meta, Failure> {
             geometry: geometry(&layer.geometry_fields[0].shape),
             source: input.source.clone().unwrap_or_else(|| layer.source()),
             skipped: input.skipped,
+            coordinates: input.coordinates.clone(),
             fields: layer.shown_fields().map(Field::meta).collect(),
             too_small: None,
         });

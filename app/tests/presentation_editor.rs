@@ -6,7 +6,8 @@ use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::presentations::{draft_by, vector_of};
+use support::presentations::{draft_by, save, vector_of};
+use support::raster::{elevation, raster_version};
 use support::{dataset_of, grant, in_days, user};
 
 /// A dataset with a title, and a version that can be drawn.
@@ -130,6 +131,44 @@ async fn a_choice_holds_the_newest_released_version(app: Application) -> laravel
     assert_eq!(choices[0]["version_id"], json!(second.id));
     assert_eq!(choices[0]["number"], 2);
     assert_eq!(choices[0]["title"], "Rain");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn colours_on_a_map_change_nothing_of_the_dataset(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let author = user().await?;
+    let (_dir, file) = elevation();
+    let dataset = dataset_of(&author).await?;
+    let version = raster_version(&app, &dataset, &file).await?;
+    let made = draft_by(&author, PresentationKind::Map, &json!({ "title": "Height" })).await?;
+    let style = json!({ "type": "ramp", "min": 200.0, "max": 300.0, "ramp": "magma" });
+    let content = json!({ "title": "Height", "layers": [{ "id": "a", "version_id": version.id, "style": style }] });
+    save(&app, &made, &author, 0, &content).await.assert_ok();
+
+    let page = app
+        .get(format!("/presentations/{}/edit", made.id))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_inertia();
+    assert_eq!(
+        page.prop("content").expect("the draft")["layers"][0]["style"]["ramp"],
+        "magma"
+    );
+    assert_eq!(
+        page.prop("maps").expect("the maps")[version.id.to_string()]["style"],
+        Value::Null
+    );
+    let of_dataset = app
+        .get(format!("/datasets/{}", dataset.id))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_inertia();
+    let file = of_dataset.prop("file").expect("its file");
+    assert_eq!(file["map"]["style"], Value::Null);
 
     Ok(())
 }

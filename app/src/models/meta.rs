@@ -186,6 +186,8 @@ pub struct Layer {
     pub source: LayerSource,
     /// Rows of a table that have no usable coordinates, so they are not on the map.
     pub skipped: Option<u64>,
+    /// The columns of longitude and latitude that the points of a table are made from.
+    pub coordinates: Option<[String; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

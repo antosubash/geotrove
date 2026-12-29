@@ -154,6 +154,32 @@ async fn spaces_in_names_of_columns_stay(app: Application) -> laravel::Result<()
     Ok(())
 }
 
+/// A page sends a whole number as such, and the stored one has a point. They are the same stop.
+#[laravel::test]
+async fn a_whole_number_of_a_stop_reads_as_the_stored_one(app: Application) -> laravel::Result<()> {
+    let it = case(PresentationKind::Map).await?;
+    let content = json!({ "title": "Rain", "layers": [{ "id": "new-1", "version_id": it.version.id,
+        "style": { "type": "vector", "layers": [{
+            "layer": "places", "colour": "#112233", "mode": "steps", "by": "people ",
+            "stops": [{ "value": 5, "colour": "#445566", "label": null }], "label": null, "popup": [],
+        }] } }] });
+    let first = save(&app, &it.made, &it.author, 0, &content).await.assert_ok().json();
+
+    // The answer got lost, and the same request comes again.
+    let made = now(&it.made).await?;
+    let again = save(&app, &made, &it.author, 0, &content).await.assert_ok().json();
+    assert_eq!(again, first);
+
+    // The dataset is gone for its author, and they go on with the rest.
+    it.version.clone().delete().await?;
+    let mut renamed = first["content"].clone();
+    renamed["title"] = json!("Snow");
+    renamed["layers"][0]["style"]["layers"][0]["stops"][0]["value"] = json!(5);
+    save(&app, &made, &it.author, 1, &renamed).await.assert_ok();
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_wrong_content_is_refused_at_its_place(app: Application) -> laravel::Result<()> {
     let it = case(PresentationKind::Map).await?;

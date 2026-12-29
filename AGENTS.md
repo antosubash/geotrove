@@ -46,6 +46,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
+- A CSV or Parquet file with columns of longitude and latitude becomes points, and the dataset page names the two columns.
 - A shapefile whose files a record lists one by one is imported as one map; they are zipped into its original.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
@@ -96,6 +97,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Someone writes a story: sections with a text, a chart and a view of its one map. Readers scroll through them and the map follows, on a phone too.
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.
 - The author of a map chooses which variable and time step of a NetCDF file a layer shows, and which parts of a vector file.
+- The author of a map gives a layer colours of its own on that map, without changing the dataset.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.
