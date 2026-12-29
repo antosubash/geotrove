@@ -17,7 +17,7 @@ pub const MAX_POSITIONS: usize = 1000;
 /// A search by a shape keeps a processor and a database connection busy, so only so many run at once.
 const AT_ONCE: usize = 4;
 const GUESTS_AT_ONCE: usize = 3;
-/// How many of those one person may have, so that nobody takes all.
+/// How many of those one person may have, with all their tokens together.
 const EACH_AT_ONCE: usize = 2;
 
 pub struct Searches {

@@ -29,7 +29,7 @@ pub const ANSWER_FEATURES: &str = "answer-features";
 const AT_ONCE: usize = 4;
 /// How many of those people without a confirmed account may have together, so that one place stays for the others.
 const GUESTS_AT_ONCE: usize = 3;
-/// How many of those one person may have, so that nobody takes all.
+/// How many of those one person may have, with all their tokens together.
 const EACH_AT_ONCE: usize = 2;
 
 pub struct Shapes {

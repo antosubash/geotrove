@@ -1,5 +1,5 @@
 //! Places for work that takes long, so that a few askers cannot keep the whole server busy. Guests have fewer of them
-//! together than there are, so that one stays for people with an account, and so has each person.
+//! together than there are, so that one stays for people with an account. Each person has fewer still.
 
 use std::sync::Arc;
 use std::time::Duration;
