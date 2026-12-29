@@ -79,8 +79,8 @@ async fn a_raster_is_drawn_in_its_saved_style_and_asked_for_again_each_time(app:
         .await;
     changed.assert_ok();
     let bounds = [15.29, 48.22, 15.99, 48.69];
-    assert_eq!(colour_at(&changed.bytes(), bounds, 0.0, (15.6, 48.4)), "#ffffff");
-    assert_ne!(colour_at(&plain.bytes(), bounds, 0.0, (15.6, 48.4)), "#ffffff");
+    assert_eq!(colour_at(changed.bytes(), bounds, 0.0, (15.6, 48.4)), "#ffffff");
+    assert_ne!(colour_at(plain.bytes(), bounds, 0.0, (15.6, 48.4)), "#ffffff");
 
     Ok(())
 }
@@ -96,12 +96,9 @@ async fn a_vector_file_is_drawn_as_on_the_map(app: Application) -> laravel::Resu
 
     let plain = app.get(url(&version)).acting_as(&owner).await;
     plain.assert_ok().assert_header("content-type", "image/png");
-    assert_eq!(colour_at(&plain.bytes(), EUROPE, 0.08, VIENNA), LAYER_COLOURS[0]);
-    assert_eq!(
-        colour_at(&plain.bytes(), EUROPE, 0.08, (-15.0, 45.0)),
-        GROUND_COLOURS[0]
-    );
-    assert_eq!(colour_at(&plain.bytes(), EUROPE, 0.08, (42.0, 52.0)), GROUND_COLOURS[1]);
+    assert_eq!(colour_at(plain.bytes(), EUROPE, 0.08, VIENNA), LAYER_COLOURS[0]);
+    assert_eq!(colour_at(plain.bytes(), EUROPE, 0.08, (-15.0, 45.0)), GROUND_COLOURS[0]);
+    assert_eq!(colour_at(plain.bytes(), EUROPE, 0.08, (42.0, 52.0)), GROUND_COLOURS[1]);
 
     let layer = json!({
         "layer": "places", "colour": "#010203", "mode": "categories", "by": "name",
@@ -109,9 +106,9 @@ async fn a_vector_file_is_drawn_as_on_the_map(app: Application) -> laravel::Resu
     });
     styled(&version, json!({ "type": "vector", "layers": [layer] })).await?;
     let styled = app.get(url(&version)).acting_as(&owner).await;
-    assert_eq!(colour_at(&styled.bytes(), EUROPE, 0.08, VIENNA), "#aa0011");
+    assert_eq!(colour_at(styled.bytes(), EUROPE, 0.08, VIENNA), "#aa0011");
     let madrid = (-3.6853, 40.4020);
-    assert_eq!(colour_at(&styled.bytes(), EUROPE, 0.08, madrid), "#010203");
+    assert_eq!(colour_at(styled.bytes(), EUROPE, 0.08, madrid), "#010203");
 
     Ok(())
 }
