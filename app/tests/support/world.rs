@@ -19,7 +19,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::levels::{arrange, hold_all_back};
-use super::{People, ask_for, group_of, people, photos, raster, tile_at, user, vector};
+use super::{People, ask_for, group_of, people, photos, raster, send_for_review, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +83,13 @@ impl World {
         let group = group_of(&[&people.colleague]).await?;
         // From someone else than the people who try, because its sender can take it back.
         let request = ask_for(dataset, &user().await?).await?;
+        // Decided already. The one that waits in some situations is in `reviews.rs`.
+        let mut review = send_for_review(dataset, &people.reviewers, None).await?;
+        update!(review {
+            approved: Some(false),
+            answer: Some("Not yet".to_owned()),
+        })
+        .await?;
         let mut values = BTreeMap::from([
             ("group", group.id.to_string()),
             ("project", people.project.id.to_string()),
@@ -93,6 +100,7 @@ impl World {
             ("dataset", dataset.id.to_string()),
             ("grant", grant.id.to_string()),
             ("request", request.id.to_string()),
+            ("review", review.id.to_string()),
             ("number", "1".to_owned()),
             ("size", "small".to_owned()),
             ("email", user().await?.email),
@@ -107,7 +115,12 @@ impl World {
             // No sign-in with an institute account is set up here. Its own tests cover the rest.
             ("provider", "openid".to_owned()),
         ]);
-        let mut private = vec![dataset.id.to_string(), dataset.title.clone(), request.id.to_string()];
+        let mut private = vec![
+            dataset.id.to_string(),
+            dataset.title.clone(),
+            request.id.to_string(),
+            review.id.to_string(),
+        ];
         let mut of_version = Vec::new();
 
         if let Some(version) = version {

@@ -64,6 +64,22 @@ export function offersFinding(project: string, agreed: Agreed, isOn: boolean, no
     );
 }
 
+/**
+ * Whether the choice gives something to everyone that they do not get yet. Where someone has to review that, the owner
+ * sends it to them. The server decides; this only tells the owner before they press the button.
+ */
+export function reachesEveryone(agreed: Agreed, date: string, onRequest: boolean, now: Now, wasOnRequest: boolean) {
+    if (now.agreed === 'public') return false;
+
+    const isSooner = date !== '' && (now.date === '' || date < now.date);
+    return agreed === 'public' || isSooner || (onRequest && !wasOnRequest);
+}
+
+/** Whether a dataset that nobody has reviewed comes to everyone because it moves into a public project. */
+export function entersPublic(project: string, isPublic: boolean, now: Now, wasInPublic: boolean): boolean {
+    return now.project !== '' && project !== '' && project !== now.project && isPublic && !wasInPublic;
+}
+
 /** Whether the owner has to look at what opens and confirm it. */
 export function needsConfirmation(project: string, agreed: Agreed, date: string, now: Now): boolean {
     if (setsDate(project, agreed, date, now)) {

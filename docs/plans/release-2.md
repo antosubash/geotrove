@@ -99,7 +99,7 @@ impl Dataset {
 | --- | --- | --- |
 | [#312](https://github.com/antosubash/geotrove/issues/312) | on request; on request and open to staff; on request in a project that is not public | |
 | [#313](https://github.com/antosubash/geotrove/issues/313) | | someone who has asked; someone whose request was refused |
-| [#315](https://github.com/antosubash/geotrove/issues/315) | waits for review; newest version waits for review; review refused | reviewer, former reviewer, reviewer who owns the dataset |
+| [#315](https://github.com/antosubash/geotrove/issues/315) | waits for review; newest version waits for review. In every situation there is also a refused one | reviewer, former reviewer; the owner, an editor and an administrator are in the group too |
 
 ## Shared contracts
 
@@ -110,7 +110,8 @@ impl Dataset {
 | `datasets` | `on_request bool`, false by default | #312 |
 | `datasets` | `terms text nullable` | #313 |
 | `access_requests` | `id uuid, dataset_id, user_id nullable, name nullable, email nullable, reason, terms nullable, terms_accepted_at nullable, decision enum[granted,refused] nullable, answer nullable, decided_at nullable, ended_at nullable, timestamps`, and `language nullable` of a guest. `terms` is a copy. `ended_at` is set when a request ends without a decision. At most one that is neither decided nor ended for each dataset and person, or address of a guest | #313; `name`, `email` and `language` are used from #314 on |
-| `reviews` | `id uuid, dataset_id, asked_by nullable, wish jsonb, seen jsonb, note nullable, approved bool nullable, answer nullable, decided_by nullable, decided_at nullable, timestamps`. At most one without an answer for each dataset | #315 |
+| `datasets` | `reviewed_at nullable`: when someone last approved what everyone gets. Whatever is opened or released without a review empties it | #315 |
+| `reviews` | `id uuid, dataset_id, group_id nullable, version_id nullable, asked_by nullable, wish jsonb, seen jsonb, note nullable, approved bool nullable, answer nullable, decided_by nullable, decided_at nullable, timestamps`. `group_id` is the group that the owner was told, and `version_id` the version to be released. At most one without an answer for each dataset; one that is taken back is deleted | #315 |
 | `dois` | `id uuid, doi unique, system enum[test,live], dataset_id, version_id unique, number, title, authors, publisher, year, licence, state enum[waiting,findable,hidden,failed], error nullable, sent_at nullable, gone_at nullable, timestamps`, without foreign keys, because a row outlives its dataset | #316 |
 | `access_logs` | `robot bool`, false by default | #318 |
 | `usage_days` | `dataset_id, day, through, opens, downloads`, unique on the first three, without foreign keys | #318 |
@@ -253,6 +254,8 @@ The setting `reviewers` names a group. While it is set, these wait for one of it
 What counts is what the owner agreed to, not who can open the dataset at that moment. A project that is open only to its members can be opened to everyone later, without asking the owners again. The check sits in the services that do these things, so that pages, API and confirmed proposals cannot go around it. Photos that are added to a public collection need no review of their own, because a person checks each one already.
 
 The owner is told who reviews and what they will see, and sends it. From then until the decision, the reviewers may see the dataset with the versions in question, in the browser only. An administrator cannot review, because they choose who is in a group and must not let themselves in. Each opening is in the access log. `reached_by` and `only_for_its_owner` count an open review like a share with the group, so that the log names who was added, and an assistant changes nothing that reviewers read. The reviewer approves, or refuses with a reason. Approving does at once what the owner wished.
+
+Reviewers also get versions that are withdrawn, because the owner can make those available again without asking. Closing a dataset, postponing its day or moving it needs no new review, unless it then reaches everyone for the first time. If the owner chooses something else about who sees the dataset while it waits, the review ends.
 
 **Tests**
 

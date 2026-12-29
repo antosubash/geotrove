@@ -1,11 +1,11 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::{Dataset, Meta};
+use crate::models::{Dataset, Meta, Review};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +62,8 @@ pub struct DatasetVersion {
 
     #[belongs_to]
     pub dataset: BelongsTo<Dataset>,
+    #[has_many(foreign_key = "version_id")]
+    pub reviews: HasMany<Review>,
 }
 
 impl DatasetVersion {
@@ -72,6 +74,14 @@ impl DatasetVersion {
             .order_by(DatasetVersion::number.desc())
             .first()
             .await
+    }
+
+    /// The version that the addresses of a dataset give to programs. Unlike the page, they give none while the newest
+    /// is withdrawn, rather than an earlier one or the withdrawn file.
+    pub async fn newest_offered(dataset_id: Uuid) -> laravel::Result<Option<Self>> {
+        let newest = Self::newest_shown(dataset_id).await?;
+
+        Ok(newest.filter(|version| version.withdrawn_at.is_none()))
     }
 
     /// What everyone who sees the dataset learns about a withdrawn version.

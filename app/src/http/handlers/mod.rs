@@ -27,6 +27,7 @@ pub mod proposals;
 pub mod public;
 pub mod releases;
 pub mod reports;
+pub mod reviews;
 pub mod rows;
 pub mod styles;
 pub mod tiles;

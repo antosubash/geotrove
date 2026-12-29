@@ -11,30 +11,34 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::http::handlers::{datasets, exports};
-use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Meta, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::access_requests;
 use crate::services::catalog;
 use crate::services::collections;
 use crate::services::contact;
 use crate::services::details;
+use crate::services::features;
 use crate::services::imports;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::reasons;
 use crate::services::shares::Shares;
 use crate::services::sizes::readable_size;
+use crate::services::stac;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
 use crate::services::usage;
-use crate::services::{facts, map, openness, originals, reports, uploads, versions};
-use crate::settings::{self, UploadLimit};
+use crate::services::{facts, map, openness, originals, reports, reviews, uploads, versions};
+use crate::settings::{self, Reviewers, UploadLimit};
 
 /// What this person is to the dataset.
 struct Rights {
     visitor: Visitor,
     is_owner: bool,
     can_edit: bool,
+    /// Whether they also get withdrawn versions.
+    reads_in_full: bool,
 }
 
 impl Rights {
@@ -42,11 +46,14 @@ impl Rights {
         let visitor = Visitor::of(auth).await?;
         let is_owner = visitor.can(DatasetPolicy::manage, dataset).await?;
         let can_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
+        let in_full = Dataset::id.eq(dataset.id) & Dataset::read_in_full_by(&visitor);
+        let reads_in_full = can_edit || Dataset::query().filter(in_full).exists().await?;
 
         Ok(Self {
             visitor,
             is_owner,
             can_edit,
+            reads_in_full,
         })
     }
 }
@@ -70,7 +77,7 @@ pub async fn of(
     if withdrawn.is_none() {
         name_in_shared_links(&dataset).await?;
     }
-    let ready = version.as_ref().filter(|_| withdrawn.is_none() || rights.can_edit);
+    let ready = version.as_ref().filter(|_| withdrawn.is_none() || rights.reads_in_full);
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         let version_id = ready.as_ref().map(|version| version.id);
@@ -90,7 +97,8 @@ pub async fn of(
             "versions" => history(&rights, &dataset, version.as_ref(), ready).await?,
             "file" => file(&rights, ready, withdrawn, tiles, files).await?,
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
-            "owner" => for_owner(&rights, shares),
+            "owner" => for_owner(&rights, &dataset, shares).await?,
+            "programs" => programs(&rights.visitor, &dataset).await?,
             "usage" => totals_for(&rights, &dataset).await?,
         },
     ))
@@ -104,6 +112,7 @@ async fn viewer(rights: &Rights, dataset: &Dataset) -> laravel::Result<Value> {
         "is_favourite": is_favourite(&rights.visitor, dataset).await?,
         "can_contact": contact::is_offered_to(&rights.visitor, dataset).await?,
         "opened_until": dataset.opened_until(&rights.visitor).await?,
+        "reviews": reviews::waits_for(&rights.visitor, dataset).await?,
     }))
 }
 
@@ -115,10 +124,13 @@ async fn history(
     ready: Option<&DatasetVersion>,
 ) -> laravel::Result<Value> {
     let all = versions::listed(dataset.id, &rights.visitor).get().await?;
-    let all: Vec<_> = all.iter().map(|version| listed(version, rights.can_edit)).collect();
+    let all: Vec<_> = all
+        .iter()
+        .map(|version| listed(version, rights.reads_in_full))
+        .collect();
     let shown = match shown {
         Some(version) => {
-            let mut shown = listed(version, rights.can_edit);
+            let mut shown = listed(version, rights.reads_in_full);
             shown["address"] = route!(datasets::version, dataset.id, version.number)?.into();
             Some(shown)
         }
@@ -131,7 +143,24 @@ async fn history(
         _ => None,
     };
 
-    Ok(json!({ "shown": shown, "all": all, "to_release": to_release }))
+    // Who has to look at it before that, and what became of it.
+    let review = match ready.filter(|_| rights.can_edit) {
+        Some(version) => reviews::last(dataset, Some(version)).await?,
+        None => None,
+    };
+    let reviewed_by = if to_release.is_some() && dataset.is_meant_for_everyone() {
+        reviews::reviewers().await?
+    } else {
+        None
+    };
+
+    Ok(json!({
+        "shown": shown,
+        "all": all,
+        "to_release": to_release,
+        "reviewed_by": reviewed_by.as_ref().map(Reviewers::group),
+        "review": review,
+    }))
 }
 
 /// What the version on the page holds: the file, what came with it and the map. Nothing of a withdrawn one for those
@@ -205,18 +234,59 @@ async fn upload(rights: &Rights, dataset: &Dataset, owner: &User, latest: Option
 }
 
 /// Who else gets to see the dataset, which only its owner is told.
-fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
-    rights.is_owner.then(|| {
-        json!({
-            "seen_by": shares.seen_by,
-            "agreed_access": shares.agreed_access,
-            "public_from": shares.public_from,
-            "on_request": shares.on_request,
-            "grants": shares.grants,
-            "groups": shares.groups,
-            "invitations": shares.invitations,
-        })
-    })
+async fn for_owner(rights: &Rights, dataset: &Dataset, shares: Shares) -> laravel::Result<Option<Value>> {
+    if !rights.is_owner {
+        return Ok(None);
+    }
+
+    Ok(Some(json!({
+        "seen_by": shares.seen_by,
+        "agreed_access": shares.agreed_access,
+        "public_from": shares.public_from,
+        "on_request": shares.on_request,
+        "review": reviews::last(dataset, None).await?,
+        "grants": shares.grants,
+        "groups": shares.groups,
+        "invitations": shares.invitations,
+    })))
+}
+
+/// Where QGIS and other programs find the data. The addresses of a dataset give its newest released version, which need
+/// not be the one on the page, and nothing while that one is withdrawn.
+async fn programs(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    let needs_token = !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?;
+    // An administrator's hour opens nothing to a token, so there is no way for a program.
+    if needs_token && dataset.opened_until(visitor).await?.is_some() {
+        return Ok(None);
+    }
+    let Some(newest) = DatasetVersion::newest_offered(dataset.id).await? else {
+        return Ok(None);
+    };
+    // Nothing if its facts cannot be read, which the map says.
+    let Ok(meta) = Meta::of(&newest) else {
+        return Ok(None);
+    };
+    let home = stac::home();
+    let (kind, address, zoom) = match newest.kind {
+        Kind::Images => return Ok(None),
+        Kind::Raster => ("raster", format!("{home}/api/datasets/{}/wmts", dataset.id), None),
+        Kind::Vector if !features::layers(&newest)?.is_empty() => {
+            ("features", format!("{home}/api/datasets/{}/features", dataset.id), None)
+        }
+        // A file from before its shapes could be served has map tiles only. QGIS has to be told their levels.
+        Kind::Vector => {
+            let extent = meta.extent();
+            (
+                "tiles",
+                format!("{home}/api/versions/{}/vector/{{z}}/{{x}}/{{y}}", newest.id),
+                Some([extent.minzoom, extent.maxzoom]),
+            )
+        }
+    };
+
+    Ok(Some(
+        json!({ "kind": kind, "address": address, "zoom": zoom, "needs_token": needs_token }),
+    ))
 }
 
 /// How often the dataset was used: everyone who opens a public one is told, and the owner of any, who can also see each
@@ -250,8 +320,8 @@ async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
 }
 
 /// What the page says about a version. Of a withdrawn one, others learn only that it is.
-fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
-    let is_open = version.withdrawn_at.is_none() || can_edit;
+fn listed(version: &DatasetVersion, reads_in_full: bool) -> Value {
+    let is_open = version.withdrawn_at.is_none() || reads_in_full;
 
     json!({
         "number": version.number,
@@ -271,6 +341,7 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
         ref visitor,
         is_owner,
         can_edit,
+        ..
     } = rights;
     let owner = User::find_or_fail(dataset.owner_id).await?;
     let shares = Shares::of(visitor, dataset).await?;
@@ -292,6 +363,12 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
         None
     };
 
+    let review = if is_owner {
+        reviews::last(dataset, None).await?
+    } else {
+        None
+    };
+    let reviews = reviews::waits_for(visitor, dataset).await?;
     let usage = totals_for(&rights, dataset).await?;
 
     Ok(inertia::render(
@@ -304,6 +381,8 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
             can_contact,
             "report_form" => reports::form(visitor, can_edit).await?,
             reports,
+            reviews,
+            review,
             photos,
             "keep_originals" => is_owner.then_some(dataset.keep_originals),
             originals_ending,

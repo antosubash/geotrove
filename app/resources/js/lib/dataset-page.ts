@@ -9,6 +9,7 @@ import type { OpenVersion } from '@/components/WhatOpens';
 import type { Withdrawal } from '@/components/Withdrawn';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess, Offered } from '@/lib/project';
+import type { Review } from '@/lib/reviews';
 import type { UploadLimit } from '@/lib/uploader';
 import type { ShownVersion, Version } from '@/lib/version';
 
@@ -35,6 +36,8 @@ export interface Viewer {
     can_contact: boolean;
     /** For an administrator who gave a reason to see the dataset: when their hour ends. */
     opened_until: string | null;
+    /** Whether this person decides whether everyone gets it. */
+    reviews: boolean;
 }
 
 export interface Versions {
@@ -43,6 +46,10 @@ export interface Versions {
     all: Version[];
     /** What a release opens, if this version waits for one and the visitor may give it. */
     to_release: OpenVersion | null;
+    /** The group that has to look at it before that, if there is one. */
+    reviewed_by: string | null;
+    /** What the owner has last sent about this version. Only for those who may edit the dataset. */
+    review: Review | null;
 }
 
 /** What the version on the page holds. */
@@ -71,9 +78,21 @@ export interface Owner {
     agreed_access: AgreedAccess | null;
     public_from: string | null;
     on_request: Offered | null;
+    /** What waits for a review now, also a version, or else what they have last sent about this. */
+    review: Review | null;
     grants: Grant[];
     groups: string[];
     invitations: Invitation[];
+}
+
+/** How other programs open the newest released version. */
+export interface Programs {
+    /** A map service of a raster, shapes with their attributes, or for older vector files only map tiles. */
+    kind: 'raster' | 'features' | 'tiles';
+    address: string;
+    /** The levels of the map tiles. */
+    zoom: [number, number] | null;
+    needs_token: boolean;
 }
 
 export function newestReleased(versions: Versions): Version | undefined {

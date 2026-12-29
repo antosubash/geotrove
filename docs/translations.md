@@ -53,6 +53,7 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | recovery code | Wiederherstellungscode |
 | release (a version) | freigeben |
 | request for access | Anfrage um Zugang |
+| review (before publishing) | Begutachtung, begutachten |
 | share | teilen |
 | staff | Mitarbeitende |
 | style (of a map) | Darstellung |

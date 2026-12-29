@@ -15,4 +15,4 @@ export interface Version {
 export type ShownVersion = Version & { address: string };
 
 /** What to ask for again while a new version is on its way. */
-export const CHANGES_WITH_A_VERSION = ['file', 'versions', 'uploads', 'photos'];
+export const CHANGES_WITH_A_VERSION = ['file', 'versions', 'uploads', 'photos', 'programs'];

@@ -7,6 +7,7 @@ use laravel::str::Uuid;
 
 use crate::models::{Dataset, DatasetVersion, Status, User};
 use crate::policies::Visitor;
+use crate::services::reviews;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -38,7 +39,9 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             withdrawn_at: laravel::now(),
             withdrawn_reason: &form.reason,
         })
-        .await
+        .await?;
+        // It cannot be released now, so nobody has to look at it.
+        reviews::end_for_version(id).await
     })
     .await?;
 

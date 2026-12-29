@@ -53,6 +53,10 @@ On the dataset's page:
 
 **Let people find data that they have to ask for.** Under **Project and access**, then **Change**, switch on **Everyone may find it and ask for access**. The dataset is then in the catalog for everyone, with its title, description and other details, your name, and the number, date and size of each released version. Nobody gets the map, the place, the file or its name that way. The page lists what everyone learns before you save. Read your own description again: it must not give away what has to stay secret. You can add terms there, which everyone can read and whoever asks has to accept. People then ask on the page of the dataset and say why. Whoever has no account also gives a name and an email address, which nobody has checked; if you agree, they get an invitation there. An answer you write goes along. You get an email, and the menu shows how many requests wait. Under **Requests for access** you grant each one, if you like until a day, or refuse it, with an answer if you want to give one. Who gets access is then listed under sharing, like everyone else.
 
+**If your institute reviews what goes to everyone**, the page says **Send for review** instead of **Save** once you make a dataset public, set a day for that, or let everyone find it. It names the group that reviews. From then on, the people in it see the dataset, with your name and the note that you can add. Once one of them approves, what you chose happens at once. If they refuse, you read why on the same page. Until then you can choose **Take it back**. A new version of such a dataset is sent in the same way, on its own page. Sharing with people, a project or staff needs no review.
+
+**If you review for your institute**, the menu shows **Reviews** while something waits. Open each dataset, look at the map, the files and the details, and then approve or refuse. An approval counts for what the page showed: if the dataset has changed since, you have to look again. You no longer see the dataset once somebody has decided, unless you have access in another way.
+
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
 
 The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted. If an administrator has to look at a private dataset, they open it for one hour with a reason. You get an email with the reason, and it is listed there too.
@@ -81,9 +85,47 @@ Owners can withdraw a released version, one version at a time, from that version
 
 Owners can also delete the whole dataset. That cannot be undone.
 
-## Programs and AI assistants
+## QGIS and other programs
 
-Python, R, QGIS and other programs find datasets through [STAC](api.md#find-datasets-with-stac). QGIS also [shows the maps](api.md#show-maps-in-qgis), rasters with the colours of the dataset page. Public datasets need no token.
+A dataset's page has a part **Use in QGIS and other programs**. It shows the address and the steps in QGIS. The address gives the newest released version:
+
+| The file | In QGIS, **Layer**, **Add Layer**, then | What you get |
+| --- | --- | --- |
+| Raster | **Add WMS/WMTS Layer** | The map, with the colours of the dataset page |
+| Vector | **Add WFS / OGC API - Features Layer** | The shapes with their attributes |
+
+A vector file that was uploaded some time ago may give an address of map tiles instead, with **Add Vector Tile Layer**. Such an address names one version, so change it after a new release, and tiles simplify the shapes. Upload the file again to get its shapes whole, with every row that has one.
+
+Public datasets need no token. For the others, create one under **Access tokens**, in the menu under your name or initials, and choose **A script**. In QGIS, add it to the connection under **Authentication**: a configuration of the type **API Header**, with the key `Authorization` and the value `Bearer` followed by a space and the token. A token is like a password: keep it to yourself.
+
+### Python and R
+
+The address of a vector file also works in Python and R. For data that is not public, first put this line into a file `geotrove-header.txt`, with your token in it:
+
+```text
+Authorization: Bearer geotrove_…
+```
+
+```python
+import os
+import geopandas  # with pyogrio
+
+os.environ["GDAL_HTTP_HEADER_FILE"] = "geotrove-header.txt"
+shapes = geopandas.read_file("OAPIF:https://geotrove.example.org/api/datasets/…/features")
+del os.environ["GDAL_HTTP_HEADER_FILE"]
+```
+
+```r
+library(sf)
+
+Sys.setenv(GDAL_HTTP_HEADER_FILE = "geotrove-header.txt")
+shapes <- st_read("OAPIF:https://geotrove.example.org/api/datasets/…/features")
+Sys.unsetenv("GDAL_HTTP_HEADER_FILE")
+```
+
+While that variable is set, GDAL sends your token with every request it makes, also to other servers. So the last line takes it away again. A public dataset needs neither the file nor the lines that name it. A file with several layers has one for each: name it with `layer="2"`. To find datasets by place and time, use [STAC](api.md#find-datasets-with-stac); for the original files, [the API](api.md).
+
+## AI assistants and scripts
 
 Scripts and AI assistants use an access token, which you create under **Access tokens**, in the menu under your name or initials.
 

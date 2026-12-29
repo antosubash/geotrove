@@ -97,6 +97,7 @@ pub async fn clean_conversions(
     let sent = conversions::send_again().await?;
     imports::remove_leftovers(&files).await?;
     let removed = conversions::remove_leftovers(&scratch).await?;
+    conversions::remove_failed_maps(&files).await?;
     images::clean_up(None).await?;
     let covering = covering::send_again().await?;
     covering::remove_replaced(&files).await?;

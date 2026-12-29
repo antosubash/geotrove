@@ -10,6 +10,7 @@ pub mod mcp;
 pub mod photos;
 pub mod proposals;
 pub mod raster;
+pub mod reviewing;
 pub mod vector;
 pub mod world;
 
@@ -18,7 +19,7 @@ use std::process::Command;
 
 use app::models::{
     AccessDecision, AccessRequest, Dataset, DatasetVersion, Grant, GrantRole, Group, GroupMember, Kind, Project,
-    ProjectAccess, ProjectMember, Role, Status, User,
+    ProjectAccess, ProjectMember, Review, Role, Status, User,
 };
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
@@ -211,6 +212,8 @@ pub struct People {
     pub editor: User,
     /// Those who get nothing as long as the dataset is held back.
     pub refused: Vec<(&'static str, Option<User>)>,
+    /// The group that the dataset is sent to for a review. Those who own, edit or administer it are in it too.
+    pub reviewers: Group,
     /// The project of some of them. The dataset is not in it yet.
     pub project: Project,
 }
@@ -248,6 +251,27 @@ pub async fn ask_for(dataset: &Dataset, person: &User) -> laravel::Result<Access
         dataset_id: dataset.id,
         user_id: person.id,
         reason: "For my thesis",
+    })
+    .await
+}
+
+/// A review of the dataset, or of the release of one version, without the page. It waits.
+pub async fn send_for_review(
+    dataset: &Dataset,
+    group: &Group,
+    version: Option<&DatasetVersion>,
+) -> laravel::Result<Review> {
+    let wish = match version {
+        Some(version) => json!({ "kind": "release", "version_id": version.id }),
+        None => json!({ "kind": "open", "agreed_access": "public", "on_request": false, "versions": [] }),
+    };
+
+    create!(Review {
+        dataset_id: dataset.id,
+        group_id: group.id,
+        version_id: version.map(|version| version.id),
+        wish: wish,
+        seen: json!({}),
     })
     .await
 }
@@ -308,8 +332,13 @@ pub async fn people() -> laravel::Result<People> {
     })
     .await?;
 
+    let (reviewer, former_reviewer, administers) = (user().await?, user().await?, administrator().await?);
+    let reviewers = group_of(&[&reviewer, &owner, &editing, &administers, &unverified, &disabled]).await?;
+    join(&reviewers, &former_reviewer).await?.delete().await?;
+
     Ok(People {
         dataset,
+        reviewers,
         owner,
         colleague,
         grouped,
@@ -331,10 +360,12 @@ pub async fn people() -> laravel::Result<People> {
             ("former project contributor", Some(former)),
             ("member of another project", Some(elsewhere)),
             ("disabled account with a grant", Some(disabled)),
-            ("administrator", Some(administrator().await?)),
+            ("administrator", Some(administers)),
             ("another administrator", Some(administrator().await?)),
             ("staff", Some(staff(in_days(1), None).await?)),
             ("former staff", Some(staff(in_days(-1), in_days(-2)).await?)),
+            ("reviewer", Some(reviewer)),
+            ("former reviewer", Some(former_reviewer)),
         ],
     })
 }

@@ -20,7 +20,8 @@
 //! - `public` is true if a name in braces in the address says nothing about a dataset. All other such
 //!   addresses hide what the name stands for, so they need a right. It is also true for a proposal of an assistant,
 //!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is. The same
-//!   holds for a request for access that someone takes back, in `access_requests.rs`.
+//!   holds for a request for access that someone takes back, in `access_requests.rs`, and for the decision about a
+//!   review, in `reviews.rs`.
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant needs only the right to upload for, or to have created the
 //!   dataset, before the owner lets assistants read it.
@@ -62,7 +63,9 @@ use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use support::assistants::{arrange_for_assistants, assistant_levels};
-use support::levels::{DELETED, OPENED, Right, UNRELEASED, WITHDRAWN, levels, project_in, project_levels};
+use support::levels::{
+    DELETED, OPENED, Right, UNRELEASED, UNRELEASED_IN_REVIEW, WITHDRAWN, levels, project_in, project_levels,
+};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -188,15 +191,18 @@ impl Route {
         }
     }
 
-    fn answer_for(&self, person: Option<&User>, has: Right, situation: &str) -> Value {
+    fn answer_for(&self, (who, person): (&str, Option<&User>), has: Right, situation: &str) -> Value {
         // An archive of photos never waits.
         let waits = self.version().is_some_and(|version| version != Version::Images);
-        if situation == UNRELEASED && has == Right::See && waits {
+        let is_unreleased = is_unreleased(situation);
+        // Whoever may see the dataset then only reviews it.
+        let reviews = situation == UNRELEASED_IN_REVIEW && who == "reviewer";
+        if is_unreleased && has == Right::See && !reviews && waits {
             return json!(404);
         }
         if let Some((_, route)) = self.guarded()
             && route.released_only
-            && (situation == WITHDRAWN || situation == UNRELEASED)
+            && (situation == WITHDRAWN || is_unreleased)
         {
             return json!(404);
         }
@@ -230,6 +236,11 @@ impl Route {
             _ => json!(404),
         }
     }
+}
+
+/// Whether only those who may edit the dataset learn of its version, and whoever reviews it.
+fn is_unreleased(situation: &str) -> bool {
+    situation == UNRELEASED || situation == UNRELEASED_IN_REVIEW
 }
 
 /// The routes of all files in `access-matrix/`.
@@ -461,8 +472,8 @@ fn in_project(who: &str) -> bool {
     .contains(&who)
 }
 
-/// Every page names the account of whoever asks, which is another one in each world. It also counts the reports and
-/// the requests for access that wait for them, whatever the address: none do once their dataset is deleted.
+/// Every page names the account of whoever asks, which is another one in each world. It also counts the reports,
+/// the requests for access and the reviews that wait for them, whatever the address: none do once their dataset is deleted.
 fn without_account(answer: Vec<String>) -> Vec<String> {
     let cut = |part: String| match part.split_once("\"auth\":{\"user\":{") {
         Some((before, after)) => {
@@ -476,7 +487,7 @@ fn without_account(answer: Vec<String>) -> Vec<String> {
         None => part,
     };
     let cut_counts = |part: String| {
-        ["\"reports_waiting\":", "\"requests_waiting\":"]
+        ["\"reports_waiting\":", "\"requests_waiting\":", "\"reviews_waiting\":"]
             .into_iter()
             .fold(part, cut_count)
     };
@@ -538,7 +549,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             } else {
                 right
             };
-            let expected = route.answer_for(person, has, situation);
+            let expected = route.answer_for((who, person), has, situation);
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             // An answer of 404 is compared as a whole below.
@@ -642,7 +653,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                         world
                             .of_version
                             .iter()
-                            .filter(|_| situation == UNRELEASED && right < Right::Edit),
+                            .filter(|_| is_unreleased(situation) && right < Right::Edit && who != "reviewer"),
                     );
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(
@@ -806,7 +817,7 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                             token: Some(answer), ..
                         }) => answer.clone(),
                         Route::Edit(route) if route.upload && rights[who] >= Right::Upload => route.answer.clone(),
-                        other => other.answer_for(Some(person), rights[who], situation),
+                        other => other.answer_for((who, Some(person)), rights[who], situation),
                     };
                     if expected == json!(404) {
                         assert_refused(&app, &world, &route, token.plain_text(), 404, &case).await;

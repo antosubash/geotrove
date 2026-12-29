@@ -3,6 +3,7 @@ import {
     ArrowRightStartOnRectangleIcon,
     Bars2Icon,
     CheckCircleIcon,
+    ClipboardDocumentCheckIcon,
     FlagIcon,
     FolderIcon,
     InboxArrowDownIcon,
@@ -31,6 +32,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         proposals_waiting: waiting,
         reports_waiting: reports,
         requests_waiting: requests,
+        reviews_waiting: reviews,
     } = props;
     // Guests see the catalog and public datasets.
     const user = auth.user;
@@ -78,6 +80,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {requests > 0 && (
                         <Sidebar.Item icon={InboxArrowDownIcon} href="/access-requests?view=waiting" badge={requests}>
                             {t('Requests for access')}
+                        </Sidebar.Item>
+                    )}
+                    {reviews > 0 && (
+                        <Sidebar.Item icon={ClipboardDocumentCheckIcon} href="/reviews" badge={reviews}>
+                            {t('Reviews')}
                         </Sidebar.Item>
                     )}
                     {reports > 0 && (
