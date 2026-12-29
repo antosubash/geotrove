@@ -1,0 +1,68 @@
+{
+    "GET /presentations": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
+    "POST /presentations": {
+        "right": "none",
+        "send": {
+            "kind": "map",
+            "title": "Rain"
+        },
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": "302 /presentations/{id}/edit"
+    },
+    "GET /presentations/{presentation}": {
+        "right": "see_presentation",
+        "version": "raster",
+        "answer": 200
+    },
+    "GET /presentations/{presentation}/edit": {
+        "right": "write_presentation",
+        "version": "raster",
+        "answer": 200
+    },
+    "PUT /presentations/{presentation}/draft": {
+        "right": "write_presentation",
+        "send": {
+            "revision": 0,
+            "content": {
+                "title": "Rain"
+            }
+        },
+        "answer": 200
+    },
+    "PUT /presentations/{presentation}/assistants": {
+        "right": "write_presentation",
+        "send": {
+            "open": true
+        },
+        "answer": "302 /"
+    },
+    "GET /presentations/{presentation}/publish": {
+        "right": "write_presentation",
+        "version": "raster",
+        "answer": 200
+    },
+    "POST /presentations/{presentation}/publish": {
+        "right": "write_presentation",
+        "send": {
+            "project": "{own_project}",
+            "revision": 0,
+            "confirmed": true
+        },
+        "answer": "302 /presentations/{id}"
+    },
+    "DELETE /presentations/{presentation}/publish": {
+        "right": "take_down_presentation",
+        "answer": "302 /presentations/{id}/edit",
+        "of_project_owner": "302 /projects/{id}"
+    },
+    "DELETE /presentations/{presentation}": {
+        "right": "write_presentation",
+        "answer": "302 /presentations"
+    }
+}

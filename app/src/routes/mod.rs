@@ -9,6 +9,7 @@ mod features;
 mod images;
 mod maps;
 pub mod mcp;
+mod presentations;
 mod projects;
 mod proposals;
 pub mod public;

@@ -12,6 +12,7 @@ use crate::jobs::DeleteFiles;
 use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Image, ImageDeletion, Invitation};
 use crate::services::access_requests;
 use crate::services::large_files::LargeFiles;
+use crate::services::presentations;
 
 /// The folders in the storage that hold a folder for each version.
 const FOLDERS: [&str; 4] = ["originals", "derived", "attachments", "images"];
@@ -55,11 +56,13 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
         }
         let versions = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(id))
+            .order_by(DatasetVersion::id.asc())
             .lock_for_update()
             .get()
             .await?;
 
         let now = laravel::now();
+        presentations::forget(&versions.iter().map(|version| version.id).collect::<Vec<_>>()).await?;
         let version_ids = versions.iter().map(|version| Some(version.id));
         for version_id in std::iter::once(None).chain(version_ids) {
             create!(DatasetDeletion {
@@ -118,6 +121,15 @@ pub async fn clean(files: &LargeFiles) -> laravel::Result<usize> {
         .get()
         .await?;
     let settled = laravel::now().minus(LATEST_WRITE_HOURS.hours()).into();
+    // Restoring an old backup deletes by the list of a newer one, but leaves what presentations hold.
+    let versions = deletions.iter().filter_map(|deletion| deletion.version_id).collect();
+    let is_forgotten = match presentations::forget_restored(versions).await {
+        Ok(()) => true,
+        Err(error) => {
+            laravel::report(error);
+            false
+        }
+    };
 
     let mut done = 0;
     for mut deletion in deletions {
@@ -127,7 +139,7 @@ pub async fn clean(files: &LargeFiles) -> laravel::Result<usize> {
         // Trouble with one must not keep the others.
         if let Err(error) = remove_files(files, version_id).await {
             laravel::report(error);
-        } else if deletion.deleted_at < settled {
+        } else if is_forgotten && deletion.deleted_at < settled {
             update!(deletion {
                 files_deleted_at: laravel::now()
             })

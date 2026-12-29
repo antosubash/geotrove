@@ -1,0 +1,257 @@
+use laravel::auth::Auth;
+use laravel::container::Inject;
+use laravel::db::Condition;
+use laravel::inertia::{self, Page, props};
+use laravel::lang;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+use serde_json::{Value, json};
+
+use crate::models::{Presentation, PresentationKind, Project, User};
+use crate::policies::Visitor;
+use crate::services::large_files::LargeFiles;
+use crate::services::tiles::Tiles;
+use crate::services::{presentation_checks, presentation_reach, presentations, projects};
+use crate::validation::Storable;
+
+const PER_PAGE: u64 = 20;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewPresentation {
+    #[validate(required)]
+    kind: PresentationKind,
+    #[validate(required, max_length(255), Storable)]
+    title: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Setting {
+    open: bool,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Publishing {
+    #[validate(required)]
+    project: Uuid,
+    /// The one that the author was shown.
+    #[validate(required)]
+    revision: i32,
+    /// The author has seen who gets it, and what they will miss.
+    #[serde(default)]
+    confirmed: bool,
+}
+
+/// The visitor's own ones, published or not.
+pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
+    let list = Presentation::query()
+        .filter(Presentation::written_by(&visitor))
+        .order_by(Presentation::updated_at.desc())
+        .order_by(Presentation::id.desc())
+        .paginate(PER_PAGE)
+        .await?
+        .map(|presentation| {
+            json!({
+                "id": presentation.id,
+                "kind": presentation.kind,
+                "title": presentation.draft["title"],
+                "updated_at": presentation.updated_at,
+                "published_at": presentation.published_at,
+            })
+        });
+
+    Ok(inertia::render(
+        "presentations/index",
+        props! { "presentations" => list },
+    ))
+}
+
+pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewPresentation>) -> laravel::Result<Redirect> {
+    let presentation = presentations::create(&user, form.kind, form.title).await?;
+
+    Ok(redirect!(edit, presentation.id))
+}
+
+/// What is published, as this visitor gets it.
+pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    let visitor = Visitor::of(&auth).await?;
+    let presentation = Presentation::visible_or_own_or_404(&visitor, id).await?;
+    let (Some(published), Some(project_id)) = (presentation.published_content()?, presentation.project_id) else {
+        return Ok(redirect!(edit, id).into_response());
+    };
+    let content = presentations::shown_to(&visitor, published).await?;
+    let author = User::find_or_fail(presentation.author_id).await?;
+    let sources = presentations::sources(&visitor, &content).await?;
+    let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
+    let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
+
+    Ok(inertia::render(
+        "presentations/show",
+        props! {
+            "presentation" => json!({
+                "id": presentation.id,
+                "kind": presentation.kind,
+                "author": author.name,
+                "published_at": presentation.published_at,
+                // Nothing if the author may not open the project any more.
+                "project": projects::named(&visitor, project_id).await?,
+            }),
+            content,
+            sources,
+            is_author,
+            can_take_down,
+        },
+    )
+    .into_response())
+}
+
+async fn has(presentation: &Presentation, condition: Condition) -> laravel::Result<bool> {
+    Presentation::query()
+        .filter(Presentation::id.eq(presentation.id) & condition)
+        .exists()
+        .await
+}
+
+/// The draft, for its author. A dataset that they may not open any more is missing in `sources`.
+pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
+    let presentation = Presentation::drafted_or_404(&visitor, id).await?;
+    let content = presentation.draft_content()?;
+    let sources = presentations::sources(&visitor, &content).await?;
+
+    Ok(inertia::render(
+        "presentations/edit",
+        props! {
+            "presentation" => json!({
+                "id": presentation.id,
+                "kind": presentation.kind,
+                "revision": presentation.revision,
+                "published_at": presentation.published_at,
+                "open_to_assistants": presentation.open_to_assistants,
+            }),
+            content,
+            sources,
+        },
+    ))
+}
+
+/// Saves the draft. The answer holds it as it is stored, with the ids that its new parts have got.
+pub async fn draft(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    // Check access before the content, or a wrong one would answer something other than 404.
+    let visitor = Visitor::of(&auth).await?;
+    let presentation = Presentation::drafted_or_404(&visitor, id).await?;
+    let change = presentation_checks::read(request.content().or_abort(400)?)?;
+    let saved = presentations::save(&visitor, &presentation, change, &tiles, &files).await?;
+
+    Ok(Json(json!({ "revision": saved.revision, "content": saved.draft })))
+}
+
+/// Only for the browser: no assistant may open a draft to itself.
+pub async fn assistants(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    let visitor = Visitor::of(&auth).await?;
+    Presentation::writable_or_404(&visitor, id).await?;
+    let form = request.validate::<Setting>().await?;
+    presentations::open_to_assistants(&visitor, id, form.open).await?;
+
+    Ok(Redirect::back())
+}
+
+/// The page where an author chooses a project and reads who then gets what.
+pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let visitor = Visitor::of(&auth).await?;
+    let presentation = Presentation::writable_or_404(&visitor, id).await?;
+    let content = presentation.draft_content()?;
+    let used = presentation_reach::used_in(&visitor, &content).await?;
+    let projects: Vec<_> = Project::query()
+        .filter(Project::contributed_by(&visitor))
+        .order_by(Project::name.asc())
+        .order_by(Project::id.asc())
+        .get()
+        .await?
+        .iter()
+        .map(|project| {
+            let missing: Vec<_> = (0..used.len())
+                .filter(|index| !used[*index].reaches(project, presentation.author_id))
+                .collect();
+            json!({
+                "id": project.id,
+                "name": project.name,
+                "access": project.access,
+                // The places in `used` of what not all who see the project can open.
+                "missing": missing,
+            })
+        })
+        .collect();
+    let current = match presentation.project_id {
+        Some(project_id) => projects::named(&visitor, project_id).await?,
+        None => None,
+    };
+
+    Ok(inertia::render(
+        "presentations/publish",
+        props! {
+            "presentation" => json!({
+                "id": presentation.id,
+                "kind": presentation.kind,
+                "title": content.title,
+                "revision": presentation.revision,
+                "published_at": presentation.published_at,
+            }),
+            // Where it is published now, if the author may still open that.
+            "project" => current,
+            projects,
+            used,
+        },
+    ))
+}
+
+pub async fn publish(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    let visitor = Visitor::of(&auth).await?;
+    Presentation::writable_or_404(&visitor, id).await?;
+    let form = request.validate::<Publishing>().await?;
+    if !form.confirmed {
+        invalid!(confirmed => lang::get!("Confirm that these people may see it."));
+    }
+    presentations::publish(&visitor, id, form.project, form.revision).await?;
+
+    Ok(redirect!(show, id).with("status", lang::get!("Published.")))
+}
+
+/// For its author, who keeps the draft, and for the owner of the project, who sees nothing of it afterwards.
+pub async fn take_down(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
+    let visitor = Visitor::of(&auth).await?;
+    let presentation = Presentation::matching_or_404(id, Presentation::taken_down_by(&visitor)).await?;
+    let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
+    presentations::take_down(&visitor, id).await?;
+
+    let next = match presentation.project_id {
+        Some(project_id) if !is_author => redirect!(super::projects::show, project_id),
+        _ => redirect!(edit, id),
+    };
+
+    Ok(next.with(
+        "status",
+        lang::get!("Taken down. Only its author has it now, as a draft."),
+    ))
+}
+
+pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
+    let visitor = Visitor::of(&auth).await?;
+    let presentation = Presentation::writable_or_404(&visitor, id).await?;
+    presentations::delete(&visitor, id).await?;
+
+    Ok(redirect!(index).with(
+        "status",
+        lang::get!("“:name” has been deleted.", name = presentation.draft_content()?.title),
+    ))
+}
