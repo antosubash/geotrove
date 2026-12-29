@@ -71,18 +71,18 @@ Made while planning, on 29 December 2026. The maintainer can change any of them 
 
 | Right | Lets a person | Who |
 | --- | --- | --- |
-| **see** | read what is published, with the datasets that they may open | its author; the owner and the members of its project; staff if the project is internal or public; everyone else, with or without an account, only if the project is public and `for_everyone` is set |
+| **see** | read what is published, with the datasets that they may open | its author; the owner of its project; the members of its project unless it is private; staff if the project is internal or public; everyone else, with or without an account, only if the project is public and `for_everyone` is set |
 | **write** | read and change the draft, publish it, take it back, delete it | its author. To publish, they must also own the project or contribute to it at that moment |
 | **take down** | end its publishing | the owner of the project, besides its author |
 
 - The rules are conditions in a new `app/src/policies/presentation.rs`, built from those of `Project`. As for datasets, no other file decides, and lists use the same conditions as pages.
 - Someone without the right gets the 404 of a page that does not exist. The owner of a project never sees a draft of someone else.
 - **`for_everyone`** says that nobody needs to approve what is published before everyone sees it. Each publishing decides it anew: without the setting `reviewers` it is set, and with the setting only an approval sets it ([#365](https://github.com/antosubash/geotrove/issues/365)). A person with an account who has nothing to do with the project counts as everyone else, not as a member.
-- **Project owners** see what is published in their project also while it is private.
+- **A private project** is closed to its members, as it is for datasets. Only its owner and the author see what is published there.
 - **An assistant** sees what guests see. It also reads and changes the draft of its user if the author has turned on “AI assistants may read this”, or if the last change came from the same token. It gets no draft that holds a dataset, a chart or a photo which it may not read; that answers like a draft that does not exist.
 - **Administrators** see nothing more than others.
 
-`app/tests/access-presentations.json` lists by hand which right each person has in each situation: draft without a project, draft of something published, published in a project of each level, published but not `for_everyone`, taken down, author who has left the project. `access_matrix.rs` reads it like the other files.
+`app/tests/access-presentations.json` lists by hand which right each person has in each situation: draft without a project, draft of something published, published in a project of each level, published but not `for_everyone`, published in a project that has become private, taken down, author who has left the project. `access_matrix.rs` reads it like the other files.
 
 ### What a reader gets
 
@@ -120,11 +120,11 @@ Each task adds its own migration.
                "variable": 0, "step": 0, "off": [] }],
   "view": [9.5, 46.4, 17.2, 49.0],
   "sections": [{ "id": "x7qd…", "text": "…", "view": null, "shown": ["k3v9…"], "steps": { "k3v9…": 3 }, "chart": null, "photo": null }],
-  "tiles": [{ "id": "p2mw…", "type": "bars", "title": "Harvest", "width": "half", "chart": { "version_id": "…", "question": {} } }]
+  "tiles": [{ "id": "p2mw…", "type": "bars", "title": "Harvest", "width": "half", "chart": { "id": "c5tn…", "version_id": "…", "question": {} } }]
 }
 ```
 
-- **Ids:** the server gives each layer, section and tile a random id when it is first stored, and never one that counts. An address such as `…/charts/{part}` names a tile or section by it. A place in a list or an id like “b” would tell a reader that something before it was left out. An id that is not in what this reader gets answers 404.
+- **Ids:** each layer, section, tile, chart, photo and the choice of a dashboard has an id. Whoever sends a content may use any names that are unique in it, so that a new section can name a new layer. The server replaces each id that the stored draft does not have with a random one, changes what refers to it in the same step, and answers with the stored content and its `revision`. An address such as `…/charts/{part}` names a chart by it. A place in a list or an id like “b” would tell a reader that something before it was left out. An id that is not in what this reader gets answers 404.
 - `layers` go from bottom to top. `style` is a `Style` as the [style editor](release-1.md#45-style-editor) saves it, checked against the file by the same code. Without one, the layer looks as its owner saved it. Laravel trims the texts of a form, but names of columns and values match only with their spaces. So the draft is read from the body as it came, as the API's questions are. `off` names the layers of a vector file that are switched off.
 - `view` is a box, so that a phone and a wide screen show the same place.
 - `sections` belong to a story, `tiles` to a dashboard. A map has neither.
@@ -224,6 +224,7 @@ Two pull requests: the rule, the routes and their tests, then the pages.
 - a change with an old `revision` answers 409 and loses nothing; two at the same moment keep one
 - the page `publish` names a dataset that is open to the members of another project, and an unreleased version of a public one
 - publishing checks the project again inside the transaction, while a member is removed or the project is deleted
+- an id such as “a” or “b” in a new content never reaches a reader, and the sections still name the right layers
 - a style and a question with a column whose name ends in a space are stored unchanged
 - a content with an unknown field, a wrong style, too many layers or a new version that the author may not open is refused, and the last case reads like an id that does not exist. One that is in the stored draft already stays allowed, so that losing access to a dataset does not stop the author from saving
 
@@ -258,12 +259,12 @@ A dataset page offers “Use in a map”, which starts a draft with it.
 
 In a project that is not public, publishing needs no review, and `for_everyone` is not set, also if an earlier state was approved. When a project becomes public while the setting is on, `for_everyone` goes off for each presentation in it without `reviewed_at`, also for one from before the setting. Everyone else sees these only once their author has sent them for review, which the page of the presentation tells the author. What everyone could already see when the setting was turned on stays open.
 
-The reviewer sees the draft as a guest would. A layer, chart or photo that guests may not open is not in it, but members may see it, and its dataset can open later. So `reviewed_parts` keeps the ids of the parts that the reviewer saw, and whoever sees the presentation only because of `for_everyone` gets no others. Without a review it is empty, and all parts count. Nobody reviews their own presentation, and an administrator reviews none.
+The reviewer sees the draft as a guest would. A layer, chart or photo that guests may not open is not in it, but members may see it, and its dataset can open later. So `reviewed_parts` keeps the ids of the parts that the reviewer saw, and whoever sees the presentation only because of `for_everyone` gets no others. It is `null` without a review, and then all parts count. An empty list means that the reviewer saw no part, and then none does. Nobody reviews their own presentation, and an administrator reviews none.
 
 **Tests**
 
 - neither the page nor a project that opens later goes around it, also not for what was published before the setting; [#374](https://github.com/antosubash/geotrove/issues/374) tests the API and the command line
-- a dataset that opens after the approval adds nothing to what guests see of the presentation, and members see it
+- a dataset or a collection that opens after the approval adds nothing to what guests see of the presentation, and members see it. This is tried for a layer, a tile, the chart and the photo of a section, the choice of a dashboard, and a map of which the reviewer saw no layer. The later of this task and the one that adds the part writes its case
 - publishing again without a review, in a project that has been narrowed since the approval, takes the approval away
 - a change of the draft while it waits ends the review
 - a reviewer sees the draft only while it waits, only in the browser, and only with the datasets that a guest sees
@@ -347,7 +348,7 @@ A dashboard can have one list of up to 20 values, such as countries, which its a
 
 The values come from a dataset, so they can be as private as it is. The list keeps the version that they were picked from, and only a reader who may open that version gets the list. A review and the deletion of that dataset treat the list as a part like any other.
 
-The content gains `"choice": { "title": "Country", "values": ["Austria"], "version_id": "…", "columns": [{ "version_id": "…", "layer": 1, "column": "country" }] }`.
+The content gains `"choice": { "id": "…", "title": "Country", "values": ["Austria"], "version_id": "…", "columns": [{ "version_id": "…", "layer": 1, "column": "country" }] }`.
 
 **Tests**
 
@@ -396,7 +397,7 @@ The same for a map, a story and a dashboard that everyone may see, with the read
 
 **Files:** migration, handlers `projects`, `welcome` and `dataset_page`, `app/resources/js/pages/projects/show.tsx`, `Welcome.tsx`, `app/tests/project_page.rs`
 
-A project has only a name today. It gains a text about itself, in the Markdown of the stories, and its owner can choose one presentation that leads. The page shows the text, then that presentation, then the other ones, then the datasets. The author of one that waits for a review sees that here too. The settings and members move below a fold for the owner.
+A project has only a name today. It gains a text about itself, in the Markdown of the stories, and its owner can choose one presentation that leads. The page shows the text, then that presentation, then the other ones, then the datasets. The author of one that waits for a review sees that here too; if [#365](https://github.com/antosubash/geotrove/issues/365) is not merged yet, it adds this. The settings and members move below a fold for the owner.
 
 The start page shows the three newest presentations that everyone may see. A dataset page lists those that show it, if the reader may see them. A link to a public project or presentation shows its title and summary where it is shared.
 
