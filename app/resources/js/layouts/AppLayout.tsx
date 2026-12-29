@@ -49,7 +49,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 role="navigation"
                 aria-label={t('Menu')}
                 // Always on the dark ground of the brand, so its parts look as they do in the dark theme.
-                className="dark bg-ink lg:w-24 lg:gap-2 lg:border-e lg:border-white/10 lg:px-1 lg:[scrollbar-width:none]"
+                className="dark bg-ink lg:w-24 lg:gap-2 lg:border-e lg:border-white/10 lg:px-1 lg:[scrollbar-width:thin]"
             >
                 <Sidebar.Header className="lg:justify-center">
                     <Sidebar.Brand
@@ -61,10 +61,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     />
                     <Sidebar.Collapse className="lg:hidden" />
                 </Sidebar.Header>
-                {/* Beside its logo, the narrow menu has no room for the name. */}
-                <Institute className="items-start px-3 lg:items-center lg:px-1 lg:text-center lg:[&>span]:text-xs lg:has-[img]:[&>span]:sr-only" />
+                <Institute className="items-start px-3 lg:items-center lg:px-1 lg:text-center lg:[&>span]:text-xs" />
 
-                <Sidebar.Nav aria-label={t('Pages')}>
+                {/* In a low window these scroll by themselves, fading out where more follow, so that the account stays in sight. */}
+                <Sidebar.Nav
+                    aria-label={t('Pages')}
+                    className="lg:min-h-32 lg:mask-b-from-[calc(100%-1.25rem)] lg:overflow-y-auto lg:pb-5 lg:[scrollbar-width:thin]"
+                >
                     {user && (
                         <Item icon={MapIcon} href="/datasets">
                             {t('Datasets')}
@@ -126,11 +129,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             </Item>
                         </Dropdown.Trigger>
                         <Dropdown.Menu>
-                            {Object.entries(LANGUAGES).map(([code, language]) => (
-                                <Dropdown.Item key={code} lang={code} onClick={() => chooseLanguage(code)}>
-                                    {language}
-                                </Dropdown.Item>
-                            ))}
+                            <Dropdown.RadioGroup value={currentLanguage()} onValueChange={chooseLanguage}>
+                                {Object.entries(LANGUAGES).map(([code, language]) => (
+                                    <Dropdown.Radio key={code} value={code} lang={code}>
+                                        {language}
+                                    </Dropdown.Radio>
+                                ))}
+                            </Dropdown.RadioGroup>
                         </Dropdown.Menu>
                     </Dropdown>
                     {!user && (
