@@ -11,6 +11,7 @@ mod help;
 mod institute;
 mod mail;
 mod privacy;
+mod search;
 mod secret;
 mod uploads;
 mod warnings;
@@ -27,6 +28,7 @@ pub use self::help::HelpContact;
 pub use self::institute::{Google, Institute, Microsoft, OPENID, OpenId, System};
 pub use self::mail::{Encryption, MailServer};
 pub use self::privacy::PrivacyNotice;
+pub use self::search::SearchSeconds;
 pub use self::secret::Secret;
 pub use self::uploads::UploadLimit;
 pub use self::warnings::{FreePercent, Hours};
@@ -376,11 +378,6 @@ pub fn guest_downloads() -> Option<NonZeroU32> {
 pub const EXPORT_SECONDS: NonZeroU32 = NonZeroU32::new(6 * 3600).unwrap();
 
 #[flag]
-pub fn search_seconds() -> Option<NonZeroU32> {
-    NonZeroU32::new(5)
-}
-
-#[flag]
 pub fn export_seconds() -> Option<NonZeroU32> {
     Some(EXPORT_SECONDS)
 }
@@ -388,6 +385,11 @@ pub fn export_seconds() -> Option<NonZeroU32> {
 #[flag]
 pub fn question_seconds() -> Option<NonZeroU32> {
     Some(QUESTION_SECONDS)
+}
+
+#[flag]
+pub fn search_seconds() -> Option<SearchSeconds> {
+    Some(SearchSeconds::default())
 }
 
 #[flag]

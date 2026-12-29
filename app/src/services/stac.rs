@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use laravel::db::{self, Builder, Condition};
 use laravel::feature;
+use laravel::lang;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -15,7 +16,7 @@ use laravel::time::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use super::catalog::Area;
-use super::shapes::Shape;
+use super::shapes::{Searches, Shape};
 use super::{catalog, details, shapes};
 use crate::models::{Dataset, DatasetKind, DatasetVersion};
 use crate::policies::Visitor;
@@ -243,20 +244,21 @@ pub struct Page {
     pub next: Option<String>,
 }
 
-/// The page, or what is wrong with the search. A shape is checked here and its search has a time limit,
-/// because only the database knows what it costs.
-pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<Page, Wrong>> {
+/// The page, or what is wrong with the search. A shape is checked here, because only the database knows what it costs,
+/// and its search waits for a place and has a time limit.
+pub async fn page(visitor: &Visitor, search: &Search, searches: &Searches) -> laravel::Result<Result<Page, Wrong>> {
     let Some(Area::Shape(shape)) = &search.area else {
         return Ok(Ok(found(visitor, search).await?));
     };
     let limit = feature::value(settings::search_seconds).await?;
-    let Some(limit) = limit else {
-        if !shape.is_valid().await? {
-            return Ok(Err(wrong_shape()));
-        }
-        return Ok(Ok(found(visitor, search).await?));
+    let limit = Duration::from_secs(limit.unwrap_or_default().get());
+    let Some(_place) = searches.place(visitor.account().is_none(), limit).await? else {
+        return Err(laravel::abort_with(
+            429,
+            lang::get!("Geotrove is busy with other searches by a shape. Try again in a minute."),
+        ));
     };
-    let answer = shapes::within(Duration::from_secs(limit.get().into()), async || {
+    let answer = shapes::within(limit, async || {
         Ok(match shape.is_valid().await? {
             true => Ok(found(visitor, search).await?),
             false => Err(wrong_shape()),
@@ -269,8 +271,8 @@ pub async fn page(visitor: &Visitor, search: &Search) -> laravel::Result<Result<
 
 fn wrong_shape() -> Wrong {
     format!(
-        "Send a GeoJSON geometry in longitude and latitude, with at most {} positions and no lines that cross \
-         in a polygon.",
+        "Send a valid GeoJSON geometry in longitude and latitude, with at most {} positions. The lines of a polygon \
+         do not cross, its parts do not overlap, and a line has two different positions.",
         shapes::MAX_POSITIONS
     )
 }

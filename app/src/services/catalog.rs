@@ -354,8 +354,12 @@ fn touching(area: &Area) -> Condition {
         Area::Box(edges) => *edges,
         Area::Shape(shape) => {
             let shape = shape.as_geojson().to_owned();
-            // In brackets of its own, so that it is read once and not for every dataset.
-            return db::raw!("ST_Intersects(footprint, (SELECT ST_SetSRID(ST_GeomFromGeoJSON({shape}), 4326)))").into();
+            // The outline of a single place is a polygon without area, which nothing touches. Its envelope is the
+            // point itself. The shape is in brackets of its own, so that it is read once and not for every dataset.
+            return db::raw!(
+                "ST_Intersects(ST_Envelope(footprint), (SELECT ST_SetSRID(ST_GeomFromGeoJSON({shape}), 4326)))"
+            )
+            .into();
         }
     };
     // A box across longitude 180 is one part on each side of it.

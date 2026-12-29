@@ -4,8 +4,10 @@ mod support;
 use std::time::Duration;
 
 use app::models::{Dataset, Kind, Status, User};
-use app::services::shapes;
+use app::services::shapes::{self, Searches};
+use app::settings::{self, SearchSeconds};
 use laravel::db;
+use laravel::feature;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -112,6 +114,11 @@ async fn every_kind_of_shape_finds_what_it_touches(app: Application) -> laravel:
         assert_eq!(by_shape(&app, &owner, &shape).await, expected, "{shape}");
     }
 
+    // The outline of a single place has no area, and is found by that place.
+    found(&owner, "Station", [55.5, -20.25, 55.5, -20.25]).await?;
+    let place = json!({ "type": "Point", "coordinates": [55.5, -20.25] });
+    assert_eq!(by_shape(&app, &owner, &place).await, vec!["Station"]);
+
     // Whoever may not open a dataset does not find it by any shape.
     let stranger = user().await?;
     let everywhere = json!({ "type": "Polygon", "coordinates": square(-180.0, -90.0, 180.0, 90.0) });
@@ -200,6 +207,33 @@ async fn a_shape_that_cannot_be_searched_is_refused(app: Application) -> laravel
     assert_eq!(text.status().as_u16(), 400);
     let broken = app.get(format!("{SEARCH}?intersects=%7B")).acting_as(&owner).await;
     assert_eq!(broken.status().as_u16(), 400);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_a_few_searches_by_a_shape_run_at_once(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    three(&owner).await?;
+    feature::activate_with(
+        settings::search_seconds,
+        SearchSeconds::try_from(1u64).expect("one second"),
+    )
+    .await?;
+    let searches = app.resolve::<Searches>().await;
+    let mut taken = Vec::new();
+    while let Some(place) = searches.place(true, Duration::ZERO).await? {
+        taken.push(place);
+    }
+    let body = json!({ "intersects": { "type": "Point", "coordinates": [16.4, 48.2] } });
+
+    app.post(SEARCH).json(body.clone()).await.assert_status(429);
+    // One place stays for people with an account.
+    app.post(SEARCH).json(body.clone()).acting_as(&owner).await.assert_ok();
+    // Other searches need none.
+    app.post(SEARCH).json(json!({ "bbox": [0, 0, 1, 1] })).await.assert_ok();
+    drop(taken);
+    app.post(SEARCH).json(body).await.assert_ok();
 
     Ok(())
 }

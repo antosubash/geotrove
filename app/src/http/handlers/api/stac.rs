@@ -1,11 +1,13 @@
 use laravel::auth::Auth;
 use laravel::axum::http::{Method, header};
+use laravel::container::Inject;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::{Map, Value, json};
 
 use crate::models::{AccessLog, User};
 use crate::policies::Visitor;
+use crate::services::shapes::Searches;
 use crate::services::stac::{self, COLLECTION, GEOJSON, VERSION, Wrong, address};
 
 const JSON: &str = "application/json";
@@ -123,21 +125,28 @@ fn described_collection() -> Value {
     })
 }
 
-pub async fn items(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+pub async fn items(auth: Auth<User>, searches: Inject<Searches>, request: Request) -> laravel::Result<Response> {
     let mut sent = parameters(&request).await?;
     // The address names the collection, and its items take no other filter.
     sent.retain(|name, _| ["bbox", "datetime", "limit", "token"].contains(&name.as_str()));
 
-    found(&auth, sent, &format!("/collections/{COLLECTION}/items"), false).await
+    found(
+        &auth,
+        &searches,
+        sent,
+        &format!("/collections/{COLLECTION}/items"),
+        false,
+    )
+    .await
 }
 
-pub async fn search(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+pub async fn search(auth: Auth<User>, searches: Inject<Searches>, request: Request) -> laravel::Result<Response> {
     let sent = parameters(&request).await?;
 
-    found(&auth, sent, "/search", false).await
+    found(&auth, &searches, sent, "/search", false).await
 }
 
-pub async fn search_sent(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+pub async fn search_sent(auth: Auth<User>, searches: Inject<Searches>, request: Request) -> laravel::Result<Response> {
     // Not `request.json()`, which changes texts.
     let body = request.content().or_abort(400)?;
     let Ok(sent) = serde_json::from_slice::<Map<String, Value>>(body) else {
@@ -154,7 +163,7 @@ pub async fn search_sent(auth: Auth<User>, request: Request) -> laravel::Result<
         return Ok(refused("Send `intersects` as a GeoJSON object.".to_owned()));
     }
 
-    found(&auth, sent, "/search", true).await
+    found(&auth, &searches, sent, "/search", true).await
 }
 
 #[laravel::query]
@@ -195,12 +204,18 @@ async fn parameters(request: &Request) -> laravel::Result<Map<String, Value>> {
 }
 
 /// A page of items, with the link to the next one.
-async fn found(auth: &Auth<User>, mut sent: Map<String, Value>, path: &str, posted: bool) -> laravel::Result<Response> {
+async fn found(
+    auth: &Auth<User>,
+    searches: &Searches,
+    mut sent: Map<String, Value>,
+    path: &str,
+    posted: bool,
+) -> laravel::Result<Response> {
     let search = match stac::search(&sent) {
         Ok(search) => search,
         Err(wrong) => return Ok(refused(wrong)),
     };
-    let page = match stac::page(&Visitor::of(auth).await?, &search).await? {
+    let page = match stac::page(&Visitor::of(auth).await?, &search, searches).await? {
         Ok(page) => page,
         Err(wrong) => return Ok(refused(wrong)),
     };

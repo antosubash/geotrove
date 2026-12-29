@@ -3,12 +3,37 @@
 
 use std::time::Duration;
 
+use laravel::container::singleton;
 use laravel::db::{self, DatabaseError};
 use serde_json::{Value, json};
 
-/// Far more than anyone draws by hand. With 10,000 datasets, each query of a search by the slowest shape of this size
-/// takes under two seconds.
+use crate::services::places::{Place, Places};
+
+/// Far more than anyone draws by hand. With 10,000 datasets, each query of a guest's search by the slowest shapes tried
+/// takes under two seconds on a quiet server.
 pub const MAX_POSITIONS: usize = 1000;
+
+/// A search by a shape keeps a processor and a database connection busy, so only so many run at once.
+const AT_ONCE: usize = 4;
+const GUESTS_AT_ONCE: usize = 3;
+
+pub struct Searches {
+    places: Places,
+}
+
+#[singleton]
+async fn searches() -> laravel::Result<Searches> {
+    Ok(Searches {
+        places: Places::new(AT_ONCE, GUESTS_AT_ONCE),
+    })
+}
+
+impl Searches {
+    /// A place to search in, or `None` if none came free within `wait`. It is taken before a connection is.
+    pub async fn place(&self, is_guest: bool, wait: Duration) -> laravel::Result<Option<Place>> {
+        self.places.take(is_guest, wait).await
+    }
+}
 
 /// A GeoJSON geometry that was checked, without heights and members of its own.
 #[derive(Clone, Debug)]

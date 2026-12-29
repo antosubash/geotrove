@@ -72,7 +72,7 @@ The download at `href` needs the same header.
 - The time of an item is the whole days that its data covers. **A dataset without a time gives the day on which its newest version was released.** A search by `datetime` goes by the same days.
 - `license` is the SPDX name of the licence, or `other`. `geotrove:licence` has the words of the owner.
 - A page holds 10 items, or `limit` up to 100. The link `next` leads to the next one. `token` there is the place in the list, not an access token.
-- `intersects` takes a GeoJSON geometry in longitude and latitude, and finds datasets whose outline touches it. Send it instead of `bbox`. It has at most 1000 positions, and the lines of a polygon do not cross. A search that takes too long is stopped.
+- `intersects` takes a GeoJSON geometry in longitude and latitude, and finds datasets whose outline touches it. Send it instead of `bbox`. It has at most 1000 positions, and it is valid: the lines of a polygon do not cross and its parts do not overlap. Only a few searches by a shape run at once; another waits, and then answers 429. A search whose query runs longer than the setting `search_seconds` (5) is stopped.
 - A wrong search answers 400, with the reason in `description`.
 - The limits on requests and the access log are those of the rest of the API. Reading one item is logged, a list of them is not.
 
