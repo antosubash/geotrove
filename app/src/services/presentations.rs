@@ -1,12 +1,12 @@
 //! Maps, stories and dashboards: how they are saved, published and taken down, and what each reader gets of them.
 //!
 //! Whoever locks more than one kind of row does it in this order, or two requests could wait for each other: the project,
-//! the versions of datasets, then the presentation.
+//! the versions of datasets, then the presentation. Rows of one kind go by their id.
 
 use std::collections::BTreeSet;
 
 use laravel::container::Inject;
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::lang;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -27,20 +27,27 @@ use crate::services::tiles::Tiles;
 
 /// What this reader gets of a content. Nothing in the answer says that something was left out, or how much. The only
 /// function that makes it, for each way in.
-pub async fn shown_to(visitor: &Visitor, mut content: Content) -> laravel::Result<Content> {
+pub async fn shown_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
+    let mut content = with_only(DatasetVersion::presented_to(visitor), content).await?;
+    content.drop_empty();
+
+    Ok(content)
+}
+
+/// The content without the parts whose version does not match.
+async fn with_only(condition: Condition, mut content: Content) -> laravel::Result<Content> {
     let versions = content.versions();
     let open: BTreeSet<Uuid> = if versions.is_empty() {
         BTreeSet::new()
     } else {
         DatasetVersion::query()
-            .filter(DatasetVersion::id.is_in(versions) & DatasetVersion::presented_to(visitor))
+            .filter(DatasetVersion::id.is_in(versions) & condition)
             .pluck(DatasetVersion::id)
             .await?
             .into_iter()
             .collect()
     };
     content.keep(|version| open.contains(version));
-    content.drop_empty();
 
     Ok(content)
 }
@@ -163,7 +170,17 @@ async fn note_versions(presentation: &Presentation) -> laravel::Result<()> {
             row.delete().await?;
         }
     }
-    for version_id in missing {
+    if missing.is_empty() {
+        return Ok(());
+    }
+    // A restored content can still name a version that was deleted. That must not keep anyone from changing the rest.
+    let existing: BTreeSet<Uuid> = DatasetVersion::query()
+        .filter(DatasetVersion::id.is_in(missing))
+        .pluck(DatasetVersion::id)
+        .await?
+        .into_iter()
+        .collect();
+    for version_id in existing {
         create!(PresentationVersion {
             presentation_id: presentation.id,
             version_id: version_id,
@@ -290,7 +307,36 @@ pub async fn forget(versions: &[Uuid]) -> laravel::Result<()> {
         .filter(Presentation::versions.exists_where(using))
         .order_by(Presentation::id.asc())
         .lock_for_update();
-    for mut presentation in presentations.get().await? {
+
+    remove_from(presentations.get().await?, versions).await
+}
+
+/// The same for versions that were deleted while the restored database did not run, so that only the contents still name
+/// them.
+pub async fn forget_restored(versions: Vec<Uuid>) -> laravel::Result<()> {
+    if versions.is_empty() {
+        return Ok(());
+    }
+    db::transaction(async |_| {
+        let named = db::query!(
+            "SELECT id FROM presentations WHERE EXISTS (
+                SELECT FROM jsonb_path_query(jsonb_build_array(draft, published), '$.**.version_id') AS version
+                WHERE (version #>> '{{}}')::uuid IN ({...versions}))"
+        )
+        .select_as::<Uuid>()
+        .await?;
+        let presentations = Presentation::query()
+            .filter(Presentation::id.is_in(named))
+            .order_by(Presentation::id.asc())
+            .lock_for_update();
+
+        remove_from(presentations.get().await?, &versions).await
+    })
+    .await
+}
+
+async fn remove_from(presentations: Vec<Presentation>, versions: &[Uuid]) -> laravel::Result<()> {
+    for mut presentation in presentations {
         let mut draft = presentation.draft_content()?;
         draft.keep(|version| !versions.contains(version));
         let mut published = presentation.published_content()?;
@@ -324,7 +370,9 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
         };
         let project = Project::find_or_fail(project_id).await?;
         let owner = User::find_or_fail(project.owner_id).await?;
-        let content = serde_json::to_value(shown_to(&Visitor::in_browser(Some(owner)), published).await?)?;
+        // A withdrawn version stays, because it can come back.
+        let theirs = DatasetVersion::usable_by(&Visitor::in_browser(Some(owner)));
+        let content = serde_json::to_value(with_only(theirs, published).await?)?;
         update!(presentation {
             author_id: project.owner_id,
             draft: content.clone(),

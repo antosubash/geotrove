@@ -295,6 +295,8 @@ async fn an_assistant_gets_what_guests_get_and_drafts_that_it_may_read(app: Appl
     );
     let as_assistant = |token: &laravel::auth::NewAccessToken| Visitor::with_token(author.clone(), token.token());
     let (visitor, other) = (as_assistant(&its_own), as_assistant(&other));
+    let owner = people.named("project owner");
+    let of_owner = Visitor::with_token(owner.clone(), token(owner, Holder::Assistant).await?.token());
 
     for (situation, sees) in [
         ("published in a shared project", false),
@@ -312,10 +314,12 @@ async fn an_assistant_gets_what_guests_get_and_drafts_that_it_may_read(app: Appl
             !matches(&made, Presentation::written_by(&visitor)).await?,
             "{situation}"
         );
-        assert!(
-            !matches(&made, Presentation::taken_down_by(&visitor)).await?,
-            "{situation}"
-        );
+        for assistant in [&visitor, &of_owner] {
+            assert!(
+                !matches(&made, Presentation::taken_down_by(assistant)).await?,
+                "{situation}"
+            );
+        }
         assert!(
             Presentation::drafted_or_404(&visitor, made.id).await.is_err(),
             "{situation}"

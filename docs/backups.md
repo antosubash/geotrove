@@ -54,7 +54,7 @@ bash scripts/restore.sh --check /srv/geotrove-backup
 
 ## Restore
 
-A dataset or a photo that was deleted stays deleted, also if you restore a dump from before that. Each backup writes lists of everything ever deleted to `deletions.tsv` and `photo-deletions.tsv`, and restoring leaves out what is in them. An owner who has chosen to keep the originals of their photos since that dump has to choose it again, and before the next full hour, when old originals are deleted. **What was deleted after the last backup does come back,** because no list names it. If you know of such a dataset or photo, ask its owner to delete it again before others use the system.
+A dataset or a photo that was deleted stays deleted, also if you restore a dump from before that. Each backup writes lists of everything ever deleted to `deletions.tsv` and `photo-deletions.tsv`, and restoring leaves out what is in them. Maps, stories and dashboards of that dump lose what they took from a deleted dataset at the next full hour; until then only their authors can still see it, in their drafts. An owner who has chosen to keep the originals of their photos since that dump has to choose it again, and before the next full hour, when old originals are deleted. **What was deleted after the last backup does come back,** because no list names it. If you know of such a dataset or photo, ask its owner to delete it again before others use the system.
 
 Restoring needs an empty system. The script refuses one that runs or that already holds data, so it cannot replace a server that is in use.
 

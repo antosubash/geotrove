@@ -18,7 +18,9 @@ pub struct Used {
     pub dataset: Option<Named>,
     /// Withdrawn or not released yet, so readers do not get it, however far the dataset is open.
     pub is_held_back: bool,
-    pub seen_by: Option<SeenBy>,
+    /// Only for `reaches`: how far a dataset is open is for its owner to know.
+    #[serde(skip)]
+    seen_by: Option<SeenBy>,
     #[serde(skip)]
     project_id: Option<Uuid>,
 }

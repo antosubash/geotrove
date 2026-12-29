@@ -46,6 +46,8 @@ pub struct World {
     pub private: Vec<String>,
     /// Those of them that belong to the version, which has not been released in every situation.
     pub of_version: Vec<String>,
+    /// What of it the draft of the presentation names.
+    pub of_draft: Vec<String>,
     /// The browser in which the disabled account was signed in and remembered.
     disabled: TestResponse,
 }
@@ -124,6 +126,7 @@ impl World {
             review.id.to_string(),
         ];
         let mut of_version = Vec::new();
+        let mut of_draft = Vec::new();
         let mut content = json!({ "title": "Rain and harvests" });
 
         if let Some(version) = version {
@@ -186,6 +189,7 @@ impl World {
                 // The page of a presentation shows none of this to those who cannot open the version.
                 let secret = format!("secret-{}", laravel::str::uuid7());
                 content = content_with(PresentationKind::Dashboard, version.id, &secret);
+                of_draft.extend([version.id.to_string(), secret.clone()]);
                 of_version.push(secret);
             }
             of_version.extend([version.id.to_string(), version.original_name.clone()]);
@@ -214,6 +218,7 @@ impl World {
             values,
             private,
             of_version,
+            of_draft,
             disabled,
         })
     }

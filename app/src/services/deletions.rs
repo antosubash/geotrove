@@ -56,6 +56,7 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
         }
         let versions = DatasetVersion::query()
             .filter(DatasetVersion::dataset_id.eq(id))
+            .order_by(DatasetVersion::id.asc())
             .lock_for_update()
             .get()
             .await?;
@@ -120,6 +121,8 @@ pub async fn clean(files: &LargeFiles) -> laravel::Result<usize> {
         .get()
         .await?;
     let settled = laravel::now().minus(LATEST_WRITE_HOURS.hours()).into();
+    // Restoring an old backup deletes by the list of a newer one, but leaves what presentations hold.
+    presentations::forget_restored(deletions.iter().filter_map(|deletion| deletion.version_id).collect()).await?;
 
     let mut done = 0;
     for mut deletion in deletions {

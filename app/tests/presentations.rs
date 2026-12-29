@@ -2,14 +2,15 @@
 mod support;
 
 use app::models::{
-    AgreedAccess, Dataset, DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, ProjectAccess,
-    ProjectMember, Role, User,
+    AgreedAccess, Dataset, DatasetDeletion, DatasetVersion, Presentation, PresentationKind, PresentationVersion,
+    Project, ProjectAccess, ProjectMember, Role, User,
 };
 use app::policies::Visitor;
+use app::services::large_files::LargeFiles;
 use app::services::{accounts, deletions, presentations, projects};
 use app::settings::{self, Reviewers};
 use laravel::feature;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -260,6 +261,11 @@ async fn a_wrong_content_is_refused_at_its_place(app: Application) -> laravel::R
             "content.layers.0.style",
         ),
         (vector(json!({ "label": "missing" })), "content.layers.0.style"),
+        (
+            vector(json!({ "mode": "categories", "by": "country",
+                "stops": [{ "value": "x".repeat(256), "colour": "#112233", "label": null }] })),
+            "content.layers.0.style",
+        ),
         (vector(json!({ "colour": "url(x)" })), "content.layers.0.style"),
     ] {
         let answer = save(&app, &it.made, &it.author, 0, &content).await;
@@ -273,6 +279,12 @@ async fn a_wrong_content_is_refused_at_its_place(app: Application) -> laravel::R
     }
     let stored = now(&it.made).await?;
     assert_eq!((stored.revision, stored.draft), (0, json!({ "title": "Rain" })));
+
+    // What a layer of one colour does not use is not kept.
+    let unused = vector(json!({ "by": "missing", "stops": [{ "value": 1, "colour": "#112233", "label": null }] }));
+    let answer = save(&app, &it.made, &it.author, 0, &unused).await.assert_ok().json();
+    let style = &answer["content"]["layers"][0]["style"]["layers"][0];
+    assert_eq!((&style["by"], &style["stops"]), (&json!(null), &json!([])));
 
     let broken = app
         .put(format!("/presentations/{}/draft", it.made.id))
@@ -592,8 +604,9 @@ async fn the_page_names_what_readers_will_miss(app: Application) -> laravel::Res
     // Nobody but the author sees it there.
     assert_eq!(missing(&private), json!([3, 4, 5]));
     page.equals("used.2.titles", json!(["Layer 2"]))
-        .equals("used.5.dataset", ())
-        .equals("used.5.seen_by", ());
+        .equals("used.5.dataset", ());
+    // Someone who was let in by name does not learn how far the owner opened the dataset.
+    assert!(!page.prop("used").expect("the datasets").to_string().contains("seen_by"));
 
     Ok(())
 }
@@ -677,6 +690,40 @@ async fn a_deleted_dataset_leaves_every_content(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// Restoring deletes the rows by a list, without the app. The hourly clean-up then removes what the contents still hold.
+#[laravel::test]
+async fn a_dataset_that_stays_deleted_after_a_restore_leaves_too(app: Application) -> laravel::Result<()> {
+    let it = case(PresentationKind::Story).await?;
+    let project = project_of(&it.author, ProjectAccess::Public).await?;
+    let content = content_with(PresentationKind::Story, it.version.id, "Salzburg");
+    let mut made = draft_by(&it.author, PresentationKind::Story, &content).await?;
+    publish_in(&mut made, &project).await?;
+    create!(DatasetDeletion {
+        dataset_id: it.dataset.id,
+        version_id: Some(it.version.id),
+        deleted_at: laravel::now(),
+    })
+    .await?;
+    let id = it.version.id;
+    laravel::db::query!("DELETE FROM dataset_versions WHERE id = {id}")
+        .delete()
+        .await?;
+
+    // Until then it keeps nobody from anything.
+    let visitor = Visitor::in_browser(Some(it.author.clone()));
+    presentations::publish(&visitor, made.id, project.id, 0).await?;
+
+    let files: laravel::container::Inject<LargeFiles> = app.resolve().await;
+    deletions::clean(&files).await?;
+    let stored = now(&made).await?;
+    assert_eq!(stored.revision, 1);
+    for content in [&stored.draft, stored.published.as_ref().expect("published")] {
+        assert!(!content.to_string().contains("Salzburg"), "{content}");
+    }
+
+    Ok(())
+}
+
 /// The owner of the project gets what is published, without what they may not open, for readers too.
 #[laravel::test]
 async fn a_closed_account_leaves_what_is_published(app: Application) -> laravel::Result<()> {
@@ -685,11 +732,16 @@ async fn a_closed_account_leaves_what_is_published(app: Application) -> laravel:
     let project = project_of(&owner, ProjectAccess::Public).await?;
     let someone = user().await?;
     let (hidden, shown) = (dataset_of(&someone).await?, dataset_of(&someone).await?);
-    let (hidden, shown) = (vector_of(&hidden).await?, vector_of(&shown).await?);
+    let (hidden, mut shown) = (vector_of(&hidden).await?, vector_of(&shown).await?);
     grant(&Dataset::find_or_fail(shown.dataset_id).await?, &owner, None).await?;
     let content = json!({ "title": "Rain", "layers": [
         { "id": "a", "version_id": hidden.id, "title": "Secret" }, { "id": "b", "version_id": shown.id },
     ] });
+    // It can come back, so it is not lost for good.
+    update!(shown {
+        withdrawn_at: laravel::now()
+    })
+    .await?;
     let mut made = draft_by(&author, PresentationKind::Map, &content).await?;
     publish_in(&mut made, &project).await?;
     update!(made {
@@ -818,6 +870,11 @@ async fn of_two_changes_at_once_one_is_kept(app: Application) -> laravel::Result
             .await
             .is_err()
     );
+    // Or one that is deleted.
+    let own = project_of(&it.author, ProjectAccess::Shared).await?;
+    projects::delete(&own).await?;
+    assert!(presentations::publish(&visitor, it.made.id, own.id, 1).await.is_err());
+    assert!(now(&it.made).await?.published.is_none());
 
     Ok(())
 }

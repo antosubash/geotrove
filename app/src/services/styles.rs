@@ -254,7 +254,7 @@ impl Fitted {
 }
 
 /// Checks a style that did not come through `StyleForm`, by the same rules. Fails with what is wrong, in words.
-pub fn check(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Result<Style, String> {
+pub fn check(mut style: Style, meta: &Meta, colouring: Option<Colouring>) -> Result<Style, String> {
     fn has_valid_parts(style: &Style) -> bool {
         let colour = |text: &str| text.strip_prefix('#').and_then(rgb).is_some();
         let label = |text: &Option<String>| text.as_ref().is_none_or(|text| text.chars().count() <= 100);
@@ -267,10 +267,10 @@ pub fn check(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Result<
                 names.len() == layers.len()
                     && layers.iter().all(|layer| {
                         layer.colour.as_deref().is_none_or(colour)
-                            && layer
-                                .stops
-                                .iter()
-                                .all(|stop| colour(&stop.colour) && label(&stop.label))
+                            && layer.stops.iter().all(|stop| {
+                                let is_short = stop.value.as_str().is_none_or(|text| text.chars().count() <= 255);
+                                colour(&stop.colour) && label(&stop.label) && is_short
+                            })
                             && layer.popup.len() <= MOST
                             && layer.popup.iter().collect::<HashSet<_>>().len() == layer.popup.len()
                     })
@@ -283,6 +283,12 @@ pub fn check(style: Style, meta: &Meta, colouring: Option<Colouring>) -> Result<
     }
     if !has_valid_parts(&style) {
         return Err(lang::get!("The style cannot be read."));
+    }
+    if let Style::Vector { layers } = &mut style {
+        for layer in layers.iter_mut().filter(|layer| layer.mode == Mode::Single) {
+            // Nothing reads or checks them in this mode.
+            (layer.by, layer.stops) = (None, Vec::new());
+        }
     }
 
     match fit(style, meta, colouring) {

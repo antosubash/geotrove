@@ -701,7 +701,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 let may_name = right == Right::Find && route.names_found();
                 // Authors read their own draft, also what they once wrote about a dataset that is closed to them now.
                 let wrote_it = matches!(route, Route::WritePresentation(_));
-                let of_version = &world.of_version;
+                let of_draft = &world.of_draft;
                 let mut hidden = others
                     .iter()
                     .chain(&decoy)
@@ -711,14 +711,14 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                             .private
                             .iter()
                             .filter(|secret| right < Right::See && !(may_name && details.contains(secret)))
-                            .filter(|secret| !(wrote_it && of_version.contains(secret))),
+                            .filter(|secret| !(wrote_it && of_draft.contains(secret))),
                     )
                     .chain(
                         world
                             .of_version
                             .iter()
                             .filter(|_| is_unreleased(situation) && right < Right::Edit && who != "reviewer")
-                            .filter(|_| !wrote_it),
+                            .filter(|secret| !(wrote_it && of_draft.contains(secret))),
                     );
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(

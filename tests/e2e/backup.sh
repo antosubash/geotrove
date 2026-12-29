@@ -174,6 +174,13 @@ single_photo() {
 removed_photo=$(single_photo removed.jpg)
 doomed_photo=$(single_photo doomed.jpg)
 converted "$removed"
+# A map can hold values from the dataset it shows, which have to go with it.
+sql "WITH made AS (INSERT INTO presentations (id, author_id, kind, draft, created_at, updated_at)
+     SELECT gen_random_uuid(), owner_id, 'map', '{\"title\": \"Hills\", \"layers\":
+         [{\"id\": \"hills\", \"version_id\": \"$removed\", \"title\": \"Secret\"}]}', now(), now()
+     FROM datasets WHERE id = '$removed_dataset' RETURNING id)
+     INSERT INTO presentation_versions (presentation_id, version_id, in_draft, in_published)
+     SELECT id, '$removed', true, false FROM made" >/dev/null
 # What an import leaves: a ready version with a second file, and a failed one whose files are gone.
 attachment=attachments/$raster/legend/file
 echo legend | storage rcat "storage:geotrove/$attachment"
@@ -493,6 +500,11 @@ unfinished_is_cleaned_up() {
         [ -z "$(sql "SELECT id FROM dataset_versions WHERE id = '$unfinished'")" ]
 }
 check "the unfinished upload is cleaned up later" unfinished_is_cleaned_up
+the_map_forgets() {
+    docker compose exec -T scheduler geotrove deletions:clean >/dev/null &&
+        [ "$(sql "SELECT count(*) FROM presentations WHERE draft->>'title' = 'Hills' AND draft::text NOT LIKE '%Secret%'")" = 1 ]
+}
+check "a map of the older dump loses what it held of the deleted dataset" the_map_forgets
 
 check_features
 check_another_app_key
