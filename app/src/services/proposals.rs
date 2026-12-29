@@ -369,7 +369,7 @@ async fn level_of(dataset: &Dataset) -> laravel::Result<Level> {
     })
 }
 
-pub(super) async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
+pub async fn project_access(dataset: &Dataset) -> laravel::Result<Option<ProjectAccess>> {
     Ok(match dataset.project_id {
         Some(id) => Project::find(id).await?.map(|project| project.access),
         None => None,

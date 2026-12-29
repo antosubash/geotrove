@@ -27,8 +27,8 @@ use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
 use crate::services::usage;
-use crate::services::{facts, map, openness, originals, reports, uploads, versions};
-use crate::settings::{self, UploadLimit};
+use crate::services::{facts, map, openness, originals, reports, reviews, uploads, versions};
+use crate::settings::{self, Reviewers, UploadLimit};
 
 /// What this person is to the dataset.
 struct Rights {
@@ -95,7 +95,7 @@ pub async fn of(
             "versions" => history(&rights, &dataset, version.as_ref(), ready).await?,
             "file" => file(&rights, ready, withdrawn, tiles, files).await?,
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
-            "owner" => for_owner(&rights, shares),
+            "owner" => for_owner(&rights, &dataset, shares).await?,
             "usage" => totals_for(&rights, &dataset).await?,
         },
     ))
@@ -109,6 +109,7 @@ async fn viewer(rights: &Rights, dataset: &Dataset) -> laravel::Result<Value> {
         "is_favourite": is_favourite(&rights.visitor, dataset).await?,
         "can_contact": contact::is_offered_to(&rights.visitor, dataset).await?,
         "opened_until": dataset.opened_until(&rights.visitor).await?,
+        "reviews": reviews::waits_for(&rights.visitor, dataset).await?,
     }))
 }
 
@@ -139,7 +140,24 @@ async fn history(
         _ => None,
     };
 
-    Ok(json!({ "shown": shown, "all": all, "to_release": to_release }))
+    // Who has to look at it before that, and what became of it.
+    let review = match ready.filter(|_| rights.can_edit) {
+        Some(version) => reviews::last(dataset, Some(version)).await?,
+        None => None,
+    };
+    let reviewed_by = if to_release.is_some() && dataset.is_meant_for_everyone() {
+        reviews::reviewers().await?
+    } else {
+        None
+    };
+
+    Ok(json!({
+        "shown": shown,
+        "all": all,
+        "to_release": to_release,
+        "reviewed_by": reviewed_by.as_ref().map(Reviewers::group),
+        "review": review,
+    }))
 }
 
 /// What the version on the page holds: the file, what came with it and the map. Nothing of a withdrawn one for those
@@ -213,18 +231,21 @@ async fn upload(rights: &Rights, dataset: &Dataset, owner: &User, latest: Option
 }
 
 /// Who else gets to see the dataset, which only its owner is told.
-fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
-    rights.is_owner.then(|| {
-        json!({
-            "seen_by": shares.seen_by,
-            "agreed_access": shares.agreed_access,
-            "public_from": shares.public_from,
-            "on_request": shares.on_request,
-            "grants": shares.grants,
-            "groups": shares.groups,
-            "invitations": shares.invitations,
-        })
-    })
+async fn for_owner(rights: &Rights, dataset: &Dataset, shares: Shares) -> laravel::Result<Option<Value>> {
+    if !rights.is_owner {
+        return Ok(None);
+    }
+
+    Ok(Some(json!({
+        "seen_by": shares.seen_by,
+        "agreed_access": shares.agreed_access,
+        "public_from": shares.public_from,
+        "on_request": shares.on_request,
+        "review": reviews::last(dataset, None).await?,
+        "grants": shares.grants,
+        "groups": shares.groups,
+        "invitations": shares.invitations,
+    })))
 }
 
 /// How often the dataset was used: everyone who opens a public one is told, and the owner of any, who can also see each
@@ -301,6 +322,12 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
         None
     };
 
+    let review = if is_owner {
+        reviews::last(dataset, None).await?
+    } else {
+        None
+    };
+    let reviews = reviews::waits_for(visitor, dataset).await?;
     let usage = totals_for(&rights, dataset).await?;
 
     Ok(inertia::render(
@@ -313,6 +340,8 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
             can_contact,
             "report_form" => reports::form(visitor, can_edit).await?,
             reports,
+            reviews,
+            review,
             photos,
             "keep_originals" => is_owner.then_some(dataset.keep_originals),
             originals_ending,

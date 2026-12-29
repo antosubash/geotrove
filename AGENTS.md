@@ -57,6 +57,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People with an account ask the owner of such a dataset for access and accept their terms, and the owner grants or refuses it on a page.
 - People without an account can ask in the same way with a name and an email address, and get an invitation if the owner agrees.
 - The owner of a dataset can set a day on which it becomes public.
+- While a setting names a group of reviewers, one of them has to approve on a page before everyone gets a dataset or a new version of it.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
 - A dataset can be shared with a group, and a group can be in a project.
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.

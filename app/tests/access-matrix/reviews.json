@@ -1,4 +1,10 @@
 {
+    "GET /reviews": {
+        "right": "none",
+        "guest": "302 /login",
+        "unverified": "302 /verify-email",
+        "verified": 200
+    },
     "POST /reviews/{review}/decision": {
         "right": "none",
         "guest": 404,
