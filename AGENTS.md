@@ -41,13 +41,13 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A raster whose file has a colour table or a table of its values is drawn in classes, with their names where the file has them, until a style is saved.
 - Visitors can switch the basemap on a dataset map (light or dark outline by default, or opt-in OpenStreetMap, satellite or terrain) and adjust the opacity of a raster.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
-- The catalog searches what a person may see, with a map of outlines.
+- The catalog searches what a person may see. Its map of outlines fills the screen, beside the list or, on a phone, behind it.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
-- On the catalog, pointing at a card marks its outline on the map, and choosing an outline marks the card.
+- On the catalog, pointing at a row marks its outline on the map, and choosing an outline marks the row and opens a card with the description.
 - Uploaded files are converted for the map.
 - A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead of a shapefile.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
-- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. No page shows them yet.
+- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. The catalog and the start page show them.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
 - A CSV or Parquet file with columns of longitude and latitude becomes points, and the dataset page names the two columns.

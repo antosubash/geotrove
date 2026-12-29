@@ -26,7 +26,18 @@ import { LANGUAGES, chooseLanguage } from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
 import { currentLanguage, t } from '@/lib/i18n';
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+interface Props {
+    children: ReactNode;
+    /**
+     * For a page about a place. The map fills the window: beside a panel with the page on a wide screen, and on a phone
+     * behind the page, which scrolls up over it.
+     */
+    map?: ReactNode;
+    /** What stands first in the panel, and on a phone lies over the map. Put a `MenuButton` into it. */
+    top?: ReactNode;
+}
+
+export default function AppLayout({ children, map, top }: Props) {
     const { url, props } = usePage();
     const {
         name,
@@ -40,6 +51,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     // Guests see the catalog and public datasets.
     const user = auth.user;
     const home = user ? '/datasets' : '/catalog';
+    // The overview of the administration lists them.
+    const warning = !!attention && url.split('?')[0] !== '/admin' && (
+        <Callout variant="warning" heading={t('Something needs your attention')} className="mb-6">
+            <Callout.Text>
+                <Callout.Link href="/admin">{t('See the warnings')}</Callout.Link>
+            </Callout.Text>
+        </Callout>
+    );
 
     return (
         <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-900">
@@ -139,14 +158,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         </Dropdown.Menu>
                     </Dropdown>
                     {!user && (
-                        <Item icon={ArrowRightEndOnRectangleIcon} href="/login" className="max-lg:hidden">
+                        <Item icon={ArrowRightEndOnRectangleIcon} href="/login" className={map ? '' : 'max-lg:hidden'}>
                             {t('Log in')}
                         </Item>
                     )}
                 </Sidebar.Nav>
 
                 {user && (
-                    <Dropdown position="right" align="end" className="mx-auto max-lg:hidden">
+                    <Dropdown position="right" align="end" className={map ? 'lg:mx-auto' : 'mx-auto max-lg:hidden'}>
                         <Dropdown.Trigger>
                             <Profile
                                 avatar={<Avatar name={user.name} />}
@@ -160,43 +179,73 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 )}
             </Sidebar>
 
-            <Header className="bg-white lg:hidden dark:bg-zinc-800">
-                <Sidebar.Toggle className="lg:hidden" icon={Bars2Icon} inset="left" />
-                <Brand
-                    href={home}
-                    name={name}
-                    logo={<Mark className="size-6" />}
-                    logoClassName="rounded-none"
-                    className="min-w-0"
-                />
-                <Spacer />
-                {user ? (
-                    <Dropdown position="top" align="end">
-                        {/* The initials only: a long name would push the page wider than a phone. */}
-                        <Dropdown.Trigger>
-                            <Profile avatar={<Avatar size="sm" name={user.name} />} aria-label={user.name} />
-                        </Dropdown.Trigger>
-                        <UserMenu name={user.name} />
-                    </Dropdown>
-                ) : (
-                    <Button href="/login" size="sm">
-                        {t('Log in')}
-                    </Button>
-                )}
-            </Header>
+            {/* Over a map there is no room for it: the menu holds what it has. */}
+            {!map && (
+                <Header className="bg-white lg:hidden dark:bg-zinc-800">
+                    <Sidebar.Toggle
+                        className="lg:hidden"
+                        icon={Bars2Icon}
+                        inset="left"
+                        aria-label={t('Open the menu')}
+                    />
+                    <Brand
+                        href={home}
+                        name={name}
+                        logo={<Mark className="size-6" />}
+                        logoClassName="rounded-none"
+                        className="min-w-0"
+                    />
+                    <Spacer />
+                    {user ? (
+                        <Dropdown position="top" align="end">
+                            {/* The initials only: a long name would push the page wider than a phone. */}
+                            <Dropdown.Trigger>
+                                <Profile avatar={<Avatar size="sm" name={user.name} />} aria-label={user.name} />
+                            </Dropdown.Trigger>
+                            <UserMenu name={user.name} />
+                        </Dropdown>
+                    ) : (
+                        <Button href="/login" size="sm">
+                            {t('Log in')}
+                        </Button>
+                    )}
+                </Header>
+            )}
 
-            <Main inset role="main" className="lg:m-0 lg:rounded-none lg:border-0 lg:shadow-none">
-                {/* The overview of the administration lists them. */}
-                {!!attention && url.split('?')[0] !== '/admin' && (
-                    <Callout variant="warning" heading={t('Something needs your attention')} className="mb-6">
-                        <Callout.Text>
-                            <Callout.Link href="/admin">{t('See the warnings')}</Callout.Link>
-                        </Callout.Text>
-                    </Callout>
-                )}
-                {children}
-            </Main>
+            {map ? (
+                <Main
+                    role="main"
+                    className="relative flex min-w-0 flex-col bg-white p-0! lg:grid lg:grid-cols-[26.25rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] dark:bg-zinc-800"
+                >
+                    <div className="absolute inset-x-0 top-0 z-20 p-3 lg:static lg:p-6 lg:pb-0">{top}</div>
+                    {/* Tall enough to reach the lower edge of the window, however little it holds. */}
+                    <div className="relative z-10 -mt-6 min-h-[calc(38svh+1.5rem)] rounded-t-2xl bg-white p-4 pt-5 shadow-[0_-4px_16px_rgb(0_0_0/0.12)] sm:p-6 lg:mt-0 lg:min-h-0 lg:rounded-none lg:pt-4 lg:shadow-none dark:bg-zinc-800">
+                        {warning}
+                        {children}
+                    </div>
+                    {/* After the page, so that the keyboard gets there last. Its height ignores the bars of a phone's browser, which come and go. */}
+                    <div className="map-ground sticky top-0 order-first h-[62svh] min-h-72 bg-zinc-100 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-dvh dark:bg-zinc-700">
+                        {map}
+                    </div>
+                </Main>
+            ) : (
+                <Main inset role="main" className="lg:m-0 lg:rounded-none lg:border-0 lg:shadow-none">
+                    {warning}
+                    {children}
+                </Main>
+            )}
         </div>
+    );
+}
+
+/** Opens the menu where it lies over a map. A wide screen shows the menu anyway. */
+export function MenuButton() {
+    return (
+        <Sidebar.Toggle
+            icon={Bars2Icon}
+            aria-label={t('Open the menu')}
+            className="size-11 bg-white shadow-md lg:hidden dark:bg-zinc-800"
+        />
     );
 }
 

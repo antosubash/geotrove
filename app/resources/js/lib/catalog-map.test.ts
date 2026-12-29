@@ -46,7 +46,13 @@ describe('the catalog map', () => {
     beforeEach(() => fake.filters.clear());
 
     it('marks outlines asked for before and after the map is ready', () => {
-        const map = createCatalogMap({} as HTMLElement, outlines, null, () => {});
+        const map = createCatalogMap(
+            {} as HTMLElement,
+            outlines,
+            null,
+            { top: 0, right: 0, bottom: 0, left: 0 },
+            () => {},
+        );
         map.highlight(['one']);
         expect(marked()).toEqual([]);
 

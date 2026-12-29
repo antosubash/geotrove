@@ -1,6 +1,6 @@
 /** The outlines of datasets, drawn over the countries that come with the app. */
 
-import { type FilterSpecification, type GeoJSONSourceSpecification, Map } from 'maplibre-gl';
+import { type FilterSpecification, type GeoJSONSourceSpecification, Map, type PaddingOptions } from 'maplibre-gl';
 
 import { areaOf, boundsOfArea } from '@/lib/map-area';
 import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
@@ -10,7 +10,7 @@ export interface Outlines {
     features: {
         type: 'Feature';
         geometry: { type: 'Point' | 'LineString' | 'Polygon'; coordinates: unknown };
-        properties: { id: string; title: string };
+        properties: Found;
     }[];
     total: number;
 }
@@ -18,6 +18,8 @@ export interface Outlines {
 export interface Found {
     id: string;
     title: string;
+    /** The start of its description. */
+    excerpt: string;
 }
 
 // Another colour and a thicker line, so that it does not rest on colour alone.
@@ -36,11 +38,12 @@ const MARKS = [
     ['marked-point', 'Point'],
 ] as const;
 
-/** `area` is the `bbox` that was searched, or nothing. */
+/** `area` is the `bbox` that was searched, or nothing. The outlines stay `clear` of what lies over the edges. */
 export function createCatalogMap(
     element: HTMLElement,
     outlines: Outlines,
     area: string | null,
+    clear: PaddingOptions,
     onPick: (found: Found[]) => void,
 ) {
     const map = new Map({
@@ -72,7 +75,7 @@ export function createCatalogMap(
                 type: 'fill',
                 source: 'data',
                 filter: only([], 'Polygon'),
-                paint: { 'fill-color': MARK, 'fill-opacity': 0.2 },
+                paint: { 'fill-color': MARK, 'fill-opacity': 0.12 },
             },
             {
                 id: 'marked-edge',
@@ -91,8 +94,10 @@ export function createCatalogMap(
         ]),
         // A searched area stays in view, so that searching it again finds the same.
         bounds: area ? boundsOfArea(area) : boundsOf(outlines),
-        fitBoundsOptions: area ? {} : { padding: 24, maxZoom: 6 },
+        fitBoundsOptions: area ? {} : { padding: clear, maxZoom: 6 },
         ...plainMap(),
+        // It lies beside the page or behind it, so nobody has to scroll past it.
+        cooperativeGestures: false,
     });
     keepNorthUp(map);
 

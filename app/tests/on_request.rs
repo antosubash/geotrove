@@ -249,6 +249,10 @@ async fn catalog(app: &Application, person: Option<&User>, query: &str) -> (Vec<
     };
     let shown = props(&page, "catalog");
     let listed = shown["results"]["data"].as_array().expect("a list").clone();
+    for item in &listed {
+        // A picture of the map would show the place.
+        assert_eq!(item["picture"].is_null(), item["on_request"] == true, "{item}");
+    }
 
     (
         listed

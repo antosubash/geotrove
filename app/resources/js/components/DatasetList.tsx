@@ -1,19 +1,23 @@
-import { Badge, Card, Heading, Text } from '@fluxui-dev/react';
+import { Badge, Heading, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
+import { useState } from 'react';
 
-import DatasetKindBadge from '@/components/DatasetKindBadge';
+import { type DatasetKind, KindIcon } from '@/components/DatasetKindBadge';
 import { msg, t } from '@/lib/i18n';
+import { years } from '@/lib/years';
 
 export interface ListedDataset {
     id: string;
     title: string;
     excerpt: string;
     owner: string;
-    kind: 'raster' | 'vector' | 'images' | null;
+    kind: DatasetKind | null;
     covers_from: string | null;
     covers_to: string | null;
+    /** The address of a small picture of its map, for those who can open it. */
+    picture: string | null;
     /** The person can find it, but has to ask for it. */
-    on_request?: boolean;
+    on_request: boolean;
 }
 
 export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
@@ -26,56 +30,71 @@ export default function DatasetList({
 }: {
     datasets: ListedDataset[];
     className?: string;
-    /** The ids of the datasets whose cards are marked. */
+    /** The ids of the datasets whose rows are marked. */
     marked?: string[];
-    /** Told which card the mouse or the focus is on, and `null` once it has left. */
+    /** Told which row the mouse or the focus is on, and `null` once it has left. */
     onPoint?: (by: 'mouse' | 'focus', id: string | null) => void;
 }) {
     return (
-        <ul className={`flex flex-col gap-3 ${className}`}>
-            {datasets.map((dataset) => {
-                const details = [years(dataset.covers_from, dataset.covers_to), dataset.owner]
-                    .filter(Boolean)
-                    .join(' · ');
-
-                return (
-                    <li key={dataset.id}>
-                        <Link
-                            href={`/datasets/${dataset.id}`}
-                            className="block scroll-my-20"
-                            data-dataset={dataset.id}
-                            // A finger does not hover: it opens the card or scrolls past it.
-                            onPointerEnter={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', dataset.id)}
-                            onPointerLeave={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', null)}
-                            onFocus={() => onPoint?.('focus', dataset.id)}
-                            onBlur={() => onPoint?.('focus', null)}
-                        >
-                            <Card
-                                size="sm"
-                                className={`hover:bg-zinc-50 dark:hover:bg-zinc-700 ${marked.includes(dataset.id) ? 'ring-2 ring-orange-600' : ''}`}
-                            >
-                                <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                                {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
-                                <div className="mt-2 flex flex-wrap items-center gap-2">
-                                    {dataset.kind && <DatasetKindBadge kind={dataset.kind} />}
-                                    {dataset.on_request && <Badge size="sm">{t('On request')}</Badge>}
-                                    {details && <Text className="wrap-anywhere">{details}</Text>}
-                                </div>
-                            </Card>
-                        </Link>
-                    </li>
-                );
-            })}
+        // The rows reach out, so that their pictures stand in line with the text around the list.
+        <ul className={`-mx-2 flex flex-col gap-1 ${className}`}>
+            {datasets.map((dataset) => (
+                <li key={dataset.id}>
+                    <Link
+                        href={`/datasets/${dataset.id}`}
+                        className={`flex scroll-my-20 items-center gap-3 rounded-xl p-2 hover:bg-zinc-100 dark:hover:bg-zinc-700 ${marked.includes(dataset.id) ? 'bg-zinc-50 ring-2 ring-orange-600 dark:bg-zinc-700/50' : ''}`}
+                        data-dataset={dataset.id}
+                        // A finger does not hover: it opens the row or scrolls past it.
+                        onPointerEnter={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', dataset.id)}
+                        onPointerLeave={(event) => event.pointerType === 'mouse' && onPoint?.('mouse', null)}
+                        onFocus={() => onPoint?.('focus', dataset.id)}
+                        onBlur={() => onPoint?.('focus', null)}
+                    >
+                        <Picture key={dataset.picture} src={dataset.picture} kind={dataset.kind} />
+                        <div className="min-w-0 grow">
+                            <Heading className="wrap-anywhere">{dataset.title}</Heading>
+                            <Text className="wrap-anywhere">
+                                {[
+                                    dataset.kind && t(KINDS[dataset.kind]),
+                                    years(dataset.covers_from, dataset.covers_to),
+                                    dataset.owner,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </Text>
+                            {dataset.on_request && (
+                                <Badge size="sm" className="mt-1">
+                                    {t('On request')}
+                                </Badge>
+                            )}
+                        </div>
+                    </Link>
+                </li>
+            ))}
         </ul>
     );
 }
 
-/** "1990–1999", "from 2010", "until 1980" or nothing. */
-function years(from: string | null, to: string | null): string | null {
-    const [first, last] = [from?.slice(0, 4), to?.slice(0, 4)];
-    if (first && last) {
-        return first === last ? first : `${first}–${last}`;
-    }
+/** The map of a dataset, or the sign of its type if there is none or it does not come. */
+function Picture({ src, kind }: { src: string | null; kind: DatasetKind | null }) {
+    const [failed, setFailed] = useState(false);
 
-    return first ? t('from :year', { year: first }) : last ? t('until :year', { year: last }) : null;
+    return (
+        <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300">
+            {src && !failed ? (
+                <img
+                    src={src}
+                    // The title beside it says what it is.
+                    alt=""
+                    width={64}
+                    height={64}
+                    loading="lazy"
+                    className="size-full object-cover"
+                    onError={() => setFailed(true)}
+                />
+            ) : (
+                kind && <KindIcon kind={kind} className="size-7" />
+            )}
+        </div>
+    );
 }

@@ -43,11 +43,7 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
         .into_iter()
         .map(|dataset| dataset.id)
         .collect();
-    let results = results.map(|dataset| {
-        let mut card = card(&dataset, &shown);
-        card["on_request"] = (!open.contains(&dataset.id)).into();
-        card
-    });
+    let results = results.map(|dataset| card(&dataset, &shown, open.contains(&dataset.id)));
     let choices = catalog::choices(&visitor).await?;
     // Only for those whom the route of the question lets through, and only while a provider is set.
     let is_offered = visitor
@@ -104,7 +100,12 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
             Some(json!({
                 "type": "Feature",
                 "geometry": geometry(version.bounds?),
-                "properties": { "id": dataset.id, "title": dataset.title, "kind": version.kind },
+                "properties": {
+                    "id": dataset.id,
+                    "title": dataset.title,
+                    "excerpt": excerpt(&dataset.description),
+                    "kind": version.kind,
+                },
             }))
         })
         .collect();
@@ -114,20 +115,28 @@ pub async fn outlines(auth: Auth<User>, request: Request) -> laravel::Result<Jso
     ))
 }
 
-/// The versions that `card` takes the kind from.
+/// The versions that `card` takes the kind and the picture from.
 pub async fn shown_for(visitor: &Visitor, datasets: &[Dataset]) -> laravel::Result<HashMap<Uuid, Shown>> {
     let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
     catalog::shown(visitor, &ids).await
 }
 
 /// A dataset in a list, as `DatasetList` on the pages takes it. Its owner must be loaded.
-pub fn card(dataset: &Dataset, shown: &HashMap<Uuid, Shown>) -> Value {
+/// Whoever can only find it gets no address of a picture, because its place is not shown to them.
+pub fn card(dataset: &Dataset, shown: &HashMap<Uuid, Shown>, is_open: bool) -> Value {
+    let shown = shown.get(&dataset.id);
+    let picture = shown
+        .filter(|version| is_open && !version.withdrawn)
+        .map(|version| format!("/versions/{}/picture", version.version));
+
     json!({
         "id": dataset.id,
         "title": dataset.title,
         "excerpt": excerpt(&dataset.description),
         "owner": dataset.owner.name,
-        "kind": shown.get(&dataset.id).map(|version| &version.kind),
+        "kind": shown.map(|version| &version.kind),
+        "picture": picture,
+        "on_request": !is_open,
         "covers_from": dataset.covers_from,
         "covers_to": dataset.covers_to,
     })
