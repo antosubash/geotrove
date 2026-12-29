@@ -1,4 +1,4 @@
-/** A draft of a map while its author works on it: what they can do with it, and how it is saved. */
+/** A draft of a map, story or dashboard while its author works on it: what they can do with it, and how it is saved. */
 
 import type { ChartKind, ChartPart } from '@/lib/chart';
 import type { MapVersion } from '@/lib/dataset-map';
@@ -175,7 +175,10 @@ export function createSaver({
     };
 }
 
-/** The ids of all parts, in an order that the answer to saving keeps. */
+/**
+ * The ids of all parts, in an order that the answer to saving keeps. A new kind of part with an id, such as a photo,
+ * belongs here and in `renamed`.
+ */
 function idsOf({ layers, sections = [], tiles = [] }: Draft): string[] {
     const parts = [...sections, ...tiles];
     const charts = parts.flatMap(({ chart }) => (chart ? [chart] : []));
