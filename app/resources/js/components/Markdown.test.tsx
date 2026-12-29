@@ -41,6 +41,10 @@ describe('Markdown', () => {
             `${'1. '.repeat(3000)}a`,
             `${'*'.repeat(4999)}a${'*'.repeat(4999)}`,
             `${'> - '.repeat(2000)}a`,
+            `${'-    '.repeat(900)}a`,
+            `${'1.    '.repeat(900)}a`,
+            `${'>\t'.repeat(1999)}a`,
+            Array.from({ length: 30 }, (_, line) => `${' '.repeat(line * 2)}- a`).join('\n'),
         ]) {
             expect(drawn(text)).toContain('whitespace-pre-wrap');
         }

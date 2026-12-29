@@ -16,7 +16,8 @@ const address = (url: string) => (/^(https?:\/\/|mailto:)/i.test(url) ? url : ''
 function tooDeep(text: string): boolean {
     const nests = text.replace(/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, '');
 
-    return /(?:(?:[>*_+-]|\d{1,9}[.)])[ \t]{0,3}){32}/.test(nests);
+    // A line can only go on inside what is nested as far as it is indented, so that is limited too.
+    return /(?:(?:[>*_+-]|\d{1,9}[.)])[ \t]*){32}/.test(nests) || /^[ \t]{40}/m.test(nests);
 }
 
 /** A text as it was written, for one that cannot be drawn. */
