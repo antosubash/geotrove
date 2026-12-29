@@ -65,7 +65,10 @@ async function send(id: string, content: Draft, revision: number): Promise<Answe
             errors: Object.fromEntries(Object.entries(errors).map(([field, all]) => [field, all[0]])),
         };
     }
-    throw new Error(`Saving the draft failed with ${response.status}`);
+    // A gateway gave up, and the server may still store it.
+    if ([502, 503, 504].includes(response.status)) throw new Error(`No answer to saving: ${response.status}`);
+
+    return { kind: 'failed' };
 }
 
 export default function MapEditor(props: MapEditorProps) {

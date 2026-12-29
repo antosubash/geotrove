@@ -102,6 +102,20 @@ describe('saving a draft while its author works on it', () => {
         expect(saver.get()).toMatchObject({ state: 'saved', content: { title: 'Hail' } });
     });
 
+    it('sends what there is by then after the server answered that it failed', async () => {
+        const { sent, answers, send } = server();
+        const saver = createSaver({ content: empty, revision: 0, send });
+        saver.change((draft) => ({ ...draft, title: 'Snow' }));
+        await vi.advanceTimersByTimeAsync(800);
+        answers[0].resolve({ kind: 'failed' });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(saver.get().state).toBe('retrying');
+        saver.change((draft) => ({ ...draft, title: 'Hail' }));
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(sent[1]).toMatchObject({ content: { title: 'Hail' } });
+    });
+
     it('sends nothing more after its page has gone', async () => {
         const { sent, answers, send } = server();
         const saver = createSaver({ content: empty, revision: 0, send });

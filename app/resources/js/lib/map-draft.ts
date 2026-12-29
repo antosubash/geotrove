@@ -18,7 +18,9 @@ export type Answer =
     | { kind: 'saved'; revision: number; content: Draft }
     /** Changed elsewhere since it was opened. */
     | { kind: 'changed' }
-    | { kind: 'refused'; errors: Record<string, string> };
+    | { kind: 'refused'; errors: Record<string, string> }
+    /** The server answered that it could not do it. */
+    | { kind: 'failed' };
 
 export interface Saving {
     content: Draft;
@@ -44,7 +46,7 @@ export function createSaver({
 }: {
     content: Draft;
     revision: number;
-    /** Fails if the server cannot be reached, or does not answer as it should. */
+    /** Throws if no answer came, so that nobody knows whether the server has the content. */
     send: (content: Draft, revision: number) => Promise<Answer>;
     /** Hears of each content that the server has stored, and its revision. */
     onSaved?: (content: Draft, revision: number) => void;
@@ -91,7 +93,11 @@ export function createSaver({
         if (stopped) return;
         unanswered = undefined;
 
-        if (answer.kind === 'changed') {
+        if (answer.kind === 'failed') {
+            // What was changed meanwhile may be what puts it right, so it goes next.
+            set({ state: 'retrying' });
+            later(AGAIN);
+        } else if (answer.kind === 'changed') {
             set({ state: 'changed', errors: [] });
         } else if (answer.kind === 'refused') {
             // What was changed meanwhile may be what puts it right.
