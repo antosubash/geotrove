@@ -68,9 +68,7 @@ pub struct Picture {
 
 impl Picture {
     pub async fn of(version: DatasetVersion) -> laravel::Result<Self> {
-        // A style that cannot be read only goes to the log, because a picture without it still shows the data.
-        let style = styles::of(&version).await.map_err(laravel::report).ok().flatten();
-        let style = style.map(|(style, _)| style);
+        let style = styles::readable(&version).await.map(|(style, _)| style);
         let look = hex_sha256(&serde_json::to_string(&style)?);
 
         Ok(Self { version, style, look })
@@ -91,15 +89,22 @@ impl Pictures {
         picture: Picture,
     ) -> laravel::Result<Option<Bytes>> {
         let key = (picture.version.id, picture.look.clone());
-        let drawn = self.drawn.try_get_with(key, async move {
-            let png = draw(&tiles, files, picture).await?;
+        let pictures = self.drawn.clone();
 
-            Ok::<_, laravel::Error>(png.map(Bytes::from))
+        // Goes on if the browser gives up, as when someone scrolls through a list, so that nothing is drawn twice.
+        let drawn = tokio::spawn(async move {
+            let drawing = async move {
+                let png = draw(&tiles, files, picture).await?;
+
+                Ok::<_, laravel::Error>(png.map(Bytes::from))
+            };
+
+            pictures.try_get_with(key, drawing).await
         });
 
         // The same failure may go to several who waited for the picture.
         drawn
-            .await
+            .await?
             .map_err(|error| laravel::Error::msg(format!("picture: {error}")))
     }
 }

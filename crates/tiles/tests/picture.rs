@@ -87,7 +87,17 @@ fn tiles(dir: &Path, zoom: &str, layers: &[(&str, PathBuf)]) -> PathBuf {
         .iter()
         .map(|(name, file)| format!(r#"{{"file":"{}","layer":"{name}"}}"#, path(file)))
         .collect();
-    let mut args = vec!["-q", zoom, "-r1", "-t", path(dir), "-o", path(&target)];
+    let mut args = vec![
+        "-q",
+        zoom,
+        "-r1",
+        "--no-tile-size-limit",
+        "--no-feature-limit",
+        "-t",
+        path(dir),
+        "-o",
+        path(&target),
+    ];
     for layer in &layers {
         args.extend(["-L", layer]);
     }
@@ -112,7 +122,7 @@ fn europe() -> (TempDir, PathBuf) {
 }
 
 /// One layer named `shapes` from GeoJSON shapes with the property `n`.
-fn drawn_by_hand(shapes: &[(&str, &str)]) -> (TempDir, PathBuf) {
+fn drawn_by_hand(zoom: &str, shapes: &[(&str, &str)]) -> (TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("shapes.geojson");
     let lines: Vec<String> = shapes
@@ -124,7 +134,7 @@ fn drawn_by_hand(shapes: &[(&str, &str)]) -> (TempDir, PathBuf) {
         })
         .collect();
     std::fs::write(&file, lines.join("\n")).unwrap();
-    let target = tiles(dir.path(), "-z10", &[("shapes", file)]);
+    let target = tiles(dir.path(), zoom, &[("shapes", file)]);
     (dir, target)
 }
 
@@ -207,7 +217,10 @@ async fn a_layer_takes_its_colours_from_a_column() {
 async fn lines_are_drawn_and_holes_stay_open() {
     let ring =
         "[[[15,48],[16,48],[16,49],[15,49],[15,48]],[[15.3,48.3],[15.3,48.7],[15.7,48.7],[15.7,48.3],[15.3,48.3]]]";
-    let (_dir, file) = drawn_by_hand(&[("Polygon", ring), ("LineString", "[[15.1,48.5],[15.6,48.5]]")]);
+    let (_dir, file) = drawn_by_hand(
+        "-z10",
+        &[("Polygon", ring), ("LineString", "[[15.1,48.5],[15.6,48.5]]")],
+    );
     let drawn = picture(&file, [15.0, 48.0, 16.0, 49.0], vec![plain("shapes", RED)]).await;
 
     assert!(is_mix(drawn.at(15.15, 48.15), RED, LAND, 0.25));
@@ -224,7 +237,7 @@ async fn lines_are_drawn_and_holes_stay_open() {
 #[tokio::test]
 async fn shapes_across_the_edges_of_tiles_are_drawn_once() {
     // The corner of four tiles at every zoom level is where the equator meets the first meridian.
-    let (_dir, file) = drawn_by_hand(&[("Polygon", "[[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]]]")]);
+    let (_dir, file) = drawn_by_hand("-z10", &[("Polygon", "[[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]]]")]);
     let drawn = picture(&file, [-1.0, -1.0, 1.0, 1.0], vec![plain("shapes", RED)]).await;
 
     for col in 40..216 {
@@ -236,8 +249,37 @@ async fn shapes_across_the_edges_of_tiles_are_drawn_once() {
 }
 
 #[tokio::test]
+async fn a_file_with_very_many_shapes_is_shown_in_its_whole_extent() {
+    // 90,000 points in a square, and one line across its south, which they must not crowd out.
+    let points: Vec<String> = (0..90_000)
+        .map(|i| {
+            format!(
+                "[{},{}]",
+                10.0 + f64::from(i % 300) / 60.0,
+                45.0 + f64::from(i / 300) / 60.0
+            )
+        })
+        .collect();
+    let mut shapes: Vec<(&str, &str)> = points.iter().map(|point| ("Point", point.as_str())).collect();
+    shapes.push(("LineString", "[[9.5,44.7],[15.5,44.7]]"));
+    let bounds = [9.5, 44.5, 15.5, 50.0];
+    let (_dir, file) = drawn_by_hand("-z7", &shapes);
+    let drawn = picture(&file, bounds, vec![plain("shapes", RED)]).await;
+
+    for (longitude, latitude) in [(10.5, 45.5), (10.5, 49.5), (14.5, 45.5), (14.5, 49.5)] {
+        let coloured = (0..5)
+            .flat_map(|east| (0..5).map(move |north| (east, north)))
+            .map(|(east, north)| drawn.at(longitude + f64::from(east) * 0.05, latitude + f64::from(north) * 0.05))
+            .filter(|colour| *colour != LAND && *colour != SEA)
+            .count();
+        assert!(coloured > 20, "{longitude} {latitude}: {coloured}");
+    }
+    assert_eq!(drawn.at(12.5, 44.7), RED);
+}
+
+#[tokio::test]
 async fn a_single_point_is_shown_with_what_is_around_it() {
-    let (_dir, file) = drawn_by_hand(&[("Point", "[15.5,48.5]")]);
+    let (_dir, file) = drawn_by_hand("-z10", &[("Point", "[15.5,48.5]")]);
     let archive = archive(&file).await;
     let png = vector_picture(&archive, [15.5, 48.5, 15.5, 48.5], vec![plain("shapes", RED)], &GROUND)
         .await

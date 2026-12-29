@@ -115,7 +115,8 @@ pub async fn summary(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Va
 /// The photo that stands for the collection of this archive: the first by name that the visitor may open and that nothing
 /// hides from others.
 pub async fn cover(visitor: &Visitor, version_id: Uuid) -> laravel::Result<Option<Image>> {
-    let of_archive = Dataset::versions.exists_where(DatasetVersion::id.eq(version_id));
+    let is_served = DatasetVersion::shown() & DatasetVersion::withdrawn_at.is_null();
+    let of_archive = Dataset::versions.exists_where(DatasetVersion::id.eq(version_id) & is_served);
 
     Image::query()
         .filter(Image::presented_to(visitor) & Image::dataset.exists_where(of_archive))

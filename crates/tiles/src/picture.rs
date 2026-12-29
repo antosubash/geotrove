@@ -17,7 +17,7 @@ use crate::vector::{Archive, VectorError};
 const ROOM: f64 = 0.08;
 /// A picture needs four. More are only read from an archive that starts at a high zoom level.
 const MOST_TILES: usize = 16;
-/// Far more than anyone can tell apart on so few pixels.
+/// Of a file with more shapes in these tiles, some are left out, evenly over all of it.
 const MOST_SHAPES: usize = 50_000;
 /// What a tile counts across if it does not say so.
 const EXTENT: u32 = 4096;
@@ -269,36 +269,61 @@ enum Pass {
 }
 
 fn draw(picture: &mut Pixmap, tiles: &[Piece], paints: &[LayerPaint]) {
-    let mut left = MOST_SHAPES;
+    let mut groups = Vec::new();
     for pass in [Pass::Areas, Pass::Lines, Pass::Points] {
         for paint in paints {
-            for piece in tiles {
-                for layer in piece.layers.iter().filter(|layer| layer.name == paint.name) {
-                    left = draw_layer(picture, piece, layer, paint, pass, left);
-                }
+            let count: usize = shapes(tiles, paint, pass).map(|(.., shapes)| shapes.count()).sum();
+            if count > 0 {
+                groups.push((pass, paint, count));
             }
+        }
+    }
+
+    // Each layer has a share of its own, so that a large one takes nothing from the others.
+    let most = (MOST_SHAPES / groups.len().max(1)).max(1);
+    for (pass, look, count) in groups {
+        let every = count.div_ceil(most);
+        // Goes on from tile to tile, so that none is left out for having few.
+        let mut index = 0;
+        for (piece, layer, shapes) in shapes(tiles, look, pass) {
+            let chosen = shapes.filter(|_| {
+                index += 1;
+                (index - 1) % every == 0
+            });
+            draw_layer(picture, piece, layer, look, pass, chosen);
         }
     }
 }
 
-/// Draws the shapes of one kind, and says how many more may follow.
-fn draw_layer(
+/// The shapes of one kind in a layer, for each tile that has the layer.
+fn shapes<'a>(
+    tiles: &'a [Piece],
+    look: &'a LayerPaint,
+    pass: Pass,
+) -> impl Iterator<Item = (&'a Piece, &'a tile::Layer, impl Iterator<Item = &'a tile::Feature>)> {
+    tiles.iter().flat_map(move |piece| {
+        let layers = piece.layers.iter().filter(|layer| layer.name == look.name);
+
+        layers.map(move |layer| {
+            let shapes = layer.features.iter().filter(move |shape| pass_of(shape) == Some(pass));
+            (piece, layer, shapes)
+        })
+    })
+}
+
+fn draw_layer<'a>(
     picture: &mut Pixmap,
     piece: &Piece,
     layer: &tile::Layer,
     look: &LayerPaint,
     pass: Pass,
-    mut left: usize,
-) -> usize {
+    shapes: impl Iterator<Item = &'a tile::Feature>,
+) {
     let scale = piece.width / f64::from(layer.extent.unwrap_or(EXTENT).max(1));
     let place = |x: f64, y: f64| (piece.left + x * scale, piece.top + y * scale);
     let colour_of = Colours::of(layer, look);
     let (plain, within) = (Transform::identity(), piece.within.as_ref());
-    for feature in layer.features.iter().filter(|feature| pass_of(feature) == Some(pass)) {
-        if left == 0 {
-            break;
-        }
-        left -= 1;
+    for feature in shapes {
         let mut outline = Outline::new(place);
         // A shape that cannot be read is no reason to go without the others.
         if feature.process_geom(&mut outline).is_err() {
@@ -328,8 +353,6 @@ fn draw_layer(
             picture.stroke_path(&path, &paint(colour, 1.0), &stroke(2.0), plain, within);
         }
     }
-
-    left
 }
 
 fn pass_of(feature: &tile::Feature) -> Option<Pass> {

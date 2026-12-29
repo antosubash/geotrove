@@ -1,7 +1,7 @@
 //! The small picture that stands for a dataset in a list.
 mod support;
 
-use app::models::{AccessLog, AgreedAccess, DatasetVersion, Grant, VersionStyle};
+use app::models::{AccessLog, DatasetVersion, Grant, Status, VersionStyle};
 use app::services::pictures::{GROUND_COLOURS, LAYER_COLOURS};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -102,13 +102,14 @@ async fn a_vector_file_is_drawn_as_on_the_map(app: Application) -> laravel::Resu
 
     let layer = json!({
         "layer": "places", "colour": "#010203", "mode": "categories", "by": "name",
-        "stops": [{ "value": "Vienna", "colour": "#aa0011", "label": null }], "label": null, "popup": [],
+        "stops": [{ "value": "Madrid", "colour": "#aa0011", "label": null }], "label": null, "popup": [],
     });
     styled(&version, json!({ "type": "vector", "layers": [layer] })).await?;
     let styled = app.get(url(&version)).acting_as(&owner).await;
-    assert_eq!(colour_at(styled.bytes(), EUROPE, 0.08, VIENNA), "#aa0011");
+    // Far from any other city, which could cover it.
     let madrid = (-3.6853, 40.4020);
-    assert_eq!(colour_at(styled.bytes(), EUROPE, 0.08, madrid), "#010203");
+    assert_eq!(colour_at(styled.bytes(), EUROPE, 0.08, madrid), "#aa0011");
+    assert_eq!(colour_at(styled.bytes(), EUROPE, 0.08, VIENNA), "#010203");
 
     Ok(())
 }
@@ -167,11 +168,7 @@ async fn whoever_may_only_find_a_dataset_gets_no_picture(app: Application) -> la
     let mut dataset = dataset_of(&user().await?).await?;
     let (_dir, file) = elevation();
     let version = raster_version(&app, &dataset, &file).await?;
-    update!(dataset {
-        agreed_access: Some(AgreedAccess::Public),
-        on_request: true,
-    })
-    .await?;
+    update!(dataset { on_request: true }).await?;
 
     app.get(format!("/datasets/{}", dataset.id))
         .acting_as(&user().await?)
@@ -218,13 +215,26 @@ async fn a_collection_shows_its_first_photo_that_nothing_hides(app: Application)
     assert_eq!(etag(&owner).await, shown(&second));
     assert_eq!(AccessLog::query().count().await?, 0);
 
+    // Another archive of the same collection stands for it only while others get that one.
+    let mut later = archive_of(&dataset).await?;
+    assert_eq!(app.get(url(&later)).acting_as(&colleague).await.status(), 200);
+    update!(later {
+        withdrawn_at: laravel::now()
+    })
+    .await?;
+    assert_eq!(app.get(url(&later)).acting_as(&colleague).await.status(), 404);
+
     Ok(())
 }
 
 #[laravel::test]
 async fn a_version_that_is_not_ready_has_no_picture(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
-    let version = version_of(&dataset_of(&owner).await?).await?;
+    let mut version = version_of(&dataset_of(&owner).await?).await?;
+    update!(version {
+        status: Status::Converting
+    })
+    .await?;
 
     assert_eq!(app.get(url(&version)).acting_as(&owner).await.status(), 409);
 
