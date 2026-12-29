@@ -92,7 +92,7 @@ export default function PresentationMap({ layers, view, onLayerEnded, onZoom }: 
             <div
                 ref={element}
                 role="region"
-                aria-label={t('Map')}
+                aria-label={t('Map of the datasets')}
                 className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
             />
         </div>
