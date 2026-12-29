@@ -20,11 +20,14 @@ type PresentationMapProps = {
     onZoom?: (zoom: number) => void;
     /** Gets the map once it is there, for a page that also steers it. */
     onMap?: (map: DrawnMap) => void;
+    /** How tall the map is, where a page has its own need. */
+    height?: string;
 };
 
 export type DrawnMap = Awaited<ReturnType<Loaded['createLayeredMap']>>;
 
-export default function PresentationMap({ layers, view, onLayerEnded, onZoom, onMap }: PresentationMapProps) {
+export default function PresentationMap(props: PresentationMapProps) {
+    const { layers, view, onLayerEnded, onZoom, onMap, height = 'h-[60dvh] min-h-72' } = props;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: DrawnMap }>();
     const [problem, setProblem] = useState<'two-step' | 'failed' | null>(null);
@@ -98,7 +101,7 @@ export default function PresentationMap({ layers, view, onLayerEnded, onZoom, on
                 ref={element}
                 role="region"
                 aria-label={t('Map of the datasets')}
-                className="h-[60dvh] min-h-72 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
+                className={`${height} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700`}
             />
         </div>
     );
