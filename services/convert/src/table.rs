@@ -7,6 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::columns;
 use crate::features;
 use crate::formats::{self, Format};
 use crate::job::{Failure, Tools};
@@ -43,6 +44,8 @@ pub struct Layer<'a> {
     pub shape: &'a str,
     /// Without binary ones: name, type and subtype.
     pub columns: Vec<(String, String, Option<String>)>,
+    /// Each of them as a query of a GeoPackage reads it, under the name [`columns::SOURCE`].
+    pub select: Vec<String>,
     pub crs: Option<Value>,
 }
 
@@ -77,8 +80,9 @@ pub fn from_layer(tools: &Tools, format: Format, layer: Layer, number: usize) ->
     args.extend(["-lco", "SPATIAL_INDEX=NO", "-lco", &fid, "-lco", &geometry]);
     let sql;
     if format == Format::Gpkg {
-        let columns: Vec<String> = [layer.shape].into_iter().chain(taken()).map(quoted).collect();
-        sql = format!("SELECT {} FROM {}", columns.join(", "), quoted(layer.name));
+        let columns: Vec<String> = [quoted(layer.shape)].into_iter().chain(layer.select).collect();
+        let (columns, name) = (columns.join(", "), quoted(layer.name));
+        sql = format!("SELECT {columns} FROM {name} AS {}", columns::SOURCE);
         args.extend(["-sql", &sql]);
     } else {
         args.extend(["-mapFieldType", "Time=String"]);
