@@ -2,9 +2,11 @@ import { Badge, Button, Heading, Modal, Text } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import MapEditor from '@/components/MapEditor';
+import StoryEditor from '@/components/StoryEditor';
 import Status from '@/components/Status';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
+import type { TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import type { Draft } from '@/lib/map-draft';
@@ -16,20 +18,23 @@ interface Props {
     /** The datasets of the draft that the author may open. */
     sources: Source[];
     maps: Record<string, MapVersion>;
+    /** The tables that a chart can ask about, by version. */
+    tables: Record<string, TableLayer[]>;
     choices?: Source[];
 }
 
 /** The draft, and what its author can do with it. */
-export default function Edit({ presentation, content, sources, maps, choices }: Props) {
+export default function Edit({ presentation, content, sources, maps, tables, choices }: Props) {
     const { status } = usePage().props;
     const url = `/presentations/${presentation.id}`;
     const isMap = presentation.kind === 'map';
+    const isStory = presentation.kind === 'story';
 
     const heading = (
         <div>
-            {/* The editor of a map has its title in a field. */}
+            {/* The editors of maps and stories have the title in a field. */}
             <Heading size="xl" level={1} className="wrap-anywhere">
-                {isMap ? t('Your map') : content.title}
+                {isMap ? t('Your map') : isStory ? t('Your story') : content.title}
             </Heading>
             <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Badge size="sm">{t(kindNames[presentation.kind])}</Badge>
@@ -89,7 +94,7 @@ export default function Edit({ presentation, content, sources, maps, choices }: 
 
     return (
         <AppLayout>
-            {!isMap && <Head title={content.title} />}
+            {!isMap && !isStory && <Head title={content.title} />}
 
             <div className="flex max-w-3xl flex-col gap-6">
                 <Status message={status} />
@@ -103,6 +108,19 @@ export default function Edit({ presentation, content, sources, maps, choices }: 
                         content={content}
                         sources={sources}
                         maps={maps}
+                        choices={choices}
+                        heading={heading}
+                        actions={actions}
+                    />
+                ) : isStory ? (
+                    <StoryEditor
+                        key={presentation.id}
+                        id={presentation.id}
+                        revision={presentation.revision}
+                        content={content}
+                        sources={sources}
+                        maps={maps}
+                        tables={tables}
                         choices={choices}
                         heading={heading}
                         actions={actions}
