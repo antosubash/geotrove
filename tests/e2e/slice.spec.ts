@@ -1,5 +1,5 @@
 // The whole first slice in a browser: upload, convert, draw, share, and refuse everyone else.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -264,6 +264,18 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
     });
 });
 
+/** A finger that moves up across the middle of this box. */
+async function swipeUp(session: CDPSession, box: { x: number; y: number; width: number; height: number }) {
+    const x = box.x + box.width / 2;
+    // The top of the box may be out of sight by now.
+    const y = Math.max(box.y + box.height / 2, 20);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 10; step++) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - step * 20 }] });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 /** Puts the lines into a page of another address, and looks at it as someone on a phone would. */
 async function onAnotherWebsite(browser: Browser, lines: string) {
     const website = createServer((_request, response) => {
@@ -288,16 +300,16 @@ async function onAnotherWebsite(browser: Browser, lines: string) {
         await expect(frame.getByRole('link', { name: 'Monthly' })).toBeVisible();
         expect(await frame.locator('html').evaluate((html) => html.scrollWidth - html.clientWidth)).toBeLessThanOrEqual(0);
 
-        // One finger on the map scrolls the website, not the map.
-        const map = (await frame.getByRole('region', { name: 'Map of the dataset' }).boundingBox())!;
+        // One finger on the map scrolls the website, not the map. A frame that is too low for all of it scrolls to
+        // its own end first, so it can take a second swipe.
+        const map = frame.getByRole('region', { name: 'Map of the dataset' });
         const session = await context.newCDPSession(page);
-        await session.send('Input.synthesizeScrollGesture', {
-            x: Math.round(map.x + map.width / 2),
-            y: Math.round(map.y + map.height / 2),
-            yDistance: -200,
-            gestureSourceType: 'touch',
-        });
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
+        await expect
+            .poll(async () => {
+                await swipeUp(session, (await map.boundingBox())!);
+                return page.evaluate(() => window.scrollY);
+            })
+            .toBeGreaterThan(50);
 
         await page.goto((await page.locator('iframe').getAttribute('src'))!);
         await expect(page.getByRole('slider', { name: 'Time step' })).toBeVisible();
