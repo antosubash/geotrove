@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::formats::Format;
 use crate::reader::{self, archive::Member};
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{cover, features, images, netcdf, raster, table, vector};
+use crate::{cover, features, formats, images, netcdf, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -31,6 +31,8 @@ struct Order {
     kind: Kind,
     /// Left out for a GeoTIFF or a GeoPackage.
     format: Option<Format>,
+    /// The columns of longitude and latitude that the owner chose, of a CSV or Parquet file.
+    coordinates: Option<[String; 2]>,
     /// Only for `cover`.
     #[serde(default)]
     photos: Vec<cover::Order>,
@@ -55,6 +57,8 @@ pub enum Failure {
     Refused(String),
     /// It takes more disk space than was set aside.
     TooLarge,
+    /// A table of which no two columns made points. Its owner can choose others.
+    Unplaced { reason: String, columns: Vec<String> },
     /// The worker no longer wants the result.
     Cancelled,
     /// The server is to blame. There is no result, so the worker tries again.
@@ -89,6 +93,11 @@ pub fn run(folder: &Path) {
     let result = match convert(folder) {
         Ok(meta) => json!({"ok": true, "meta": meta}),
         Err(Failure::Refused(reason)) => refused(&reason),
+        Err(Failure::Unplaced { reason, columns }) => {
+            let mut result = refused(&reason);
+            result["columns"] = json!(columns);
+            result
+        }
         Err(Failure::TooLarge) => refused("This file needs far more disk space than its size suggests"),
         Err(Failure::Cancelled) => return log(folder, "cancelled"),
         Err(Failure::Broken(error)) => return log(folder, format!("gave up, {error}")),
@@ -109,6 +118,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
         deadline: Cell::new(Instant::now() + time_limit),
         space: Cell::new(SMALL_FILES),
         unpacked: Cell::new(None),
+        chosen: order.coordinates.clone(),
     };
     fs::create_dir(tools.work().join("tmp"))?;
 
@@ -147,10 +157,15 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             )
         }
         Kind::Vector => {
-            let plan = vector::plan(&tools, format.unwrap_or(Format::Gpkg))?;
-            tools.wait_for_space(plan.bytes)?;
-            let meta = vector::convert(&tools, &plan)?;
-            vector::write_tables(&tools, &plan, &meta)?;
+            let format = format.unwrap_or(Format::Gpkg);
+            let made = (|| {
+                let plan = vector::plan(&tools, format)?;
+                tools.wait_for_space(plan.bytes)?;
+                let meta = vector::convert(&tools, &plan)?;
+                vector::write_tables(&tools, &plan, &meta)?;
+                Ok(meta)
+            })();
+            let meta = made.map_err(|failure| formats::with_columns(&tools, format, failure))?;
             tables = meta.layers();
             (to_value(meta)?, vec![vector::OUTPUT.to_owned()])
         }
@@ -188,9 +203,14 @@ pub struct Tools {
     space: Cell<u64>,
     /// How many bytes were unpacked from an archive. Then the job reads them instead of `source/`.
     unpacked: Cell<Option<u64>>,
+    chosen: Option<[String; 2]>,
 }
 
 impl Tools {
+    pub fn chosen(&self) -> Option<&[String; 2]> {
+        self.chosen.as_ref()
+    }
+
     pub fn source(&self) -> PathBuf {
         match self.unpacked.get() {
             None => self.folder.join("source"),
@@ -303,6 +323,7 @@ impl Tools {
             deadline: Cell::new(Instant::now() + Duration::from_mins(1)),
             space: Cell::new(space),
             unpacked: Cell::new(None),
+            chosen: None,
         }
     }
 

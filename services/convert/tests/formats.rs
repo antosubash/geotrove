@@ -199,14 +199,6 @@ fn files_of_the_new_formats_that_cannot_be_read_are_refused() {
             "This file is not valid text (UTF-8). Save it as UTF-8 and upload it again",
         ),
         (
-            fixture("no-columns.csv"),
-            "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y",
-        ),
-        (
-            fixture("no-coordinates.csv"),
-            "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
-        ),
-        (
             fixture("truncated.parquet"),
             "This file is damaged or is not a Parquet file",
         ),
@@ -215,6 +207,27 @@ fn files_of_the_new_formats_that_cannot_be_read_are_refused() {
             "This file is damaged or is not a Parquet file",
         ),
     ]);
+    refuses_with_columns(
+        &converter,
+        &fixture("no-columns.csv"),
+        "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y",
+        &["name", "height"],
+    );
+    let header = std::fs::read_to_string(fixture("no-coordinates.csv")).unwrap();
+    let header: Vec<&str> = header.lines().next().unwrap().split(',').collect();
+    refuses_with_columns(
+        &converter,
+        &fixture("no-coordinates.csv"),
+        "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
+        &header,
+    );
+}
+
+/// A refusal that another choice of columns may answer names them.
+fn refuses_with_columns(converter: &Converter, file: &std::path::Path, reason: &str, columns: &[&str]) {
+    let result = converter.convert(file).result();
+    let expected = json!({"ok": false, "reason": reason, "columns": columns});
+    assert_eq!(result, expected, "{}", file.display());
 }
 
 /// A GeoParquet file with one point for each of two rows.
@@ -302,11 +315,6 @@ fn geoparquet_that_says_too_little_is_refused() {
     let converter = Converter::start();
     let system = "This file has no coordinate system";
     converter.refuses(&[
-        // Without what GeoParquet says, only columns of coordinates can place the rows.
-        (
-            parquet("no-geo.parquet", None),
-            "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y",
-        ),
         (
             parquet("null-crs.parquet", Some(geo(json!({"encoding": "WKB", "crs": null})))),
             system,
@@ -321,6 +329,14 @@ fn geoparquet_that_says_too_little_is_refused() {
             "This GeoParquet file stores shapes in a way that is not supported. Save them as WKB",
         ),
     ]);
+    // Without what GeoParquet says, only columns of coordinates can place the rows.
+    let columns = ["shape", "count", "photo", "list"];
+    refuses_with_columns(
+        &converter,
+        &parquet("no-geo.parquet", None),
+        "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y",
+        &columns,
+    );
 }
 
 #[test]
@@ -366,10 +382,13 @@ fn coordinates_stored_as_bytes_are_read_as_text_and_yes_or_no_places_nothing() {
     assert_close(&attempt.meta()["bounds"], &[5.0, 1.0, 15.4, 47.1], 0.001);
 
     let flags = || -> ArrayRef { Arc::new(BooleanArray::from(vec![true, false])) };
-    converter.refuses(&[(
-        written("flags.parquet", [("lon", flags()), ("lat", flags())], None),
+    let file = written("flags.parquet", [("lon", flags()), ("lat", flags())], None);
+    refuses_with_columns(
+        &converter,
+        &file,
         "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
-    )]);
+        &["lon", "lat"],
+    );
 }
 
 /// Rows without coordinates are still in the attribute table, however little room they take in the file.
@@ -576,4 +595,60 @@ fn every_encoding_that_gdal_knows_is_read() {
     let converter = Converter::start();
     let attempt = converter.convert(&fixture("gbk-cpg.shp.zip"));
     assert_eq!(first_tile(&attempt)[0].1[0]["properties"]["city"], "东京");
+}
+
+#[test]
+fn columns_of_other_names_can_be_chosen() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let csv = folder.path().join("places.csv");
+    std::fs::write(&csv, "Ort;Länge;Breite\nWien;16,37;48,21\nGraz;15,44;47,07\n").unwrap();
+    let parquet = written(
+        "places.parquet",
+        [
+            ("east", Arc::new(Float64Array::from(vec![16.37])) as ArrayRef),
+            ("north", Arc::new(Float64Array::from(vec![48.21])) as ArrayRef),
+        ],
+        None,
+    );
+    let files = [
+        (
+            csv,
+            "source.csv",
+            "csv",
+            ["Länge", "Breite"],
+            json!(["Ort", "Länge", "Breite"]),
+            2,
+        ),
+        (
+            parquet,
+            "source.parquet",
+            "parquet",
+            ["east", "north"],
+            json!(["east", "north"]),
+            1,
+        ),
+    ];
+
+    for (number, (file, source, format, chosen, columns, rows)) in files.into_iter().enumerate() {
+        let order = json!({"kind": "vector", "format": format});
+        let attempt = converter.hand_over_all(&format!("{number}-first"), &[(&file, source)], &order);
+        attempt.go();
+        let result = attempt.result();
+        assert_eq!(result["ok"], false, "{result}");
+        assert_eq!(result["columns"], columns);
+
+        let order = json!({"kind": "vector", "format": format, "coordinates": chosen});
+        let attempt = converter.hand_over_all(&format!("{number}-chosen"), &[(&file, source)], &order);
+        attempt.go();
+        let meta = attempt.meta();
+        assert_eq!(meta["layers"][0]["coordinates"], json!(chosen));
+        assert_eq!(meta["layers"][0]["source"]["rows"], rows);
+
+        // Columns whose values are no degrees give the choice again.
+        let order = json!({"kind": "vector", "format": format, "coordinates": ["gone", chosen[1]]});
+        let attempt = converter.hand_over_all(&format!("{number}-gone"), &[(&file, source)], &order);
+        attempt.go();
+        assert_eq!(attempt.result()["columns"], columns);
+    }
 }

@@ -85,6 +85,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(mark_robots);
             // A style names layers, columns and values of a file, which match only with their spaces.
             middleware.replace(TrimStrings::except([
+                "longitude_column",
+                "latitude_column",
                 "layers.*.layer",
                 "layers.*.by",
                 "layers.*.label",

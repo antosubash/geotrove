@@ -2,7 +2,7 @@ use laravel::http::middleware::CacheHeaders;
 use laravel::prelude::*;
 
 use crate::http::handlers::api::questions;
-use crate::http::handlers::{downloads, exports, releases, rows, styles, tiles, values, withdrawals};
+use crate::http::handlers::{coordinates, downloads, exports, releases, rows, styles, tiles, values, withdrawals};
 use crate::http::middleware::{limit_guest_downloads, limit_guest_tiles};
 
 pub fn routes(route: &mut Router) {
@@ -26,6 +26,7 @@ pub fn routes(route: &mut Router) {
         .middleware(limit_guest_downloads)
         .middleware(CacheHeaders::new().private().no_cache());
 
+    route.post("/versions/{version}/coordinates", coordinates::store);
     route.post("/versions/{version}/release", releases::store);
     route.post("/versions/{version}/withdraw", withdrawals::store);
     route.delete("/versions/{version}/withdraw", withdrawals::destroy);
