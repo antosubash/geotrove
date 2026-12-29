@@ -60,5 +60,9 @@
         "right": "find",
         "version": "raster",
         "answer": 200
+    },
+    "GET /datasets/{dataset}/usage": {
+        "right": "manage",
+        "answer": 200
     }
 }

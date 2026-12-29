@@ -16,7 +16,7 @@ use crate::services::large_files::LargeFiles;
 use crate::services::scratch::Scratch;
 use crate::services::{
     accounts, conversions, covering, deletions, images, imports, invitations, leftovers, originals, proposals, reports,
-    uploads, warnings,
+    uploads, usage, warnings,
 };
 
 #[schedule::tasks]
@@ -26,6 +26,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("proposals:clean").daily().without_overlapping();
     schedule.command("reports:tell").daily_at("06:00").without_overlapping();
     schedule.command("leftovers:clean").daily().without_overlapping();
+    schedule.command("usage:count").daily_at("01:00").without_overlapping();
     schedule.command("conversions:clean").hourly().without_overlapping();
     schedule.command("deletions:clean").hourly().without_overlapping();
     schedule
@@ -71,6 +72,15 @@ pub async fn clean_leftovers(console: &mut Console) -> laravel::Result<()> {
         "Failed jobs removed: {}. Ended invitations removed: {}.",
         removed.failed_jobs, removed.invitations
     ));
+
+    Ok(())
+}
+
+/// Count how often datasets were opened and downloaded on the days that are over.
+#[command("usage:count")]
+pub async fn count_usage(console: &mut Console) -> laravel::Result<()> {
+    usage::count().await?;
+    console.success("Counted.");
 
     Ok(())
 }

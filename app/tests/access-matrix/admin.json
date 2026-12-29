@@ -105,5 +105,9 @@
             "gigabytes": 5
         },
         "answer": "302 /"
+    },
+    "GET /admin/usage": {
+        "right": "administer",
+        "answer": 200
     }
 }

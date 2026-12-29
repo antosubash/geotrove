@@ -43,6 +43,7 @@ pub mod tiles;
 pub mod tokens;
 pub mod turns;
 pub mod uploads;
+pub mod usage;
 pub mod versions;
 pub mod warnings;
 pub mod wmts;

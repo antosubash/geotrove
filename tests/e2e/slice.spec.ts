@@ -151,6 +151,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await expect(page.getByRole('region', { name: 'Map of the dataset' })).toBeInViewport({ ratio: 0.9 });
         await fits(page, `${path}/versions/1`);
         await fits(page, `${path}/log`);
+        await fits(page, `${path}/usage`);
         await expect(page.getByRole('cell', { name: 'colleague' }).first()).toBeVisible();
         // The second file is a vector file, which has a table of its own.
         await fits(page, new URL(shared[1]!.url).pathname);

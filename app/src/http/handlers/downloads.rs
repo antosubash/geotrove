@@ -13,8 +13,8 @@ use laravel::stream::{Stream, try_stream};
 
 use crate::models::{AccessLog, Action, Attachment, DatasetVersion, User};
 use crate::policies::Visitor;
-use crate::services::groups;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::{groups, usage};
 
 /// Sends the original, or the part of it that the browser still misses.
 pub async fn show(
@@ -88,6 +88,7 @@ async fn send(
             through: visitor.through().way(),
             token_id: visitor.token_id(),
             details: groups::way_in(&visitor, version.dataset_id).await?,
+            robot: usage::by_robot(),
         })
         .await?;
     }

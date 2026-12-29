@@ -1947,5 +1947,19 @@
     "“:title” becomes public as soon as its project is.": "„:title“ wird öffentlich, sobald das Projekt es ist.",
     "“:title” has been changed.": "„:title“ wurde geändert.",
     "“:title” has been deleted.": "„:title“ wurde gelöscht.",
-    "“:title” is public now.": "„:title“ ist jetzt öffentlich."
+    "“:title” is public now.": "„:title“ ist jetzt öffentlich.",
+    "Opened: :opens. Downloaded: :downloads. Counted each night.": "Geöffnet: :opens. Heruntergeladen: :downloads. Wird jede Nacht gezählt.",
+    "See each month": "Monate ansehen",
+    "Browser": "Browser",
+    "Scripts": "Skripte",
+    "Assistants": "Assistenten",
+    "Nothing has been counted yet.": "Es wurde noch nichts gezählt.",
+    "Openings": "Aufrufe",
+    "Downloads": "Downloads",
+    "Month": "Monat",
+    "Usage of :title": "Nutzung von :title",
+    "Usage": "Nutzung",
+    "Counted each night from the access log, for the days before. An opening is one person, script or guest in one hour, and a download one person and version on one day. Your own use and search engines are not counted.": "Wird jede Nacht für die Tage davor aus dem Zugriffsprotokoll gezählt. Ein Aufruf ist eine Person, ein Skript oder ein Gast in einer Stunde, ein Download eine Person und eine Version an einem Tag. Ihre eigene Nutzung und Suchmaschinen werden nicht gezählt.",
+    "All datasets and collections together, counted each night from their access logs. What owners did themselves, search engines and administrators who opened a dataset for an hour are not counted.": "Alle Datensätze und Sammlungen zusammen, jede Nacht aus ihren Zugriffsprotokollen gezählt. Nicht gezählt werden die Nutzung durch die Eigentümerinnen und Eigentümer selbst, Suchmaschinen und Administratoren, die einen Datensatz für eine Stunde geöffnet haben.",
+    "If a search engine asks, the line says so, without its name. The software counts from this log how often each dataset was opened and downloaded on each day, without any names. The owner sees those numbers, everyone who can open a public dataset sees its totals, and administrators see only the totals of all datasets.": "Fragt eine Suchmaschine an, steht das in der Zeile, ohne ihren Namen. Die Software zählt aus diesem Protokoll ohne Namen, wie oft jeder Datensatz an jedem Tag geöffnet und heruntergeladen wurde. Wem der Datensatz gehört, sieht diese Zahlen, wer einen öffentlichen Datensatz öffnen kann, sieht ihre Summen, und die Administration sieht nur die Summen aller Datensätze."
 }

@@ -19,6 +19,7 @@ use crate::services::exports::{Exports, Pieces};
 use crate::services::facts;
 use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::questions;
+use crate::services::usage;
 
 #[laravel::query]
 struct Which {
@@ -136,6 +137,7 @@ async fn send(
         bytes_from: Some(0),
         through: visitor.through().way(),
         token_id: visitor.token_id(),
+        robot: usage::by_robot(),
     })
     .await?;
 
