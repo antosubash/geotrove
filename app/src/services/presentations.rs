@@ -26,12 +26,33 @@ use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::presentation_checks::{self as checks, Change};
 use crate::services::questions;
-use crate::services::reviews;
+use crate::services::reviews::{self, Wanted};
 use crate::services::tiles::Tiles;
 
-/// What this reader gets of a content. Nothing in the answer says that something was left out, or how much. The only
-/// function that makes it, for each way in.
-pub async fn shown_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
+/// What this reader gets of a presentation, if anything is published. Nothing in the answer says that something was left
+/// out, or how much. The only function that makes it, for each way in.
+pub async fn shown_to(visitor: &Visitor, presentation: &Presentation) -> laravel::Result<Option<Content>> {
+    let Some(mut content) = presentation.published_content()? else {
+        return Ok(None);
+    };
+    if let Some(approved) = presentation.approved_parts()? {
+        let in_full = Presentation::id.eq(presentation.id) & Presentation::read_in_full_by(visitor);
+        if !Presentation::query().filter(in_full).exists().await? {
+            // A dataset that has opened since the review does not take with it what nobody has approved.
+            content.keep_parts(&approved);
+        }
+    }
+
+    Ok(Some(opened_to(visitor, content).await?))
+}
+
+/// What everyone would get of a draft, for whoever reviews it.
+pub async fn seen_by_guests(draft: Content) -> laravel::Result<Content> {
+    opened_to(&Visitor::in_browser(None), draft).await
+}
+
+/// The content without the parts that this visitor may not open.
+async fn opened_to(visitor: &Visitor, content: Content) -> laravel::Result<Content> {
     let mut content = with_only(DatasetVersion::presented_to(visitor), content).await?;
     content.drop_empty();
 
@@ -223,6 +244,7 @@ pub async fn save(
         })
         .await?;
         note_versions(&presentation).await?;
+        reviews::end_for_presentation(id).await?;
 
         Ok(presentation)
     })
@@ -290,31 +312,99 @@ pub async fn open_to_assistants(visitor: &Visitor, id: Uuid, open: bool) -> lara
     .await
 }
 
-/// Shows the draft to whoever sees the project, instead of what was published before.
+/// Shows the draft to whoever sees the project, instead of what was published before. While a group reviews what goes to
+/// everyone, that needs `send` in a public project.
 pub async fn publish(visitor: &Visitor, id: Uuid, project_id: Uuid, revision: i32) -> laravel::Result<()> {
+    publish_as(visitor, id, project_id, revision, Approval::Missing).await?;
+
+    Ok(())
+}
+
+/// Asks the reviewers to publish the draft, or publishes it at once if nobody has to look at it. Returns whether it is
+/// published.
+pub async fn send(
+    visitor: &Visitor,
+    id: Uuid,
+    project_id: Uuid,
+    revision: i32,
+    note: Option<&str>,
+) -> laravel::Result<bool> {
+    publish_as(visitor, id, project_id, revision, Approval::Asked(note)).await
+}
+
+/// What `publish` does once someone has approved the draft. `parts` holds the ids of those that this person saw.
+pub async fn publish_reviewed(
+    author: &Visitor,
+    id: Uuid,
+    project_id: Uuid,
+    revision: i32,
+    parts: Value,
+) -> laravel::Result<()> {
+    publish_as(author, id, project_id, revision, Approval::Given(parts)).await?;
+
+    Ok(())
+}
+
+/// Whether someone else has looked at what everyone gets.
+enum Approval<'a> {
+    Missing,
+    /// The author sends it, with a note.
+    Asked(Option<&'a str>),
+    Given(Value),
+}
+
+async fn publish_as(
+    visitor: &Visitor,
+    id: Uuid,
+    project_id: Uuid,
+    revision: i32,
+    approval: Approval<'_>,
+) -> laravel::Result<bool> {
     db::transaction(async |_| {
         // Whoever deletes the project or changes it waits, or has done so before the next question.
         let held = Project::query().filter(Project::id.eq(project_id)).lock_for_update();
         held.first().await?;
         let mut presentation = Presentation::locked_or_404(id, Presentation::written_by(visitor)).await?;
         let theirs = Project::id.eq(project_id) & Project::contributed_by(visitor);
-        if !Project::query().filter(theirs).exists().await? {
+        let Some(project) = Project::query().filter(theirs).first().await? else {
             // The same for a project that is hidden from them.
             invalid!(project => lang::get!("There is no project with this id that you can publish in."));
-        }
+        };
         if presentation.revision != revision {
             invalid!(revision => lang::get!("The draft has changed in the meantime. Look at it again before you publish it."));
         }
+
+        let is_public = project.access == ProjectAccess::Public;
+        let reviewers = reviews::reviewers().await?;
+        let approved = match (&approval, &reviewers) {
+            (Approval::Given(parts), _) if is_public => Some(parts.clone()),
+            (Approval::Given(_), _) => {
+                invalid!(project => lang::get!("The project is not open to everyone any more."))
+            }
+            (Approval::Missing, Some(reviewers)) if is_public => invalid!(review => reviews::needed(reviewers)),
+            (Approval::Asked(note), Some(_)) if is_public => {
+                let author = visitor.account().ok_or_else(|| laravel::abort(404))?;
+                let wanted = Wanted::Publish { project_id, revision };
+                reviews::send(author, &presentation, &wanted, *note).await?;
+                return Ok(false);
+            }
+            _ => None,
+        };
         update!(presentation {
             project_id: project_id,
             published: presentation.draft.clone(),
             published_at: laravel::now(),
             // While a group reviews, only its approval says so.
-            for_everyone: reviews::reviewers().await?.is_none(),
+            for_everyone: approved.is_some() || reviewers.is_none(),
+            reviewed_at: approved.as_ref().map(|_| Timestamp::from(laravel::now())),
+            reviewed_parts: approved,
         })
         .await?;
+        // It may have been sent while someone had to look at it, or for another project.
+        reviews::end_for_presentation(id).await?;
+        note_versions(&presentation).await?;
 
-        note_versions(&presentation).await
+        Ok(true)
     })
     .await
 }
@@ -326,6 +416,8 @@ async fn end(presentation: &mut Presentation) -> laravel::Result<()> {
         published: None::<Value>,
         published_at: None::<Timestamp>,
         for_everyone: false,
+        reviewed_at: None::<Timestamp>,
+        reviewed_parts: None::<Value>,
     })
     .await?;
 
@@ -336,6 +428,8 @@ async fn end(presentation: &mut Presentation) -> laravel::Result<()> {
 pub async fn take_down(visitor: &Visitor, id: Uuid) -> laravel::Result<()> {
     db::transaction(async |_| {
         let mut presentation = Presentation::locked_or_404(id, Presentation::taken_down_by(visitor)).await?;
+        // Or an approval would put it back.
+        reviews::end_for_presentation(id).await?;
         end(&mut presentation).await
     })
     .await
@@ -370,7 +464,9 @@ pub async fn end_in_project(project_id: Uuid) -> laravel::Result<()> {
 pub async fn hold_back_unreviewed(project: &Project, access: ProjectAccess) -> laravel::Result<()> {
     let opens = access == ProjectAccess::Public && project.access != ProjectAccess::Public;
     if opens && reviews::reviewers().await?.is_some() {
-        let there = Presentation::project_id.eq(project.id) & Presentation::for_everyone.eq(true);
+        let there = Presentation::project_id.eq(project.id)
+            & Presentation::for_everyone.eq(true)
+            & Presentation::reviewed_at.is_null();
         let held = Presentation::query().filter(there).order_by(Presentation::id.asc());
         let ids = held.lock_for_update().get().await?.into_iter().map(|found| found.id);
         update!(Presentation::query().filter(Presentation::id.is_in(ids.collect::<Vec<_>>())) {
@@ -380,6 +476,15 @@ pub async fn hold_back_unreviewed(project: &Project, access: ProjectAccess) -> l
     }
 
     Ok(())
+}
+
+/// Whether its project is open to everyone, and it is not, because nobody has approved it.
+pub async fn waits_for_everyone(presentation: &Presentation) -> laravel::Result<bool> {
+    let held_back = Presentation::id.eq(presentation.id)
+        & Presentation::for_everyone.eq(false)
+        & Presentation::project.exists_where(Project::access.eq(ProjectAccess::Public));
+
+    Presentation::query().filter(held_back).exists().await
 }
 
 /// Removes every part that names one of these versions from all drafts and all that is published: a style can hold values
@@ -440,6 +545,7 @@ async fn remove_from(presentations: Vec<Presentation>, versions: &[Uuid]) -> lar
         })
         .await?;
         note_versions(&presentation).await?;
+        reviews::end_for_presentation(presentation.id).await?;
     }
 
     Ok(())
@@ -476,6 +582,7 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
         })
         .await?;
         note_versions(&presentation).await?;
+        reviews::end_for_presentation(presentation.id).await?;
     }
 
     Ok(())

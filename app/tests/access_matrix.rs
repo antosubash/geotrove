@@ -25,8 +25,8 @@
 //! - `public` is true if a name in braces in the address says nothing about a dataset. All other such
 //!   addresses hide what the name stands for, so they need a right. It is also true for a proposal of an assistant,
 //!   which one person can open whatever rights others have to its dataset. `proposals.rs` checks who that is. The same
-//!   holds for a request for access that someone takes back, in `access_requests.rs`, and for the decision about a
-//!   review, in `reviews.rs`.
+//!   holds for a request for access that someone takes back, in `access_requests.rs`, for the decision about a review, in
+//!   `reviews.rs`, and for the draft that a reviewer reads, in `presentation_reviews.rs`.
 //! - `send` is the body of the request.
 //! - `upload` is true for the routes that an assistant needs only the right to upload for, or to have created the
 //!   dataset, before the owner lets assistants read it.

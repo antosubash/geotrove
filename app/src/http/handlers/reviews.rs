@@ -1,13 +1,18 @@
 use laravel::auth::Auth;
-use laravel::inertia::{self, props};
+use laravel::container::Inject;
+use laravel::inertia::{self, Page, props};
 use laravel::lang;
 use laravel::pagination;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use serde_json::json;
 
 use crate::models::{Review, User};
 use crate::policies::Visitor;
+use crate::services::large_files::LargeFiles;
+use crate::services::presentations;
 use crate::services::reviews::{self, Decision};
+use crate::services::tiles::Tiles;
 
 /// What waits for this person.
 pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
@@ -24,9 +29,36 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
     Ok(inertia::render("reviews/index", props! { reviews }).into_response())
 }
 
+/// The draft of a map, a story or a dashboard that waits for this person, as a guest would get it. A dataset that waits has
+/// its own page.
+pub async fn show(
+    auth: Auth<User>,
+    Params(id): Params<Uuid>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+) -> laravel::Result<Page> {
+    let review = Review::decidable_or_404(&auth, id).await?;
+    let (presentation, content, review) = reviews::draft_in(&review).await?;
+    let guest = Visitor::in_browser(None);
+    let sources = presentations::sources(&guest, &content).await?;
+    let maps = presentations::maps(&guest, &content, &tiles, &files).await?;
+
+    Ok(inertia::render(
+        "reviews/show",
+        props! {
+            review,
+            "presentation" => json!({ "id": presentation.id, "kind": presentation.kind }),
+            content,
+            sources,
+            maps,
+        },
+    ))
+}
+
 pub async fn decide(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let review = Review::decidable_or_404(&auth, id).await?;
+    let is_about_draft = review.presentation_id.is_some();
     let decision = request.validate::<Decision>().await?;
     let status = if decision.is_approval() {
         lang::get!("Approved. It is done as the owner asked.")
@@ -35,7 +67,14 @@ pub async fn decide(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     };
     reviews::decide(&Visitor::of(&auth).await?, &review, decision).await?;
 
-    Ok(Redirect::back().with("status", status))
+    // The page of a draft is gone with the decision.
+    let next = if is_about_draft {
+        redirect!(index)
+    } else {
+        Redirect::back()
+    };
+
+    Ok(next.with("status", status))
 }
 
 /// Lets the owner take back what nobody has decided yet.

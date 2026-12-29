@@ -399,27 +399,26 @@ async fn with_reviewers_everyone_waits_for_an_approval(app: Application) -> lara
 
     let form = format!("/presentations/{}/publish", it.made.id);
     let page = app.get(&form).acting_as(&it.author).await;
-    page.assert_inertia().equals("is_reviewed", false);
+    page.assert_inertia().equals("reviewers", ());
     let group = group_of(&[&user().await?]).await?;
-    let reviewers = Reviewers::try_from(group.name).expect("a name");
+    let reviewers = Reviewers::try_from(group.name.clone()).expect("a name");
     feature::activate_with(settings::reviewers, reviewers).await?;
     let page = app.get(&form).acting_as(&it.author).await;
-    page.assert_inertia().equals("is_reviewed", true);
+    page.assert_inertia().equals("reviewers", group.name.as_str());
     // It was published while nobody reviewed, and a project that opens now does not take it along.
     projects::change(&project, project.name.clone(), ProjectAccess::Public).await?;
     project = Project::find_or_fail(project.id).await?;
     assert_eq!(project.access, ProjectAccess::Public);
     publish(&app, &it.made, &it.author, project.id, 0)
         .await
-        .assert_valid(&[]);
+        .assert_invalid(&["review"]);
+    assert!(now(&it.made).await?.published.is_none());
 
-    for made in [&before, &it.made] {
-        assert!(!now(made).await?.for_everyone);
-        let address = format!("/presentations/{}", made.id);
-        app.get(&address).await.assert_not_found();
-        app.get(&address).acting_as(&user().await?).await.assert_not_found();
-        app.get(&address).acting_as(&it.author).await.assert_ok();
-    }
+    assert!(!now(&before).await?.for_everyone);
+    let address = format!("/presentations/{}", before.id);
+    app.get(&address).await.assert_not_found();
+    app.get(&address).acting_as(&user().await?).await.assert_not_found();
+    app.get(&address).acting_as(&it.author).await.assert_ok();
 
     Ok(())
 }

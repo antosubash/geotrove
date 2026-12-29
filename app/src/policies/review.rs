@@ -1,4 +1,4 @@
-//! Which datasets wait for someone to look at them before everyone gets them, and who may do that.
+//! What waits for someone to look at it before everyone gets it, and who may do that.
 
 use laravel::auth::Auth;
 use laravel::db::Condition;
@@ -6,7 +6,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{Dataset, Group, Review, User};
+use crate::models::{Dataset, Group, Presentation, Review, User};
 
 impl Review {
     /// Nobody has decided yet.
@@ -14,9 +14,13 @@ impl Review {
         Review::approved.is_null()
     }
 
-    /// The ones that this visitor decides about. `Dataset::reviewed_by` lets them see each dataset until then.
+    /// The ones that this visitor decides about. `Dataset::reviewed_by` lets them see each dataset until then, and the
+    /// page of the review shows them the draft of a presentation.
     pub fn waits_for(visitor: &Visitor) -> Condition {
-        Self::sent_to(visitor) & Review::dataset.exists_where(Dataset::reviewed_by(visitor))
+        let of_datasets = Review::dataset.exists_where(Dataset::reviewed_by(visitor));
+        let of_presentations = Review::presentation.exists_where(Presentation::reviewed_by(visitor));
+
+        Self::sent_to(visitor) & (of_datasets | of_presentations)
     }
 
     /// Those that wait for a group of this visitor. Never for an administrator, who chooses who is in a group, and never
@@ -31,13 +35,19 @@ impl Review {
     }
 
     pub async fn decidable_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        Self::matching_or_404(id, Self::waits_for(&Visitor::of(auth).await?)).await
+        Self::waiting_or_404(&Visitor::of(auth).await?, id).await
     }
 
-    /// For the owner of the dataset, also once someone has decided.
+    pub async fn waiting_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
+        Self::matching_or_404(id, Self::waits_for(visitor)).await
+    }
+
+    /// For the owner of the dataset or the author of the presentation, also once someone has decided.
     pub async fn managed_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {
-        let managed = Dataset::managed_by(&Visitor::of(auth).await?);
-        Self::matching_or_404(id, Review::dataset.exists_where(managed)).await
+        let visitor = Visitor::of(auth).await?;
+        let theirs = Review::dataset.exists_where(Dataset::managed_by(&visitor))
+            | Review::presentation.exists_where(Presentation::written_by(&visitor));
+        Self::matching_or_404(id, theirs).await
     }
 
     async fn matching_or_404(id: Uuid, condition: Condition) -> laravel::Result<Self> {

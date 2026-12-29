@@ -13,6 +13,7 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
 use crate::services::{presentation_checks, presentation_reach, presentations, projects, reviews};
+use crate::settings::Reviewers;
 use crate::validation::Storable;
 
 const PER_PAGE: u64 = 20;
@@ -43,6 +44,11 @@ pub struct Publishing {
     /// The author has seen who gets it, and what they will miss.
     #[serde(default)]
     confirmed: bool,
+    /// The author sends it to the reviewers, who get the draft, in case someone has to look at it first.
+    #[serde(default)]
+    review: bool,
+    #[validate(max_length(1000), Storable)]
+    review_note: Option<String>,
 }
 
 /// What an author types to find a dataset for their map.
@@ -92,10 +98,10 @@ pub async fn show(
 ) -> laravel::Result<Response> {
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::visible_or_own_or_404(&visitor, id).await?;
-    let (Some(published), Some(project_id)) = (presentation.published_content()?, presentation.project_id) else {
+    let shown = presentations::shown_to(&visitor, &presentation).await?;
+    let (Some(content), Some(project_id)) = (shown, presentation.project_id) else {
         return Ok(redirect!(edit, id).into_response());
     };
-    let content = presentations::shown_to(&visitor, published).await?;
     let author = User::find_or_fail(presentation.author_id).await?;
     let sources = presentations::sources(&visitor, &content).await?;
     let maps = presentations::maps(&visitor, &content, &tiles, &files).await?;
@@ -118,6 +124,8 @@ pub async fn show(
             maps,
             is_author,
             can_take_down,
+            // The author can change that: everyone could see the project, but not this.
+            "waits_for_everyone" => is_author && presentations::waits_for_everyone(&presentation).await?,
         },
     )
     .into_response())
@@ -154,6 +162,10 @@ pub async fn edit(
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
     };
+    let review = {
+        let presentation = presentation.clone();
+        inertia::lazy(async move || reviews::last_of_presentation(&presentation).await)
+    };
     let choices = inertia::optional(async move || presentations::choices(&visitor, &search.q).await);
 
     Ok(inertia::render(
@@ -171,6 +183,7 @@ pub async fn edit(
             tables => tables,
             maps => maps,
             choices => choices,
+            review => review,
         },
     ))
 }
@@ -247,7 +260,8 @@ pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
             "project" => current,
             projects,
             used,
-            "is_reviewed" => reviews::reviewers().await?.is_some(),
+            "reviewers" => reviews::reviewers().await?.as_ref().map(Reviewers::group),
+            "review" => reviews::last_of_presentation(&presentation).await?,
         },
     ))
 }
@@ -259,9 +273,21 @@ pub async fn publish(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
     if !form.confirmed {
         invalid!(confirmed => lang::get!("Confirm that these people may see it."));
     }
-    presentations::publish(&visitor, id, form.project, form.revision).await?;
+    let is_published = if form.review {
+        presentations::send(&visitor, id, form.project, form.revision, form.review_note.as_deref()).await?
+    } else {
+        presentations::publish(&visitor, id, form.project, form.revision).await?;
+        true
+    };
 
-    Ok(redirect!(show, id).with("status", lang::get!("Published.")))
+    Ok(if is_published {
+        redirect!(show, id).with("status", lang::get!("Published."))
+    } else {
+        redirect!(edit, id).with(
+            "status",
+            lang::get!("Sent for review. Everyone gets it once someone has approved it."),
+        )
+    })
 }
 
 /// For its author, who keeps the draft, and for the owner of the project, who sees nothing of it afterwards.

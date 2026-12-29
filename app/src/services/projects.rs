@@ -41,6 +41,9 @@ pub async fn change(project: &Project, name: String, access: ProjectAccess) -> l
             invalid!(access => reason);
         }
         presentations::hold_back_unreviewed(&project, access).await?;
+        if access != ProjectAccess::Public {
+            reviews::end_publishing_in(project.id).await?;
+        }
         update!(project {
             name: name.clone(),
             access: access,
