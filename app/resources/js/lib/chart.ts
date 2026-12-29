@@ -19,6 +19,19 @@ export interface Question {
     limit?: number | null;
 }
 
+/**
+ * The same text for the same question, however it is written. The server gives back a saved one with every field that
+ * was left out, and in an order of its own.
+ */
+export function questionKey(question: Question): string {
+    return JSON.stringify(question, (_, value: unknown) => {
+        if (value === null || value === false || (Array.isArray(value) && value.length === 0)) return undefined;
+        if (typeof value !== 'object' || Array.isArray(value)) return value;
+
+        return Object.fromEntries(Object.entries(value as object).sort(([a], [b]) => a.localeCompare(b)));
+    });
+}
+
 /** Dates, infinity and very large whole numbers are texts, and an empty value is `null`. */
 export type Cell = string | number | boolean | null;
 

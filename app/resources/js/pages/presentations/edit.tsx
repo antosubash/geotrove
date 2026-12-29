@@ -1,8 +1,9 @@
 import { Badge, Button, Heading, Modal, Text } from '@fluxui-dev/react';
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, usePage } from '@inertiajs/react';
 
 import DashboardEditor from '@/components/DashboardEditor';
 import MapEditor from '@/components/MapEditor';
+import StoryEditor from '@/components/StoryEditor';
 import Status from '@/components/Status';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
@@ -18,9 +19,10 @@ interface Props {
     /** The datasets of the draft that the author may open. */
     sources: Source[];
     maps: Record<string, MapVersion>;
-    choices?: Source[];
     /** The tables that a chart can ask about, by version. */
     tables: Record<string, TableLayer[]>;
+    choices?: Source[];
+    /** Only those with rows, for a new chart. */
     table_choices?: Source[];
 }
 
@@ -29,14 +31,13 @@ export default function Edit({ presentation, content, sources, maps, choices, ta
     const { status } = usePage().props;
     const url = `/presentations/${presentation.id}`;
     const isMap = presentation.kind === 'map';
-    // These editors have the title in a field, and the head with it.
-    const hasEditor = isMap || presentation.kind === 'dashboard';
+    const isStory = presentation.kind === 'story';
 
     const heading = (
         <div>
-            {/* An editor has the title in a field. */}
+            {/* Each editor has the title in a field, and the head with it. */}
             <Heading size="xl" level={1} className="wrap-anywhere">
-                {isMap ? t('Your map') : presentation.kind === 'dashboard' ? t('Your dashboard') : content.title}
+                {isMap ? t('Your map') : isStory ? t('Your story') : t('Your dashboard')}
             </Heading>
             <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Badge size="sm">{t(kindNames[presentation.kind])}</Badge>
@@ -96,8 +97,6 @@ export default function Edit({ presentation, content, sources, maps, choices, ta
 
     return (
         <AppLayout>
-            {!hasEditor && <Head title={content.title} />}
-
             <div className="flex max-w-3xl flex-col gap-6">
                 <Status message={status} />
 
@@ -114,7 +113,20 @@ export default function Edit({ presentation, content, sources, maps, choices, ta
                         heading={heading}
                         actions={actions}
                     />
-                ) : presentation.kind === 'dashboard' ? (
+                ) : isStory ? (
+                    <StoryEditor
+                        key={presentation.id}
+                        id={presentation.id}
+                        revision={presentation.revision}
+                        content={content}
+                        sources={sources}
+                        maps={maps}
+                        tables={tables}
+                        choices={choices}
+                        heading={heading}
+                        actions={actions}
+                    />
+                ) : (
                     <DashboardEditor
                         key={presentation.id}
                         id={presentation.id}
@@ -128,14 +140,6 @@ export default function Edit({ presentation, content, sources, maps, choices, ta
                         heading={heading}
                         actions={actions}
                     />
-                ) : (
-                    <>
-                        {heading}
-                        {content.summary && (
-                            <Text className="wrap-anywhere whitespace-pre-wrap">{content.summary}</Text>
-                        )}
-                        {actions(true)}
-                    </>
                 )}
             </div>
         </AppLayout>

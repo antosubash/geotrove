@@ -8,6 +8,7 @@ import {
     groupName,
     lineOf,
     measureName,
+    questionKey,
     valueOf,
     valueText,
     type Answer,
@@ -38,14 +39,19 @@ interface Props {
 export default function Chart({ chart, kind, title, presentationId, level = 3 }: Props) {
     const [tries, setTries] = useState(0);
     // What is asked. An answer to anything else is not shown.
-    const asking = JSON.stringify([presentationId, chart, tries]);
+    // An author's chart is asked of the file, where neither its id nor the way the question is written matters.
+    const asking = JSON.stringify([
+        presentationId,
+        presentationId ? chart : [chart.version_id, questionKey(chart.question)],
+        tries,
+    ]);
     const [answered, setAnswered] = useState<{ to: string; asked: Asked }>();
     const asked = answered?.to === asking ? answered.asked : undefined;
 
     useEffect(() => {
         const left = new AbortController();
-        const [place, part] = JSON.parse(asking) as [string | null, ChartPart];
-        void answerTo(part, place ?? undefined, left.signal).then((found) => {
+        // The chart as it is, not as it was compared.
+        void answerTo(chart, presentationId, left.signal).then((found) => {
             if (!left.signal.aborted) setAnswered({ to: asking, asked: found });
         });
 

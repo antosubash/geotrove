@@ -95,6 +95,10 @@ Owners can withdraw a released version, one version at a time, from that version
 
 Owners can also delete the whole dataset. That cannot be undone.
 
+## Tell a story
+
+Choose **Maps**, create a story and add its datasets. Then add sections. Each section has a text and can hold one chart from the rows of a dataset. Move the map in the section to the place that it should show, choose **Use this view**, and switch the layers that readers see there. Publish the story in a project when it is ready. Readers scroll through the text, and the map follows. A link copied while reading opens the story at that section.
+
 ## Show a map on another website
 
 Anyone who may see a public dataset can put its map into a web page. Open the dataset page, choose a height under **Show on another website**, copy the lines of HTML and paste them into the page. The frame shows the map with its legend, the time slider of a NetCDF file, the title and a link to the dataset. It sets no cookie, and visitors see what a guest sees, also when they are signed in.

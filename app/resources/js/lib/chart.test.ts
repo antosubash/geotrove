@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test';
 import {
     axisNumber,
     barsOf,
+    questionKey,
     groupName,
     kindOf,
     lineOf,
@@ -220,5 +221,22 @@ describe('what a chart shows', () => {
     it('is named by its calculation and column', () => {
         expect(measureName({})).toBe('Number of rows');
         expect(measureName({ summaries: [...mean] })).toBe('Mean of “rain”');
+    });
+});
+
+describe('a question', () => {
+    it('reads the same before and after the server has saved it', () => {
+        const sent = { layer: 1, group_by: [{ column: 'day', step: 'month' as const }], in_order: true };
+        const saved = {
+            layer: 1,
+            filters: [],
+            group_by: [{ step: 'month' as const, column: 'day' }],
+            summaries: [],
+            lowest_first: false,
+            in_order: true,
+            limit: null,
+        };
+        expect(questionKey(saved)).toBe(questionKey(sent));
+        expect(questionKey({ layer: 2 })).not.toBe(questionKey({ layer: 1 }));
     });
 });

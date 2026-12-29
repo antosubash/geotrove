@@ -22,12 +22,14 @@ type PresentationMapProps = {
     onMap?: (map: DrawnMap) => void;
     /** How tall the map is, where a page has its own need. */
     height?: string;
+    /** For a second map on a page, which needs names of its own: of the map, and of what is moved in it. */
+    names?: [string, string];
 };
 
 export type DrawnMap = Awaited<ReturnType<Loaded['createLayeredMap']>>;
 
 export default function PresentationMap(props: PresentationMapProps) {
-    const { layers, view, onLayerEnded, onZoom, onMap, height = 'h-[60dvh] min-h-72' } = props;
+    const { layers, view, onLayerEnded, onZoom, onMap, height = 'h-[60dvh] min-h-72', names } = props;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: DrawnMap }>();
     const [problem, setProblem] = useState<'two-step' | 'failed' | null>(null);
@@ -63,6 +65,7 @@ export default function PresentationMap(props: PresentationMapProps) {
             }
             map.on('zoomend', () => onZoom?.(map.getZoom()));
             onZoom?.(map.getZoom());
+            if (names) map.getCanvas().setAttribute('aria-label', names[1]);
             setDrawn({ library, map });
             onMap?.(map);
         };
@@ -100,7 +103,7 @@ export default function PresentationMap(props: PresentationMapProps) {
             <div
                 ref={element}
                 role="region"
-                aria-label={t('Map of the datasets')}
+                aria-label={names?.[0] ?? t('Map of the datasets')}
                 className={`${height} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700`}
             />
         </div>
