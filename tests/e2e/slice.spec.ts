@@ -270,7 +270,7 @@ async function makesAMap(page: Page) {
     await fits(page, draft.replace(/edit$/, 'publish'));
     await page.getByLabel('Project').selectOption('Snow');
     await expect(page.getByText('Only you will see it')).toBeVisible();
-    await page.getByRole('checkbox', { name: 'These people may read it' }).click();
+    await page.getByRole('checkbox', { name: 'I have checked who can read it' }).click();
     await accessible(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
     await expect(page.getByRole('status')).toHaveText('Published.');

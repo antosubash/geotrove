@@ -73,13 +73,15 @@ export default function Publish({ presentation, project, projects, used, is_revi
                     </Text>
                 </div>
 
-                {errors.revision && <Callout variant="warning" heading={errors.revision} />}
                 {presentation.published_at && (
                     <Text className="wrap-anywhere">
                         {project
-                            ? rich('It is published in :project now. The draft takes the place of what readers see.', {
-                                  project: <Link href={`/projects/${project.id}`}>{project.name}</Link>,
-                              })
+                            ? rich(
+                                  'It is published in :project now. The draft takes the place of what readers see. If you choose another project, it moves there.',
+                                  {
+                                      project: <Link href={`/projects/${project.id}`}>{project.name}</Link>,
+                                  },
+                              )
                             : t(
                                   'It is published in a project that you cannot open any more. If you publish it here, it is gone from there.',
                               )}
@@ -95,7 +97,7 @@ export default function Publish({ presentation, project, projects, used, is_revi
                 ) : (
                     <Select
                         label={t('Project')}
-                        description={t('Whoever can open the project can read what you publish in it.')}
+                        description={t('The project decides who can read it.')}
                         placeholder={t('Choose a project')}
                         value={data.project}
                         onValueChange={(next) => form.setData({ project: String(next ?? ''), confirmed: false })}
@@ -120,7 +122,7 @@ export default function Publish({ presentation, project, projects, used, is_revi
                         </Text>
                         <Missing parts={chosen.missing.flatMap((index) => used[index] ?? [])} />
                         <Checkbox
-                            label={t('These people may read it')}
+                            label={t('I have checked who can read it')}
                             checked={data.confirmed}
                             onCheckedChange={(confirmed) => form.setData('confirmed', confirmed)}
                             error={errors.confirmed}
@@ -128,6 +130,12 @@ export default function Publish({ presentation, project, projects, used, is_revi
                     </>
                 )}
 
+                {/* Near the button, because the top of the page can be out of sight on a phone. */}
+                <div role="alert" className="empty:sr-only">
+                    {(errors.revision || (projects.length === 0 && errors.project)) && (
+                        <Callout variant="warning" heading={errors.revision ?? errors.project} />
+                    )}
+                </div>
                 <div className="flex flex-wrap gap-3">
                     <Button type="submit" variant="primary" disabled={form.processing || !chosen || !data.confirmed}>
                         {t('Publish')}
