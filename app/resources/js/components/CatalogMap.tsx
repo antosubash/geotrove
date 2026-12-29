@@ -1,6 +1,6 @@
 import { Button, Callout, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import { t } from '@/lib/i18n';
@@ -9,12 +9,31 @@ import type { Found } from '@/lib/catalog-map';
 type Drawn = ReturnType<typeof import('@/lib/catalog-map').createCatalogMap>;
 
 /** Give it the query as its `key`, so that other filters start a new map. */
-export default function CatalogMap({ query, onArea }: { query: string; onArea: (bbox: string) => void }) {
+export default function CatalogMap({
+    query,
+    highlighted,
+    onPick,
+    onArea,
+}: {
+    query: string;
+    /** The datasets whose outlines are marked. */
+    highlighted: string[];
+    /** Told which datasets are at the place that was chosen on the map. */
+    onPick: (found: Found[]) => void;
+    onArea: (bbox: string) => void;
+}) {
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<Drawn>();
     const [failed, setFailed] = useState<'two-step' | 'other' | null>(null);
     const [picked, setPicked] = useState<Found[]>([]);
     const [shown, setShown] = useState<{ outlines: number; total: number }>();
+
+    const pick = useEffectEvent((found: Found[]) => {
+        setPicked(found);
+        onPick(found);
+    });
+
+    useEffect(() => drawn?.highlight(highlighted), [drawn, highlighted]);
 
     useEffect(() => {
         const left = new AbortController();
@@ -38,11 +57,8 @@ export default function CatalogMap({ query, onArea }: { query: string; onArea: (
             if (left.signal.aborted || !element.current) {
                 return;
             }
-            map = library.createCatalogMap(
-                element.current,
-                outlines,
-                new URLSearchParams(query).get('bbox'),
-                setPicked,
+            map = library.createCatalogMap(element.current, outlines, new URLSearchParams(query).get('bbox'), (found) =>
+                pick(found),
             );
             setDrawn(map);
             setShown({ outlines: outlines.features.length, total: outlines.total });
