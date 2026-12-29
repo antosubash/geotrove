@@ -230,20 +230,13 @@ fn a_zipped_shapefile_geojson_and_csv_are_searched() {
     let rivers = data("rivers.geojson");
     assert_matches(&converter.convert(&rivers), 0, rivers.to_str().unwrap(), None, &[]);
     let stations = data("weather-stations.csv");
-    let options = [
-        "-oo",
-        "X_POSSIBLE_NAMES=LON",
-        "-oo",
-        "Y_POSSIBLE_NAMES=LAT",
-        "-oo",
-        "KEEP_GEOM_COLUMNS=YES",
-        "-oo",
-        "AUTODETECT_TYPE=YES",
-        "-oo",
-        "EMPTY_STRING_AS_NULL=YES",
-        "-s_srs",
-        "EPSG:4326",
-    ];
+    // Said here column by column, because GDAL versions guess differently about numbers with a plus sign, and newer
+    // ones find no point in coordinates with one.
+    let points = "SELECT CAST(USAF AS INTEGER) AS USAF, CAST(WBAN AS INTEGER) AS WBAN, \"STATION NAME\", CTRY, STATE, \
+                  ICAO, CAST(LAT AS REAL) AS LAT, CAST(LON AS REAL) AS LON, CAST(\"ELEV(M)\" AS REAL) AS \"ELEV(M)\", \
+                  CAST(\"BEGIN\" AS INTEGER) AS \"BEGIN\", CAST(\"END\" AS INTEGER) AS \"END\", \
+                  MakePoint(CAST(LON AS REAL), CAST(LAT AS REAL), 4326) AS geometry FROM \"weather-stations\"";
+    let options = ["-oo", "EMPTY_STRING_AS_NULL=YES", "-dialect", "SQLite", "-sql", points];
     assert_matches(
         &converter.convert(&stations),
         0,
