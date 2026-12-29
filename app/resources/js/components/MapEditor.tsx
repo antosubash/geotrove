@@ -211,6 +211,7 @@ export default function MapEditor(props: MapEditorProps) {
             <EditorLayers
                 layers={content.layers}
                 sources={known}
+                maps={maps}
                 keyOf={saver.key}
                 onChange={(update) => saver.change((draft) => ({ ...draft, layers: update(draft.layers) }))}
             />

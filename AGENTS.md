@@ -93,6 +93,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A published story or dashboard shows numbers, bars and lines from the rows of a dataset, each with a table of the same numbers.
 - The text of a map may use headings, bold, italics, lists and links.
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.
+- The author of a map chooses which variable and time step of a NetCDF file a layer shows, and which parts of a vector file.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.

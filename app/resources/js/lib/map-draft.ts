@@ -189,3 +189,10 @@ export function viewOf([west, south, east, north]: MapVersion['bounds']): MapVer
 
     return [west - turns, latitude(south), east - turns, latitude(north)];
 }
+
+/** The names that are switched off after one of them was switched on or off. */
+export function switched(off: string[], name: string, on: boolean): string[] {
+    const others = off.filter((one) => one !== name);
+
+    return on ? others : [...others, name];
+}
