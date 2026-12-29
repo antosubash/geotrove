@@ -16,10 +16,10 @@ Each line runs in order. The lines run side by side.
 | --- | --- | --- |
 | **Map** | [#362](https://github.com/antosubash/geotrove/issues/362) several datasets on one map, [#371](https://github.com/antosubash/geotrove/issues/371) maps on other websites, [#372](https://github.com/antosubash/geotrove/issues/372) presentations on other websites (also waits for [#366](https://github.com/antosubash/geotrove/issues/366) and [#369](https://github.com/antosubash/geotrove/issues/369)) | nothing |
 | **Access** | [#363](https://github.com/antosubash/geotrove/issues/363) presentations and who sees them, [#364](https://github.com/antosubash/geotrove/issues/364) maps with several layers (also waits for [#362](https://github.com/antosubash/geotrove/issues/362)), [#365](https://github.com/antosubash/geotrove/issues/365) review | nothing |
-| **Stories** | [#366](https://github.com/antosubash/geotrove/issues/366) stories, [#367](https://github.com/antosubash/geotrove/issues/367) photos in a story | [#364](https://github.com/antosubash/geotrove/issues/364) |
+| **Stories** | [#366](https://github.com/antosubash/geotrove/issues/366) stories (also waits for [#368](https://github.com/antosubash/geotrove/issues/368)), [#367](https://github.com/antosubash/geotrove/issues/367) photos in a story | [#364](https://github.com/antosubash/geotrove/issues/364) |
 | **Numbers** | [#368](https://github.com/antosubash/geotrove/issues/368) numbers and charts, [#369](https://github.com/antosubash/geotrove/issues/369) dashboards (also waits for [#364](https://github.com/antosubash/geotrove/issues/364)), [#370](https://github.com/antosubash/geotrove/issues/370) a choice for readers | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | **Project** | [#373](https://github.com/antosubash/geotrove/issues/373) the page of a project | [#364](https://github.com/antosubash/geotrove/issues/364) |
-| **Programs** | [#374](https://github.com/antosubash/geotrove/issues/374) API and command line, [#375](https://github.com/antosubash/geotrove/issues/375) tools for assistants | [#364](https://github.com/antosubash/geotrove/issues/364) |
+| **Programs** | [#374](https://github.com/antosubash/geotrove/issues/374) API and command line, [#375](https://github.com/antosubash/geotrove/issues/375) tools for assistants | [#365](https://github.com/antosubash/geotrove/issues/365) |
 | **AI** | [#376](https://github.com/antosubash/geotrove/issues/376) drafts of details, [#377](https://github.com/antosubash/geotrove/issues/377) search with a question | nothing |
 
 | Issue | Size | Suggested model |
@@ -30,7 +30,7 @@ Each line runs in order. The lines run side by side.
 | [#365](https://github.com/antosubash/geotrove/issues/365) Review of presentations | medium | Opus |
 | [#366](https://github.com/antosubash/geotrove/issues/366) Stories | large | Sonnet |
 | [#367](https://github.com/antosubash/geotrove/issues/367) Photos in a story | small | Sonnet |
-| [#368](https://github.com/antosubash/geotrove/issues/368) Numbers and charts | medium | Sonnet |
+| [#368](https://github.com/antosubash/geotrove/issues/368) Numbers and charts | large | Sonnet |
 | [#369](https://github.com/antosubash/geotrove/issues/369) Dashboards | large | Sonnet |
 | [#370](https://github.com/antosubash/geotrove/issues/370) A choice for readers | medium | Sonnet |
 | [#371](https://github.com/antosubash/geotrove/issues/371) Maps on other websites | medium | Sonnet |
@@ -45,7 +45,7 @@ Each line runs in order. The lines run side by side.
 
 - **One open pull request for each line, and at most four that change code** over all lines, as in release 2.
 - **Three parts can start now:** [#362](https://github.com/antosubash/geotrove/issues/362), [#363](https://github.com/antosubash/geotrove/issues/363) and [#376](https://github.com/antosubash/geotrove/issues/376). They share no file except the lists below. [#371](https://github.com/antosubash/geotrove/issues/371) follows as soon as [#362](https://github.com/antosubash/geotrove/issues/362) is merged, and [#368](https://github.com/antosubash/geotrove/issues/368) as soon as [#363](https://github.com/antosubash/geotrove/issues/363) is.
-- **After [#364](https://github.com/antosubash/geotrove/issues/364), more parts are free than the queue holds.** Take them in this order: [#366](https://github.com/antosubash/geotrove/issues/366), [#369](https://github.com/antosubash/geotrove/issues/369), [#373](https://github.com/antosubash/geotrove/issues/373), [#365](https://github.com/antosubash/geotrove/issues/365), [#374](https://github.com/antosubash/geotrove/issues/374). A map, a story and a dashboard each have an editor and a reader component of their own, so [#366](https://github.com/antosubash/geotrove/issues/366) and [#369](https://github.com/antosubash/geotrove/issues/369) share only the lists of kinds.
+- **After [#364](https://github.com/antosubash/geotrove/issues/364), more parts are free than the queue holds.** Take them in this order: [#366](https://github.com/antosubash/geotrove/issues/366), [#369](https://github.com/antosubash/geotrove/issues/369), [#365](https://github.com/antosubash/geotrove/issues/365), [#373](https://github.com/antosubash/geotrove/issues/373), [#374](https://github.com/antosubash/geotrove/issues/374). [#366](https://github.com/antosubash/geotrove/issues/366) and [#369](https://github.com/antosubash/geotrove/issues/369) both show a chart, with the component of [#368](https://github.com/antosubash/geotrove/issues/368), and texts, with the one of [#364](https://github.com/antosubash/geotrove/issues/364). A map, a story and a dashboard each have an editor and a reader component of their own, so [#366](https://github.com/antosubash/geotrove/issues/366) and [#369](https://github.com/antosubash/geotrove/issues/369) share only the lists of kinds.
 - **Only [#363](https://github.com/antosubash/geotrove/issues/363) and [#365](https://github.com/antosubash/geotrove/issues/365) change who may see what.** They are never open at the same time. The others call the conditions that exist.
 - **[#362](https://github.com/antosubash/geotrove/issues/362) comes before everything that draws,** because [#364](https://github.com/antosubash/geotrove/issues/364) and [#371](https://github.com/antosubash/geotrove/issues/371) would otherwise change the same file in two ways.
 - **Files of their own.** Each part has its own handler, service, component, route file, test file and file in `app/tests/access-matrix/`. `app/lang/de.json` is sorted, so put a text where it belongs. In the status list of `AGENTS.md`, put a line next to the one it extends.
@@ -71,13 +71,14 @@ Made while planning, on 29 December 2026. The maintainer can change any of them 
 
 | Right | Lets a person | Who |
 | --- | --- | --- |
-| **see** | read what is published, with the datasets that they may open | whoever may open its project; guests only if `for_everyone` is also set; its author |
+| **see** | read what is published, with the datasets that they may open | its author; the owner and the members of its project; staff if the project is internal or public; everyone else, with or without an account, only if the project is public and `for_everyone` is set |
 | **write** | read and change the draft, publish it, take it back, delete it | its author. To publish, they must also own the project or contribute to it at that moment |
 | **take down** | end its publishing | the owner of the project, besides its author |
 
 - The rules are conditions in a new `app/src/policies/presentation.rs`, built from those of `Project`. As for datasets, no other file decides, and lists use the same conditions as pages.
 - Someone without the right gets the 404 of a page that does not exist. The owner of a project never sees a draft of someone else.
-- **`for_everyone`** says that nobody needs to approve what is published before guests see it. Without the setting `reviewers`, publishing sets it. With the setting, only an approval does ([#365](https://github.com/antosubash/geotrove/issues/365)). While it is not set, a public project shows the presentation only to its members, its owner and staff.
+- **`for_everyone`** says that nobody needs to approve what is published before everyone sees it. Each publishing decides it anew: without the setting `reviewers` it is set, and with the setting only an approval sets it ([#365](https://github.com/antosubash/geotrove/issues/365)). A person with an account who has nothing to do with the project counts as everyone else, not as a member.
+- **Project owners** see what is published in their project also while it is private.
 - **An assistant** sees what guests see. It also reads and changes the draft of its user if the author has turned on “AI assistants may read this”, or if the last change came from the same token. It gets no draft that holds a dataset, a chart or a photo which it may not read; that answers like a draft that does not exist.
 - **Administrators** see nothing more than others.
 
@@ -93,7 +94,7 @@ One function, `presentations::shown_to(visitor, content)`, makes the answer for 
 
 The number of what was left out is never in the answer. The tiles, rows and photos then check access again, each on its own request.
 
-When a dataset is deleted, its layers, charts and photos are removed from all drafts and published contents in the same transaction, because a style can hold values of its columns.
+When a dataset is deleted, its layers, charts and photos are removed from all drafts and published contents in the same transaction, because a style can hold values of its columns. The same goes for a single photo that is deleted. This raises `revision`, so an open editor cannot write them back.
 
 ### Tables
 
@@ -101,7 +102,7 @@ Each task adds its own migration.
 
 | Table | Columns | Task |
 | --- | --- | --- |
-| `presentations` | `id uuid, author_id, project_id nullable, kind enum[map,story,dashboard], draft jsonb, revision int, drafted_through nullable, open_to_assistants bool, published jsonb nullable, published_at nullable, for_everyone bool, timestamps`. `project_id` is set exactly while it is published. `revision` grows with each change of the draft. `drafted_through` is the token of the last change, if an assistant made it | [#363](https://github.com/antosubash/geotrove/issues/363) |
+| `presentations` | `id uuid, author_id, project_id nullable, kind enum[map,story,dashboard], draft jsonb, revision int, drafted_through nullable, open_to_assistants bool, published jsonb nullable, published_at nullable, for_everyone bool, timestamps`, and from [#365](https://github.com/antosubash/geotrove/issues/365) on `reviewed_at nullable` and `reviewed_parts jsonb nullable`. `project_id` is set exactly while it is published. `revision` grows with each change of the draft. `drafted_through` is the token of the last change, if an assistant made it | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `presentation_versions` | `presentation_id, version_id, in_draft bool, in_published bool`, unique on the first two. Written together with the contents. For finding presentations that use a dataset, never for access | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `presentation_photos` | the same with `image_id` | [#367](https://github.com/antosubash/geotrove/issues/367) |
 | `chart_answers` | `id, version_id, question_hash, answer jsonb, used_at`, unique on version and hash, deleted with the version | [#368](https://github.com/antosubash/geotrove/issues/368) |
@@ -115,15 +116,16 @@ Each task adds its own migration.
 ```json
 {
   "title": "Rain and harvests", "summary": "Where two dry years hurt most.",
-  "layers": [{ "id": "a", "version_id": "…", "title": null, "style": null, "opacity": 1, "shown": true,
+  "layers": [{ "id": "k3v9…", "version_id": "…", "title": null, "style": null, "opacity": 1, "shown": true,
                "variable": 0, "step": 0, "off": [] }],
   "view": [9.5, 46.4, 17.2, 49.0],
-  "sections": [{ "text": "…", "view": null, "shown": ["a"], "steps": { "a": 3 }, "chart": null, "photo": null }],
-  "tiles": [{ "type": "bars", "title": "Harvest", "width": "half", "chart": { "version_id": "…", "question": {} } }]
+  "sections": [{ "id": "x7qd…", "text": "…", "view": null, "shown": ["k3v9…"], "steps": { "k3v9…": 3 }, "chart": null, "photo": null }],
+  "tiles": [{ "id": "p2mw…", "type": "bars", "title": "Harvest", "width": "half", "chart": { "version_id": "…", "question": {} } }]
 }
 ```
 
-- `layers` go from bottom to top. `style` is a `Style` as the [style editor](release-1.md#45-style-editor) saves it, checked against the file by the same code. Without one, the layer looks as its owner saved it. `off` names the layers of a vector file that are switched off.
+- **Ids:** the server gives each layer, section and tile a random id when it is first stored, and never one that counts. An address such as `…/charts/{part}` names a tile or section by it. A place in a list or an id like “b” would tell a reader that something before it was left out. An id that is not in what this reader gets answers 404.
+- `layers` go from bottom to top. `style` is a `Style` as the [style editor](release-1.md#45-style-editor) saves it, checked against the file by the same code. Without one, the layer looks as its owner saved it. Laravel trims the texts of a form, but names of columns and values match only with their spaces. So the draft is read from the body as it came, as the API's questions are. `off` names the layers of a vector file that are switched off.
 - `view` is a box, so that a phone and a wide screen show the same place.
 - `sections` belong to a story, `tiles` to a dashboard. A map has neither.
 - `question` is the body of the API's [summary](../api.md#questions-about-the-data).
@@ -144,11 +146,12 @@ Everyone without the right gets the usual 404.
 | `GET /presentations/{presentation}/publish`, `POST` with `project`, `revision` and `confirmed` | write | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `DELETE /presentations/{presentation}/publish` | write, take down | [#363](https://github.com/antosubash/geotrove/issues/363) |
 | `DELETE /presentations/{presentation}` | write | [#363](https://github.com/antosubash/geotrove/issues/363) |
-| `GET /presentations/{presentation}/charts/{place}` | see | [#368](https://github.com/antosubash/geotrove/issues/368) |
+| `GET /presentations/{presentation}/charts/{part}` | see | [#368](https://github.com/antosubash/geotrove/issues/368) |
 | `POST /versions/{version}/summary` | see the version | [#368](https://github.com/antosubash/geotrove/issues/368) |
 | `GET /embed/datasets/{dataset}` | guests, whoever asks | [#371](https://github.com/antosubash/geotrove/issues/371) |
-| `GET /embed/presentations/{presentation}`, `GET /embed/presentations/{presentation}/charts/{place}` | guests, whoever asks | [#372](https://github.com/antosubash/geotrove/issues/372) |
+| `GET /embed/presentations/{presentation}`, `GET /embed/presentations/{presentation}/charts/{part}` | guests, whoever asks | [#372](https://github.com/antosubash/geotrove/issues/372) |
 | `GET /api/presentations`, `GET /api/presentations/{presentation}` | see | [#374](https://github.com/antosubash/geotrove/issues/374) |
+| `GET /api/presentations/{presentation}/draft`, with its `revision` | write, scope `read` | [#374](https://github.com/antosubash/geotrove/issues/374) |
 | `POST /api/presentations`, `PUT …/draft` | write, scope `write` | [#374](https://github.com/antosubash/geotrove/issues/374) |
 | `POST …/publish`, `DELETE …/publish`, `DELETE …` | write, scope `share` | [#374](https://github.com/antosubash/geotrove/issues/374) |
 | `POST /datasets/{dataset}/details/draft` | edit the dataset, browser only | [#376](https://github.com/antosubash/geotrove/issues/376) |
@@ -172,7 +175,7 @@ Administrators can change only `ai_requests_per_day` on their page. The others d
 ## Review focus
 
 1. **A presentation tells of a dataset that the reader may not open:** a title, a style with values, a number in a chart, an id in the page data, a gap in a list, an error. Tests: [#363](https://github.com/antosubash/geotrove/issues/363), [#368](https://github.com/antosubash/geotrove/issues/368), [#367](https://github.com/antosubash/geotrove/issues/367), [#372](https://github.com/antosubash/geotrove/issues/372), [#374](https://github.com/antosubash/geotrove/issues/374).
-2. **Something reaches everyone without its review:** through a project that opens later, a script, or a change after the approval. Tests: [#365](https://github.com/antosubash/geotrove/issues/365).
+2. **Something reaches everyone without its review:** through a project or a dataset that opens later, a script, or a change after the approval. Tests: [#365](https://github.com/antosubash/geotrove/issues/365), [#374](https://github.com/antosubash/geotrove/issues/374).
 3. **A website elsewhere gets more than a guest,** or can make someone who is signed in do something. Tests: [#371](https://github.com/antosubash/geotrove/issues/371), [#372](https://github.com/antosubash/geotrove/issues/372).
 4. **Private data goes to an AI provider,** or a text in a file steers what the app does. Tests: [#376](https://github.com/antosubash/geotrove/issues/376), [#377](https://github.com/antosubash/geotrove/issues/377).
 5. **A popular dashboard stops everyone's questions.** Tests: [#368](https://github.com/antosubash/geotrove/issues/368), [#370](https://github.com/antosubash/geotrove/issues/370).
@@ -204,10 +207,10 @@ Two pull requests: the rule, the routes and their tests, then the pages.
 
 **Files:** migration, `app/src/models/presentation.rs`, `app/src/policies/presentation.rs`, `app/src/services/presentations.rs`, `app/src/routes/presentations.rs`, handler `presentations`, `app/resources/js/pages/presentations/{index,publish}.tsx`, `app/src/services/{accounts,projects,deletions}.rs`, `app/tests/{presentations,presentation_access}.rs`, `app/tests/access-presentations.json`
 
-[Presentations](#presentations) holds the rules. The page `publish` names the project and who then sees the presentation. It lists each layer that not all of them can open, with the title that the author gave it, because its dataset opens less far than the project. `Dataset::seen_by` says how far.
+[Presentations](#presentations) holds the rules. The page `publish` names the project and who then sees the presentation. It lists each layer that not all of them can open, with the title that the author gave it, because its dataset opens less far than the project. `Dataset::seen_by` says how far, with two exceptions. Its `Members` are those of the dataset's own project, so they count only if the presentation is published in the same one. And it knows nothing about versions, so one that is withdrawn or not released counts as open to nobody.
 
 - **Deleting a project** takes its presentations down and keeps the drafts. The page says how many.
-- **Closing an account** deletes the drafts. What is published goes to the owner of its project, with the published content as the draft. If the author owns the project too, the account cannot be closed anyway.
+- **Closing an account** deletes the drafts. What is published goes to the owner of its project, with the published content as the draft, after `shown_to` has left out what that owner may not open, for readers too. `open_to_assistants` goes off and `drafted_through` is emptied, because the new author has allowed nothing. If the author owns the project too, the account cannot be closed anyway.
 - **A disabled author's** presentations stay published, and the owner of the project can take them down.
 - **Leaving a project** takes nothing down. The author can still take it down, but not publish again.
 - Readers see the author's name, so `privacy.tsx` changes.
@@ -219,18 +222,20 @@ Two pull requests: the rule, the routes and their tests, then the pages.
 - access that ends, a version that is withdrawn and a dataset that is deleted count from the next request on, and nothing of a deleted dataset stays in any content
 - a draft never reaches a reader, also not through the title in a list, a shared link or an error
 - a change with an old `revision` answers 409 and loses nothing; two at the same moment keep one
+- the page `publish` names a dataset that is open to the members of another project, and an unreleased version of a public one
 - publishing checks the project again inside the transaction, while a member is removed or the project is deleted
-- a content with an unknown field, a wrong style, too many layers or a version that the author may not open is refused, and the last case reads like an id that does not exist
+- a style and a question with a column whose name ends in a space are stored unchanged
+- a content with an unknown field, a wrong style, too many layers or a new version that the author may not open is refused, and the last case reads like an id that does not exist. One that is in the stored draft already stays allowed, so that losing access to a dataset does not stop the author from saving
 
 **Done when** the access tests pass for all three kinds, although only the page of a map is built next.
 
 ### #364 Maps with several layers
 
-**Files:** `app/resources/js/pages/presentations/{edit,show}.tsx`, components `MapLayers.tsx`, `ChooseDataset.tsx` and `PresentationMap.tsx`, `StyleRows.tsx` and what else the style page uses, `app/tests/presentation_pages.rs`
+**Files:** `app/resources/js/pages/presentations/{edit,show}.tsx`, components `MapLayers.tsx`, `ChooseDataset.tsx`, `PresentationMap.tsx` and `Markdown.tsx`, `StyleRows.tsx` and what else the style page uses, `app/tests/presentation_pages.rs`
 
 The editor shows the map and a list of layers. A person adds a dataset by searching the catalog or their own datasets, moves it up or down with buttons as well as by dragging, and changes its title, opacity, style and time step. “Use this view” keeps the place on the map. The draft is saved after each change, and the page says so. A newer version of a dataset is offered, and what its style names and the file no longer has is said, as on the style page.
 
-A reader gets the map, a legend with a switch for each layer, the summary, the author, and a list of the datasets with links and their licences.
+A reader gets the map, a legend with a switch for each layer, the summary as Markdown, the author, and a list of the datasets with links and their licences.
 
 A dataset page offers “Use in a map”, which starts a draft with it.
 
@@ -240,6 +245,7 @@ A dataset page offers “Use in a map”, which starts a draft with it.
 - a dataset that its author may not open any more shows in the editor as a layer that is gone, and can be removed
 - the order can be changed by keyboard and by touch
 - losing the connection while saving loses nothing, and the page says that it is not saved
+- HTML, a script, a picture and a `javascript:` link in a text do nothing
 - a map whose layers are all hidden from the reader still opens, with its text
 
 **Done when** someone makes a map with three datasets on a phone, publishes it, and a guest opens it.
@@ -250,13 +256,15 @@ A dataset page offers “Use in a map”, which starts a draft with it.
 
 [Review before publishing](release-2.md#315-review-before-publishing) covers datasets. A story can hold private facts in its text, so it needs the same. While the setting `reviewers` names a group, publishing in a public project sends the draft to that group, and readers keep what was published before. An approval publishes exactly what was seen and sets `for_everyone`.
 
-In a project that is not public, publishing needs no review, and `for_everyone` is not set. When such a project becomes public, guests do not see the presentation until its author has sent it for review. The page of the project says so to its author. What was published before the setting was turned on stays open.
+In a project that is not public, publishing needs no review, and `for_everyone` is not set, also if an earlier state was approved. When a project becomes public while the setting is on, `for_everyone` goes off for each presentation in it without `reviewed_at`, also for one from before the setting. Everyone else sees these only once their author has sent them for review, which the page of the presentation tells the author. What everyone could already see when the setting was turned on stays open.
 
-The reviewer sees the draft as a guest will see it. Nobody reviews their own presentation, and an administrator reviews none.
+The reviewer sees the draft as a guest would. A layer, chart or photo that guests may not open is not in it, but members may see it, and its dataset can open later. So `reviewed_parts` keeps the ids of the parts that the reviewer saw, and whoever sees the presentation only because of `for_everyone` gets no others. Without a review it is empty, and all parts count. Nobody reviews their own presentation, and an administrator reviews none.
 
 **Tests**
 
-- no way of publishing goes around it: page, API, command line, a project that opens later
+- neither the page nor a project that opens later goes around it, also not for what was published before the setting; [#374](https://github.com/antosubash/geotrove/issues/374) tests the API and the command line
+- a dataset that opens after the approval adds nothing to what guests see of the presentation, and members see it
+- publishing again without a review, in a project that has been narrowed since the approval, takes the approval away
 - a change of the draft while it waits ends the review
 - a reviewer sees the draft only while it waits, only in the browser, and only with the datasets that a guest sees
 - two decisions at once make one; a group that is empty or deleted publishes nothing and warns administrators
@@ -266,18 +274,17 @@ The reviewer sees the draft as a guest will see it. Nobody reviews their own pre
 
 ### #366 Stories
 
-**Files:** `app/resources/js/pages/presentations/`, components `StoryEditor.tsx`, `Story.tsx` and `Markdown.tsx`, `app/tests/stories.rs`
+**Files:** `app/resources/js/pages/presentations/`, components `StoryEditor.tsx` and `Story.tsx`, `app/tests/stories.rs`
 
 On a wide screen, the text scrolls beside the map. On a phone, the map stays at the top, as the [style page](../../app/resources/js/components/DatasetMap.tsx) does it already, and the text scrolls below. A section that comes into view moves the map, switches its layers and sets their time. Buttons lead to the next and the last section, for people who do not scroll. The browser's `IntersectionObserver` is enough for this, without a package.
 
-In the editor, a section is written as text, and “Use this view” and the switches of the layers keep what the map shows.
+In the editor, a section is written as text, and “Use this view” and the switches of the layers keep what the map shows. A section can also hold one chart, made with the editor of [#368](https://github.com/antosubash/geotrove/issues/368).
 
 **Tests**
 
 - scrolling fast ends at the section that is in view, and never at an earlier one
 - with “reduce motion” the map jumps instead of flying
 - a screen reader reads the sections in order, and the map does not take the focus
-- HTML, a script, a picture and a `javascript:` link in a text do nothing
 - the address names the section, so that a link opens the story there
 
 **Done when** someone reads a story with five sections on a phone, and the map follows.
@@ -298,15 +305,18 @@ A section shows a photo that its author chooses from a collection that they may 
 
 ### #368 Numbers and charts
 
-**Files:** migration, `app/src/services/{questions,charts}.rs`, handler `charts`, components `Chart.tsx` and `ChartEditor.tsx`, `app/tests/charts.rs`
+**Files:** `crates/tables/`, migration, `app/src/services/{questions,charts}.rs`, `docs/api.md`, handler `charts`, components `Chart.tsx` and `ChartEditor.tsx`, `app/tests/charts.rs`
 
-A chart is one summary: a number, bars for groups, or a line over a column of numbers or dates. Two questions are answered at once in the whole system, so a public page must not ask for each reader. A version never changes, so its answer never does either: `chart_answers` keeps it, and access is checked before the table is read. Readers can ask only for the charts of a published presentation, by their place in it. The author tries a chart with `POST /versions/{version}/summary`, which counts as a question.
+A chart is one summary: a number, bars for groups, or a line over a column of numbers or dates. Two questions are answered at once in the whole system, so a public page must not ask for each reader. A version never changes, so its answer never does either: `chart_answers` keeps it, and access is checked before the table is read. Readers can ask only for the charts of a published presentation, by the id of the part, and get 404 once the author has published without it. The author tries a chart with `POST /versions/{version}/summary`, which counts as a question.
+
+**A line needs more than the summary can do today.** It gives at most 100 groups, those with the highest value first, which would draw the 100 highest days of a year as if they followed each other. So `crates/tables` learns to sort groups by their own value, and to group a date by day, month or year and a number by steps of equal size. The API and the MCP server gain the same. A line that would still have more points than an answer holds is refused, with the advice to take larger steps.
 
 Flux for React has no charts. [Recharts](https://recharts.github.io) (MIT, maintained) draws them; only pages with a chart load it. Each chart also has a table with the same numbers, as the usage page has.
 
 **Tests**
 
 - the numbers equal those of `POST /api/versions/{version}/summary`, and those that GDAL's SQL gives
+- a line over the days of a year has every day that the file has, in order, and leaves a gap where days are missing
 - a reader who may not open the version gets the usual 404, also when the answer is kept
 - a hundred readers at once cause one question, and at least one of the two places stays free for others
 - if a question fails or takes too long, the page says so in the place of that chart, and it is not kept as an answer
@@ -335,13 +345,15 @@ A dashboard has up to 12 tiles: a number, bars, a line, a text or one map with i
 
 A dashboard can have one list of up to 20 values, such as countries, which its author picks from a column. For each dataset, they name the column that holds the same values. A choice then adds one filter to each chart and to the shapes on the map. The server takes only values of the published list, so the number of different questions stays small. The choice is in the address of the page.
 
-The content gains `"choice": { "title": "Country", "values": ["Austria"], "columns": [{ "version_id": "…", "layer": 1, "column": "country" }] }`.
+The values come from a dataset, so they can be as private as it is. The list keeps the version that they were picked from, and only a reader who may open that version gets the list. A review and the deletion of that dataset treat the list as a part like any other.
+
+The content gains `"choice": { "title": "Country", "values": ["Austria"], "version_id": "…", "columns": [{ "version_id": "…", "layer": 1, "column": "country" }] }`.
 
 **Tests**
 
 - a chart whose dataset has no such column stays as it is and says that the choice does not count for it
 - a value that is not in the list answers 422 without asking a question
-- the list tells a reader nothing if they may open none of its datasets
+- a reader who may open only another dataset of the dashboard gets neither the list nor one of its values, also not by asking for it in the address
 - the shapes on the map are the same that the filter of the API finds
 
 **Done when** choosing a country changes the numbers, the charts and the map together.
@@ -376,7 +388,7 @@ The same for a map, a story and a dashboard that everyone may see, with the read
 
 - a presentation that is not `for_everyone`, or whose project is not public, answers 404 to everyone
 - the layers are those that a guest may open, also for someone who may open more
-- charts come from `/embed/…/charts/{place}`, without a cookie
+- charts come from `/embed/…/charts/{part}`, without a cookie
 
 **Done when** a story, a map and a dashboard each run inside a page on another address.
 
@@ -384,7 +396,7 @@ The same for a map, a story and a dashboard that everyone may see, with the read
 
 **Files:** migration, handlers `projects`, `welcome` and `dataset_page`, `app/resources/js/pages/projects/show.tsx`, `Welcome.tsx`, `app/tests/project_page.rs`
 
-A project has only a name today. It gains a text about itself, in the Markdown of the stories, and its owner can choose one presentation that leads. The page shows the text, then that presentation, then the other ones, then the datasets. The settings and members move below a fold for the owner.
+A project has only a name today. It gains a text about itself, in the Markdown of the stories, and its owner can choose one presentation that leads. The page shows the text, then that presentation, then the other ones, then the datasets. The author of one that waits for a review sees that here too. The settings and members move below a fold for the owner.
 
 The start page shows the three newest presentations that everyone may see. A dataset page lists those that show it, if the reader may see them. A link to a public project or presentation shows its title and summary where it is shared.
 
@@ -393,6 +405,7 @@ The text of a project needs no review, as its name needs none, and as a public d
 **Tests**
 
 - each list holds only what `Presentation::visible_to` allows, also in its count
+- the leading presentation counts only while it is published in this project
 - the leading presentation is not named to a reader who may not see it
 - a link preview says nothing about a project that guests may not open
 
@@ -402,13 +415,14 @@ The text of a project needs no review, as its name needs none, and as a public d
 
 **Files:** `app/src/routes/api.rs`, handler `api/presentations`, `crates/cli/src/`, `docs/api.md`, `docs/cli.md`, `app/tests/api_presentations.rs`
 
-The API has the routes [above](#routes) with the same content as the pages. The command line gets `geotrove presentations`, then `list`, `show`, `create <file>`, `edit <id> <file>`, `publish <id> --project <id>` and `unpublish <id>`. The file is the content as JSON; `show --json` writes one that `edit` takes. `publish` asks for the title to be typed again, as sharing asks for the address.
+The API has the routes [above](#routes) with the same content as the pages. The command line gets `geotrove presentations`, then `list`, `show`, `create <file>`, `edit <id> <file>`, `publish <id> --project <id>` and `unpublish <id>`. The file is the content as JSON. `show <id> --draft --json` writes the draft with its `revision`, and only such a file is taken by `edit`. What readers get leaves out parts, so writing that back would lose them. `publish` asks for the title to be typed again, as sharing asks for the address.
 
 **Tests**
 
 - the answer of `GET` leaves out what the token's person may not open, and for an assistant's token also what its owner keeps from assistants
 - a token marked for AI cannot publish, take down or delete
-- while reviewers are named, publishing says that it waits
+- a file from an older `revision`, or without one, is refused and changes nothing
+- while reviewers are named, publishing through the API or the command line opens nothing to everyone and says that it waits
 
 **Done when** a script makes a map from three datasets and publishes it.
 
@@ -423,7 +437,7 @@ The API has the routes [above](#routes) with the same content as the pages. The 
 | `create_presentation` | `kind`, `content` | makes a draft and gives the link where the person publishes it |
 | `edit_presentation` | `presentation_id`, `revision`, `content` | changes a draft that it may read |
 
-There is no tool that publishes, shares or deletes. The answer says that only the person can publish. The page `publish` shows invisible characters as marks if the last change came from an assistant, as the page of a [proposal](ai-access.md#step-4-mcp-changes) does.
+There is no tool that publishes, shares or deletes. The answer says that only the person can publish. The page `publish` shows invisible characters as marks, whoever made the last change, as the page of a [proposal](ai-access.md#step-4-mcp-changes) does.
 
 **Tests**
 
@@ -442,7 +456,7 @@ The [AI access plan](ai-access.md#order) has this as its step 7. The framework's
 
 On the page where details are edited, a button “Draft with AI” is there once a provider is set. Beforehand it says what is sent and to whom. **Sent are** the title, description and keywords as they stand, the kind, the names and units of layers, columns, bands and variables, the coordinate system, the extent and the time covered. **Never sent are** rows, values, file names, people, projects and who has access.
 
-- **Outside or in-house:** unless `ai_in_house` is on, the dataset must be one that the same person's assistant could read: public, or with the switch “AI assistants may read this”. Otherwise the page says which switch is missing.
+- **Outside or in-house:** unless `ai_in_house` is on, the dataset must be one that the same person's assistant could read: public, or with the switch “AI assistants may read this”. Otherwise the page says which switch is missing. The facts come from the newest version that such an assistant could open, never from one that waits for its release while others can open the dataset. This needs a function of its own in `policies/dataset.rs`: `Visitor::as_assistant` changes nothing for someone in the browser.
 - **Accept or reject:** each of the three drafts stands beside its field. Accepting one fills in the field, and nothing is stored until the form is saved. The language is that of the page.
 - **Text from a file is data.** The model has no tools, its answer is only three texts with the limits of the form, and the page shows them as plain text.
 - **The access log** of the owner says that a draft was asked for and whether it went outside, when an editor asked.
@@ -451,7 +465,7 @@ On the page where details are edited, a button “Draft with AI” is there once
 **Tests**
 
 - with the framework's fake, the request holds exactly the fields above, for a vector file, a raster and a NetCDF file
-- with a provider outside, nothing is sent for a dataset that assistants may not read
+- with a provider outside, nothing is sent for a dataset that assistants may not read, and nothing of an unreleased version of a public one
 - without a provider there is no button, and the route answers 404
 - a column named like an instruction changes no other field; an answer that is too long, empty or in the wrong form ends with a message
 - a slow or failing provider ends after 60 seconds, holds no database connection meanwhile, and shows none of its error text or the key
