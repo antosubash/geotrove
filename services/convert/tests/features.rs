@@ -64,7 +64,7 @@ fn collect(layer: &mut Layer, area: Option<BoundingBox>, limit: usize) -> Vec<Na
             assert_eq!(feature.values.len(), layer.names.len());
             Named {
                 row: feature.row,
-                geometry: feature.geometry,
+                geometry: serde_json::from_str(&feature.geometry).unwrap(),
                 properties: layer.names.iter().cloned().zip(feature.values).collect(),
             }
         }));
@@ -264,7 +264,10 @@ fn a_geoparquet_file_holds_every_row_and_can_be_looked_up_by_row() {
         let position = position_of(&list, feature.row).unwrap().unwrap();
         let found = features.features.at(position).unwrap().unwrap();
         assert_eq!(found.row, feature.row);
-        assert_eq!(found.geometry, feature.geometry);
+        assert_eq!(
+            serde_json::from_str::<Value>(&found.geometry).unwrap(),
+            feature.geometry
+        );
     }
     assert_eq!(position_of(&list, 0).unwrap(), None);
     assert_eq!(position_of(&list, 244).unwrap(), None);

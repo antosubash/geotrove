@@ -1,8 +1,8 @@
 //! The shapes of a vector file, for programs such as QGIS. It does not check access: ask only after the policy has
 //! allowed it, and check again while the shapes are sent.
 //!
-//! The files are read in a process of its own, as for the attribute tables. The shapes come in pieces, so that no
-//! answer is held in memory, and a reader who is slow or gone does not keep a place for long.
+//! The files are read in a process of its own, as for the attribute tables. The shapes come in pieces, so that the
+//! server holds no answer as a whole. A reader who is gone, or slower than an export allows, loses the place.
 
 use std::sync::Arc;
 use std::time::Duration;

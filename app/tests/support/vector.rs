@@ -122,6 +122,22 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
 
 /// Adds what the converter writes so that the shapes can be searched by area.
 pub async fn add_features(app: &Application, version: &mut DatasetVersion) -> laravel::Result<()> {
+    add_features_of(
+        app,
+        version,
+        "../tests/data/europe.gpkg",
+        "SELECT geom, ROWID + 0 AS c0, name AS c1, adm0name AS c2, pop_max AS c3 FROM places",
+    )
+    .await
+}
+
+/// The same for shapes of another file, picked by SQL with the columns of the cities.
+pub async fn add_features_of(
+    app: &Application,
+    version: &mut DatasetVersion,
+    source: &str,
+    sql: &str,
+) -> laravel::Result<()> {
     let folder = tempfile::tempdir().unwrap();
     let (features, rows) = (
         folder.path().join("features-0.fgb"),
@@ -130,10 +146,11 @@ pub async fn add_features(app: &Application, version: &mut DatasetVersion) -> la
     // As the converter does: the columns are named by their place, the number of the row first.
     #[rustfmt::skip]
     run("ogr2ogr", &[
-        "-if", "GPKG", "-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY", "-nlt", "GEOMETRY",
+        "-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY", "-nlt", "GEOMETRY",
+        "--config", "OGR_GEOJSON_MAX_OBJ_SIZE", "0",
         "-unsetFid", "-dialect", "SQLite",
-        "-sql", "SELECT geom, ROWID + 0 AS c0, name AS c1, adm0name AS c2, pop_max AS c3 FROM places",
-        features.to_str().unwrap(), "../tests/data/europe.gpkg",
+        "-sql", sql,
+        features.to_str().unwrap(), source,
     ]);
     let mut shapes = Features::open(OnDisk::open(&features)?).unwrap();
     let list = File::options().read(true).write(true).create_new(true).open(&rows)?;

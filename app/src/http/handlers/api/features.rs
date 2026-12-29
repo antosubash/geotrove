@@ -1,4 +1,6 @@
 use geotrove_features::{Asked, BoundingBox, MOST_FEATURES};
+use std::pin::pin;
+
 use laravel::auth::Auth;
 use laravel::axum::body::Bytes;
 use laravel::axum::http::{Method, header};
@@ -7,11 +9,12 @@ use laravel::http::{IntoResponse, Streamed};
 use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::stream::StreamExt;
 use serde_json::{Value, json};
 
 use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
-use crate::services::exports::Pieces;
+use crate::services::exports::{self, Pieces};
 use crate::services::features::{self, Shapes};
 use crate::services::large_files::LargeFiles;
 use crate::services::stac::home;
@@ -22,8 +25,6 @@ const OPENAPI: &str = "application/vnd.oai.openapi+json;version=3.0";
 /// Longitude and latitude, in this order.
 const CRS84: &str = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
 const DEFAULT_LIMIT: usize = 100;
-/// How much of an answer is sent between two checks of access.
-const CHECK_EVERY: usize = 4 << 20;
 
 const CONFORMS: [&str; 3] = [
     "http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core",
@@ -225,9 +226,8 @@ impl Page {
         };
         let limit = match asked.limit.as_str() {
             "" => DEFAULT_LIMIT,
-            text => text
-                .parse()
-                .ok()
+            text => number(text)
+                .map(|limit| usize::try_from(limit).unwrap_or(usize::MAX))
                 .filter(|limit| *limit > 0)
                 .ok_or_else(|| wrong("`limit` is a number from 1."))?,
         };
@@ -247,6 +247,12 @@ impl Page {
             version,
         })
     }
+}
+
+/// A number of digits only, the largest there is for one that is too large.
+fn number(text: &str) -> Option<u64> {
+    let digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    digits.then(|| text.parse().unwrap_or(u64::MAX))
 }
 
 fn wrong(message: &str) -> laravel::Error {
@@ -328,7 +334,7 @@ pub async fn items(
     served.log(&request).await?;
 
     let head = Bytes::from_static(b"{\"type\":\"FeatureCollection\",\"features\":[");
-    Ok(send(&served, vec![head], first, pieces))
+    Ok(send(&served, head, first, pieces))
 }
 
 pub async fn item(
@@ -340,7 +346,7 @@ pub async fn item(
 ) -> laravel::Result<Response> {
     let served = Served::of(&auth, id).await?;
     let layer = served.layer(&layer)?;
-    let row: u64 = row.parse().map_err(|_| laravel::abort(404))?;
+    let row = number(&row).ok_or_else(|| laravel::abort(404))?;
     let position = features::position(&files, &served.version, layer, row).await?;
     let position = position.ok_or_else(|| laravel::abort(404))?;
     if request.method() == Method::HEAD {
@@ -364,29 +370,17 @@ pub async fn item(
     ]);
     // The feature is an object, to which this adds its links in front.
     let head = Bytes::from(format!("{{\"links\":{links},"));
-    Ok(send(&served, vec![head], Some(first.slice(1..)), pieces))
+    Ok(send(&served, head, Some(first.slice(first.len().min(1)..)), pieces))
 }
 
-/// Sends the pieces as they come, and checks access before each further part. An answer that is not whole ends in an
-/// error, so that nobody takes it for one.
-fn send(served: &Served, head: Vec<Bytes>, first: Option<Bytes>, mut pieces: Pieces) -> Response {
+/// Sends the pieces as they come, with access checked as for an export.
+fn send(served: &Served, head: Bytes, first: Option<Bytes>, pieces: Pieces) -> Response {
     let (visitor, version) = (served.visitor.clone(), served.version.id);
     Streamed::channel(move |sender| async move {
-        for piece in head {
-            sender.send(piece).await?;
-        }
-        let (mut piece, mut sent, mut checked) = (first, 0, CHECK_EVERY);
-        while let Some(bytes) = piece {
-            if sent >= checked {
-                DatasetVersion::still_served(&visitor, version).await?;
-                checked += CHECK_EVERY;
-            }
-            sent += bytes.len();
-            sender.send(bytes).await?;
-            piece = pieces
-                .recv()
-                .await
-                .unwrap_or_else(|| Err(laravel::Error::msg("the shapes broke off")))?;
+        sender.send(head).await?;
+        let mut rest = pin!(exports::contents(first, pieces, visitor, version));
+        while let Some(bytes) = rest.next().await {
+            sender.send(bytes?).await?;
         }
         Ok(())
     })

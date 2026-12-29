@@ -211,6 +211,42 @@ async fn reading_shapes_is_written_in_the_log_of_the_dataset(app: Application) -
     Ok(())
 }
 
+/// A shape that took more memory than the process may have, when it was turned into a tree of values.
+#[laravel::test]
+async fn a_large_shape_is_given_whole(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let dataset = dataset_of(&ada).await?;
+    let (_folder, file) = vector::cities();
+    let mut version = vector::vector_version(&app, &dataset, &file).await?;
+    let folder = tempfile::tempdir().unwrap();
+    let line = folder.path().join("line.geojson");
+    let corners: Vec<String> = (0..1_500_000)
+        .map(|number| format!("[{},{}]", f64::from(number) * 1e-5, f64::from(number % 2)))
+        .collect();
+    std::fs::write(
+        &line,
+        format!(
+            r#"{{"type":"FeatureCollection","features":[{{"type":"Feature","properties":{{"c0":1}},"geometry":{{"type":"LineString","coordinates":[{}]}}}}]}}"#,
+            corners.join(",")
+        ),
+    )?;
+    let sql = "SELECT geometry, 1 AS c0, 'long' AS c1, 'nowhere' AS c2, 1 AS c3 FROM line";
+    vector::add_features_of(&app, &mut version, line.to_str().unwrap(), sql).await?;
+
+    let response = app
+        .get(features(&dataset, "/collections/1/items"))
+        .acting_as(&ada)
+        .await;
+    response.assert_ok();
+    let page: Value = response.json();
+    let given = page["features"][0]["geometry"]["coordinates"]
+        .as_array()
+        .expect("a line");
+    assert_eq!(given.len(), corners.len());
+
+    Ok(())
+}
+
 /// Checks an answer against a schema of the standard, from `tests/ogc`.
 fn assert_fits(schema: &str, document: &Value) {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ogc");

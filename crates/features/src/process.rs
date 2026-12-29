@@ -63,36 +63,34 @@ fn answer(task: &Task) -> Result<Value, String> {
     let mut features = Features::open(Input::part(task.table, task.features)).map_err(failed)?;
     let (found, next) = match task.asked {
         Asked::Page { area, position, limit } => {
-            let page = match area {
-                Some(area) => features.in_box(area, position, limit),
-                None => features.all(position, limit),
-            }
-            .map_err(failed)?;
+            let page = features.next_page(area, position, limit).map_err(failed)?;
             (page.features, page.next)
         }
         Asked::One { position } => (features.at(position).map_err(failed)?.into_iter().collect(), None),
     };
     let returned = found.len();
     for (number, feature) in found.into_iter().enumerate() {
-        let mut text = if number == 0 { String::new() } else { ",".to_owned() };
-        text.push_str(&geojson(feature, &names)?);
-        send(&text).map_err(|error| error.to_string())?;
+        give(number > 0, feature, &names)?;
     }
     Ok(json!({ "next": next, "returned": returned }))
 }
 
-fn geojson(feature: Feature, names: &[String]) -> Result<String, String> {
+/// Sends one feature. Its shape goes out as it is, without a copy of the whole feature.
+fn give(comma: bool, feature: Feature, names: &[String]) -> Result<(), String> {
     if feature.values.len() != names.len() {
         return Err("the features have other columns than the table".to_owned());
     }
     let properties: Map<String, Value> = names.iter().cloned().zip(feature.values).collect();
-    let feature = json!({
-        "type": "Feature",
-        "id": feature.row,
-        "geometry": feature.geometry,
-        "properties": properties,
-    });
-    Ok(feature.to_string())
+    let start = format!(
+        "{}{{\"type\":\"Feature\",\"id\":{},\"properties\":{},\"geometry\":",
+        if comma { "," } else { "" },
+        feature.row,
+        Value::Object(properties),
+    );
+    for text in [&start, &feature.geometry, "}"] {
+        send(text).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn send(mut text: &str) -> io::Result<()> {

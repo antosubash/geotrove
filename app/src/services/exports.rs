@@ -10,12 +10,15 @@ use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
 use laravel::lang;
+use laravel::str::Uuid;
+use laravel::stream::{Stream, try_stream};
 use serde_json::Value;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::{Instant, timeout};
 
 use crate::models::DatasetVersion;
-use crate::services::large_files::LargeFiles;
+use crate::policies::Visitor;
+use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::questions::{self, Asking};
 use crate::settings;
 
@@ -175,6 +178,28 @@ pub(super) async fn write(
 
 fn broke_off(id: laravel::str::Uuid) -> laravel::Error {
     laravel::Error::msg(format!("the export of version {id} broke off"))
+}
+
+/// Sends the pieces, and checks access before each further part. A file that is not whole ends in an error, so that
+/// the browser does not take it for one.
+pub fn contents(
+    first: Option<Bytes>,
+    mut pieces: Pieces,
+    visitor: Visitor,
+    version_id: Uuid,
+) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
+    try_stream! {
+        let (mut piece, mut sent, mut checked) = (first, 0, 0);
+        while let Some(bytes) = piece {
+            if sent >= checked {
+                DatasetVersion::still_served(&visitor, version_id).await?;
+                checked += PART_SIZE;
+            }
+            sent += bytes.len() as u64;
+            yield bytes;
+            piece = pieces.recv().await.unwrap_or_else(|| Err(laravel::Error::msg("the pieces broke off")))?;
+        }
+    }
 }
 
 #[cfg(test)]

@@ -47,6 +47,11 @@ fn line(builder: &mut FlatBufferBuilder, corners: usize) -> WIPOffset<Geometry<'
 
 /// A whole file, of which every entry of the index has the box from 0 to 10.
 fn file(columns: usize, features: &[Vec<u8>]) -> (tempfile::TempDir, OnDisk) {
+    boxed_file(columns, features, |_| [0.0, 0.0, 10.0, 10.0])
+}
+
+/// A whole file whose index has the box that `of` gives each feature.
+fn boxed_file(columns: usize, features: &[Vec<u8>], of: impl Fn(usize) -> [f64; 4]) -> (tempfile::TempDir, OnDisk) {
     let mut builder = FlatBufferBuilder::new();
     let columns: Vec<_> = (0..columns)
         .map(|number| {
@@ -77,8 +82,10 @@ fn file(columns: usize, features: &[Vec<u8>]) -> (tempfile::TempDir, OnDisk) {
     let mut place = 0;
     let nodes: Vec<NodeItem> = features
         .iter()
-        .map(|feature| {
-            let mut node = NodeItem::bounds(0.0, 0.0, 10.0, 10.0);
+        .enumerate()
+        .map(|(number, feature)| {
+            let [west, south, east, north] = of(number);
+            let mut node = NodeItem::bounds(west, south, east, north);
             node.offset = place;
             place += feature.len() as u64;
             node
@@ -105,6 +112,10 @@ fn a_shape_that_is_too_large_to_give_is_counted_and_still_listed() {
     let page = features.all(0, 10).unwrap();
     assert_eq!((page.features.len(), page.too_large, page.next), (1, 1, None));
     assert_eq!(page.features[0].row, 2);
+    // A page that would hold nothing goes on to the next shape, or a program would take it for the end.
+    assert!(features.all(0, 1).unwrap().features.is_empty());
+    let page = features.next_page(None, 0, 1).unwrap();
+    assert_eq!((page.features[0].row, page.too_large, page.next), (2, 1, None));
     assert!(features.at(0).unwrap().is_none());
 
     let path = folder.path().join("rows");
@@ -178,4 +189,47 @@ fn a_box_that_many_large_shapes_miss_ends_the_page_early() {
         .unwrap();
     assert!(page.features.is_empty());
     assert_eq!(page.next, Some(4));
+}
+
+/// The index has several levels, and a page starts in the middle of them.
+#[test]
+fn a_box_is_searched_page_by_page_through_every_level_of_the_index() {
+    const COUNT: usize = 5000;
+    let point = |row: usize| [(row % 100) as f64, (row / 100) as f64];
+    let features: Vec<_> = (0..COUNT)
+        .map(|number| {
+            feature(number as i64 + 1, |builder| {
+                let xy = builder.create_vector(&point(number));
+                let shape = Geometry::create(
+                    builder,
+                    &GeometryArgs {
+                        xy: Some(xy),
+                        type_: GeometryType::Point,
+                        ..Default::default()
+                    },
+                );
+                WIPOffset::new(shape.value())
+            })
+        })
+        .collect();
+    let (_folder, source) = boxed_file(1, &features, |number| {
+        let [x, y] = point(number);
+        [x, y, x, y]
+    });
+    let area = [20.0, 3.0, 70.0, 40.0];
+    let expected: Vec<u64> = (0..COUNT)
+        .filter(|&number| {
+            let [x, y] = point(number);
+            (area[0]..=area[2]).contains(&x) && (area[1]..=area[3]).contains(&y)
+        })
+        .map(|number| number as u64 + 1)
+        .collect();
+    let mut features = Features::open(source).unwrap();
+    let (mut found, mut next) = (Vec::new(), Some(0));
+    while let Some(position) = next {
+        let page = features.in_box(area, position, 137).unwrap();
+        found.extend(page.features.iter().map(|feature| feature.row));
+        next = page.next;
+    }
+    assert_eq!(found, expected);
 }
