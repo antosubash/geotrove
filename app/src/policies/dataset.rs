@@ -710,8 +710,13 @@ impl Image {
     pub fn kept_for(visitor: &Visitor) -> Condition {
         let by_name = by_grant(visitor) | by_project(visitor) | by_staff(visitor) | by_review(visitor);
 
-        Image::dataset.exists_where(Dataset::edited_by(visitor) | by_name)
-            | (Self::has_open_licence() & Image::dataset.exists_where(by_level()))
+        match visitor.through() {
+            Through::Browser | Through::Script(_) => {
+                Image::dataset.exists_where(Dataset::edited_by(visitor) | by_name)
+                    | (Self::has_open_licence() & Image::dataset.exists_where(by_level()))
+            }
+            Through::Assistant(_) => no_image(),
+        }
     }
 
     /// The photos this visitor may check, cover, withhold and place. An editor gets only those that a program has

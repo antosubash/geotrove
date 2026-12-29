@@ -161,7 +161,11 @@ async fn photos_in(author: &Visitor, content: &Content) -> laravel::Result<Vec<U
             is_held_back,
             is_licence_closed,
             // Everyone gets only what others may use.
-            seen_by: Some(if is_licence_closed { SeenBy::Nobody } else { seen_by }),
+            seen_by: if is_licence_closed {
+                Some(SeenBy::Nobody)
+            } else {
+                seen_by
+            },
             project_id: image.dataset.project_id,
             ..entry
         });
