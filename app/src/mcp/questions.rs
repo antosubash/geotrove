@@ -70,8 +70,8 @@ impl Geotrove {
         description = "Counts the rows of a vector dataset and calculates sums, means, lowest and highest values, for \
             all rows that fit the filters or for groups of them. `fitting` is how many rows fit, and `group_count` how \
             many groups there are, also those that are not given. Each group has the `values` of the columns in \
-            `group_by`, its number of `rows`, and its `summaries` in the order you asked for them. Not for rasters or \
-            photos.",
+            `group_by`, its number of `rows`, and its `summaries` in the order you asked for them. For a course over time, \
+            group by a date with the `step` `day`, `month` or `year`, and set `in_order`. Not for rasters or photos.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn summarise_rows(&self, Parameters(asked): Parameters<AboutSummary>) -> Result<CallToolResult, ErrorData> {

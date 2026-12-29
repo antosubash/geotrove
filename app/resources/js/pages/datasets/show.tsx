@@ -45,7 +45,7 @@ export default function Show({
             <Head title={dataset.title} />
 
             <div className="flex max-w-3xl flex-col gap-6">
-                <Header dataset={dataset} project={project} />
+                <Header dataset={dataset} project={project} kind={file.map?.kind ?? null} />
                 <Notices dataset={dataset} viewer={viewer} versions={versions} file={file} />
                 <Content file={file} uploads={uploads} viewer={viewer} />
                 {dataset.description && (

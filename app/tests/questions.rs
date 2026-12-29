@@ -51,6 +51,13 @@ fn by_country() -> Value {
     })
 }
 
+fn in_steps() -> Value {
+    json!({
+        "group_by": [{ "column": "people", "step": 1_000_000 }],
+        "in_order": true,
+    })
+}
+
 #[laravel::test]
 async fn scripts_and_assistants_get_the_same_answers(app: Application) -> laravel::Result<()> {
     let ada = user().await?;
@@ -63,6 +70,7 @@ async fn scripts_and_assistants_get_the_same_answers(app: Application) -> larave
     for (address, tool, question) in [
         ("rows", "read_rows", largest()),
         ("summary", "summarise_rows", by_country()),
+        ("summary", "summarise_rows", in_steps()),
     ] {
         let answer = app
             .post(format!("/api/versions/{}/{address}", version.id))
@@ -84,6 +92,12 @@ async fn scripts_and_assistants_get_the_same_answers(app: Application) -> larave
             "read_rows" => {
                 assert_eq!(answer["columns"][1], json!({ "name": "people", "type": "integer" }));
                 assert_eq!(answer["rows"], json!([["Istanbul", 10_061_000], ["Paris", 9_904_000]]));
+            }
+            _ if question["in_order"] == true => {
+                let groups = answer["groups"].as_array().unwrap();
+                let starts: Vec<_> = groups.iter().map(|group| group["values"][0].as_i64()).collect();
+                assert!(starts.is_sorted() && starts.len() > 5, "{starts:?}");
+                assert_eq!(starts.last(), Some(&Some(10_000_000)));
             }
             _ => {
                 assert_eq!(answer["fitting"], 48);

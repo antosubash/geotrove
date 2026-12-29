@@ -149,6 +149,16 @@ impl<'a> Cell<'a> {
         matches!(self, Self::Empty)
     }
 
+    /// The same, but for a day or time that the calendar cannot show. In an answer that is empty.
+    pub fn within_calendar(self) -> Self {
+        let is_outside = match &self {
+            Self::Date(days) => date32_to_datetime(*days).is_none(),
+            Self::Time(micros) => timestamp_us_to_datetime(*micros).is_none(),
+            _ => false,
+        };
+        if is_outside { Self::Empty } else { self }
+    }
+
     /// How many bytes keeping this value takes besides its fixed size.
     pub fn text_bytes(&self) -> usize {
         match self {
@@ -178,11 +188,7 @@ impl<'a> Cell<'a> {
                 .map(Number::from)
                 .or_else(|_| u64::try_from(*value).map(Number::from))
                 .map_or_else(|_| value.to_string().into(), Value::Number),
-            Self::Real(value) if kind == (Kind::Real { single: true }) => {
-                // 0.1 in 32 bits would otherwise read 0.10000000149011612.
-                let short = (*value as f32).to_string().parse().unwrap_or(*value);
-                shown_real(short)
-            }
+            Self::Real(value) if kind == (Kind::Real { single: true }) => shown_real(short(*value)),
             Self::Real(value) => shown_real(*value),
             Self::Date(days) => date32_to_datetime(*days).map_or(Value::Null, |day| day.date().to_string().into()),
             Self::Time(micros) => timestamp_us_to_datetime(*micros).map_or(Value::Null, |time| {
@@ -195,6 +201,11 @@ impl<'a> Cell<'a> {
             },
         }
     }
+}
+
+/// A number of 32 bits as people write it. 0.1 would otherwise read 0.10000000149011612.
+pub fn short(value: f64) -> f64 {
+    (value as f32).to_string().parse().unwrap_or(value)
 }
 
 pub fn shown_real(value: f64) -> Value {

@@ -13,6 +13,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import outline from '@/assets/world.json';
+import { type BasemapId, basemapParts, basemapSources, DEFAULT_BASEMAP } from '@/lib/basemaps';
 import { t } from '@/lib/i18n';
 
 setWorkerUrl(workerUrl);
@@ -52,15 +53,11 @@ export function keepNorthUp(map: Map): void {
 export function overOutline(
     sources: Record<string, SourceSpecification>,
     layers: LayerSpecification[],
+    basemap: BasemapId = DEFAULT_BASEMAP,
 ): StyleSpecification {
     return {
         version: 8,
-        sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] }, ...sources },
-        layers: [
-            { id: 'sea', type: 'background', paint: { 'background-color': '#dbe4ea' } },
-            { id: 'land', type: 'fill', source: 'outline', paint: { 'fill-color': '#f4f4f1' } },
-            { id: 'borders', type: 'line', source: 'outline', paint: { 'line-color': '#a1a1aa', 'line-width': 0.8 } },
-            ...layers,
-        ],
+        sources: { ...basemapSources(basemap, outline as GeoJSONSourceSpecification['data']), ...sources },
+        layers: [...basemapParts(basemap), ...layers],
     };
 }

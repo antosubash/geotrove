@@ -6,7 +6,7 @@ use std::ops::Range;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::ask::{self, MOST_COLUMNS, MOST_SKIPPED, RowsAsked, Sort};
+use crate::ask::{self, MOST_COLUMNS, MOST_ROWS, MOST_SKIPPED, RowsAsked, Sort};
 use crate::cell::{Cell, Kind, Values};
 use crate::filter::{Filters, place};
 use crate::table::{Column, Fold, Source, Table};
@@ -29,7 +29,7 @@ pub struct Rows {
 
 impl<S: Source> Table<S> {
     pub fn answer_rows(&self, asked: &RowsAsked) -> Result<Rows, TableError> {
-        let limit = ask::limit(asked.limit)?;
+        let limit = ask::limit(asked.limit, MOST_ROWS)?;
         let given = self.given(asked)?;
         let mut read = Vec::new();
         let filters = Filters::check(self, &asked.filters, &mut read)?;
