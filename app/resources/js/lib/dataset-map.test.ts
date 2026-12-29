@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { applyStyle, createDatasetMap, datasetStyle, hideLayers, setLook, type MapVersion } from './dataset-map';
+import { applyStyle, createDatasetMap, datasetStyle, hideLayers, drawLatest, type MapVersion } from './dataset-map';
 
 type Handler = (request: { url: string }, abort: AbortController) => Promise<{ data: ArrayBuffer }>;
 
 const fake = vi.hoisted(() => ({
     handlers: new Map<string, unknown>(),
-    maps: [] as { style?: any; options: any; removed: number; tiles: string[]; loaded: boolean; load: () => void }[],
+    maps: [] as {
+        style?: any;
+        options: any;
+        removed: number;
+        tiles: string[];
+        loaded: boolean;
+        load: () => void;
+        idle: () => void;
+    }[],
 }));
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
@@ -38,9 +46,24 @@ vi.mock('maplibre-gl', () => ({
         }
         touchZoomRotate = { disableRotation: () => {} };
         keyboard = { disableRotation: () => {} };
-        on() {}
+        private idling = new Set<() => void>();
+        on(event: string, listener: () => void) {
+            if (event === 'idle') this.idling.add(listener);
+        }
+        off(_event: string, listener: () => void) {
+            this.idling.delete(listener);
+        }
+        /** Every tile asked for has ended, and the map is drawn. */
+        idle() {
+            [...this.idling].forEach((listener) => listener());
+        }
+        /** As after the first tiles, unless a test says otherwise. */
+        drawn = true;
         once(event: string, listener: () => void) {
             (event === 'style.load' ? this.loading : this.removal).push(listener);
+        }
+        areTilesLoaded() {
+            return this.drawn;
         }
         load() {
             this.loaded = true;
@@ -174,7 +197,7 @@ describe('createDatasetMap', () => {
     it('asks for raster tiles in the chosen colours', async () => {
         const { map, seen } = await open(raster);
 
-        setLook(map, raster, { min: 200, max: 300.5, ramp: 'magma' });
+        drawLatest(map, raster, { min: 200, max: 300.5, ramp: 'magma' });
 
         expect(seen.tiles[0]).toMatch(/\/versions\/v1\/raster\/\{z\}\/\{x\}\/\{y\}\?min=200&max=300\.5&ramp=magma$/);
     });
@@ -183,13 +206,46 @@ describe('createDatasetMap', () => {
         const { map, seen } = await open(raster);
         seen.loaded = false;
 
-        setLook(map, raster, { min: 200, max: 300, ramp: 'magma' });
-        setLook(map, raster, { min: 200, max: 300, ramp: 'grey' });
+        drawLatest(map, raster, { min: 200, max: 300, ramp: 'magma' });
+        drawLatest(map, raster, { min: 200, max: 300, ramp: 'grey' });
         seen.load();
+        await drawnBy(seen);
 
         expect(seen.tiles[0]).toContain('ramp=grey');
     });
+
+    it('waits for the tiles of one choice before it asks for the next, so that no late one covers it', async () => {
+        const { map, seen } = await open(raster);
+        const drawn = vi.fn();
+
+        drawLatest(map, raster, { min: 200, max: 300, ramp: 'magma' });
+        drawLatest(map, raster, { min: 200, max: 300, ramp: 'grey' }, drawn);
+        expect(seen.tiles[0]).toContain('ramp=magma');
+        await drawnBy(seen);
+        expect(seen.tiles[0]).toContain('ramp=grey');
+        expect(drawn).not.toHaveBeenCalled();
+        await drawnBy(seen);
+        expect(drawn).toHaveBeenCalledOnce();
+    });
+
+    it('does not ask again for the tiles that the map already has', async () => {
+        const { map, seen } = await open(raster);
+        const drawn = vi.fn();
+
+        drawLatest(map, raster, undefined, drawn);
+        await new Promise((resolve) => setTimeout(resolve));
+
+        expect(seen.tiles).toEqual([]);
+        expect(drawn).toHaveBeenCalledOnce();
+    });
 });
+
+/** Ends the tiles that are asked for, and lets what waited for them go on. */
+async function drawnBy(seen: { idle: () => void }) {
+    await new Promise((resolve) => setTimeout(resolve));
+    seen.idle();
+    await new Promise((resolve) => setTimeout(resolve));
+}
 
 describe('a saved style', () => {
     it('is what raster tiles are first asked for in', async () => {
