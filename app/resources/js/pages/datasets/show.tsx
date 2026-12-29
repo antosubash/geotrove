@@ -9,15 +9,19 @@ import Notices from '@/components/dataset-page/Notices';
 import OtherPrograms from '@/components/dataset-page/OtherPrograms';
 import OtherWebsites from '@/components/dataset-page/OtherWebsites';
 import OwnerControls from '@/components/dataset-page/OwnerControls';
+import ShownIn from '@/components/dataset-page/ShownIn';
 import Upload from '@/components/dataset-page/Upload';
 import UsageTotals from '@/components/UsageTotals';
 import AppLayout from '@/layouts/AppLayout';
 import type { Dataset, Owner, Programs, Project, Uploads, VersionFile, Versions, Viewer } from '@/lib/dataset-page';
+import type { PresentationEntry } from '@/lib/presentation';
 import type { Totals } from '@/lib/usage';
 
 interface Props {
     dataset: Dataset;
     project: Project;
+    /** Where this person finds the dataset shown. */
+    presentations: PresentationEntry[];
     viewer: Viewer;
     versions: Versions;
     file: VersionFile;
@@ -31,6 +35,7 @@ interface Props {
 export default function Show({
     dataset,
     project,
+    presentations,
     viewer,
     versions,
     file,
@@ -54,6 +59,7 @@ export default function Show({
                 <Actions dataset={dataset} viewer={viewer} />
                 <UsageTotals datasetId={dataset.id} usage={usage} />
                 <About dataset={dataset} file={file} versions={versions} />
+                <ShownIn presentations={presentations} />
                 <OtherPrograms programs={programs} />
                 <OtherWebsites address={embed} title={dataset.title} />
                 <Upload dataset={dataset} viewer={viewer} uploads={uploads} file={file} versions={versions} />

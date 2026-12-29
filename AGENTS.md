@@ -108,6 +108,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The editor of a map offers a newer version of a dataset, and says what the map would lose with it.
 - A dataset page starts a map with that dataset.
 - Administrators are warned by email and on their screens when something breaks.
+- The page of a project shows what its owner wrote about it, then the map, story or dashboard that they put first, the others and its datasets. The start page shows the newest public ones, and a dataset page those that show it.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.
 

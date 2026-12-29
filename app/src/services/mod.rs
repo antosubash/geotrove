@@ -51,6 +51,7 @@ pub mod scratch;
 pub mod series_styles;
 pub mod shapes;
 pub mod shares;
+pub mod showcase;
 pub mod sizes;
 pub mod smtp;
 pub mod stac;
