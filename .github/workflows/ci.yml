@@ -118,7 +118,7 @@ jobs:
       - name: Install what the tile and converter tests use
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap gdal-bin unzip
+          sudo apt-get install -y --no-install-recommends bubblewrap gdal-bin netcdf-bin unzip
           sudo install ~/tippecanoe/bin/* /usr/local/bin
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: taiki-e/install-action@v2

@@ -149,7 +149,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles`, of `crates/tables` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
-The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
+The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later, `netcdf-bin` and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
 The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
 

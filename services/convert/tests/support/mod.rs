@@ -115,15 +115,15 @@ impl Attempt {
     }
 
     pub fn wait_for(&self, name: &str) {
+        // Only guards against a hang. A table of a million rows took more than a minute on a
+        // busy CI runner.
+        self.wait_at_most(name, Duration::from_secs(180));
+    }
+
+    pub fn wait_at_most(&self, name: &str, limit: Duration) {
         let start = Instant::now();
         while !self.has(name) {
-            // Only guards against a hang. A table of a million rows took more than a minute on a
-            // busy CI runner.
-            assert!(
-                start.elapsed() < Duration::from_secs(180),
-                "{} has no {name}",
-                self.folder.display()
-            );
+            assert!(start.elapsed() < limit, "{} has no {name}", self.folder.display());
             thread::sleep(Duration::from_millis(50));
         }
     }
