@@ -34,6 +34,7 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | cover (faces, number plates) | verdecken |
 | dataset | Datensatz |
 | download | herunterladen, Download |
+| draft (by AI) | Entwurf |
 | editor | Bearbeiter |
 | email address | E-Mail-Adresse |
 | favourite | Favorit |

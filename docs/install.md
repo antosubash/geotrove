@@ -134,7 +134,7 @@ docker compose exec app geotrove settings:set ai_key
 
 It learns only about datasets that everyone can open, or whose owner has switched on “AI assistants may read this”. It never gets rows, values, file names or people. Set `ai_model` for another model than the usual one. Say in your [privacy notice](#write-your-privacy-notice) which provider you use, and check what your contract with it says about the data.
 
-Each person may ask for 50 drafts in a row, which administrators change with `ai_requests_per_day` on the settings page. A new `ai_provider` or `ai_address` removes `ai_key` and turns off `ai_in_house`, so that nobody gets the key or the private data meant for another. So set those two first. If drafts fail, `docker compose logs app` says why. To turn the feature off, run `docker compose exec app geotrove settings:reset ai_provider`.
+Each person may ask for 50 drafts in a row, which administrators change with `ai_requests_per_day` on the settings page. A new `ai_provider` or `ai_address` removes `ai_key` and turns off `ai_in_house`, and a new provider also removes `ai_model`, so that nobody gets the key or the private data meant for another. So set those two first. If drafts fail, `docker compose logs app` says why. To turn the feature off, run `docker compose exec app geotrove settings:reset ai_provider`.
 
 ## Back up
 

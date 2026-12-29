@@ -167,10 +167,10 @@ None is an environment variable, because each can change while the system runs.
 | `ai_model` | the name of the model | the framework's default for that provider; without one, `compatible` stays off | [#376](https://github.com/antosubash/geotrove/issues/376) |
 | `ai_key` | the key, stored encrypted | the first three stay off, and a `compatible` server gets none | [#376](https://github.com/antosubash/geotrove/issues/376) |
 | `ai_address` | the address of a `compatible` server | that provider stays off | [#376](https://github.com/antosubash/geotrove/issues/376) |
-| `ai_in_house` | whether that server belongs to the institute; a new `ai_address` sets it to no | no, so it counts as outside | [#376](https://github.com/antosubash/geotrove/issues/376) |
+| `ai_in_house` | whether that server belongs to the institute | no, so it counts as outside | [#376](https://github.com/antosubash/geotrove/issues/376) |
 | `ai_requests_per_day` | how many requests one person may cause | 50 | [#376](https://github.com/antosubash/geotrove/issues/376) |
 
-Administrators can change only `ai_requests_per_day` on their page. The others decide where data goes.
+Administrators can change only `ai_requests_per_day` on their page. The others decide where data goes. A new `ai_provider` or `ai_address` removes `ai_key` and sets `ai_in_house` to no, and a new provider also removes `ai_model`, so that nothing meant for one server goes to the next.
 
 ## Review focus
 
