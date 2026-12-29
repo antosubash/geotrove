@@ -6,7 +6,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock};
 
 use laravel::rate_limit::{self, Limit, Quota};
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 /// As `rate_limit::attempt`, one attempt for a key after the other. Laravel counts with compare and
 /// swap and gives up after 100 lost tries, so attempts that are counted at once would end in 500.
@@ -26,22 +26,34 @@ pub async fn attempt_in_turn(key: &str, limit: Limit) -> laravel::Result<Quota> 
     Ok(rate_limit::attempt(key, limit).await??)
 }
 
-/// Turns that can take long, one after the other for each key. Two keys never share one, or someone with much slow work
+/// Turns that can take long, only so many at once for each key. Two keys never share one, or someone with much slow work
 /// would hold up others. Laravel's locks would stay taken when a request is given up.
-#[derive(Default)]
-pub struct Turns(Mutex<HashMap<String, Arc<Mutex<()>>>>);
+pub struct Turns {
+    at_once: usize,
+    taken: Mutex<HashMap<String, Arc<Semaphore>>>,
+}
 
 impl Turns {
-    /// Waits until the turn before is dropped.
-    pub async fn take(&self, key: &str) -> OwnedMutexGuard<()> {
+    pub fn new(at_once: usize) -> Self {
+        Self {
+            at_once,
+            taken: Mutex::default(),
+        }
+    }
+
+    /// Waits until one of the turns before is dropped, if there are as many as there may be.
+    pub async fn take(&self, key: &str) -> laravel::Result<OwnedSemaphorePermit> {
         let turn = {
-            let mut turns = self.0.lock().await;
+            let mut turns = self.taken.lock().await;
             // Those that nobody has or waits for, so that the list holds no more than there are requests.
             turns.retain(|_, turn| Arc::strong_count(turn) > 1);
-            Arc::clone(turns.entry(key.to_owned()).or_default())
+            let turn = turns
+                .entry(key.to_owned())
+                .or_insert_with(|| Arc::new(Semaphore::new(self.at_once)));
+            Arc::clone(turn)
         };
 
-        turn.lock_owned().await
+        Ok(turn.acquire_owned().await?)
     }
 }
 
@@ -55,8 +67,13 @@ mod tests {
 
     #[tokio::test]
     async fn each_key_has_one_turn_at_a_time() {
-        let turns = Turns::default();
-        let soon = async |key| timeout(Duration::from_millis(20), turns.take(key)).await.ok();
+        let turns = Turns::new(1);
+        let soon = async |key| {
+            timeout(Duration::from_millis(20), turns.take(key))
+                .await
+                .ok()
+                .map(|turn| turn.expect("a turn"))
+        };
         let first = soon("one").await;
         assert!(first.is_some());
         // Whoever gives up waiting does not keep the turn.
@@ -67,13 +84,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn turns_that_nobody_has_are_forgotten() {
-        let turns = Turns::default();
-        let held = turns.take("held").await;
+    async fn turns_that_nobody_has_are_forgotten() -> laravel::Result<()> {
+        let turns = Turns::new(1);
+        let held = turns.take("held").await?;
         for key in ["a", "b", "c"] {
-            turns.take(key).await;
+            drop(turns.take(key).await?);
         }
-        assert_eq!(turns.0.lock().await.len(), 2);
+        assert_eq!(turns.taken.lock().await.len(), 2);
         drop(held);
+
+        Ok(())
     }
 }

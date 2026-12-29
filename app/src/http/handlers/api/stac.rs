@@ -132,6 +132,7 @@ pub async fn items(auth: Auth<User>, searches: Inject<Searches>, request: Reques
 
     found(
         &auth,
+        &request.ip_network(),
         &searches,
         sent,
         &format!("/collections/{COLLECTION}/items"),
@@ -143,7 +144,7 @@ pub async fn items(auth: Auth<User>, searches: Inject<Searches>, request: Reques
 pub async fn search(auth: Auth<User>, searches: Inject<Searches>, request: Request) -> laravel::Result<Response> {
     let sent = parameters(&request).await?;
 
-    found(&auth, &searches, sent, "/search", false).await
+    found(&auth, &request.ip_network(), &searches, sent, "/search", false).await
 }
 
 pub async fn search_sent(auth: Auth<User>, searches: Inject<Searches>, request: Request) -> laravel::Result<Response> {
@@ -163,7 +164,7 @@ pub async fn search_sent(auth: Auth<User>, searches: Inject<Searches>, request: 
         return Ok(refused("Send `intersects` as a GeoJSON object.".to_owned()));
     }
 
-    found(&auth, &searches, sent, "/search", true).await
+    found(&auth, &request.ip_network(), &searches, sent, "/search", true).await
 }
 
 #[laravel::query]
@@ -206,6 +207,7 @@ async fn parameters(request: &Request) -> laravel::Result<Map<String, Value>> {
 /// A page of items, with the link to the next one.
 async fn found(
     auth: &Auth<User>,
+    network: &str,
     searches: &Searches,
     mut sent: Map<String, Value>,
     path: &str,
@@ -215,7 +217,7 @@ async fn found(
         Ok(search) => search,
         Err(wrong) => return Ok(refused(wrong)),
     };
-    let page = match stac::page(Visitor::of(auth).await?, search, searches).await? {
+    let page = match stac::page(Visitor::of(auth).await?, network, search, searches).await? {
         Ok(page) => page,
         Err(wrong) => return Ok(refused(wrong)),
     };

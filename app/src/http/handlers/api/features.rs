@@ -17,6 +17,7 @@ use crate::policies::Visitor;
 use crate::services::exports::{self, Pieces};
 use crate::services::features::{self, Shapes};
 use crate::services::large_files::LargeFiles;
+use crate::services::places::Person;
 use crate::services::stac::home;
 
 const JSON: &str = "application/json";
@@ -326,10 +327,8 @@ pub async fn items(
         position: page.from,
         limit: page.limit,
     };
-    let is_guest = served.visitor.account().is_none();
-    let mut pieces = shapes
-        .start(files, &served.version, layer, asked, is_guest, end)
-        .await?;
+    let person = Person::of(&served.visitor, &request.ip_network());
+    let mut pieces = shapes.start(files, &served.version, layer, asked, &person, end).await?;
     let first = features::first(&mut pieces).await?;
     served.log(&request).await?;
 
@@ -353,10 +352,10 @@ pub async fn item(
         return Ok(Response::new("").with_header(header::CONTENT_TYPE, GEOJSON));
     }
 
-    let is_guest = served.visitor.account().is_none();
+    let person = Person::of(&served.visitor, &request.ip_network());
     let asked = Asked::One { position };
     let mut pieces = shapes
-        .start(files, &served.version, layer, asked, is_guest, |_| Ok(None))
+        .start(files, &served.version, layer, asked, &person, |_| Ok(None))
         .await?;
     // A shape that is too large to give, or lies nowhere, is as one that is not there.
     let first = features::first(&mut pieces).await?;

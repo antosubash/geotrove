@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::models::{AccessLog, Dataset, DatasetVersion, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
+use crate::services::places::Person;
 use crate::services::questions::{self, Questions};
 
 /// Rows on one page.
@@ -56,7 +57,7 @@ pub async fn index(
         limit: Some(PER_PAGE),
         ..RowsAsked::default()
     };
-    let person = questions::person(&visitor, &request.ip_network());
+    let person = Person::of(&visitor, &request.ip_network());
     let mut table = questions
         .answer(files, &version, Some(&person), Question::Rows(asked))
         .await?;
