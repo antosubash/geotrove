@@ -263,6 +263,10 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await onAnotherWebsite(browser, lines);
     });
 
+    await test.step('the owner makes a dashboard of the vector file, which works on a phone', async () => {
+        await makesADashboard(owner.page, 'Europe');
+    });
+
     await test.step('the owner tells a story of five sections, and reads it on a phone', async () => {
         await tellsAStory(owner.page, files[0]!.title);
     });
@@ -406,6 +410,40 @@ async function makesAMap(page: Page) {
     await expect(page.getByRole('status')).toHaveText('Published.');
     await fits(page, draft.replace(/\/edit$/, ''));
     await fits(page, '/presentations');
+}
+
+/** A dashboard with a chart, a text and a map, as its author and then as its readers see it. */
+async function makesADashboard(page: Page, dataset: string) {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/projects');
+    await page.getByLabel('Name').fill('Numbers');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('heading', { name: 'Numbers', level: 1 })).toBeVisible();
+    await page.goto('/presentations');
+    await page.getByRole('radio', { name: 'Dashboard' }).click();
+    await page.getByLabel('Title').fill(`How_much_it_snows_${'every_winter_'.repeat(8)}`);
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    await expect(page).toHaveURL(/\/presentations\/[0-9a-f-]{36}\/edit$/);
+    const draft = new URL(page.url()).pathname;
+    await page.getByRole('button', { name: 'Add a number or chart' }).click();
+    await page.getByRole('button', { name: `Add ${dataset}` }).click();
+    await page.getByLabel('Layer', { exact: true }).selectOption('places');
+    await page.getByRole('button', { name: 'Add a text' }).click();
+    await page.getByRole('textbox', { name: 'Text' }).last().fill('All places have **more than** a few people.');
+    await page.getByRole('button', { name: 'Add a map' }).click();
+    await page.getByRole('button', { name: 'Add a dataset' }).click();
+    await page.getByRole('button', { name: `Add ${dataset}` }).click();
+    await expect(page.getByText('All changes are saved.')).toBeVisible();
+    await fits(page, draft);
+    await page.goto(draft.replace(/edit$/, 'publish'));
+    await page.getByLabel('Project').selectOption('Numbers');
+    await page.getByRole('checkbox', { name: 'I have checked who can read it' }).click();
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.getByText('Published.')).toBeVisible();
+    await fits(page, draft.replace(/\/edit$/, ''));
+    await expect(page.getByText('more than')).toBeVisible();
+    // The number of the rows, answered from the file.
+    await expect(page.getByRole('figure')).toContainText('48');
 }
 
 test('no page scrolls sideways on a phone', async ({ browser }) => {

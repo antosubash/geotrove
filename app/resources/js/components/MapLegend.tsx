@@ -51,7 +51,7 @@ export function LayerLegend({ layers, style, hidden, onToggle }: LayerLegendProp
                             <Text inline className="font-medium wrap-anywhere">
                                 {t(':layer by :column', { layer: layer.name, column: saved!.by! })}
                             </Text>
-                            <span className="text-xs text-zinc-500 dark:text-zinc-400">{geometry}</span>
+                            <span className="text-xs text-zinc-500 dark:text-zinc-300">{geometry}</span>
                         </span>
                     ) : (
                         <Entry
@@ -116,7 +116,7 @@ function Entry({
             <Text inline className="wrap-anywhere">
                 {text}
             </Text>
-            {detail && <span className="text-xs text-zinc-500 dark:text-zinc-400">{detail}</span>}
+            {detail && <span className="text-xs text-zinc-500 dark:text-zinc-300">{detail}</span>}
         </span>
     );
 }
