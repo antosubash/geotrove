@@ -122,13 +122,22 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
 
 /// Adds what the converter writes so that the shapes can be searched by area.
 pub async fn add_features(app: &Application, version: &mut DatasetVersion) -> laravel::Result<()> {
-    add_features_of(
-        app,
-        version,
+    store_features(app, version, &searchable_cities()?).await
+}
+
+/// The folder keeps the two files.
+pub struct Searchable {
+    _folder: TempDir,
+    features: PathBuf,
+    rows: PathBuf,
+}
+
+/// The two files of the cities, for whoever adds them to many versions: GDAL takes its time.
+pub fn searchable_cities() -> laravel::Result<Searchable> {
+    searchable(
         "../tests/data/europe.gpkg",
         "SELECT geom, ROWID + 0 AS c0, name AS c1, adm0name AS c2, pop_max AS c3 FROM places",
     )
-    .await
 }
 
 /// The same for shapes of another file, picked by SQL with the columns of the cities.
@@ -138,6 +147,10 @@ pub async fn add_features_of(
     source: &str,
     sql: &str,
 ) -> laravel::Result<()> {
+    store_features(app, version, &searchable(source, sql)?).await
+}
+
+fn searchable(source: &str, sql: &str) -> laravel::Result<Searchable> {
     let folder = tempfile::tempdir().unwrap();
     let (features, rows) = (
         folder.path().join("features-0.fgb"),
@@ -157,9 +170,23 @@ pub async fn add_features_of(
     let count = shapes.count();
     index_rows(&mut shapes, count, &list).unwrap();
 
+    Ok(Searchable {
+        _folder: folder,
+        features,
+        rows,
+    })
+}
+
+pub async fn store_features(
+    app: &Application,
+    version: &mut DatasetVersion,
+    searchable: &Searchable,
+) -> laravel::Result<()> {
     let files = app.resolve::<LargeFiles>().await;
-    files.store_file(&version.features_key(0), &features).await?;
-    files.store_file(&version.features_rows_key(0), &rows).await?;
+    files.store_file(&version.features_key(0), &searchable.features).await?;
+    files
+        .store_file(&version.features_rows_key(0), &searchable.rows)
+        .await?;
     let mut facts = version.meta.clone().expect("the facts of a vector version");
     facts["features"] = 1.into();
     update!(version { meta: facts }).await?;

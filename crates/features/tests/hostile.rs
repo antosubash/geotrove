@@ -47,11 +47,16 @@ fn line(builder: &mut FlatBufferBuilder, corners: usize) -> WIPOffset<Geometry<'
 
 /// A whole file, of which every entry of the index has the box from 0 to 10.
 fn file(columns: usize, features: &[Vec<u8>]) -> (tempfile::TempDir, OnDisk) {
-    boxed_file(columns, features, |_| [0.0, 0.0, 10.0, 10.0])
+    boxed_file(16, columns, features, |_| [0.0, 0.0, 10.0, 10.0])
 }
 
 /// A whole file whose index has the box that `of` gives each feature.
-fn boxed_file(columns: usize, features: &[Vec<u8>], of: impl Fn(usize) -> [f64; 4]) -> (tempfile::TempDir, OnDisk) {
+fn boxed_file(
+    node: u16,
+    columns: usize,
+    features: &[Vec<u8>],
+    of: impl Fn(usize) -> [f64; 4],
+) -> (tempfile::TempDir, OnDisk) {
     let mut builder = FlatBufferBuilder::new();
     let columns: Vec<_> = (0..columns)
         .map(|number| {
@@ -71,7 +76,7 @@ fn boxed_file(columns: usize, features: &[Vec<u8>], of: impl Fn(usize) -> [f64; 
             geometry_type: GeometryType::Unknown,
             columns: Some(columns),
             features_count: features.len() as u64,
-            index_node_size: 16,
+            index_node_size: node,
             ..Default::default()
         },
     );
@@ -92,7 +97,7 @@ fn boxed_file(columns: usize, features: &[Vec<u8>], of: impl Fn(usize) -> [f64; 
         })
         .collect();
     let extent = NodeItem::bounds(0.0, 0.0, 10.0, 10.0);
-    let index = PackedRTree::build(nodes, &extent, 16).unwrap();
+    let index = PackedRTree::build(nodes, &extent, node).unwrap();
     index.stream_write(&mut bytes).unwrap();
     for feature in features {
         bytes.extend(feature);
@@ -212,24 +217,27 @@ fn a_box_is_searched_page_by_page_through_every_level_of_the_index() {
             })
         })
         .collect();
-    let (_folder, source) = boxed_file(1, &features, |number| {
-        let [x, y] = point(number);
-        [x, y, x, y]
-    });
-    let area = [20.0, 3.0, 70.0, 40.0];
-    let expected: Vec<u64> = (0..COUNT)
-        .filter(|&number| {
+    // Small nodes make a tall tree, and 16 is what the converter writes.
+    for node in [2, 3, 16] {
+        let (_folder, source) = boxed_file(node, 1, &features, |number| {
             let [x, y] = point(number);
-            (area[0]..=area[2]).contains(&x) && (area[1]..=area[3]).contains(&y)
-        })
-        .map(|number| number as u64 + 1)
-        .collect();
-    let mut features = Features::open(source).unwrap();
-    let (mut found, mut next) = (Vec::new(), Some(0));
-    while let Some(position) = next {
-        let page = features.in_box(area, position, 137).unwrap();
-        found.extend(page.features.iter().map(|feature| feature.row));
-        next = page.next;
+            [x, y, x, y]
+        });
+        let area = [20.0, 3.0, 70.0, 40.0];
+        let expected: Vec<u64> = (0..COUNT)
+            .filter(|&number| {
+                let [x, y] = point(number);
+                (area[0]..=area[2]).contains(&x) && (area[1]..=area[3]).contains(&y)
+            })
+            .map(|number| number as u64 + 1)
+            .collect();
+        let mut features = Features::open(source).unwrap();
+        let (mut found, mut next) = (Vec::new(), Some(0));
+        while let Some(position) = next {
+            let page = features.next_page(Some(area), position, 137).unwrap();
+            found.extend(page.features.iter().map(|feature| feature.row));
+            next = page.next;
+        }
+        assert_eq!(found, expected, "nodes of {node}");
     }
-    assert_eq!(found, expected);
 }

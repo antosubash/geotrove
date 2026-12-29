@@ -139,7 +139,7 @@ impl World {
                 ),
                 Version::Vector => {
                     let mut version = vector::vector_version(app, dataset, &files.vector.1).await?;
-                    vector::add_features(app, &mut version).await?;
+                    vector::store_features(app, &mut version, &files.features).await?;
                     values.insert("layer", "1".to_owned());
                     values.insert("row", "1".to_owned());
                     (
@@ -228,6 +228,7 @@ impl World {
 pub struct Files {
     raster: (TempDir, PathBuf),
     vector: (TempDir, PathBuf),
+    features: vector::Searchable,
 }
 
 impl Files {
@@ -235,6 +236,7 @@ impl Files {
         Self {
             raster: raster::elevation(),
             vector: vector::cities(),
+            features: vector::searchable_cities().expect("the cities as shapes"),
         }
     }
 }
