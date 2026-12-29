@@ -123,12 +123,13 @@ async fn has(presentation: &Presentation, condition: Condition) -> laravel::Resu
         .await
 }
 
-/// The draft, for its author. A dataset that they may not open any more is missing in `sources`.
+/// The draft, for its author. A dataset that they may not open any more is missing in `sources` and `tables`.
 pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
     let visitor = Visitor::of(&auth).await?;
     let presentation = Presentation::drafted_or_404(&visitor, id).await?;
     let content = presentation.draft_content()?;
     let sources = presentations::sources(&visitor, &content).await?;
+    let tables = presentations::tables(&visitor, &content).await?;
 
     Ok(inertia::render(
         "presentations/edit",
@@ -142,6 +143,7 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
             }),
             content,
             sources,
+            tables,
         },
     ))
 }

@@ -24,6 +24,7 @@ use crate::policies::{Through, Visitor};
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::presentation_checks::{self as checks, Change};
+use crate::services::questions;
 use crate::services::reviews;
 use crate::services::tiles::Tiles;
 
@@ -102,6 +103,17 @@ pub async fn maps(
     }));
 
     Ok(drawn.await.into_iter().flatten().collect())
+}
+
+/// The tables that a chart can ask about, by version, as far as this visitor may open it.
+pub async fn tables(visitor: &Visitor, content: &Content) -> laravel::Result<BTreeMap<Uuid, Vec<Value>>> {
+    let named = DatasetVersion::id.is_in(content.versions()) & DatasetVersion::usable_by(visitor);
+    let versions = DatasetVersion::query().filter(named).get().await?;
+
+    versions
+        .iter()
+        .map(|version| Ok((version.id, questions::tables(version)?)))
+        .collect()
 }
 
 /// Starts a draft, which only its author sees.
