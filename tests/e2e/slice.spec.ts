@@ -262,7 +262,60 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
 
         await onAnotherWebsite(browser, lines);
     });
+
+    await test.step('the owner tells a story of five sections, and reads it on a phone', async () => {
+        await tellsAStory(owner.page, files[0]!.title);
+    });
 });
+
+/** Writes and publishes a story as its author does, then reads it: the map and its layers follow the sections. */
+async function tellsAStory(page: Page, dataset: string) {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/projects');
+    await page.getByLabel('Name').fill('Floods');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('heading', { name: 'Floods', level: 1 })).toBeVisible();
+
+    await page.goto('/presentations');
+    await page.getByRole('radio', { name: 'Story' }).click();
+    await page.getByLabel('Title', { exact: true }).fill('Where the water went');
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    await expect(page.getByLabel('Title')).toHaveValue('Where the water went');
+    await page.getByRole('button', { name: 'Add a dataset' }).click();
+    await page.getByRole('button', { name: `Add ${dataset}` }).click();
+    for (let number = 1; number <= 5; number++) {
+        await page.getByRole('button', { name: 'Add a section' }).click();
+        await page.getByLabel('Text of the section').fill(`# Part ${number}`);
+    }
+    // The last section shows no layer.
+    await page.getByRole('group', { name: 'The map here' }).getByRole('checkbox', { name: dataset }).click();
+    await expect(page.getByText('All changes are saved.')).toBeVisible();
+    await accessible(page);
+    const draft = new URL(page.url()).pathname;
+    await fits(page, draft);
+
+    await page.goto(draft.replace(/edit$/, 'publish'));
+    await page.getByLabel('Project').selectOption('Floods');
+    await page.getByRole('checkbox', { name: 'I have checked who can read it' }).click();
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
+    await fits(page, draft.replace(/\/edit$/, ''));
+
+    const current = page.locator('[aria-current="step"]');
+    await expect(current).toHaveAccessibleName('Section 1');
+    await page.getByText('Legend').click();
+    const layer = page.getByRole('list', { name: 'Layers' }).getByRole('checkbox', { name: dataset });
+    await expect(layer).toBeChecked();
+    for (let number = 2; number <= 5; number++) {
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await expect(current).toHaveAccessibleName(`Section ${number}`);
+    }
+    await expect(layer).not.toBeChecked();
+    // A link opens the story at its section.
+    await expect(page).toHaveURL(/#section-/);
+    await page.reload();
+    await expect(current).toHaveAccessibleName('Section 5');
+}
 
 /** A finger that moves up across the middle of this box. */
 async function swipeUp(session: CDPSession, box: { x: number; y: number; width: number; height: number }) {
