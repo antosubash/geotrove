@@ -4,9 +4,11 @@ import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
 import CatalogMap from '@/components/CatalogMap';
+import CatalogQuestion from '@/components/CatalogQuestion';
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Pagination from '@/components/Pagination';
 import AppLayout from '@/layouts/AppLayout';
+import type { Provider } from '@/lib/asking';
 import { t, tc } from '@/lib/i18n';
 import { useWide } from '@/lib/use-wide';
 import { licenceName } from '@/lib/licence';
@@ -24,6 +26,8 @@ interface Filters {
 
 interface Props {
     filters: Filters;
+    /// Who gets a question. Nothing for guests, and while no provider is set.
+    question: Provider | null;
     /// Of the datasets that the person may find.
     licences: string[];
     keywords: string[];
@@ -40,7 +44,7 @@ interface Props {
     };
 }
 
-export default function Catalog({ filters, licences, keywords, results }: Props) {
+export default function Catalog({ filters, question, licences, keywords, results }: Props) {
     const { auth, errors } = usePage().props;
     // The order narrows nothing.
     const { sort, ...narrowed } = filters;
@@ -98,6 +102,9 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                 {Object.keys(errors).length > 0 && (
                     <Callout variant="danger" heading={Object.values(errors).join(' ')} className="mt-6" />
                 )}
+
+                {/* What it sets is in the fields below. */}
+                {question && <CatalogQuestion asked={question} onAnswer={() => setAsked(true)} />}
 
                 {/* The key brings the fields back in line with the address after Back or "Clear filters". */}
                 <Form
@@ -174,7 +181,18 @@ export default function Catalog({ filters, licences, keywords, results }: Props)
                                 {t('Clear filters')}
                             </Button>
                         )}
-                        {filters.bbox && <Badge>{t('In the chosen map area')}</Badge>}
+                        {filters.bbox && (
+                            <>
+                                <Badge>{t('In the chosen map area')}</Badge>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => router.get('/catalog', { ...filters, bbox: '' })}
+                                >
+                                    {t('Search everywhere')}
+                                </Button>
+                            </>
+                        )}
                     </div>
                 </Form>
 

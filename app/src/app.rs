@@ -74,6 +74,8 @@ pub fn configure() -> ApplicationBuilder {
         .with_errors(|errors, _| {
             // Otherwise a wrong form would store the secret of an invitation or a new password in the session.
             errors.dont_flash(["token"]);
+            // A question to the catalog is not kept anywhere.
+            errors.dont_flash(["question"]);
         })
         .with_middleware(|middleware, config| {
             middleware.trust_proxies(&config.section::<Network>().trusted_proxies);

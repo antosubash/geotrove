@@ -26,6 +26,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Its owner can upload a corrected file, which others see once it is released; every version keeps its own page, with how to cite it.
 - A dataset is created and shared on its pages, also by inviting someone by email, its owner edits its details on a page of their own and sees who opened and downloaded it, and a ready version is shown on a map and downloaded there.
 - Once a setting names an AI provider, it drafts the title, description and keywords of a dataset for whoever edits it, who accepts or rejects each.
+- With such a provider, people who are signed in also ask the catalog a question in plain words, which sets its filters.
 - People who see a dataset can send its owner a message, without learning their email address.
 - A dataset page copies its own address with one button.
 - The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude on WGS 84.

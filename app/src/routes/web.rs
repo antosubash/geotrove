@@ -1,10 +1,11 @@
+use laravel::auth::{Authenticate, RequireVerifiedEmail};
 use laravel::prelude::*;
 
 use super::{
     access_requests, account, accounts, admin, datasets, images, presentations, projects, proposals, reports, reviews,
     tokens, uploads, versions,
 };
-use crate::http::handlers::{catalog, help, institute_logo, language, privacy, welcome};
+use crate::http::handlers::{catalog, catalog_questions, help, institute_logo, language, privacy, welcome};
 use crate::http::middleware::require_two_step;
 use crate::services::institute_brand::LOGO;
 
@@ -26,6 +27,13 @@ pub fn routes(route: &mut Router) {
     // For everyone: each sees what they may, and a guest sees the public datasets.
     route.get("/catalog", catalog::index);
     route.get("/catalog/outlines", catalog::outlines);
+    // Asking costs the institute money, so only for people it knows.
+    route
+        .middleware(Authenticate)
+        .middleware(RequireVerifiedEmail)
+        .group(|route| {
+            route.post("/catalog/question", catalog_questions::store);
+        });
 
     account::routes(route);
     accounts::routes(route);

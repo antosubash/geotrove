@@ -163,7 +163,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
              through a table or tapping a raster. Guests count by their network address"
         }
         "ai_provider" => {
-            "Whose language model drafts titles, descriptions and keywords: anthropic, openai, gemini, or compatible \
+            "Whose language model drafts titles, descriptions and keywords and reads catalog questions: anthropic, openai, gemini, or compatible \
              for a server that speaks OpenAI's protocol, such as Ollama. The first three also need ai_key, and \
              compatible needs ai_address and ai_model. Set it first, because a new provider removes ai_key, ai_model \
              and ai_in_house. Not set: no AI in the app"
@@ -182,7 +182,7 @@ pub fn describe(name: &str) -> Option<&'static str> {
              AI assistants may not read. Turn it on only if nothing leaves the institute"
         }
         "ai_requests_per_day" => {
-            "How many drafts by AI each person may ask for in a row. The allowance fills up again over a day"
+            "How many drafts and questions each person may ask the AI for in a row. The allowance fills up again over a day"
         }
         _ => return None,
     })
