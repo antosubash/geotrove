@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { createSaver, layerFor, moved, switched, viewOf, type Answer, type Draft } from './map-draft';
+import { createSaver, layerFor, moved, switched, takeVersion, viewOf, type Answer, type Draft } from './map-draft';
 import type { Source } from './presentation';
 
 const source = (version_id: string): Source => ({
@@ -255,5 +255,33 @@ describe('the layers of a vector file', () => {
         expect(switched([], 'cities', false)).toEqual(['cities']);
         expect(switched(['cities'], 'cities', false)).toEqual(['cities']);
         expect(switched(['cities', 'borders'], 'cities', true)).toEqual(['borders']);
+    });
+});
+
+describe('a newer version of a dataset', () => {
+    const offer = {
+        from: 'old',
+        source: source('new'),
+        take: { version_id: 'new', style: null, variable: 0, step: 1, off: [] },
+        steps: 2,
+        left_out: [],
+    };
+
+    it('takes the place of the old one, and steps that the new file has no map for are dropped', () => {
+        const layer = { ...layerFor(source('old')), id: 'a', title: 'Mine', opacity: 0.5 };
+        const section = { id: 's', text: '', view: null, shown: ['a'], chart: null, photo: null };
+        const draft: Draft = {
+            ...empty,
+            layers: [layer],
+            sections: [
+                { ...section, steps: { a: 1, b: 7 } },
+                { ...section, steps: { a: 2 } },
+            ],
+        };
+
+        const taken = takeVersion(draft, 'a', offer);
+
+        expect(taken.layers).toEqual([{ ...layer, ...offer.take }]);
+        expect(taken.sections!.map((one) => one.steps)).toEqual([{ a: 1, b: 7 }, {}]);
     });
 });

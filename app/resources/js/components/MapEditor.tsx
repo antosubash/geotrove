@@ -10,6 +10,7 @@ import { t } from '@/lib/i18n';
 import type { Draft } from '@/lib/map-draft';
 import type { Source } from '@/lib/presentation';
 import { useDraft } from '@/lib/use-draft';
+import type { Offer } from '@/lib/map-draft';
 
 type MapEditorProps = {
     id: string;
@@ -22,12 +23,13 @@ type MapEditorProps = {
     /** Only after the page asked for them. */
     choices?: Source[];
     /** What goes below the title, and what the author can do with the whole draft. */
+    newer: Record<string, Offer>;
     heading: ReactNode;
     actions: (saved: boolean) => ReactNode;
 };
 
 export default function MapEditor(props: MapEditorProps) {
-    const { id, sources, maps, choices, heading, actions } = props;
+    const { id, sources, maps, newer, choices, heading, actions } = props;
     const { content, state, errors, change, key, stopAsking } = useDraft(id, props.revision, props.content);
 
     return (
@@ -49,6 +51,7 @@ export default function MapEditor(props: MapEditorProps) {
                 keyOf={key}
                 sources={sources}
                 maps={maps}
+                newer={newer}
                 choices={choices}
             />
             <DraftStatus state={state} errors={errors} />

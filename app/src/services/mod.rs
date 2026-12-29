@@ -35,6 +35,7 @@ pub mod owners;
 pub mod places;
 pub mod plain_text;
 pub mod presentation_checks;
+pub mod presentation_newer;
 pub mod presentation_reach;
 pub mod presentations;
 pub mod projects;
