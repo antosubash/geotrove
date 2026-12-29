@@ -63,7 +63,7 @@ pub struct SummaryAsked {
     /// and more than 500 are refused.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_order: bool,
-    /// How many groups to give, from 1 to 100. 20 if you leave it out and `in_order` is not set.
+    /// How many groups to give, from 1 to 100, or to 500 with `in_order`. Without that, 20 if you leave it out.
     pub limit: Option<usize>,
 }
 

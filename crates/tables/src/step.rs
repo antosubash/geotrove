@@ -5,7 +5,7 @@ use arrow_array::types::Date32Type;
 use chrono::{Datelike, NaiveDate};
 
 use crate::ask::{Span, Step};
-use crate::cell::{Cell, Kind};
+use crate::cell::{Cell, Kind, short};
 use crate::{TableError, refused};
 
 /// A step that fits its column.
@@ -15,8 +15,8 @@ pub enum Steps {
     Whole(i128),
     Real {
         step: f64,
-        /// How far a quotient may be from a whole number because of rounding, as a part of itself.
-        rounding: f64,
+        /// Whether the file holds the numbers in 32 bits.
+        single: bool,
     },
 }
 
@@ -31,13 +31,9 @@ impl Steps {
                 Ok(match kind {
                     // Beyond this, not every whole number has a value of its own.
                     Kind::Integer if step.fract() == 0.0 && step < 1e15 => Self::Whole(step as i128),
-                    Kind::Real { single: true } => Self::Real {
-                        step,
-                        rounding: f32::EPSILON.into(),
-                    },
                     _ => Self::Real {
                         step,
-                        rounding: 4.0 * f64::EPSILON,
+                        single: kind == Kind::Real { single: true },
                     },
                 })
             }
@@ -63,9 +59,14 @@ impl Steps {
             (Self::Dates(span), Cell::Time(time)) => {
                 day(*span, timestamp_us_to_datetime(*time).map(|time| time.date()))
             }
-            (Self::Whole(step), Cell::Integer(value)) => Cell::Integer(value.div_euclid(*step) * step),
-            (Self::Real { step, rounding }, Cell::Integer(value)) => real(*value as f64, *step, *rounding),
-            (Self::Real { step, rounding }, Cell::Real(value)) => real(*value, *step, *rounding),
+            (Self::Whole(step), Cell::Integer(value)) => {
+                let start = value.div_euclid(*step).checked_mul(*step);
+                Cell::Integer(start.unwrap_or(*value))
+            }
+            (Self::Real { step, .. }, Cell::Integer(value)) => real(*value as f64, *step),
+            // As people write it, or 0.7 would fall below 0.7.
+            (Self::Real { step, single: true }, Cell::Real(value)) => real(short(*value), *step),
+            (Self::Real { step, .. }, Cell::Real(value)) => real(*value, *step),
             _ => Cell::Empty,
         }
     }
@@ -81,12 +82,15 @@ fn day(span: Span, date: Option<NaiveDate>) -> Cell<'static> {
     first.map_or(Cell::Empty, |date| Cell::Date(Date32Type::from_naive_date(date)))
 }
 
-fn real(value: f64, step: f64, rounding: f64) -> Cell<'static> {
+/// How far a result may be from the exact one because of rounding, as a part of itself.
+const ROUNDING: f64 = 2.0 * f64::EPSILON;
+
+fn real(value: f64, step: f64) -> Cell<'static> {
+    let is_same = |a: f64, b: f64| (a - b).abs() <= ROUNDING * a.abs();
     let quotient = value / step;
-    let nearest = quotient.round();
     // 0.3 / 0.1 is a little less than 3.
-    let whole = if (quotient - nearest).abs() <= rounding * quotient.abs() {
-        nearest
+    let whole = if is_same(quotient, quotient.round()) {
+        quotient.round()
     } else {
         quotient.floor()
     };
@@ -95,10 +99,6 @@ fn real(value: f64, step: f64, rounding: f64) -> Cell<'static> {
         return Cell::Real(value);
     }
     // 3 * 0.1 is a little more than 0.3.
-    let start = if start.fract() == 0.0 {
-        start
-    } else {
-        format!("{start:.14e}").parse().unwrap_or(start)
-    };
-    Cell::Real(start + 0.0)
+    let clean = format!("{start:.14e}").parse().unwrap_or(start);
+    Cell::Real(if is_same(start, clean) { clean } else { start } + 0.0)
 }

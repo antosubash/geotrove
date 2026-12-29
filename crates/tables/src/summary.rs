@@ -42,6 +42,9 @@ impl<S: Source> Table<S> {
             limit if asked.in_order => ask::limit(limit, MOST_IN_ORDER)?,
             limit => ask::limit(limit, MOST_ROWS)?,
         };
+        if asked.in_order && asked.lowest_first {
+            return Err(refused("lowest_first", "Leave this out with `in_order`."));
+        }
         ask::at_most("group_by", &asked.group_by, MOST_GROUPED)?;
         ask::at_most("summaries", &asked.summaries, MOST_SUMMARIES)?;
         let mut read = Vec::new();
@@ -133,7 +136,7 @@ impl Grouped {
         let cell = &cells[self.place];
         match &self.steps {
             Some(steps) => steps.start(cell),
-            None => cell.clone(),
+            None => cell.clone().within_calendar(),
         }
     }
 }

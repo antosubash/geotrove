@@ -10,6 +10,7 @@ use arrow_array::{
     TimestampMicrosecondArray,
 };
 use arrow_cast::parse::Parser;
+use arrow_schema::DataType;
 use geotrove_tables::{Summaries, SummaryAsked};
 use serde_json::{Value, json};
 use support::{Written, assert_close, filter, refusal, sql, table_of, write};
@@ -122,6 +123,50 @@ fn a_number_falls_into_the_group_that_it_starts() {
 }
 
 #[test]
+fn a_number_just_below_a_step_stays_below_it() {
+    let table = write(
+        vec![
+            (
+                "single",
+                Arc::new(Float32Array::from(vec![999.99994, 1_000_000.94, 4_999_999.5])) as ArrayRef,
+            ),
+            (
+                "double",
+                Arc::new(Float64Array::from(vec![
+                    1_700_000_000.000_001,
+                    1_700_000_000.000_002,
+                    1_700_000_000.000_004,
+                ])),
+            ),
+        ],
+        50,
+    );
+    let answer = table.summary(stepped("single", json!(1))).unwrap();
+    assert_eq!(json!(firsts(&answer)), json!([999.0, 1_000_000.0, 4_999_999.0]));
+    let answer = table.summary(stepped("double", json!(1e-6))).unwrap();
+    assert_eq!(answer.group_count, 3);
+}
+
+/// Such values only come from a file that someone made up.
+#[test]
+fn values_beyond_all_bounds_do_no_harm() {
+    let lowest = Decimal128Array::from(vec![Some(i128::MIN), Some(5), None]);
+    let table = write(
+        vec![
+            (
+                "lowest",
+                Arc::new(lowest.with_data_type(DataType::Decimal128(38, 0))) as ArrayRef,
+            ),
+            ("day", Arc::new(Date32Array::from(vec![i32::MIN, 0, i32::MAX]))),
+        ],
+        50,
+    );
+    assert_eq!(table.summary(stepped("lowest", json!(10))).unwrap().group_count, 3);
+    let answer = table.summary(json!({ "group_by": ["day"], "in_order": true })).unwrap();
+    assert_eq!(json!(firsts(&answer)), json!(["1970-01-01", null]));
+}
+
+#[test]
 fn whole_numbers_stay_whole() {
     let price = Decimal128Array::from(vec![Some(-1), Some(0), Some(99), Some(1050), None]);
     let table = write(
@@ -227,6 +272,8 @@ fn a_step_that_does_not_fit_its_column_is_refused() {
     ] {
         assert!(serde_json::from_value::<SummaryAsked>(json!({ "group_by": wrong })).is_err());
     }
+    let both = json!({ "group_by": ["day"], "in_order": true, "lowest_first": true });
+    assert_eq!(refusal(table.summary(both)).0, "lowest_first");
     // A filter still works beside it.
     let mut asked = stepped("number", json!(1e-320));
     asked["filters"] = json!([filter("number", "equal", json!(1))]);
