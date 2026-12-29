@@ -12,6 +12,7 @@ fn style(classes: Vec<Class>) -> Style {
         max: 100.0,
         ramp: Ramp::Viridis,
         classes,
+        hidden: None,
     }
 }
 
@@ -98,6 +99,27 @@ async fn values_without_a_class_and_empty_pixels_are_transparent() {
     for (code, alpha) in alphas {
         let want = if code == 0 || code == left_out { 0 } else { 255 };
         assert_eq!(alpha, BTreeSet::from([want]), "class {code}");
+    }
+}
+
+#[tokio::test]
+async fn a_hidden_value_of_a_range_is_transparent() {
+    let (_dir, file) = ready("landcover-classes-uint8.tif", HAS_NODATA);
+    let cog = open(&file).await;
+    let hidden = *codes(&file, cog.levels()[0]).first().unwrap();
+    let style = Style {
+        hidden: Some(f64::from(hidden)),
+        ..style(Vec::new())
+    };
+
+    let mut alphas = BTreeMap::new();
+    for (value, rgba) in drawn_pixels(&cog, &file, &style).await {
+        alphas.entry(value as u8).or_insert_with(BTreeSet::new).insert(rgba[3]);
+    }
+
+    for (code, alpha) in alphas {
+        let want = if code == 0 || code == hidden { 0 } else { 255 };
+        assert_eq!(alpha, BTreeSet::from([want]), "value {code}");
     }
 }
 

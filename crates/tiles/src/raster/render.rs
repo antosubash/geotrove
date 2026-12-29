@@ -28,6 +28,9 @@ pub struct Style {
     /// If there are any, a single band is drawn in these colours only, and values
     /// without a class are transparent. Colour images ignore them.
     pub classes: Vec<Class>,
+    /// A value of a single band that is not drawn, such as that of a background that the file does not mark as
+    /// without data.
+    pub hidden: Option<f64>,
 }
 
 impl Style {
@@ -64,6 +67,7 @@ pub fn render(window: &Window, style: &Style) -> Vec<u8> {
             continue;
         }
         let colour = match (values, &window.palette) {
+            (&[value], _) if style.hidden.is_some_and(|hidden| window.holds(value, hidden)) => continue,
             (&[value], _) if !style.classes.is_empty() => match window.class_of(value, &style.classes) {
                 Some(class) => class.colour,
                 None => continue,
