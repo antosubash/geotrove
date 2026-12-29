@@ -21,6 +21,7 @@ pub mod imports;
 pub mod institute_logo;
 pub mod invitations;
 pub mod language;
+pub mod presentations;
 pub mod privacy;
 pub mod projects;
 pub mod proposals;

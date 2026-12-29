@@ -12,6 +12,7 @@ use crate::jobs::DeleteFiles;
 use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Image, ImageDeletion, Invitation};
 use crate::services::access_requests;
 use crate::services::large_files::LargeFiles;
+use crate::services::presentations;
 
 /// The folders in the storage that hold a folder for each version.
 const FOLDERS: [&str; 4] = ["originals", "derived", "attachments", "images"];
@@ -60,6 +61,7 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
             .await?;
 
         let now = laravel::now();
+        presentations::forget(&versions.iter().map(|version| version.id).collect::<Vec<_>>()).await?;
         let version_ids = versions.iter().map(|version| Some(version.id));
         for version_id in std::iter::once(None).chain(version_ids) {
             create!(DatasetDeletion {

@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use app::models::{
-    Attachment, DatasetVersion, Grant, ImageReport, ImageState, Invitation, ProjectMember, Reason, User,
+    Attachment, DatasetVersion, Grant, ImageReport, ImageState, Invitation, PresentationKind, ProjectAccess,
+    ProjectMember, Reason, User,
 };
 use app::settings;
 use laravel::axum::http::{Method, header};
@@ -19,7 +20,8 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::levels::{arrange, hold_all_back};
-use super::{People, ask_for, group_of, people, photos, raster, send_for_review, tile_at, user, vector};
+use super::presentations::{AUTHOR, content_with, draft_by, publish_in};
+use super::{People, ask_for, group_of, people, photos, project_of, raster, send_for_review, tile_at, user, vector};
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -122,6 +124,7 @@ impl World {
             review.id.to_string(),
         ];
         let mut of_version = Vec::new();
+        let mut content = json!({ "title": "Rain and harvests" });
 
         if let Some(version) = version {
             let (version, tile) = match version {
@@ -179,6 +182,12 @@ impl World {
                 values.insert("attachment", attachment.id.to_string());
                 of_version.push(attachment.id.to_string());
             }
+            if tile.is_some() {
+                // The page of a presentation shows none of this to those who cannot open the version.
+                let secret = format!("secret-{}", laravel::str::uuid7());
+                content = content_with(PresentationKind::Dashboard, version.id, &secret);
+                of_version.push(secret);
+            }
             of_version.extend([version.id.to_string(), version.original_name.clone()]);
             values.extend([
                 ("longitude", raster::LONGITUDE.to_string()),
@@ -188,6 +197,13 @@ impl World {
                 values.extend([("z", z.to_string()), ("x", x.to_string()), ("y", y.to_string())]);
             }
         }
+        let author = people.named(AUTHOR);
+        let mut presentation = draft_by(author, PresentationKind::Dashboard, &content).await?;
+        publish_in(&mut presentation, &people.project).await?;
+        values.insert("presentation", presentation.id.to_string());
+        // Another one than that of the dataset, which can be closed to its contributors.
+        let own_project = project_of(author, ProjectAccess::Private).await?;
+        values.insert("own_project", own_project.id.to_string());
         private.extend(of_version.clone());
         if let Some(situation) = situation {
             arrange(situation, &people).await?;

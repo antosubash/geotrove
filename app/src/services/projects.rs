@@ -17,6 +17,7 @@ use crate::policies::Visitor;
 use crate::services::access_requests;
 use crate::services::institute_brand;
 use crate::services::language;
+use crate::services::presentations;
 use crate::services::reviews;
 
 /// A project as pages name it, if the visitor may open it.
@@ -39,6 +40,7 @@ pub async fn change(project: &Project, name: String, access: ProjectAccess) -> l
         if let Some(reason) = reviews::blocks_project(&project, access).await? {
             invalid!(access => reason);
         }
+        presentations::hold_back_unreviewed(&project, access).await?;
         update!(project {
             name: name.clone(),
             access: access,
@@ -55,7 +57,8 @@ pub async fn change(project: &Project, name: String, access: ProjectAccess) -> l
 }
 
 /// Deletes a project and keeps its datasets, which are then held back. What their owners agreed to was meant for this
-/// project: without one it would count alone, and could open a dataset to everyone.
+/// project: without one it would count alone, and could open a dataset to everyone. What is published in the project is
+/// taken down, and its authors keep their drafts.
 pub async fn delete(project: &Project) -> laravel::Result<()> {
     db::transaction(async |_| {
         // Whoever puts a dataset into the project right now waits here, and then finds no project.
@@ -87,6 +90,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
             reviews::end(dataset.id).await?;
         }
         reviews::end_for_project(project.id).await?;
+        presentations::end_in_project(project.id).await?;
 
         institute_brand::show_in_emails().await?;
         // One email for each owner. Whoever deletes the project knows already.
