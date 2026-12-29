@@ -13,6 +13,7 @@ fn style() -> Style {
         max: 1000.0,
         ramp: Ramp::Grey,
         classes: Vec::<Class>::new(),
+        hidden: None,
     }
 }
 

@@ -74,10 +74,11 @@ fn layer_title(title: &str, meta: &Meta) -> String {
 /// As the dataset page writes it in `dataset-map.ts`. Without a style the tiles take the file's own range.
 fn query(style: Option<&Style>) -> String {
     match style {
-        Some(Style::Ramp { min, max, ramp }) => {
+        Some(Style::Ramp { min, max, ramp, hidden }) => {
             let ramp = serde_json::to_value(ramp).ok();
             let ramp = ramp.as_ref().and_then(|name| name.as_str()).unwrap_or_default();
-            format!("?min={min}&max={max}&ramp={ramp}")
+            let hidden = hidden.map(|value| format!("&hidden={value}")).unwrap_or_default();
+            format!("?min={min}&max={max}&ramp={ramp}{hidden}")
         }
         Some(Style::Classes { classes }) => {
             let classes: Vec<_> = classes

@@ -33,7 +33,8 @@ export interface LayerStyle {
 }
 
 export type Style =
-    | { type: 'ramp'; min: number; max: number; ramp: Ramp }
+    /** `hidden` is a value that is not drawn. */
+    | { type: 'ramp'; min: number; max: number; ramp: Ramp; hidden?: number | null }
     | { type: 'classes'; classes: ClassStyle[] }
     | { type: 'vector'; layers: LayerStyle[] }
     /** A NetCDF file: each variable that was styled has its own. */
@@ -62,6 +63,7 @@ export interface Draft {
     min: string;
     max: string;
     ramp: Ramp;
+    hidden: string;
     classes: ClassDraft[];
     layers: LayerDraft[];
 }
@@ -81,6 +83,7 @@ export function draftFrom(map: MapVersion): Draft {
         min: range ? String(below(range)) : '',
         max: range ? String(range.max) : '',
         ramp: style?.type === 'ramp' ? style.ramp : 'viridis',
+        hidden: style?.type === 'ramp' && style.hidden != null ? String(style.hidden) : '',
         classes:
             style?.type === 'classes'
                 ? style.classes.map((entry) => ({ ...entry, value: String(entry.value), label: entry.label ?? '' }))
@@ -119,7 +122,9 @@ export function payloadFrom(draft: Draft) {
     const label = (text: string) => text || null;
 
     if (draft.kind === 'ramp') {
-        return { type: 'ramp', min: typed(draft.min), max: typed(draft.max), ramp: draft.ramp };
+        const hidden = draft.hidden.trim() === '' ? null : typed(draft.hidden);
+
+        return { type: 'ramp', min: typed(draft.min), max: typed(draft.max), ramp: draft.ramp, hidden };
     }
     if (draft.kind === 'classes') {
         return {
@@ -160,7 +165,11 @@ export function previewOf(draft: Draft, map: MapVersion): Style | null {
     if (draft.kind === 'ramp') {
         const usable = numeric(draft.min) && numeric(draft.max) && Number(draft.min) < Number(draft.max);
 
-        return usable ? { type: 'ramp', min: Number(draft.min), max: Number(draft.max), ramp: draft.ramp } : null;
+        const hidden = draft.hidden.trim() !== '' && numeric(draft.hidden) ? Number(draft.hidden) : null;
+
+        return usable
+            ? { type: 'ramp', min: Number(draft.min), max: Number(draft.max), ramp: draft.ramp, hidden }
+            : null;
     }
     if (draft.kind === 'classes') {
         const classes = draft.classes

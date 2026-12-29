@@ -43,6 +43,7 @@ async fn drawn(file: &Path, min: f64, max: f64, ramp: Ramp) -> Vec<u8> {
             max,
             ramp,
             classes: Vec::new(),
+            hidden: None,
         },
     )
     .await
@@ -295,6 +296,7 @@ async fn ask(app: &Application, tiles: &Tiles, version: &DatasetVersion) -> lara
         max: MAX,
         ramp: Ramp::Viridis,
         classes: Vec::new(),
+        hidden: None,
     };
     let files = app.resolve::<LargeFiles>().await;
 

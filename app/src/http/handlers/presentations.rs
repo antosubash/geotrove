@@ -12,7 +12,9 @@ use crate::models::{Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
-use crate::services::{presentation_checks, presentation_reach, presentations, projects, publishing, reviews};
+use crate::services::{
+    presentation_checks, presentation_newer, presentation_reach, presentations, projects, publishing, reviews,
+};
 use crate::settings::Reviewers;
 use crate::validation::Storable;
 
@@ -158,6 +160,11 @@ pub async fn edit(
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::tables(&visitor, &content).await)
     };
+    let newer = {
+        let (visitor, content) = (visitor.clone(), content.clone());
+        let (tiles, files) = (tiles.clone(), files.clone());
+        inertia::lazy(async move || presentation_newer::offers(&visitor, &content, &tiles, &files).await)
+    };
     let maps = {
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
@@ -182,6 +189,7 @@ pub async fn edit(
             sources => sources,
             tables => tables,
             maps => maps,
+            newer => newer,
             choices => choices,
             review => review,
         },
