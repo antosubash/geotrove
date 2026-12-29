@@ -92,6 +92,8 @@ pub struct OpenVersion {
     pub unread: bool,
     /// Of a vector file, with every column. Empty for a raster.
     layers: Vec<OpenLayer>,
+    /// Of a NetCDF file, also those that no map shows.
+    variables: Vec<String>,
     attachments: Vec<OpenAttachment>,
 }
 
@@ -189,6 +191,7 @@ async fn opening_of_photos(dataset: &Dataset) -> laravel::Result<Opening> {
 /// What others get with a version, for the person who decides whether they do.
 pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> {
     let mut unread = false;
+    let mut variables = Vec::new();
     let layers = match Meta::of(version) {
         Ok(Meta::Vector(vector)) => vector
             .layers
@@ -198,7 +201,22 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
                 columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
             })
             .collect(),
-        Ok(Meta::Raster(_)) => Vec::new(),
+        Ok(Meta::Raster(raster)) => {
+            if let Some(series) = raster.series {
+                for name in series
+                    .variables
+                    .into_iter()
+                    .map(|variable| variable.name)
+                    .chain(series.left_out)
+                {
+                    // Once, however many levels it has.
+                    if !variables.contains(&name) {
+                        variables.push(name);
+                    }
+                }
+            }
+            Vec::new()
+        }
         Err(error) => {
             laravel::report(error);
             unread = true;
@@ -224,6 +242,7 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
         withdrawn: version.withdrawn_at.is_some(),
         unread,
         layers,
+        variables,
         attachments,
     })
 }

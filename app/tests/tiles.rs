@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use app::models::{DatasetVersion, Grant, Kind, Status};
 use app::services::derived_files::DerivedFiles;
 use app::services::large_files::LargeFiles;
-use app::services::tiles::Tiles;
+use app::services::tiles::{MapFile, Tiles};
 use geotrove_tiles::{Cog, Ramp, Style};
 use laravel::axum::body::Body;
 use laravel::axum::http::Request;
@@ -298,7 +298,9 @@ async fn ask(app: &Application, tiles: &Tiles, version: &DatasetVersion) -> lara
     };
     let files = app.resolve::<LargeFiles>().await;
 
-    tiles.raster(files, version, (ZOOM, x, y), style).await
+    tiles
+        .raster(files, &MapFile::first(version)?, (ZOOM, x, y), style)
+        .await
 }
 
 #[laravel::test]

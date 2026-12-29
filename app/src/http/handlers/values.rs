@@ -7,11 +7,19 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::Value;
 
+use crate::models::meta::MapAt;
 use crate::models::{AccessLog, Dataset, DatasetVersion, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 use crate::services::tiles::Place;
+
+/// The map of a file that has more than one.
+#[laravel::query]
+pub struct Named {
+    variable: Option<String>,
+    step: Option<String>,
+}
 
 pub async fn show(
     auth: Auth<User>,
@@ -25,7 +33,9 @@ pub async fn show(
     questions::count_from(&auth, &request).await?;
 
     let place = Place { longitude, latitude };
-    let answer = questions::values(files, &version, place).await?;
+    let named = request.query::<Named>().await?;
+    let at = MapAt::asked(named.variable.as_deref(), named.step.as_deref()).ok_or_else(|| laravel::abort(404))?;
+    let answer = questions::values(files, &version, place, at).await?;
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, Some(version.id)).await?;

@@ -37,6 +37,8 @@ export interface OpenVersion {
     /** It is not known what is in the file. */
     unread: boolean;
     layers: { name: string; columns: string[] }[];
+    /** Of a NetCDF file, also those that no map shows. */
+    variables: string[];
     attachments: { name: string; size: string }[];
 }
 
@@ -116,6 +118,11 @@ export function Contents({ version }: { version: OpenVersion }) {
                     })}
                 </Text>
             ))}
+            {version.variables.length > 0 && (
+                <Text className="wrap-anywhere">
+                    {rich('Variables: :variables', { variables: <Plain>{version.variables.join(', ')}</Plain> })}
+                </Text>
+            )}
             {version.attachments.map((attachment) => (
                 <Text key={attachment.name} className="wrap-anywhere">
                     {rich('Attached: :name (:size)', {

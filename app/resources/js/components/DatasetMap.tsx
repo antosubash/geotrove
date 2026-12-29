@@ -135,6 +135,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                     }`}
                 />
             </div>
+            {version.shown && <Text className="wrap-anywhere">{caption(version.shown)}</Text>}
             {!editing && version.range && style?.type !== 'classes' && (
                 <Colours
                     applied={
@@ -166,6 +167,13 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                 missingShapes(shownOf(version, hidden), zoom).map((note) => <Text key={note}>{note}</Text>)}
         </div>
     );
+}
+
+/** A NetCDF file has more maps than the page shows, so the one on it is named. */
+function caption({ title, unit, time }: NonNullable<MapVersion['shown']>): string {
+    const name = [title, unit].filter(Boolean).join(', ');
+
+    return time ? t('The map shows :name at :time.', { name, time }) : t('The map shows :name.', { name });
 }
 
 /** A layer that is switched off has no shapes to miss. Its rows without coordinates are still worth knowing of. */

@@ -6,7 +6,7 @@ use std::fmt::Write;
 use geotrove_tiles::HALF_WORLD;
 use quick_xml::escape::escape;
 
-use crate::models::{Dataset, DatasetVersion, Extent, Style};
+use crate::models::{Dataset, DatasetVersion, Meta, Style};
 use crate::services::stac::home;
 
 /// The scale of the one tile that holds the world, as the WMTS standard counts it.
@@ -14,7 +14,8 @@ const SCALE: f64 = 559_082_264.028_717_8;
 
 /// The description of the service for one released version. A style that changes shows at the next reading, because
 /// the address of the tiles names it.
-pub fn describe(dataset: &Dataset, version: &DatasetVersion, extent: &Extent, style: Option<&Style>) -> String {
+pub fn describe(dataset: &Dataset, version: &DatasetVersion, meta: &Meta, style: Option<&Style>) -> String {
+    let extent = meta.extent();
     let tiles = format!(
         "{}/api/versions/{}/raster/{{TileMatrix}}/{{TileCol}}/{{TileRow}}{}",
         home(),
@@ -45,10 +46,25 @@ pub fn describe(dataset: &Dataset, version: &DatasetVersion, extent: &Extent, st
 </Contents>
 </Capabilities>
 "#,
-        title = text(&dataset.title),
+        title = text(&layer_title(&dataset.title, meta)),
         id = dataset.id,
         template = escape(tiles.as_str()),
     )
+}
+
+/// A NetCDF file has more maps than this layer shows, so its title names the one.
+fn layer_title(title: &str, meta: &Meta) -> String {
+    let first = match meta {
+        Meta::Raster(raster) => raster.series.as_ref().and_then(|series| series.variables.first()),
+        Meta::Vector(_) => None,
+    };
+    match first {
+        Some(variable) => match variable.times.first().and_then(Option::as_ref) {
+            Some(time) => format!("{title} ({}, {time})", variable.title),
+            None => format!("{title} ({})", variable.title),
+        },
+        None => title.to_owned(),
+    }
 }
 
 /// As the dataset page writes it in `dataset-map.ts`. Without a style the tiles take the file's own range.

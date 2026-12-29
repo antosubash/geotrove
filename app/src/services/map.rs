@@ -10,7 +10,7 @@ use tokio::time::timeout;
 use crate::models::{DatasetVersion, Kind, Meta};
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
-use crate::services::tiles::{Colouring, Tiles};
+use crate::services::tiles::{Colouring, MapFile, Tiles};
 
 /// How long the page waits to learn which colour controls fit a raster.
 const SHADING_LIMIT: Duration = Duration::from_secs(5);
@@ -30,7 +30,8 @@ pub struct Drawn {
 /// Which colour controls fit a raster, or `None` if its file cannot be opened now.
 pub async fn colouring(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersion) -> Option<Colouring> {
     // The page does not wait for slow storage. The opening goes on, for the tiles.
-    match timeout(SHADING_LIMIT, tiles.colouring(files, version)).await {
+    let map = MapFile::first(version).map_err(laravel::report).ok()?;
+    match timeout(SHADING_LIMIT, tiles.colouring(files, &map)).await {
         Ok(colouring) => colouring.map_err(laravel::report).ok(),
         Err(_) => None,
     }
@@ -77,7 +78,22 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
     let unread = matches!(meta, Meta::Raster(_)) && colouring.is_none();
     let (Fitted { style, dropped }, own_style) = styles::fitted(version, &meta, colouring).await;
 
+    // A file with several maps shows the first one, and says which.
+    let shown = match &meta {
+        Meta::Raster(raster) => raster.series.as_ref().and_then(|series| series.variables.first()),
+        Meta::Vector(_) => None,
+    };
+    let shown = shown.map(|variable| {
+        json!({
+            "title": variable.title,
+            "level": variable.level,
+            "unit": variable.unit,
+            "time": variable.times.first(),
+        })
+    });
+
     let map = json!({
+        "shown": shown,
         "version_id": version.id,
         "kind": kind,
         "bounds": extent.bounds,
