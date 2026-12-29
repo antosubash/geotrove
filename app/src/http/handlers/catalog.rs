@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::auth::Auth;
 use laravel::inertia::{self, props};
@@ -28,13 +28,25 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Respon
     };
     let visitor = Visitor::of(&auth).await?;
 
-    let results = catalog::matching(&visitor, &filters)
+    let results = catalog::findable(&visitor, &filters)
         .with(Dataset::owner)
         .paginate(PER_PAGE)
         .await?
         .with_query_string();
     let shown = shown_for(&visitor, results.items()).await?;
-    let results = results.map(|dataset| card(&dataset, &shown));
+    let ids: Vec<_> = results.items().iter().map(|dataset| dataset.id).collect();
+    let open: HashSet<_> = Dataset::query()
+        .filter(Dataset::id.is_in(ids) & Dataset::visible_to(&visitor))
+        .get()
+        .await?
+        .into_iter()
+        .map(|dataset| dataset.id)
+        .collect();
+    let results = results.map(|dataset| {
+        let mut card = card(&dataset, &shown);
+        card["on_request"] = (!open.contains(&dataset.id)).into();
+        card
+    });
     let choices = catalog::choices(&visitor).await?;
 
     Ok(inertia::render(

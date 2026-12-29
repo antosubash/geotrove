@@ -1,6 +1,6 @@
 //! The right that each person has in each situation of a dataset.
 //!
-//! `access-levels.json` lists them. Write it by hand from the tables in `docs/plans/release-1.md`,
+//! `access-levels.json` lists them. Write it by hand from the tables in `docs/plans/release-1.md` and `release-2.md`,
 //! never from what the code answers. A new situation also goes into `arrange`, and a new person into
 //! `people` in `support/mod.rs`.
 
@@ -23,6 +23,8 @@ const PROJECT_LEVELS: &str = include_str!("../access-projects.json");
 #[serde(rename_all = "snake_case")]
 pub enum Right {
     None,
+    /// The details may be read, and nothing else.
+    Find,
     See,
     /// Only for assistants: their person decides about each change.
     Propose,
@@ -44,7 +46,7 @@ pub fn project_levels() -> BTreeMap<String, BTreeMap<String, Right>> {
 
 /// The entry of `project_levels` that a situation of the dataset comes with.
 pub fn project_in(situation: &str) -> &'static str {
-    match opening(situation).and_then(|(_, access)| access) {
+    match opening(situation).or(offer(situation)).and_then(|(_, access)| access) {
         Some(ProjectAccess::Private) => "private project",
         // As `people` makes it.
         Some(ProjectAccess::Shared) | None => "shared project",
@@ -70,6 +72,10 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
     let dataset = &people.dataset;
     if let Some((agreed, access)) = opening(situation) {
         return open(people, agreed, access).await;
+    }
+    if let Some((agreed, access)) = offer(situation) {
+        open(people, agreed, access).await?;
+        return offer_to_find(dataset).await;
     }
     match situation {
         "public from tomorrow, no project" => open_from(people, in_days(1), None).await?,
@@ -118,12 +124,22 @@ pub async fn open_as_administrator(people: &People, hours: i64) -> laravel::Resu
     Ok(())
 }
 
+/// Lets everyone find the dataset, as far as its project allows.
+pub async fn offer_to_find(dataset: &Dataset) -> laravel::Result<()> {
+    let mut dataset = Dataset::find_or_fail(dataset.id).await?;
+
+    update!(dataset { on_request: true }).await
+}
+
 /// Closes every dataset there is, so that a public one of an earlier situation does not turn up in the next.
 pub async fn hold_all_back() -> laravel::Result<()> {
     // Only those that need it: storing every row again for each situation makes the tests ever slower.
-    update!(Dataset::query().filter(Dataset::agreed_access.is_not_null() | Dataset::public_from.is_not_null()) {
+    let is_open =
+        Dataset::agreed_access.is_not_null() | Dataset::public_from.is_not_null() | Dataset::on_request.eq(true);
+    update!(Dataset::query().filter(is_open) {
         agreed_access: None::<AgreedAccess>,
         public_from: None::<Timestamp>,
+        on_request: false,
     })
     .await?;
     AdminOpening::query().delete().await?;
@@ -151,6 +167,17 @@ fn opening(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAcces
     };
 
     Some((agreed, access))
+}
+
+/// The same for a dataset that everyone may find.
+fn offer(situation: &str) -> Option<(Option<AgreedAccess>, Option<ProjectAccess>)> {
+    match situation {
+        "on request, no project" => Some((None, None)),
+        "on request and open to staff, no project" => Some((Some(AgreedAccess::Internal), None)),
+        "on request, shared project" => Some((None, Some(ProjectAccess::Shared))),
+        "on request, public project" => Some((None, Some(ProjectAccess::Public))),
+        _ => None,
+    }
 }
 
 /// Puts the dataset into the project of `people`, if there is an access to give that, and agrees to a level.

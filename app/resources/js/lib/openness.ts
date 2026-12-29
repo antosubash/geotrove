@@ -54,6 +54,16 @@ export function offersDate(project: string, agreed: Agreed, now: Now): boolean {
     );
 }
 
+/** Whether everyone can be let find the dataset for this choice. One that leaves its project is held back first. */
+export function offersFinding(project: string, agreed: Agreed, isOn: boolean, now: Now): boolean {
+    return (
+        agreed !== 'public' &&
+        !(project === '' && now.project !== '') &&
+        // Whoever may not open it further can still switch it off.
+        (now.mayOpenFurther || project !== now.project || isOn)
+    );
+}
+
 /** Whether the owner has to look at what opens and confirm it. */
 export function needsConfirmation(project: string, agreed: Agreed, date: string, now: Now): boolean {
     if (setsDate(project, agreed, date, now)) {

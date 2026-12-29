@@ -61,6 +61,16 @@ pub async fn photo(version: &DatasetVersion, name: &str, place: Option<(f64, f64
     Image::find_or_fail(id).await
 }
 
+/// Opens a covered photo to those who see its collection.
+pub async fn check(image: &Image) -> laravel::Result<()> {
+    let mut image = image.clone();
+
+    update!(image {
+        state: ImageState::Checked
+    })
+    .await
+}
+
 /// A photo whose faces and number plates a program has covered, with what it was unsure about.
 pub async fn covered_photo(version: &DatasetVersion, name: &str, unsure: &Value) -> laravel::Result<Image> {
     cover(photo(version, name, None).await?, unsure).await

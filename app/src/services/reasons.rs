@@ -4,11 +4,16 @@
 use laravel::lang;
 
 /// Reasons with a name or a number in them: what stands before it, what stands after it, and the key in `lang/`.
-const WITH_A_VALUE: [(&str, &str, &str); 3] = [
+const WITH_A_VALUE: [(&str, &str, &str); 4] = [
     (
         "This archive holds more than ",
         " photos",
         "This archive holds more than :value photos",
+    ),
+    (
+        "This file would make ",
+        " maps, and at most 1000 can be made. Split it, for example into one file for each year or each variable",
+        "This file would make :value maps, and at most 1000 can be made. Split it, for example into one file for each year or each variable",
     ),
     (
         "",

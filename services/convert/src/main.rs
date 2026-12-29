@@ -1,11 +1,13 @@
 //! Turns uploaded files into map-ready ones, each job in a sandbox of its own.
 
 mod cover;
+mod features;
 mod find;
 mod formats;
 mod grid;
 mod images;
 mod job;
+mod netcdf;
 mod notes;
 mod raster;
 mod reader;

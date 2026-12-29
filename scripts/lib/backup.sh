@@ -108,6 +108,13 @@ required_files() {
                     for (number = 0; number < tables; number++)
                         needed[id] = needed[id] id "\tderived/" id "/table-" number ".parquet\t-\n"
                 }
+                if (match($at["meta"], /"features": [0-9]+/)) {
+                    features = substr($at["meta"], RSTART + 12, RLENGTH - 12) + 0
+                    for (number = 0; number < features; number++) {
+                        needed[id] = needed[id] id "\tderived/" id "/features-" number ".fgb\t-\n"
+                        needed[id] = needed[id] id "\tderived/" id "/features-" number ".rows\t-\n"
+                    }
+                }
             }
         }
         table == "images" {

@@ -41,7 +41,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
 - QGIS and other map programs [show maps](docs/api.md#show-maps-in-qgis), rasters with their saved style, private ones with a token.
 - [`geotrove`](docs/cli.md) does the same from a command line.
-- AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can open.
+- AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
 - What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.
 - The API and the MCP server answer questions about the rows of vector files, and give the values of a raster at a place.
@@ -49,6 +49,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
 - A link to a public dataset shows its title and description where it is shared.
 - Datasets and projects can also be opened to all staff.
+- The owner of a dataset can let everyone find it, with its details but without its files, map or place.
 - The owner of a dataset can set a day on which it becomes public.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
 - A dataset can be shared with a group, and a group can be in a project.
@@ -82,6 +83,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 | --- | --- |
 | `app/` | Laravel for Rust app, with React pages: accounts, datasets, access rules, pages, uploads, tiles, downloads; also runs as the queue worker |
 | `crates/cli/` | `geotrove`, the command line tool; only talks to the API |
+| `crates/features/` | Finds the shapes of vector files by area; knows nothing about users or Laravel |
 | `crates/tables/` | Answers questions about attribute tables; knows nothing about users or Laravel |
 | `crates/tiles/` | Draws raster and vector tiles; knows nothing about users or Laravel |
 | `services/convert/` | Converter: runs GDAL and tippecanoe-rs and finds and covers faces and number plates in photos, with no network, one sandbox per job |
@@ -97,7 +99,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Every upload starts private to its owner. Only accounts with a verified email address can own or receive datasets, or open those that are not public. Everyone else counts as a guest, and opens what is public.
 - `app/src/policies/dataset.rs`, with `DatasetPolicy`, is the only place that decides access. Each reason to have a right is one `by_…` function there. Lists use the same conditions, so a list and a page cannot disagree. They take a `Visitor`, which knows the account and the way in, never a bare user.
 - Someone who may not see a dataset gets 404, never 401 or 403, and the same body as for a dataset that does not exist. Only a missing token at `/mcp`, a bad token, one without the right for the action, or one whose owner must first set up two-step sign-in may get 401 or 403, and only before any dataset is looked up, so that every id gets the same answer.
-- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
+- Laravel's default 404 for a missing record names the model and key, so it differs from the one for a hidden record. Load datasets, versions and projects with their `visible_or_404`, `editable_or_404` or `managed_or_404`, or a version whose files are sent with `served_or_refused`, never as a handler argument. `found_or_404` is only for the page of a dataset and of a version: whoever may only find a dataset reads its details there and in the list of the catalog, and gets 404 everywhere else. Code that already holds a `Visitor`, such as the MCP tools, uses `seen_or_404`, `proposable_or_404`, `filled_or_404` and `served_to` in the same way. Code that changes a dataset checks again with `locked_or_404`, inside the transaction. `fillable_or_404` is only for uploads and their status: an assistant may finish an upload to a dataset that it may not see.
 - Every request for a page, tile, part or download checks access itself, before it looks in any cache. Long downloads check again before each part.
 - While the setting `require_two_step` is on, the middleware of that name stops people whose password alone signs them in, on every page and for their tokens. Only the routes that set it up, the help page and the privacy page leave it out. A new group of routes outside the pages, such as the one of `/mcp`, has to add it. The one of `/public` does not, because it never looks at who asks.
 - A disabled account counts as a guest. `app/src/services/accounts.rs` finds the accounts of sessions, sign-in forms and reset links, and never a disabled one. Any other way to sign in checks `disabled_at` itself.
@@ -150,7 +152,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 The app's tests need PostgreSQL with PostGIS and a user that may create databases. Copy `app/.env.example` to `app/.env` and set `DATABASE_URL`. To run the app itself, also run `cargo run -p geotrove -- key:generate` and `cargo run -p geotrove -- migrate` in `app/`. Each test runs in a copy of the database that is thrown away. The tests of `crates/tiles`, of `crates/tables` and of the app's tile routes need GDAL's command-line tools and tippecanoe (`apt-get install gdal-bin tippecanoe`).
 
-The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
+The converter's tests need Linux with bubblewrap, `gdal-bin` 3.8 or later, `netcdf-bin` and `unzip`. They also need tippecanoe-rs where the sandbox sees it: `sudo env "PATH=$PATH" cargo install tippecanoe-rs --version =2.83.1 --locked --root /usr/local`. On Ubuntu 23.10 and later, sandboxes also need the system setting that the README names.
 
 The tests of uploads also need the storage. This starts one that fits `app/.env.example`; variables in your shell named `AWS_…` win over that file.
 

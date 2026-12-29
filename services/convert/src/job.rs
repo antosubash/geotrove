@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::formats::Format;
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{cover, images, raster, table, vector};
+use crate::{cover, features, images, netcdf, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -108,11 +108,20 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
     fs::create_dir(tools.work().join("tmp"))?;
 
     let mut tables = 0;
-    let (meta, output) = match order.kind {
+    let (meta, outputs) = match order.kind {
+        Kind::Raster if order.format == Some(Format::Netcdf) => {
+            let plan = netcdf::plan(&tools)?;
+            tools.wait_for_space(plan.bytes)?;
+            let outputs = plan.outputs();
+            (to_value(netcdf::convert(&tools, plan)?)?, outputs)
+        }
         Kind::Raster => {
             let plan = raster::plan(&tools)?;
             tools.wait_for_space(plan.bytes)?;
-            (to_value(raster::convert(&tools, &plan)?)?, raster::OUTPUT)
+            (
+                to_value(raster::convert(&tools, &plan)?)?,
+                vec![raster::OUTPUT.to_owned()],
+            )
         }
         Kind::Vector => {
             let plan = vector::plan(&tools, order.format.unwrap_or(Format::Gpkg))?;
@@ -120,7 +129,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             let meta = vector::convert(&tools, &plan)?;
             vector::write_tables(&tools, &plan, &meta)?;
             tables = meta.layers();
-            (to_value(meta)?, vector::OUTPUT)
+            (to_value(meta)?, vec![vector::OUTPUT.to_owned()])
         }
         Kind::Images => {
             tools.wait_for_space(images::plan(&tools)?)?;
@@ -131,7 +140,9 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             return Ok(to_value(cover::convert(&tools, &order.photos)?)?);
         }
     };
-    for output in (0..tables).map(table::name).chain([output.to_owned()]) {
+    let layers =
+        (0..tables).flat_map(|number| [table::name(number), features::name(number), features::rows_name(number)]);
+    for output in layers.chain(outputs) {
         if !tools.has_output(&output)? {
             return Err(io::Error::other("the output is not a plain file").into());
         }
@@ -204,7 +215,7 @@ impl Tools {
             Ended::Stopped => return Err(Failure::refused("This file takes too long to convert")),
         };
         // GDAL may report success although it could not write everything.
-        let is_out_of_space = ["No space left on device", "database or disk is full"]
+        let is_out_of_space = ["No space left on device", "database or disk is full", "disk I/O error"]
             .iter()
             .any(|message| finished.errors.contains(message));
         if finished.code == 0 && !is_out_of_space {
@@ -352,7 +363,7 @@ mod tests {
     #[test]
     fn a_full_disk_is_noticed_although_the_program_reports_success() {
         let folder = tempfile::tempdir().unwrap();
-        for message in ["No space left on device", "database or disk is full"] {
+        for message in ["No space left on device", "database or disk is full", "disk I/O error"] {
             let script = format!("echo 'write error: {message}' >&2");
             let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", &script]);
             assert!(matches!(result, Err(Failure::Broken(_))), "{message}");

@@ -1,4 +1,4 @@
-import { Card, Heading, Text } from '@fluxui-dev/react';
+import { Badge, Card, Heading, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 
 import { msg, t } from '@/lib/i18n';
@@ -11,9 +11,11 @@ export interface ListedDataset {
     kind: 'raster' | 'vector' | 'images' | null;
     covers_from: string | null;
     covers_to: string | null;
+    /** The person can find it, but has to ask for it. */
+    on_request?: boolean;
 }
 
-const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
+export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
 
 export default function DatasetList({ datasets, className = '' }: { datasets: ListedDataset[]; className?: string }) {
     return (
@@ -33,6 +35,11 @@ export default function DatasetList({ datasets, className = '' }: { datasets: Li
                                     .filter(Boolean)
                                     .join(' · ')}
                             </Text>
+                            {dataset.on_request && (
+                                <Badge size="sm" className="mt-2">
+                                    {t('On request')}
+                                </Badge>
+                            )}
                         </Card>
                     </Link>
                 </li>

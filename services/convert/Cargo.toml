@@ -13,6 +13,7 @@ arrow-schema = "60"
 command-fds = "0.3.4"
 csv = "1.4.0"
 flate2 = "1.1.11"
+geotrove-features = { path = "../../crates/features" }
 geozero = { version = "0.15.1", default-features = false, features = ["with-wkb", "with-wkt"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 kamadak-exif = "0.6.2"

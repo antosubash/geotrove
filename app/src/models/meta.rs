@@ -65,6 +65,10 @@ pub struct VectorMeta {
     /// versions that were converted before tables were kept.
     #[serde(default)]
     pub tables: usize,
+    /// How many of the layers have their shapes stored so that they can be searched by area, counted from the first.
+    /// None in versions that were converted before.
+    #[serde(default)]
+    pub features: usize,
     /// From this zoom level on, no shape is left out for lack of room. Nothing if some are left out
     /// even at the last level, or if it is not known.
     pub complete_from: Option<u8>,

@@ -30,12 +30,20 @@ pub async fn release_date(version: &DatasetVersion) -> laravel::Result<Option<Ti
 
 /// The versions with a page of their own that this visitor may see, newest first. Archives of photos have none.
 pub fn listed(dataset_id: Uuid, visitor: &Visitor) -> Builder<DatasetVersion> {
+    with_a_page(dataset_id).filter(DatasetVersion::visible_to(visitor))
+}
+
+/// The versions that people learn of who can find the dataset but not open it.
+pub fn released(dataset_id: Uuid) -> Builder<DatasetVersion> {
+    with_a_page(dataset_id).filter(DatasetVersion::shown())
+}
+
+fn with_a_page(dataset_id: Uuid) -> Builder<DatasetVersion> {
     DatasetVersion::query()
         .filter(
             DatasetVersion::dataset_id.eq(dataset_id)
                 & DatasetVersion::status.eq(Status::Ready)
-                & DatasetVersion::kind.ne(Kind::Images)
-                & DatasetVersion::visible_to(visitor),
+                & DatasetVersion::kind.ne(Kind::Images),
         )
         .order_by(DatasetVersion::number.desc())
 }

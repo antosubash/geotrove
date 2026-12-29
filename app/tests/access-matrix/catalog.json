@@ -1,6 +1,7 @@
 {
     "GET /catalog": {
         "right": "none",
+        "finds": true,
         "guest": 200,
         "unverified": 200,
         "verified": 200
