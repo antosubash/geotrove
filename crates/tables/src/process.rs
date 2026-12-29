@@ -67,47 +67,60 @@ pub enum Line {
 
 /// What the process does.
 pub fn answer_question() -> ExitCode {
-    match answer() {
+    in_limited_process(|first| {
+        let Ok(task) = serde_json::from_str::<Task>(first) else {
+            // The server could read it, so only its depth can be wrong: here it stands inside of something else.
+            return say(&Line::Refused {
+                field: "filters".to_owned(),
+                message: "A value is nested too deeply.".to_owned(),
+            });
+        };
+        limit_time(task.seconds)?;
+
+        say(&match answered(task) {
+            Ok(answer) => Line::Answer(answer),
+            Err(TableError::Refused { field, message }) => Line::Refused { field, message },
+            Err(error) => Line::Failed(error.to_string()),
+        })
+    })
+}
+
+/// Limits the memory of this process, then lets `work` answer what the first line of the input asks. Such a process is
+/// also how other files of the converter are read.
+pub fn in_limited_process(work: impl FnOnce(&str) -> io::Result<()>) -> ExitCode {
+    let run = || {
+        limit(Resource::As, MOST_MEMORY)?;
+        limit(Resource::Core, 0)?;
+        let mut first = String::new();
+        io::stdin().lock().read_line(&mut first)?;
+        work(&first)
+    };
+    match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
 }
 
-fn answer() -> io::Result<()> {
-    let limit = |resource, most| {
-        let most = Some(most);
-        setrlimit(
-            resource,
-            Rlimit {
-                current: most,
-                maximum: most,
-            },
-        )
-    };
-    limit(Resource::As, MOST_MEMORY)?;
-    limit(Resource::Core, 0)?;
+/// Ends the process after so much work, a little more than the server waits, so that the server is first and knows the
+/// reason.
+pub fn limit_time(seconds: u64) -> io::Result<()> {
+    limit(Resource::Cpu, seconds.saturating_add(1))
+}
 
-    let mut first = String::new();
-    io::stdin().lock().read_line(&mut first)?;
-    let Ok(task) = serde_json::from_str::<Task>(&first) else {
-        // The server could read it, so only its depth can be wrong: here it stands inside of something else.
-        return say(&Line::Refused {
-            field: "filters".to_owned(),
-            message: "A value is nested too deeply.".to_owned(),
-        });
-    };
-    // A little more than the server waits, so that the server is first and knows the reason.
-    limit(Resource::Cpu, task.seconds.saturating_add(1))?;
-
-    say(&match answered(task) {
-        Ok(answer) => Line::Answer(answer),
-        Err(TableError::Refused { field, message }) => Line::Refused { field, message },
-        Err(error) => Line::Failed(error.to_string()),
-    })
+fn limit(resource: Resource, most: u64) -> io::Result<()> {
+    let most = Some(most);
+    setrlimit(
+        resource,
+        Rlimit {
+            current: most,
+            maximum: most,
+        },
+    )?;
+    Ok(())
 }
 
 fn answered(task: Task) -> Result<Value, TableError> {
-    let table = Table::open(Input { size: task.size })?;
+    let table = Table::open(Input::whole(task.size))?;
     let answer = match task.question {
         Question::Rows(asked) => serde_json::to_value(table.answer_rows(&asked)?),
         Question::Summary(asked) => serde_json::to_value(table.answer_summary(&asked)?),
@@ -119,7 +132,8 @@ fn answered(task: Task) -> Result<Value, TableError> {
     Ok(answer.map_err(io::Error::from)?)
 }
 
-fn say(line: &Line) -> io::Result<()> {
+/// Writes one line of the output.
+pub fn say(line: &Line) -> io::Result<()> {
     let mut text = serde_json::to_vec(line)?;
     text.push(b'\n');
     let mut output = io::stdout().lock();
@@ -127,10 +141,22 @@ fn say(line: &Line) -> io::Result<()> {
     output.flush()
 }
 
-/// The table, of which each part has to be asked for.
+/// A file of which each part has to be asked for. Several files stand one after another in what the server can give.
 #[derive(Clone)]
-struct Input {
+pub struct Input {
+    start: u64,
     size: u64,
+}
+
+impl Input {
+    fn whole(size: u64) -> Self {
+        Self { start: 0, size }
+    }
+
+    /// The file that begins at `start` and is `size` long.
+    pub fn part(start: u64, size: u64) -> Self {
+        Self { start, size }
+    }
 }
 
 impl Source for Input {
@@ -144,7 +170,7 @@ impl Source for Input {
         }
         let length = usize::try_from(range.end - range.start).map_err(io::Error::other)?;
         let mut bytes = vec![0; length];
-        say(&Line::Read(range))?;
+        say(&Line::Read(self.start + range.start..self.start + range.end))?;
         io::stdin().lock().read_exact(&mut bytes)?;
         Ok(bytes.into())
     }

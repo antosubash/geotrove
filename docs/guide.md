@@ -19,7 +19,7 @@ If you log in with a password, **Account**, in the menu under your name or initi
 
 The map appears once the file has been converted. A new dataset is yours alone until you share it.
 
-Of a NetCDF file, the map shows the first variable at its first time step, and says which that is. The page lists all variables with their times.
+Of a NetCDF file, choose the variable in the list below the map, and the time with the slider, **Step back**, **Step on** or **Play**. A tap shows the value at that time. The address of the page then names the map, so a link shows the same one. In **Edit map style**, each variable has its own style.
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page.
 

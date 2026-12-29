@@ -89,6 +89,36 @@ A changed style shows once the program reads the description again. A vector til
 
 Tiles and descriptions have limits of their own, not those of the rest of the API: a token may ask for 6000 a minute, and one network address without a token shares the limit of the website's maps. The owner sees in the access log that you opened the dataset, at most once an hour.
 
+## Open vector files with OGC API Features
+
+[OGC API Features](https://docs.ogc.org/is/17-069r4/17-069r4.html) is how QGIS and other programs read shapes with their attributes. Each vector dataset is a small service at `$GEOTROVE/api/datasets/{dataset}/features`, with one collection for each layer. A private one needs a token in the header `Authorization`.
+
+In QGIS, choose **Layer**, **Add Layer**, **Add WFS / OGC API - Features Layer**, make a new connection with that address, and add the header as an API header in its authentication. With GDAL:
+
+```sh
+ogrinfo -al "OAPIF:$GEOTROVE/api/datasets/$DATASET/features"
+```
+
+| Request | Gives |
+| --- | --- |
+| `GET …/features` | The landing page. |
+| `GET …/features/conformance` | The parts of the standard that are answered: Core and GeoJSON. |
+| `GET …/features/collections` and `…/collections/{layer}` | The layers. `{layer}` counts from 1. |
+| `GET …/features/collections/{layer}/items` | The shapes, as GeoJSON. Takes `bbox`, `limit` (100 by default, at most 1000) and `datetime`. |
+| `GET …/features/collections/{layer}/items/{row}` | The shape of one row of the table. |
+| `GET …/features/api` | The addresses, as OpenAPI. |
+
+- The service holds the newest released version. While that one is withdrawn, there is none.
+- Coordinates are longitude and latitude.
+- Follow the link `next` for the next page. If a new version is released in between, it answers 409: start again from the first page.
+- A page may hold fewer shapes than `limit` and still have a `next`.
+- 422 says that the shapes could not be read in time or in the memory there is. Ask for fewer at a time, or for a smaller box.
+- Rows without a shape are not here, and a shape of more than 64 MiB is left out.
+- `datetime` changes nothing, because the shapes have no time of their own.
+- To filter by column, [ask a question](#questions-about-the-data).
+- Files uploaded before this was added answer 404 with the reason. Upload them again.
+- The limits on requests are those of the rest of the API, and reading shapes is in the owner's access log.
+
 ## Answers
 
 | Status | Means |

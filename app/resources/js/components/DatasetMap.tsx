@@ -1,12 +1,15 @@
 import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
-import { useEffect, useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
+import TimeSlider from '@/components/TimeSlider';
 import { msg, t } from '@/lib/i18n';
-import type { Ended, Look, MapVersion, Ramp } from '@/lib/dataset-map';
+import type { Ended, Look, MapAt, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
 import { missingShapes } from '@/lib/missing-shapes';
+import { atFromSearch, latestOnly, mapAt, searchWith } from '@/lib/series';
 import type { Style } from '@/lib/style';
 
 type Loaded = typeof import('@/lib/dataset-map');
@@ -29,14 +32,25 @@ type DatasetMapProps = {
      * join the column that holds them, which is how far the map can stay.
      */
     pinned?: boolean;
+    /** The variable of a NetCDF file that the editor works on, and how the map says that another was chosen. */
+    onVariable?: (variable: number) => void;
     /** Gets the map once it is made. */
     onMap?: (map: Awaited<ReturnType<Loaded['createDatasetMap']>>) => void;
 };
 
 /** Give it the version's id as its `key`, so that another version starts afresh. */
-export default function DatasetMap({ version, preview, pinned = false, onMap }: DatasetMapProps) {
+export default function DatasetMap({ version, preview, pinned = false, onVariable, onMap }: DatasetMapProps) {
     const editing = preview !== undefined;
-    const style = editing ? preview : version.style;
+    const series = version.series;
+    // A link to the page may name the map. The editor starts with the first.
+    const [at, setAt] = useState<MapAt>(() =>
+        series && !editing ? atFromSearch(window.location.search, series) : { variable: 0, step: 0 },
+    );
+    const [playing, setPlaying] = useState(false);
+    /** What is on the screen, to compare with what is asked for. */
+    const [settled, setSettled] = useState<string>();
+    const current = series ? mapAt(version, at) : version;
+    const style = editing ? preview : current.style;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: Awaited<ReturnType<Loaded['createDatasetMap']>> }>();
     const [problem, setProblem] = useState<Ended | 'failed' | null>(null);
@@ -57,7 +71,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                 return;
             }
             let removed = false;
-            const map = await library.createDatasetMap(element.current, opened.current, {
+            const map = await library.createDatasetMap(element.current, mapAt(opened.current, at), {
                 onEnded: (reason) => {
                     removed = true;
                     setProblem(reason);
@@ -87,7 +101,7 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
     }, []);
 
     useEffect(() => {
-        if (chosen && !problem) drawn?.library.setLook(drawn.map, opened.current, chosen);
+        if (chosen && !problem && !series) drawn?.library.setLook(drawn.map, opened.current, chosen);
     }, [chosen, drawn, problem]);
 
     useEffect(() => {
@@ -97,8 +111,45 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
     // Compared as text, so that a page that asks again does not draw the same again.
     const styled = JSON.stringify(style);
     useEffect(() => {
-        if (!problem) drawn?.library.applyStyle(drawn.map, opened.current, JSON.parse(styled) as Style | null);
+        if (!problem && !series) {
+            drawn?.library.applyStyle(drawn.map, opened.current, JSON.parse(styled) as Style | null);
+        }
     }, [styled, drawn, problem]);
+
+    // A file with several maps changes one at a time, whatever changed.
+    const asked = JSON.stringify([at, style, chosen ?? null]);
+    const draw = useMemo(
+        () =>
+            drawn &&
+            latestOnly<{ key: string; version: MapVersion; look?: Look }>(
+                (job) => drawn.library.drawMap(drawn.map, job.version, job.look),
+                (job) => setSettled(job.key),
+            ),
+        [drawn],
+    );
+    useEffect(() => {
+        if (!problem && series) {
+            draw?.({ key: asked, version: { ...mapAt(opened.current, at), style: style ?? null }, look: chosen });
+        }
+    }, [asked, draw, problem]);
+
+    // Once a map is there and stays, its place goes into the address, so that a link shows the same.
+    useEffect(() => {
+        if (!series || editing || playing || settled !== asked) return;
+        const url = searchWith(window.location.href, at);
+        if (url !== window.location.pathname + window.location.search + window.location.hash) {
+            router.replace({ url, preserveState: true, preserveScroll: true });
+        }
+    }, [settled, playing]);
+
+    const show = (next: MapAt) => {
+        if (next.variable !== at.variable) {
+            // The values chosen belong to the variable before.
+            setChosen(undefined);
+            onVariable?.(next.variable);
+        }
+        setAt(next);
+    };
 
     if (problem === 'ended') {
         return (
@@ -135,14 +186,24 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                     }`}
                 />
             </div>
-            {version.shown && <Text className="wrap-anywhere">{caption(version.shown)}</Text>}
-            {!editing && version.range && style?.type !== 'classes' && (
+            {series && (
+                <TimeSlider
+                    series={series}
+                    at={at}
+                    drawn={settled === asked}
+                    playing={playing}
+                    onPlaying={setPlaying}
+                    onChange={show}
+                />
+            )}
+            {!editing && current.range && style?.type !== 'classes' && (
                 <Colours
+                    key={at.variable}
                     applied={
                         chosen ??
                         (style?.type === 'ramp'
                             ? { min: style.min, max: style.max, ramp: style.ramp }
-                            : { ...version.range, ramp: 'viridis' })
+                            : { ...current.range, ramp: 'viridis' })
                     }
                     withRamp={version.ramp}
                     onChange={setChosen}
@@ -167,13 +228,6 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
                 missingShapes(shownOf(version, hidden), zoom).map((note) => <Text key={note}>{note}</Text>)}
         </div>
     );
-}
-
-/** A NetCDF file has more maps than the page shows, so the one on it is named. */
-function caption({ title, unit, time }: NonNullable<MapVersion['shown']>): string {
-    const name = [title, unit].filter(Boolean).join(', ');
-
-    return time ? t('The map shows :name at :time.', { name, time }) : t('The map shows :name.', { name });
 }
 
 /** A layer that is switched off has no shapes to miss. Its rows without coordinates are still worth knowing of. */

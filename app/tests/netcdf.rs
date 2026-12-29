@@ -303,6 +303,52 @@ async fn a_map_program_is_told_which_map_it_shows(app: Application) -> laravel::
     Ok(())
 }
 
+#[laravel::test]
+async fn each_variable_has_a_style_of_its_own(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let dataset = dataset_of(&ada).await?;
+    let version = netcdf_version(&app, &dataset).await?;
+    let url = format!("/versions/{}/style", version.id);
+    let ramp = |name: &str, level: Option<&str>, name_of_ramp: &str| json!({ "variable": name, "level": level, "style": { "type": "ramp", "min": 1.0, "max": 2.0, "ramp": name_of_ramp } });
+    let save = async |variables: Value| {
+        let body = json!({ "type": "series", "variables": variables });
+        app.put(&url).acting_as(&ada).json(body).await
+    };
+
+    save(json!([ramp("depth", Some("10 m"), "grey")]))
+        .await
+        .assert_valid(&[]);
+    // What is not named looks as it did: the first map keeps its own colours.
+    let script = token(&ada, Holder::Script).await?.plain_text().to_owned();
+    let wmts = format!("/api/datasets/{}/wmts", dataset.id);
+    let description = app.get(&wmts).token(&script).await.text();
+    assert!(!description.contains("ramp="), "{description}");
+
+    save(json!([ramp("sst", None, "magma"), ramp("depth", Some("10 m"), "grey")]))
+        .await
+        .assert_valid(&[]);
+    let description = app.get(&wmts).token(&script).await.text();
+    assert!(description.contains("ramp=magma"), "{description}");
+
+    for wrong in [
+        ramp("salt", None, "grey"),
+        ramp("depth", None, "grey"),
+        ramp("depth", Some("20 m"), "grey"),
+    ] {
+        save(json!([wrong])).await.assert_invalid(&["style"]);
+    }
+    // The refusal names the variable, which need not be the one on the screen.
+    let backwards =
+        json!({ "variable": "depth", "level": "10 m", "style": { "type": "ramp", "min": 2.0, "max": 1.0 } });
+    let refused = save(json!([backwards])).await;
+    assert!(refused.text().contains("Depth at 10 m:"), "{}", refused.text());
+
+    let twice = json!([ramp("sst", None, "grey"), ramp("sst", None, "magma")]);
+    save(twice).await.assert_invalid(&["style"]);
+
+    Ok(())
+}
+
 /// What the converter writes: the names of the maps to make, and the facts.
 fn convert(folder: &Path, made: &[&str]) -> bool {
     for name in made {

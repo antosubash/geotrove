@@ -55,7 +55,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45 # a run without a build cache compiles everything first
+    timeout-minutes: 60 # the tests alone can take 40, and a run without a build cache compiles everything first
     # The tests are most of the job, so two machines take half of them each.
     strategy:
       fail-fast: false

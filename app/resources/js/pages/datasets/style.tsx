@@ -8,6 +8,7 @@ import { t } from '@/lib/i18n';
 import LayerStyleFields from '@/components/LayerStyleFields';
 import StyleRows from '@/components/StyleRows';
 import AppLayout from '@/layouts/AppLayout';
+import { mapAt, namedErrors, seriesPayload } from '@/lib/series';
 import type { MapVersion, Ramp } from '@/lib/dataset-map';
 import { draftFrom, payloadFrom, previewOf, type Draft } from '@/lib/style';
 import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
@@ -44,7 +45,11 @@ export default function StylePage(props: Props) {
 }
 
 function Editor({ dataset, map, own_style, dropped, unread }: Props) {
-    const [draft, setDraft] = useState(() => draftFrom(map));
+    // A NetCDF file has a style for each variable, and the fields are those of the one on the map.
+    const [variable, setVariable] = useState(0);
+    const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new globalThis.Map());
+    const shown = mapAt(map, { variable, step: 0 });
+    const draft = drafts.get(variable) ?? draftFrom(shown);
     const [errors, setErrors] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -55,7 +60,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
     const drawn = useRef<Map>(undefined);
     const url = `/versions/${map.version_id}/style`;
     const change = (part: Partial<Draft>) => {
-        setDraft({ ...draft, ...part });
+        setDrafts(new globalThis.Map(drafts).set(variable, { ...draft, ...part }));
         edits.current += 1;
         setSaved(false);
         setUnsaved(true);
@@ -66,13 +71,22 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
         setErrors([]);
         setSaving(true);
         const sent = edits.current;
-        router.put(url, payloadFrom(draft), {
+        // Only what was changed: an untouched variable keeps its own colours, which may not make a style.
+        const changed = new globalThis.Map([...drafts].map(([index, fields]) => [index, payloadFrom(fields)]));
+        let series = map.series ? seriesPayload(map, changed) : null;
+        // With nothing changed and nothing saved, what is on the map is what is meant.
+        if (series?.variables.length === 0) {
+            series = seriesPayload(map, changed.set(variable, payloadFrom(draft)));
+        }
+        // The interfaces of a saved style have no index signature, which Inertia's type asks for.
+        const body = series ?? payloadFrom(draft);
+        router.put(url, body as Parameters<typeof router.put>[1], {
             preserveScroll: true,
             onSuccess: () => {
                 setSaved(sent === edits.current);
                 setUnsaved(sent !== edits.current);
             },
-            onError: (found) => setErrors([...new Set(Object.values(found))]),
+            onError: (found) => setErrors(namedErrors(found, series?.variables ?? [], map.series ?? [])),
             // Also after a failure that is no refusal, or the button would stay off.
             onFinish: () => setSaving(false),
         });
@@ -107,7 +121,8 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
             <DatasetMap
                 pinned
                 version={map}
-                preview={previewOf(draft, map)}
+                preview={previewOf(draft, shown)}
+                onVariable={setVariable}
                 onMap={(made) => {
                     drawn.current = made;
                 }}

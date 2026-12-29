@@ -10,11 +10,15 @@ use laravel::axum::body::Bytes;
 use laravel::container::{Inject, singleton};
 use laravel::feature;
 use laravel::lang;
+use laravel::str::Uuid;
+use laravel::stream::{Stream, try_stream};
+use serde_json::Value;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::{Instant, timeout};
 
 use crate::models::DatasetVersion;
-use crate::services::large_files::LargeFiles;
+use crate::policies::Visitor;
+use crate::services::large_files::{LargeFiles, PART_SIZE};
 use crate::services::questions::{self, Asking};
 use crate::settings;
 
@@ -29,7 +33,7 @@ const SLOWEST: u64 = 32 << 10;
 const WINDOW: Duration = Duration::from_secs(60);
 
 /// A download ends if no piece of it is taken for this long, so that nobody keeps a place without using it.
-const IDLE: Duration = Duration::from_secs(60);
+pub(super) const IDLE: Duration = Duration::from_secs(60);
 
 pub struct Exports {
     places: Arc<Semaphore>,
@@ -113,7 +117,7 @@ impl Exports {
         // A task of its own, so that it ends on time also when the browser takes nothing.
         tokio::spawn(async move {
             let _place = place;
-            let work = write(files, id, asking, &pieces);
+            let work = write(files, id, asking, &pieces, |_| Ok(None));
             match timeout(Duration::from_secs(seconds), work).await {
                 Ok(Ok(())) => {}
                 Ok(Err(error)) => {
@@ -130,17 +134,29 @@ impl Exports {
     }
 }
 
-async fn write(
+/// Passes on the pieces that a process writes. `end` gets its answer, and may add a last piece. `Ok(None)` then says
+/// that all of it came.
+pub(super) async fn write(
     files: Inject<LargeFiles>,
     id: laravel::str::Uuid,
     mut asking: Asking,
     pieces: &mpsc::Sender<laravel::Result<Option<Bytes>>>,
+    end: impl FnOnce(Value) -> laravel::Result<Option<Bytes>>,
 ) -> laravel::Result<()> {
     let (mut since, mut taken) = (Instant::now(), 0);
+    let mut end = Some(end);
     loop {
         let piece = match asking.next(&files).await? {
             Some(Line::Piece(text)) => Some(Bytes::from(text)),
-            Some(Line::Answer(_)) => None,
+            Some(Line::Answer(answer)) => {
+                let last = end.take().map(|end| end(answer)).transpose()?.flatten();
+                if let Some(last) = last
+                    && pieces.send_timeout(Ok(Some(last)), IDLE).await.is_err()
+                {
+                    return Ok(());
+                }
+                None
+            }
             Some(Line::Failed(error)) => return Err(laravel::Error::msg(error)),
             _ => return Err(broke_off(id)),
         };
@@ -162,6 +178,28 @@ async fn write(
 
 fn broke_off(id: laravel::str::Uuid) -> laravel::Error {
     laravel::Error::msg(format!("the export of version {id} broke off"))
+}
+
+/// Sends the pieces, and checks access before each further part. A file that is not whole ends in an error, so that
+/// the browser does not take it for one.
+pub fn contents(
+    first: Option<Bytes>,
+    mut pieces: Pieces,
+    visitor: Visitor,
+    version_id: Uuid,
+) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
+    try_stream! {
+        let (mut piece, mut sent, mut checked) = (first, 0, 0);
+        while let Some(bytes) = piece {
+            if sent >= checked {
+                DatasetVersion::still_served(&visitor, version_id).await?;
+                checked += PART_SIZE;
+            }
+            sent += bytes.len() as u64;
+            yield bytes;
+            piece = pieces.recv().await.unwrap_or_else(|| Err(laravel::Error::msg("the pieces broke off")))?;
+        }
+    }
 }
 
 #[cfg(test)]

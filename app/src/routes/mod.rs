@@ -4,6 +4,7 @@ mod accounts;
 mod admin;
 pub mod api;
 mod datasets;
+mod features;
 mod images;
 mod maps;
 pub mod mcp;

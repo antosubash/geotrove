@@ -5,6 +5,7 @@ use flatgeobuf::{ColumnType, Geometry, GeometryType, read_geometry, size_prefixe
 use geo::{Intersects, Rect, coord};
 use geozero::geo_types::GeoWriter;
 use geozero::geojson::GeoJsonWriter;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use crate::{Column, Damaged, FeatureError};
@@ -13,8 +14,8 @@ use crate::{Column, Damaged, FeatureError};
 pub struct Feature {
     /// The number of the row in the layer, from 1, as the attribute table orders them.
     pub row: u64,
-    /// A GeoJSON geometry.
-    pub geometry: Value,
+    /// A GeoJSON geometry, as text. As a tree of values, a large one would take many times its size.
+    pub geometry: String,
     /// The value of each column of the attribute table, in its order, `null` where the row has none.
     pub values: Vec<Value>,
 }
@@ -65,7 +66,9 @@ pub(crate) fn read(
     }
     let mut written = Vec::new();
     read_geometry(&mut GeoJsonWriter::new(&mut written), &shape, kind).map_err(unreadable)?;
-    let geometry = serde_json::from_slice(&written).map_err(|_| Damaged("a shape cannot be read"))?;
+    // Some kinds of shape are written without their type, which is no JSON. This builds nothing to find out.
+    serde_json::from_slice::<IgnoredAny>(&written).map_err(|_| Damaged("a shape cannot be read"))?;
+    let geometry = String::from_utf8(written).map_err(|_| Damaged("a shape cannot be read"))?;
 
     let mut values = values(feature.properties().map_or(&[][..], |values| values.bytes()), columns)?;
     let row = number_of(&mut values)?;
