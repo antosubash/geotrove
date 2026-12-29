@@ -553,7 +553,10 @@ function BasemapControl({
                 <span>{t(active.name)}</span>
             </button>
             {open && (
-                <div className="mt-1.5 flex w-60 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15">
+                <div
+                    // On a phone the page lies over the lower part of the map, so it scrolls above that.
+                    className={`mt-1.5 flex w-60 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15 ${filling ? 'overflow-y-auto max-lg:max-h-[calc(max(62svh,18rem)-9.5rem)]' : ''}`}
+                >
                     <div role="radiogroup" aria-label={t('Basemap')} className="flex flex-col gap-2">
                         <div className="flex flex-col gap-0.5">
                             <span className="px-2 pb-0.5 text-[11px] font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
