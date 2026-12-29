@@ -7,7 +7,7 @@ import DraftMap from '@/components/DraftMap';
 import { DraftChanged, DraftStatus, DraftTexts } from '@/components/DraftParts';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import type { Draft } from '@/lib/map-draft';
+import type { Draft, Offer } from '@/lib/map-draft';
 import type { Source } from '@/lib/presentation';
 import { useDraft } from '@/lib/use-draft';
 
@@ -21,13 +21,15 @@ type MapEditorProps = {
     maps: Record<string, MapVersion>;
     /** Only after the page asked for them. */
     choices?: Source[];
+    /** By the id of a layer. */
+    newer: Record<string, Offer>;
     /** What goes below the title, and what the author can do with the whole draft. */
     heading: ReactNode;
     actions: (saved: boolean) => ReactNode;
 };
 
 export default function MapEditor(props: MapEditorProps) {
-    const { id, sources, maps, choices, heading, actions } = props;
+    const { id, sources, maps, newer, choices, heading, actions } = props;
     const { content, state, errors, change, key, stopAsking } = useDraft(id, props.revision, props.content);
 
     return (
@@ -49,6 +51,7 @@ export default function MapEditor(props: MapEditorProps) {
                 keyOf={key}
                 sources={sources}
                 maps={maps}
+                newer={newer}
                 choices={choices}
             />
             <DraftStatus state={state} errors={errors} />

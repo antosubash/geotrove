@@ -6,9 +6,10 @@ import { useState } from 'react';
 
 import EditorLayerParts from '@/components/EditorLayerParts';
 import LayerColours from '@/components/LayerColours';
+import NewerVersion from '@/components/NewerVersion';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import { moved } from '@/lib/map-draft';
+import { moved, type Offer } from '@/lib/map-draft';
 import { whyMissing, type ContentLayer, type Source } from '@/lib/presentation';
 
 type EditorLayersProps = {
@@ -20,9 +21,24 @@ type EditorLayersProps = {
     keyOf: (id: string) => string;
     valuesInView: (key: string, sourceLayer: string) => (column: string) => string[];
     onChange: (update: (layers: ContentLayer[]) => ContentLayer[]) => void;
+    /** By the id of a layer. */
+    newer: Record<string, Offer>;
+    onTake: (id: string, offer: Offer) => void;
+    /** The offers do not fit the draft yet. */
+    stale: boolean;
 };
 
-export default function EditorLayers({ layers, sources, maps, keyOf, valuesInView, onChange }: EditorLayersProps) {
+export default function EditorLayers({
+    layers,
+    sources,
+    maps,
+    keyOf,
+    valuesInView,
+    onChange,
+    newer,
+    onTake,
+    stale,
+}: EditorLayersProps) {
     const [dragged, setDragged] = useState<number>();
 
     const set = (id: string, change: Partial<ContentLayer>) =>
@@ -99,6 +115,14 @@ export default function EditorLayers({ layers, sources, maps, keyOf, valuesInVie
                                     </div>
                                     {!source && (
                                         <Text>{t(whyMissing({ titles: [], dataset: null, is_held_back: false }))}</Text>
+                                    )}
+                                    {newer[layer.id]?.from === layer.version_id && (
+                                        <NewerVersion
+                                            offer={newer[layer.id]}
+                                            name={name}
+                                            stale={stale}
+                                            onTake={() => onTake(layer.id, newer[layer.id])}
+                                        />
                                     )}
                                     <Input
                                         label={t('Name on the map')}

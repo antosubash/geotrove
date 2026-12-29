@@ -98,6 +98,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The menu leads to the maps that someone makes. Its author adds datasets to a map, orders and names them, sets their opacity, the text and the view that it opens with, and all of it is saved as they go.
 - The author of a map chooses which variable and time step of a NetCDF file a layer shows, and which parts of a vector file.
 - The author of a map gives a layer colours of its own on that map, without changing the dataset.
+- The editor of a map offers a newer version of a dataset, and says what the map would lose with it.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.
