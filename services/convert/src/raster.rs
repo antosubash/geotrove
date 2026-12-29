@@ -251,6 +251,8 @@ pub fn plan(tools: &Tools) -> Result<Plan, Failure> {
 
 impl Source {
     fn of(source: &Info, system: &CoordinateSystem, bands: usize) -> Result<Self, Failure> {
+        // Keep this before `picked.vrt` is made. Without a place of its own, GDAL follows what the
+        // file says about geolocation arrays, which may name other files.
         let [_, across_x, down_x, _, across_y, down_y] = source
             .geo_transform
             .ok_or_else(|| Failure::refused("This file does not say where on the map it belongs"))?;

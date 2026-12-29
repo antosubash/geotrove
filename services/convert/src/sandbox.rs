@@ -34,7 +34,7 @@ pub struct Sandbox<'a> {
     pub work: &'a Path,
     /// In bytes.
     pub largest_file: u64,
-    /// The only drivers that GDAL has.
+    /// The only drivers of rasters and vector files that GDAL has.
     pub drivers: &'a [&'a str],
 }
 
@@ -84,6 +84,7 @@ pub fn gdal_version() -> io::Result<String> {
 }
 
 /// The value of `GDAL_SKIP` that leaves only these drivers. GDAL has no setting that names the ones to keep.
+/// Drivers for networks of features are in neither list, and open no raster or vector file.
 fn all_drivers_but(kept: &[&str]) -> io::Result<String> {
     static ALL: OnceLock<Vec<String>> = OnceLock::new();
     let all = match ALL.get() {
