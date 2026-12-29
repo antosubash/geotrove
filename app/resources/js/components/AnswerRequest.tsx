@@ -10,16 +10,14 @@ type Decision = 'granted' | 'refused';
 interface Props {
     id: string;
     name: string;
-    /** The request leaves the list then. */
+    /** The request leaves the list then, also if someone has answered it before. */
     onDecided: () => void;
 }
 
 /** Lets the owner of a dataset grant or refuse a request. */
 export default function AnswerRequest({ id, name, onDecided }: Props) {
     const form = useForm({ expires_at: '', answer: '' });
-    const { data, processing } = form;
-    // What the server names includes the decision, which is no field.
-    const errors: Partial<Record<string, string>> = form.errors;
+    const { data, errors, processing } = form;
     const [problem, setProblem] = useState('');
 
     function decide(decision: Decision, event: React.MouseEvent) {
@@ -35,10 +33,14 @@ export default function AnswerRequest({ id, name, onDecided }: Props) {
             preserveScroll: true,
             preserveState: true,
             onSuccess: onDecided,
+            onError: (errors) => {
+                // The request does not wait any more. It has left the list, and the page says why.
+                if ('decision' in errors) onDecided();
+            },
             onHttpException: (response) => {
                 setProblem(
                     response.status === 404
-                        ? t('This request does not wait any more. Reload the page.')
+                        ? t('This request did not wait any more. Nothing has changed.')
                         : t('The server could not store it. Try again in a moment.'),
                 );
                 return false;
@@ -49,8 +51,6 @@ export default function AnswerRequest({ id, name, onDecided }: Props) {
             },
         });
     }
-
-    const wrong = errors.decision ?? problem;
 
     return (
         <div className="flex flex-col gap-4">
@@ -74,9 +74,9 @@ export default function AnswerRequest({ id, name, onDecided }: Props) {
                 onChange={(event) => form.setData('expires_at', event.target.value)}
                 error={errors.expires_at}
             />
-            {wrong && (
+            {problem && (
                 <div role="alert">
-                    <Callout variant="danger" heading={wrong} />
+                    <Callout variant="danger" heading={problem} />
                 </div>
             )}
             <div className="flex flex-wrap gap-2">

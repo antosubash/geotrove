@@ -1,6 +1,6 @@
 //! Asks the owner of a dataset for access, and does what the owner answers.
 
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::feature;
 use laravel::lang;
 use laravel::model::{create, update};
@@ -174,7 +174,7 @@ pub async fn decide(
         let still_waits =
             AccessRequest::id.eq(request.id) & AccessRequest::waiting() & AccessRequest::decided_by(visitor);
         let Some(mut request) = AccessRequest::query().filter(still_waits).first().await? else {
-            invalid!(decision => lang::get!("This request does not wait any more. Reload the page."));
+            invalid!(decision => lang::get!("This request did not wait any more. Nothing has changed."));
         };
         if decision == AccessDecision::Granted {
             Grant::give(dataset_id, person.id, GrantRole::Viewer, expires_at).await?;
@@ -204,9 +204,18 @@ pub async fn take_back(request: &AccessRequest) -> laravel::Result<()> {
 }
 
 /// Ends the requests for a dataset that nobody can ask for any more. Call it after every change that can hide one or
-/// make it public. Otherwise they would wait again as soon as it is offered again.
+/// make it public, and before one that can offer it again, or those that a day has ended would wait again.
 pub async fn end_lost(dataset_id: Uuid) -> laravel::Result<()> {
-    let lost = AccessRequest::dataset_id.eq(dataset_id) & AccessRequest::unanswered() & !AccessRequest::waiting();
+    end_those(AccessRequest::dataset_id.eq(dataset_id) & !AccessRequest::waiting()).await
+}
+
+/// The same for all datasets. Nothing runs on the day on which one becomes public, so the clean-up calls this.
+pub async fn end_all_lost() -> laravel::Result<()> {
+    end_those(!AccessRequest::waiting()).await
+}
+
+async fn end_those(lost: Condition) -> laravel::Result<()> {
+    let lost = lost & AccessRequest::unanswered();
     update!(AccessRequest::query().filter(lost) {
         ended_at: laravel::now()
     })
@@ -217,13 +226,7 @@ pub async fn end_lost(dataset_id: Uuid) -> laravel::Result<()> {
 
 /// Ends the request of someone who got access in another way.
 pub async fn end_for(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
-    let theirs = AccessRequest::dataset_id.eq(dataset_id) & AccessRequest::user_id.eq(user_id);
-    update!(AccessRequest::query().filter(theirs & AccessRequest::unanswered()) {
-        ended_at: laravel::now()
-    })
-    .await?;
-
-    Ok(())
+    end_those(AccessRequest::dataset_id.eq(dataset_id) & AccessRequest::user_id.eq(user_id)).await
 }
 
 /// Before a dataset is deleted. Those who still wait see that it has ended, and nothing else stays.

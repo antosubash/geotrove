@@ -1,8 +1,9 @@
 //! Asking for access to a dataset, and the page with the requests that someone answers or has sent.
 
 use laravel::auth::Auth;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::lang;
+use laravel::pagination;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -19,7 +20,7 @@ use crate::validation::Storable;
 enum View {
     /// Those that wait for this person's answer.
     Waiting,
-    /// Those that this person has answered.
+    /// Those for their datasets that were answered, also by an owner before them.
     Answered,
     /// Those that this person has sent.
     Sent,
@@ -31,7 +32,7 @@ struct Wanted {
     view: Option<View>,
 }
 
-pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Page> {
+pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
     let visitor = Visitor::of(&auth).await?;
     let view = match request.query::<Wanted>().await?.view {
         Some(view) => view,
@@ -45,7 +46,13 @@ pub async fn index(auth: Auth<User>, request: Request) -> laravel::Result<Page> 
         View::Sent => access_requests::sent_by(&visitor).await?,
     };
 
-    Ok(inertia::render("access-requests/index", props! { view, requests }))
+    // Whoever has just answered the last one on a page would read that none waits.
+    let last = requests.last_page();
+    if pagination::current_page() > last {
+        return Ok(Redirect::to(requests.with_query_string().url(last)).into_response());
+    }
+
+    Ok(inertia::render("access-requests/index", props! { view, requests }).into_response())
 }
 
 #[laravel::input]

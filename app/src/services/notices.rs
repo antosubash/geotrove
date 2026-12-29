@@ -90,7 +90,7 @@ pub async fn access_request(request_id: Uuid) -> laravel::Result<()> {
             of_collection: dataset.kind == DatasetKind::Images,
             person: Contact::from(person),
             title: dataset.title.clone(),
-            url: route!(access_requests::index)?,
+            url: route!(access_requests::index)? + "?view=waiting",
             account_url: route!(account::show)?,
         })
         .await?;
@@ -98,7 +98,7 @@ pub async fn access_request(request_id: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-/// To whoever asked. It names the dataset only while they can find it.
+/// To whoever asked. It names the dataset only while they can find it, or open it if that is what it says.
 pub async fn access_answer(request_id: Uuid) -> laravel::Result<()> {
     let request = AccessRequest::query()
         .filter(AccessRequest::id.eq(request_id))
@@ -110,16 +110,17 @@ pub async fn access_answer(request_id: Uuid) -> laravel::Result<()> {
     let (Some((person, visitor)), Some(decision)) = (reader(user_id).await?, request.decision) else {
         return Ok(());
     };
+    let granted = decision == AccessDecision::Granted;
+    // The access may have been taken away again while this waited.
+    let still_true = if granted {
+        Dataset::visible_to(&visitor)
+    } else {
+        Dataset::found_by(&visitor)
+    };
     let dataset = match request.dataset_id {
-        Some(id) => {
-            Dataset::query()
-                .filter(Dataset::id.eq(id) & Dataset::found_by(&visitor))
-                .first()
-                .await?
-        }
+        Some(id) => Dataset::query().filter(Dataset::id.eq(id) & still_true).first().await?,
         None => None,
     };
-    let granted = decision == AccessDecision::Granted;
 
     institute_brand::show_in_emails().await?;
     laravel::mail::to(&person)

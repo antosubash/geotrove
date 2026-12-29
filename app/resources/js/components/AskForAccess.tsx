@@ -37,17 +37,12 @@ export default function AskForAccess({ datasetId, isCollection, asking, contact 
                           })}
                 </Text>
             )}
+            {/* Someone without an account may not be able to create one. */}
+            {asking.state === 'guest' && !auth.user && <WhomToAsk contact={contact} isGuest />}
             {asking.state === 'unreachable' && (
                 <>
                     <Text>{t('The owner cannot be reached at the moment.')}</Text>
-                    {contact ? (
-                        <>
-                            <Text>{t('To ask for access, contact:')}</Text>
-                            <Text className="whitespace-pre-line wrap-anywhere">{contact}</Text>
-                        </>
-                    ) : (
-                        <Text>{t('To ask for access, contact the institute that runs this system.')}</Text>
-                    )}
+                    <WhomToAsk contact={contact} />
                 </>
             )}
             {asking.state === 'waiting' && (
@@ -77,6 +72,25 @@ export default function AskForAccess({ datasetId, isCollection, asking, contact 
             )}
             {asking.state === 'open' && <Question datasetId={datasetId} terms={asking.terms} />}
         </Callout>
+    );
+}
+
+function WhomToAsk({ contact, isGuest }: { contact: string | null; isGuest?: boolean }) {
+    if (!contact) {
+        return (
+            <Text>
+                {isGuest
+                    ? t('If you have no account, contact the institute that runs this system.')
+                    : t('To ask for access, contact the institute that runs this system.')}
+            </Text>
+        );
+    }
+
+    return (
+        <>
+            <Text>{isGuest ? t('If you have no account, contact:') : t('To ask for access, contact:')}</Text>
+            <Text className="whitespace-pre-line wrap-anywhere">{contact}</Text>
+        </>
     );
 }
 

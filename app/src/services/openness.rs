@@ -346,6 +346,8 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
             invalid!(on_request => reason);
         }
 
+        // One that a day has ended must not wait again.
+        access_requests::end_lost(dataset_id).await?;
         let terms = match wish.terms.present() {
             Some(terms) => terms.clone(),
             None => dataset.terms.clone(),

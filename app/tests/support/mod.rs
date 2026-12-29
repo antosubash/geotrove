@@ -1,6 +1,7 @@
 //! What several test files share. Each file uses only some of it.
 #![allow(dead_code)]
 
+pub mod asking;
 pub mod assistants;
 pub mod converter;
 pub mod institute;

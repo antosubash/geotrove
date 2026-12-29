@@ -5,6 +5,7 @@ use laravel::feature;
 use laravel::prelude::*;
 
 use crate::models::{AccessRequest, Invitation};
+use crate::services::access_requests;
 use crate::settings;
 
 /// What was removed.
@@ -17,6 +18,7 @@ pub struct Removed {
 /// Removes what failed or ended longer ago than the setting `leftovers_days` says.
 pub async fn remove_old() -> laravel::Result<Removed> {
     let days = feature::value(settings::leftovers_days).await?.unwrap_or_default();
+    access_requests::end_all_lost().await?;
     let before = laravel::now().minus(days.get().days());
 
     Ok(Removed {

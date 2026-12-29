@@ -5,93 +5,22 @@ mod support;
 use std::num::NonZeroU32;
 
 use app::mail::{AccessAnsweredEmail, AccessRequestedEmail, DatasetSharedEmail};
-use app::models::{AccessDecision, AccessRequest, AgreedAccess, Dataset, Grant, GrantRole, ProjectAccess, User};
+use app::models::{AccessDecision, AccessRequest, Dataset, Grant, GrantRole};
 use app::policies::Visitor;
-use app::services::{access_requests, deletions, invitations, owners, projects};
+use app::services::access_requests;
 use app::settings;
 use laravel::feature;
-use laravel::mail::{self, MailFake};
+use laravel::mail::{self};
 use laravel::model::update;
 use laravel::queue;
-use laravel::str::Uuid;
 use laravel::testing::prelude::*;
-use laravel::testing::{TestRequest, TestResponse};
 use serde_json::Value;
-use support::levels::{offer_to_find, open};
-use support::{administrator, comparable, dataset_of, grant, in_days, staff, user, version_of};
+use support::levels::offer_to_find;
+use support::{administrator, comparable, dataset_of, grant, in_days, user};
+
+use support::asking::*;
 
 const TERMS: &str = "Only for research.\nDo not pass it on.";
-
-/// Someone who does not see the dataset, its owner, and the dataset that everyone may find.
-async fn offered() -> laravel::Result<(User, User, Dataset)> {
-    let owner = user().await?;
-    let dataset = dataset_of(&owner).await?;
-    version_of(&dataset).await?;
-    offer_to_find(&dataset).await?;
-
-    Ok((user().await?, owner, dataset))
-}
-
-async fn write_terms(dataset: &Dataset, terms: &str) -> laravel::Result<()> {
-    let mut dataset = Dataset::find_or_fail(dataset.id).await?;
-    update!(dataset {
-        terms: Some(terms.to_owned())
-    })
-    .await
-}
-
-fn ask_with(app: &Application, person: &User, dataset: &Dataset, form: Value) -> TestRequest {
-    app.post(format!("/datasets/{}/access-requests", dataset.id))
-        .json(form)
-        .acting_as(person)
-}
-
-fn ask(app: &Application, person: &User, dataset: &Dataset) -> TestRequest {
-    ask_with(app, person, dataset, json!({ "reason": "For my thesis" }))
-}
-
-async fn only() -> laravel::Result<AccessRequest> {
-    let mut all = AccessRequest::query().get().await?;
-    assert_eq!(all.len(), 1);
-
-    Ok(all.remove(0))
-}
-
-fn answer(app: &Application, owner: &User, request: Uuid, form: Value) -> TestRequest {
-    app.post(format!("/access-requests/{request}/decision"))
-        .json(form)
-        .acting_as(owner)
-}
-
-async fn status_for(app: &Application, person: &User, dataset: &Dataset) -> TestResponse {
-    app.get(format!("/datasets/{}", dataset.id)).acting_as(person).await
-}
-
-/// What the page of a dataset says about asking, to someone who can only find it.
-async fn asking(app: &Application, person: &User, dataset: &Dataset) -> Value {
-    let page = status_for(app, person, dataset).await;
-    page.assert_inertia().component("datasets/found").page().props["asking"].clone()
-}
-
-/// One of the lists of a person.
-async fn listed(app: &Application, person: &User, view: &str) -> Vec<Value> {
-    let page = app.get(format!("/access-requests?view={view}")).acting_as(person).await;
-    let props = page
-        .assert_inertia()
-        .component("access-requests/index")
-        .page()
-        .props
-        .clone();
-    assert_eq!(props["view"], view);
-    props["requests"]["data"].as_array().expect("a list").clone()
-}
-
-fn times(mail: &MailFake) -> (usize, usize) {
-    (
-        mail.sent::<AccessRequestedEmail>().len(),
-        mail.sent::<AccessAnsweredEmail>().len(),
-    )
-}
 
 #[laravel::test]
 async fn a_stranger_asks_and_opens_the_dataset_once_its_owner_agrees(app: Application) -> laravel::Result<()> {
@@ -363,164 +292,34 @@ async fn the_owner_writes_the_terms_beside_the_switch(app: Application) -> larav
     Ok(())
 }
 
-/// Whether the one request is still open for its sender, and that it says nothing about a dataset that they cannot find.
-async fn state_of(app: &Application, stranger: &User) -> String {
-    let sent = listed(app, stranger, "sent").await;
-    assert_eq!(sent.len(), 1);
-    if sent[0]["state"] == "ended" {
-        assert_eq!(sent[0]["dataset"], Value::Null);
+/// Whoever answers the last request of a page would read that none waits.
+#[laravel::test]
+async fn a_page_past_the_end_leads_to_the_last_one(app: Application) -> laravel::Result<()> {
+    let (_, owner, dataset) = offered().await?;
+    for _ in 0..21 {
+        support::ask_for(&dataset, &user().await?).await?;
     }
-    sent[0]["state"].as_str().expect("a word").to_owned()
-}
-
-#[laravel::test]
-async fn a_request_ends_when_nobody_can_ask_any_more(app: Application) -> laravel::Result<()> {
-    let _queue = queue::fake();
-    // Each way for a dataset to be hidden again, as its owner or someone else would do it.
-    for way in ["switch", "project closed", "project deleted", "new owner", "deleted"] {
-        let mail = mail::fake();
-        let mut people = support::people().await?;
-        version_of(&people.dataset).await?;
-        support::member(&people.project, &people.owner, app::models::Role::Contributor, None).await?;
-        let access = way.starts_with("project").then_some(ProjectAccess::Public);
-        open(&people, None, access).await?;
-        offer_to_find(&people.dataset).await?;
-        people.dataset = Dataset::find_or_fail(people.dataset.id).await?;
-        let (stranger, dataset) = (people.named("stranger"), &people.dataset);
-        ask(&app, stranger, dataset).await.assert_redirect();
-        assert_eq!(state_of(&app, stranger).await, "waiting", "{way}");
-
-        match way {
-            "switch" => {
-                app.patch(format!("/datasets/{}/project", dataset.id))
-                    .json(json!({ "agreed_access": null, "on_request": false }))
-                    .acting_as(&people.owner)
-                    .await
-                    .assert_redirect();
-            }
-            "project closed" => {
-                app.patch(format!("/projects/{}", people.project.id))
-                    .json(json!({ "access": "shared" }))
-                    .acting_as(people.named("project owner"))
-                    .await
-                    .assert_redirect();
-            }
-            "project deleted" => projects::delete(&people.project).await?,
-            "new owner" => owners::hand_over(people.named("administrator"), dataset.id, &people.colleague).await?,
-            _ => deletions::delete(dataset).await?,
-        }
-        assert_eq!(state_of(&app, stranger).await, "ended", "{way}");
-        assert!(listed(&app, &people.owner, "waiting").await.is_empty(), "{way}");
-
-        // It stays so when everyone can find the dataset again.
-        if way != "deleted" {
-            let request = AccessRequest::query()
-                .filter(AccessRequest::user_id.eq(stranger.id))
-                .first_or_fail()
-                .await?;
-            assert!(request.ended_at.is_some(), "{way}");
-        }
-        drop(mail);
-    }
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn a_request_ends_when_the_dataset_becomes_public_by_itself(app: Application) -> laravel::Result<()> {
-    let (stranger, owner, dataset) = offered().await?;
-    let mut now = Dataset::find_or_fail(dataset.id).await?;
-    update!(now {
-        public_from: in_days(2)
-    })
-    .await?;
-    ask(&app, &stranger, &dataset).await.assert_redirect();
-    let request = only().await?.id;
-
-    app.travel(3.days());
-    assert!(listed(&app, &owner, "waiting").await.is_empty());
-    assert_eq!(listed(&app, &stranger, "sent").await[0]["state"], "ended");
-    answer(&app, &owner, request, json!({ "decision": "granted" }))
-        .await
-        .assert_invalid(&["decision"]);
-
-    Ok(())
-}
-
-/// Otherwise granting would make a viewer of someone who became an editor meanwhile.
-#[laravel::test]
-async fn a_request_ends_when_the_owner_shares_the_dataset_with_them(app: Application) -> laravel::Result<()> {
-    let _mail = mail::fake();
-    let (stranger, owner, dataset) = offered().await?;
-    ask(&app, &stranger, &dataset).await.assert_redirect();
-    app.post(format!("/datasets/{}/grants", dataset.id))
-        .form([("email", stranger.email.as_str()), ("role", "editor")])
-        .acting_as(&owner)
-        .await
-        .assert_redirect();
-
-    assert!(only().await?.ended_at.is_some());
-    answer(&app, &owner, only().await?.id, json!({ "decision": "granted" }))
-        .await
-        .assert_invalid(&["decision"]);
-    assert_eq!(Grant::query().first_or_fail().await?.role, GrantRole::Editor);
-
-    // An invitation that they accept does the same, and granting ends one that is still open.
-    let (invited, other) = (user().await?, user().await?);
-    let offer = |email: String| {
-        let (dataset, owner) = (dataset.clone(), owner.clone());
-        async move {
-            let offer = invitations::Offer {
-                dataset: &dataset,
-                owner: &owner,
-                role: GrantRole::Editor,
-                access_until: None,
-            };
-            invitations::invite(&email, Some(offer)).await
-        }
+    let get = |page: u64| {
+        app.get(format!("/access-requests?view=waiting&page={page}"))
+            .acting_as(&owner)
     };
-    offer(other.email.clone()).await?;
-    ask(&app, &other, &dataset).await.assert_redirect();
-    let request = AccessRequest::query()
-        .filter(AccessRequest::user_id.eq(other.id))
-        .first_or_fail()
-        .await?;
-    answer(&app, &owner, request.id, json!({ "decision": "granted" }))
+    let second = get(2).await;
+    let props = second.assert_inertia().page().props.clone();
+    assert_eq!(props["requests"]["data"].as_array().map(Vec::len), Some(1));
+    let last = props["requests"]["data"][0]["id"].as_str().expect("an id").parse()?;
+    answer(&app, &owner, last, json!({ "decision": "refused" }))
         .await
         .assert_redirect();
-    assert_eq!(app::models::Invitation::query().count().await?, 0);
 
-    ask(&app, &invited, &dataset).await.assert_redirect();
-    access_requests::end_for(dataset.id, invited.id).await?;
-    assert_eq!(listed(&app, &invited, "sent").await[0]["state"], "ended");
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn a_disabled_account_gets_nothing_and_a_closed_one_leaves_nothing(app: Application) -> laravel::Result<()> {
-    let _mail = mail::fake();
-    let (stranger, owner, dataset) = offered().await?;
-    ask(&app, &stranger, &dataset).await.assert_redirect();
-    let request = only().await?.id;
-
-    let mut disabled = stranger.clone();
-    update!(disabled {
-        disabled_at: laravel::now()
-    })
-    .await?;
-    assert!(listed(&app, &owner, "waiting").await.is_empty());
-    answer(&app, &owner, request, json!({ "decision": "granted" }))
-        .await
-        .assert_not_found();
-    // It may also happen between opening the page and answering.
-    let visitor = Visitor::in_browser(Some(owner.clone()));
-    let late = access_requests::decide(&visitor, &only().await?, AccessDecision::Granted, None, None).await;
-    assert!(late.is_err());
-    assert_eq!(Grant::query().count().await?, 0);
-
-    app::services::accounts::close(&stranger).await?;
-    assert_eq!(AccessRequest::query().count().await?, 0);
+    let past = get(2).await;
+    let to = past
+        .assert_redirect()
+        .header("location")
+        .expect("an address")
+        .to_owned();
+    assert!(to.contains("view=waiting") && to.contains("page=1"), "{to}");
+    assert_eq!(listed(&app, &owner, "waiting").await.len(), 20);
+    assert!(listed(&app, &owner, "sent").await.is_empty());
 
     Ok(())
 }
@@ -604,32 +403,6 @@ async fn emails_follow_the_switch_and_name_only_what_may_be_known(app: Applicati
     let text = mail.sent::<AccessAnsweredEmail>()[0].html().expect("a page").to_owned();
     assert!(!text.contains("A new secret"), "{text}");
     assert_eq!(listed(&app, &stranger, "sent").await[0]["dataset"], Value::Null);
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_owner_learns_who_is_staff_and_old_requests_go(app: Application) -> laravel::Result<()> {
-    let (_, owner, dataset) = offered().await?;
-    let colleague = staff(in_days(5), None).await?;
-    ask(&app, &colleague, &dataset).await.assert_redirect();
-    assert_eq!(listed(&app, &owner, "waiting").await[0]["is_staff"], true);
-
-    let mut request = only().await?;
-    update!(request { ended_at: in_days(-29) }).await?;
-    app.command("leftovers:clean").await.assert_successful();
-    let mut request = only().await?;
-    update!(request { ended_at: in_days(-31) }).await?;
-    app.command("leftovers:clean").await.assert_successful();
-    assert_eq!(AccessRequest::query().count().await?, 0);
-
-    // A dataset that is open to staff leaves them nothing to ask for.
-    let mut open = Dataset::find_or_fail(dataset.id).await?;
-    update!(open {
-        agreed_access: AgreedAccess::Internal
-    })
-    .await?;
-    ask(&app, &colleague, &dataset).await.assert_invalid(&["reason"]);
 
     Ok(())
 }

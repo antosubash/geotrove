@@ -1,6 +1,6 @@
-import { Badge, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
+import { Badge, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
 import type { PaginationProps } from '@fluxui-dev/react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useRef } from 'react';
 
 import AnswerRequest from '@/components/AnswerRequest';
@@ -55,6 +55,8 @@ const nothing: Record<View, () => string> = {
 export default function AccessRequests(props: Props) {
     const { view, requests } = props;
     const heading = useRef<HTMLHeadingElement>(null);
+    // About a request that is not in the list any more.
+    const problem = usePage().props.errors.decision;
 
     return (
         <AppLayout>
@@ -83,6 +85,11 @@ export default function AccessRequests(props: Props) {
                     ))}
                 </nav>
 
+                {problem && (
+                    <div role="alert">
+                        <Callout variant="danger" heading={problem} />
+                    </div>
+                )}
                 {requests.data.length === 0 ? (
                     <Text>{nothing[view]()}</Text>
                 ) : (
@@ -183,13 +190,14 @@ function About({ request, dataset }: { request: Request; dataset?: Dataset }) {
 }
 
 function Outcome({ request, state, isOwner }: { request: Request; state: State; isOwner?: boolean }) {
-    const mine = state === 'granted' ? t('You have granted it.') : t('You have refused it.');
+    // The owner before this one may have answered.
+    const forOwner = state === 'granted' ? t('Granted') : t('Refused');
 
     return (
         <div className="flex flex-col gap-1">
             <Text variant="strong">
                 {isOwner && request.decided_at
-                    ? t(':date: :what', { date: day(request.decided_at), what: mine })
+                    ? t(':date: :what', { date: day(request.decided_at), what: forOwner })
                     : answered(state, request.decided_at)}
             </Text>
             {request.answer && (
