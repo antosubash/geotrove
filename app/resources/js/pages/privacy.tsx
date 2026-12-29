@@ -247,7 +247,9 @@ export default function Privacy({ notice, ai }: Props) {
                             )}
                         </Fact>
                         <Fact>
-                            {t('The pages have no advertising and no tracking. They load nothing from other websites, unless you choose such a background for a map.')}
+                            {t(
+                                'The pages have no advertising and no tracking. They load nothing from other websites, unless you choose such a background for a map.',
+                            )}
                         </Fact>
                     </Part>
                     <Part title={t('Requests without an account')}>
