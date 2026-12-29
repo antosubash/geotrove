@@ -26,7 +26,7 @@ The project fails if a private dataset leaks, or if uploading is more work than 
 
 ## Access
 
-Every upload starts private to its owner. The owner then picks one of five levels. Four of them are built. “On request” follows in release 2, as a switch that goes with each of the first three: everyone finds the dataset and can ask for access, and whoever could open it still can.
+Every upload starts private to its owner. The owner then picks one of five levels. “On request” is a switch that goes with each of the first three: everyone finds the dataset, and whoever could open it still can. Until people can ask for access on its page, the page says whom to contact.
 
 | Level | Who can find it | Who can open it |
 | --- | --- | --- |
@@ -37,6 +37,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 | Public | Everyone | Everyone |
 
 - Access given to a person or group can have an end date.
+- Whoever only finds a dataset reads its title, description and other details, and the number, date and size of each released version. They see no map, outline, file name or column name, and a search by area leaves it out, because the place itself can be the secret.
 - A dataset can switch to public on a set date, for example when a paper appears.
 - People who cannot find a dataset get “not found”, never “no permission”, so its existence stays hidden.
 - Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.

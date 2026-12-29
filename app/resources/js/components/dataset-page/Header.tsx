@@ -4,7 +4,12 @@ import type { Dataset, Project } from '@/lib/dataset-page';
 import { rich } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
 
-export default function Header({ dataset, project }: { dataset: Dataset; project: Project }) {
+interface Props {
+    dataset: Pick<Dataset, 'title' | 'owner' | 'licence'>;
+    project: Project;
+}
+
+export default function Header({ dataset, project }: Props) {
     return (
         <div>
             <Heading size="xl" level={1} className="wrap-anywhere">

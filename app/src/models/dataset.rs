@@ -67,6 +67,11 @@ pub struct Dataset {
     /// From this moment on it counts as if its owner had agreed to make it public. Empty it whenever the dataset is closed
     /// further or leaves its project, or an old date would open it later.
     pub public_from: Option<Timestamp>,
+    /// Whether its owner lets everyone read its details and ask for access, unless its project is closed to them. It says
+    /// nothing any more once the dataset is public: see `is_on_request`. Clear it whenever the dataset leaves its project or
+    /// its owner.
+    #[default]
+    pub on_request: bool,
     /// The token that created it, if a program did.
     pub created_through: Option<i64>,
     pub created_at: Timestamp,
@@ -97,5 +102,10 @@ impl Dataset {
             Some(moment) if moment <= laravel::now().into() => (Some(AgreedAccess::Public), None),
             moment => (self.agreed_access, moment),
         }
+    }
+
+    /// Whether its owner lets everyone find it who may not open it.
+    pub fn is_on_request(&self) -> bool {
+        self.on_request && self.agreed_now().0 != Some(AgreedAccess::Public)
     }
 }

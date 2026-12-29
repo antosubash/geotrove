@@ -240,7 +240,11 @@ pub async fn show(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Page> {
-    let dataset = Dataset::visible_or_404(&auth, id).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let dataset = Dataset::found_or_404(&visitor, id).await?;
+    if !visitor.can(DatasetPolicy::view, &dataset).await? {
+        return dataset_page::found(&dataset, None).await;
+    }
     if dataset.kind == DatasetKind::Images {
         return dataset_page::collection(&auth, &dataset, &request).await;
     }
@@ -258,9 +262,13 @@ pub async fn version(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Page> {
-    let dataset = Dataset::visible_or_404(&auth, id).await?;
+    let visitor = Visitor::of(&auth).await?;
+    let dataset = Dataset::found_or_404(&visitor, id).await?;
+    if !visitor.can(DatasetPolicy::view, &dataset).await? {
+        return dataset_page::found(&dataset, Some(number)).await;
+    }
     let latest = dataset_page::followed(&auth, &dataset).await?;
-    let version = versions::listed(dataset.id, &Visitor::of(&auth).await?)
+    let version = versions::listed(dataset.id, &visitor)
         .filter(DatasetVersion::number.eq(number))
         .first()
         .await?

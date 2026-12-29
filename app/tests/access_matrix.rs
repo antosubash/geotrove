@@ -5,7 +5,7 @@
 //! file for a new feature, or the build fails. A route may be listed only once. Its
 //! key is the method and the address as in `routes/web.rs`. `right` says what a person needs:
 //!
-//! - `see`, `edit` or `manage` for a route about a dataset. `answer` is what people with that right
+//! - `find`, `see`, `edit` or `manage` for a route about a dataset. `answer` is what people with that right
 //!   get. Everyone else gets 404.
 //! - `see_project` or `manage_project` for a route about a project, in the same way. `access-projects.json` says who has
 //!   that right.
@@ -31,6 +31,7 @@
 //!   that one is withdrawn or there is none, also not those who may edit the dataset.
 //! - `as_guest` is true for an address that gives everyone what a guest gets, whatever right they have themselves.
 //! - `deleted` is what administrators get once the dataset in the address is deleted, if that differs from `answer`.
+//! - `finds` is true for a route with the right `none` that also names datasets which the person can only find.
 //! - `token` is what everyone with a token gets from a route with the right `none`, if not the answer for them.
 //!
 //! Every route of the API, and `/mcp`, also names the `scope` that a token needs for it. With a token, 401 and 403
@@ -70,6 +71,7 @@ const MATRIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/access-matrix")
 #[serde(tag = "right", rename_all = "snake_case")]
 enum Route {
     None(Open),
+    Find(Guarded),
     See(Guarded),
     Edit(Guarded),
     Manage(Guarded),
@@ -90,6 +92,8 @@ struct Open {
     send: Option<Value>,
     scope: Option<Scope>,
     token: Option<Value>,
+    #[serde(default)]
+    finds: bool,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +126,7 @@ impl Route {
     fn guarded(&self) -> Option<(Right, &Guarded)> {
         match self {
             Self::None(_) | Self::SeeProject(_) | Self::ManageProject(_) | Self::Administer(_) => None,
+            Self::Find(route) => Some((Right::Find, route)),
             Self::See(route) => Some((Right::See, route)),
             Self::Edit(route) => Some((Right::Edit, route)),
             Self::Manage(route) => Some((Right::Manage, route)),
@@ -130,6 +135,14 @@ impl Route {
 
     fn is_public(&self) -> bool {
         matches!(self, Self::None(route) if route.public)
+    }
+
+    /// Whether it names datasets that the person can only find.
+    fn names_found(&self) -> bool {
+        match self {
+            Self::None(route) => route.finds,
+            route => matches!(route, Self::Find(_)),
+        }
     }
 
     /// The same for a route about a project.
@@ -144,7 +157,8 @@ impl Route {
     fn send(&self) -> Option<&Value> {
         match self {
             Self::None(route) => route.send.as_ref(),
-            Self::See(route)
+            Self::Find(route)
+            | Self::See(route)
             | Self::Edit(route)
             | Self::Manage(route)
             | Self::SeeProject(route)
@@ -156,7 +170,8 @@ impl Route {
     fn scope(&self) -> Option<Scope> {
         match self {
             Self::None(route) => route.scope,
-            Self::See(route)
+            Self::Find(route)
+            | Self::See(route)
             | Self::Edit(route)
             | Self::Manage(route)
             | Self::SeeProject(route)
@@ -203,6 +218,7 @@ impl Route {
                 Some(person) if person.has_verified_email() => route.verified.clone(),
                 Some(_) => route.unverified.clone(),
             },
+            Self::Find(route) if has >= Right::Find => route.answer.clone(),
             Self::See(route) | Self::SeeProject(route) if has >= Right::See => route.answer.clone(),
             Self::Edit(route) if has >= Right::Edit => route.answer.clone(),
             Self::Manage(route) | Self::ManageProject(route) if has >= Right::Manage => route.answer.clone(),
@@ -332,7 +348,7 @@ fn every_route_about_a_dataset_needs_a_right() {
         assert_eq!(
             hides,
             route.guarded().is_some() || route.guarded_project().is_some(),
-            "{name} needs the right to see, edit or manage a dataset or a project, unless it is marked `public`"
+            "{name} needs the right to find, see, edit or manage a dataset or a project, unless it is marked `public`"
         );
         let administers = matches!(route, Route::Administer(_));
         assert_eq!(
@@ -602,11 +618,19 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                     .chain((right < Right::Manage || route.guarded_project().is_some()).then(|| INVITED.to_owned()))
                     .collect();
                 let decoy = [DECOY.to_owned()];
+                let dataset = &world.people.dataset;
+                let details = [dataset.id.to_string(), dataset.title.clone()];
+                let may_name = right == Right::Find && route.names_found();
                 let mut hidden = others
                     .iter()
                     .chain(&decoy)
                     .chain(&others_with_access)
-                    .chain(world.private.iter().filter(|_| right < Right::See))
+                    .chain(
+                        world
+                            .private
+                            .iter()
+                            .filter(|secret| right < Right::See && !(may_name && details.contains(secret))),
+                    )
                     .chain(
                         world
                             .of_version

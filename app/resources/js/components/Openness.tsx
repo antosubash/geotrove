@@ -1,7 +1,7 @@
 import { Button, Heading, Text } from '@fluxui-dev/react';
 
 import { day } from '@/lib/day';
-import type { AgreedAccess } from '@/lib/project';
+import type { AgreedAccess, Offered } from '@/lib/project';
 import { msg, t } from '@/lib/i18n';
 
 export type SeenBy = 'nobody' | 'members' | 'staff' | 'staff_and_members' | 'everyone';
@@ -12,6 +12,8 @@ interface Props {
     agreed: AgreedAccess | null;
     /** When it becomes public by itself, if that lies ahead. */
     publicFrom: string | null;
+    /** Whether everyone finds it who may not open it. */
+    onRequest: Offered | null;
     isCollection?: boolean;
 }
 
@@ -39,6 +41,7 @@ export function whoSees(
     seenBy: SeenBy,
     agreed: AgreedAccess | null,
     publicFrom: string | null,
+    onRequest: Offered | null,
     isCollection = false,
 ): string[] {
     const said = [t((isCollection ? ofPhotos : texts)[seenBy])];
@@ -50,6 +53,14 @@ export function whoSees(
     }
     if (agreed === 'shared' && seenBy === 'nobody') {
         said.push(t('You agreed to show it to the members of its project. They see it once the project is open.'));
+    }
+    if (onRequest === 'now') {
+        said.push(t('Everyone finds it in the catalog, but has to ask for access.'));
+    }
+    if (onRequest === 'once_project_is_public') {
+        said.push(
+            t('You agreed to let everyone find it and ask for access. They find it as soon as its project is public.'),
+        );
     }
     if (publicFrom) {
         said.push(
@@ -63,13 +74,13 @@ export function whoSees(
 }
 
 /** Who sees the dataset without the owner naming them. Only its owner is given this. */
-export default function Openness({ datasetId, seenBy, agreed, publicFrom, isCollection }: Props) {
+export default function Openness({ datasetId, seenBy, agreed, publicFrom, onRequest, isCollection }: Props) {
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
                 {t('Project and access')}
             </Heading>
-            {whoSees(seenBy, agreed, publicFrom, isCollection).map((text) => (
+            {whoSees(seenBy, agreed, publicFrom, onRequest, isCollection).map((text) => (
                 <Text key={text}>{text}</Text>
             ))}
             <Button href={`/datasets/${datasetId}/project`} className="self-start">

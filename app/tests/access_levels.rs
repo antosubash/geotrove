@@ -76,7 +76,15 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                 Some(person) => request.acting_as(person).await,
                 None => request.await,
             };
-            assert_eq!(page.status() == 200, right >= Right::See, "the page as {case}");
+            assert_eq!(page.status() == 200, right >= Right::Find, "the page as {case}");
+            if right >= Right::Find {
+                let shown = if right == Right::Find {
+                    "datasets/found"
+                } else {
+                    "datasets/show"
+                };
+                page.assert_inertia().component(shown);
+            }
 
             // The other dataset in `people` must not turn up either, so compare whole lists.
             let sees = if right >= Right::See {
@@ -87,6 +95,13 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
             let ids = |datasets: Vec<Dataset>| datasets.iter().map(|dataset| dataset.id).collect::<Vec<_>>();
             let visible = Dataset::query().filter(Dataset::visible_to(&visitor)).get().await?;
             assert_eq!(ids(visible), sees, "`visible_to` as {case}");
+            let finds = if right >= Right::Find {
+                vec![dataset.id]
+            } else {
+                Vec::new()
+            };
+            let found = Dataset::query().filter(Dataset::found_by(&visitor)).get().await?;
+            assert_eq!(ids(found), finds, "`found_by` as {case}");
             let is_released = situation != UNRELEASED;
             for (condition, sees_it) in [
                 (
@@ -118,6 +133,7 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
             );
 
             for (needed, allowed) in [
+                (Right::Find, visitor.can(DatasetPolicy::find, dataset).await?),
                 (Right::See, visitor.can(DatasetPolicy::view, dataset).await?),
                 (Right::Edit, visitor.can(DatasetPolicy::edit, dataset).await?),
                 (Right::Manage, visitor.can(DatasetPolicy::manage, dataset).await?),
@@ -144,8 +160,11 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                 "`own_or_shared_with` as {case}"
             );
 
-            // The catalog lists and counts exactly what the pages show.
-            for (url, total) in [("/catalog", "results.total"), ("/catalog/outlines", "total")] {
+            // The catalog lists and counts exactly what has a page, and its map only what the person may see.
+            for (url, total, expected) in [
+                ("/catalog", "results.total", finds.len()),
+                ("/catalog/outlines", "total", sees.len()),
+            ] {
                 let request = app.get(url);
                 let answer = match person {
                     Some(person) => request.acting_as(person).await,
@@ -157,7 +176,7 @@ async fn lists_pages_and_rights_agree(app: Application) -> laravel::Result<()> {
                     answer.json().get(total).cloned()
                 };
                 let counted = counted.and_then(|total| total.as_u64());
-                assert_eq!(counted, Some(sees.len() as u64), "{url} as {case}");
+                assert_eq!(counted, Some(expected as u64), "{url} as {case}");
             }
         }
 

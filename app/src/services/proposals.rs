@@ -21,7 +21,7 @@ use crate::models::{
     AdminOpening, AgreedAccess, Dataset, DatasetKind, DatasetVersion, Grant, GrantRole, Invitation, Project,
     ProjectAccess, Proposal, User,
 };
-use crate::policies::{SeenBy, Visitor};
+use crate::policies::{Offered, SeenBy, Visitor};
 use crate::validation::reasons;
 
 /// How long the owner has to decide.
@@ -211,6 +211,7 @@ struct Level {
     seen_by: SeenBy,
     agreed_access: Option<AgreedAccess>,
     public_from: Option<Timestamp>,
+    on_request: Option<Offered>,
 }
 
 #[derive(Serialize)]
@@ -361,6 +362,7 @@ async fn level_of(dataset: &Dataset) -> laravel::Result<Level> {
         seen_by: dataset.seen_by().await?,
         agreed_access,
         public_from,
+        on_request: dataset.offered().await?,
     })
 }
 
@@ -415,7 +417,7 @@ async fn state_of(dataset: &Dataset) -> laravel::Result<Value> {
 
     Ok(json!({
         "details": Settled::of(dataset),
-        "level": [json!(dataset.agreed_now()), json!(dataset.project_id), json!(project)],
+        "level": [json!(dataset.agreed_now()), json!(dataset.on_request), json!(dataset.project_id), json!(project)],
         "open_to_assistants": dataset.open_to_assistants,
         "versions": versions.collect::<Vec<_>>(),
         "grants": grants.collect::<Vec<_>>(),

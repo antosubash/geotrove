@@ -31,6 +31,7 @@ export default function OwnerControls({ dataset, owner, file, versions }: Props)
                 seenBy={owner.seen_by ?? 'nobody'}
                 agreed={owner.agreed_access}
                 publicFrom={owner.public_from}
+                onRequest={owner.on_request}
             />
             <Separator />
             <Fold label={t('Share with people')}>
