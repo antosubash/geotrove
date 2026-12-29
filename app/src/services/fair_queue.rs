@@ -83,18 +83,25 @@ async fn send_next_in_turn(work: Work, owner_id: u64) -> laravel::Result<usize> 
     Ok(sent)
 }
 
-/// `send_next` for the owner of a version that starts to wait, once the open transaction has ended.
+/// `send_next` for the owner of a version that starts to wait, once the open transaction has ended. What that saved stays,
+/// so trouble here is not that of whoever did it: the hourly clean-up tries again.
 pub async fn send_after_commit(work: Work, version_id: Uuid) -> laravel::Result<()> {
     db::after_commit(async move || {
-        if let Some(version) = DatasetVersion::find(version_id).await?
-            && let Some(owner_id) = owner_of(&version).await?
-        {
-            send_next(work, owner_id).await?;
-        }
+        send_for(work, version_id).await.unwrap_or_else(laravel::report);
 
         Ok(())
     })
     .await
+}
+
+async fn send_for(work: Work, version_id: Uuid) -> laravel::Result<()> {
+    if let Some(version) = DatasetVersion::find(version_id).await?
+        && let Some(owner_id) = owner_of(&version).await?
+    {
+        send_next(work, owner_id).await?;
+    }
+
+    Ok(())
 }
 
 async fn owner_of(version: &DatasetVersion) -> laravel::Result<Option<u64>> {
