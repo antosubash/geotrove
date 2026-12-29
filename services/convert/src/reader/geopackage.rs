@@ -4,7 +4,7 @@
 use std::fs;
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::geoparquet::{self, Datum, Kind, Rows};
 use super::{FEATURES_LAYER, Refusal, refuse};
@@ -80,12 +80,20 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
     rows.finish()?;
     drop(found);
     drop(statement);
-    prepare_features(&database, &spec, &names, &kinds).map_err(damaged)
+    prepare_features(&database, &spec, &names, &kinds).map_err(failed_write)
+}
+
+/// A disk without room is nobody's fault, and the worker tries again. It learns of it from the text of the error.
+fn failed_write(error: rusqlite::Error) -> Refusal {
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DiskFull | ErrorCode::SystemIoFailure) => std::io::Error::other(error.to_string()).into(),
+        _ => refuse(DAMAGED),
+    }
 }
 
 /// Copies the rows to a layer whose columns are declared as the attribute table has them, so that GDAL cuts no number
-/// short. The columns are named by their place, the number of the row first: GDAL drops a column whose name differs
-/// from another only in case, or means the key of the row to the database.
+/// short. The columns are named by their place, and the key is the number of the row: GDAL drops a column whose name
+/// differs from another only in case, or means the key of the row to the database.
 fn prepare_features(database: &Connection, spec: &Spec, names: &[&String], kinds: &[Kind]) -> rusqlite::Result<()> {
     let shape = quoted(&spec.shape_column);
     let shape_type: String = database.query_row(
@@ -112,8 +120,8 @@ fn prepare_features(database: &Connection, spec: &Spec, names: &[&String], kinds
     let layer = FEATURES_LAYER;
     database.execute_batch(&format!(
         "BEGIN;
-         CREATE TABLE {layer} (fid INTEGER PRIMARY KEY, {shape} {shape_type}, c0 INTEGER{columns});
-         INSERT INTO {layer} SELECT {row}, {shape}, {row}{values} FROM t;
+         CREATE TABLE {layer} (fid INTEGER PRIMARY KEY, {shape} {shape_type}{columns});
+         INSERT INTO {layer} SELECT {row}, {shape}{values} FROM t;
          INSERT INTO gpkg_contents (table_name, data_type, identifier, srs_id)
              SELECT '{layer}', data_type, '{layer}', srs_id FROM gpkg_contents WHERE table_name = 't';
          INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m)

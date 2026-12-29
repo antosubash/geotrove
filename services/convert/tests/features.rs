@@ -367,15 +367,28 @@ fn a_table_with_as_many_columns_as_allowed_keeps_the_last() {
 }
 
 #[test]
+fn a_layer_of_the_widest_table_is_indexed() {
+    let folder = tempfile::tempdir().unwrap();
+    let properties: serde_json::Map<String, Value> =
+        (0..1998).map(|number| (format!("v{number}"), json!(number))).collect();
+    let point = json!({"type": "Point", "coordinates": [1, 2]});
+    let feature = json!({"type": "Feature", "properties": properties, "geometry": point});
+    let wide = json!({"type": "FeatureCollection", "features": [feature]});
+    let wide = made(folder.path(), "wide.geojson", &wide.to_string());
+
+    let converter = Converter::start();
+    let all = collect(&mut open(&converter.convert(&wide), 0), None, 10);
+    assert_eq!(all[0].get("v1997"), &json!(1997));
+}
+
+#[test]
 fn longitudes_past_180_are_found_where_the_map_draws_them() {
     let folder = tempfile::tempdir().unwrap();
-    let file = made(folder.path(), "turned.csv", "WKT\n");
     let point = |x: f64| {
         json!({"type": "Feature", "properties": {},
                                "geometry": {"type": "Point", "coordinates": [x, 0]}})
     };
     let features = json!({"type": "FeatureCollection", "features": [point(10.0), point(190.0)]});
-    fs::remove_file(file).unwrap();
     let file = made(folder.path(), "turned.geojson", &features.to_string());
     let converter = Converter::start();
     let mut layer = open(&converter.convert(&file), 0);

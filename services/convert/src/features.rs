@@ -37,7 +37,12 @@ const WRITTEN: &[&str] = &[
 /// From the copy of a layer that the attribute table is made from, so that both number the rows alike.
 pub fn from_copy(tools: &Tools, format: Format, spec: &Spec, number: usize) -> Result<(), Failure> {
     let shape = quoted(&spec.shape_column);
-    let sql = format!("SELECT * FROM {FEATURES_LAYER} WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})");
+    // The number of the row comes first. Selected by itself, the key would be no column of the features.
+    let columns: String = (1..=spec.columns.len()).map(|column| format!(", c{column}")).collect();
+    let sql = format!(
+        "SELECT {shape}, fid + 0 AS c0{columns} FROM {FEATURES_LAYER} \
+         WHERE {shape} IS NOT NULL AND NOT ST_IsEmpty({shape})"
+    );
     let features = name(number);
     let args = [&["-if", "GPKG"], WRITTEN, &["-sql", &sql, &features, table::COPY]].concat();
     formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;

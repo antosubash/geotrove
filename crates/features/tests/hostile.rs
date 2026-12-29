@@ -137,6 +137,28 @@ fn parts_that_share_their_coordinates_are_refused() {
     assert!(error.to_string().contains("repeats"), "{error}");
 }
 
+/// A class of a raster turned into one polygon has this many, each with a table of its own.
+#[test]
+fn a_shape_of_more_than_a_million_parts_is_read() {
+    const PARTS: usize = 1_050_000;
+    let many = feature(1, |builder| {
+        let parts: Vec<_> = (0..PARTS).map(|_| line(builder, 2)).collect();
+        let parts = builder.create_vector(&parts);
+        let shape = Geometry::create(
+            builder,
+            &GeometryArgs {
+                type_: GeometryType::GeometryCollection,
+                parts: Some(parts),
+                ..Default::default()
+            },
+        );
+        WIPOffset::new(shape.value())
+    });
+    let (_folder, source) = file(1, &[many]);
+    let page = Features::open(source).unwrap().all(0, 10).unwrap();
+    assert_eq!((page.features.len(), page.too_large), (1, 0));
+}
+
 #[test]
 fn a_file_with_more_columns_than_the_converter_writes_is_refused() {
     let (_folder, source) = file(2101, &[feature(1, |builder| line(builder, 2))]);

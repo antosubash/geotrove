@@ -1,6 +1,7 @@
 //! One feature: its row, its shape and its values.
 
-use flatgeobuf::{ColumnType, Geometry, GeometryType, read_geometry, size_prefixed_root_as_feature};
+use flatbuffers::VerifierOptions;
+use flatgeobuf::{ColumnType, Geometry, GeometryType, read_geometry, size_prefixed_root_as_feature_with_opts};
 use geo::{Intersects, Rect, coord};
 use geozero::geo_types::GeoWriter;
 use geozero::geojson::GeoJsonWriter;
@@ -18,19 +19,35 @@ pub struct Feature {
     pub values: Vec<Value>,
 }
 
-/// Gives nothing for a shape that meets none of the areas, or that has a coordinate that is not a number.
+pub(crate) enum Read {
+    Found(Feature),
+    /// It meets none of the areas.
+    Outside,
+    /// It has a coordinate that is not a number, so it lies nowhere.
+    Nowhere,
+}
+
+/// A shape of many parts has a table of FlatBuffers for each, far more than its verifier allows by default.
+fn parse(bytes: &[u8]) -> Result<flatgeobuf::Feature<'_>, FeatureError> {
+    let limits = VerifierOptions {
+        // No table takes less than this, so more of them share their bytes.
+        max_tables: bytes.len() / 8 + 16,
+        ..VerifierOptions::default()
+    };
+    size_prefixed_root_as_feature_with_opts(&limits, bytes).map_err(|_| Damaged("a feature cannot be read"))
+}
 pub(crate) fn read(
     bytes: &[u8],
     columns: &[Column],
     kind: GeometryType,
     areas: Option<&[[f64; 4]]>,
-) -> Result<Option<Feature>, FeatureError> {
-    let feature = size_prefixed_root_as_feature(bytes).map_err(|_| Damaged("a feature cannot be read"))?;
+) -> Result<Read, FeatureError> {
+    let feature = parse(bytes)?;
     let shape = feature.geometry().ok_or(Damaged("a feature has no shape"))?;
     // Parts that share their coordinates would be read over and over, and a small file fill the memory.
     check_size(&shape, &mut (bytes.len() as u64), 0)?;
     if !is_finite(&shape) {
-        return Ok(None);
+        return Ok(Read::Nowhere);
     }
     let unreadable = |_| Damaged("a shape cannot be read");
     if let Some(areas) = areas {
@@ -41,7 +58,7 @@ pub(crate) fn read(
             found.intersects(&Rect::new(coord! { x: west, y: south }, coord! { x: east, y: north }))
         };
         if !areas.iter().any(meets) {
-            return Ok(None);
+            return Ok(Read::Outside);
         }
     }
     let mut written = Vec::new();
@@ -50,7 +67,7 @@ pub(crate) fn read(
 
     let mut values = values(feature.properties().map_or(&[][..], |values| values.bytes()), columns)?;
     let row = number_of(&mut values)?;
-    Ok(Some(Feature { row, geometry, values }))
+    Ok(Read::Found(Feature { row, geometry, values }))
 }
 
 /// Takes from `left` what a shape would take if no part of it were used twice.
@@ -75,7 +92,7 @@ fn is_finite(shape: &Geometry) -> bool {
 
 /// The number of the row of a feature, from 1.
 pub(crate) fn row(bytes: &[u8], columns: &[Column]) -> Result<u64, FeatureError> {
-    let feature = size_prefixed_root_as_feature(bytes).map_err(|_| Damaged("a feature cannot be read"))?;
+    let feature = parse(bytes)?;
     let properties = feature.properties().map_or(&[][..], |values| values.bytes());
     number_of(&mut values(properties, columns)?)
 }

@@ -20,6 +20,7 @@ pub use geotrove_tables::Source;
 
 use crate::cache::Cached;
 pub use crate::feature::Feature;
+use crate::feature::Read as ReadFeature;
 pub use crate::file::OnDisk;
 pub use crate::rows::{index_rows, position_of, rows_in};
 
@@ -33,6 +34,8 @@ const LARGEST_FEATURE: u64 = 64 << 20;
 const MOST_READ_BYTES: u64 = 64 << 20;
 /// The most columns, with the number of the row. The converter writes no more than 2,001.
 const MOST_COLUMNS: usize = 2100;
+/// What a shape that is too large counts towards what a page has read, so that many of them end it too.
+const SKIPPED_BYTES: u64 = 64 << 10;
 const LARGEST_HEADER: u32 = 10 << 20;
 const MAGIC: [u8; 3] = *b"fgb";
 /// The size of one node of the index: a box and a place.
@@ -60,6 +63,8 @@ pub struct Page {
     pub features: Vec<Feature>,
     /// How many shapes were too large to give.
     pub too_large: usize,
+    /// How many shapes lie nowhere, because a coordinate is not a number.
+    pub nowhere: usize,
     /// The position to ask for next, unless these were the last.
     pub next: Option<u64>,
 }
@@ -198,10 +203,14 @@ impl<S: Source> Features<S> {
         }
         let place = self.places(position..position + 1)?[0];
         match self.bytes_at(place, LARGEST_FEATURE)? {
-            Some(bytes) => feature::read(&bytes, &self.columns, self.geometry, None),
+            Some(bytes) => Ok(match feature::read(&bytes, &self.columns, self.geometry, None)? {
+                ReadFeature::Found(feature) => Some(feature),
+                ReadFeature::Outside | ReadFeature::Nowhere => None,
+            }),
             None => Ok(None),
         }
     }
+
     /// The row of the feature at a place, without its shape.
     fn row_at(&mut self, place: u64) -> Result<u64, FeatureError> {
         // The list of rows names every shape, also one that is too large to be given.
@@ -255,28 +264,35 @@ impl<S: Source> Features<S> {
         areas: Option<&[[f64; 4]]>,
     ) -> Result<Page, FeatureError> {
         let mut features = Vec::new();
-        let (mut given, mut read, mut too_large) = (0, 0, 0);
+        let (mut given, mut read, mut too_large, mut nowhere) = (0, 0, 0, 0);
         for (place, position) in places {
             if features.len() == limit || given > MOST_PAGE_BYTES || read > MOST_READ_BYTES {
                 return Ok(Page {
                     features,
                     too_large,
+                    nowhere,
                     next: Some(position),
                 });
             }
             let Some(bytes) = self.bytes_at(place, LARGEST_FEATURE)? else {
                 too_large += 1;
+                read += SKIPPED_BYTES;
                 continue;
             };
             read += bytes.len() as u64;
-            if let Some(feature) = feature::read(&bytes, &self.columns, self.geometry, areas)? {
-                given += bytes.len() as u64;
-                features.push(feature);
+            match feature::read(&bytes, &self.columns, self.geometry, areas)? {
+                ReadFeature::Found(feature) => {
+                    given += bytes.len() as u64;
+                    features.push(feature);
+                }
+                ReadFeature::Outside => {}
+                ReadFeature::Nowhere => nowhere += 1,
             }
         }
         Ok(Page {
             features,
             too_large,
+            nowhere,
             next: (end < self.count).then_some(end),
         })
     }
