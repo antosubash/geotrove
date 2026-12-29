@@ -286,12 +286,20 @@ export default function Privacy({ notice, ai }: Props) {
                             <Fact>
                                 {ai.company === null
                                     ? t(
-                                          'Drafts by AI come from a server of the institute. Nothing leaves the institute for them.',
+                                          'Drafts and searches by AI come from a server of the institute. Nothing leaves the institute for them.',
                                       )
                                     : t(
                                           'If you ask for a draft by AI, :name gets the title, the description, the keywords and the time covered of the dataset, and from its file the kind, the names of layers, columns and variables with their units and times, the coordinate system and the extent. It gets no rows, values or file names, and not who asked. It only learns about datasets that AI assistants may read.',
                                           { name: ai.company },
                                       )}
+                            </Fact>
+                        )}
+                        {ai && ai.company !== null && (
+                            <Fact>
+                                {t(
+                                    'If you ask the catalog a question, :name gets the question, the types of data and the date of today, and not who asked. The software does not keep the question.',
+                                    { name: ai.company },
+                                )}
                             </Fact>
                         )}
                     </Part>

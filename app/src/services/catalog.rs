@@ -26,6 +26,7 @@ const KEYWORDS: u64 = 200;
 /// All are text, and checked in `filters`: the framework drops a query parameter that is wrong, and a
 /// wrong box must not quietly show the whole catalog.
 #[laravel::query]
+#[derive(Default)]
 pub struct Asked {
     #[default]
     pub q: String,

@@ -56,6 +56,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 
 use app::models::{Dataset, User};
+use app::services::asking::{Answer, Asker};
 use app::services::drafts::{Draft, Drafter};
 use app::services::tokens::{self, Holder};
 use app::settings::{self, AiAddress, AiModel, AiProvider};
@@ -555,6 +556,10 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
         title: "Snow".into(),
         description: "Snow.".into(),
         keywords: vec!["snow".into()],
+    });
+    let _filters = Asker::fake().reply_with(|_| Answer {
+        words: "snow".into(),
+        ..Answer::default()
     });
     let address = AiAddress::try_from("http://ollama/v1".to_owned()).expect("an address");
     feature::activate_with(settings::ai_provider, AiProvider::Compatible).await?;

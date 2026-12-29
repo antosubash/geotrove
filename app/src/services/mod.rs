@@ -1,6 +1,7 @@
 pub mod access_requests;
 pub mod accounts;
 pub mod ai;
+pub mod asking;
 pub mod catalog;
 pub mod checking;
 pub mod collections;
