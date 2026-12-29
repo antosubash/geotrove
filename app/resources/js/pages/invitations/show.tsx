@@ -21,7 +21,7 @@ export default function Show({ token, email, inviter, step }: Props) {
             title={title}
             description={
                 inviter
-                    ? t(':name (:email) wants to share a dataset with you.', inviter)
+                    ? t(':name (:email) wants to share data with you.', inviter)
                     : t('You are invited to create an account.')
             }
         >

@@ -10,7 +10,9 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::datasets;
 use crate::mail::{Contact, DatasetMovedEmail, DatasetReceivedEmail};
-use crate::models::{AccessLog, Action, Dataset, Deed, Details, Grant, Invitation, Project, Proposal, User, Way};
+use crate::models::{
+    AccessLog, Action, Dataset, DatasetKind, Deed, Details, Grant, Invitation, Project, Proposal, User, Way,
+};
 use crate::services::institute_brand;
 use crate::services::language;
 
@@ -83,6 +85,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
             .locale(language::of_reader(Some(&old)).await?)
             .queue(DatasetMovedEmail {
                 app: app.clone(),
+                of_collection: dataset.kind == DatasetKind::Images,
                 title: dataset.title.clone(),
                 admin: Contact::from(admin),
                 owner: Contact::from(next),
@@ -93,6 +96,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
             .locale(language::of_reader(Some(next)).await?)
             .queue(DatasetReceivedEmail {
                 app,
+                of_collection: dataset.kind == DatasetKind::Images,
                 title: dataset.title.clone(),
                 admin: Contact::from(admin),
                 date_ended: date.is_some(),

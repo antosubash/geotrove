@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 use laravel::auth::Auth;
 use laravel::axum::http::Method;
 use laravel::container::Inject;
-use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::lang;
 use laravel::model::create;
@@ -12,23 +11,16 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::http::handlers::exports;
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Meta, Status, User, ZenodoImport};
+use crate::http::handlers::dataset_page;
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Status, User};
 use crate::policies::{DatasetPolicy, Through, Visitor};
 use crate::services::collections;
-use crate::services::contact;
 use crate::services::deletions;
 use crate::services::details::{self, Details};
-use crate::services::imports;
 use crate::services::large_files::LargeFiles;
-use crate::services::questions;
-use crate::services::reasons;
-use crate::services::shares::Shares;
-use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
-use crate::services::{facts, map, openness, originals, reports, uploads, versions};
-use crate::settings::UploadLimit;
+use crate::services::versions;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -250,12 +242,12 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
     if dataset.kind == DatasetKind::Images {
-        return collection(&auth, &dataset, &request).await;
+        return dataset_page::collection(&auth, &dataset, &request).await;
     }
-    let latest = followed(&auth, &dataset).await?;
+    let latest = dataset_page::followed(&auth, &dataset).await?;
     let newest = DatasetVersion::newest_shown(dataset.id).await?;
 
-    page_of(&auth, dataset, latest, newest, &tiles, files, &request).await
+    dataset_page::of(&auth, dataset, latest, newest, &tiles, files, &request).await
 }
 
 /// The same page with the version of this number, whose address never changes.
@@ -267,303 +259,12 @@ pub async fn version(
     request: Request,
 ) -> laravel::Result<Page> {
     let dataset = Dataset::visible_or_404(&auth, id).await?;
-    let latest = followed(&auth, &dataset).await?;
+    let latest = dataset_page::followed(&auth, &dataset).await?;
     let version = versions::listed(dataset.id, &Visitor::of(&auth).await?)
         .filter(DatasetVersion::number.eq(number))
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    page_of(&auth, dataset, latest, Some(version), &tiles, files, &request).await
-}
-
-/// The page of a dataset with one of the versions that this person may see.
-async fn page_of(
-    auth: &Auth<User>,
-    dataset: Dataset,
-    latest: Option<Value>,
-    version: Option<DatasetVersion>,
-    tiles: &Tiles,
-    files: Inject<LargeFiles>,
-    request: &Request,
-) -> laravel::Result<Page> {
-    let visitor = Visitor::of(auth).await?;
-    let is_owner = visitor.can(DatasetPolicy::manage, &dataset).await?;
-    let can_edit = visitor.can(DatasetPolicy::edit, &dataset).await?;
-    let owner = User::find_or_fail(dataset.owner_id).await?;
-
-    let shares = Shares::of(&visitor, &dataset).await?;
-
-    let is_favourite = is_favourite(&visitor, &dataset).await?;
-    let can_contact = contact::is_offered_to(&visitor, &dataset).await?;
-
-    let versions = versions::listed(dataset.id, &visitor).get().await?;
-    let versions: Vec<_> = versions.iter().map(|version| listed(version, can_edit)).collect();
-    let shown_version = match &version {
-        Some(version) => {
-            let mut shown = listed(version, can_edit);
-            shown["address"] = route!(self::version, dataset.id, version.number)?.into();
-            Some(shown)
-        }
-        None => None,
-    };
-
-    // Everyone with access may download a ready version, unless it is withdrawn. They learn only that it is.
-    let withdrawn = version.as_ref().and_then(DatasetVersion::withdrawal);
-    if withdrawn.is_none() {
-        name_in_shared_links(&dataset).await?;
-    }
-    let ready = version.filter(|_| withdrawn.is_none() || can_edit);
-    // `HEAD` shows nothing.
-    if request.method() != Method::HEAD {
-        let version_id = ready.as_ref().map(|version| version.id);
-        AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, version_id).await?;
-    }
-    let to_release = match &ready {
-        Some(version) if can_edit && version.released_at.is_none() && version.withdrawn_at.is_none() => {
-            Some(openness::contents(version).await?)
-        }
-        _ => None,
-    };
-    let map = match &ready {
-        Some(version) => map::of(tiles, files, version, can_edit).await.map(|drawn| drawn.map),
-        None => None,
-    };
-    let attachments = match &ready {
-        Some(version) => imports::attachments_of(version.id).await?,
-        None => Vec::new(),
-    };
-    let attachments: Vec<_> = attachments
-        .iter()
-        .map(|attachment| {
-            json!({
-                "id": attachment.id,
-                "name": attachment.name,
-                "size": readable_size(attachment.size_bytes.unsigned_abs()),
-            })
-        })
-        .collect();
-    let file = ready.map(|version| {
-        // Nothing while the file is not ready, or if its facts cannot be read, which the map says.
-        let facts = Meta::of(&version).ok().map(|meta| facts::of(&meta));
-        json!({
-            "id": version.id,
-            "name": version.original_name,
-            "size": readable_size(version.size_bytes.unsigned_abs()),
-            // Rasters have none, nor do files from before tables were kept.
-            "has_table": questions::layers(&version).is_ok(),
-            "uploaded_at": version.created_at,
-            "facts": facts,
-            "exports": exports::offered(&version),
-        })
-    });
-
-    let unfinished = if can_edit {
-        unfinished(&dataset).await?
-    } else {
-        Vec::new()
-    };
-    // An editor's files take the owner's storage too, but how much is left is only for the owner to know.
-    let storage = if is_owner {
-        Some(Allowance::of(&owner).await?.shown())
-    } else {
-        None
-    };
-
-    let mut shown = details::shown(&dataset, &owner);
-    shown["open_to_assistants"] = is_owner.then_some(dataset.open_to_assistants).into();
-
-    Ok(inertia::render(
-        "datasets/show",
-        props! {
-            "dataset" => shown,
-            is_owner,
-            can_edit,
-            is_favourite,
-            can_contact,
-            "project" => shares.project,
-            "seen_by" => shares.seen_by,
-            "agreed_access" => shares.agreed_access,
-            "public_from" => shares.public_from,
-            "opened_until" => dataset.opened_until(&visitor).await?,
-            file,
-            withdrawn,
-            attachments,
-            map,
-            latest,
-            storage,
-            unfinished,
-            "version" => shown_version,
-            versions,
-            to_release,
-            "upload_limit" => upload_limit().await?,
-            "grants" => shares.grants,
-            "groups" => shares.groups,
-            "invitations" => shares.invitations,
-        },
-    ))
-}
-
-/// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
-/// link. Only if guests can open the dataset, whoever asks: a page that its owner saves or forwards tells nothing.
-async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
-    if !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await? {
-        return Ok(());
-    }
-
-    let mut page = Head::new().title(&dataset.title);
-    let description = dataset.description.squish();
-    if !description.is_empty() {
-        page = page.description(description.limit(200));
-    }
-    head::merge(page);
-
-    Ok(())
-}
-
-/// What the page says about a version. Of a withdrawn one, others learn only that it is.
-fn listed(version: &DatasetVersion, can_edit: bool) -> Value {
-    let is_open = version.withdrawn_at.is_none() || can_edit;
-
-    json!({
-        "number": version.number,
-        "name": is_open.then_some(&version.original_name),
-        "size": is_open.then(|| readable_size(version.size_bytes.unsigned_abs())),
-        "released_at": version.released_at,
-        "withdrawn_at": version.withdrawn_at,
-        "change_note": version.change_note.as_ref().filter(|_| is_open),
-        "checksum": version.checksum.as_ref().filter(|_| is_open),
-    })
-}
-
-/// The page of a collection of photos, with those that this person may see.
-async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request) -> laravel::Result<Page> {
-    let visitor = Visitor::of(auth).await?;
-    let is_owner = visitor.can(DatasetPolicy::manage, dataset).await?;
-    let can_edit = visitor.can(DatasetPolicy::edit, dataset).await?;
-    let owner = User::find_or_fail(dataset.owner_id).await?;
-    let shares = Shares::of(&visitor, dataset).await?;
-    name_in_shared_links(dataset).await?;
-    // `HEAD` shows nothing.
-    if request.method() != Method::HEAD {
-        AccessLog::opened(&visitor, Some(&request.ip_network()), dataset, None).await?;
-    }
-
-    let is_favourite = is_favourite(&visitor, dataset).await?;
-    let can_contact = contact::is_offered_to(&visitor, dataset).await?;
-    // Only those who may upload follow an upload and its conversion.
-    let latest = followed(auth, dataset).await?;
-    let photos = collections::summary(&visitor, dataset).await?;
-    let reports = reports::count_waiting(&visitor, Some(dataset)).await?;
-    let unfinished = if can_edit {
-        unfinished(dataset).await?
-    } else {
-        Vec::new()
-    };
-    let (storage, originals_ending) = if is_owner {
-        (
-            Some(Allowance::of(&owner).await?.shown()),
-            originals::ending(dataset).await?,
-        )
-    } else {
-        (None, None)
-    };
-
-    Ok(inertia::render(
-        "datasets/collection",
-        props! {
-            "dataset" => details::shown(dataset, &owner),
-            is_owner,
-            can_edit,
-            is_favourite,
-            can_contact,
-            "report_form" => reports::form(&visitor, can_edit).await?,
-            reports,
-            photos,
-            "keep_originals" => is_owner.then_some(dataset.keep_originals),
-            originals_ending,
-            latest,
-            storage,
-            unfinished,
-            "upload_limit" => upload_limit().await?,
-            "project" => shares.project,
-            "seen_by" => shares.seen_by,
-            "agreed_access" => shares.agreed_access,
-            "public_from" => shares.public_from,
-            "grants" => shares.grants,
-            "groups" => shares.groups,
-            "invitations" => shares.invitations,
-        },
-    ))
-}
-
-/// Nothing for those who keep no favourites, such as guests.
-async fn is_favourite(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Option<bool>> {
-    match visitor.account() {
-        Some(user) => Favourite::is_marked(user.id, dataset.id).await.map(Some),
-        None => Ok(None),
-    }
-}
-
-/// The newest version, for those who may upload: they follow its conversion, and learn why one failed.
-///
-/// Read this before the file or the photos. The page asks again until this says `ready`, so if the conversion ended
-/// between the two reads, it would stop with the content of a moment ago.
-async fn followed(auth: &Auth<User>, dataset: &Dataset) -> laravel::Result<Option<Value>> {
-    if Visitor::of(auth).await?.can(DatasetPolicy::edit, dataset).await? {
-        latest(dataset).await
-    } else {
-        Ok(None)
-    }
-}
-
-/// The newest version, whatever became of it.
-async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
-    let version = DatasetVersion::query()
-        .filter(DatasetVersion::dataset_id.eq(dataset.id))
-        .order_by(DatasetVersion::number.desc())
-        .first()
-        .await?;
-
-    let Some(version) = version else {
-        return Ok(None);
-    };
-    // The row stays when an import fails, so it tells that from a failed conversion.
-    let is_import = ZenodoImport::find(version.id).await?.is_some();
-
-    Ok(Some(json!({
-            "is_import": is_import,
-            "status": version.status,
-            "name": version.original_name,
-            "reason": version.failure_reason.as_deref().map(reasons::in_readers_language),
-            // What an archive held besides new photos.
-            "duplicates": count(&version, "duplicates"),
-            "skipped": count(&version, "skipped"),
-    })))
-}
-
-/// The uploads that take up the owner's storage without having arrived, so that they can be given up.
-async fn unfinished(dataset: &Dataset) -> laravel::Result<Vec<Value>> {
-    let versions = uploads::unfinished(dataset.id).await?;
-
-    Ok(versions
-        .iter()
-        .map(|version| {
-            json!({
-                "id": version.id,
-                "name": version.original_name,
-                "size": readable_size(version.size_bytes.unsigned_abs()),
-            })
-        })
-        .collect())
-}
-
-fn count(version: &DatasetVersion, name: &str) -> Option<u64> {
-    version.meta.as_ref()?.get(name)?.as_u64()
-}
-
-async fn upload_limit() -> laravel::Result<Value> {
-    let limit = UploadLimit::current().await?.bytes();
-
-    Ok(json!({ "max_bytes": limit, "max_size": readable_size(limit) }))
+    dataset_page::of(&auth, dataset, latest, Some(version), &tiles, files, &request).await
 }

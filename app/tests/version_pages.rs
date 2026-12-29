@@ -24,7 +24,7 @@ async fn ask(app: &Application, person: &User, url: &str) -> TestResponse {
 }
 
 fn numbers(props: &Value) -> Vec<i64> {
-    let versions = props["versions"].as_array().expect("a list");
+    let versions = props["versions"]["all"].as_array().expect("a list");
     versions
         .iter()
         .map(|version| version["number"].as_i64().unwrap())
@@ -68,17 +68,17 @@ async fn the_page_opens_the_newest_version_and_lists_the_others(app: Application
     let [first, second, mut third] = three_versions(dataset).await?;
 
     let page = props(&app, colleague, &format!("/datasets/{}", dataset.id)).await;
-    assert_eq!(page["file"]["id"], json!(second.id));
-    assert_eq!(page["version"]["number"], 2);
-    assert_eq!(page["version"]["change_note"], "The height was in feet");
-    assert_eq!(page["to_release"], Value::Null);
+    assert_eq!(page["file"]["ready"]["id"], json!(second.id));
+    assert_eq!(page["versions"]["shown"]["number"], 2);
+    assert_eq!(page["versions"]["shown"]["change_note"], "The height was in feet");
+    assert_eq!(page["versions"]["to_release"], Value::Null);
     assert_eq!(numbers(&page), [2, 1]);
 
     let earlier = props(&app, colleague, &url_of(dataset, 1)).await;
-    assert_eq!(earlier["file"]["id"], json!(first.id));
-    assert_eq!(earlier["file"]["name"], "first.tif");
-    assert_eq!(earlier["version"]["checksum"], json!("a".repeat(64)));
-    let address = earlier["version"]["address"].as_str().unwrap();
+    assert_eq!(earlier["file"]["ready"]["id"], json!(first.id));
+    assert_eq!(earlier["file"]["ready"]["name"], "first.tif");
+    assert_eq!(earlier["versions"]["shown"]["checksum"], json!("a".repeat(64)));
+    let address = earlier["versions"]["shown"]["address"].as_str().unwrap();
     assert!(address.starts_with("http") && address.ends_with(&url_of(dataset, 1)));
     assert_eq!(numbers(&earlier), [2, 1]);
 
@@ -88,14 +88,17 @@ async fn the_page_opens_the_newest_version_and_lists_the_others(app: Application
     assert!(!text.contains("third.tif") && !text.contains("One more winter"));
 
     let own = props(&app, owner, &format!("/datasets/{}", dataset.id)).await;
-    assert_eq!(own["file"]["id"], json!(second.id));
-    assert_eq!((numbers(&own), &own["to_release"]), (vec![3, 2, 1], &Value::Null));
-    assert_eq!(own["versions"][0]["released_at"], Value::Null);
-    assert_eq!(own["versions"][0]["name"], "third.tif");
-    assert!(own["versions"][0]["size"].is_string());
+    assert_eq!(own["file"]["ready"]["id"], json!(second.id));
+    assert_eq!(
+        (numbers(&own), &own["versions"]["to_release"]),
+        (vec![3, 2, 1], &Value::Null)
+    );
+    assert_eq!(own["versions"]["all"][0]["released_at"], Value::Null);
+    assert_eq!(own["versions"]["all"][0]["name"], "third.tif");
+    assert!(own["versions"]["all"][0]["size"].is_string());
     let preview = props(&app, owner, &url_of(dataset, 3)).await;
-    assert_eq!(preview["file"]["id"], json!(third.id));
-    assert_eq!(preview["to_release"]["id"], json!(third.id));
+    assert_eq!(preview["file"]["ready"]["id"], json!(third.id));
+    assert_eq!(preview["versions"]["to_release"]["id"], json!(third.id));
 
     for by_assistant in [false, true] {
         update!(third {
@@ -103,7 +106,7 @@ async fn the_page_opens_the_newest_version_and_lists_the_others(app: Application
         })
         .await?;
         let preview = props(&app, owner, &url_of(dataset, 3)).await;
-        assert_eq!(preview["to_release"]["from_assistant"], json!(by_assistant));
+        assert_eq!(preview["versions"]["to_release"]["from_assistant"], json!(by_assistant));
     }
     Ok(())
 }
@@ -124,19 +127,22 @@ async fn an_older_version_stays_available_when_the_newest_is_withdrawn(app: Appl
     .await?;
 
     let page = props(&app, colleague, &format!("/datasets/{}", dataset.id)).await;
-    assert_eq!((&page["file"], &page["map"]), (&Value::Null, &Value::Null));
-    assert_eq!(page["withdrawn"]["reason"], "Still wrong");
+    assert_eq!(
+        (&page["file"]["ready"], &page["file"]["map"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(page["file"]["withdrawn"]["reason"], "Still wrong");
     assert_eq!(numbers(&page), [2, 1]);
-    assert!(page["versions"][0]["withdrawn_at"].is_string());
+    assert!(page["versions"]["all"][0]["withdrawn_at"].is_string());
     for hidden in ["second.tif", "in feet"] {
         assert!(!page.to_string().contains(hidden), "{hidden}");
     }
     let own = props(&app, owner, &format!("/datasets/{}", dataset.id)).await;
-    assert_eq!(own["version"]["change_note"], "The height was in feet");
+    assert_eq!(own["versions"]["shown"]["change_note"], "The height was in feet");
 
     let earlier = props(&app, colleague, &url_of(dataset, 1)).await;
-    assert_eq!(earlier["file"]["id"], json!(first.id));
-    assert_eq!(earlier["withdrawn"], Value::Null);
+    assert_eq!(earlier["file"]["ready"]["id"], json!(first.id));
+    assert_eq!(earlier["file"]["withdrawn"], Value::Null);
     Ok(())
 }
 
@@ -157,11 +163,11 @@ async fn the_page_tells_what_the_file_holds_to_those_who_get_it(app: Application
     update!(raster { meta: facts }).await?;
 
     let page = props(&app, colleague, &url_of(dataset, 1)).await;
-    assert!(page["file"]["uploaded_at"].is_string());
-    assert_eq!(page["file"]["facts"]["crs"], "EPSG:3035");
-    assert_eq!(page["file"]["facts"]["width"], 400);
-    assert_eq!(page["file"]["facts"]["height"], 300);
-    assert_eq!(page["file"]["facts"]["pixel_size"], json!([25.0, 25.0]));
+    assert!(page["file"]["ready"]["uploaded_at"].is_string());
+    assert_eq!(page["file"]["ready"]["facts"]["crs"], "EPSG:3035");
+    assert_eq!(page["file"]["ready"]["facts"]["width"], 400);
+    assert_eq!(page["file"]["ready"]["facts"]["height"], 300);
+    assert_eq!(page["file"]["ready"]["facts"]["pixel_size"], json!([25.0, 25.0]));
 
     let mut vector = version_of(dataset).await?;
     let facts = json!({
@@ -178,7 +184,7 @@ async fn the_page_tells_what_the_file_holds_to_those_who_get_it(app: Application
     .await?;
 
     let page = props(&app, colleague, &url_of(dataset, 2)).await;
-    let layer = &page["file"]["facts"]["layers"][0];
+    let layer = &page["file"]["ready"]["facts"]["layers"][0];
     assert_eq!((&layer["name"], &layer["rows"]), (&json!("places"), &json!(48)));
     assert_eq!(layer["columns"], json!([{"name": "people", "type": "Integer64"}]));
 
@@ -190,7 +196,7 @@ async fn the_page_tells_what_the_file_holds_to_those_who_get_it(app: Application
     let text = ask(&app, colleague, &url_of(dataset, 2)).await.text();
     assert!(!text.contains("Integer64"));
     let own = props(&app, owner, &url_of(dataset, 2)).await;
-    assert_eq!(own["file"]["facts"]["layers"][0]["rows"], 48);
+    assert_eq!(own["file"]["ready"]["facts"]["layers"][0]["rows"], 48);
     Ok(())
 }
 
@@ -208,8 +214,11 @@ async fn a_guest_gets_the_released_versions_of_a_public_dataset(app: Application
 
     let page = app.get(address(2)).await;
     let page = Value::Object(page.assert_inertia().page().props.clone());
-    assert_eq!(page["file"]["id"], json!(second.id));
-    assert_eq!((numbers(&page), &page["to_release"]), (vec![2, 1], &Value::Null));
+    assert_eq!(page["file"]["ready"]["id"], json!(second.id));
+    assert_eq!(
+        (numbers(&page), &page["versions"]["to_release"]),
+        (vec![2, 1], &Value::Null)
+    );
     assert!(!page.to_string().contains("first.tif"));
     app.get(address(3)).await.assert_not_found();
     let withdrawn = app.get(address(1)).await.text();
@@ -232,7 +241,7 @@ async fn a_version_that_is_not_ready_has_no_page(app: Application) -> laravel::R
             ask(&app, person, &url_of(&people.dataset, 1)).await.assert_not_found();
         }
         let page = props(&app, &people.owner, &format!("/datasets/{}", people.dataset.id)).await;
-        assert_eq!((numbers(&page), &page["version"]), (vec![], &Value::Null));
+        assert_eq!((numbers(&page), &page["versions"]["shown"]), (vec![], &Value::Null));
     }
     for number in ["0", "-1", "2", "99999999999", "one"] {
         let url = format!("/datasets/{}/versions/{number}", people.dataset.id);

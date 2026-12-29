@@ -5,7 +5,7 @@ mod support;
 use std::num::NonZeroU32;
 
 use app::mail::ContactEmail;
-use app::models::{AgreedAccess, Dataset, User};
+use app::models::{AgreedAccess, Dataset, DatasetKind, User};
 use app::settings;
 use laravel::feature;
 use laravel::mail::{self, MailFake};
@@ -41,9 +41,9 @@ async fn the_owner_gets_the_message_and_can_answer_it(app: Application) -> larav
     let mail = mail::fake();
 
     let page = props(&app, colleague, dataset).await;
-    assert_eq!(page["can_contact"], true);
+    assert_eq!(page["viewer"]["can_contact"], true);
     assert!(!page.to_string().contains(&owner.email));
-    assert_eq!(props(&app, owner, dataset).await["can_contact"], false);
+    assert_eq!(props(&app, owner, dataset).await["viewer"]["can_contact"], false);
 
     write(&app, colleague, dataset, "Which year is this?\nThank you")
         .await
@@ -117,7 +117,7 @@ async fn an_owner_whose_account_is_closed_to_them_gets_nothing(app: Application)
     .await?;
     let mail = mail::fake();
 
-    assert_eq!(props(&app, colleague, dataset).await["can_contact"], false);
+    assert_eq!(props(&app, colleague, dataset).await["viewer"]["can_contact"], false);
     write(&app, colleague, dataset, "Hello")
         .await
         .assert_invalid(&["message"]);
@@ -156,5 +156,24 @@ async fn a_guest_who_sees_a_public_dataset_sends_nothing(app: Application) -> la
         .assert_status(302);
 
     assert_nothing_to(&mail);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_about_a_collection_calls_it_one(app: Application) -> laravel::Result<()> {
+    let People { dataset, colleague, .. } = &people().await?;
+    let mail = mail::fake();
+    let mut collection = dataset.clone();
+    update!(collection {
+        kind: DatasetKind::Images
+    })
+    .await?;
+
+    write(&app, colleague, dataset, "Hello").await.assert_status(302);
+
+    let queued = &mail.queued::<ContactEmail>()[0];
+    let text = queued.html().expect("a page");
+    assert!(text.contains("Open the collection"), "{text}");
+
     Ok(())
 }

@@ -365,7 +365,7 @@ function ChosenPhoto({
                         onDelete={async () => {
                             await deleteNow(photo);
                             onClose();
-                            router.reload({ only: ['photos', 'storage'] });
+                            router.reload({ only: ['photos', 'uploads.storage'] });
                         }}
                     />
                 )}
