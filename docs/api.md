@@ -160,6 +160,22 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 
 `summary` gives the `groups`, each with its `values` of the columns in `group_by`, its number of `rows` and its `summaries` in the order of the question. The groups with the highest first summary come first, or with `"lowest_first": true` the lowest. `group_count` is the number of all groups. Without `group_by` there is one group.
 
+For a line over time, or over a number, group by steps and ask for the groups in their own order:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/summary" -d '{
+  "group_by": [{"column": "measured_on", "step": "month"}],
+  "summaries": [{"of": "mean", "column": "rain"}],
+  "in_order": true
+}'
+```
+
+- `step` is `day`, `month` or `year` for a date or a time, and a number above 0 for a column of numbers. The value of a group is its first day, or the number at which it starts: with 10, a 27 falls into the group 20. A time falls into the day that the file says.
+- With `"in_order": true`, the groups come from the lowest to the highest of their own values, those without a value last. A step without any row has no group.
+- Without `limit`, a question with `in_order` gives all groups, and is refused if there are more than 500. Then take larger steps. `limit` gives only the first ones.
+
+About all these questions:
+
 - `layer` is the number of the layer, from 1. You need it only if the file has several.
 - `is` can be `equal`, `not_equal`, `less_than`, `at_most`, `more_than`, `at_least`, `one_of` with a list, `contains`, `empty` or `not_empty`. A row has to fit all filters. `contains` ignores upper and lower case.
 - `of` can be `count`, `sum`, `mean`, `min` or `max`. Empty values are left out.
@@ -167,7 +183,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 - Texts sort by their character codes, so capital letters come before small ones. A text of more than 200 characters is cut off in the answer and ends in `…`.
 - Infinity and whole numbers beyond 64 bits come as texts, because JSON has no numbers for them.
 - Shapes, lists and other nested values cannot be asked about.
-- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say.
+- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries. An answer has up to 100 rows or groups, 20 if you do not say, and with `in_order` up to 500 groups.
 - To read on, give in `skip` how many rows to pass over, and in `skip_columns` how many columns. With `sort`, `skip` can be at most 1,000. For a whole large file, download it.
 - A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
 - A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.

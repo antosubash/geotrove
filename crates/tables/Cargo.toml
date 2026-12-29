@@ -11,6 +11,7 @@ arrow-array = { version = "60", default-features = false }
 arrow-cast = { version = "60", default-features = false }
 arrow-schema = "60"
 bytes = "1"
+chrono = { version = "0.4", default-features = false }
 # Shapes are stored as WKB, and exported as WKT or GeoJSON.
 geozero = { version = "0.15.1", default-features = false, features = ["with-geojson", "with-wkb", "with-wkt"] }
 # The converter compresses every table with Zstandard.
