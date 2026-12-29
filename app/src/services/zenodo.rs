@@ -16,7 +16,7 @@ use laravel::lang;
 use laravel::stream::{Stream, StreamExt};
 use laravel::task;
 use reqwest_ssrf_guard::Acl;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::services::details::{self, strip};
 use crate::services::plain_text::plain;
@@ -70,7 +70,7 @@ pub struct Record {
     pub files: Vec<File>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct File {
     pub name: String,
     pub size: i64,

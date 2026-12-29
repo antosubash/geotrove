@@ -46,6 +46,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
+- A shapefile whose files a record lists one by one is imported as one map; they are zipped into its original.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
 - QGIS and other map programs [show maps](docs/api.md#show-maps-in-qgis), rasters with their saved style, private ones with a token.
