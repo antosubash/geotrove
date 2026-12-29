@@ -251,19 +251,50 @@ async fn what_passes_to_the_project_owner_holds_only_their_photos(app: Applicati
     let it = case(PresentationKind::Story).await?;
     let private = photo_of(&it.author, None).await?;
     let open = photo_of(&it.author, Some(AgreedAccess::Public)).await?;
+    let theirs = user().await?;
+    let mut hidden = photo_of(&theirs, Some(AgreedAccess::Public)).await?;
     let owner = user().await?;
     let project = project_of(&owner, ProjectAccess::Public).await?;
     support::member(&project, &it.author, Role::Contributor, None).await?;
-    save(&app, &it.made, &it.author, 0, &story(&[private.id, open.id]))
+    save(&app, &it.made, &it.author, 0, &story(&[private.id, open.id, hidden.id]))
         .await
         .assert_ok();
     publish(&app, &it.made, &it.author, project.id, 1)
         .await
         .assert_valid(&[]);
+    // Hidden only for now, so it may come back.
+    update!(hidden {
+        withheld_at: Some(laravel::now())
+    })
+    .await?;
 
     app::services::presentations::pass_on(&it.author).await?;
     let left = now(&it.made).await?.draft.to_string();
     assert!(left.contains(&open.id.to_string()) && !left.contains(&private.id.to_string()));
+    assert!(left.contains(&hidden.id.to_string()), "{left}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn photos_go_with_their_collection_also_after_a_restore(app: Application) -> laravel::Result<()> {
+    let it = case(PresentationKind::Story).await?;
+    let deleted = photo_of(&it.author, Some(AgreedAccess::Public)).await?;
+    let restored = photo_of(&it.author, Some(AgreedAccess::Public)).await?;
+    published(&app, &it, &[deleted.id, restored.id]).await?;
+
+    app::services::deletions::delete(&Dataset::find_or_fail(deleted.dataset_id).await?).await?;
+    let stored = now(&it.made).await?.published.expect("still published").to_string();
+    assert!(!stored.contains(&deleted.id.to_string()) && stored.contains(&restored.id.to_string()));
+
+    // As the restore script does it: the row goes, and no code of the app runs.
+    let id = restored.id;
+    laravel::db::query!("DELETE FROM images WHERE id = {id}")
+        .delete()
+        .await?;
+    app::services::presentations::forget_restored(Vec::new()).await?;
+    let stored = now(&it.made).await?.published.expect("still published").to_string();
+    assert!(!stored.contains(&restored.id.to_string()), "{stored}");
 
     Ok(())
 }

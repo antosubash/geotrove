@@ -29,7 +29,7 @@ export default function StoryPhoto({ photo, about, size = 'medium' }: StoryPhoto
                 alt={photo.description || t('A photo without a description')}
                 loading="lazy"
                 onError={() => setIsGone(true)}
-                className={`max-w-full self-start rounded-lg object-contain ${size === 'small' ? 'max-h-48' : 'max-h-[70dvh]'}`}
+                className={`max-w-full self-start rounded-lg object-contain ${size === 'small' ? 'max-h-48' : 'max-h-[40dvh] lg:max-h-[70dvh]'}`}
             />
             {about && (
                 <figcaption className="text-sm wrap-anywhere text-zinc-600 dark:text-zinc-400">

@@ -4,6 +4,7 @@
     "A language model of :name sets the filters. It gets your question, the types of data and the date of today, which leave the institute.": "Ein Sprachmodell von :name setzt die Filter. Es erhält Ihre Frage, die Datentypen und das heutige Datum, die damit das Institut verlassen.",
     "A language model on the server :name of your institute sets the filters. It gets your question, the types of data and the date of today.": "Ein Sprachmodell auf dem Server :name Ihres Instituts setzt die Filter. Es erhält Ihre Frage, die Datentypen und das heutige Datum.",
     "A map of a public dataset that another website shows counts as such a visit too.": "Auch eine Karte eines öffentlichen Datensatzes, die eine andere Website zeigt, zählt als solcher Besuch.",
+    "A description may have at most :most characters.": "Eine Beschreibung darf höchstens :most Zeichen haben.",
     "A photo": "Ein Foto",
     "A photo is withheld, reported or not checked again.": "Ein Foto ist zurückgehalten, gemeldet oder nicht erneut geprüft.",
     "A photo without a description": "Ein Foto ohne Beschreibung",

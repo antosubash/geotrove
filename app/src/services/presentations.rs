@@ -196,9 +196,12 @@ pub async fn photo_choices(visitor: &Visitor, dataset_id: Uuid) -> laravel::Resu
         .order_by(Image::id.asc())
         .paginate(PHOTOS)
         .await?
-        .map(|image| json!({ "id": image.id, "taken_at": image.taken_at }));
+        .map(|image| json!({ "id": image.id }));
+    let mut page = serde_json::to_value(page)?;
+    // So that the chooser does not show these under another title.
+    page["collection"] = json!(dataset_id);
 
-    Ok(serde_json::to_value(page)?)
+    Ok(page)
 }
 
 /// What the page draws for each layer of a content, by version, as far as this visitor may open it. The same for all
@@ -286,9 +289,9 @@ pub async fn save(
     let draft = serde_json::to_value(&content)?;
     let mut added: BTreeSet<Uuid> = content.versions().difference(&stored.versions()).copied().collect();
     // Also the versions of new photos: whoever deletes a photo holds its version, and waits for this or has finished.
-    let new_photos: Vec<Uuid> = content.images().difference(&stored.images()).copied().collect();
+    let new_photos: BTreeSet<Uuid> = content.images().difference(&stored.images()).copied().collect();
     if !new_photos.is_empty() {
-        let images = Image::query().filter(Image::id.is_in(new_photos));
+        let images = Image::query().filter(Image::id.is_in(new_photos.clone()));
         added.extend(images.pluck(Image::version_id).await?);
     }
     db::transaction(async |_| {
@@ -300,6 +303,11 @@ pub async fn save(
             .get()
             .await?;
         if held.len() < added.len() {
+            return Err(has_changed());
+        }
+        // One that was deleted while its version was not held yet is still in the change.
+        let still = Image::query().filter(Image::id.is_in(new_photos.clone()));
+        if still.count().await? < new_photos.len() as u64 {
             return Err(has_changed());
         }
         Presentation::hold(id).await?;
@@ -643,7 +651,7 @@ pub async fn pass_on(author: &User) -> laravel::Result<()> {
         let owner = Visitor::in_browser(Some(owner));
         let content = with_only(DatasetVersion::usable_by(&owner), published).await?;
         // A photo that is hidden for now stays in the same way.
-        let mut content = with_only_photos(Image::visible_to(&owner), content).await?;
+        let mut content = with_only_photos(Image::kept_for(&owner), content).await?;
         // Or a gap would tell the new author that something was there.
         content.drop_empty();
         let content = serde_json::to_value(content)?;

@@ -13,7 +13,9 @@ export interface Collection {
 
 /** One page of the photos of a collection that others can get. */
 export interface PhotoChoices {
-    data: { id: string; taken_at: string | null }[];
+    collection: string;
+    per_page: number;
+    data: { id: string }[];
     current_page: number;
     last_page: number;
 }
@@ -24,12 +26,14 @@ type PhotoChooserProps = {
     onChoose: (image: string) => void;
 };
 
-export default function PhotoChooser({ collections, choices, onChoose }: PhotoChooserProps) {
+export default function PhotoChooser({ collections, choices: loaded, onChoose }: PhotoChooserProps) {
     const [open, setOpen] = useState(false);
     const [words, setWords] = useState('');
     const [collection, setCollection] = useState<Collection>();
     const [page, setPage] = useState(1);
     const reload = useLatestReload();
+    // Not those of the collection that was looked at before.
+    const choices = loaded?.collection === collection?.id ? loaded : undefined;
 
     // As with datasets: asked for when the list opens, and again a moment after the author stops typing.
     useEffect(() => {
@@ -104,7 +108,7 @@ export default function PhotoChooser({ collections, choices, onChoose }: PhotoCh
                                     type="button"
                                     className="block w-full cursor-pointer overflow-hidden rounded-lg focus-visible:outline-2"
                                     aria-label={t('Choose photo :number', {
-                                        number: (choices.current_page - 1) * 24 + index + 1,
+                                        number: (choices.current_page - 1) * choices.per_page + index + 1,
                                     })}
                                     onClick={() => {
                                         onChoose(image.id);

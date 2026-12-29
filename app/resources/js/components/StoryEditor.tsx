@@ -48,9 +48,11 @@ export default function StoryEditor(props: StoryEditorProps) {
     // Of a dataset that was added since the page came.
     const reload = useLatestReload();
     const missing = content.layers.map((layer) => layer.version_id).filter((version) => !tables[version]);
+    const unknown = sections.flatMap(({ photo }) => (photo && !props.photos[photo.image_id] ? [photo.image_id] : []));
     useEffect(() => {
-        if (state === 'saved' && missing.length > 0) reload({ only: ['sources', 'tables'] });
-    }, [state, missing.join()]);
+        const only = [...(missing.length > 0 ? ['sources', 'tables'] : []), ...(unknown.length > 0 ? ['photos'] : [])];
+        if (state === 'saved' && only.length > 0) reload({ only });
+    }, [state, missing.join(), unknown.join()]);
 
     const update = (next: (all: NonNullable<Draft['sections']>) => NonNullable<Draft['sections']>) =>
         change((draft) => ({ ...draft, sections: next(draft.sections ?? []) }));

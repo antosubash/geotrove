@@ -137,11 +137,12 @@ pub fn shape(content: &Content, kind: PresentationKind) -> laravel::Result<()> {
     let layers: HashSet<&str> = content.layers.iter().map(|layer| layer.id.as_str()).collect();
     for (index, section) in content.sections.iter().enumerate() {
         text(&mut faults, &format!("sections.{index}.text"), &section.text);
-        if let Some(photo) = &section.photo {
-            title(
-                &mut faults,
-                &format!("sections.{index}.photo.description"),
-                Some(&photo.description),
+        if let Some(photo) = &section.photo
+            && photo.description.chars().count() > LONGEST_TITLE
+        {
+            faults.add(
+                format!("sections.{index}.photo.description"),
+                lang::get!("A description may have at most :most characters.", most = LONGEST_TITLE),
             );
         }
         view(&mut faults, &format!("sections.{index}.view"), section.view);

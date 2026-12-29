@@ -705,6 +705,15 @@ impl Image {
         Self::visible_to(visitor) & Self::open_to_named()
     }
 
+    /// The photos that this visitor gets once nothing hides them for a while: a missing check, a report or a
+    /// withdrawal. For what is stored on their behalf, and never for what is sent.
+    pub fn kept_for(visitor: &Visitor) -> Condition {
+        let by_name = by_grant(visitor) | by_project(visitor) | by_staff(visitor) | by_review(visitor);
+
+        Image::dataset.exists_where(Dataset::edited_by(visitor) | by_name)
+            | (Self::has_open_licence() & Image::dataset.exists_where(by_level()))
+    }
+
     /// The photos this visitor may check, cover, withhold and place. An editor gets only those that a program has
     /// covered. The photos of an archive that is still being stored may disappear again.
     fn checked_by(visitor: &Visitor) -> Condition {

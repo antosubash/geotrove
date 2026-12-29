@@ -145,6 +145,8 @@ async fn photos_in(author: &Visitor, content: &Content) -> laravel::Result<Vec<U
             continue;
         };
         let seen_by = image.dataset.seen_by().await?;
+        // Only then is the licence what keeps someone out.
+        let is_licence_closed = is_licence_closed && seen_by == SeenBy::Everyone;
         used.push(Used {
             dataset: Some(Named {
                 id: image.dataset_id,
@@ -154,11 +156,7 @@ async fn photos_in(author: &Visitor, content: &Content) -> laravel::Result<Vec<U
             is_held_back,
             is_licence_closed,
             // Everyone gets only what others may use.
-            seen_by: Some(if is_licence_closed && seen_by == SeenBy::Everyone {
-                SeenBy::Nobody
-            } else {
-                seen_by
-            }),
+            seen_by: Some(if is_licence_closed { SeenBy::Nobody } else { seen_by }),
             project_id: image.dataset.project_id,
             ..entry
         });
