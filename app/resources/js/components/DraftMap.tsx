@@ -10,7 +10,7 @@ import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { layerFor, viewOf, type Draft, type Saving } from '@/lib/map-draft';
 import { mapLayers, type Source } from '@/lib/presentation';
-import { useLatestReload } from '@/lib/use-latest-reload';
+import { useDraftSources } from '@/lib/use-draft-sources';
 
 /** As the server has it. */
 const MOST_LAYERS = 10;
@@ -34,15 +34,8 @@ type DraftMapProps = {
 export default function DraftMap(props: DraftMapProps) {
     const { content, state, change, keyOf, sources, maps, choices, onMap } = props;
 
-    // Datasets that were added since the page came, which the map does not have yet.
-    const [added, setAdded] = useState<Source[]>([]);
-    const known = [...sources, ...added.filter((one) => !sources.some((s) => s.version_id === one.version_id))];
-    const reload = useLatestReload();
-    // Asked again after each save while one is missing, so that a lost request or a removed and added layer comes back.
     const missing = content.layers.map((layer) => layer.version_id).filter((version) => !maps[version]);
-    useEffect(() => {
-        if (state === 'saved' && missing.length > 0) reload({ only: ['sources', 'maps'] });
-    }, [state, missing.join()]);
+    const { known, add } = useDraftSources(sources, state, missing, ['sources', 'maps']);
 
     const map = useRef<DrawnMap>(undefined);
     const [ready, setReady] = useState(false);
@@ -112,7 +105,7 @@ export default function DraftMap(props: DraftMapProps) {
                 <AddDataset
                     choices={choices}
                     onAdd={(source) => {
-                        setAdded((all) => [...all, source]);
+                        add(source);
                         setShow(source.version_id);
                         change((draft) => ({ ...draft, layers: [...draft.layers, layerFor(source)] }));
                     }}

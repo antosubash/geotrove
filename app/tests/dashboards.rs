@@ -57,10 +57,12 @@ async fn a_tile_that_a_reader_may_not_see_leaves_no_gap(app: Application) -> lar
     let author = user().await?;
     let closed = titled(&author, "Closed").await?;
     let chart = |id: &str| json!({ "id": id, "version_id": closed.id, "question": {} });
-    let content = json!({ "title": "Rain", "layers": [{ "id": "l", "version_id": closed.id }], "tiles": [
+    let content = json!({ "title": "Rain", "layers": [{ "id": "l", "version_id": closed.id }],
+        "view": [9.0, 46.0, 17.0, 49.0], "tiles": [
         { "id": "first", "type": "text", "text": "Before" },
         { "id": "second", "type": "number", "chart": chart("c") },
         { "id": "map", "type": "map" },
+        { "id": "blank", "type": "text", "text": " " },
         { "id": "last", "type": "text", "text": "After" },
     ] });
     let project = project_of(&author, ProjectAccess::Public).await?;
@@ -80,6 +82,8 @@ async fn a_tile_that_a_reader_may_not_see_leaves_no_gap(app: Application) -> lar
         .map(|tile| &tile["id"])
         .collect();
     assert_eq!(ids, ["first", "last"]);
+    // The place that the map opened with is that of what is hidden.
+    assert_eq!(read["view"], Value::Null);
 
     Ok(())
 }

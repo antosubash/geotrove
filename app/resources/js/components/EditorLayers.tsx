@@ -1,9 +1,8 @@
 /** The datasets of a map in the draft of its author, the top one first. */
 
-import { Bars2Icon, ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/16/solid';
-import { Button, Card, Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
-import { useState } from 'react';
+import { Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
 
+import SortableCard, { useDragOrder } from '@/components/SortableCard';
 import { t } from '@/lib/i18n';
 import { moved } from '@/lib/map-draft';
 import { whyMissing, type ContentLayer, type Source } from '@/lib/presentation';
@@ -17,7 +16,7 @@ type EditorLayersProps = {
 };
 
 export default function EditorLayers({ layers, sources, keyOf, onChange }: EditorLayersProps) {
-    const [dragged, setDragged] = useState<number>();
+    const drag = useDragOrder((from, to) => onChange((all) => moved(all, from, to)));
 
     const set = (id: string, change: Partial<ContentLayer>) =>
         onChange((all) => all.map((layer) => (keyOf(layer.id) === id ? { ...layer, ...change } : layer)));
@@ -38,99 +37,54 @@ export default function EditorLayers({ layers, sources, keyOf, onChange }: Edito
                         const name = layer.title || source?.title || t('Dataset');
 
                         return (
-                            <li
+                            <SortableCard
                                 key={key}
-                                onDragOver={(event) => dragged !== undefined && event.preventDefault()}
-                                onDrop={(event) => {
-                                    event.preventDefault();
-                                    if (dragged !== undefined) onChange((all) => moved(all, dragged, index));
-                                    setDragged(undefined);
-                                }}
+                                name={name}
+                                drag={drag}
+                                index={index}
+                                // The list shows the top layer, which is the last one, first.
+                                up={index + 1}
+                                down={index - 1}
+                                count={layers.length}
+                                onRemove={() => onChange((all) => all.filter((one) => keyOf(one.id) !== key))}
                             >
-                                <Card size="sm" className="flex flex-col gap-3">
-                                    <div className="flex items-center gap-2">
-                                        {/* For a mouse. Fingers and keys have the arrows. */}
-                                        <span
-                                            aria-hidden="true"
-                                            draggable
-                                            onDragStart={(event) => {
-                                                event.dataTransfer.setData('text/plain', name);
-                                                setDragged(index);
-                                            }}
-                                            onDragEnd={() => setDragged(undefined)}
-                                            className="hidden cursor-grab p-1 text-zinc-400 pointer-fine:block"
-                                        >
-                                            <Bars2Icon className="size-4" />
+                                {!source && (
+                                    <Text>{t(whyMissing({ titles: [], dataset: null, is_held_back: false }))}</Text>
+                                )}
+                                <Input
+                                    label={t('Name on the map')}
+                                    placeholder={source?.title}
+                                    maxLength={255}
+                                    value={layer.title ?? ''}
+                                    onChange={(event) => set(key, { title: event.target.value || null })}
+                                />
+                                <label className="flex flex-col gap-1 text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                                    <span className="flex justify-between">
+                                        {t('Layer opacity')}
+                                        <span className="tabular-nums text-zinc-500 dark:text-zinc-300">
+                                            {Math.round(layer.opacity * 100)}%
                                         </span>
-                                        <Heading level={3} className="min-w-0 flex-1 wrap-anywhere">
-                                            {name}
-                                        </Heading>
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            icon={ChevronUpIcon}
-                                            aria-label={t('Move :title up', { title: name })}
-                                            disabled={index === layers.length - 1}
-                                            onClick={() => onChange((all) => moved(all, index, index + 1))}
-                                        />
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            icon={ChevronDownIcon}
-                                            aria-label={t('Move :title down', { title: name })}
-                                            disabled={index === 0}
-                                            onClick={() => onChange((all) => moved(all, index, index - 1))}
-                                        />
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            icon={TrashIcon}
-                                            aria-label={t('Remove :title', { title: name })}
-                                            onClick={() =>
-                                                onChange((all) => all.filter((one) => keyOf(one.id) !== key))
-                                            }
-                                        />
-                                    </div>
-                                    {!source && (
-                                        <Text>{t(whyMissing({ titles: [], dataset: null, is_held_back: false }))}</Text>
-                                    )}
-                                    <Input
-                                        label={t('Name on the map')}
-                                        placeholder={source?.title}
-                                        maxLength={255}
-                                        value={layer.title ?? ''}
-                                        onChange={(event) => set(key, { title: event.target.value || null })}
+                                    </span>
+                                    <input
+                                        type="range"
+                                        min={0}
+                                        max={100}
+                                        step={5}
+                                        value={Math.round(layer.opacity * 100)}
+                                        onChange={(event) => set(key, { opacity: Number(event.target.value) / 100 })}
+                                        className="h-6 w-full cursor-pointer accent-zinc-900 dark:accent-white"
                                     />
-                                    <label className="flex flex-col gap-1 text-sm font-medium text-zinc-800 dark:text-zinc-100">
-                                        <span className="flex justify-between">
-                                            {t('Layer opacity')}
-                                            <span className="tabular-nums text-zinc-500 dark:text-zinc-300">
-                                                {Math.round(layer.opacity * 100)}%
-                                            </span>
+                                </label>
+                                <Checkbox
+                                    label={
+                                        <span className="flex min-h-6 items-center">
+                                            {t('Switched on when the map opens')}
                                         </span>
-                                        <input
-                                            type="range"
-                                            min={0}
-                                            max={100}
-                                            step={5}
-                                            value={Math.round(layer.opacity * 100)}
-                                            onChange={(event) =>
-                                                set(key, { opacity: Number(event.target.value) / 100 })
-                                            }
-                                            className="h-6 w-full cursor-pointer accent-zinc-900 dark:accent-white"
-                                        />
-                                    </label>
-                                    <Checkbox
-                                        label={
-                                            <span className="flex min-h-6 items-center">
-                                                {t('Switched on when the map opens')}
-                                            </span>
-                                        }
-                                        checked={layer.shown}
-                                        onCheckedChange={(shown) => set(key, { shown })}
-                                    />
-                                </Card>
-                            </li>
+                                    }
+                                    checked={layer.shown}
+                                    onCheckedChange={(shown) => set(key, { shown })}
+                                />
+                            </SortableCard>
                         );
                     })}
             </ul>
