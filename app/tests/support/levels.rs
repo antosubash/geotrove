@@ -6,14 +6,14 @@
 
 use std::collections::BTreeMap;
 
-use app::models::{AdminOpening, AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Status};
+use app::models::{AdminOpening, AgreedAccess, Dataset, DatasetVersion, Kind, Project, ProjectAccess, Review, Status};
 use app::services::deletions;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Deserialize;
 
-use super::{People, in_days};
+use super::{People, in_days, send_for_review};
 
 const LEVELS: &str = include_str!("../access-levels.json");
 const PROJECT_LEVELS: &str = include_str!("../access-projects.json");
@@ -61,6 +61,9 @@ pub const WITHDRAWN: &str = "version withdrawn";
 /// The situation in which only those who may edit learn that the version exists.
 pub const UNRELEASED: &str = "newest version not released";
 
+/// The same, but someone reviews the version before its release.
+pub const UNRELEASED_IN_REVIEW: &str = "newest version waits for review";
+
 /// The situation in which one administrator has said why they must see the dataset.
 pub const OPENED: &str = "opened by an administrator";
 
@@ -95,11 +98,15 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
                 .await?;
             }
         }
-        // An archive of photos never waits.
         UNRELEASED => {
-            let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
-            let versions = DatasetVersion::query().filter(waits);
-            update!(versions { released_at: None }).await?;
+            hold_version(dataset).await?;
+        }
+        "waits for review" => {
+            send_for_review(dataset, &people.reviewers, None).await?;
+        }
+        UNRELEASED_IN_REVIEW => {
+            let version = hold_version(dataset).await?;
+            send_for_review(dataset, &people.reviewers, version.as_ref()).await?;
         }
         // Longer than the app gives, because the matrix lets minutes pass between two people.
         OPENED => open_as_administrator(people, 24).await?,
@@ -109,6 +116,15 @@ pub async fn arrange(situation: &str, people: &People) -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+/// Takes back the release of the version, if there is one. An archive of photos never waits.
+async fn hold_version(dataset: &Dataset) -> laravel::Result<Option<DatasetVersion>> {
+    let waits = DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::kind.ne(Kind::Images);
+    let versions = DatasetVersion::query().filter(waits);
+    update!(versions.clone() { released_at: None }).await?;
+
+    versions.first().await
 }
 
 /// Gives the administrator, and not the other one, an opening that ends in so many hours.
@@ -143,6 +159,7 @@ pub async fn hold_all_back() -> laravel::Result<()> {
     })
     .await?;
     AdminOpening::query().delete().await?;
+    Review::query().filter(Review::waiting()).delete().await?;
 
     Ok(())
 }

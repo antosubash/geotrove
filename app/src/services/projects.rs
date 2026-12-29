@@ -7,6 +7,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::http::handlers::datasets;
@@ -16,6 +17,7 @@ use crate::policies::Visitor;
 use crate::services::access_requests;
 use crate::services::institute_brand;
 use crate::services::language;
+use crate::services::reviews;
 
 /// A project as pages name it, if the visitor may open it.
 pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>> {
@@ -31,6 +33,12 @@ pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>
 pub async fn change(project: &Project, name: String, access: ProjectAccess) -> laravel::Result<()> {
     let mut project = project.clone();
     db::transaction(async |_| {
+        // From here on no dataset is put into the project.
+        let held = Project::query().filter(Project::id.eq(project.id)).lock_for_update();
+        project = held.first().await?.ok_or_else(|| laravel::abort(404))?;
+        if let Some(reason) = reviews::blocks_project(&project, access).await? {
+            invalid!(access => reason);
+        }
         update!(project {
             name: name.clone(),
             access: access,
@@ -76,6 +84,7 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
         .await?;
         for dataset in &datasets {
             access_requests::end_lost(dataset.id).await?;
+            reviews::end(dataset.id).await?;
         }
 
         institute_brand::show_in_emails().await?;

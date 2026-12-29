@@ -16,6 +16,7 @@ use crate::models::{
 use crate::services::access_requests;
 use crate::services::institute_brand;
 use crate::services::language;
+use crate::services::reviews;
 
 /// Whoever could open the dataset before still can, except the old owner. Both owners get an email, and the new one sees the
 /// change in the log.
@@ -52,6 +53,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
         })
         .await?;
         access_requests::end_lost(dataset_id).await?;
+        reviews::end(dataset_id).await?;
         // An owner needs no grant, and one that is left would outlast the next move.
         Grant::query()
             .filter(Grant::dataset_id.eq(dataset_id) & Grant::user_id.is_in([Some(old.id), Some(next.id)]))

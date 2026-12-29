@@ -34,6 +34,7 @@ pub mod proposals;
 pub mod questions;
 pub mod reasons;
 pub mod reports;
+pub mod reviews;
 pub mod scratch;
 pub mod series_styles;
 pub mod shares;

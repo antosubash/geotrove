@@ -1,0 +1,13 @@
+{
+    "POST /reviews/{review}/decision": {
+        "right": "none",
+        "guest": 404,
+        "unverified": 404,
+        "verified": 404,
+        "public": true
+    },
+    "DELETE /reviews/{review}": {
+        "right": "manage",
+        "answer": "302 / with errors"
+    }
+}

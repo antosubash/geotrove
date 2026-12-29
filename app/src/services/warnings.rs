@@ -17,6 +17,7 @@ use crate::models::{DatasetVersion, Status, User};
 use crate::policies::{AdminPolicy, Visitor};
 use crate::services::institute_brand;
 use crate::services::language;
+use crate::services::reviews;
 use crate::services::scratch::Scratch;
 use crate::settings;
 
@@ -35,6 +36,7 @@ enum Kind {
     Backup,
     ConversionsStuck,
     ConversionsFailed,
+    Reviewers,
 }
 
 impl Kind {
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Backup => "backup",
             Kind::ConversionsStuck => "conversions_stuck",
             Kind::ConversionsFailed => "conversions_failed",
+            Kind::Reviewers => "reviewers",
         }
     }
 }
@@ -54,6 +57,7 @@ fn title(kind: &str) -> &'static str {
         "backup" => "Backups need attention",
         "conversions_stuck" => "Conversions are stuck",
         "conversions_failed" => "Conversions fail",
+        "reviewers" => "Nobody can review datasets",
         "email" => "Emails cannot be sent",
         _ => "Something needs attention",
     }
@@ -118,6 +122,7 @@ pub async fn check(scratch: &Scratch) -> laravel::Result<()> {
         (Kind::Backup, backup().await),
         (Kind::ConversionsStuck, stuck_conversions().await),
         (Kind::ConversionsFailed, failed_conversions().await),
+        (Kind::Reviewers, missing_reviewers().await),
     ];
     for (kind, fault) in found {
         let noted = match fault {
@@ -204,6 +209,19 @@ async fn stuck_conversions() -> laravel::Result<Found> {
     Ok(Found::Fault(format!(
         "{count} {what} not ended after more than {hours} hours."
     )))
+}
+
+/// While nobody can review, nothing new goes to everyone.
+async fn missing_reviewers() -> laravel::Result<Found> {
+    let Some(reviewers) = reviews::reviewers().await? else {
+        return Ok(Found::Off);
+    };
+
+    Ok(if reviews::has_people(&reviewers).await? {
+        Found::Fine("Someone can review datasets again.".to_owned())
+    } else {
+        Found::Fault("The group that reviews datasets does not exist, or holds only administrators. No dataset can become public until that changes.".to_owned())
+    })
 }
 
 /// Only those without a reason: where there is one, the file is to blame and its owner reads why.
@@ -436,6 +454,8 @@ mod tests {
             "1 conversion or import failed in the last 24 hours because of the server.",
             "2 conversions or imports failed in the last 24 hours because of the server.",
             "An email got through.",
+            "Someone can review datasets again.",
+            "The group that reviews datasets does not exist, or holds only administrators. No dataset can become public until that changes.",
             "1 attempt to send an email has failed.",
             "3 attempts to send an email have failed.",
         ] {
@@ -447,6 +467,7 @@ mod tests {
             "Backups need attention",
             "Conversions are stuck",
             "Conversions fail",
+            "Nobody can review datasets",
             "Emails cannot be sent",
             "Something needs attention",
         ] {

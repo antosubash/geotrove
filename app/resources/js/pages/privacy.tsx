@@ -122,6 +122,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         </Fact>
                         <Fact>
                             {t(
+                                'When someone has to review a dataset of yours before everyone gets it: what you write to the reviewers, the time, who decided and what they answered. That stays until the dataset is deleted, without the names of those who have closed their accounts.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
                                 'What you report about a photo, with the time and that it was you. The owner and the editors of the collection and the administrators read the report, but do not see who sent it. You see what became of it. It stays until the collection is deleted, without your name once you close your account. Who decided about it is stored too. The owner sees that in the access log if the photo was withheld or deleted, and nobody sees it otherwise.',
                             )}
                         </Fact>
@@ -153,6 +158,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                         <Fact>
                             {t(
                                 'When you ask for access to a dataset, its owner sees your name, your email address, whether you are staff, and what you wrote. If the dataset gets a new owner, they see the requests that were answered.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'If your institute has datasets reviewed before everyone gets them, the group that does this sees the dataset, with your name and what you wrote, from the time you send it until one of them has decided. Administrators do not review.',
                             )}
                         </Fact>
                         <Fact>
