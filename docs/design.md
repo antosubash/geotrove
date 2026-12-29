@@ -141,6 +141,7 @@ A project presents its results as maps with several datasets, as stories whose m
 
 - **A presentation never opens a dataset.** Each reader gets only the layers, numbers and photos that they could open without it. What they may not open is left out without a word, so that its existence stays hidden. Before publishing, the author sees what others will miss.
 - **It keeps the versions that its author chose,** so that a text still fits its numbers.
+- **A chart asks its file once.** The answer is kept with the version, and access is checked before it is read. Of the two questions that run at the same time, charts take one at most, and those of one author wait for each other, so a popular page does not stop everyone else's.
 - **Other websites** can show what everyone may see, and nothing else, also to someone who is signed in.
 - **An assistant prepares drafts,** and only a person publishes them.
 - **Review:** an institute that has someone look first at what goes to everyone has them look at presentations too.

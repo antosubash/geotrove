@@ -12,7 +12,8 @@
 //! - `see_presentation`, `take_down_presentation` or `write_presentation` for a route about a map, a story or a
 //!   dashboard, in the same way. `access-presentations.json` says who has that right. With a `version`, it holds parts from
 //!   the dataset, and only those who see that find them in an answer. `of_project_owner` is what the owner of the
-//!   project gets, if that differs from the author's `answer`.
+//!   project gets, if that differs from the author's `answer`. `about_part` is true for an address that names one of
+//!   those parts, so that nobody gets it who may not open the version, nor anyone while that is withdrawn.
 //! - `administer` for the administration screens, in the same way.
 //! - `none` for any other route. `guest`, `unverified` and `verified` are the answers for someone
 //!   without an account, with an unconfirmed address, and with a confirmed one. A disabled account
@@ -127,6 +128,8 @@ struct Guarded {
     #[serde(default)]
     as_guest: bool,
     of_project_owner: Option<Value>,
+    #[serde(default)]
+    about_part: bool,
 }
 
 /// What a token must be allowed to do.
@@ -237,6 +240,18 @@ impl Route {
         };
 
         Some(if has >= needs { answer.clone() } else { json!(404) })
+    }
+
+    /// Whether the address names a part of a presentation that this person does not get, whatever they get of the rest.
+    fn hides_part(&self, who: &str, has: Right, situation: &str) -> bool {
+        let is_about_part = self.guarded_presentation().is_some_and(|(_, route)| route.about_part);
+        let needs = if is_unreleased(situation) && !(situation == UNRELEASED_IN_REVIEW && who == "reviewer") {
+            Right::Edit
+        } else {
+            Right::See
+        };
+
+        is_about_part && (has < needs || situation == WITHDRAWN)
     }
 
     fn answer_for(&self, (who, person): (&str, Option<&User>), has: Right, situation: &str) -> Value {
@@ -626,9 +641,13 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             } else {
                 right
             };
-            let expected = route
-                .answer_about_presentation(reading)
-                .unwrap_or_else(|| route.answer_for((who, person), has, situation));
+            let expected = if route.hides_part(who, right, situation) {
+                json!(404)
+            } else {
+                route
+                    .answer_about_presentation(reading)
+                    .unwrap_or_else(|| route.answer_for((who, person), has, situation))
+            };
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             // An answer of 404 is compared as a whole below.

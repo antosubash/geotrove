@@ -7,6 +7,7 @@ pub mod assistants;
 pub mod auth;
 pub mod catalog;
 pub mod catalog_questions;
+pub mod charts;
 pub mod checks;
 pub mod contact;
 pub mod dataset_page;

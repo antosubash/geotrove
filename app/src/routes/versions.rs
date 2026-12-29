@@ -1,6 +1,7 @@
 use laravel::http::middleware::CacheHeaders;
 use laravel::prelude::*;
 
+use crate::http::handlers::api::questions;
 use crate::http::handlers::{downloads, exports, releases, rows, styles, tiles, values, withdrawals};
 use crate::http::middleware::{limit_guest_downloads, limit_guest_tiles};
 
@@ -30,6 +31,8 @@ pub fn routes(route: &mut Router) {
     route.delete("/versions/{version}/withdraw", withdrawals::destroy);
 
     route.get("/versions/{version}/rows", rows::index);
+    // An author tries a chart with it.
+    route.post("/versions/{version}/summary", questions::summary);
     route
         .get("/versions/{version}/values/{longitude}/{latitude}", values::show)
         .middleware(CacheHeaders::new().private().no_cache());

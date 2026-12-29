@@ -3,6 +3,7 @@ pub mod accounts;
 pub mod ai;
 pub mod asking;
 pub mod catalog;
+pub mod charts;
 pub mod checking;
 pub mod collections;
 pub mod contact;
