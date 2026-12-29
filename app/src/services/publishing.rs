@@ -66,14 +66,14 @@ async fn publish_as(
     approval: Approval<'_>,
 ) -> laravel::Result<bool> {
     db::transaction(async |_| {
-        if let (Approval::Asked(_), Some(author)) = (&approval, visitor.account()) {
-            // First, as when they close their account. Naming them in the review needs this lock too.
-            let account = User::query().filter(User::id.eq(author.id)).shared_lock();
-            account.first().await?;
-        }
         // Whoever deletes the project or changes it waits, or has done so before the next question.
         let held = Project::query().filter(Project::id.eq(project_id)).lock_for_update();
         held.first().await?;
+        if let (Approval::Asked(_), Some(author)) = (&approval, visitor.account()) {
+            // Before the presentation, as when they close their account. Naming them in the review needs this lock too.
+            let account = User::query().filter(User::id.eq(author.id)).shared_lock();
+            account.first().await?;
+        }
         let mut presentation = Presentation::locked_or_404(id, Presentation::written_by(visitor)).await?;
         let theirs = Project::id.eq(project_id) & Project::contributed_by(visitor);
         let Some(project) = Project::query().filter(theirs).first().await? else {

@@ -107,6 +107,8 @@ impl World {
             ("review", review.id.to_string()),
             ("number", "1".to_owned()),
             ("size", "small".to_owned()),
+            // Of a review that shows nothing. A route with a `version` names one that exists.
+            ("part", "wrong".to_owned()),
             ("email", user().await?.email),
             ("id", people.owner.id.to_string()),
             ("hash", "wrong".to_owned()),

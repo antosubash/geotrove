@@ -2,7 +2,7 @@
 //! takes them down.
 //!
 //! Whoever locks more than one kind of row does it in this order, or two requests could wait for each other: the project,
-//! the versions of datasets, the presentation, then its reviews. Rows of one kind go by their id.
+//! the author's account, the versions of datasets, the presentation, then its reviews. Rows of one kind go by their id.
 
 use std::collections::{BTreeMap, BTreeSet};
 

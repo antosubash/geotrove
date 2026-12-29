@@ -207,8 +207,8 @@ pub async fn end_publishing_in(project_id: Uuid) -> laravel::Result<()> {
 }
 
 /// `end` for all that someone wants to put into a project, which is being deleted.
-/// Of the datasets, the caller holds only the project. That is enough, because sending and deciding hold it too. Two projects deleted at
-/// the same moment can stop each other in rare cases; then one person has to try again.
+/// Of the datasets, the caller holds only the project. That is enough, because sending and deciding hold it too. Two
+/// projects deleted at the same moment can stop each other in rare cases; then one person has to try again.
 pub async fn end_for_project(project_id: Uuid) -> laravel::Result<()> {
     end_publishing_in(project_id).await?;
     db::query!("DELETE FROM reviews WHERE approved IS NULL AND wish ->> 'project_id' = {project_id}::text")
