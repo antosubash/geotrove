@@ -103,7 +103,7 @@ export default function Privacy({ notice, ai }: Props) {
                         </Fact>
                         <Fact>
                             {t(
-                                'Your maps, stories and dashboards. While they are drafts, only you see them, and AI assistants if you let them. Once you publish one in a project, everyone who can open the project reads it and sees your name. Datasets in it that a reader may not open are left out.',
+                                'Your maps, stories and dashboards. While they are drafts, only you see them, AI assistants if you let them, and those who review them if you send them for a review. Once you publish one in a project, everyone who can open the project reads it and sees your name. Datasets in it that a reader may not open are left out.',
                             )}
                         </Fact>
                         <Fact>

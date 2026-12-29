@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrf';
 import { t } from '@/lib/i18n';
 import { createSaver, type Answer, type Draft } from '@/lib/map-draft';
+import { type Review, withoutWaiting } from '@/lib/reviews';
 import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
 
 async function send(id: string, content: Draft, revision: number): Promise<Answer> {
@@ -62,6 +63,8 @@ export function useDraft(id: string, revision: number, content: Draft) {
                         ...current,
                         content,
                         presentation: { ...(current.presentation as object), revision },
+                        // The server ended a review that waited, because it was about the draft before.
+                        review: withoutWaiting(current.review as Review | null),
                     }),
                 }),
         }),

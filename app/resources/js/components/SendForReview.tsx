@@ -5,15 +5,16 @@ import { t } from '@/lib/i18n';
 interface Props {
     /** The group that reviews. */
     group: string;
-    isCollection?: boolean;
+    /** What they look at. */
+    what?: 'dataset' | 'collection' | 'draft';
     error?: string;
     noteError?: string;
 }
 
 type Note = { name: string } | { value: string; onChange: (note: string) => void };
 
-/** Tells the owner who looks at the dataset before everyone gets it and what these people see. */
-export default function SendForReview({ group, isCollection, error, noteError, ...note }: Props & Note) {
+/** Tells the owner or author who looks at it before everyone gets it and what these people see. */
+export default function SendForReview({ group, what = 'dataset', error, noteError, ...note }: Props & Note) {
     const field =
         'name' in note
             ? note
@@ -27,13 +28,17 @@ export default function SendForReview({ group, isCollection, error, noteError, .
             <Callout heading={t('Someone from “:group” looks at this first', { group })}>
                 <Text>{t('Nothing changes until one of them approves. Then it happens at once.')}</Text>
                 <Text>
-                    {isCollection
+                    {what === 'draft'
                         ? t(
-                              'Until then, everyone in this group can see the collection with your name, the checked photos and your note.',
+                              'Until then, everyone in this group can read the draft with your name and your note, without what guests may not open. If you change the draft, that ends and you have to send it again.',
                           )
-                        : t(
-                              'Until then, everyone in this group can see and download the dataset, also versions that you have withdrawn, with your name and your note.',
-                          )}
+                        : what === 'collection'
+                          ? t(
+                                'Until then, everyone in this group can see the collection with your name, the checked photos and your note.',
+                            )
+                          : t(
+                                'Until then, everyone in this group can see and download the dataset, also versions that you have withdrawn, with your name and your note.',
+                            )}
                 </Text>
             </Callout>
             {error && (
@@ -44,7 +49,9 @@ export default function SendForReview({ group, isCollection, error, noteError, .
             <Textarea
                 label={t('Note for the reviewers')}
                 badge={t('Optional')}
-                description={t('Such as where the data comes from, and why everyone may have it.')}
+                description={
+                    what === 'draft' ? undefined : t('Such as where the data comes from, and why everyone may have it.')
+                }
                 rows={3}
                 maxLength={1000}
                 error={noteError}

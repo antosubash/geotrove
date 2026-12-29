@@ -269,7 +269,7 @@ impl Decision {
 pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> laravel::Result<()> {
     let approved = decision.approved.ok_or_else(|| laravel::abort(422))?;
     if !approved && decision.answer.is_none() {
-        invalid!(answer => lang::get!("Tell the owner why."));
+        invalid!(answer => lang::get!("Say why."));
     }
     let person = reviewer.account().ok_or_else(|| laravel::abort(404))?;
     let wanted: Wanted = serde_json::from_value(review.wish.clone())?;
@@ -342,7 +342,7 @@ async fn carry_out(owner: &Visitor, subject: &Subject, wanted: Wanted, state: &V
             None if [404, 409].contains(&error.status().as_u16()) => error.to_string(),
             None => return Err(error),
         };
-        invalid!(seen => lang::get!("This cannot be done as it was sent. Its owner has to send it again. (:reason)", reason = reason));
+        invalid!(seen => lang::get!("This cannot be done as it was sent. It has to be sent again. (:reason)", reason = reason));
     })
 }
 
@@ -481,7 +481,11 @@ pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> larave
 
 /// The last thing that the author has sent of a presentation, and what became of it. Only for the author.
 pub async fn last_of_presentation(presentation: &Presentation) -> laravel::Result<Option<Value>> {
-    let about = Review::presentation_id.eq(presentation.id);
+    let mut about = Review::presentation_id.eq(presentation.id);
+    if let Some(published_at) = presentation.published_at {
+        // Published after a refusal, for fewer people, it is over.
+        about = about & (Review::approved.is_null() | Review::approved.eq(true) | Review::decided_at.gt(published_at));
+    }
 
     last_about(presentation, about, presentation.reviewed_at.is_some()).await
 }
