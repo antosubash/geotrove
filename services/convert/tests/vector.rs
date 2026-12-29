@@ -177,7 +177,11 @@ fn columns_of_types_that_gdal_leaves_out_are_drawn() {
         .collect();
     assert_eq!(kinds[1..3], [("big", "number"), ("price", "number")]);
     let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
-    let drawn = tile[0].1.iter().find(|shape| shape["properties"]["name"] == "b").unwrap();
+    let drawn = tile[0]
+        .1
+        .iter()
+        .find(|shape| shape["properties"]["name"] == "b")
+        .unwrap();
     assert_eq!(drawn["properties"]["big"], 9_000_000_000_i64);
     assert_eq!(drawn["properties"]["code"], "007");
 }
@@ -204,6 +208,7 @@ fn a_value_that_would_be_read_as_another_one_is_refused() {
         (fixture("slashed-time.gpkg"), &misfit("day")),
         (fixture("line-break-bad.gpkg"), &misfit("two\nlines")),
         (fixture("other-misfit.gpkg"), &misfit("big")),
+        (fixture("other-rounded.gpkg"), &misfit("price")),
         (fixture("longer-names.gpkg"), "This file has too many columns"),
     ]);
     for good in ["long-names.gpkg", "line-break-good.gpkg", "utf-16.gpkg"] {

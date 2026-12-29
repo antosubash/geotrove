@@ -154,11 +154,15 @@ ogr2ogr longer-names.gpkg longer-names.csv -nln long -a_srs EPSG:4326 -oo KEEP_G
 # Types that GeoPackage does not name, and GDAL leaves out. The first row holds none of them.
 printf 'WKT,name\n"POINT (15 48)",a\n"POINT (16 48)",b\n' >two.csv
 ogr2ogr -f GPKG -a_srs EPSG:4326 -nln other -lco GEOMETRY_NAME=geom other-types.gpkg two.csv -oo KEEP_GEOM_COLUMNS=NO
-for column in 'big BIGINT' 'price DECIMAL(10,2)' 'code VARCHAR(8)' 'seen TIMESTAMP' 'ok BOOL' 'empty BIGINT'; do
+for column in 'big BIGINT' 'price DECIMAL(10,2)' 'code VARCHAR(8)' 'seen TIMESTAMP' 'ok BOOL' 'empty BIGINT' \
+    'id UUID' 'raw VARBINARY(16)' 'made BIGINT GENERATED ALWAYS AS (length(name)) VIRTUAL' \
+    'shout TEXT GENERATED ALWAYS AS (upper(name)) VIRTUAL'; do
     ogrinfo -q other-types.gpkg -sql "ALTER TABLE other ADD COLUMN $column" 2>/dev/null
 done
-ogrinfo -q other-types.gpkg -sql "UPDATE other SET big = 9000000000, price = 1.25, code = '007', seen = '2020-01-02 03:04:05', ok = 1 WHERE name = 'b'" 2>/dev/null
+ogrinfo -q other-types.gpkg -sql "UPDATE other SET big = 9000000000, price = 1.25, code = '007', seen = '2020-01-02 03:04:05', ok = 1, id = x'0102', raw = x'0304' WHERE name = 'b'" 2>/dev/null
 cp other-types.gpkg other-misfit.gpkg
+cp other-types.gpkg other-rounded.gpkg
+ogrinfo -q other-rounded.gpkg -sql "UPDATE other SET price = 9007199254740993" 2>/dev/null
 ogrinfo -q other-misfit.gpkg -sql "UPDATE other SET big = 'many'" 2>/dev/null
 # The same types with values that they can hold, at their ends, and a date written in another way.
 typed values medium MEDIUMINT -2147483648

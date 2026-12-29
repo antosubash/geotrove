@@ -193,6 +193,15 @@ pub fn inputs(
         for layer in &mut layers {
             let declared = columns::declared(tools, format, path, config, &layer.name)?;
             layer.add_left_out(declared);
+            let other: Vec<&str> = layer
+                .fields
+                .iter()
+                .filter(|field| field.cast == Some(Cast::Other))
+                .map(|field| field.name.as_str())
+                .collect();
+            let binary = columns::binary(tools, format, path, config, &layer.name, &other)?;
+            let binary: Vec<String> = binary.into_iter().map(str::to_owned).collect();
+            layer.fields.retain(|field| !binary.contains(&field.name));
             // The query that copies the layer is one argument of a command, which Linux limits
             // to 128 kB.
             let query: usize = layer.shown_fields().map(|field| field.select().len() + 2).sum();
@@ -602,7 +611,8 @@ impl Layer {
                 });
             }
         }
-        fields.sort_by_key(|field| declared.iter().position(|column| column.name == field.name));
+        let place = |field: &Field| declared.iter().position(|column| column.name == field.name);
+        fields.sort_by_key(|field| place(field).unwrap_or(usize::MAX));
         self.fields = fields;
     }
 

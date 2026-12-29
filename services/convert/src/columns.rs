@@ -3,6 +3,8 @@
 //! through SQL, with the type that SQLite would take them for.
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::formats::Format;
 use crate::job::{Failure, Tools};
@@ -17,6 +19,9 @@ pub enum Cast {
     Integer,
     Real,
     Text,
+    /// A type that says nothing about the values, such as `JSON`, `UUID` or none. It is read as
+    /// text, unless the column holds binary data.
+    Other,
 }
 
 impl Cast {
@@ -35,20 +40,26 @@ impl Cast {
             "GEOMETRY" | "POINT" | "LINESTRING" | "POLYGON" | "MULTIPOINT" | "MULTILINESTRING" | "MULTIPOLYGON"
             | "GEOMETRYCOLLECTION" | "CIRCULARSTRING" | "COMPOUNDCURVE" | "CURVEPOLYGON" | "MULTICURVE"
             | "MULTISURFACE" | "CURVE" | "SURFACE" => return None,
-            _ if base.contains("BLOB") => return None,
+            "IMAGE" => return None,
+            _ if base.contains("BLOB") || base.contains("BINARY") => return None,
             _ => {}
         }
-        let integer = base.ends_with("INT")
-            || base.starts_with("BOOL")
-            || base
-                .strip_prefix("INT")
-                .is_some_and(|rest| rest == "EGER" || rest.bytes().all(|byte| byte.is_ascii_digit()));
+        let integer = base.split(' ').any(|word| {
+            matches!(
+                word,
+                "INTEGER" | "BIGINT" | "TINYINT" | "SMALLINT" | "MEDIUMINT" | "LONGINT"
+            ) || matches!(word, "BOOL" | "BOOLEAN")
+                || ["INT", "UINT"].iter().any(|start| {
+                    let rest = word.strip_prefix(start);
+                    rest.is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()))
+                })
+        });
         let real = ["REAL", "FLOA", "DOUB", "DECIMAL", "NUMERIC", "NUMBER"];
         Some(match base {
-            _ if base.contains("CHAR") => Self::Text,
-            _ if integer => Self::Integer,
+            _ if ["CHAR", "CLOB", "TEXT"].iter().any(|word| base.contains(word)) => Self::Text,
             _ if real.iter().any(|word| base.contains(word)) => Self::Real,
-            _ => Self::Text,
+            _ if integer => Self::Integer,
+            _ => Self::Other,
         })
     }
 
@@ -57,7 +68,7 @@ impl Cast {
         match self {
             Self::Integer => "Integer64",
             Self::Real => "Real",
-            Self::Text => "String",
+            Self::Text | Self::Other => "String",
         }
     }
 
@@ -69,7 +80,7 @@ impl Cast {
         let (cast, typed) = match self {
             Self::Integer => ("INTEGER", "srs_id"),
             Self::Real => ("REAL", "min_x"),
-            Self::Text => ("TEXT", "table_name"),
+            Self::Text | Self::Other => ("TEXT", "table_name"),
         };
         format!(
             "(SELECT CAST({SOURCE}.{name} AS {cast}) \
@@ -94,18 +105,18 @@ impl Declared {
 }
 
 #[derive(Deserialize)]
-struct Answer {
-    layers: Vec<Rows>,
+struct Answer<T> {
+    layers: Vec<Rows<T>>,
 }
 
 #[derive(Deserialize)]
-struct Rows {
-    features: Vec<Row>,
+struct Rows<T> {
+    features: Vec<Row<T>>,
 }
 
 #[derive(Deserialize)]
-struct Row {
-    properties: Declared,
+struct Row<T> {
+    properties: T,
 }
 
 /// The columns of a layer as the database has them, in their order.
@@ -117,16 +128,54 @@ pub fn declared(
     layer: &str,
 ) -> Result<Vec<Declared>, Failure> {
     let sql = format!(
-        "SELECT name, type FROM pragma_table_info('{}')",
+        "SELECT name, type FROM pragma_table_xinfo('{}') WHERE hidden <> 1",
         layer.replace('\'', "''")
     );
-    let query = ["-ro", "-json", "-features"];
-    let args = [&query[..], config, format.open_options(), &["-sql", &sql, path]].concat();
-    let finished = tools.run("ogrinfo", &args)?;
-    let answer = finished.json::<Answer>().filter(|_| finished.code == 0);
-    let rows = answer.ok_or_else(|| format.damaged())?.layers.pop();
-    let rows = rows.ok_or_else(|| format.damaged())?.features;
+    let rows: Vec<Row<Declared>> = query(tools, format, path, config, &sql)?;
     Ok(rows.into_iter().map(|row| row.properties).collect())
+}
+
+/// The most columns that one query looks at for binary data.
+const AT_ONCE: usize = 50;
+
+/// Those of these columns that hold binary data in some row.
+pub fn binary<'a>(
+    tools: &Tools,
+    format: Format,
+    path: &str,
+    config: &[&str],
+    layer: &str,
+    names: &[&'a str],
+) -> Result<Vec<&'a str>, Failure> {
+    let mut found = Vec::new();
+    for names in names.chunks(AT_ONCE) {
+        let tests: Vec<String> = names
+            .iter()
+            .enumerate()
+            .map(|(number, name)| format!("max(typeof({}) = 'blob') AS c{number}", quoted(name)))
+            .collect();
+        let sql = format!("SELECT {} FROM {}", tests.join(", "), quoted(layer));
+        let mut rows: Vec<Row<Value>> = query(tools, format, path, config, &sql)?;
+        let answers = rows.pop().ok_or_else(|| format.damaged())?.properties;
+        let held = |number: &usize| answers[format!("c{number}")] == 1;
+        found.extend((0..names.len()).filter(held).map(|number| names[number]));
+    }
+    Ok(found)
+}
+
+fn query<T: DeserializeOwned>(
+    tools: &Tools,
+    format: Format,
+    path: &str,
+    config: &[&str],
+    sql: &str,
+) -> Result<Vec<Row<T>>, Failure> {
+    let query = ["-ro", "-json", "-features"];
+    let args = [&query[..], config, format.open_options(), &["-sql", sql, path]].concat();
+    let finished = tools.run("ogrinfo", &args)?;
+    let answer = finished.json::<Answer<T>>().filter(|_| finished.code == 0);
+    let rows = answer.ok_or_else(|| format.damaged())?.layers.pop();
+    Ok(rows.ok_or_else(|| format.damaged())?.features)
 }
 
 #[cfg(test)]
@@ -136,18 +185,24 @@ mod tests {
     #[test]
     fn types_that_gdal_leaves_out_are_read_as_sqlite_takes_them() {
         let casts = [
-            (Cast::Integer, "BIGINT int8 UNSIGNED_BIG_INT BOOL INT64"),
-            (Cast::Real, "DECIMAL(10,2) NUMERIC(8) NUMBER FLOAT8 REAL4"),
-            (Cast::Text, "VARCHAR(3) CHAR(2) JSON TIME TIMESTAMP INTERVAL UUID"),
+            (
+                Cast::Integer,
+                "BIGINT/int8/UNSIGNED BIG INT/BOOL/INT64/BIGINT UNSIGNED/LONG INTEGER",
+            ),
+            (
+                Cast::Real,
+                "DECIMAL(10,2)/NUMERIC(8)/NUMBER/FLOAT8/DOUBLE PRECISION/FLOATING POINT",
+            ),
+            (Cast::Text, "VARCHAR(3)/CHAR(2)/CLOB"),
+            (Cast::Other, "/JSON/TIME/TIMESTAMP/INTERVAL/UUID/GEOPOINT"),
         ];
         for (cast, types) in casts {
-            for declared in types.split(' ') {
+            for declared in types.split('/') {
                 assert_eq!(Cast::of(declared), Some(cast), "{declared}");
             }
         }
-        assert_eq!(Cast::of("DOUBLE PRECISION"), Some(Cast::Real));
-        assert_eq!(Cast::of(""), Some(Cast::Text));
-        for declared in "integer MEDIUMINT TEXT TEXT(3) BLOB BLOB(9) DATETIME POINT".split(' ') {
+        let left = "integer/MEDIUMINT/TEXT/TEXT(3)/BLOB/BLOB(9)/VARBINARY(16)/IMAGE/DATETIME/POINT";
+        for declared in left.split('/') {
             assert_eq!(Cast::of(declared), None, "{declared}");
         }
     }
