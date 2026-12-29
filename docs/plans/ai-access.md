@@ -18,7 +18,7 @@
 | [6.](#step-6-questions-about-the-data) Questions about the data | Filters and summaries on attribute tables, raster values at a point | Answers match those of GDAL and SQL on the test files |
 | 7. AI inside the app | Drafts of titles, descriptions and keywords, then search with plain questions | An owner accepts or rejects each draft, and nothing is sent anywhere while the feature is off |
 
-Steps 1 to 4 belong to release 1. Step 5 joins it if the OAuth package below is ready in time, and holds nothing else up. Step 6 needs the GeoParquet attribute tables of release 1. Step 7 stays in release 3, but may move forward.
+Steps 1 to 4 belong to release 1. Step 5 joins it if the OAuth package below is ready in time, and holds nothing else up. Step 6 needs the GeoParquet attribute tables of release 1. Step 7 is part of the [release 3 plan](release-3.md#376-drafts-of-details).
 
 ## What each way in can do
 

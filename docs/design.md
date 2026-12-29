@@ -132,6 +132,18 @@ A dataset can also be a collection of images, such as photos from a survey or Fl
 
 Two rules differ from other datasets. A collection can lose an image when someone objects, and originals are deleted 30 days after the check unless the owner keeps them. The [build plan](plans/image-collections.md) has the steps.
 
+## Maps, stories and dashboards
+
+This is release 3, which is planned and not built yet. The [build plan](plans/release-3.md) has the rules and the steps.
+
+A project presents its results as maps with several datasets, as stories whose map changes with the text, and as dashboards with numbers and charts. These three are one record, a **presentation**. Its author works on a draft and publishes it in a project, and whoever may open the project then sees it.
+
+- **A presentation never opens a dataset.** Each reader gets only the layers, numbers and photos that they could open without it. What they may not open is left out without a word, so that its existence stays hidden. Before publishing, the author sees what others will miss.
+- **It keeps the versions that its author chose,** so that a text still fits its numbers.
+- **Other websites** can show what everyone may see, and nothing else, also to someone who is signed in.
+- **An assistant prepares drafts,** and only a person publishes them.
+- **Review:** an institute that has someone look first at what goes to everyone has them look at presentations too.
+
 ## Data model and screens
 
 A dataset can belong to a project and has numbered versions. The project can narrow who sees a dataset, but never opens it further than its owner agreed. A published version never changes; a correction creates a new one, which others see once an owner or editor releases it.
@@ -143,6 +155,7 @@ A dataset can belong to a project and has numbered versions. The project can nar
 | Version | Number, files, map-ready copies, change note |
 | File | Name, size, checksum, format |
 | Grant | Person or group, role, end date |
+| Presentation (release 3) | Kind, author, project, draft, published content |
 | Log entry | Who, what, which dataset, when, through which connection |
 
 Release 1 has six screens:
@@ -161,7 +174,7 @@ Pages and emails are written in English and translated into German. A person's c
 
 ## Releases
 
-The build plans are [thin-slice.md](plans/thin-slice.md) for release 0, [release-1.md](plans/release-1.md) for release 1 and [release-2.md](plans/release-2.md) for release 2.
+The build plans are [thin-slice.md](plans/thin-slice.md) for release 0, [release-1.md](plans/release-1.md) for release 1, [release-2.md](plans/release-2.md) for release 2 and [release-3.md](plans/release-3.md) for release 3.
 
 Work starts with a thin slice that tests the riskiest parts: one large raster and one large vector file, each uploaded, kept private, shared with one colleague and viewed on a map.
 
