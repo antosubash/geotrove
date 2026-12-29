@@ -240,7 +240,7 @@ impl Geotrove {
         let mut shown = json!({
             "picture_bounds": drawing.bounds,
             "colours": if range { json!({ "from": drawn.min, "to": drawn.max }) } else { Value::Null },
-            "style": style,
+            "style": styles::first(style.as_ref(), raster),
         });
         // A picture of one map among many means nothing without saying which.
         if let Some(variable) = raster.series.as_ref().and_then(|series| series.variables.first()) {

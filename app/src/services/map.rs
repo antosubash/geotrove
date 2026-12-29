@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use laravel::container::Inject;
+use laravel::str::Str;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
@@ -14,6 +15,8 @@ use crate::services::tiles::{Colouring, MapFile, Tiles};
 
 /// How long the page waits to learn which colour controls fit a raster.
 const SHADING_LIMIT: Duration = Duration::from_secs(5);
+/// The most characters of a variable's title, which comes from the file.
+const TITLE: usize = 200;
 
 /// A version as the map draws it, and what the editor of its style needs to know.
 pub struct Drawn {
@@ -78,22 +81,31 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
     let unread = matches!(meta, Meta::Raster(_)) && colouring.is_none();
     let (Fitted { style, dropped }, own_style) = styles::fitted(version, &meta, colouring).await;
 
-    // A file with several maps shows the first one, and says which.
-    let shown = match &meta {
-        Meta::Raster(raster) => raster.series.as_ref().and_then(|series| series.variables.first()),
+    // A file with several maps says what each variable is, and the page chooses one.
+    let series = match &meta {
+        Meta::Raster(raster) => raster.series.as_ref(),
         Meta::Vector(_) => None,
     };
-    let shown = shown.map(|variable| {
-        json!({
-            "title": variable.title,
-            "level": variable.level,
-            "unit": variable.unit,
-            "time": variable.times.first(),
-        })
+    let takes_range = colouring.is_some_and(|colouring| colouring.range);
+    let series = series.map(|series| {
+        series
+            .variables
+            .iter()
+            .map(|variable| {
+                json!({
+                    "name": variable.name,
+                    "level": variable.level,
+                    "title": variable.title.limit(TITLE),
+                    "unit": variable.unit,
+                    "range": takes_range.then(|| json!({ "min": variable.min, "max": variable.max })),
+                    "times": variable.times,
+                })
+            })
+            .collect::<Vec<_>>()
     });
 
     let map = json!({
-        "shown": shown,
+        "series": series,
         "version_id": version.id,
         "kind": kind,
         "bounds": extent.bounds,

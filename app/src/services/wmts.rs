@@ -8,6 +8,7 @@ use quick_xml::escape::escape;
 
 use crate::models::{Dataset, DatasetVersion, Meta, Style};
 use crate::services::stac::home;
+use crate::services::styles;
 
 /// The scale of the one tile that holds the world, as the WMTS standard counts it.
 const SCALE: f64 = 559_082_264.028_717_8;
@@ -20,7 +21,10 @@ pub fn describe(dataset: &Dataset, version: &DatasetVersion, meta: &Meta, style:
         "{}/api/versions/{}/raster/{{TileMatrix}}/{{TileCol}}/{{TileRow}}{}",
         home(),
         version.id,
-        query(style)
+        query(match meta {
+            Meta::Raster(raster) => styles::first(style, raster),
+            Meta::Vector(_) => style,
+        })
     );
     let [west, south, east, north] = extent.bounds;
     let mut matrices = String::new();
@@ -82,7 +86,7 @@ fn query(style: Option<&Style>) -> String {
                 .collect();
             format!("?classes={}", classes.join(","))
         }
-        Some(Style::Vector { .. }) | None => String::new(),
+        Some(Style::Vector { .. } | Style::Series { .. }) | None => String::new(),
     }
 }
 
