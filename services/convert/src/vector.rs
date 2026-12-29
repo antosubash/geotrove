@@ -430,13 +430,17 @@ fn extract(tools: &Tools, format: Format, input: &Input, file: &str) -> Result<O
     if let Some(system) = &input.system {
         args.extend(["-s_srs", system]);
     }
+    // GDAL reads numbers that do not fit these types, and a copy with the type would cut them.
+    let mut types = String::from("Integer(Int16)=Integer64,Real(Float32)=Real");
     if format == Format::Gpkg {
         args.extend(["-sql", &sql]);
     } else {
         // A box around everything leaves out empty shapes, at which FlatGeobuf breaks.
         args.extend(["-spat", "-1e300", "-1e300", "1e300", "1e300"]);
-        args.extend(["-where", "OGR_GEOMETRY IS NOT NULL", "-mapFieldType", "Time=String"]);
+        args.extend(["-where", "OGR_GEOMETRY IS NOT NULL"]);
+        types.push_str(",Time=String");
     }
+    args.extend(["-mapFieldType", &types]);
     args.extend([file, &input.path]);
     formats::check_copy(format, &tools.run("ogr2ogr", &args)?)?;
 

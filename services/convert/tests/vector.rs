@@ -149,3 +149,31 @@ fn odd_names_and_binary_columns_are_no_problem() {
     assert_eq!(dash.meta()["layers"][0]["name"], "-point");
     assert_eq!(layers_in_first_tile(&dash.output("vector.pmtiles"))[0].0, "-point");
 }
+
+/// GDAL reads a number that does not fit its column's type, such as 70000 in a `SMALLINT`. A copy
+/// with that type would cut it.
+#[test]
+fn a_number_too_large_for_its_column_is_drawn_as_the_file_holds_it() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let csv = folder.path().join("points.csv");
+    fs::write(&csv, "shape,small,ratio,flag\n\"POINT (10 50)\",1,1.5,1\n").unwrap();
+    let types = "WKT,Integer(Int16),Real(Float32),Integer(Boolean)\n";
+    fs::write(folder.path().join("points.csvt"), types).unwrap();
+    let file = folder.path().join("points.gpkg");
+    run(Command::new("ogr2ogr")
+        .args(["-oo", "KEEP_GEOM_COLUMNS=NO", "-a_srs", "EPSG:4326", "-nln", "points"])
+        .args([&file, &csv]));
+    run(Command::new("ogrinfo")
+        .arg(&file)
+        .args(["-sql", "UPDATE points SET small = 70000, ratio = 123456789.125"]));
+
+    let attempt = converter.convert(&file);
+
+    attempt.meta();
+    let tile = layers_in_first_tile(&attempt.output("vector.pmtiles"));
+    let properties = &tile[0].1[0]["properties"];
+    assert_eq!(properties["small"], 70000);
+    assert_eq!(properties["ratio"], 123456789.125);
+    assert_eq!(properties["flag"], true);
+}
