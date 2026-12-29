@@ -259,3 +259,59 @@ fn a_geotiff_that_names_another_file_for_its_overviews_is_refused() {
         (fixture("other-overviews.zip"), REASON),
     ]);
 }
+
+#[test]
+fn a_colour_table_gives_classes_of_the_values_that_are_in_the_file() {
+    let converter = Converter::start();
+    let meta = converter.convert(&data("landcover-classes-uint8.tif")).meta();
+    let classes = meta["classes"].as_array().expect("classes");
+    let info = gdalinfo(data("landcover-classes-uint8.tif").to_str().unwrap());
+    let table = &info["bands"][0]["colorTable"]["entries"];
+
+    assert!((2..12).contains(&classes.len()), "{meta}");
+    for class in classes {
+        let value = class["value"].as_f64().unwrap() as usize;
+        let [red, green, blue] = [0, 1, 2].map(|at| table[value][at].as_u64().unwrap());
+        assert_eq!(class["colour"], format!("#{red:02x}{green:02x}{blue:02x}"), "{value}");
+        assert_eq!(class["label"], Value::Null);
+    }
+    // No class for the value of pixels without data.
+    assert!(classes.iter().all(|class| class["value"] != 0.0));
+
+    // Numbers that measure something have none.
+    let measured = converter.convert(&data("elevation-float32.tif")).meta();
+    assert_eq!(measured.get("classes"), None);
+    let counted = converter.convert(&data("satellite-red-uint16.tif")).meta();
+    assert_eq!(counted.get("classes"), None);
+}
+
+#[test]
+fn a_table_of_values_beside_a_file_gives_classes_and_their_names() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let csv = folder.path().join("values.csv");
+    std::fs::write(&csv, "VALUE,COUNT,Class_Name\n10,5,Trees\n40,3,Crops\n").unwrap();
+    std::fs::write(folder.path().join("values.csvt"), "Integer,Integer,String").unwrap();
+    let table = folder.path().join("values.dbf");
+    support::run(
+        std::process::Command::new("ogr2ogr")
+            .args(["-f", "ESRI Shapefile"])
+            .arg(&table)
+            .arg(&csv),
+    );
+    let landcover = data("landcover-classes-uint8.tif");
+
+    let attempt = converter.hand_over_all(
+        "source.tif",
+        &[(&landcover, "source.tif"), (&table, "source.tif.vat.dbf")],
+        &json!({"kind": "raster"}),
+    );
+    attempt.go();
+    let classes = &attempt.meta()["classes"];
+
+    assert_eq!(classes[0]["value"], 10.0);
+    assert_eq!(classes[0]["label"], "Trees");
+    assert_eq!(classes[1]["value"], 40.0);
+    assert_eq!(classes[1]["label"], "Crops");
+    assert_eq!(classes.as_array().unwrap().len(), 2);
+}
