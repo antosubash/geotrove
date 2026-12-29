@@ -9,6 +9,7 @@ import type { OpenVersion } from '@/components/WhatOpens';
 import type { Withdrawal } from '@/components/Withdrawn';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { AgreedAccess, Offered } from '@/lib/project';
+import type { Review } from '@/lib/reviews';
 import type { UploadLimit } from '@/lib/uploader';
 import type { ShownVersion, Version } from '@/lib/version';
 
@@ -35,6 +36,8 @@ export interface Viewer {
     can_contact: boolean;
     /** For an administrator who gave a reason to see the dataset: when their hour ends. */
     opened_until: string | null;
+    /** Whether this person decides whether everyone gets it. */
+    reviews: boolean;
 }
 
 export interface Versions {
@@ -43,6 +46,10 @@ export interface Versions {
     all: Version[];
     /** What a release opens, if this version waits for one and the visitor may give it. */
     to_release: OpenVersion | null;
+    /** The group that has to look at it before that, if there is one. */
+    reviewed_by: string | null;
+    /** What became of that, if the owner has sent it. */
+    review: Review | null;
 }
 
 /** What the version on the page holds. */
@@ -71,6 +78,8 @@ export interface Owner {
     agreed_access: AgreedAccess | null;
     public_from: string | null;
     on_request: Offered | null;
+    /** What they have last sent for a review. */
+    review: Review | null;
     grants: Grant[];
     groups: string[];
     invitations: Invitation[];

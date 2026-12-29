@@ -32,6 +32,8 @@ declare module '@inertiajs/core' {
             reports_waiting: number;
             /** How many requests for access the person has to answer. */
             requests_waiting: number;
+            /** How many datasets the person has to review. */
+            reviews_waiting: number;
             auth: { user: User | null };
             /** How many faults go on. Only administrators are told. */
             attention: number | null;

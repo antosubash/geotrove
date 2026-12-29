@@ -17,12 +17,14 @@ import PhotoMap from '@/components/PhotoMap';
 import Sharing, { type Grant, type Invitation } from '@/components/Sharing';
 import UnfinishedUploads from '@/components/UnfinishedUploads';
 import UploadForm from '@/components/UploadForm';
+import WaitsForYou from '@/components/WaitsForYou';
 import WithdrawOrDelete from '@/components/WithdrawOrDelete';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { licenceName } from '@/lib/licence';
 import type { Photos } from '@/lib/photos';
 import type { AgreedAccess, Offered } from '@/lib/project';
+import type { Review } from '@/lib/reviews';
 import type { ReportForm } from '@/lib/reports';
 import type { Totals } from '@/lib/usage';
 import UsageTotals from '@/components/UsageTotals';
@@ -37,6 +39,10 @@ interface Props {
     report_form: ReportForm | null;
     /** How many reports about photos this person has to decide about here. */
     reports: number;
+    /** Whether this person decides whether everyone gets it. */
+    reviews: boolean;
+    /** What the owner has last sent for a review. Only they are told. */
+    review: Review | null;
     usage: Totals;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
@@ -68,6 +74,8 @@ export default function Collection({
     can_contact,
     report_form,
     reports,
+    reviews,
+    review,
     usage,
     photos,
     keep_originals,
@@ -119,6 +127,7 @@ export default function Collection({
                         </Text>
                     </Callout>
                 )}
+                {reviews && <WaitsForYou />}
                 {reports > 0 && (
                     <Callout
                         variant="warning"
@@ -216,6 +225,7 @@ export default function Collection({
                             agreed={agreed_access}
                             publicFrom={public_from}
                             onRequest={on_request}
+                            review={review}
                             isCollection
                         />
                         <Separator />

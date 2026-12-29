@@ -1,6 +1,15 @@
 import { expect, test } from 'vite-plus/test';
 
-import { dateAfter, levels, needsConfirmation, offersDate, offersFinding, setsDate, STAYS } from './openness';
+import {
+    dateAfter,
+    levels,
+    needsConfirmation,
+    offersDate,
+    offersFinding,
+    reachesEveryone,
+    setsDate,
+    STAYS,
+} from './openness';
 
 test('a dataset without a project has no members to open it to', () => {
     expect(levels('', { project: '', agreed: '', date: '', mayOpenFurther: true })).toEqual(['', 'internal', 'public']);
@@ -70,4 +79,16 @@ test('someone who may not open it further can only switch finding off', () => {
     expect(offersFinding(STAYS, '', false, now)).toBe(false);
     expect(offersFinding(STAYS, '', true, now)).toBe(true);
     expect(offersFinding('b', '', false, now)).toBe(true);
+});
+
+test('what everyone gets for the first time or sooner is told apart from what they have or lose', () => {
+    const now = { project: '', agreed: '', date: '2027-03-05', mayOpenFurther: true } as const;
+    expect(reachesEveryone('public', '', false, now, false)).toBe(true);
+    expect(reachesEveryone('', '2027-03-04', false, now, false)).toBe(true);
+    expect(reachesEveryone('', '2027-03-05', false, now, false)).toBe(false);
+    expect(reachesEveryone('internal', '2027-03-06', false, now, false)).toBe(false);
+    expect(reachesEveryone('', '2027-03-06', false, { ...now, date: '' }, false)).toBe(true);
+    expect(reachesEveryone('', '', true, now, false)).toBe(true);
+    expect(reachesEveryone('', '', true, now, true)).toBe(false);
+    expect(reachesEveryone('internal', '2027-03-04', true, { ...now, agreed: 'public' }, false)).toBe(false);
 });

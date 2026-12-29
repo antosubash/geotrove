@@ -7,6 +7,7 @@ use laravel::db::{self, Condition};
 use laravel::feature;
 use laravel::lang;
 use laravel::model::{create, update};
+use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::{InvalidInput, invalid};
@@ -20,6 +21,8 @@ use crate::models::{Dataset, DatasetKind, DatasetVersion, Group, GroupMember, Pr
 use crate::policies::Visitor;
 use crate::settings::{self, Reviewers};
 use crate::validation::{Storable, reasons};
+
+const PER_PAGE: u64 = 20;
 
 /// What is done once someone approves.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -229,6 +232,12 @@ pub struct Decision {
     answer: Option<String>,
 }
 
+impl Decision {
+    pub fn is_approval(&self) -> bool {
+        self.approved == Some(true)
+    }
+}
+
 /// Approves a review, and does at once what the owner wanted, or refuses it. Only the first decision counts.
 pub async fn decide(reviewer: &Visitor, review: &Review, decision: Decision) -> laravel::Result<()> {
     let approved = decision.approved.ok_or_else(|| laravel::abort(422))?;
@@ -314,4 +323,126 @@ pub async fn blocks_project(project: &Project, access: ProjectAccess) -> laravel
     Ok(is_blocked.then(|| {
         lang::get!("This project holds datasets that everyone would get and that nobody has reviewed. Their owners have to send them for a review first.")
     }))
+}
+
+/// How many reviews wait for this person.
+pub async fn count_waiting(visitor: &Visitor) -> laravel::Result<u64> {
+    let Some(person) = visitor.account() else {
+        return Ok(0);
+    };
+    // Every page asks for this. Few people are in a group that reviews, so nearly everyone is done here.
+    let groups = GroupMember::query()
+        .filter(GroupMember::user_id.eq(person.id))
+        .pluck(GroupMember::group_id)
+        .await?;
+    if groups.is_empty() {
+        return Ok(0);
+    }
+
+    Review::query()
+        .filter(Review::group_id.is_in(groups) & Review::waits_for(visitor))
+        .count()
+        .await
+}
+
+/// Whether this person is about to decide about the dataset.
+pub async fn waits_for(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<bool> {
+    Review::query()
+        .filter(Review::dataset_id.eq(dataset.id) & Review::waits_for(visitor))
+        .exists()
+        .await
+}
+
+/// What waits for this person, the oldest first, with what everyone would get.
+pub async fn waiting_for(visitor: &Visitor) -> laravel::Result<Paginator<Value>> {
+    let waiting = Review::query()
+        .with(Review::dataset)
+        .filter(Review::waits_for(visitor))
+        .order_by(Review::created_at.asc())
+        .order_by(Review::id.asc())
+        .paginate(PER_PAGE)
+        .await?;
+    let mut shown = Vec::new();
+    for review in waiting.items() {
+        shown.push(for_reviewer(review).await?);
+    }
+    let mut shown = shown.into_iter();
+
+    Ok(waiting.map(|_| shown.next().unwrap_or_default()))
+}
+
+async fn for_reviewer(review: &Review) -> laravel::Result<Value> {
+    let dataset = &review.dataset;
+    let owner = User::find_or_fail(dataset.owner_id).await?;
+    let state = state(dataset, review.version_id, &review.wish).await?;
+    let (versions, photos) = match review.version_id {
+        Some(id) => {
+            let version = DatasetVersion::find_or_fail(id).await?;
+            (vec![openness::contents(&version).await?], None)
+        }
+        None => {
+            let opening = openness::opening(dataset).await?;
+            (opening.versions, opening.photos)
+        }
+    };
+
+    Ok(json!({
+        "id": review.id,
+        "dataset": { "id": dataset.id, "title": dataset.title },
+        "owner": owner.name,
+        "asks": asks(review).await?,
+        "note": review.note,
+        "created_at": review.created_at,
+        "versions": versions,
+        "photos": photos,
+        // Since the owner has sent it.
+        "has_changed": review.seen != state,
+        "seen": hex_sha256(&state.to_string()),
+    }))
+}
+
+/// What is done if someone approves.
+async fn asks(review: &Review) -> laravel::Result<Value> {
+    match serde_json::from_value(review.wish.clone())? {
+        Wanted::Open(agreement) => agreement.shown().await,
+        Wanted::Release { version_id } => {
+            let version = DatasetVersion::find_or_fail(version_id).await?;
+            Ok(json!({ "kind": "release", "number": version.number }))
+        }
+    }
+}
+
+/// The last thing that the owner has sent about who sees the dataset, or about this version, and what became of it.
+/// Only for those who may edit the dataset.
+pub async fn last(dataset: &Dataset, version: Option<&DatasetVersion>) -> laravel::Result<Option<Value>> {
+    let about = match version {
+        Some(version) => Review::version_id.eq(version.id),
+        None => Review::version_id.is_null(),
+    };
+    let last = Review::query()
+        .with(Review::group)
+        .filter(Review::dataset_id.eq(dataset.id) & about)
+        .order_by(Review::created_at.desc())
+        .order_by(Review::id.desc())
+        .first()
+        .await?;
+    let Some(review) = last else {
+        return Ok(None);
+    };
+    let decided_by = match review.decided_by {
+        Some(id) => User::find(id).await?.map(|person| person.name),
+        None => None,
+    };
+
+    Ok(Some(json!({
+        "id": review.id,
+        "group": review.group.as_ref().map(|group| &group.name),
+        "asks": asks(&review).await?,
+        "note": review.note,
+        "created_at": review.created_at,
+        "approved": review.approved,
+        "answer": review.answer,
+        "decided_by": decided_by,
+        "decided_at": review.decided_at,
+    })))
 }

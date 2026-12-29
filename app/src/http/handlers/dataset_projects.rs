@@ -8,6 +8,8 @@ use crate::models::{Dataset, Project, User};
 use crate::policies::Visitor;
 use crate::services::openness::{self, Wish};
 use crate::services::projects;
+use crate::services::reviews;
+use crate::settings::Reviewers;
 
 /// The page where an owner chooses a project and who may see the dataset.
 pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
@@ -46,12 +48,16 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "on_request": dataset.is_on_request(),
                 "terms": dataset.terms,
                 "is_in_project": dataset.project_id.is_some(),
+                "is_reviewed": dataset.reviewed_at.is_some(),
             }),
             // Nothing if the owner of the dataset may not open the project any more.
             "project" => current,
             projects,
             may_open_further,
             opening,
+            // The group that looks at what goes to everyone, if there is one.
+            "reviewers" => reviews::reviewers().await?.as_ref().map(Reviewers::group),
+            "review" => reviews::last(&dataset, None).await?,
         },
     ))
 }

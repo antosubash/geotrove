@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::models::User;
 use crate::policies::{AdminPolicy, Visitor};
 use crate::services::institute_brand::InstituteBrand;
-use crate::services::{access_requests, proposals, reports, warnings};
+use crate::services::{access_requests, proposals, reports, reviews, warnings};
 use crate::settings;
 
 pub struct HandleInertiaRequests;
@@ -31,6 +31,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let person = user.clone();
         let checker = user.clone();
         let owner = user.clone();
+        let reviewer = user.clone();
 
         Ok(props! {
             attention,
@@ -54,6 +55,10 @@ impl inertia::Middleware for HandleInertiaRequests {
                     Some(owner) => access_requests::count_waiting(&Visitor::in_browser(Some(owner))).await,
                     None => Ok(0),
                 }
+            }),
+            // Datasets that this person reviews before everyone gets them.
+            reviews_waiting => inertia::lazy(async move || -> laravel::Result<u64> {
+                reviews::count_waiting(&Visitor::in_browser(reviewer)).await
             }),
             // The institute that runs this system, if it has given a name or a logo.
             institute => inertia::lazy(InstituteBrand::current),

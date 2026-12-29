@@ -62,7 +62,7 @@ export default function AskForAccess({ datasetId, isCollection, asking, contact 
                             date: day(asking.created_at),
                         })}
                     </Text>
-                    <TakeBack id={asking.id} />
+                    <TakeBack path={`/access-requests/${asking.id}`} label={t('Take the request back')} />
                 </div>
             )}
             {asking.state === 'refused' && (

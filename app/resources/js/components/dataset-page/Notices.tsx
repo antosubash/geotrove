@@ -2,6 +2,7 @@ import { Callout, Link, Text } from '@fluxui-dev/react';
 
 import ReleaseVersion from '@/components/ReleaseVersion';
 import { versionPath } from '@/components/Versions';
+import WaitsForYou from '@/components/WaitsForYou';
 import Withdrawn from '@/components/Withdrawn';
 import { type Dataset, newestReleased, type VersionFile, type Versions, type Viewer } from '@/lib/dataset-page';
 import { formats, t } from '@/lib/i18n';
@@ -34,6 +35,7 @@ export default function Notices({ dataset, viewer, versions, file }: Props) {
                     <Text>{t('Its owner knows your name and reason, and sees what you open and download.')}</Text>
                 </Callout>
             )}
+            {viewer.reviews && <WaitsForYou />}
             {isOlder && version && newest && (
                 <Callout heading={t('This is version :number. There is a newer one.', { number: version.number })}>
                     <Text>
@@ -61,7 +63,9 @@ export default function Notices({ dataset, viewer, versions, file }: Props) {
                     version={version}
                     contents={versions.to_release}
                     isOlder={isOlder}
-                    canWithdraw={viewer.is_owner}
+                    isOwner={viewer.is_owner}
+                    reviewedBy={versions.reviewed_by}
+                    review={versions.review}
                 />
             )}
             {version && file.withdrawn && (

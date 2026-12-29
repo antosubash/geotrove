@@ -9,6 +9,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::models::{
     AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Meta, Project, ProjectAccess, Status,
@@ -63,6 +64,23 @@ pub struct Agreement {
 }
 
 impl Agreement {
+    /// What the owner wants, for whoever decides about it, and for the owner. The name of the project is left out,
+    /// because not everyone who decides may open it.
+    pub async fn shown(&self) -> laravel::Result<Value> {
+        let project = match self.project_id {
+            Some(id) => Project::find(id).await?,
+            None => None,
+        };
+
+        Ok(json!({
+            "kind": "open",
+            "is_public": self.agreed_access == Some(AgreedAccess::Public),
+            "public_from": self.public_from,
+            "on_request": self.on_request,
+            "waits_for_project": project.is_some_and(|project| project.access != ProjectAccess::Public),
+        }))
+    }
+
     fn into_wish(self) -> Wish {
         Wish {
             project: Sometimes::Present(self.project_id),
