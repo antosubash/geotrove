@@ -276,7 +276,15 @@ function Colours({
                 }
             }}
         >
-            {withRamp && <div className="h-3 rounded" style={{ background: RAMPS[applied.ramp].gradient }} />}
+            {withRamp && (
+                <div className="flex flex-col gap-1">
+                    <div className="h-3 rounded" style={{ background: RAMPS[applied.ramp].gradient }} />
+                    <div className="flex justify-between gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                        <span>{applied.min}</span>
+                        <span>{applied.max}</span>
+                    </div>
+                </div>
+            )}
             <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
                 <Input
                     type="number"

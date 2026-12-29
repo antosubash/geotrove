@@ -221,6 +221,7 @@
     ":photo in :collection, reported on :date": ":photo in :collection, gemeldet am :date",
     "OpenStreetMap": "OpenStreetMap",
     "Photos that are checked later open to everyone without another review. The owner or an editor checks each one.": "Fotos, die später geprüft werden, sehen dann alle ohne weitere Begutachtung. Der Eigentümer oder ein Bearbeiter prüft jedes einzelne.",
+    "Polygons": "Flächen",
     "Refused after a review": "Nach der Begutachtung abgelehnt",
     "Refused by :name on :date.": "Abgelehnt hat :name am :date.",
     "Refused on :date.": "Abgelehnt am :date.",

@@ -1,6 +1,7 @@
 import { Badge, Card, Heading, Text } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 
+import DatasetKindBadge from '@/components/DatasetKindBadge';
 import { msg, t } from '@/lib/i18n';
 
 export interface ListedDataset {
@@ -20,30 +21,27 @@ export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg
 export default function DatasetList({ datasets, className = '' }: { datasets: ListedDataset[]; className?: string }) {
     return (
         <ul className={`flex flex-col gap-3 ${className}`}>
-            {datasets.map((dataset) => (
-                <li key={dataset.id}>
-                    <Link href={`/datasets/${dataset.id}`} className="block">
-                        <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                            <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                            {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
-                            <Text className="mt-2 wrap-anywhere">
-                                {[
-                                    dataset.kind && t(KINDS[dataset.kind]),
-                                    years(dataset.covers_from, dataset.covers_to),
-                                    dataset.owner,
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                            </Text>
-                            {dataset.on_request && (
-                                <Badge size="sm" className="mt-2">
-                                    {t('On request')}
-                                </Badge>
-                            )}
-                        </Card>
-                    </Link>
-                </li>
-            ))}
+            {datasets.map((dataset) => {
+                const details = [years(dataset.covers_from, dataset.covers_to), dataset.owner]
+                    .filter(Boolean)
+                    .join(' · ');
+
+                return (
+                    <li key={dataset.id}>
+                        <Link href={`/datasets/${dataset.id}`} className="block">
+                            <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
+                                <Heading className="wrap-anywhere">{dataset.title}</Heading>
+                                {dataset.excerpt && <Text className="mt-1 wrap-anywhere">{dataset.excerpt}</Text>}
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    {dataset.kind && <DatasetKindBadge kind={dataset.kind} />}
+                                    {dataset.on_request && <Badge size="sm">{t('On request')}</Badge>}
+                                    {details && <Text className="wrap-anywhere">{details}</Text>}
+                                </div>
+                            </Card>
+                        </Link>
+                    </li>
+                );
+            })}
         </ul>
     );
 }
