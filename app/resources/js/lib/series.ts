@@ -92,3 +92,18 @@ export function latestOnly<T>(draw: (value: T) => Promise<void>, onSettled: (val
         }
     };
 }
+
+/** What the server found wrong, each with the variable that it was found in. A form's own rules do not name it. */
+export function namedErrors(
+    found: Record<string, string>,
+    sent: { variable: string; level: string | null }[],
+): string[] {
+    const named = Object.entries(found).map(([key, problem]) => {
+        const place = /^variables\.(\d+)\./.exec(key);
+        const entry = place && sent[Number(place[1])];
+
+        return entry ? `${[entry.variable, entry.level].filter(Boolean).join(', ')}: ${problem}` : problem;
+    });
+
+    return [...new Set(named)];
+}

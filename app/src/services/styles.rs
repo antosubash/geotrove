@@ -173,6 +173,7 @@ fn raster_style(
     ramp: Option<RampName>,
     classes: Option<Vec<ClassForm>>,
 ) -> Result<Style, (bool, String)> {
+    // The flag says that the problem is with the lowest value, and not with the style as a whole.
     Ok(match kind {
         StyleKind::Ramp => {
             let (Some(min), Some(max)) = (min, max) else {

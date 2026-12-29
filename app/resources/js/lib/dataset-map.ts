@@ -119,7 +119,8 @@ export async function createDatasetMap(
         const response = await fetch(url.slice(`${scheme}://`.length), {
             // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
             headers: { accept: 'application/json' },
-            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)]),
+            // Only the maps of a NetCDF file follow one another, so only they give up on a tile.
+            signal: version.series ? AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)]) : abort.signal,
         });
         if (response.status === 204) {
             return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };

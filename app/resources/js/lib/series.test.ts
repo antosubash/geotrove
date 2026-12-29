@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import type { MapVersion, Variable } from './dataset-map';
-import { atFromSearch, latestOnly, mapAt, searchWith, seriesPayload, styleOf } from './series';
+import { atFromSearch, latestOnly, mapAt, namedErrors, searchWith, seriesPayload, styleOf } from './series';
 
 const variable = (name: string, level: string | null, times: (string | null)[]): Variable => ({
     name,
@@ -59,6 +59,25 @@ describe('a file with several maps', () => {
                 { variable: 'depth', level: '10 m', style: ramp },
             ],
         });
+    });
+});
+
+describe('a refused style', () => {
+    it('names the variable of each problem that does not say it itself', () => {
+        const sent = [
+            { variable: 'sst', level: null },
+            { variable: 'depth', level: '10 m' },
+        ];
+        const found = {
+            'variables.1.style.classes.0.value': 'The value field is required.',
+            'variables.0.style.min': 'Not a number.',
+            style: 'sst: The lowest value must be below the highest.',
+        };
+        expect(namedErrors(found, sent)).toEqual([
+            'depth, 10 m: The value field is required.',
+            'sst: Not a number.',
+            'sst: The lowest value must be below the highest.',
+        ]);
     });
 });
 

@@ -8,7 +8,7 @@ import { t } from '@/lib/i18n';
 import LayerStyleFields from '@/components/LayerStyleFields';
 import StyleRows from '@/components/StyleRows';
 import AppLayout from '@/layouts/AppLayout';
-import { mapAt, seriesPayload } from '@/lib/series';
+import { mapAt, namedErrors, seriesPayload } from '@/lib/series';
 import type { MapVersion, Ramp } from '@/lib/dataset-map';
 import { draftFrom, payloadFrom, previewOf, type Draft } from '@/lib/style';
 import { useAskBeforeLeaving } from '@/lib/use-ask-before-leaving';
@@ -73,15 +73,20 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
         const sent = edits.current;
         // Only what was changed: an untouched variable keeps its own colours, which may not make a style.
         const changed = new globalThis.Map([...drafts].map(([index, fields]) => [index, payloadFrom(fields)]));
+        let series = map.series ? seriesPayload(map, changed) : null;
+        // With nothing changed and nothing saved, what is on the map is what is meant.
+        if (series?.variables.length === 0) {
+            series = seriesPayload(map, changed.set(variable, payloadFrom(draft)));
+        }
         // The interfaces of a saved style have no index signature, which Inertia's type asks for.
-        const body = map.series ? seriesPayload(map, changed) : payloadFrom(draft);
+        const body = series ?? payloadFrom(draft);
         router.put(url, body as Parameters<typeof router.put>[1], {
             preserveScroll: true,
             onSuccess: () => {
                 setSaved(sent === edits.current);
                 setUnsaved(sent !== edits.current);
             },
-            onError: (found) => setErrors([...new Set(Object.values(found))]),
+            onError: (found) => setErrors(namedErrors(found, series?.variables ?? [])),
             // Also after a failure that is no refusal, or the button would stay off.
             onFinish: () => setSaving(false),
         });
