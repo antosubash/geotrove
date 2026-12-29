@@ -32,7 +32,7 @@ const MOST_PAGE_BYTES: u64 = 16 << 20;
 const LARGEST_FEATURE: u64 = 64 << 20;
 /// A page ends early once this much has been read for it, also if few shapes meet the box.
 const MOST_READ_BYTES: u64 = 64 << 20;
-/// The most columns, with the number of the row. The converter writes no more than 2,001.
+/// The most columns, with the number of the row. The converter writes no more than 2,000.
 const MOST_COLUMNS: usize = 2100;
 /// What a shape that is too large counts towards what a page has read, so that many of them end it too.
 const SKIPPED_BYTES: u64 = 64 << 10;

@@ -36,6 +36,8 @@ fn parse(bytes: &[u8]) -> Result<flatgeobuf::Feature<'_>, FeatureError> {
     };
     size_prefixed_root_as_feature_with_opts(&limits, bytes).map_err(|_| Damaged("a feature cannot be read"))
 }
+
+/// Reads a feature, if it meets one of the areas.
 pub(crate) fn read(
     bytes: &[u8],
     columns: &[Column],

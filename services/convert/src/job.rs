@@ -206,7 +206,7 @@ impl Tools {
             Ended::Stopped => return Err(Failure::refused("This file takes too long to convert")),
         };
         // GDAL may report success although it could not write everything.
-        let is_out_of_space = ["No space left on device", "database or disk is full"]
+        let is_out_of_space = ["No space left on device", "database or disk is full", "disk I/O error"]
             .iter()
             .any(|message| finished.errors.contains(message));
         if finished.code == 0 && !is_out_of_space {
@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn a_full_disk_is_noticed_although_the_program_reports_success() {
         let folder = tempfile::tempdir().unwrap();
-        for message in ["No space left on device", "database or disk is full"] {
+        for message in ["No space left on device", "database or disk is full", "disk I/O error"] {
             let script = format!("echo 'write error: {message}' >&2");
             let result = Tools::for_test(folder.path(), 1_000_000).run("bash", &["-c", &script]);
             assert!(matches!(result, Err(Failure::Broken(_))), "{message}");
