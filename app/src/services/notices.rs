@@ -6,13 +6,15 @@
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
-use crate::http::handlers::{account, datasets};
+use crate::http::handlers::{access_requests, account, datasets};
 use crate::jobs::TellReporter;
 use crate::mail::{
-    Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail, PhotoReportedEmail, ReportOutcomeEmail,
-    ReportsWaitEmail,
+    AccessAnsweredEmail, AccessRequestedEmail, Contact, DatasetSharedEmail, FileFailedEmail, FileReadyEmail,
+    PhotoReportedEmail, ReportOutcomeEmail, ReportsWaitEmail,
 };
-use crate::models::{Dataset, DatasetKind, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport};
+use crate::models::{
+    AccessDecision, AccessRequest, Dataset, DatasetKind, DatasetVersion, Grant, ImageReport, Status, User, ZenodoImport,
+};
 use crate::policies::Visitor;
 use crate::services::institute_brand;
 use crate::services::language;
@@ -60,6 +62,94 @@ pub async fn share(dataset_id: Uuid, user_id: u64) -> laravel::Result<()> {
         .await?;
 
     Ok(())
+}
+
+/// To the owner, unless the request has been answered or has ended while this waited.
+pub async fn access_request(request_id: Uuid) -> laravel::Result<()> {
+    let Some(dataset) = asked_for(request_id).await? else {
+        return Ok(());
+    };
+    let Some((owner, visitor)) = reader(dataset.owner_id).await? else {
+        return Ok(());
+    };
+    let waits = AccessRequest::id.eq(request_id) & AccessRequest::waiting() & AccessRequest::decided_by(&visitor);
+    let request = AccessRequest::query()
+        .with(AccessRequest::user)
+        .filter(waits)
+        .first()
+        .await?;
+    let Some(person) = request.as_ref().and_then(|request| request.user.as_ref()) else {
+        return Ok(());
+    };
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&owner)
+        .locale(language::of_reader(Some(&owner)).await?)
+        .send(AccessRequestedEmail {
+            app: laravel::config().app.name.clone(),
+            of_collection: dataset.kind == DatasetKind::Images,
+            person: Contact::from(person),
+            title: dataset.title.clone(),
+            url: route!(access_requests::index)?,
+            account_url: route!(account::show)?,
+        })
+        .await?;
+
+    Ok(())
+}
+
+/// To whoever asked. It names the dataset only while they can find it.
+pub async fn access_answer(request_id: Uuid) -> laravel::Result<()> {
+    let request = AccessRequest::query()
+        .filter(AccessRequest::id.eq(request_id))
+        .first()
+        .await?;
+    let Some((request, user_id)) = request.and_then(|request| request.user_id.map(|id| (request, id))) else {
+        return Ok(());
+    };
+    let (Some((person, visitor)), Some(decision)) = (reader(user_id).await?, request.decision) else {
+        return Ok(());
+    };
+    let dataset = match request.dataset_id {
+        Some(id) => {
+            Dataset::query()
+                .filter(Dataset::id.eq(id) & Dataset::found_by(&visitor))
+                .first()
+                .await?
+        }
+        None => None,
+    };
+    let granted = decision == AccessDecision::Granted;
+
+    institute_brand::show_in_emails().await?;
+    laravel::mail::to(&person)
+        .locale(language::of_reader(Some(&person)).await?)
+        .send(AccessAnsweredEmail {
+            app: laravel::config().app.name.clone(),
+            granted,
+            lines: request
+                .answer
+                .iter()
+                .flat_map(|answer| answer.lines())
+                .map(str::to_owned)
+                .collect(),
+            url: match &dataset {
+                Some(dataset) => route!(datasets::show, dataset.id)?,
+                None => route!(access_requests::index)? + "?view=sent",
+            },
+            title: dataset.map(|dataset| dataset.title),
+            account_url: route!(account::show)?,
+        })
+        .await?;
+
+    Ok(())
+}
+
+async fn asked_for(request_id: Uuid) -> laravel::Result<Option<Dataset>> {
+    Dataset::query()
+        .filter(Dataset::access_requests.exists_where(AccessRequest::id.eq(request_id)))
+        .first()
+        .await
 }
 
 pub async fn file(version_id: Uuid) -> laravel::Result<()> {

@@ -1,3 +1,4 @@
+mod access_requests;
 mod account;
 mod accounts;
 mod admin;

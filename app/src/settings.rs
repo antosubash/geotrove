@@ -109,12 +109,15 @@ pub fn describe(name: &str) -> Option<&'static str> {
              Not set: the whole disk"
         }
         "leftovers_days" => {
-            "Remove emails and other background work that failed, and invitations that were used or have run out, this \
-             many days later. Failed work cannot be sent again after that"
+            "Remove emails and other background work that failed, invitations that were used or have run out, and \
+             requests for access that ended without an answer, this many days later. Failed work cannot be sent again after that"
         }
         "messages_per_day" => {
             "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
              day"
+        }
+        "access_requests_per_day" => {
+            "How many datasets each person may ask for in a row. The allowance fills up again over a day"
         }
         "reports_per_day" => "How many photos each person may report in a row. The allowance fills up again over a day",
         "guest_reports_per_day" => {
@@ -321,6 +324,11 @@ pub fn conversion_space() -> Option<NonZeroU64> {
 #[flag]
 pub fn messages_per_day() -> Option<NonZeroU32> {
     NonZeroU32::new(10)
+}
+
+#[flag]
+pub fn access_requests_per_day() -> Option<NonZeroU32> {
+    NonZeroU32::new(20)
 }
 
 #[flag]

@@ -44,6 +44,7 @@ pub async fn edit(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
                 "agreed_access": agreed_access,
                 "public_from": public_from,
                 "on_request": dataset.is_on_request(),
+                "terms": dataset.terms,
                 "is_in_project": dataset.project_id.is_some(),
             }),
             // Nothing if the owner of the dataset may not open the project any more.

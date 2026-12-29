@@ -1,3 +1,4 @@
+pub mod access_requests;
 pub mod accounts;
 pub mod catalog;
 pub mod checking;

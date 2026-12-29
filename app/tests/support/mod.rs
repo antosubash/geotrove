@@ -16,8 +16,8 @@ use std::path::Path;
 use std::process::Command;
 
 use app::models::{
-    Dataset, DatasetVersion, Grant, GrantRole, Group, GroupMember, Kind, Project, ProjectAccess, ProjectMember, Role,
-    Status, User,
+    AccessDecision, AccessRequest, Dataset, DatasetVersion, Grant, GrantRole, Group, GroupMember, Kind, Project,
+    ProjectAccess, ProjectMember, Role, Status, User,
 };
 use app::services::large_files::LargeFiles;
 use laravel::axum::body::Body;
@@ -241,6 +241,16 @@ impl People {
     }
 }
 
+/// A request for access, without the page. It waits.
+pub async fn ask_for(dataset: &Dataset, person: &User) -> laravel::Result<AccessRequest> {
+    create!(AccessRequest {
+        dataset_id: dataset.id,
+        user_id: person.id,
+        reason: "For my thesis",
+    })
+    .await
+}
+
 pub async fn people() -> laravel::Result<People> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
@@ -287,6 +297,16 @@ pub async fn people() -> laravel::Result<People> {
     let other = project_of(&user().await?, ProjectAccess::Public).await?;
     member(&other, &elsewhere, Role::Contributor, None).await?;
 
+    // Neither gets anything by asking.
+    let (asking, turned_down) = (user().await?, user().await?);
+    ask_for(&dataset, &asking).await?;
+    let mut refused = ask_for(&dataset, &turned_down).await?;
+    update!(refused {
+        decision: Some(AccessDecision::Refused),
+        decided_at: laravel::now(),
+    })
+    .await?;
+
     Ok(People {
         dataset,
         owner,
@@ -297,6 +317,8 @@ pub async fn people() -> laravel::Result<People> {
         refused: vec![
             ("guest", None),
             ("stranger", Some(user().await?)),
+            ("someone who has asked", Some(asking)),
+            ("someone whose request was refused", Some(turned_down)),
             ("unverified account", Some(unverified)),
             ("colleague with an expired grant", Some(expired)),
             ("expired editor", Some(former_editor)),

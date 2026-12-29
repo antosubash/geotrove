@@ -1,6 +1,8 @@
 {
     "held back": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -23,6 +25,8 @@
     },
     "held back, shared with nobody": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -45,6 +49,8 @@
     },
     "open to assistants": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -67,6 +73,8 @@
     },
     "open to assistants, shared with nobody": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -89,6 +97,8 @@
     },
     "open to assistants, someone is invited": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -111,6 +121,8 @@
     },
     "open to assistants, an editor is invited": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -133,6 +145,8 @@
     },
     "open to assistants, private project may open it later": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -155,6 +169,8 @@
     },
     "open to assistants, project members see it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -177,6 +193,8 @@
     },
     "project members see it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -199,6 +217,8 @@
     },
     "public": {
         "stranger": "see",
+        "someone who has asked": "see",
+        "someone whose request was refused": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
         "expired editor": "see",
@@ -221,6 +241,8 @@
     },
     "public, but only project members see it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -243,6 +265,8 @@
     },
     "open to assistants, staff see it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -265,6 +289,8 @@
     },
     "staff see it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -287,6 +313,8 @@
     },
     "public from tomorrow": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -309,6 +337,8 @@
     },
     "open to assistants, public from tomorrow": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -331,6 +361,8 @@
     },
     "public since yesterday": {
         "stranger": "see",
+        "someone who has asked": "see",
+        "someone whose request was refused": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
         "expired editor": "see",
@@ -353,6 +385,8 @@
     },
     "public since yesterday, but only project members see it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -375,6 +409,8 @@
     },
     "open to assistants, opened by an administrator": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -397,6 +433,8 @@
     },
     "everyone may find it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -419,6 +457,8 @@
     },
     "open to assistants, everyone may find it": {
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",

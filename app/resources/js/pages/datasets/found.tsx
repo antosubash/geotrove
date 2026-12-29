@@ -1,6 +1,7 @@
-import { Callout, Link, Text } from '@fluxui-dev/react';
+import { Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
+import AskForAccess from '@/components/AskForAccess';
 import CopyLink from '@/components/CopyLink';
 import DatasetDetails from '@/components/DatasetDetails';
 import { type ListedDataset, KINDS } from '@/components/DatasetList';
@@ -8,9 +9,10 @@ import Header from '@/components/dataset-page/Header';
 import VersionList, { AboutVersion } from '@/components/Versions';
 import Withdrawn from '@/components/Withdrawn';
 import AppLayout from '@/layouts/AppLayout';
+import type { Asking } from '@/lib/access-requests';
 import { citation } from '@/lib/cite';
 import type { Dataset } from '@/lib/dataset-page';
-import { rich, t } from '@/lib/i18n';
+import { t } from '@/lib/i18n';
 import type { ShownVersion } from '@/lib/version';
 
 /** A version without its file name, its note and its checksum, which only those learn who can open the dataset. */
@@ -22,17 +24,17 @@ interface Props {
     kind: ListedDataset['kind'];
     /** Empty for a collection of photos. */
     versions: { shown: FoundVersion | null; all: FoundVersion[] };
+    asking: Asking;
     /** Whom the institute says to ask. */
     contact: string | null;
 }
 
 /** The page of a dataset for someone who can find it but not open it. */
-export default function Found({ dataset, kind, versions, contact }: Props) {
+export default function Found({ dataset, kind, versions, asking, contact }: Props) {
     const {
         url,
-        props: { auth, name: platform },
+        props: { name: platform },
     } = usePage();
-    const isCollection = dataset.kind === 'images';
     const shown = versions.shown && withoutFile(versions.shown);
     const facts = [kind && t(KINDS[kind]), shown?.size].filter(Boolean).join(' · ');
 
@@ -42,32 +44,12 @@ export default function Found({ dataset, kind, versions, contact }: Props) {
 
             <div className="flex max-w-3xl flex-col gap-6">
                 <Header dataset={dataset} project={null} />
-                <Callout
-                    heading={isCollection ? t('You have to ask for these photos') : t('You have to ask for this data')}
-                >
-                    <Text>
-                        {isCollection
-                            ? t('You can read about this collection here. Its owner decides who sees the photos.')
-                            : t(
-                                  'You can read about this dataset here. Its owner decides who gets the map and the file.',
-                              )}
-                    </Text>
-                    {contact ? (
-                        <>
-                            <Text>{t('To ask for access, contact:')}</Text>
-                            <Text className="whitespace-pre-line wrap-anywhere">{contact}</Text>
-                        </>
-                    ) : (
-                        <Text>{t('To ask for access, contact the institute that runs this system.')}</Text>
-                    )}
-                    {!auth.user && (
-                        <Text>
-                            {rich('If someone has shared it with you, :login.', {
-                                login: <Link href="/login">{t('log in')}</Link>,
-                            })}
-                        </Text>
-                    )}
-                </Callout>
+                <AskForAccess
+                    datasetId={dataset.id}
+                    isCollection={dataset.kind === 'images'}
+                    asking={asking}
+                    contact={contact}
+                />
                 {shown?.withdrawn_at && (
                     <Withdrawn
                         withdrawal={{ at: shown.withdrawn_at, reason: null }}

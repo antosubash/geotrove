@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::models::User;
 use crate::policies::{AdminPolicy, Visitor};
 use crate::services::institute_brand::InstituteBrand;
-use crate::services::{proposals, reports, warnings};
+use crate::services::{access_requests, proposals, reports, warnings};
 use crate::settings;
 
 pub struct HandleInertiaRequests;
@@ -30,6 +30,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         };
         let person = user.clone();
         let checker = user.clone();
+        let owner = user.clone();
 
         Ok(props! {
             attention,
@@ -44,6 +45,13 @@ impl inertia::Middleware for HandleInertiaRequests {
             reports_waiting => inertia::lazy(async move || -> laravel::Result<u64> {
                 match checker {
                     Some(checker) => reports::count_waiting(&Visitor::in_browser(Some(checker)), None).await,
+                    None => Ok(0),
+                }
+            }),
+            // Requests for access that this person answers.
+            requests_waiting => inertia::lazy(async move || -> laravel::Result<u64> {
+                match owner {
+                    Some(owner) => access_requests::count_waiting(&Visitor::in_browser(Some(owner))).await,
                     None => Ok(0),
                 }
             }),

@@ -1,16 +1,17 @@
-//! Removes failed work and ended invitations, which hold personal data that nobody needs any more.
+//! Removes failed work, ended invitations and requests that ended without an answer, which hold personal data that nobody needs any more.
 
 use laravel::db::{self, col};
 use laravel::feature;
 use laravel::prelude::*;
 
-use crate::models::Invitation;
+use crate::models::{AccessRequest, Invitation};
 use crate::settings;
 
 /// What was removed.
 pub struct Removed {
     pub failed_jobs: u64,
     pub invitations: u64,
+    pub access_requests: u64,
 }
 
 /// Removes what failed or ended longer ago than the setting `leftovers_days` says.
@@ -26,6 +27,11 @@ pub async fn remove_old() -> laravel::Result<Removed> {
             .await?,
         invitations: Invitation::query()
             .filter(Invitation::accepted_at.lt(&before) | Invitation::expires_at.lt(&before))
+            .delete()
+            .await?,
+        // Those that nobody answered.
+        access_requests: AccessRequest::query()
+            .filter(AccessRequest::ended_at.lt(&before))
             .delete()
             .await?,
     })

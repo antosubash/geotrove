@@ -21,7 +21,7 @@ It is shown as plain text, with your line breaks. Bold text and links do not wor
 These points need a decision of your own:
 
 - **Access log.** Geotrove deletes no lines from it by itself, and has no command for it. Lines also stay when a dataset is deleted.
-- **Failed emails and old invitations** go after 30 days, or after the days in the setting `leftovers_days`. If you change it, change the notice.
+- **Failed emails, old invitations and requests for access that ended without an answer** go after 30 days, or after the days in the setting `leftovers_days`. If you change it, change the notice.
 - **Backups** keep removed files until you delete the backup folder and its copies and make a new one, as [Backups](backups.md#protect-them) says. Name a period only if you do that.
 - **Personal data inside uploaded files**, such as names in a table, or faces and number plates in photos. Those people do not read your notice when they are photographed, so ask what else you must tell them.
 
@@ -49,7 +49,8 @@ We use Geotrove to store, share and show geographic research data. This notice s
 
 3. Why we process your data, and on which legal basis
 - To give you an account and access to datasets: your name, email address, login data and access rights. Legal basis: [Article 6(1)(e) GDPR, a task in the public interest, with (law) / Article 6(1)(b) GDPR, a contract with you / Article 6(1)(f) GDPR, our legitimate interest in working together on research data].
-- To send you emails about your account and about datasets: your name and email address. Legal basis: [as above]. You can turn off emails about shared datasets and finished files on your account page.
+- To let you ask the owner of a dataset for access: what you write, your name and your email address. Legal basis: [as above].
+- To send you emails about your account and about datasets: your name and email address. Legal basis: [as above]. You can turn off emails about shared datasets, requests for access and finished files on your account page.
 - To let the owners of datasets see who opened and downloaded them: the access log, with your name, the action and the time. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in knowing how protected data is used / other].
 - To run the system safely and prevent misuse: your network address, the kind of browser and the pages you ask for. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in a safe system / other].
 - To look into reports about photos: what you write, and your email address if you have no account and leave one to get an answer. Legal basis: [Article 6(1)(f) GDPR, our legitimate interest in protecting the people in photos / other].
@@ -72,9 +73,10 @@ When someone who can open a dataset uses an AI assistant, the company that runs 
 6. How long we keep it
 - Your account: until you close it, or until [rule, such as 12 months after you leave the institute].
 - Datasets and photos: until their owner deletes them[, or until (rule)].
+- What you write when you ask for access to a dataset, and the answer: until the dataset is deleted or you close your account.
 - What you write when you report a photo: until its collection is deleted. If you have no account and leave an email address, that goes as soon as someone has decided about the report and we have told you.
 - The access log: [period and reason. The software does not delete it by itself]. If your account is closed, most lines stay without your name. The page says below which lines keep it.
-- Emails that could not be sent, and invitations that were used or have run out: 30 days.
+- Emails that could not be sent, invitations that were used or have run out, and requests for access that ended without an answer: 30 days.
 - The logs of our servers: [period].
 - Backups: [period]. Until then, they can still hold data that was removed.
 
@@ -117,7 +119,8 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 
 3. Welche Daten wir verarbeiten, warum und auf welcher Rechtsgrundlage
 - Damit Sie ein Konto und Zugang zu Datensätzen haben: Name, E-Mail-Adresse, Anmeldedaten und Zugriffsrechte. Ihr Passwort speichern wir nur als Hash, aus dem es sich nicht ablesen lässt. Rechtsgrundlage: [Art. 6 Abs. 1 lit. e DSGVO, Aufgabe im öffentlichen Interesse, in Verbindung mit (Gesetz) / Art. 6 Abs. 1 lit. b DSGVO, Vertrag mit Ihnen / Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an der Zusammenarbeit mit Forschungsdaten].
-- Damit wir Ihnen E-Mails zu Ihrem Konto und zu Datensätzen schicken können: Name und E-Mail-Adresse. Rechtsgrundlage: [wie oben]. E-Mails über geteilte Datensätze und fertige Dateien können Sie auf Ihrer Kontoseite abschalten.
+- Damit Sie um Zugang zu einem Datensatz bitten können: was Sie schreiben, Ihr Name und Ihre E-Mail-Adresse. Rechtsgrundlage: [wie oben].
+- Damit wir Ihnen E-Mails zu Ihrem Konto und zu Datensätzen schicken können: Name und E-Mail-Adresse. Rechtsgrundlage: [wie oben]. E-Mails über geteilte Datensätze, Anfragen um Zugang und fertige Dateien können Sie auf Ihrer Kontoseite abschalten.
 - Damit die Eigentümerinnen und Eigentümer von Datensätzen sehen, wer sie geöffnet und heruntergeladen hat: das Zugriffsprotokoll mit Ihrem Namen, der Handlung und der Zeit. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse zu wissen, wie geschützte Daten genutzt werden / andere].
 - Damit das System sicher läuft und nicht missbraucht wird: Ihre Netzwerkadresse (IP-Adresse), die Art des Browsers und die aufgerufenen Seiten. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an einem sicheren System / andere].
 - Damit wir Meldungen zu Fotos nachgehen können: was Sie schreiben, und Ihre E-Mail-Adresse, wenn Sie kein Konto haben und sie für eine Antwort angeben. Rechtsgrundlage: [Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse, die Menschen auf Fotos zu schützen / andere].
@@ -127,7 +130,7 @@ Mit Geotrove speichern, teilen und zeigen wir geografische Forschungsdaten. Dies
 Öffentliche Datensätze können Sie ohne Konto öffnen. Für ein Konto brauchen wir einen Namen und eine E-Mail-Adresse. Ohne sie können wir Ihnen keines geben.
 
 5. Wer Ihre Daten erhält
-- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand einen Datensatz oder ein Projekt mit Ihnen teilt, sieht diese Person Ihren Namen und Ihre E-Mail-Adresse. Wenn Sie einen Datensatz mit jemandem teilen, stehen in der E-Mail darüber Ihr Name und Ihre Adresse. Wenn Sie der Person, der ein Datensatz gehört, darüber schreiben, erhält sie beides. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
+- Andere Nutzerinnen und Nutzer: Wer einen Datensatz oder ein Projekt von Ihnen öffnen kann, sieht Ihren Namen. Wenn jemand einen Datensatz oder ein Projekt mit Ihnen teilt, sieht diese Person Ihren Namen und Ihre E-Mail-Adresse. Wenn Sie einen Datensatz mit jemandem teilen, stehen in der E-Mail darüber Ihr Name und Ihre Adresse. Wenn Sie der Person, der ein Datensatz gehört, darüber schreiben oder sie um Zugang bitten, erhält sie beides. Wem ein Datensatz gehört, sieht im Zugriffsprotokoll, wann Sie ihn geöffnet oder heruntergeladen haben.
 - Unsere Administratorinnen und Administratoren. Sie können einen privaten Datensatz, der keine Fotosammlung ist, mit einer Begründung für eine Stunde öffnen. Wem er gehört, erfährt das per E-Mail. Aus Fotosammlungen sehen sie einzelne Fotos, die gemeldet wurden, bis über die Meldung entschieden ist, und den Text der Meldung.
 - [Die Firma oder Abteilung, die den Server betreibt].
 - [Name des E-Mail-Anbieters], der unsere E-Mails zustellt.
@@ -141,9 +144,10 @@ Wenn jemand, der einen Datensatz öffnen kann, einen KI-Assistenten nutzt, erhä
 6. Wie lange wir sie aufbewahren
 - Ihr Konto: bis Sie es schließen oder bis [Regel, etwa 12 Monate nach Ihrem Ausscheiden].
 - Datensätze und Fotos: bis die Eigentümerin oder der Eigentümer sie löscht[ oder bis (Regel)].
+- Was Sie schreiben, wenn Sie um Zugang zu einem Datensatz bitten, und die Antwort: bis der Datensatz gelöscht wird oder Sie Ihr Konto schließen.
 - Was Sie schreiben, wenn Sie ein Foto melden: bis die Fotosammlung gelöscht wird. Haben Sie kein Konto und geben eine E-Mail-Adresse an, löschen wir diese, sobald über die Meldung entschieden ist und wir Ihnen das mitgeteilt haben.
 - Das Zugriffsprotokoll: [Dauer und Grund. Die Software löscht es nicht von selbst]. Wenn Ihr Konto geschlossen ist, bleiben die meisten Zeilen ohne Ihren Namen stehen. Name und E-Mail-Adresse bleiben in Zeilen über Gruppen, neue Eigentümerinnen und Eigentümer, zurückgehaltene Fotos und Zugriffe der Administration.
-- E-Mails, die nicht zugestellt werden konnten, sowie benutzte und abgelaufene Einladungen: 30 Tage.
+- E-Mails, die nicht zugestellt werden konnten, benutzte und abgelaufene Einladungen sowie Anfragen um Zugang, die ohne Antwort endeten: 30 Tage.
 - Die Protokolle unserer Server: [Dauer].
 - Sicherungskopien: [Dauer]. Bis dahin können sie noch Daten enthalten, die schon gelöscht sind.
 

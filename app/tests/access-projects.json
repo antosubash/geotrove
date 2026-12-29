@@ -2,6 +2,8 @@
     "private project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -25,6 +27,8 @@
     "shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -48,6 +52,8 @@
     "internal project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -71,6 +77,8 @@
     "public project": {
         "guest": "see",
         "stranger": "see",
+        "someone who has asked": "see",
+        "someone whose request was refused": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
         "expired editor": "see",

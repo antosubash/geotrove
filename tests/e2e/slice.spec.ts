@@ -174,6 +174,7 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(page, `${path}/project`);
         await page.getByRole('switch', { name: 'Everyone may find it' }).click();
         await expect(page.getByRole('heading', { name: 'What everyone will learn' })).toBeVisible();
+        await page.getByLabel('Terms for those who ask').fill('Only for research.');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByRole('status')).toHaveText('Saved.');
 
@@ -184,6 +185,27 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         await fits(stranger.page, path);
         await expect(stranger.page.getByText('europe.gpkg')).toHaveCount(0);
         expect((await stranger.page.request.get(tile)).status()).toBe(404);
+    });
+
+    await test.step('the third person asks for access, and opens the dataset once the owner agrees', async () => {
+        const { url, tile } = shared[1]!;
+        const path = new URL(url).pathname;
+        await stranger.page.goto(path);
+        await stranger.page.getByLabel('What do you need it for?').fill('For my thesis');
+        await stranger.page.getByRole('checkbox', { name: 'I accept these terms' }).click();
+        await stranger.page.getByRole('button', { name: 'Ask for access' }).click();
+        await expect(stranger.page.getByText('The owner has not answered yet.')).toBeVisible();
+        await fits(stranger.page, '/access-requests');
+
+        const { page } = owner;
+        await fits(page, '/access-requests');
+        await expect(page.getByText('“For my thesis”')).toBeVisible();
+        await page.getByRole('button', { name: 'Grant access' }).click();
+        await expect(page.getByText('No request waits for you.')).toBeVisible();
+
+        expect((await stranger.page.goto(path))?.status()).toBe(200);
+        await expect(stranger.page.getByText('You have to ask for this data')).toHaveCount(0);
+        expect((await stranger.page.request.get(tile)).status()).toBe(200);
     });
 });
 

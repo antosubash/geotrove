@@ -186,7 +186,7 @@ Each task writes the failing tests first, adds its routes to the access matrix, 
 
 On the page where the owner chooses who may see a dataset, a switch says “Everyone may find it and ask for access”. It is there for each level but “Everyone”. Before it is saved, the page lists what everyone then learns. Like the public level, it needs a released version that is not withdrawn. It goes off when the dataset leaves its project, when the project is deleted, when the dataset gets a new owner, and when it becomes public. Saving another level or a date leaves it as the form has it.
 
-Someone who may only find the dataset gets the page `found.tsx`: its details, how to cite it, and how to ask. Until #313, it says to contact the institute, with the setting `help_contact`.
+Someone who may only find the dataset gets the page `found.tsx`: its details, how to cite it, and how to ask. If the owner cannot be reached, it says to contact the institute, with the setting `help_contact`.
 
 **Tests**
 

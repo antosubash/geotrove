@@ -35,6 +35,8 @@ interface Props {
         public_from: string | null;
         /** Everyone may find it who may not open it. */
         on_request: boolean;
+        /** What people have to accept who ask for access. */
+        terms: string | null;
         is_in_project: boolean;
     };
     /** Its project, if the owner of the dataset may still open that. */
@@ -53,7 +55,7 @@ export default function DatasetProject(props: Props) {
         <AppLayout>
             <Head title={t('Project and access of :title', { title: dataset.title })} />
             <ProjectForm
-                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from} ${dataset.on_request}`}
+                key={`${project?.id} ${dataset.is_in_project} ${dataset.agreed_access} ${dataset.public_from} ${dataset.on_request} ${dataset.terms}`}
                 {...props}
             />
         </AppLayout>
@@ -73,6 +75,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         agreed_access: now.agreed as Agreed,
         public_from: now.date,
         on_request: dataset.on_request,
+        terms: dataset.terms ?? '',
         confirmed: false,
     });
     const { data, errors } = form;
@@ -98,6 +101,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
         // What was agreed for one project says nothing about another.
         const agreed = next === now.project ? now.agreed : '';
         form.setData({
+            ...data,
             project: next,
             agreed_access: allowed.includes(agreed) ? agreed : '',
             public_from: next === now.project ? now.date : '',
@@ -108,10 +112,12 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.transform(({ project: wanted, agreed_access, confirmed }) => ({
+        form.transform(({ project: wanted, agreed_access, terms, confirmed }) => ({
             ...(wanted === STAYS ? {} : { project: wanted }),
             agreed_access,
             on_request: isOffered,
+            // Not shown otherwise, so they stay as they are.
+            ...(isOffered ? { terms } : {}),
             // The moment that is stored, if the day is the same: elsewhere, that day may start at another moment.
             public_from: date === now.date && date ? dataset.public_from : startOfDay(date),
             ...(asks ? { confirmed, versions: opening.versions.map(({ id }) => id) } : {}),
@@ -279,6 +285,9 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening }: 
                     isNew={isNewOffer}
                     isNarrowed={isNarrowed}
                     opening={opening}
+                    terms={data.terms}
+                    onTerms={(terms) => form.setData('terms', terms)}
+                    termsError={errors.terms}
                     error={errors.on_request}
                 />
             )}
