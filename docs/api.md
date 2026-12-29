@@ -83,7 +83,7 @@ Both kinds of map have addresses for programs such as QGIS. Public datasets need
 | --- | --- |
 | `GET /api/datasets/{dataset}/wmts` | A WMTS 1.0.0 service with one layer: the newest released version of a raster, drawn with its saved style. In QGIS: **Add Layer**, **Add WMS/WMTS Layer**, **New**, and paste the address. |
 | `GET /api/versions/{version}/raster/{z}/{x}/{y}` | A PNG tile, 256 pixels, in Web Mercator. The description above names these, with the style in the address. |
-| `GET /api/versions/{version}/vector/{z}/{x}/{y}` | A Mapbox vector tile of a vector file. In QGIS: **Add Layer**, **Add Vector Tile Layer**, with `{z}`, `{x}` and `{y}` left in the address. `GET /api/datasets/{dataset}` gives the id of the version. |
+| `GET /api/versions/{version}/vector/{z}/{x}/{y}` | A Mapbox vector tile of a vector file. In QGIS: **Add Layer**, **Add Vector Tile Layer**, with `{z}`, `{x}` and `{y}` left in the address. `GET /api/datasets/{dataset}` gives the `version` with its `id`, `min_zoom` and `max_zoom`: enter the last two as the zoom levels in QGIS, or the map goes blank when you zoom further in. QGIS chooses its own colours. |
 
 A changed style shows once the program reads the description again. A vector tile address names one version, so change it after a new version is released. A place without data answers 204.
 

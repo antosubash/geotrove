@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use app::models::{AccessLog, Action, AgreedAccess, Dataset, DatasetVersion, User, VersionStyle};
 use app::services::tokens::{self, Holder};
 use app::settings;
+use geotrove_tiles::HALF_WORLD;
 use laravel::axum;
 use laravel::feature;
 use laravel::model::update;
@@ -145,9 +146,9 @@ async fn a_title_with_signs_gives_valid_xml(app: Application) -> laravel::Result
 /// GDAL's WMTS driver, which QGIS uses too, reads the tile at `ZOOM` through the description.
 async fn read_with_gdal(url: &str, secret: Option<&str>, to: &Path) {
     let (x, y) = tile_at(ZOOM, LONGITUDE, LATITUDE);
-    let size = 2.0 * 20_037_508.342_789_244 / f64::from(1u32 << ZOOM);
-    let left = -20_037_508.342_789_244 + f64::from(x) * size;
-    let top = 20_037_508.342_789_244 - f64::from(y) * size;
+    let size = 2.0 * HALF_WORLD / f64::from(1u32 << ZOOM);
+    let left = -HALF_WORLD + f64::from(x) * size;
+    let top = HALF_WORLD - f64::from(y) * size;
     let mut gdal = Command::new("gdal_translate");
     gdal.args([
         "-q", "-of", "ENVI", "-r", "nearest", "-outsize", "256", "256", "-projwin",
@@ -259,6 +260,14 @@ async fn a_vector_file_has_no_map_description_but_has_tiles(app: Application) ->
     let secret = secret(&owner).await?;
 
     app.get(wmts(&dataset)).token(&secret).await.assert_not_found();
+    // A program that draws the tiles has to stop at the last level, or the map goes blank beyond it.
+    let shown: serde_json::Value = app
+        .get(format!("/api/datasets/{}", dataset.id))
+        .token(&secret)
+        .await
+        .json();
+    assert_eq!(shown["version"]["min_zoom"], 0);
+    assert_eq!(shown["version"]["max_zoom"], support::vector::ZOOM);
     let (x, y) = tile_at(3, 10.0, 50.0);
     let response = app
         .get(format!("/api/versions/{}/vector/3/{x}/{y}", version.id))
@@ -266,6 +275,28 @@ async fn a_vector_file_has_no_map_description_but_has_tiles(app: Application) ->
         .await;
     response.assert_ok();
     response.assert_header("content-type", "application/vnd.mapbox-vector-tile");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_token_that_does_not_work_takes_nothing_from_the_maps_of_the_website(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = user().await?;
+    let (mut dataset, version, _dir) = coloured(&app, &owner).await?;
+    update!(dataset {
+        agreed_access: Some(AgreedAccess::Public)
+    })
+    .await?;
+    feature::activate_with(settings::guest_tiles, NonZeroU32::new(1).expect("one")).await?;
+
+    for _ in 0..60 {
+        app.get(tile(&version)).token("wrong").await.assert_status(401);
+    }
+    // Guessing is still counted, as in the rest of the API.
+    app.get(tile(&version)).token("wrong").await.assert_status(429);
+    app.get(tile(&version)).await.assert_ok();
 
     Ok(())
 }

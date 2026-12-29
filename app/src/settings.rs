@@ -122,8 +122,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
              again over a day"
         }
         "guest_tiles" => {
-            "How many map tiles and photos of public datasets one network address may ask for in a minute without a \
-             confirmed account. The photos of the public list count for everyone"
+            "How many map tiles, map descriptions and photos of public datasets one network address may ask for in a \
+             minute without a confirmed account. The photos of the public list count for everyone"
         }
         "token_tiles" => {
             "How many map tiles and map descriptions one access token may ask for in a minute, for programs such as QGIS"

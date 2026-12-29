@@ -1,6 +1,7 @@
 use std::num::NonZeroU32;
 
 use laravel::auth::Auth;
+use laravel::axum::http::header;
 use laravel::feature;
 use laravel::http::{Next, Response, middleware};
 use laravel::prelude::*;
@@ -19,11 +20,18 @@ pub async fn limit_guest_tiles(auth: Auth<User>, request: Request, next: Next) -
     limit_guests(limit, "guest-tiles", &auth, request, next).await
 }
 
-/// Tiles for programs. A token has a count of its own. Whoever counts as a guest shares that of the pages.
+/// Tiles for programs. A token has a count of its own. Whoever counts as a guest shares that of the pages. A token that
+/// does not work counts as in the rest of the API, so that a program with an old one takes nothing from the website.
 #[middleware]
 pub async fn limit_api_tiles(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    let token = auth.token().await?;
+    if token.is_none() && request.headers().contains_key(header::AUTHORIZATION) {
+        let key = format!("api:ip:{}", request.ip_network());
+
+        return count_in_turn(&key, Limit::per_minute(60), request, next).await;
+    }
     if Visitor::of(&auth).await?.account().is_some()
-        && let Some(token) = auth.token().await?
+        && let Some(token) = token
     {
         let Some(limit) = feature::value(settings::token_tiles).await? else {
             return Ok(next.run(request).await);

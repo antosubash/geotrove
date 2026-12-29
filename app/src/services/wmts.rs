@@ -3,13 +3,11 @@
 
 use std::fmt::Write;
 
+use geotrove_tiles::HALF_WORLD;
 use quick_xml::escape::escape;
 
 use crate::models::{Dataset, DatasetVersion, Extent, Style};
 use crate::services::stac::home;
-
-/// Half the width of the world in the metres of Web Mercator.
-const EDGE: f64 = 20_037_508.342_789_244;
 
 /// The scale of the one tile that holds the world, as the WMTS standard counts it.
 const SCALE: f64 = 559_082_264.028_717_8;
@@ -31,7 +29,7 @@ pub fn describe(dataset: &Dataset, version: &DatasetVersion, extent: &Extent, st
         let _ = write!(
             matrices,
             "<TileMatrix><ows:Identifier>{zoom}</ows:Identifier><ScaleDenominator>{}</ScaleDenominator>\
-             <TopLeftCorner>-{EDGE} {EDGE}</TopLeftCorner><TileWidth>256</TileWidth><TileHeight>256</TileHeight>\
+             <TopLeftCorner>-{HALF_WORLD} {HALF_WORLD}</TopLeftCorner><TileWidth>256</TileWidth><TileHeight>256</TileHeight>\
              <MatrixWidth>{across}</MatrixWidth><MatrixHeight>{across}</MatrixHeight></TileMatrix>",
             SCALE / across as f64,
         );
