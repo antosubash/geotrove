@@ -51,7 +51,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 
 ## AI assistants, scripts and the command line
 
-People can also use the platform through a JSON API, a command-line program and an MCP server, the standard way for AI assistants to use other software. All three are part of the app or call it, and use the same access check as the pages. Other programs also find datasets by place and time through [STAC](api.md#find-datasets-with-stac), which is part of the API, and QGIS [shows the maps](api.md#show-maps-in-qgis) through WMTS and vector tiles. The [build plan](plans/ai-access.md) has the steps.
+People can also use the platform through a JSON API, a command-line program and an MCP server, the standard way for AI assistants to use other software. All three are part of the app or call it, and use the same access check as the pages. Other programs also find datasets by place and time through [STAC](api.md#find-datasets-with-stac), which is part of the API, and QGIS [shows the maps](api.md#show-maps-in-qgis) through WMTS and vector tiles. The same programs read the shapes of a vector file with its attributes through [OGC API Features](api.md#open-vector-files-with-ogc-api-features), also part of the API. The [build plan](plans/ai-access.md) has the steps.
 
 What an outside assistant reads goes to the company that runs it. So a person's own access is not enough for data that is not public:
 

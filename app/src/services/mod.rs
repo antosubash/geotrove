@@ -11,6 +11,7 @@ pub mod derived_files;
 pub mod details;
 pub mod exports;
 pub mod facts;
+pub mod features;
 pub mod groups;
 pub mod images;
 pub mod imports;

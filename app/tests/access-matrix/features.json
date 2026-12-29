@@ -1,0 +1,51 @@
+{
+    "GET /api/datasets/{dataset}/features": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/features/api": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/features/conformance": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/features/collections": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/features/collections/{layer}": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/features/collections/{layer}/items": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    },
+    "GET /api/datasets/{dataset}/features/collections/{layer}/items/{row}": {
+        "right": "see",
+        "scope": "read",
+        "version": "vector",
+        "released_only": true,
+        "answer": 200
+    }
+}

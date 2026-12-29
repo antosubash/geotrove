@@ -2,7 +2,6 @@
 
 use geotrove_tables::{ExportAsked, Format};
 use laravel::auth::Auth;
-use laravel::axum::body::Bytes;
 use laravel::axum::http::{Method, header};
 use laravel::container::Inject;
 use laravel::http::{Download, Response};
@@ -10,14 +9,13 @@ use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::stream::{Stream, try_stream};
 use serde_json::{Value, json};
 
 use crate::models::{AccessLog, Action, DatasetVersion, Meta, User};
 use crate::policies::Visitor;
-use crate::services::exports::{Exports, Pieces};
+use crate::services::exports::{self, Exports};
 use crate::services::facts;
-use crate::services::large_files::{LargeFiles, PART_SIZE};
+use crate::services::large_files::LargeFiles;
 use crate::services::questions;
 
 #[laravel::query]
@@ -141,34 +139,8 @@ async fn send(
 
     Ok(headers(Response::new(Download::try_stream(
         name,
-        contents(first, pieces, visitor, version.id),
+        exports::contents(first, pieces, visitor, version.id),
     ))))
-}
-
-/// Sends the pieces, and checks access before each further part. A file that is not whole ends in an error, so that
-/// the browser does not take it for one.
-fn contents(
-    first: Option<Bytes>,
-    mut pieces: Pieces,
-    visitor: Visitor,
-    version_id: Uuid,
-) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
-    try_stream! {
-        let (mut piece, mut sent, mut checked) = (first, 0, 0);
-        while let Some(bytes) = piece {
-            if sent >= checked {
-                DatasetVersion::still_served(&visitor, version_id).await?;
-                checked += PART_SIZE;
-            }
-            sent += bytes.len() as u64;
-            yield bytes;
-            piece = pieces.recv().await.unwrap_or_else(|| Err(broke_off()))?;
-        }
-    }
-}
-
-fn broke_off() -> laravel::Error {
-    laravel::Error::msg("the export broke off")
 }
 
 /// The name of the uploaded file, with the layer if there are several, and the new ending.

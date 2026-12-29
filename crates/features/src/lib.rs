@@ -10,7 +10,9 @@
 mod cache;
 mod feature;
 mod file;
+mod process;
 mod rows;
+mod walk;
 
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -22,7 +24,9 @@ use crate::cache::Cached;
 pub use crate::feature::Feature;
 use crate::feature::Read as ReadFeature;
 pub use crate::file::OnDisk;
+pub use crate::process::{Asked, Task, answer_features};
 pub use crate::rows::{index_rows, position_of, rows_in};
+use crate::walk::Walk;
 
 /// The most shapes in one page.
 pub const MOST_FEATURES: usize = 1000;
@@ -144,8 +148,9 @@ impl<S: Source> Features<S> {
     pub fn all(&mut self, position: u64, limit: usize) -> Result<Page, FeatureError> {
         let limit = limit.clamp(1, MOST_FEATURES);
         let end = self.count.min(position.saturating_add(limit as u64));
-        let places = self.places(position.min(end)..end)?;
-        self.page(places.into_iter().zip(position..), end, limit, None)
+        let mut places = self.places(position.min(end)..end)?.into_iter().zip(position..);
+        let next = (end < self.count).then_some(end);
+        self.page(|_| Ok(places.next()), next, limit, None)
     }
 
     /// Shapes that meet the box, from `position` on, in the order of the file.
@@ -174,26 +179,36 @@ impl<S: Source> Features<S> {
             let turned: Vec<[f64; 2]> = parts.iter().map(|&[west, east]| [west + turn, east + turn]).collect();
             parts.extend(turned);
         }
-        let mut found = Vec::new();
-        for &[west, east] in &parts {
-            self.file.seek(SeekFrom::Start(self.index))?;
-            let items = PackedRTree::stream_search(
-                &mut self.file,
-                self.count as usize,
-                self.node_size,
-                west,
-                south,
-                east,
-                north,
-            )
-            .map_err(|_| Damaged("the index cannot be searched"))?;
-            found.extend(items.into_iter().map(|item| (item.offset as u64, item.index as u64)));
-        }
-        found.retain(|&(_, index)| index >= position && index < self.count);
-        found.sort_unstable_by_key(|&(_, index)| index);
-        found.dedup_by_key(|&mut (_, index)| index);
         let areas: Vec<[f64; 4]> = parts.iter().map(|&[west, east]| [west, south, east, north]).collect();
-        self.page(found.into_iter(), self.count, limit, Some(&areas))
+        let mut walk = Walk::new(self.count, self.node_size, self.index, &areas, position);
+        self.page(|file| walk.next(file), None, limit, Some(&areas))
+    }
+
+    /// As `all` or `in_box`, but a page holds a shape unless there is none further on. Programs such as GDAL take an
+    /// empty page for the last one.
+    pub fn next_page(
+        &mut self,
+        area: Option<BoundingBox>,
+        mut position: u64,
+        limit: usize,
+    ) -> Result<Page, FeatureError> {
+        let (mut too_large, mut nowhere) = (0, 0);
+        loop {
+            let mut page = match area {
+                Some(area) => self.in_box(area, position, limit)?,
+                None => self.all(position, limit)?,
+            };
+            too_large += page.too_large;
+            nowhere += page.nowhere;
+            match page.next {
+                Some(next) if page.features.is_empty() => position = next,
+                _ => {
+                    page.too_large = too_large;
+                    page.nowhere = nowhere;
+                    return Ok(page);
+                }
+            }
+        }
     }
 
     /// The shape at one position. Nothing if there is none, or it is too large to give.
@@ -255,17 +270,18 @@ impl<S: Source> Features<S> {
         Ok(Some(bytes))
     }
 
-    /// Reads the features at these places, each with its position, until the page is full.
+    /// Reads the features that `places` gives, each with its place and position, until the page is full. `after` is
+    /// where the next page starts if the places run out first.
     fn page(
         &mut self,
-        places: impl Iterator<Item = (u64, u64)>,
-        end: u64,
+        mut places: impl FnMut(&mut Cached<S>) -> Result<Option<(u64, u64)>, FeatureError>,
+        after: Option<u64>,
         limit: usize,
         areas: Option<&[[f64; 4]]>,
     ) -> Result<Page, FeatureError> {
         let mut features = Vec::new();
         let (mut given, mut read, mut too_large, mut nowhere) = (0, 0, 0, 0);
-        for (place, position) in places {
+        while let Some((place, position)) = places(&mut self.file)? {
             if features.len() == limit || given > MOST_PAGE_BYTES || read > MOST_READ_BYTES {
                 return Ok(Page {
                     features,
@@ -293,7 +309,7 @@ impl<S: Source> Features<S> {
             features,
             too_large,
             nowhere,
-            next: (end < self.count).then_some(end),
+            next: after,
         })
     }
 }

@@ -9,6 +9,7 @@ use app::models::{Dataset, DatasetVersion, Kind};
 use app::services::large_files::LargeFiles;
 use app::services::questions::PROGRAM;
 use arrow_array::{ArrayRef, BinaryArray, Int64Array, RecordBatch, StringArray};
+use geotrove_features::{Features, OnDisk, index_rows};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use parquet::arrow::ArrowWriter;
@@ -117,4 +118,78 @@ pub async fn vector_version(app: &Application, dataset: &Dataset, file: &Path) -
         .await?;
 
     Ok(version)
+}
+
+/// Adds what the converter writes so that the shapes can be searched by area.
+pub async fn add_features(app: &Application, version: &mut DatasetVersion) -> laravel::Result<()> {
+    store_features(app, version, &searchable_cities()?).await
+}
+
+/// The folder keeps the two files.
+pub struct Searchable {
+    _folder: TempDir,
+    features: PathBuf,
+    rows: PathBuf,
+}
+
+/// The two files of the cities, for whoever adds them to many versions: GDAL takes its time.
+pub fn searchable_cities() -> laravel::Result<Searchable> {
+    searchable(
+        "../tests/data/europe.gpkg",
+        "SELECT geom, ROWID + 0 AS c0, name AS c1, adm0name AS c2, pop_max AS c3 FROM places",
+    )
+}
+
+/// The same for shapes of another file, picked by SQL with the columns of the cities.
+pub async fn add_features_of(
+    app: &Application,
+    version: &mut DatasetVersion,
+    source: &str,
+    sql: &str,
+) -> laravel::Result<()> {
+    store_features(app, version, &searchable(source, sql)?).await
+}
+
+fn searchable(source: &str, sql: &str) -> laravel::Result<Searchable> {
+    let folder = tempfile::tempdir().unwrap();
+    let (features, rows) = (
+        folder.path().join("features-0.fgb"),
+        folder.path().join("features-0.rows"),
+    );
+    // As the converter does: the columns are named by their place, the number of the row first.
+    #[rustfmt::skip]
+    run("ogr2ogr", &[
+        "-f", "FlatGeobuf", "-t_srs", "EPSG:4326", "-dim", "XY", "-nlt", "GEOMETRY",
+        "--config", "OGR_GEOJSON_MAX_OBJ_SIZE", "0",
+        "-unsetFid", "-dialect", "SQLite",
+        "-sql", sql,
+        features.to_str().unwrap(), source,
+    ]);
+    let mut shapes = Features::open(OnDisk::open(&features)?).unwrap();
+    let list = File::options().read(true).write(true).create_new(true).open(&rows)?;
+    let count = shapes.count();
+    index_rows(&mut shapes, count, &list).unwrap();
+
+    Ok(Searchable {
+        _folder: folder,
+        features,
+        rows,
+    })
+}
+
+pub async fn store_features(
+    app: &Application,
+    version: &mut DatasetVersion,
+    searchable: &Searchable,
+) -> laravel::Result<()> {
+    let files = app.resolve::<LargeFiles>().await;
+    files.store_file(&version.features_key(0), &searchable.features).await?;
+    files
+        .store_file(&version.features_rows_key(0), &searchable.rows)
+        .await?;
+    let mut facts = version.meta.clone().expect("the facts of a vector version");
+    facts["features"] = 1.into();
+    update!(version { meta: facts }).await?;
+
+    Ok(())
 }
