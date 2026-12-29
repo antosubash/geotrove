@@ -58,9 +58,9 @@ export interface Used {
     dataset: { id: string; title: string; number: number } | null;
     /** Withdrawn or not released; a photo also if it is hidden or not checked again. */
     is_held_back: boolean;
-    is_photo: boolean;
+    is_photo?: boolean;
     /** The licence of the photos does not let everyone have them. */
-    is_licence_closed: boolean;
+    is_licence_closed?: boolean;
 }
 
 /** Why readers do not get this part. */

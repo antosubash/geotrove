@@ -143,9 +143,33 @@ const CHOICES: u64 = 10;
 /// The datasets that an author can add to a map, as [`sources`] has them: each with the newest version that everyone who
 /// has the dataset gets, if that can be drawn. Never those that the author can only find.
 pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
-    let drawable: Condition = db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into();
+    let drawable = db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into();
+    let offered = newest_of(visitor, words, drawable).await?;
+
+    Ok(offered
+        .iter()
+        .map(|(dataset, version)| source(version, dataset))
+        .collect())
+}
+
+/// The same for a chart, which needs a file with rows.
+pub async fn table_choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
+    let has_rows = db::raw!("kind = 'vector' AND withdrawn_at IS NULL").into();
+    let mut choices = Vec::new();
+    for (dataset, version) in newest_of(visitor, words, has_rows).await? {
+        // A few vector files have shapes only.
+        if !questions::tables(&version)?.is_empty() {
+            choices.push(source(&version, &dataset));
+        }
+    }
+
+    Ok(choices)
+}
+
+/// The datasets that match the words and whose newest version meets the condition, each with that version.
+async fn newest_of(visitor: &Visitor, words: &str, fits: Condition) -> laravel::Result<Vec<(Dataset, DatasetVersion)>> {
     let datasets = catalog::matching(visitor, &catalog::Filters::searching(words))
-        .filter(catalog::newest_where(drawable))
+        .filter(catalog::newest_where(fits))
         .limit(CHOICES)
         .get()
         .await?;
@@ -160,11 +184,14 @@ pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Valu
         .await?;
 
     Ok(datasets
-        .iter()
+        .into_iter()
         .filter_map(|dataset| {
-            let newest = versions.iter().find(|version| version.dataset_id == dataset.id)?;
+            let newest = versions
+                .iter()
+                .find(|version| version.dataset_id == dataset.id)?
+                .clone();
 
-            Some(source(newest, dataset))
+            Some((dataset, newest))
         })
         .collect())
 }

@@ -309,8 +309,12 @@ impl Content {
     pub fn drop_empty(&mut self) {
         self.sections
             .retain(|section| !section.text.trim().is_empty() || section.chart.is_some() || section.photo.is_some());
+        self.tiles
+            .retain(|tile| tile.kind != TileKind::Text || tile.title.is_some() || !tile.text.trim().is_empty());
         if self.layers.is_empty() {
             self.tiles.retain(|tile| tile.kind != TileKind::Map);
+            // The place that the map opens with is that of what was on it.
+            self.view = None;
         }
     }
 

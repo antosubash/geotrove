@@ -75,6 +75,12 @@ If the dataset is in a project, what you choose is the most that you agree to. I
 
 Public means that people without an account can find and download the data. You can close it again, but copies that people have downloaded stay with them.
 
+## Dashboards
+
+A dashboard shows numbers, charts, texts and a map on one page. Under **Maps**, choose **Dashboard** and create the draft. **Add a number or chart** takes a dataset with rows, such as a GeoPackage, and then asks what to show and how: one number, bars or a line. **Add a text** and **Add a map** put those beside them. Give each tile a heading and half or the full width, and order them with the arrows. On a phone they stand below each other. The draft is saved as you go.
+
+**Publish** shows it to whoever sees the project that you choose. A reader gets only the tiles about data that they may open anyway, and the others move up. The page can be printed.
+
 ## Find and download
 
 **Catalog** lists everything you may see, and what you can find but have to ask for, marked **On request**. A search by area leaves those out, because their place is not shown. Search for words, or narrow by type, licence, keyword, time or an area on the map.

@@ -179,6 +179,10 @@ pub async fn edit(
             None => Ok(Value::Null),
         })
     };
+    let table_choices = {
+        let (visitor, words) = (visitor.clone(), search.q.clone());
+        inertia::optional(async move || presentations::table_choices(&visitor, &words).await)
+    };
     let choices = inertia::optional(async move || presentations::choices(&visitor, &search.q).await);
 
     Ok(inertia::render(
@@ -200,6 +204,7 @@ pub async fn edit(
             photos => photos,
             collections => collections,
             photo_choices => photo_choices,
+            table_choices => table_choices,
         },
     ))
 }

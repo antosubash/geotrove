@@ -1,6 +1,7 @@
 import { Badge, Button, Heading, Modal, Text } from '@fluxui-dev/react';
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, usePage } from '@inertiajs/react';
 
+import DashboardEditor from '@/components/DashboardEditor';
 import MapEditor from '@/components/MapEditor';
 import type { Collection, PhotoChoices } from '@/components/PhotoChooser';
 import StoryEditor from '@/components/StoryEditor';
@@ -28,11 +29,13 @@ interface Props {
     photos: Record<string, PhotoAbout>;
     collections?: Collection[];
     photo_choices?: PhotoChoices | null;
+    /** Only those with rows, for a new chart. */
+    table_choices?: Source[];
 }
 
 /** The draft, and what its author can do with it. */
 export default function Edit(props: Props) {
-    const { presentation, content, sources, maps, tables, newer, choices } = props;
+    const { presentation, content, sources, maps, tables, newer, choices, table_choices } = props;
     const { status } = usePage().props;
     const url = `/presentations/${presentation.id}`;
     const isMap = presentation.kind === 'map';
@@ -40,9 +43,9 @@ export default function Edit(props: Props) {
 
     const heading = (
         <div>
-            {/* The editors of maps and stories have the title in a field. */}
+            {/* Each editor has the title in a field, and the head with it. */}
             <Heading size="xl" level={1} className="wrap-anywhere">
-                {isMap ? t('Your map') : isStory ? t('Your story') : content.title}
+                {isMap ? t('Your map') : isStory ? t('Your story') : t('Your dashboard')}
             </Heading>
             <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Badge size="sm">{t(kindNames[presentation.kind])}</Badge>
@@ -102,8 +105,6 @@ export default function Edit(props: Props) {
 
     return (
         <AppLayout>
-            {!isMap && !isStory && <Head title={content.title} />}
-
             <div className="flex max-w-3xl flex-col gap-6">
                 <Status message={status} />
 
@@ -138,13 +139,19 @@ export default function Edit(props: Props) {
                         actions={actions}
                     />
                 ) : (
-                    <>
-                        {heading}
-                        {content.summary && (
-                            <Text className="wrap-anywhere whitespace-pre-wrap">{content.summary}</Text>
-                        )}
-                        {actions(true)}
-                    </>
+                    <DashboardEditor
+                        key={presentation.id}
+                        id={presentation.id}
+                        revision={presentation.revision}
+                        content={content}
+                        sources={sources}
+                        maps={maps}
+                        choices={choices}
+                        tables={tables}
+                        tableChoices={table_choices}
+                        heading={heading}
+                        actions={actions}
+                    />
                 )}
             </div>
         </AppLayout>
