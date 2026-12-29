@@ -45,7 +45,8 @@ export function mapLayers(layers: ContentLayer[], maps: Record<string, MapVersio
         const version = mapAt({ ...map, style: style ?? map.style }, { variable, step });
         const name = title || sources.find((source) => source.version_id === version_id)?.title || '';
 
-        return [{ id, version, title: name, opacity, shown, off }];
+        // A file with one layer has no box for it, so it cannot be switched off.
+        return [{ id, version, title: name, opacity, shown, off: map.layers?.length > 1 ? off : [] }];
     });
 }
 

@@ -39,8 +39,13 @@ export default function MapKeys({ layers, zoom, onChange }: MapKeysProps) {
     );
 }
 
-/** A value of a file without the noise of its last digits. */
-const readable = (value: number) => value.toLocaleString(formats(), { maximumSignificantDigits: 6 });
+/** The ends of a scale without the noise of their last digits, unless they would then read the same. */
+function readable({ min, max }: { min: number; max: number }) {
+    const digits = (value: number, most: number) => value.toLocaleString(formats(), { maximumSignificantDigits: most });
+    const most = digits(min, 6) === digits(max, 6) ? 17 : 6;
+
+    return { min: digits(min, most), max: digits(max, most) };
+}
 
 /** What the colours of one layer mean. A raster in its own colours needs no word. */
 function Key({
@@ -66,8 +71,7 @@ function Key({
             {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
             {version.kind === 'raster' && style?.type !== 'classes' && range && (
                 <Scale
-                    min={readable(style?.type === 'ramp' ? style.min : range.min)}
-                    max={readable(style?.type === 'ramp' ? style.max : range.max)}
+                    {...readable(style?.type === 'ramp' ? style : range)}
                     ramp={version.ramp ? (style?.type === 'ramp' ? style.ramp : 'viridis') : null}
                 />
             )}

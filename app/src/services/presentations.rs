@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use futures_util::future::join_all;
 use laravel::container::Inject;
 use laravel::db::{self, Condition};
 use laravel::lang;
@@ -93,14 +94,14 @@ pub async fn maps(
             .get()
             .await?
     };
-    let mut maps = BTreeMap::new();
-    for version in &versions {
-        if let Some(drawn) = map::of(tiles, files.clone(), version, false).await {
-            maps.insert(version.id, drawn.map);
-        }
-    }
+    // At once, because each raster can make the page wait for its file.
+    let drawn = join_all(versions.iter().map(|version| async {
+        let drawn = map::of(tiles, files.clone(), version, false).await?;
 
-    Ok(maps)
+        Some((version.id, drawn.map))
+    }));
+
+    Ok(drawn.await.into_iter().flatten().collect())
 }
 
 /// Starts a draft, which only its author sees.

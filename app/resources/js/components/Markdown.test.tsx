@@ -19,7 +19,7 @@ describe('Markdown', () => {
     it('does nothing with HTML, scripts, pictures and other links', () => {
         const html = drawn(
             '<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\nHello <b onclick="x()">you</b> ' +
-                '![picture](https://example.org/a.png)\n\n[a](javascript:alert(1)) [b](data:text/html,x) [c](/logout)',
+                '![picture](https://example.org/a.png)\n\n[a](javascript:alert(1)) [b](data:text/html,x) [c](/logout) [d](https:/logout)',
         );
 
         for (const part of ['<script', '<img', 'onclick', 'onerror', 'href', 'javascript:', 'example.org']) {
@@ -32,5 +32,21 @@ describe('Markdown', () => {
 
     it('keeps the words of what it does not draw', () => {
         expect(drawn('> said `once`')).toContain('said once');
+    });
+
+    it('draws what is nested too deeply as it was written, instead of failing', () => {
+        for (const text of [
+            `${'>'.repeat(9990)}a`,
+            `${'- '.repeat(4990)}a`,
+            `${'1. '.repeat(3000)}a`,
+            `${'*'.repeat(4999)}a${'*'.repeat(4999)}`,
+            `${'> - '.repeat(2000)}a`,
+        ]) {
+            expect(drawn(text)).toContain('whitespace-pre-wrap');
+        }
+    });
+
+    it('takes a line that separates for what it is', () => {
+        expect(drawn(`**a**\n\n${'-'.repeat(60)}\n\n${'* '.repeat(40)}\n\nb`)).toContain('<strong>');
     });
 });
