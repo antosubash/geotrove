@@ -1,25 +1,25 @@
 /** The texts of maps and stories: headings, bold, italics, lists and links, and nothing that loads or runs anything. */
 
-import { Link } from '@fluxui-dev/react';
 import { Component, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 
 const ALLOWED = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'ul', 'ol', 'li', 'a', 'br'];
 
-/** Only full addresses lead somewhere: not `javascript:`, and not a page of this app. */
+/** Only full addresses lead somewhere: not `javascript:`, and no relative one. */
 const address = (url: string) => (/^(https?:\/\/|mailto:)/i.test(url) ? url : '');
 
 /** The marks of quotes and lists that a line starts with, which alone can nest something in something. */
 const OPENING = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?![^ \t])))*/;
 
 /**
- * Whether drawing a text could nest so deeply that it takes seconds or fails. What is nested is opened at the start of
- * a line, and stays open on the next one only as far as that is indented or marked again, so both are limited. Lines
- * end where Markdown ends them, which is not at every place where a pattern with `m` would.
+ * Whether drawing a text could nest so deeply that the tab crashes. Lists and quotes are opened at the start of a
+ * line, so the marks and the indentation there are limited, and so are marks of emphasis in a row. This does not bound
+ * every kind of nesting: what else is too deep for the stack fails with an error, which `Guard` catches. Lines end
+ * where Markdown ends them, which is not at every place where a pattern with `m` would.
  */
 function tooDeep(text: string): boolean {
     return (
-        /[*_]{32}/.test(text) ||
+        /[*_]{64}/.test(text) ||
         text
             .replace(/^\uFEFF/, '')
             .split(/\r\n?|\n/)
@@ -61,9 +61,10 @@ const components: Components = {
     ),
     a: ({ href, children }) =>
         href ? (
-            <Link href={href} rel="noreferrer nofollow">
+            // Not Flux's link, which opens one to this app, such as a download, as a page of it.
+            <a href={href} rel="noreferrer nofollow" className="font-medium text-zinc-800 underline dark:text-white">
                 {children}
-            </Link>
+            </a>
         ) : (
             <>{children}</>
         ),
@@ -71,7 +72,8 @@ const components: Components = {
 
 export default function Markdown({ text }: { text: string }) {
     return (
-        <div className="flex flex-col gap-3 text-sm text-zinc-600 wrap-anywhere dark:text-zinc-300">
+        // Lists stop moving to the right after a few levels, or a deep one would widen the page of a phone.
+        <div className="flex flex-col gap-3 text-sm text-zinc-600 wrap-anywhere dark:text-zinc-300 [&_:is(ul,ol)_:is(ul,ol)_:is(ul,ol)_:is(ul,ol)]:ps-0">
             {tooDeep(text) ? (
                 <Plain text={text} />
             ) : (

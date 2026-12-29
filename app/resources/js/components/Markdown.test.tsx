@@ -67,4 +67,8 @@ describe('Markdown', () => {
         // A rule of stars or dashes nests nothing, however long.
         expect(drawn(`**a**\n\n${'* '.repeat(30)}\n\n${'-'.repeat(200)}`)).toContain('<strong>');
     });
+
+    it('keeps a signature line from turning a text raw', () => {
+        expect(drawn(`**a**\n\n${'_'.repeat(40)}`)).toContain('<strong>');
+    });
 });
