@@ -50,6 +50,9 @@ pub struct Publishing {
 pub struct Search {
     #[default]
     q: String,
+    /// The collection whose photos the author looks through.
+    #[default]
+    collection: Option<Uuid>,
 }
 
 /// The visitor's own ones, published or not.
@@ -99,6 +102,7 @@ pub async fn show(
     let author = User::find_or_fail(presentation.author_id).await?;
     let sources = presentations::sources(&visitor, &content).await?;
     let maps = presentations::maps(&visitor, &content, &tiles, &files).await?;
+    let photos = presentations::photos(&visitor, &content).await?;
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
     let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
 
@@ -116,6 +120,7 @@ pub async fn show(
             content,
             sources,
             maps,
+            photos,
             is_author,
             can_take_down,
         },
@@ -154,6 +159,21 @@ pub async fn edit(
         let (visitor, content) = (visitor.clone(), content.clone());
         inertia::lazy(async move || presentations::maps(&visitor, &content, &tiles, &files).await)
     };
+    let photos = {
+        let (visitor, content) = (visitor.clone(), content.clone());
+        inertia::lazy(async move || presentations::photos(&visitor, &content).await)
+    };
+    let collections = {
+        let (visitor, words) = (visitor.clone(), search.q.clone());
+        inertia::optional(async move || presentations::collections(&visitor, &words).await)
+    };
+    let photo_choices = {
+        let visitor = visitor.clone();
+        inertia::optional(async move || match search.collection {
+            Some(collection) => presentations::photo_choices(&visitor, collection).await,
+            None => Ok(Value::Null),
+        })
+    };
     let choices = inertia::optional(async move || presentations::choices(&visitor, &search.q).await);
 
     Ok(inertia::render(
@@ -171,6 +191,9 @@ pub async fn edit(
             tables => tables,
             maps => maps,
             choices => choices,
+            photos => photos,
+            collections => collections,
+            photo_choices => photo_choices,
         },
     ))
 }

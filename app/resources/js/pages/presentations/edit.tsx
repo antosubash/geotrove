@@ -2,6 +2,7 @@ import { Badge, Button, Heading, Modal, Text } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import MapEditor from '@/components/MapEditor';
+import type { Collection, PhotoChoices } from '@/components/PhotoChooser';
 import StoryEditor from '@/components/StoryEditor';
 import Status from '@/components/Status';
 import TakeDown from '@/components/TakeDown';
@@ -10,7 +11,7 @@ import type { TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import type { Draft } from '@/lib/map-draft';
-import { kindNames, type PresentationKind, type Source } from '@/lib/presentation';
+import { kindNames, type PresentationKind, type Source, type PhotoAbout } from '@/lib/presentation';
 
 interface Props {
     presentation: { id: string; kind: PresentationKind; revision: number; published_at: string | null };
@@ -21,10 +22,15 @@ interface Props {
     /** The tables that a chart can ask about, by version. */
     tables: Record<string, TableLayer[]>;
     choices?: Source[];
+    /** What is said under each photo of the draft. */
+    photos: Record<string, PhotoAbout>;
+    collections?: Collection[];
+    photo_choices?: PhotoChoices | null;
 }
 
 /** The draft, and what its author can do with it. */
-export default function Edit({ presentation, content, sources, maps, tables, choices }: Props) {
+export default function Edit(props: Props) {
+    const { presentation, content, sources, maps, tables, choices } = props;
     const { status } = usePage().props;
     const url = `/presentations/${presentation.id}`;
     const isMap = presentation.kind === 'map';
@@ -122,6 +128,9 @@ export default function Edit({ presentation, content, sources, maps, tables, cho
                         maps={maps}
                         tables={tables}
                         choices={choices}
+                        photos={props.photos}
+                        collections={props.collections}
+                        photoChoices={props.photo_choices}
                         heading={heading}
                         actions={actions}
                     />

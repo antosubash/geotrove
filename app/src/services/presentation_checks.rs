@@ -13,7 +13,7 @@ use serde_json::error::Category;
 
 use crate::models::meta::MapAt;
 use crate::models::presentation::{Chart, Content, MapLayer, TileKind};
-use crate::models::{DatasetVersion, Meta, PresentationKind, Style};
+use crate::models::{DatasetVersion, Image, Meta, PresentationKind, Style};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::styles;
@@ -137,6 +137,13 @@ pub fn shape(content: &Content, kind: PresentationKind) -> laravel::Result<()> {
     let layers: HashSet<&str> = content.layers.iter().map(|layer| layer.id.as_str()).collect();
     for (index, section) in content.sections.iter().enumerate() {
         text(&mut faults, &format!("sections.{index}.text"), &section.text);
+        if let Some(photo) = &section.photo {
+            title(
+                &mut faults,
+                &format!("sections.{index}.photo.description"),
+                Some(&photo.description),
+            );
+        }
         view(&mut faults, &format!("sections.{index}.view"), section.view);
         if let Some(chart) = &section.chart
             && !can_be_drawn(None, &chart.question)
@@ -323,6 +330,31 @@ pub async fn parts(
                 lang::get!("Only vector data has rows to ask about."),
             ),
             None => faults.add(format!("{place}.version_id"), not_open()),
+        }
+    }
+
+    // As with charts: a photo that is stored like this is not asked about again.
+    let before: Vec<_> = stored.photos().map(|photo| (&photo.id, photo.image_id)).collect();
+    let photos: Vec<_> = content
+        .sections
+        .iter()
+        .enumerate()
+        .filter_map(|(index, section)| Some((index, section.photo.as_ref()?)))
+        .filter(|(_, photo)| !before.contains(&(&photo.id, photo.image_id)))
+        .collect();
+    if !photos.is_empty() {
+        let named = Image::id.is_in(photos.iter().map(|(_, photo)| photo.image_id));
+        let presented: Vec<Uuid> = Image::query()
+            .filter(named & Image::presented_to(visitor))
+            .pluck(Image::id)
+            .await?;
+        for (index, photo) in photos {
+            if !presented.contains(&photo.image_id) {
+                faults.add(
+                    format!("sections.{index}.photo.image_id"),
+                    lang::get!("There is no photo with this id that you can open."),
+                );
+            }
         }
     }
 

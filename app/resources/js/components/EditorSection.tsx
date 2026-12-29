@@ -1,17 +1,19 @@
 /** One section of a story in the draft of its author. */
 
 import { ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/16/solid';
-import { Button, Card, Checkbox, Heading, Select, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Card, Checkbox, Heading, Input, Select, Text, Textarea } from '@fluxui-dev/react';
 import { useRef, useState } from 'react';
 
 import ChartEditor from '@/components/ChartEditor';
+import PhotoChooser, { type Collection, type PhotoChoices } from '@/components/PhotoChooser';
+import StoryPhoto from '@/components/StoryPhoto';
 import PresentationMap, { type DrawnMap } from '@/components/PresentationMap';
 import { kindOf } from '@/lib/chart';
 import { freshQuestion, type TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { newId, viewOf, type ContentSection, type Draft } from '@/lib/map-draft';
-import { mapLayers, type ContentLayer, type Source } from '@/lib/presentation';
+import { mapLayers, type ContentLayer, type PhotoAbout, type Source } from '@/lib/presentation';
 import { cameraOf, layersAt } from '@/lib/story';
 import { firstWords } from '@/lib/story-draft';
 
@@ -24,6 +26,9 @@ type EditorSectionProps = {
     sources: Source[];
     maps: Record<string, MapVersion>;
     tables: Record<string, TableLayer[]>;
+    photos: Record<string, PhotoAbout>;
+    collections?: Collection[];
+    photoChoices?: PhotoChoices | null;
     isOpen: boolean;
     onOpen: (isOpen: boolean) => void;
     /** To this place in the list, from 0. */
@@ -42,7 +47,8 @@ export default function EditorSection(props: EditorSectionProps) {
                 <div className="min-w-0 flex-1">
                     <Heading level={3}>{name}</Heading>
                     <Text size="sm" className="truncate">
-                        {firstWords(section.text) || (section.chart ? t('A chart') : t('Still empty'))}
+                        {firstWords(section.text) ||
+                            (section.chart ? t('A chart') : section.photo ? t('A photo') : t('Still empty'))}
                     </Text>
                 </div>
                 <Button size="sm" aria-expanded={isOpen} onClick={() => onOpen(!isOpen)}>
@@ -70,7 +76,7 @@ export default function EditorSection(props: EditorSectionProps) {
                     icon={TrashIcon}
                     aria-label={t('Remove section :number', { number })}
                     onClick={() => {
-                        const holds = section.text.trim() !== '' || section.chart || section.view;
+                        const holds = section.text.trim() !== '' || section.chart || section.photo || section.view;
                         if (!holds || window.confirm(t('Remove section :number with all that it holds?', { number }))) {
                             onRemove();
                         }
@@ -88,6 +94,7 @@ export default function EditorSection(props: EditorSectionProps) {
                         onChange={(event) => onChange((one) => ({ ...one, text: event.target.value }))}
                     />
                     {props.content.layers.length > 0 && <SectionMap {...props} />}
+                    <SectionPhoto {...props} />
                     <SectionChart {...props} />
                 </>
             )}
@@ -196,6 +203,50 @@ function SectionMap({ section, content, keyOf, sources, maps, onChange }: Editor
                     </div>
                 );
             })}
+        </fieldset>
+    );
+}
+
+/** One photo, from a collection that the author may open. */
+function SectionPhoto({ section, photos, collections, photoChoices, onChange }: EditorSectionProps) {
+    const { photo } = section;
+
+    if (!photo) {
+        return (
+            <PhotoChooser
+                collections={collections}
+                choices={photoChoices}
+                onChoose={(image) =>
+                    onChange((one) => ({ ...one, photo: { id: newId(), image_id: image, description: '' } }))
+                }
+            />
+        );
+    }
+
+    return (
+        <fieldset className="flex min-w-0 flex-col gap-3">
+            <legend className="mb-2 text-sm font-medium text-zinc-800 dark:text-white">{t('Photo')}</legend>
+            <StoryPhoto key={photo.image_id} photo={photo} about={photos[photo.image_id]} size="small" />
+            {photos[photo.image_id]?.is_hidden && (
+                <Text>
+                    {t('Readers do not get this photo now, because it is withheld, reported or not checked again.')}
+                </Text>
+            )}
+            <Input
+                label={t('What is in the photo')}
+                description={t('Read to those who cannot see it.')}
+                maxLength={255}
+                value={photo.description}
+                onChange={(event) =>
+                    onChange((one) => ({
+                        ...one,
+                        photo: one.photo && { ...one.photo, description: event.target.value },
+                    }))
+                }
+            />
+            <Button variant="ghost" className="self-start" onClick={() => onChange((one) => ({ ...one, photo: null }))}>
+                {t('Remove the photo')}
+            </Button>
         </fieldset>
     );
 }

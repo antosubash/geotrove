@@ -1,15 +1,15 @@
-//! Which datasets of a presentation its readers will miss, for its author before it is published.
+//! Which datasets and photos of a presentation its readers will miss, for its author before it is published.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::models::presentation::Content;
-use crate::models::{DatasetVersion, Project, ProjectAccess};
+use crate::models::{DatasetVersion, Image, Project, ProjectAccess};
 use crate::policies::{SeenBy, Visitor};
 
-/// One dataset in a content, and how far it is open.
+/// One dataset in a content, or photos of one collection, and how far it is open.
 #[derive(Debug, Serialize)]
 pub struct Used {
     /// The titles that the author gave the layers and charts from it.
@@ -18,6 +18,10 @@ pub struct Used {
     pub dataset: Option<Named>,
     /// Withdrawn or not released yet, so readers do not get it, however far the dataset is open.
     pub is_held_back: bool,
+    /// Photos of a collection, and not data of a dataset.
+    pub is_photo: bool,
+    /// Their licence does not let everyone have them, however far the collection is open.
+    pub is_licence_closed: bool,
     /// Only for `reaches`: how far a dataset is open is for its owner to know.
     #[serde(skip)]
     seen_by: Option<SeenBy>,
@@ -76,6 +80,8 @@ pub async fn used_in(author: &Visitor, content: &Content) -> laravel::Result<Vec
                     number: version.number,
                 }),
                 is_held_back: version.withdrawn_at.is_some() || version.released_at.is_none(),
+                is_photo: false,
+                is_licence_closed: false,
                 seen_by: Some(version.dataset.seen_by().await?),
                 project_id: version.dataset.project_id,
             },
@@ -83,9 +89,78 @@ pub async fn used_in(author: &Visitor, content: &Content) -> laravel::Result<Vec
                 titles,
                 dataset: None,
                 is_held_back: false,
+                is_photo: false,
+                is_licence_closed: false,
                 seen_by: None,
                 project_id: None,
             },
+        });
+    }
+    used.extend(photos_in(author, content).await?);
+
+    Ok(used)
+}
+
+/// The photos of a content, one entry for all of a collection that reach the same people.
+async fn photos_in(author: &Visitor, content: &Content) -> laravel::Result<Vec<Used>> {
+    let named = content.images();
+    if named.is_empty() {
+        return Ok(Vec::new());
+    }
+    let visible = Image::id.is_in(named) & Image::visible_to(author);
+    let images = Image::query()
+        .with(Image::dataset)
+        .filter(visible.clone())
+        .get()
+        .await?;
+    let presented: Vec<Uuid> = Image::query()
+        .filter(visible & Image::presented_to(author))
+        .pluck(Image::id)
+        .await?;
+    let licensed: Vec<Uuid> = Image::query()
+        .filter(Image::id.is_in(images.iter().map(|image| image.id)) & Image::has_open_licence())
+        .pluck(Image::id)
+        .await?;
+
+    let mut used: Vec<Used> = Vec::new();
+    let mut groups = BTreeSet::new();
+    for id in content.photos().map(|photo| photo.image_id) {
+        let image = images.iter().find(|image| image.id == id);
+        let group = image.map(|image| (image.dataset_id, !presented.contains(&id), !licensed.contains(&id)));
+        // One entry also for all that are gone.
+        if !groups.insert(group) {
+            continue;
+        }
+        let entry = Used {
+            titles: Vec::new(),
+            dataset: None,
+            is_held_back: false,
+            is_photo: true,
+            is_licence_closed: false,
+            seen_by: None,
+            project_id: None,
+        };
+        let Some((image, (_, is_held_back, is_licence_closed))) = image.zip(group) else {
+            used.push(entry);
+            continue;
+        };
+        let seen_by = image.dataset.seen_by().await?;
+        used.push(Used {
+            dataset: Some(Named {
+                id: image.dataset_id,
+                title: image.dataset.title.clone(),
+                number: 0,
+            }),
+            is_held_back,
+            is_licence_closed,
+            // Everyone gets only what others may use.
+            seen_by: Some(if is_licence_closed && seen_by == SeenBy::Everyone {
+                SeenBy::Nobody
+            } else {
+                seen_by
+            }),
+            project_id: image.dataset.project_id,
+            ..entry
         });
     }
 

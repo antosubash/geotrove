@@ -699,6 +699,12 @@ impl Image {
         }
     }
 
+    /// The photos that a map, a story or a dashboard can show to this visitor: those that they may open and that
+    /// nothing hides from others. So one that is withheld, reported or not checked again is gone for its owner too.
+    pub fn presented_to(visitor: &Visitor) -> Condition {
+        Self::visible_to(visitor) & Self::open_to_named()
+    }
+
     /// The photos this visitor may check, cover, withhold and place. An editor gets only those that a program has
     /// covered. The photos of an archive that is still being stored may disappear again.
     fn checked_by(visitor: &Visitor) -> Condition {

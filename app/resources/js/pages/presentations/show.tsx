@@ -15,7 +15,7 @@ import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { day } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
-import { mapLayers, type ContentLayer, type PresentationKind, type Source } from '@/lib/presentation';
+import { mapLayers, type ContentLayer, type PresentationKind, type Source, type PhotoAbout } from '@/lib/presentation';
 import type { ReadSection } from '@/lib/story';
 
 interface Props {
@@ -37,12 +37,14 @@ interface Props {
     sources: Source[];
     /** What the map draws, by version. */
     maps: Record<string, MapVersion>;
+    /** What is said under each photo, by its id. */
+    photos: Record<string, PhotoAbout>;
     is_author: boolean;
     can_take_down: boolean;
 }
 
 /** What is published, for its readers. */
-export default function Show({ presentation, content, sources, maps, is_author, can_take_down }: Props) {
+export default function Show({ presentation, content, sources, maps, photos, is_author, can_take_down }: Props) {
     const { status } = usePage().props;
     const { project } = presentation;
 
@@ -76,6 +78,7 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                         content={content}
                         maps={maps}
                         sources={sources}
+                        photos={photos}
                     />
                 ) : (
                     <PresentationCharts id={presentation.id} content={content} />

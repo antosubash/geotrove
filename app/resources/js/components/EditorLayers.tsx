@@ -96,7 +96,17 @@ export default function EditorLayers({ layers, sources, maps, keyOf, onChange }:
                                         />
                                     </div>
                                     {!source && (
-                                        <Text>{t(whyMissing({ titles: [], dataset: null, is_held_back: false }))}</Text>
+                                        <Text>
+                                            {t(
+                                                whyMissing({
+                                                    titles: [],
+                                                    dataset: null,
+                                                    is_held_back: false,
+                                                    is_photo: false,
+                                                    is_licence_closed: false,
+                                                }),
+                                            )}
+                                        </Text>
                                     )}
                                     <Input
                                         label={t('Name on the map')}
