@@ -16,7 +16,9 @@ export function useAskBeforeLeaving(active: boolean, question: string): () => vo
         stopped.current = false;
         const leave = () => stopped.current || window.confirm(question);
         // The browser words this question itself, for closing and reloading.
-        const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+        const unload = (event: BeforeUnloadEvent) => {
+            if (!stopped.current) event.preventDefault();
+        };
         window.addEventListener('beforeunload', unload);
         // Links inside the app do not unload anything, so they are asked about here.
         const stopAsking = router.on('before', (event) => {

@@ -1,0 +1,191 @@
+/** A draft of a map while its author works on it: what they can do with it, and how it is saved. */
+
+import type { MapVersion } from '@/lib/dataset-map';
+import type { ContentLayer, Source } from '@/lib/presentation';
+
+/** A content as the draft holds it. The server refuses fields that it does not know, so all are sent back. */
+export interface Draft {
+    title: string;
+    summary: string;
+    layers: ContentLayer[];
+    view: MapVersion['bounds'] | null;
+    sections?: unknown[];
+    tiles?: unknown[];
+}
+
+/** What the server says to a changed draft. */
+export type Answer =
+    | { kind: 'saved'; revision: number; content: Draft }
+    /** Changed elsewhere since it was opened. */
+    | { kind: 'changed' }
+    | { kind: 'refused'; errors: Record<string, string> }
+    /** The server answered that it could not do it. */
+    | { kind: 'failed' };
+
+export interface Saving {
+    content: Draft;
+    /** Only when this is `saved` has the server all of the content. */
+    state: 'saved' | 'saving' | 'retrying' | 'changed' | 'refused';
+    /** Why the content was refused. */
+    errors: string[];
+}
+
+/** How long the author has to stop for, and how long a failed request waits. */
+const PAUSE = 800;
+const AGAIN = 5000;
+
+/**
+ * Saves a draft as it changes, one request at a time. What changes meanwhile goes with the next one, and nothing that
+ * the author did is replaced by the answer: only new layers take the ids that the server gave them.
+ */
+export function createSaver({
+    content,
+    revision,
+    send,
+    onSaved,
+}: {
+    content: Draft;
+    revision: number;
+    /** Throws if no answer came, so that nobody knows whether the server has the content. */
+    send: (content: Draft, revision: number) => Promise<Answer>;
+    /** Hears of each content that the server has stored, and its revision. */
+    onSaved?: (content: Draft, revision: number) => void;
+}) {
+    let saving: Saving = { content, state: 'saved', errors: [] };
+    let stored = content;
+    let base = revision;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
+    let stopped = false;
+    // Sent without an answer. It goes again as it was, so that the server can tell that it has it already.
+    let unanswered: Draft | undefined;
+    const listeners = new Set<() => void>();
+    // By the id from the server, what the page called the layer before.
+    const keys = new Map<string, string>();
+
+    const set = (next: Partial<Saving>) => {
+        saving = { ...saving, ...next };
+        listeners.forEach((listener) => listener());
+    };
+    const later = (wait: number) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void save(), wait);
+    };
+
+    const save = async () => {
+        clearTimeout(timer);
+        if (stopped || busy || saving.state === 'changed') return;
+        if (!unanswered && saving.content === stored) return;
+        busy = true;
+        const sent = unanswered ?? saving.content;
+        let answer: Answer;
+        try {
+            answer = await send(sent, base);
+        } catch {
+            busy = false;
+            if (stopped) return;
+            unanswered = sent;
+            set({ state: 'retrying' });
+            later(AGAIN);
+            return;
+        }
+        busy = false;
+        if (stopped) return;
+        unanswered = undefined;
+
+        if (answer.kind === 'failed') {
+            // What was changed meanwhile may be what puts it right, so it goes next.
+            set({ state: 'retrying' });
+            later(AGAIN);
+        } else if (answer.kind === 'changed') {
+            set({ state: 'changed', errors: [] });
+        } else if (answer.kind === 'refused') {
+            // What was changed meanwhile may be what puts it right.
+            if (saving.content === sent) set({ state: 'refused', errors: [...new Set(Object.values(answer.errors))] });
+            else later(PAUSE);
+        } else {
+            base = answer.revision;
+            const names = new Map(sent.layers.map((layer, index) => [layer.id, answer.content.layers[index].id]));
+            names.forEach((name, id) => {
+                if (name !== id) keys.set(name, keys.get(id) ?? id);
+            });
+            const unchanged = saving.content === sent;
+            const current = unchanged
+                ? answer.content
+                : {
+                      ...saving.content,
+                      layers: saving.content.layers.map((layer) => ({ ...layer, id: names.get(layer.id) ?? layer.id })),
+                  };
+            stored = unchanged ? current : answer.content;
+            set({ content: current, state: unchanged ? 'saved' : 'saving', errors: [] });
+            onSaved?.(answer.content, answer.revision);
+            if (!unchanged) later(PAUSE);
+        }
+    };
+
+    return {
+        get: () => saving,
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        },
+        change: (update: (content: Draft) => Draft) => {
+            const next = update(saving.content);
+            if (next === saving.content) return;
+            if (saving.state === 'changed') {
+                set({ content: next });
+            } else {
+                set({ content: next, state: saving.state === 'retrying' ? 'retrying' : 'saving', errors: [] });
+                later(PAUSE);
+            }
+        },
+        /** Saves at once what waits, as when the network is back. */
+        flush: () => void save(),
+        /** For a page that is there, again after `stop`. */
+        start: () => void (stopped = false),
+        /** For a page that has gone: what its author left unsaved is not sent behind their back. */
+        stop: () => {
+            stopped = true;
+            clearTimeout(timer);
+        },
+        /** What the page calls a layer, which stays the same when the server gives it an id. */
+        key: (id: string) => keys.get(id) ?? id,
+    };
+}
+
+let added = 0;
+
+/** A new layer of a dataset, as the dataset looks. */
+export function layerFor({ version_id }: Source): ContentLayer {
+    added += 1;
+
+    return {
+        id: `new-${added}`,
+        version_id,
+        title: null,
+        style: null,
+        opacity: 1,
+        shown: true,
+        variable: 0,
+        step: 0,
+        off: [],
+    };
+}
+
+/** The list with one entry at another place. The same list if there is no such place. */
+export function moved<T>(list: T[], from: number, to: number): T[] {
+    if (to < 0 || to >= list.length || from === to) return list;
+    const next = [...list];
+    next.splice(to, 0, ...next.splice(from, 1));
+
+    return next;
+}
+
+/** What is on the screen, as a view of a content: a map can be moved around the world and beyond the poles. */
+export function viewOf([west, south, east, north]: MapVersion['bounds']): MapVersion['bounds'] {
+    const latitude = (value: number) => Math.min(90, Math.max(-90, value));
+    if (east - west >= 360) return [-180, latitude(south), 180, latitude(north)];
+    const turns = 360 * Math.ceil(((west + east) / 2 - 180) / 360);
+
+    return [west - turns, latitude(south), east - turns, latitude(north)];
+}

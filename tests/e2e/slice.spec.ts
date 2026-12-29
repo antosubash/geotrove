@@ -331,7 +331,7 @@ async function fits(page: Page, path: string) {
     await accessible(page);
 }
 
-/** Makes a draft and publishes it in a project of its own. Nothing in the menu leads there yet. */
+/** Makes a draft and publishes it in a project of its own. */
 async function makesAMap(page: Page) {
     await page.goto('/projects');
     await page.getByLabel('Name').fill('Snow');
