@@ -39,6 +39,10 @@ pub struct Project {
     pub name: String,
     pub owner_id: u64,
     pub access: ProjectAccess,
+    /// What it is about, in Markdown.
+    pub about: Option<String>,
+    /// Shown first on its page, while it is published in this project.
+    pub leading_presentation_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

@@ -58,6 +58,7 @@ async function sends(page: Page, dataset: string) {
     await page.getByLabel('Name').fill('Lakes');
     await page.getByRole('button', { name: 'Create project' }).click();
     await expect(page.getByRole('heading', { name: 'Lakes', level: 1 })).toBeVisible();
+    await page.getByText('Settings and members').click();
     await page.getByRole('radio', { name: 'Everyone' }).click();
     await page.getByRole('button', { name: 'Save access' }).click();
     await expect(page.getByRole('status')).toHaveText('Saved.');

@@ -13,7 +13,7 @@ use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use support::levels::open;
 use support::raster::{LATITUDE, LONGITUDE, ZOOM, elevation, raster_version};
-use support::{People, comparable, people, tile_at, version_with, ways_to_ask};
+use support::{People, comparable, people, tag, tile_at, version_with, ways_to_ask};
 
 const ORIGINAL: &str = "../tests/data/elevation-float32.tif";
 
@@ -219,14 +219,6 @@ async fn a_shared_link_names_only_what_guests_can_open(app: Application) -> lara
 }
 
 /// The content of a tag for shared links, as it stands in the page.
-fn tag(page: &TestResponse, name: &str) -> String {
-    let page = page.text();
-    let (_, rest) = page
-        .split_once(&format!("property=\"{name}\" content=\""))
-        .unwrap_or_else(|| panic!("no {name}: {page}"));
-    rest.split_once('"').expect("an end").0.to_owned()
-}
-
 fn per_minute(limit: u32) -> NonZeroU32 {
     NonZeroU32::new(limit).unwrap()
 }
