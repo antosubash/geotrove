@@ -144,6 +144,14 @@ async fn a_colour_image_of_wide_values_hides_where_all_its_bands_hold_the_value(
             assert_eq!(rgba[3], 0, "{value}");
         }
     }
+
+    // Where one band holds another value, the pixel stays.
+    let mut other = three_bands.to_vec();
+    other.extend(["-scale_3", "0", "60000", "1", "60001"]);
+    let (_dir, _, file) = changed("satellite-red-uint16.tif", "gdal_translate", &other, HAS_NODATA);
+    let cog = open(&file).await;
+    let drawn = drawn_pixels(&cog, &file, &style).await;
+    assert!(drawn.iter().any(|(value, rgba)| *value == hidden && rgba[3] == 255));
 }
 
 #[tokio::test]

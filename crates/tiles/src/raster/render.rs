@@ -67,7 +67,8 @@ pub fn render(window: &Window, style: &Style) -> Vec<u8> {
             continue;
         }
         let colour = match (values, &window.palette) {
-            // A colour image is hidden where all its bands hold the value, such as a black border.
+            // Where all drawn bands hold the value, such as the black border of an image with more
+            // than 8 bits. Images of 8-bit colours take no style.
             (values, _)
                 if !window.colours
                     && style
