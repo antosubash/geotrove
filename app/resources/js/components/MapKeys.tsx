@@ -5,7 +5,7 @@ import { Checkbox, Text } from '@fluxui-dev/react';
 import { Scale } from '@/components/DatasetMap';
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import type { MapLayer } from '@/lib/dataset-map';
-import { t } from '@/lib/i18n';
+import { formats, t } from '@/lib/i18n';
 import { missingShapes } from '@/lib/missing-shapes';
 
 type MapKeysProps = {
@@ -39,6 +39,9 @@ export default function MapKeys({ layers, zoom, onChange }: MapKeysProps) {
     );
 }
 
+/** A value of a file without the noise of its last digits. */
+const readable = (value: number) => value.toLocaleString(formats(), { maximumSignificantDigits: 6 });
+
 /** What the colours of one layer mean. A raster in its own colours needs no word. */
 function Key({
     layer: { version, off = [] },
@@ -63,8 +66,8 @@ function Key({
             {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
             {version.kind === 'raster' && style?.type !== 'classes' && range && (
                 <Scale
-                    min={style?.type === 'ramp' ? style.min : range.min}
-                    max={style?.type === 'ramp' ? style.max : range.max}
+                    min={readable(style?.type === 'ramp' ? style.min : range.min)}
+                    max={readable(style?.type === 'ramp' ? style.max : range.max)}
                     ramp={version.ramp ? (style?.type === 'ramp' ? style.ramp : 'viridis') : null}
                 />
             )}
