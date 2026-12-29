@@ -14,6 +14,7 @@ use crate::models::{
     AccessLog, Action, Dataset, DatasetKind, Deed, Details, Grant, Invitation, Project, Proposal, User, Way,
 };
 use crate::services::access_requests;
+use crate::services::fair_queue;
 use crate::services::institute_brand;
 use crate::services::language;
 use crate::services::reviews;
@@ -53,6 +54,7 @@ pub async fn hand_over(admin: &User, dataset_id: Uuid, next: &User) -> laravel::
         })
         .await?;
         access_requests::end_lost(dataset_id).await?;
+        fair_queue::send_for_after_commit([old.id, next.id]).await?;
         reviews::end(dataset_id).await?;
         // An owner needs no grant, and one that is left would outlast the next move.
         Grant::query()

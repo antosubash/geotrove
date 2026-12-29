@@ -15,12 +15,13 @@ use laravel::{db, storage};
 use md5::{Digest, Md5};
 use tokio::sync::Mutex;
 
-use crate::jobs::{ConvertVersion, ImportZenodo, TellAboutFile, import_zenodo};
+use crate::jobs::TellAboutFile;
 use crate::models::{Attachment, Dataset, DatasetKind, DatasetVersion, Kind, Status, User, ZenodoImport};
+use crate::services::fair_queue::{self, Work};
 use crate::services::large_files::{self, LargeFiles, PART_SIZE};
 use crate::services::zenodo::{File, Record, Trouble, Zenodo};
 use crate::services::zenodo_bundle::{self, Shapefile};
-use crate::services::{details, hex, lost_jobs, storage_use, uploads};
+use crate::services::{details, hex, storage_use, uploads};
 use crate::validation::Lines;
 
 /// How long a title, a licence and the name of an original may be.
@@ -148,7 +149,7 @@ pub async fn start(
             .await?;
         }
 
-        ImportZenodo { version_id: id }.dispatch().await?;
+        fair_queue::send_after_commit(Work::Import, id).await?;
 
         Ok(dataset)
     })
@@ -238,7 +239,7 @@ pub async fn run(zenodo: &Zenodo, files: &LargeFiles, version_id: Uuid) -> larav
             .filter(ZenodoImport::version_id.eq(version_id))
             .delete()
             .await?;
-        ConvertVersion { version_id }.dispatch().await?;
+        fair_queue::send_after_commit(Work::Convert, version_id).await?;
 
         Ok(())
     })
@@ -323,12 +324,7 @@ async fn remove_files(files: &LargeFiles, version: &DatasetVersion) -> laravel::
 
 /// Sends a new job for each import that waits for one in vain. Returns how many.
 pub async fn send_again() -> laravel::Result<usize> {
-    let versions = lost_jobs::versions(Status::Importing, import_zenodo::NAME).await?;
-    for &version_id in &versions {
-        ImportZenodo { version_id }.dispatch().await?;
-    }
-
-    Ok(versions.len())
+    fair_queue::send_lost(Work::Import).await
 }
 
 pub async fn attachments_of(version_id: Uuid) -> laravel::Result<Vec<Attachment>> {

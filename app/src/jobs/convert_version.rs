@@ -4,7 +4,7 @@ use std::pin::pin;
 
 use laravel::container::Inject;
 use laravel::prelude::*;
-use laravel::queue::{Attempt, Queueable, job};
+use laravel::queue::{Attempt, IntoMiddleware, Queueable, job};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::{db, task};
@@ -14,6 +14,7 @@ use crate::jobs::{CoverPhotos, TellAboutFile};
 use crate::models::meta::RasterMeta;
 use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, features_name, features_rows_name, table_name};
 use crate::services::converter::{self, Ended};
+use crate::services::fair_queue::{self, Work, then_the_next};
 use crate::services::images::{self, Imported};
 use crate::services::large_files::LargeFiles;
 use crate::services::scratch::{self, Scratch, Space};
@@ -54,6 +55,10 @@ enum Outcome {
 impl ConvertVersion {
     fn unique_id(&self) -> Uuid {
         self.version_id
+    }
+
+    fn middleware(&self) -> impl IntoMiddleware {
+        then_the_next(Work::Convert, self.version_id)
     }
 
     pub async fn handle(
@@ -136,6 +141,7 @@ impl ConvertVersion {
             }
             TellAboutFile { version_id: id }.dispatch().await?;
         }
+        fair_queue::when_ended(Work::Convert, id).await;
         // The hourly clean-up tries again.
         images::clean_up(Some(id)).await.unwrap_or_else(laravel::report);
 

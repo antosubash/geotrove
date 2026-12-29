@@ -5,9 +5,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::{db, lang, storage};
 
-use crate::jobs::ConvertVersion;
 use crate::models::{Dataset, DatasetKind, DatasetVersion, Kind, Status};
 use crate::policies::Visitor;
+use crate::services::fair_queue::{self, Work};
 use crate::services::large_files::{self, LargeFiles, Part};
 use crate::services::storage_use;
 
@@ -151,7 +151,7 @@ pub async fn complete(files: &LargeFiles, by: Option<&Visitor>, version: &Datase
         // Also when it was converting already, in case the app stopped before it could send the job. The queue takes
         // only one per version.
         if version.status == Status::Converting {
-            ConvertVersion { version_id: version.id }.dispatch().await?;
+            fair_queue::send_after_commit(Work::Convert, version.id).await?;
         }
         Ok(Some(version.status))
     })

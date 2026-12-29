@@ -190,6 +190,32 @@ failed_dataset=$(dataset Failed)
 sql "INSERT INTO dataset_versions (id, dataset_id, number, kind, status, original_key, original_name, size_bytes, created_at, updated_at)
      VALUES ('$failed_dataset', '$failed_dataset', 1, 'raster', 'failed', 'originals/$failed_dataset/source.tif', 'gone.tif', 7, now(), now());
      INSERT INTO zenodo_imports (version_id, record_id, checksum) VALUES ('$failed_dataset', 1, '')" >/dev/null
+map_files() {
+    storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
+    storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
+    # europe.gpkg has two layers, so this is the last table.
+    storage cat "storage:geotrove/derived/$vector/table-1.parquet" | sha256sum
+}
+maps=$(map_files)
+
+# A raster tile wholly inside the elevation data, and the one vector tile that shows the whole world.
+raster_tile=/versions/$raster/raster/11/1112/708
+vector_tile=/versions/$vector/vector/0/0/0
+# A 204 would mean that nothing was drawn.
+tile() { expect 200 owner GET "$1" && [ -s "$work/body" ] && cp "$work/body" "$2"; }
+tile "$raster_tile" "$work/raster.tile"
+tile "$vector_tile" "$work/vector.tile"
+
+seed_features
+
+# This one is deleted while a backup runs.
+doomed_dataset=$(dataset Doomed)
+doomed=$(upload "$doomed_dataset" tests/data/elevation-float32.tif)
+converted "$doomed"
+
+# These would work on the unfinished versions below, whose files or records do not exist, and note that they failed.
+docker compose stop convert-worker import-worker >/dev/null
+
 # What an attempt to store photos leaves when the backup runs during it: files that no row names, of a photo
 # that was dropped, of an older run, and of an archive that is still being stored.
 strays=(
@@ -228,23 +254,6 @@ done
 for key in "${kept[@]}"; do
     storage rcat "storage:geotrove/$key" <tests/data/elevation-float32.tif
 done
-map_files() {
-    storage cat "storage:geotrove/derived/$raster/raster.tif" | sha256sum
-    storage cat "storage:geotrove/derived/$vector/vector.pmtiles" | sha256sum
-    # europe.gpkg has two layers, so this is the last table.
-    storage cat "storage:geotrove/derived/$vector/table-1.parquet" | sha256sum
-}
-maps=$(map_files)
-
-# A raster tile wholly inside the elevation data, and the one vector tile that shows the whole world.
-raster_tile=/versions/$raster/raster/11/1112/708
-vector_tile=/versions/$vector/vector/0/0/0
-# A 204 would mean that nothing was drawn.
-tile() { expect 200 owner GET "$1" && [ -s "$work/body" ] && cp "$work/body" "$2"; }
-tile "$raster_tile" "$work/raster.tile"
-tile "$vector_tile" "$work/vector.tile"
-
-seed_features
 
 # --- Backups --------------------------------------------------------------------------------------
 
@@ -276,9 +285,6 @@ check "the backup passes its check" bash scripts/restore.sh --check "$backup"
 check "a second backup into the same folder succeeds" bash scripts/backup.sh "$backup"
 
 # A dataset and a photo are deleted after the database was dumped and before their files are copied.
-doomed_dataset=$(dataset Doomed)
-doomed=$(upload "$doomed_dataset" tests/data/elevation-float32.tif)
-converted "$doomed"
 mkdir "$work/bin"
 real=$(command -v docker)
 cat >"$work/bin/docker" <<SHIM
