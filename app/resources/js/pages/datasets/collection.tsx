@@ -24,6 +24,8 @@ import { licenceName } from '@/lib/licence';
 import type { Photos } from '@/lib/photos';
 import type { AgreedAccess, Offered } from '@/lib/project';
 import type { ReportForm } from '@/lib/reports';
+import type { Totals } from '@/lib/usage';
+import UsageTotals from '@/components/UsageTotals';
 import type { Uploads } from '@/lib/dataset-page';
 
 interface Props {
@@ -35,6 +37,7 @@ interface Props {
     report_form: ReportForm | null;
     /** How many reports about photos this person has to decide about here. */
     reports: number;
+    usage: Totals;
     dataset: { id: string; title: string; description: string; licence: string; owner: string } & Details;
     is_owner: boolean;
     can_edit: boolean;
@@ -65,6 +68,7 @@ export default function Collection({
     can_contact,
     report_form,
     reports,
+    usage,
     photos,
     keep_originals,
     originals_ending,
@@ -177,6 +181,7 @@ export default function Collection({
                     {/* Last, so that what it says after copying moves nothing. */}
                     <CopyLink path={url.split('?')[0]!} />
                 </div>
+                <UsageTotals datasetId={dataset.id} usage={usage} />
 
                 {can_edit && (
                     <>

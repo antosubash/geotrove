@@ -28,6 +28,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A dataset page copies its own address with one button.
 - The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude on WGS 84.
 - People mark datasets as favourites and find them again in their list of datasets.
+- Owners see how often their datasets were opened and downloaded in each month, everyone sees the totals of public ones, and administrators those of the whole system.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.

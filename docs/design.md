@@ -151,6 +151,7 @@ Release 1 has six screens:
 - **Upload:** drop a file, watch the conversion, complete the details.
 - **Style editor:** colours, value range, labels and popups, saved as the default view.
 - **Sharing:** the access levels, people, end dates and the access log.
+- **Usage:** how often a dataset was opened and downloaded in each month, counted each night from the access log, without names. Everyone sees the totals of a public dataset, its owner sees each month, and administrators see the whole system.
 - **Administration:** accounts, groups, storage use, failed conversions and warnings about faults: a nearly full disk, a failed or missing backup, stuck or failing conversions and emails that cannot be sent. Administrators get an email too, except about email.
 
 ## Languages

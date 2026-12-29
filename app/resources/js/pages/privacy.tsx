@@ -194,6 +194,11 @@ export default function Privacy({ notice }: { notice: string | null }) {
                                 'When an administrator looks at a reported photo that they could not see otherwise, the log keeps their name and email address and the name of the file.',
                             )}
                         </Fact>
+                        <Fact>
+                            {t(
+                                'If a search engine asks, the line says so, without its name. The software counts from this log how often each dataset was opened and downloaded on each day, without any names. The owner sees those numbers, everyone who can open a public dataset sees its totals, and administrators see only the totals of all datasets.',
+                            )}
+                        </Fact>
                         <Fact>{t('The software deletes no lines from this log by itself, however old they are.')}</Fact>
                     </Part>
                     <Part title={t('Your visits')}>

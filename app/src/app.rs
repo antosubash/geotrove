@@ -7,7 +7,7 @@ use laravel::{Application, inertia, lang};
 
 use crate::config::mail::MAILER;
 use crate::config::network::Network;
-use crate::http::middleware::{HandleInertiaRequests, localize, require_two_step};
+use crate::http::middleware::{HandleInertiaRequests, localize, mark_robots, require_two_step};
 use crate::routes;
 use crate::services::accounts::Accounts;
 use crate::services::institute_brand;
@@ -79,6 +79,7 @@ pub fn configure() -> ApplicationBuilder {
             // Not `X-Forwarded-Host`: many web servers pass it on from the visitor, who could then
             // choose the host in the links of our emails.
             middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
+            middleware.append(mark_robots);
             // A style names layers, columns and values of a file, which match only with their spaces.
             middleware.replace(TrimStrings::except([
                 "layers.*.layer",

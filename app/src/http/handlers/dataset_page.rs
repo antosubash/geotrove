@@ -26,6 +26,7 @@ use crate::services::shares::Shares;
 use crate::services::sizes::readable_size;
 use crate::services::storage_use::Allowance;
 use crate::services::tiles::Tiles;
+use crate::services::usage;
 use crate::services::{facts, map, openness, originals, reports, uploads, versions};
 use crate::settings::{self, UploadLimit};
 
@@ -90,6 +91,7 @@ pub async fn of(
             "file" => file(&rights, ready, withdrawn, tiles, files).await?,
             "uploads" => upload(&rights, &dataset, &owner, latest).await?,
             "owner" => for_owner(&rights, shares),
+            "usage" => totals_for(&rights, &dataset).await?,
         },
     ))
 }
@@ -217,6 +219,19 @@ fn for_owner(rights: &Rights, shares: Shares) -> Option<Value> {
     })
 }
 
+/// How often the dataset was used: everyone who opens a public one is told, and the owner of any, who can also see each
+/// month.
+async fn totals_for(rights: &Rights, dataset: &Dataset) -> laravel::Result<Option<Value>> {
+    if !rights.is_owner && !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await? {
+        return Ok(None);
+    }
+    let usage::Totals { opens, downloads } = usage::totals(dataset.id).await?;
+
+    Ok(Some(
+        json!({ "opens": opens, "downloads": downloads, "by_month": rights.is_owner }),
+    ))
+}
+
 /// Puts the title and the description into the head of the page, where a chat or a social network finds them for a
 /// link. Only if guests can read them here too, whoever asks: a page that its owner saves or forwards tells nothing.
 async fn name_in_shared_links(dataset: &Dataset) -> laravel::Result<()> {
@@ -277,6 +292,8 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
         None
     };
 
+    let usage = totals_for(&rights, dataset).await?;
+
     Ok(inertia::render(
         "datasets/collection",
         props! {
@@ -291,6 +308,7 @@ pub async fn collection(auth: &Auth<User>, dataset: &Dataset, request: &Request)
             "keep_originals" => is_owner.then_some(dataset.keep_originals),
             originals_ending,
             "uploads" => upload(&rights, dataset, &owner, latest).await?,
+            usage,
             "project" => shares.project,
             "seen_by" => shares.seen_by,
             "agreed_access" => shares.agreed_access,
