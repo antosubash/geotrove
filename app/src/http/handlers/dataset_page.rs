@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::http::handlers::{datasets, exports};
-use crate::models::{AccessLog, Dataset, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::access_requests;
 use crate::services::catalog;
@@ -292,7 +292,9 @@ async fn programs(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Optio
 
 /// The address of its map for other websites, which only a public dataset with a file to show has.
 async fn embed(dataset: &Dataset) -> laravel::Result<Option<String>> {
-    if !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?
+    // Photos have a map of their own.
+    if dataset.kind == DatasetKind::Images
+        || !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?
         || DatasetVersion::newest_offered(dataset.id).await?.is_none()
     {
         return Ok(None);

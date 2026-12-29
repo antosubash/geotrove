@@ -181,7 +181,7 @@ export default function DatasetMap({
                     pinned
                         ? 'pinned-map pin:sticky pin:top-0 pin:z-10'
                         : embedded
-                          ? 'relative min-h-48 flex-1'
+                          ? 'flex min-h-48 flex-1 flex-col'
                           : undefined
                 }
             >
@@ -189,7 +189,7 @@ export default function DatasetMap({
                     ref={element}
                     role="region"
                     aria-label={t('Map of the dataset')}
-                    className={`${embedded ? '!absolute inset-0' : 'h-[60dvh] min-h-72'} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
+                    className={`${embedded ? 'flex-1' : 'h-[60dvh] min-h-72'} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 ${
                         // Tall enough for the map's own buttons.
                         pinned ? 'pin:h-56 pin:min-h-0' : ''
                     }`}

@@ -1,6 +1,6 @@
 //! The map of a public dataset, for other websites. It never matters who asks.
 
-use laravel::axum::http::{Method, header};
+use laravel::axum::http::Method;
 use laravel::container::Inject;
 use laravel::http::Response;
 use laravel::lang;
@@ -93,9 +93,8 @@ pub async fn values(
     Params(asked): Params<(Uuid, f64, f64)>,
     files: Inject<LargeFiles>,
     request: Request,
-) -> laravel::Result<Response> {
+) -> laravel::Result<Json<Value>> {
     let asker = format!("network:{}", request.ip_network());
-    let answer = page_values::read(&anyone(), &asker, asked, files, request).await?;
 
-    Ok(Response::new(answer).with_header(header::CACHE_CONTROL, "private, no-cache"))
+    page_values::read(&anyone(), &asker, asked, files, request).await
 }

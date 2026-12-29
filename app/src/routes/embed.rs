@@ -1,3 +1,4 @@
+use laravel::http::middleware::CacheHeaders;
 use laravel::prelude::*;
 
 use crate::http::handlers::embed;
@@ -13,6 +14,8 @@ pub fn routes(route: &mut Router) {
             route.get("/versions/{version}/raster/{z}/{x}/{y}", embed::raster);
             route.get("/versions/{version}/vector/{z}/{x}/{y}", embed::vector);
         });
-        route.get("/versions/{version}/values/{longitude}/{latitude}", embed::values);
+        route
+            .get("/versions/{version}/values/{longitude}/{latitude}", embed::values)
+            .middleware(CacheHeaders::new().private().no_cache());
     });
 }
