@@ -101,7 +101,15 @@ required_files() {
             if ($at["kind"] == "images") { if (status != "ready") unfinished[id] = 1; next }
             needed[id] = needed[id] id "\t" $at["original_key"] "\t" $at["size_bytes"] "\n"
             if (status == "ready") {
-                needed[id] = needed[id] id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-\n"
+                # A NetCDF file has a map for each variable and time step, counted in "maps".
+                if (match($at["meta"], /"maps": \[[0-9, ]+\]/)) {
+                    variables = split(substr($at["meta"], RSTART + 9, RLENGTH - 10), steps, ", ")
+                    for (variable = 1; variable <= variables; variable++)
+                        for (step = 0; step < steps[variable]; step++)
+                            needed[id] = needed[id] id "\tderived/" id "/raster-" variable - 1 "-" step ".tif\t-\n"
+                } else {
+                    needed[id] = needed[id] id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-\n"
+                }
                 # Versions that were converted earlier have no tables, and their facts no count of them.
                 if (match($at["meta"], /"tables": [0-9]+/)) {
                     tables = substr($at["meta"], RSTART + 10, RLENGTH - 10) + 0

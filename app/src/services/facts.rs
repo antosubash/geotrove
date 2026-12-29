@@ -41,6 +41,10 @@ fn of_raster(raster: &RasterMeta) -> Value {
         "typical_range": [raster.min, raster.max],
     });
     if let Some(series) = &raster.series {
+        // Each variable has a range of its own.
+        if let Some(facts) = facts.as_object_mut() {
+            facts.remove("typical_range");
+        }
         facts["variable_count"] = json!(series.variables.len());
         // In the order of their numbers, which a question about one map names.
         facts["variables"] = series.variables.iter().take(VARIABLES).map(of_variable).collect();
@@ -56,6 +60,7 @@ fn of_variable(variable: &Variable) -> Value {
         "title": text(&variable.title),
         "unit": variable.unit.as_ref().map(text),
         "level": variable.level.as_ref().map(text),
+        "typical_range": [variable.min, variable.max],
         "times": variable.times.iter().map(|time| time.as_ref().map(text)).collect::<Vec<_>>(),
     })
 }

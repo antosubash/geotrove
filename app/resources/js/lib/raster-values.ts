@@ -104,13 +104,13 @@ async function valuesAt(
 
 /** Names and texts for the popup. */
 export function described(answer: Values, style: Style | null): Record<string, string> {
-    const { title, level, time } = answer;
+    const { title, time } = answer;
     if (title === undefined) {
         return bandsOf(answer, style);
     }
 
     return {
-        [t('Variable')]: [title, level].filter(Boolean).join(', '),
+        [t('Variable')]: title,
         ...(time ? { [t('Time step')]: time } : {}),
         ...bandsOf(answer, style),
     };

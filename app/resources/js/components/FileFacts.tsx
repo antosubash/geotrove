@@ -67,9 +67,9 @@ function Variables({ variables, count }: { variables: NonNullable<RasterFacts['v
                 {t('Variables (:count)', { count: number(count) })}
             </summary>
             <ul className="mt-2 flex flex-col gap-1">
-                {variables.map(({ title, level, unit, times }, index) => (
+                {variables.map(({ title, unit, times }, index) => (
                     <li key={index} className="wrap-anywhere">
-                        {[title, level, unit].filter(Boolean).join(', ')}
+                        {[title, unit].filter(Boolean).join(', ')}
                         {times[0] && ` · ${period(times)}`}
                     </li>
                 ))}

@@ -11,6 +11,7 @@ use laravel::{db, task};
 use serde_json::{Value, json};
 
 use crate::jobs::{CoverPhotos, TellAboutFile};
+use crate::models::meta::RasterMeta;
 use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, table_name};
 use crate::services::converter::{self, Ended};
 use crate::services::images::{self, Imported};
@@ -304,8 +305,20 @@ async fn store(
     for (name, output) in maps.iter().zip(&outputs) {
         files.store_file(&version.map_key(name), output).await?;
     }
-    if version.kind == Kind::Vector {
-        value["tables"] = json!(tables.len());
+    match &meta {
+        Meta::Vector(_) => value["tables"] = json!(tables.len()),
+        // How many steps each variable has, for the backup, which names each map.
+        Meta::Raster(RasterMeta {
+            series: Some(series), ..
+        }) => {
+            value["maps"] = series.variables.iter().map(|variable| variable.times.len()).collect();
+        }
+        // Or the backup would look for maps that the converter only said there are.
+        Meta::Raster(_) => {
+            if let Some(facts) = value.as_object_mut() {
+                facts.remove("maps");
+            }
+        }
     }
     let mut derived_bytes: i64 = 0;
     for file in outputs.iter().chain(&tables) {

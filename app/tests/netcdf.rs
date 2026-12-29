@@ -35,7 +35,7 @@ fn facts(steps: usize) -> Value {
             "variables": [
                 {"name": "sst", "title": "Sea surface temperature", "unit": "Celsius", "level": null,
                  "min": 150.0, "max": 1000.0, "times": times},
-                {"name": "depth", "title": "Depth", "unit": null, "level": "10 m",
+                {"name": "depth", "title": "Depth at 10 m", "unit": null, "level": "10 m",
                  "min": 0.0, "max": 1.0, "times": [null]},
             ],
             "left_out": ["lat_bnds"],
@@ -216,6 +216,7 @@ async fn a_value_never_comes_without_its_variable_time_and_unit(app: Application
     let shown = call(&app, &assistant, "get_dataset", json!({ "dataset_id": dataset.id })).await;
     let variables = &shown["structuredContent"]["version"]["file"]["variables"];
     assert_eq!(variables[0]["times"], json!(TIMES), "{shown}");
+    assert_eq!(variables[1]["typical_range"], json!([0.0, 1.0]), "{shown}");
 
     Ok(())
 }
@@ -331,6 +332,8 @@ async fn a_version_is_ready_with_all_its_maps_stored_and_counted() -> laravel::R
             .await?;
         let bytes: usize = MAPS.iter().map(|name| format!("map {name}").len()).sum();
         assert_eq!(counted, Some(bytes as i64));
+        // The backup names each map from this.
+        assert_eq!(version.meta.as_ref().map(|meta| &meta["maps"]), Some(&json!([2, 1])));
         converter.assert_clean().await
     })
     .await

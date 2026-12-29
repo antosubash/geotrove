@@ -170,8 +170,8 @@ export default function DatasetMap({ version, preview, pinned = false, onMap }: 
 }
 
 /** A NetCDF file has more maps than the page shows, so the one on it is named. */
-function caption({ title, level, unit, time }: NonNullable<MapVersion['shown']>): string {
-    const name = [title, level, unit].filter(Boolean).join(', ');
+function caption({ title, unit, time }: NonNullable<MapVersion['shown']>): string {
+    const name = [title, unit].filter(Boolean).join(', ');
 
     return time ? t('The map shows :name at :time.', { name, time }) : t('The map shows :name.', { name });
 }
