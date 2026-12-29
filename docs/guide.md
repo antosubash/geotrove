@@ -14,7 +14,7 @@ If you log in with a password, **Account**, in the menu under your name or initi
 
 1. Open **Datasets** and choose **New dataset**.
 2. Give it a title and a licence. The licence says what others may do with the data.
-3. On the dataset's page, choose the file and **Upload**. It takes GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON and CSV. The page says how large a file may be.
+3. On the dataset's page, choose the file and **Upload**. It takes GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON and CSV. A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead, together with the files that belong to it. A zip that holds a shapefile is read as that shapefile. The page says how large a file may be.
 4. Keep the page open until the upload is done. If it stops, choose the same file again, in the same browser, to continue.
 
 The map appears once the file has been converted. A new dataset is yours alone until you share it.

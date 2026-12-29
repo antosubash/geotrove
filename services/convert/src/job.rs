@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::formats::Format;
+use crate::reader::{self, archive::Member};
 use crate::sandbox::{Ended, Finished, Sandbox};
 use crate::{cover, features, images, netcdf, raster, table, vector};
 
@@ -21,6 +22,9 @@ const TIME_LIMIT: Duration = Duration::from_hours(22);
 
 /// Files that do not grow with the source, such as headers and descriptions.
 const SMALL_FILES: u64 = 64 * 1024 * 1024;
+
+/// The folder for the file of an archive.
+const UNPACKED: &str = "unpacked";
 
 #[derive(Deserialize)]
 struct Order {
@@ -34,7 +38,7 @@ struct Order {
     time_limit: Option<u32>,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Raster,
@@ -104,12 +108,31 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
         folder: folder.to_owned(),
         deadline: Cell::new(Instant::now() + time_limit),
         space: Cell::new(SMALL_FILES),
+        unpacked: Cell::new(None),
     };
     fs::create_dir(tools.work().join("tmp"))?;
 
+    let (mut kind, mut format) = (order.kind, order.format);
+    // A zip may hold something else than shapefiles. Then its file is converted as if it had been
+    // uploaded by itself.
+    let mut from_archive = false;
+    if matches!(kind, Kind::Vector) && format == Some(Format::Shapefile) {
+        let source = format!("/source/{}", Format::Shapefile.source());
+        let found: Option<Member> = tools.read(Format::Shapefile, &[reader::FIND_MAP, &source])?;
+        if let Some(member) = found {
+            tools.unpack(&source, member.bytes)?;
+            kind = match member.format {
+                Format::Geotiff | Format::Netcdf => Kind::Raster,
+                _ => Kind::Vector,
+            };
+            format = Some(member.format);
+            from_archive = true;
+        }
+    }
+
     let mut tables = 0;
-    let (meta, outputs) = match order.kind {
-        Kind::Raster if order.format == Some(Format::Netcdf) => {
+    let (mut meta, outputs) = match kind {
+        Kind::Raster if format == Some(Format::Netcdf) => {
             let plan = netcdf::plan(&tools)?;
             tools.wait_for_space(plan.bytes)?;
             let outputs = plan.outputs();
@@ -124,7 +147,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             )
         }
         Kind::Vector => {
-            let plan = vector::plan(&tools, order.format.unwrap_or(Format::Gpkg))?;
+            let plan = vector::plan(&tools, format.unwrap_or(Format::Gpkg))?;
             tools.wait_for_space(plan.bytes)?;
             let meta = vector::convert(&tools, &plan)?;
             vector::write_tables(&tools, &plan, &meta)?;
@@ -147,6 +170,9 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
             return Err(io::Error::other("the output is not a plain file").into());
         }
     }
+    if from_archive {
+        meta["kind"] = to_value(kind)?;
+    }
     Ok(meta)
 }
 
@@ -160,11 +186,32 @@ pub struct Tools {
     deadline: Cell<Instant>,
     /// How many bytes `work/` may hold.
     space: Cell<u64>,
+    /// How many bytes were unpacked from an archive. Then the job reads them instead of `source/`.
+    unpacked: Cell<Option<u64>>,
 }
 
 impl Tools {
     pub fn source(&self) -> PathBuf {
-        self.folder.join("source")
+        match self.unpacked.get() {
+            None => self.folder.join("source"),
+            Some(_) => self.folder.join(UNPACKED),
+        }
+    }
+
+    /// Unpacks the file of an archive, once the worker has set room for it aside.
+    fn unpack(&self, source: &str, bytes: u64) -> Result<(), Failure> {
+        self.wait_for("unpack.json", "unpack-go", bytes)?;
+        self.space.set(bytes.saturating_add(SMALL_FILES));
+        let _: () = self.read(Format::Shapefile, &[reader::UNPACK_MAP, source, UNPACKED])?;
+        // Out of `work/`, where a program that reads it cannot change it.
+        let made = self.work().join(UNPACKED);
+        if !fs::symlink_metadata(&made)?.is_dir() {
+            return Err(io::Error::other("nothing was unpacked").into());
+        }
+        fs::rename(made, self.folder.join(UNPACKED))?;
+        self.unpacked.set(Some(bytes));
+        self.space.set(SMALL_FILES);
+        Ok(())
     }
 
     pub fn work(&self) -> PathBuf {
@@ -248,6 +295,7 @@ impl Tools {
             folder: folder.to_owned(),
             deadline: Cell::new(Instant::now() + Duration::from_mins(1)),
             space: Cell::new(space),
+            unpacked: Cell::new(None),
         }
     }
 
@@ -277,16 +325,23 @@ impl Tools {
 
     /// Tells the worker how much is coming, and waits until it has reserved twice that much.
     fn wait_for_space(&self, bytes: u64) -> Result<(), Failure> {
-        write_json(&self.folder, "size.json", &json!({"bytes": bytes}))?;
+        // What was unpacked stays on the disk, so it counts once, beside the space for the work.
+        let announced = bytes.saturating_add(self.unpacked.get().unwrap_or(0).div_ceil(2));
+        self.wait_for("size.json", "go", announced)?;
+        self.space.set(bytes.saturating_mul(2).saturating_add(SMALL_FILES));
+        Ok(())
+    }
+
+    fn wait_for(&self, name: &str, answer: &str, bytes: u64) -> Result<(), Failure> {
+        write_json(&self.folder, name, &json!({"bytes": bytes}))?;
         let start = Instant::now();
-        while !self.folder.join("go").exists() {
+        while !self.folder.join(answer).exists() {
             if self.is_cancelled() {
                 return Err(Failure::Cancelled);
             }
             thread::sleep(Duration::from_millis(200));
         }
         self.deadline.set(self.deadline.get() + start.elapsed());
-        self.space.set(bytes.saturating_mul(2).saturating_add(SMALL_FILES));
         Ok(())
     }
 }

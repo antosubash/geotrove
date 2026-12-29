@@ -262,13 +262,19 @@ async fn fetch(
 
 /// Keeps the converter's output, and with that ends the conversion.
 async fn store(
-    version: DatasetVersion,
+    mut version: DatasetVersion,
     attempt: scratch::Attempt,
     mut value: Value,
     files: &LargeFiles,
     scratch: &Scratch,
 ) -> laravel::Result<()> {
     let work = scratch.folder(attempt).join("work");
+    // A zip was taken for a shapefile. The converter says what it found if it holds something else.
+    let found = value.as_object_mut().and_then(|facts| facts.remove("kind"));
+    let is_zip = version.original_name.to_ascii_lowercase().ends_with(".zip");
+    if is_zip && found.as_ref().and_then(Value::as_str) == Some("raster") {
+        version.kind = Kind::Raster;
+    }
     let meta = Meta::read(version.kind, &value);
     // A NetCDF file has a map for each variable and time step.
     let maps: Vec<String> = match &meta {
@@ -337,13 +343,13 @@ async fn store(
     }
 
     let [west, south, east, north] = meta.extent().bounds;
-    let id = version.id;
+    let (id, kind) = (version.id, version.kind);
     let now: Timestamp = laravel::now().into();
     db::transaction(async |_| {
         let released_at = versions::release_date(&version).await?;
         let stored = db::query!(
             "UPDATE dataset_versions
-             SET status = 'ready', meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL,
+             SET status = 'ready', kind = {kind}, meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL,
                  updated_at = {now}, released_at = {released_at},
                  footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
              WHERE id = {id} AND status = 'converting'"

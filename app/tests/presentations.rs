@@ -7,7 +7,7 @@ use app::services::presentations;
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::presentations::{case, now, save, vector_of};
 use support::raster::{elevation, raster_version};
 use support::{dataset_of, grant, user};
@@ -374,6 +374,58 @@ async fn a_hidden_version_is_refused_like_a_missing_one(app: Application) -> lar
     Ok(())
 }
 
+#[laravel::test]
+async fn the_editor_learns_which_columns_a_chart_can_ask_about(app: Application) -> laravel::Result<()> {
+    let it = case(PresentationKind::Dashboard).await?;
+    let mut version = vector_of(&dataset_of(&it.author).await?).await?;
+    let mut meta = version.meta.clone().expect("a vector file has facts");
+    let columns = [
+        ("name ", "String"),
+        ("people", "Integer64"),
+        ("rain", "Real"),
+        ("day", "Date"),
+        ("seen", "DateTime"),
+        ("is_wet", "Boolean"),
+        ("scan", "Binary"),
+        ("codes", "StringList"),
+    ];
+    let columns: Vec<Value> = columns.map(|(name, kind)| json!({ "name": name, "type": kind })).into();
+    meta["layers"][0]["source"]["columns"] = json!(columns);
+    let without_table = meta["layers"][0].clone();
+    meta["layers"].as_array_mut().expect("a list").push(without_table);
+    meta["tables"] = json!(1);
+    update!(version { meta: meta }).await?;
+    let layers = json!([{ "id": "a", "version_id": version.id }]);
+    save(
+        &app,
+        &it.made,
+        &it.author,
+        0,
+        &json!({ "title": "Rain", "layers": layers }),
+    )
+    .await
+    .assert_ok();
+
+    let page = app
+        .get(format!("/presentations/{}/edit", it.made.id))
+        .acting_as(&it.author)
+        .await;
+    let shown = json!([
+        { "name": "name ", "type": "text" },
+        { "name": "people", "type": "integer" },
+        { "name": "rain", "type": "number" },
+        { "name": "day", "type": "date" },
+        { "name": "seen", "type": "time" },
+        { "name": "is_wet", "type": "boolean" },
+    ]);
+    page.assert_inertia().equals(
+        "tables",
+        json!({ (version.id.to_string()): [{ "layer": 1, "name": "places", "columns": shown }] }),
+    );
+
+    Ok(())
+}
+
 /// Losing access to a dataset does not stop the author from saving, but gives them nothing new of it.
 #[laravel::test]
 async fn an_author_goes_on_without_access_to_a_dataset(app: Application) -> laravel::Result<()> {
@@ -415,7 +467,9 @@ async fn an_author_goes_on_without_access_to_a_dataset(app: Application) -> lara
         .get(format!("/presentations/{}/edit", it.made.id))
         .acting_as(&it.author)
         .await;
-    page.assert_inertia().equals("sources", json!([]));
+    page.assert_inertia()
+        .equals("sources", json!([]))
+        .equals("tables", json!({}));
     assert!(!page.text().contains(&lent.id.to_string()));
 
     Ok(())

@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vite-plus/test';
+
+import {
+    canBe,
+    canGroup,
+    freshQuestion,
+    withGroup,
+    withKind,
+    withMeasure,
+    withOrder,
+    withStep,
+    type Column,
+} from './chart-editor';
+
+const columns: Column[] = [
+    { name: 'country', type: 'text' },
+    { name: 'measured_on', type: 'date' },
+    { name: 'rain', type: 'number' },
+];
+const filters = [{ column: 'country', is: 'not_empty' }];
+const sum = [{ of: 'sum', column: 'rain' }] as const;
+
+describe('another kind of chart', () => {
+    it('is a number without groups', () => {
+        const bars = {
+            layer: 2,
+            filters,
+            group_by: ['country'],
+            summaries: [...sum],
+            limit: 10,
+            lowest_first: true,
+        };
+
+        expect(withKind(bars, 'number', columns)).toEqual({ layer: 2, filters, summaries: sum });
+    });
+
+    it('groups bars by the first column, and gives a limited number of them', () => {
+        expect(withKind({ layer: 1 }, 'bars', columns)).toEqual({ layer: 1, group_by: ['country'], limit: 20 });
+    });
+
+    it('draws a line only over dates and numbers, in their order and without a limit', () => {
+        const bars = { layer: 1, group_by: ['country'], limit: 10, lowest_first: true };
+
+        expect(withKind(bars, 'line', columns)).toEqual({
+            layer: 1,
+            group_by: [{ column: 'measured_on', step: 'month' }],
+            in_order: true,
+        });
+    });
+
+    it('keeps the column and its step where it can', () => {
+        const line = { layer: 1, group_by: [{ column: 'rain', step: 5 }], in_order: true };
+
+        expect(withKind(line, 'bars', columns).group_by).toEqual(line.group_by);
+        expect(withKind(withKind(line, 'bars', columns), 'line', columns)).toEqual(line);
+    });
+
+    it('drops a result that is no number, which only a number can show', () => {
+        const first = { layer: 1, summaries: [{ of: 'min' as const, column: 'measured_on' }] };
+
+        expect(withKind(first, 'number', columns).summaries).toEqual(first.summaries);
+        expect(withKind(first, 'bars', columns).summaries).toBeUndefined();
+    });
+});
+
+it('groups a date by month until its author chooses another step', () => {
+    const question = withGroup({ layer: 1 }, columns[1]!);
+
+    expect(question.group_by).toEqual([{ column: 'measured_on', step: 'month' }]);
+    expect(withStep(question, 'year').group_by).toEqual([{ column: 'measured_on', step: 'year' }]);
+    expect(withStep(question, undefined).group_by).toEqual(['measured_on']);
+    expect(withGroup(question, columns[2]!).group_by).toEqual(['rain']);
+});
+
+it('never asks for more bars than the server gives', () => {
+    const line = { layer: 1, group_by: ['rain'], in_order: true, limit: 500 };
+
+    expect(withKind(line, 'bars', columns).limit).toBe(100);
+    expect(withOrder(line, 'highest')).toEqual({ layer: 1, group_by: ['rain'], limit: 100 });
+    expect(withOrder(line, 'lowest').lowest_first).toBe(true);
+});
+
+it('counts rows without a calculation', () => {
+    expect(withMeasure({ layer: 1, summaries: [...sum] }, undefined)).toEqual({ layer: 1 });
+    expect(withMeasure({ layer: 1 }, { of: 'sum', column: 'rain' }).summaries).toEqual(sum);
+});
+
+it('starts with the number of rows of the first layer', () => {
+    expect(freshQuestion(1)).toEqual({ layer: 1 });
+});
+
+it('knows which columns a line can run over', () => {
+    expect(columns.map((column) => canGroup('line', column))).toEqual([false, true, true]);
+    expect(columns.every((column) => canGroup('bars', column))).toBe(true);
+    expect(canBe('line', columns)).toBe(true);
+    expect(canBe('line', columns.slice(0, 1))).toBe(false);
+    expect((['number', 'bars'] as const).map((kind) => canBe(kind, []))).toEqual([true, false]);
+});

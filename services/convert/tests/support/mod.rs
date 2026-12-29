@@ -106,7 +106,9 @@ pub struct Attempt {
 }
 
 impl Attempt {
+    /// Sets aside all the space that the job asks for, also to unpack an archive.
     pub fn go(&self) {
+        fs::write(self.folder.join("unpack-go"), "").unwrap();
         fs::write(self.folder.join("go"), "").unwrap();
     }
 
