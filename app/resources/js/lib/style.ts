@@ -106,7 +106,7 @@ export function draftFrom(map: MapVersion): Draft {
 }
 
 /**
- * The lowest value, or a little less for a file with one value everywhere, so that the range can be saved. Less and
+ * The lowest value, or a little less where the range of a file is a single value, so that it can be saved. Less and
  * not more, because without a style that value is drawn in the colour of the highest.
  */
 function below({ min, max }: { min: number; max: number }): number {
