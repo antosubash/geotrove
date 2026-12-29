@@ -310,6 +310,8 @@ async fn a_token_that_does_not_work_takes_nothing_from_the_maps_of_the_website(
     .await?;
     feature::activate_with(settings::guest_tiles, NonZeroU32::new(1).expect("one")).await?;
 
+    // One attempt a second would come back while a slow machine makes them.
+    app.freeze_time();
     for _ in 0..60 {
         app.get(tile(&version)).token("wrong").await.assert_status(401);
     }
