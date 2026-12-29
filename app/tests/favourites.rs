@@ -29,19 +29,19 @@ async fn a_marked_dataset_is_found_again_by_that_person_only(app: Application) -
     let url = format!("/datasets/{}", dataset.id);
     let mark = format!("{url}/favourite");
 
-    assert_eq!(props(&app, colleague, &url).await["is_favourite"], false);
+    assert_eq!(props(&app, colleague, &url).await["viewer"]["is_favourite"], false);
     // Marking twice is one mark.
     app.put(&mark).acting_as(colleague).await.assert_status(302);
     app.put(&mark).acting_as(colleague).await.assert_status(302);
 
-    assert_eq!(props(&app, colleague, &url).await["is_favourite"], true);
+    assert_eq!(props(&app, colleague, &url).await["viewer"]["is_favourite"], true);
     let list = props(&app, colleague, "/datasets").await;
     assert_eq!(titles(&list["favourites"]), [dataset.title.as_str()]);
-    assert_eq!(props(&app, owner, &url).await["is_favourite"], false);
+    assert_eq!(props(&app, owner, &url).await["viewer"]["is_favourite"], false);
     assert!(titles(&props(&app, owner, "/datasets").await["favourites"]).is_empty());
 
     app.delete(&mark).acting_as(colleague).await.assert_status(302);
-    assert_eq!(props(&app, colleague, &url).await["is_favourite"], false);
+    assert_eq!(props(&app, colleague, &url).await["viewer"]["is_favourite"], false);
     Ok(())
 }
 

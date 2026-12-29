@@ -110,9 +110,12 @@ async fn a_group_of_others_answers_like_one_that_does_not_exist(app: Application
     assert_eq!(Grant::query().count().await?, 0);
     assert_eq!(ProjectMember::query().count().await?, 0);
 
-    for page in [format!("/datasets/{}", dataset.id), format!("/projects/{}", project.id)] {
+    for (page, prop) in [
+        (format!("/datasets/{}", dataset.id), "owner.groups"),
+        (format!("/projects/{}", project.id), "groups"),
+    ] {
         let page = app.get(page).acting_as(&owner).await;
-        page.assert_inertia().equals("groups", json!([own.name]));
+        page.assert_inertia().equals(prop, json!([own.name]));
     }
 
     Ok(())
@@ -166,7 +169,7 @@ async fn staff_share_with_every_group_as_long_as_they_are_staff(app: Application
         let dataset = dataset_of(&owner).await?;
         let page = app.get(format!("/datasets/{}", dataset.id)).acting_as(&owner).await;
         let offered = if allowed { json!([others.name]) } else { json!([]) };
-        page.assert_inertia().equals("groups", offered);
+        page.assert_inertia().equals("owner.groups", offered);
 
         let answer = share(&app, &owner, &dataset, &others.name).await;
         if allowed {
@@ -188,11 +191,14 @@ async fn only_the_owner_learns_about_the_groups(app: Application) -> laravel::Re
     let project = project_of(&owner, ProjectAccess::Shared).await?;
     member_group(&project, &group, Role::Viewer, None).await?;
 
-    for page in [format!("/datasets/{}", dataset.id), format!("/projects/{}", project.id)] {
+    for (page, prop, nothing) in [
+        (format!("/datasets/{}", dataset.id), "owner", json!(null)),
+        (format!("/projects/{}", project.id), "groups", json!([])),
+    ] {
         let shown = app.get(&page).acting_as(&owner).await;
         assert!(shown.text().contains(&group.name), "{page}");
         let shown = app.get(&page).acting_as(&person).await;
-        shown.assert_inertia().equals("groups", json!([]));
+        shown.assert_inertia().equals(prop, nothing);
         assert!(!shown.text().contains(&group.name), "{page}");
     }
 

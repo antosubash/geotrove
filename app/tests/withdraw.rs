@@ -105,30 +105,30 @@ async fn the_page_says_that_a_version_is_withdrawn_and_shows_no_older_one(app: A
     page(&app, colleague, dataset)
         .await
         .assert_inertia()
-        .equals("withdrawn", None::<()>);
+        .equals("file.withdrawn", None::<()>);
 
     withdraw(&app, owner, &newest, "The height is in feet")
         .await
         .assert_redirect_to("/");
     let seen = page(&app, colleague, dataset).await;
     seen.assert_inertia()
-        .has("withdrawn.at")
-        .equals("withdrawn.reason", "The height is in feet")
-        .equals("file", None::<()>)
-        .equals("map", None::<()>);
+        .has("file.withdrawn.at")
+        .equals("file.withdrawn.reason", "The height is in feet")
+        .equals("file.ready", None::<()>)
+        .equals("file.map", None::<()>);
     assert!(!seen.text().contains("secret-name.tif"));
     page(&app, owner, dataset)
         .await
         .assert_inertia()
-        .equals("withdrawn.reason", "The height is in feet")
-        .equals("file.id", newest.id.to_string());
+        .equals("file.withdrawn.reason", "The height is in feet")
+        .equals("file.ready.id", newest.id.to_string());
 
     undo(&app, owner, &newest).await;
     page(&app, colleague, dataset)
         .await
         .assert_inertia()
-        .equals("withdrawn", None::<()>)
-        .equals("file.id", newest.id.to_string());
+        .equals("file.withdrawn", None::<()>)
+        .equals("file.ready.id", newest.id.to_string());
     Ok(())
 }
 

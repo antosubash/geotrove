@@ -29,7 +29,7 @@ async fn the_dataset_page_leads_to_the_table(app: Application) -> laravel::Resul
     shown(version.dataset_id)
         .await
         .assert_inertia()
-        .equals("file.has_table", true);
+        .equals("file.ready.has_table", true);
 
     app.get(format!("/versions/{}/rows", version.id))
         .acting_as(&ada)
@@ -48,14 +48,14 @@ async fn the_dataset_page_leads_to_the_table(app: Application) -> laravel::Resul
     shown(version.dataset_id)
         .await
         .assert_inertia()
-        .equals("file.has_table", false);
+        .equals("file.ready.has_table", false);
 
     let (_dir, file) = raster::elevation();
     let picture = raster::raster_version(&app, &dataset_of(&ada).await?, &file).await?;
     shown(picture.dataset_id)
         .await
         .assert_inertia()
-        .equals("file.has_table", false);
+        .equals("file.ready.has_table", false);
     let refused = app.get(format!("/versions/{}/rows", picture.id)).acting_as(&ada).await;
     assert_eq!(refused.status(), 422);
 

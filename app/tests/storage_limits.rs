@@ -134,8 +134,8 @@ async fn a_collection_of_photos_has_the_same_limit(app: Application) -> laravel:
         .await
         .assert_inertia()
         .component("datasets/collection")
-        .equals("storage.left", "600 bytes")
-        .equals("unfinished.0.name", "walk.zip");
+        .equals("uploads.storage.left", "600 bytes")
+        .equals("uploads.unfinished.0.name", "walk.zip");
 
     Ok(())
 }
@@ -347,19 +347,19 @@ async fn the_owner_sees_how_much_is_left(app: Application) -> laravel::Result<()
 
     let expected = json!({ "used": "1.5 KB", "limit": "5 KB", "left": "3.5 KB" });
     let page = format!("/datasets/{}", dataset.id);
-    for address in ["/datasets", &page, PAGE] {
+    for (address, prop) in [("/datasets", "storage"), (&page, "uploads.storage"), (PAGE, "storage")] {
         app.get(address)
             .acting_as(&owner)
             .await
             .assert_inertia()
-            .equals("storage", expected.clone());
+            .equals(prop, expected.clone());
     }
     // What the owner stores elsewhere is not for others.
     app.get(&page)
         .acting_as(&colleague)
         .await
         .assert_inertia()
-        .equals("storage", Value::Null);
+        .equals("uploads.storage", Value::Null);
 
     Ok(())
 }
@@ -383,7 +383,7 @@ async fn the_owner_finds_unfinished_uploads_and_makes_room(app: Application) -> 
     let page = format!("/datasets/{}", dataset.id);
     let listed = async |person: &User| {
         let shown = app.get(&page).acting_as(person).await.assert_inertia();
-        shown.page().props["unfinished"].clone()
+        shown.page().props["uploads"]["unfinished"].clone()
     };
     assert_eq!(
         listed(&owner).await,
@@ -428,8 +428,8 @@ async fn an_editor_uses_the_owners_storage_without_seeing_how_much(app: Applicat
         .acting_as(&person)
         .await
         .assert_inertia()
-        .equals("storage", Value::Null)
-        .equals("unfinished.0.name", "left.tif");
+        .equals("uploads.storage", Value::Null)
+        .equals("uploads.unfinished.0.name", "left.tif");
 
     Ok(())
 }

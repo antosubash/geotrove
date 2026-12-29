@@ -255,8 +255,8 @@ async fn a_record_becomes_a_private_dataset(app: Application) -> laravel::Result
         .acting_as(&owner)
         .await
         .assert_inertia()
-        .equals("latest.status", "importing")
-        .equals("latest.is_import", true);
+        .equals("uploads.latest.status", "importing")
+        .equals("uploads.latest.is_import", true);
     app.get(&page).acting_as(&user().await?).await.assert_not_found();
 
     run(&app).await;
@@ -503,8 +503,8 @@ async fn a_damaged_or_longer_file_ends_the_import_and_leaves_nothing(app: Applic
             .acting_as(&owner)
             .await
             .assert_inertia()
-            .equals("latest.is_import", true)
-            .equals("latest.status", "failed");
+            .equals("uploads.latest.is_import", true)
+            .equals("uploads.latest.status", "failed");
         drop(zenodo);
         app.travel(1.minutes());
     }
@@ -742,8 +742,8 @@ async fn an_attachment_follows_its_version(app: Application) -> laravel::Result<
         .acting_as(&people.colleague)
         .await
         .assert_inertia()
-        .equals("attachments.0.name", "read me?.txt")
-        .equals("attachments.0.id", attachment.id.to_string());
+        .equals("file.attachments.0.name", "read me?.txt")
+        .equals("file.attachments.0.id", attachment.id.to_string());
 
     let missing = laravel::str::uuid7().to_string();
     for (who, person) in &people.refused {
