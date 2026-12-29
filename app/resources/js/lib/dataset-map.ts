@@ -2,6 +2,7 @@
 
 import { Map, type LngLat, type StyleSpecification } from 'maplibre-gl';
 
+import { framing } from '@/lib/frame';
 import { type BasemapId, DEFAULT_BASEMAP } from '@/lib/basemaps';
 import { msg } from '@/lib/i18n';
 import { createLayer, drawLayer, dropLayer, partsOf, sourceOf, tileUrl, type Layer } from '@/lib/map-layer';
@@ -262,25 +263,14 @@ function createMap(
 /** The view asked for, or else all that is shown now. Changed in place, as the button holds both. */
 function frame({ layers, view, bounds, fit }: State): void {
     const shown = layers.filter((layer) => layer.shown);
-    const [west, south, east, north] = view ?? around(shown.map((layer) => layer.version.bounds));
-    bounds[0] = [west, south];
-    bounds[1] = [east, north];
-    // A view that was asked for is shown as it is. A single point has no size, and would otherwise be shown as close
-    // as the map goes.
-    fit.padding = view ? 0 : 24;
-    fit.maxZoom = view ? 22 : Math.max(4, ...shown.map((layer) => layer.version.maxzoom));
-}
-
-/** The smallest box around these, or the world. */
-function around(boxes: MapVersion['bounds'][]): MapVersion['bounds'] {
-    if (boxes.length === 0) return [-180, -60, 180, 75];
-
-    return [
-        Math.min(...boxes.map((box) => box[0])),
-        Math.min(...boxes.map((box) => box[1])),
-        Math.max(...boxes.map((box) => box[2])),
-        Math.max(...boxes.map((box) => box[3])),
-    ];
+    const { box, padding, maxZoom } = framing(
+        view,
+        shown.map((layer) => layer.version),
+    );
+    bounds[0] = [box[0], box[1]];
+    bounds[1] = [box[2], box[3]];
+    fit.padding = padding;
+    fit.maxZoom = maxZoom;
 }
 
 function applyLayer(layer: Layer, { title, opacity = 1, shown = true, off = [] }: MapLayer): void {

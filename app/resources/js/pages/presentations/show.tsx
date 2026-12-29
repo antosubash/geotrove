@@ -8,6 +8,7 @@ import PresentationCharts, { type Parts } from '@/components/PresentationCharts'
 import PresentationMap from '@/components/PresentationMap';
 
 import Status from '@/components/Status';
+import Story from '@/components/Story';
 import TakeDown from '@/components/TakeDown';
 import AppLayout from '@/layouts/AppLayout';
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
@@ -15,6 +16,7 @@ import { day } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
 import { mapLayers, type ContentLayer, type PresentationKind, type Source } from '@/lib/presentation';
+import type { ReadSection } from '@/lib/story';
 
 interface Props {
     presentation: {
@@ -25,7 +27,13 @@ interface Props {
         project: { id: string; name: string } | null;
     };
     /** Only what this reader may see. Nothing says that more was there. */
-    content: { title: string; summary: string; layers?: ContentLayer[]; view?: MapVersion['bounds'] | null } & Parts;
+    content: {
+        title: string;
+        summary: string;
+        layers?: ContentLayer[];
+        view?: MapVersion['bounds'] | null;
+        sections: ReadSection[];
+    } & Pick<Parts, 'tiles'>;
     sources: Source[];
     /** What the map draws, by version. */
     maps: Record<string, MapVersion>;
@@ -42,7 +50,7 @@ export default function Show({ presentation, content, sources, maps, is_author, 
         <AppLayout>
             <Head title={content.title} />
 
-            <div className="flex max-w-3xl flex-col gap-6">
+            <div className={`flex flex-col gap-6 ${presentation.kind === 'story' ? 'max-w-6xl' : 'max-w-3xl'}`}>
                 <Status message={status} />
 
                 <div>
@@ -60,7 +68,18 @@ export default function Show({ presentation, content, sources, maps, is_author, 
                     </Text>
                 </div>
                 {content.summary && <Markdown text={content.summary} />}
-                <PresentationCharts id={presentation.id} content={content} />
+                {presentation.kind === 'story' ? (
+                    // Published again, the story starts afresh.
+                    <Story
+                        key={presentation.published_at}
+                        id={presentation.id}
+                        content={content}
+                        maps={maps}
+                        sources={sources}
+                    />
+                ) : (
+                    <PresentationCharts id={presentation.id} content={content} />
+                )}
 
                 {presentation.kind === 'map' && (
                     // Published again, the map starts afresh.
