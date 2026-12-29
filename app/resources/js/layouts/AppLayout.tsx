@@ -215,7 +215,7 @@ export default function AppLayout({ children, map, top }: Props) {
             {map ? (
                 <Main
                     role="main"
-                    className="relative flex min-w-0 flex-col bg-white p-0! lg:grid lg:grid-cols-[26.25rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] dark:bg-zinc-800"
+                    className="relative isolate flex min-w-0 flex-col bg-white p-0! lg:grid lg:grid-cols-[26.25rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] dark:bg-zinc-800"
                 >
                     <div className="absolute inset-x-0 top-0 z-20 p-3 lg:static lg:p-6 lg:pb-0">{top}</div>
                     {/* Tall enough to reach the lower edge of the window, however little it holds. */}
