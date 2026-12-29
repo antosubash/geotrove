@@ -1,5 +1,6 @@
 /** A draft of a map while its author works on it: what they can do with it, and how it is saved. */
 
+import type { ChartKind, ChartPart } from '@/lib/chart';
 import type { MapVersion } from '@/lib/dataset-map';
 import type { ContentLayer, Source } from '@/lib/presentation';
 
@@ -9,8 +10,33 @@ export interface Draft {
     summary: string;
     layers: ContentLayer[];
     view: MapVersion['bounds'] | null;
-    sections?: unknown[];
-    tiles?: unknown[];
+    /** Only a story has any. */
+    sections?: ContentSection[];
+    /** Only a dashboard has any. */
+    tiles?: ContentTile[];
+}
+
+export interface ContentSection {
+    id: string;
+    text: string;
+    view: MapVersion['bounds'] | null;
+    /** The ids of the layers that the map shows here. */
+    shown: string[];
+    /** By the id of a layer. */
+    steps: Record<string, number>;
+    chart: ChartPart | null;
+    photo: null;
+}
+
+export interface ContentTile {
+    id: string;
+    type: ChartKind | 'text' | 'map';
+    title: string | null;
+    width: 'half' | 'full';
+    /** Only of a text. */
+    text: string;
+    /** Of a number, bars or a line, and only of them. */
+    chart: ChartPart | null;
 }
 
 /** What the server says to a changed draft. */
@@ -36,7 +62,7 @@ const AGAIN = 5000;
 
 /**
  * Saves a draft as it changes, one request at a time. What changes meanwhile goes with the next one, and nothing that
- * the author did is replaced by the answer: only new layers take the ids that the server gave them.
+ * the author did is replaced by the answer: only new parts take the ids that the server gave them.
  */
 export function createSaver({
     content,
@@ -60,7 +86,7 @@ export function createSaver({
     // Sent without an answer. It goes again as it was, so that the server can tell that it has it already.
     let unanswered: Draft | undefined;
     const listeners = new Set<() => void>();
-    // By the id from the server, what the page called the layer before.
+    // By the id from the server, what the page called the part before.
     const keys = new Map<string, string>();
 
     const set = (next: Partial<Saving>) => {
@@ -105,17 +131,13 @@ export function createSaver({
             else later(PAUSE);
         } else {
             base = answer.revision;
-            const names = new Map(sent.layers.map((layer, index) => [layer.id, answer.content.layers[index].id]));
+            const given = idsOf(answer.content);
+            const names = new Map(idsOf(sent).map((id, index) => [id, given[index]!]));
             names.forEach((name, id) => {
                 if (name !== id) keys.set(name, keys.get(id) ?? id);
             });
             const unchanged = saving.content === sent;
-            const current = unchanged
-                ? answer.content
-                : {
-                      ...saving.content,
-                      layers: saving.content.layers.map((layer) => ({ ...layer, id: names.get(layer.id) ?? layer.id })),
-                  };
+            const current = unchanged ? answer.content : renamed(saving.content, names);
             stored = unchanged ? current : answer.content;
             set({ content: current, state: unchanged ? 'saved' : 'saving', errors: [] });
             onSaved?.(answer.content, answer.revision);
@@ -148,19 +170,56 @@ export function createSaver({
             stopped = true;
             clearTimeout(timer);
         },
-        /** What the page calls a layer, which stays the same when the server gives it an id. */
+        /** What the page calls a part, which stays the same when the server gives it an id. */
         key: (id: string) => keys.get(id) ?? id,
+    };
+}
+
+/** The ids of all parts, in an order that the answer to saving keeps. */
+function idsOf({ layers, sections = [], tiles = [] }: Draft): string[] {
+    const parts = [...sections, ...tiles];
+    const charts = parts.flatMap(({ chart }) => (chart ? [chart] : []));
+
+    return [...layers, ...parts, ...charts].map(({ id }) => id);
+}
+
+/** The content with other ids, also where a section names a layer. */
+function renamed(content: Draft, names: Map<string, string>): Draft {
+    const name = (id: string) => names.get(id) ?? id;
+    const part = <T extends { id: string; chart: ChartPart | null }>(one: T): T => ({
+        ...one,
+        id: name(one.id),
+        chart: one.chart && { ...one.chart, id: name(one.chart.id) },
+    });
+    const { sections, tiles } = content;
+
+    return {
+        ...content,
+        layers: content.layers.map((layer) => ({ ...layer, id: name(layer.id) })),
+        ...(sections && {
+            sections: sections.map((section) => ({
+                ...part(section),
+                shown: section.shown.map(name),
+                steps: Object.fromEntries(Object.entries(section.steps).map(([id, step]) => [name(id), step])),
+            })),
+        }),
+        ...(tiles && { tiles: tiles.map(part) }),
     };
 }
 
 let added = 0;
 
-/** A new layer of a dataset, as the dataset looks. */
-export function layerFor({ version_id }: Source): ContentLayer {
+/** An id for a new part, which the server replaces with one of its own when it stores it. */
+export function newId(): string {
     added += 1;
 
+    return `new-${added}`;
+}
+
+/** A new layer of a dataset, as the dataset looks. */
+export function layerFor({ version_id }: Source): ContentLayer {
     return {
-        id: `new-${added}`,
+        id: newId(),
         version_id,
         title: null,
         style: null,
