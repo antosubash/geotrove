@@ -1,0 +1,306 @@
+//! Maps, stories and dashboards. They name datasets and never open one: `presentations::shown_to` leaves out what a reader
+//! may not open.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use geotrove_tables::SummaryAsked;
+use laravel::model::{BelongsTo, HasMany, model};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::models::{Project, Style, User};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum PresentationKind {
+    Map,
+    Story,
+    Dashboard,
+}
+
+#[model]
+pub struct Presentation {
+    pub id: Uuid,
+    pub author_id: u64,
+    /// Where it is published. Set exactly while it is.
+    pub project_id: Option<Uuid>,
+    pub kind: PresentationKind,
+    /// A [`Content`] that only its author reads.
+    pub draft: Value,
+    /// Grows with each change of the draft, so that nobody overwrites a change that they have not seen.
+    #[default]
+    pub revision: i32,
+    /// The token of the last change of the draft, if an assistant made it.
+    pub drafted_through: Option<i64>,
+    /// The author lets AI assistants read the draft.
+    #[default]
+    pub open_to_assistants: bool,
+    /// The [`Content`] that readers get, each without what they may not open.
+    pub published: Option<Value>,
+    pub published_at: Option<Timestamp>,
+    /// Nobody has to approve it any more before everyone gets it, as far as its project is open.
+    #[default]
+    pub for_everyone: bool,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub author: BelongsTo<User>,
+    #[belongs_to]
+    pub project: BelongsTo<Option<Project>>,
+    #[has_many]
+    pub versions: HasMany<PresentationVersion>,
+}
+
+impl Presentation {
+    pub fn draft_content(&self) -> laravel::Result<Content> {
+        Ok(Content::deserialize(&self.draft)?)
+    }
+
+    pub fn published_content(&self) -> laravel::Result<Option<Content>> {
+        Ok(self.published.as_ref().map(Content::deserialize).transpose()?)
+    }
+}
+
+/// Which versions the contents of a presentation name. For finding the presentations that use a dataset, never for access.
+#[model]
+pub struct PresentationVersion {
+    pub id: u64,
+    pub presentation_id: Uuid,
+    pub version_id: Uuid,
+    pub in_draft: bool,
+    pub in_published: bool,
+}
+
+/// What a presentation holds. Fields that are not known are refused.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Content {
+    pub title: String,
+    #[serde(default)]
+    pub summary: String,
+    /// From bottom to top.
+    #[serde(default)]
+    pub layers: Vec<MapLayer>,
+    /// West, south, east and north of the place that the map shows first.
+    #[serde(default)]
+    pub view: Option<[f64; 4]>,
+    /// Only of a story.
+    #[serde(default)]
+    pub sections: Vec<Section>,
+    /// Only of a dashboard.
+    #[serde(default)]
+    pub tiles: Vec<Tile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapLayer {
+    pub id: String,
+    pub version_id: Uuid,
+    /// Without one, the title of the dataset.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Without one, it looks as the owner of the dataset saved it.
+    #[serde(default)]
+    pub style: Option<Style>,
+    #[serde(default = "opaque")]
+    pub opacity: f64,
+    #[serde(default = "yes")]
+    pub shown: bool,
+    /// Which map of a raster with several, as [`MapAt`](crate::models::meta::MapAt) counts them.
+    #[serde(default)]
+    pub variable: usize,
+    #[serde(default)]
+    pub step: usize,
+    /// The layers of a vector file that are switched off.
+    #[serde(default)]
+    pub off: Vec<String>,
+}
+
+fn opaque() -> f64 {
+    1.0
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub id: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub view: Option<[f64; 4]>,
+    /// The ids of the layers that the map shows here.
+    #[serde(default)]
+    pub shown: Vec<String>,
+    /// The time steps of layers, by their ids.
+    #[serde(default)]
+    pub steps: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub chart: Option<Chart>,
+    #[serde(default)]
+    pub photo: Option<Photo>,
+}
+
+/// Nobody can choose a photo yet.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Photo {}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tile {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: TileKind,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub width: Width,
+    /// Only of a text.
+    #[serde(default)]
+    pub text: String,
+    /// Of a number, bars or a line, and only of them.
+    #[serde(default)]
+    pub chart: Option<Chart>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TileKind {
+    Number,
+    Bars,
+    Line,
+    Text,
+    /// The map with the layers of the content.
+    Map,
+}
+
+impl TileKind {
+    pub fn is_chart(self) -> bool {
+        matches!(self, Self::Number | Self::Bars | Self::Line)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Width {
+    #[default]
+    Half,
+    Full,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chart {
+    pub id: String,
+    pub version_id: Uuid,
+    pub question: SummaryAsked,
+}
+
+impl Content {
+    pub fn titled(title: String) -> Self {
+        Self {
+            title,
+            ..Self::default()
+        }
+    }
+
+    pub fn charts(&self) -> impl Iterator<Item = &Chart> {
+        let of_sections = self.sections.iter().filter_map(|section| section.chart.as_ref());
+        let of_tiles = self.tiles.iter().filter_map(|tile| tile.chart.as_ref());
+
+        of_sections.chain(of_tiles)
+    }
+
+    /// Every version that a part of it names.
+    pub fn versions(&self) -> BTreeSet<Uuid> {
+        let of_layers = self.layers.iter().map(|layer| layer.version_id);
+
+        of_layers.chain(self.charts().map(|chart| chart.version_id)).collect()
+    }
+
+    /// The ids of all parts.
+    pub fn ids(&self) -> Vec<&str> {
+        let layers = self.layers.iter().map(|layer| &layer.id);
+        let sections = self.sections.iter().map(|section| &section.id);
+        let tiles = self.tiles.iter().map(|tile| &tile.id);
+
+        layers
+            .chain(sections)
+            .chain(tiles)
+            .chain(self.charts().map(|chart| &chart.id))
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// Leaves out each part whose version is not kept, and each mention of it.
+    pub fn keep(&mut self, is_kept: impl Fn(&Uuid) -> bool) {
+        self.layers.retain(|layer| is_kept(&layer.version_id));
+        let layers: HashSet<&str> = self.layers.iter().map(|layer| layer.id.as_str()).collect();
+        for section in &mut self.sections {
+            section.shown.retain(|id| layers.contains(id.as_str()));
+            section.steps.retain(|id, _| layers.contains(id.as_str()));
+            section.chart.take_if(|chart| !is_kept(&chart.version_id));
+        }
+        self.tiles
+            .retain(|tile| tile.chart.as_ref().is_none_or(|chart| is_kept(&chart.version_id)));
+    }
+
+    /// Leaves out what holds nothing for a reader. A section without its chart or a map without its layers would say that
+    /// something is hidden, so these go whatever the reason is.
+    pub fn drop_empty(&mut self) {
+        self.sections
+            .retain(|section| !section.text.trim().is_empty() || section.chart.is_some() || section.photo.is_some());
+        if self.layers.is_empty() {
+            self.tiles.retain(|tile| tile.kind != TileKind::Map);
+        }
+    }
+
+    /// Gives each part with an id that is not in `known` a random one, and changes what names it. An id such as “b” would
+    /// tell a reader that something before it was left out.
+    pub fn rename_new(&mut self, known: &Self) {
+        let known: HashSet<&str> = known.ids().into_iter().collect();
+        let names: HashMap<String, String> = self
+            .ids()
+            .into_iter()
+            .filter(|id| !known.contains(id))
+            .map(|id| (id.to_owned(), laravel::str::random(16)))
+            .collect();
+        let rename = |id: &mut String| {
+            if let Some(name) = names.get(id) {
+                id.clone_from(name);
+            }
+        };
+
+        for layer in &mut self.layers {
+            rename(&mut layer.id);
+        }
+        for section in &mut self.sections {
+            rename(&mut section.id);
+            section.shown.iter_mut().for_each(rename);
+            section.steps = std::mem::take(&mut section.steps)
+                .into_iter()
+                .map(|(mut id, step)| {
+                    rename(&mut id);
+                    (id, step)
+                })
+                .collect();
+            if let Some(chart) = &mut section.chart {
+                rename(&mut chart.id);
+            }
+        }
+        for tile in &mut self.tiles {
+            rename(&mut tile.id);
+            if let Some(chart) = &mut tile.chart {
+                rename(&mut chart.id);
+            }
+        }
+    }
+}

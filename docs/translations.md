@@ -32,9 +32,10 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | collection (of photos) | Fotosammlung |
 | contributor | Mitwirkende |
 | cover (faces, number plates) | verdecken |
+| dashboard | Dashboard |
 | dataset | Datensatz |
 | download | herunterladen, Download |
-| draft (by AI) | Entwurf |
+| draft | Entwurf |
 | editor | Bearbeiter |
 | email address | E-Mail-Adresse |
 | favourite | Favorit |
@@ -57,6 +58,7 @@ Address the reader as "Sie". Prefer words that name no gender ("Person", "wer").
 | review (before publishing) | Begutachtung, begutachten |
 | share | teilen |
 | staff | Mitarbeitende |
+| story | Story |
 | style (of a map) | Darstellung |
 | two-step sign-in | Zwei-Schritt-Anmeldung |
 | upload | hochladen, Upload |

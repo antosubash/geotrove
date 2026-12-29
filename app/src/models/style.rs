@@ -22,7 +22,7 @@ pub struct VersionStyle {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Style {
     /// A raster whose colours run between two values.
     Ramp { min: f64, max: f64, ramp: RampName },
@@ -36,6 +36,7 @@ pub enum Style {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VariableStyle {
     pub variable: String,
     /// Which of the levels of the variable, where the file has several.
@@ -63,6 +64,7 @@ impl From<RampName> for Ramp {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Class {
     pub value: f64,
     /// `#rrggbb`.
@@ -71,6 +73,7 @@ pub struct Class {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LayerStyle {
     pub layer: String,
     /// The colour of the layer, and of shapes that no stop colours.
@@ -97,6 +100,7 @@ pub enum Mode {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Stop {
     /// A number, a text or a boolean, as the column holds it.
     pub value: Value,

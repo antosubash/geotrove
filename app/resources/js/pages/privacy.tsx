@@ -103,6 +103,11 @@ export default function Privacy({ notice, ai }: Props) {
                         </Fact>
                         <Fact>
                             {t(
+                                'Your maps, stories and dashboards. While they are drafts, only you see them, and AI assistants if you let them. Once you publish one in a project, everyone who can open the project reads it and sees your name. Datasets in it that a reader may not open are left out.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
                                 'Your files, with everything in them. Whoever can download a file gets all of that, such as names in a table.',
                             )}
                         </Fact>
@@ -302,6 +307,11 @@ export default function Privacy({ notice, ai }: Props) {
                         <Fact>
                             {t(
                                 'You can close your account there once you own no dataset or project any more. That deletes the account, your tokens and all access that you were given.',
+                            )}
+                        </Fact>
+                        <Fact>
+                            {t(
+                                'Your drafts of maps, stories and dashboards are deleted with the account. What you published goes to the owner of the project, whose name it then shows.',
                             )}
                         </Fact>
                         <Fact>
