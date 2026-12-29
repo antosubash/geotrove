@@ -24,6 +24,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import Institute from '@/components/Institute';
 import { LANGUAGES, chooseLanguage } from '@/components/LanguageSwitch';
 import Mark from '@/components/Mark';
+import { isBesideMap } from '@/lib/beside-map';
 import { currentLanguage, t } from '@/lib/i18n';
 
 interface Props {
@@ -165,7 +166,7 @@ export default function AppLayout({ children, map, top }: Props) {
                 </Sidebar.Nav>
 
                 {user && (
-                    <Dropdown position="right" align="end" className={map ? 'lg:mx-auto' : 'mx-auto max-lg:hidden'}>
+                    <Dropdown position="top" align="start" className={map ? 'lg:mx-auto' : 'mx-auto max-lg:hidden'}>
                         <Dropdown.Trigger>
                             <Profile
                                 avatar={<Avatar name={user.name} />}
@@ -224,7 +225,13 @@ export default function AppLayout({ children, map, top }: Props) {
                         {children}
                     </div>
                     {/* After the page, so that the keyboard gets there last. Its height ignores the bars of a phone's browser, which come and go. */}
-                    <div className="map-ground sticky top-0 order-first h-[62svh] min-h-72 bg-zinc-100 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-dvh dark:bg-zinc-700">
+                    <div
+                        // On a phone the page may cover what the keyboard has just reached.
+                        onFocus={(event) => {
+                            if (!isBesideMap() && event.target.matches(':focus-visible')) window.scrollTo({ top: 0 });
+                        }}
+                        className="map-ground sticky top-0 order-first h-[62svh] min-h-72 bg-zinc-100 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-dvh dark:bg-zinc-700"
+                    >
                         {map}
                     </div>
                 </Main>

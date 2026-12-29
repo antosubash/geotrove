@@ -130,6 +130,7 @@ export function createCatalogMap(
             marked = ids;
             mark();
         },
+        focus: () => map.getCanvas().focus({ preventScroll: true }),
         remove: () => map.remove(),
         area: () => {
             const view = map.getBounds();

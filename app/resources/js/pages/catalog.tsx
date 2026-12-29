@@ -2,7 +2,7 @@ import { Button, Callout, Heading, Input, Select, Text } from '@fluxui-dev/react
 import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
 import type { VisitOptions } from '@inertiajs/core';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import CatalogFilters, { type Filters } from '@/components/CatalogFilters';
 import CatalogMap from '@/components/CatalogMap';
@@ -40,6 +40,10 @@ export default function Catalog({ filters, question, licences, keywords, results
     const filtered = Object.values(narrowed).some((value) => value !== '');
     const query = new URLSearchParams(Object.entries(narrowed).filter(([, value]) => value !== '')).toString();
     const words = useRef<HTMLInputElement>(null);
+    // After Back or an answered question the field follows the address, and keeps the focus if it has it.
+    useEffect(() => {
+        if (words.current) words.current.value = filters.q;
+    }, [filters.q]);
     // Words that were typed but not sent yet count too. The map stays as it is while nothing else is searched for.
     const go = (changed: Partial<Filters> & { page?: number }, options: VisitOptions = {}) =>
         router.get(
@@ -100,9 +104,7 @@ export default function Catalog({ filters, question, licences, keywords, results
                                 go({});
                             }}
                         >
-                            {/* The key brings the field back in line with the address after Back or "Clear filters". */}
                             <Input
-                                key={filters.q}
                                 ref={words}
                                 type="search"
                                 name="q"
@@ -140,7 +142,7 @@ export default function Catalog({ filters, question, licences, keywords, results
                         value={!filters.q && order.chosen === 'newest' ? '' : order.chosen}
                         onValueChange={(chosen) => {
                             setOrder({ sent: sort, chosen });
-                            go({ sort: chosen });
+                            go({ q: filters.q, sort: chosen });
                         }}
                     >
                         <Select.Option value="">{filters.q ? t('Best match') : t('Newest first')}</Select.Option>
@@ -196,7 +198,7 @@ export default function Catalog({ filters, question, licences, keywords, results
                     className="mt-6"
                     current={results.current_page}
                     last={results.last_page}
-                    onPageChange={(page) => go({ page }, { preserveScroll: false })}
+                    onPageChange={(page) => go({ q: filters.q, page }, { preserveScroll: false })}
                 />
             )}
         </AppLayout>

@@ -52,7 +52,7 @@ export default function CatalogFilters({
     return (
         <div className="flex flex-wrap gap-2" role="group" aria-label={t('Filters')}>
             {question && (
-                <Field name={t('Ask')} icon={SparklesIcon} {...field('question')}>
+                <Field name={t('Ask')} icon={SparklesIcon} keepMounted {...field('question')}>
                     {/* What was left out of the answer is said there, so the field stays open for that. */}
                     <CatalogQuestion asked={question} onAnswer={(leftOut) => leftOut.length === 0 && setOpen(null)} />
                 </Field>
@@ -140,6 +140,7 @@ function Field({
     icon,
     open,
     onOpenChange,
+    keepMounted = false,
     children,
 }: {
     name: string;
@@ -147,12 +148,14 @@ function Field({
     icon?: ComponentProps<typeof Button>['icon'];
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    /** Closed, it keeps what was typed, and goes on with what it does. */
+    keepMounted?: boolean;
     children: ReactNode;
 }) {
     return (
         <Popover.Root open={open} onOpenChange={onOpenChange}>
             <Popover.Trigger render={<FilterButton name={name} value={value} icon={icon} />} />
-            <Popover.Portal>
+            <Popover.Portal keepMounted={keepMounted}>
                 <Popover.Positioner className="z-50" align="start" sideOffset={6} collisionPadding={12}>
                     <Popover.Popup
                         aria-label={name}

@@ -113,7 +113,16 @@ export default function CatalogMap({
                     {t('Search this map area')}
                 </Button>
                 <div role="status" className="w-full">
-                    {picked.length > 0 && <Picked datasets={picked} onClose={() => pick([])} />}
+                    {picked.length > 0 && (
+                        <Picked
+                            datasets={picked}
+                            onClose={() => {
+                                pick([]);
+                                // The button goes with the card, so the keyboard goes back to the map.
+                                drawn?.focus();
+                            }}
+                        />
+                    )}
                 </div>
             </div>
         </div>
