@@ -216,7 +216,7 @@ fn confirm(question: &str, email: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn line() -> anyhow::Result<String> {
+pub fn line() -> anyhow::Result<String> {
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line)?;
 

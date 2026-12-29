@@ -34,6 +34,19 @@ geotrove grants DATASET
 geotrove unshare DATASET ben@example.org
 ```
 
+Maps, stories and dashboards:
+
+```sh
+geotrove presentations list
+geotrove presentations create rain.json
+geotrove presentations show ID --draft --json > draft.json
+geotrove presentations edit ID draft.json
+geotrove presentations publish ID --project PROJECT
+geotrove presentations unpublish ID
+```
+
+`create` takes the content as JSON, such as `{ "title": "Rain" }`, with `--kind story` or `--kind dashboard` for the other two; [the API](api.md#maps-stories-and-dashboards) says what it may hold. `edit` takes only the file that `show --draft --json` writes, and refuses it if the draft has changed since. `publish` asks you to type the title again. While someone has to review what everyone gets, it sends the draft to them, with `--note` for a note.
+
 `DATASET` and `VERSION` are the ids that `list` and `upload` print. `list`, `show`, `status` and `grants` print JSON with `--json`. `geotrove help upload` explains a command.
 
 The first file of a dataset is shown to others as soon as it is ready, unless an assistant sent it and others can already find the dataset. A later one needs `--note`, and only people who may edit the dataset see it until one of them releases it with `release`.

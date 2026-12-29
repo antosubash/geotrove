@@ -316,7 +316,31 @@ pub async fn tables(visitor: &Visitor, content: &Content) -> laravel::Result<BTr
 
 /// Starts a draft, which only its author sees.
 pub async fn create(author: &User, kind: PresentationKind, title: String) -> laravel::Result<Presentation> {
-    create_with(author, kind, Content::titled(title)).await
+    create_with(author, kind, Content::titled(title), None).await
+}
+
+/// Starts a draft that a program sends whole. It is checked as a change of an empty draft is.
+pub async fn create_from(
+    visitor: &Visitor,
+    author: &User,
+    new: checks::New,
+    tiles: &Tiles,
+    files: &Inject<LargeFiles>,
+) -> laravel::Result<Presentation> {
+    let checks::New { kind, mut content } = new;
+    let empty = Content::default();
+    checks::shape(&content, kind)?;
+    checks::parts(visitor, &mut content, &empty, tiles, files).await?;
+    content.rename_new(&empty);
+
+    create_with(author, kind, content, assistant_of(visitor)).await
+}
+
+fn assistant_of(visitor: &Visitor) -> Option<i64> {
+    match visitor.through() {
+        Through::Assistant(token) => Some(token),
+        Through::Browser | Through::Script(_) => None,
+    }
 }
 
 /// A draft that starts with one dataset, as its own page offers it.
@@ -324,34 +348,55 @@ pub async fn start_with(author: &User, title: String, version: &DatasetVersion) 
     let mut content = Content::titled(title);
     content.layers.push(MapLayer::of(laravel::str::random(16), version.id));
 
-    create_with(author, PresentationKind::Map, content).await
+    create_with(author, PresentationKind::Map, content, None).await
 }
 
-async fn create_with(author: &User, kind: PresentationKind, content: Content) -> laravel::Result<Presentation> {
+async fn create_with(
+    author: &User,
+    kind: PresentationKind,
+    content: Content,
+    drafted_through: Option<i64>,
+) -> laravel::Result<Presentation> {
     let draft = serde_json::to_value(&content)?;
-    let named: Vec<Uuid> = content.versions().into_iter().collect();
     db::transaction(async |_| {
-        // As in `save`: whoever deletes the dataset waits until the draft names it.
-        let held = DatasetVersion::query()
-            .filter(DatasetVersion::id.is_in(named.clone()))
-            .order_by(DatasetVersion::id.asc())
-            .shared_lock()
-            .get()
-            .await?;
-        if held.len() < named.len() {
-            return Err(has_changed());
-        }
+        hold_named(content.versions(), content.images()).await?;
         let presentation = create!(Presentation {
             author_id: author.id,
             kind: kind,
             draft: draft.clone(),
+            drafted_through: drafted_through,
         })
         .await?;
-        note_versions(&presentation).await?;
+        note_parts(&presentation).await?;
 
         Ok(presentation)
     })
     .await
+}
+
+/// Holds the versions that a draft starts to name, also those of its new photos, until the transaction ends. Whoever
+/// deletes one of them waits until the draft names it, and then removes it there. Refuses one that is gone already.
+async fn hold_named(mut versions: BTreeSet<Uuid>, photos: BTreeSet<Uuid>) -> laravel::Result<()> {
+    if !photos.is_empty() {
+        let images = Image::query().filter(Image::id.is_in(photos.clone()));
+        versions.extend(images.pluck(Image::version_id).await?);
+    }
+    let held = DatasetVersion::query()
+        .filter(DatasetVersion::id.is_in(versions.clone()))
+        .order_by(DatasetVersion::id.asc())
+        .shared_lock()
+        .get()
+        .await?;
+    if held.len() < versions.len() {
+        return Err(has_changed());
+    }
+    // One that was deleted while its version was not held yet is still in the content.
+    let still = Image::query().filter(Image::id.is_in(photos.clone()));
+    if still.count().await? < photos.len() as u64 {
+        return Err(has_changed());
+    }
+
+    Ok(())
 }
 
 fn has_changed() -> laravel::Error {
@@ -389,29 +434,10 @@ pub async fn save(
 
     let id = presentation.id;
     let draft = serde_json::to_value(&content)?;
-    let mut added: BTreeSet<Uuid> = content.versions().difference(&stored.versions()).copied().collect();
-    // Also the versions of new photos: whoever deletes a photo holds its version, and waits for this or has finished.
+    let added: BTreeSet<Uuid> = content.versions().difference(&stored.versions()).copied().collect();
     let new_photos: BTreeSet<Uuid> = content.images().difference(&stored.images()).copied().collect();
-    if !new_photos.is_empty() {
-        let images = Image::query().filter(Image::id.is_in(new_photos.clone()));
-        added.extend(images.pluck(Image::version_id).await?);
-    }
     db::transaction(async |_| {
-        // Whoever deletes one of these datasets waits until the draft names it, and then removes it there.
-        let held = DatasetVersion::query()
-            .filter(DatasetVersion::id.is_in(added.clone()))
-            .order_by(DatasetVersion::id.asc())
-            .shared_lock()
-            .get()
-            .await?;
-        if held.len() < added.len() {
-            return Err(has_changed());
-        }
-        // One that was deleted while its version was not held yet is still in the change.
-        let still = Image::query().filter(Image::id.is_in(new_photos.clone()));
-        if still.count().await? < new_photos.len() as u64 {
-            return Err(has_changed());
-        }
+        hold_named(added.clone(), new_photos.clone()).await?;
         Presentation::hold(id).await?;
         let mut presentation = Presentation::drafted_or_404(visitor, id).await?;
         if presentation.revision != revision {
@@ -420,10 +446,7 @@ pub async fn save(
         update!(presentation {
             draft: draft.clone(),
             revision: revision + 1,
-            drafted_through: match visitor.through() {
-                Through::Assistant(token) => Some(token),
-                Through::Browser | Through::Script(_) => None,
-            },
+            drafted_through: assistant_of(visitor),
         })
         .await?;
         note_parts(&presentation).await?;

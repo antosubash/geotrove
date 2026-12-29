@@ -7,6 +7,7 @@ use laravel::container::Inject;
 use laravel::lang;
 use laravel::str::Uuid;
 use laravel::validation::{InvalidInput, ValidationError};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::error::Category;
@@ -36,6 +37,14 @@ pub struct Change {
     pub content: Content,
 }
 
+/// A new draft that a program sends whole.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct New {
+    pub kind: PresentationKind,
+    pub content: Content,
+}
+
 /// Collects what is wrong, by the place in the content.
 #[derive(Default)]
 struct Faults(InvalidInput);
@@ -57,8 +66,23 @@ impl Faults {
 /// Reads a changed draft from the body as it came. Laravel would trim its texts, but the names of columns and values
 /// match only with their spaces.
 pub fn read(body: &[u8]) -> laravel::Result<Change> {
+    let mut change: Change = parse(body)?;
+    with_points(&mut change.content);
+
+    Ok(change)
+}
+
+/// The same for a new draft.
+pub fn read_new(body: &[u8]) -> laravel::Result<New> {
+    let mut new: New = parse(body)?;
+    with_points(&mut new.content);
+
+    Ok(new)
+}
+
+fn parse<T: DeserializeOwned>(body: &[u8]) -> laravel::Result<T> {
     let mut json = serde_json::Deserializer::from_slice(body);
-    let change: Change = serde_path_to_error::deserialize(&mut json).map_err(|error| {
+    let read: T = serde_path_to_error::deserialize(&mut json).map_err(|error| {
         let place = error.path().to_string().replace('[', ".").replace(']', "");
         match error.inner().classify() {
             Category::Data => {
@@ -72,10 +96,8 @@ pub fn read(body: &[u8]) -> laravel::Result<Change> {
     })?;
     json.end()
         .map_err(|_| laravel::abort_with(400, lang::get!("Send the draft as JSON.")))?;
-    let mut change = change;
-    with_points(&mut change.content);
 
-    Ok(change)
+    Ok(read)
 }
 
 /// A stored stop of a number column has a point, and a page sends a whole number without one. They must read the same,

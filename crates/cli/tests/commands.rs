@@ -1,11 +1,13 @@
 //! What the program does against the app. `transfers.rs` breaks its uploads and downloads.
 mod support;
 
-use app::models::{Dataset, DatasetVersion, Grant, GrantRole, Status};
+use app::models::{
+    Dataset, DatasetVersion, Grant, GrantRole, Group, GroupMember, Presentation, Project, ProjectAccess, Status,
+};
 use app::services::tokens::{self, Holder};
-use app::settings;
+use app::settings::{self, Reviewers};
 use laravel::feature;
-use laravel::model::update;
+use laravel::model::{create, update};
 use serde_json::Value;
 use support::{Machine, application, person, script_token, serve};
 
@@ -314,4 +316,90 @@ async fn someone_who_must_set_up_two_step_sign_in_is_told_so() -> laravel::Resul
         Ok(())
     })
     .await
+}
+
+#[laravel::test]
+async fn a_script_makes_a_map_and_publishes_it_after_the_title_is_typed_again() -> laravel::Result<()> {
+    let app = application();
+    app.scope(async || {
+        let ada = person("ada@example.org").await?;
+        let token = script_token(&ada).await?;
+        let project = create!(Project {
+            name: "Alpine water",
+            owner_id: ada.id,
+            access: ProjectAccess::Public,
+        })
+        .await?;
+        let server = serve(&app).await?;
+        let machine = Machine::new()?;
+        machine.run_with(&["login", &server], &format!("{token}\n")).await?.ok();
+        std::fs::write(machine.path("rain.json"), r#"{ "title": "Rain" }"#)?;
+
+        let made = machine.run(&["presentations", "create", "rain.json"]).await?.ok();
+        let id = made.out.trim().to_owned();
+        let listed = machine.run(&["presentations", "list"]).await?.ok();
+        assert!(
+            listed.out.contains(&id) && listed.out.contains("Rain  (map, draft)"),
+            "{}",
+            listed.out
+        );
+
+        let draft = machine
+            .run(&["presentations", "show", &id, "--draft", "--json"])
+            .await?
+            .ok();
+        let mut changed = json(&draft.out);
+        changed["content"]["title"] = "Snow".into();
+        std::fs::write(machine.path("draft.json"), changed.to_string())?;
+        machine.run(&["presentations", "edit", &id, "draft.json"]).await?.ok();
+        // The file is of the revision before.
+        changed["content"]["title"] = "Hail".into();
+        std::fs::write(machine.path("draft.json"), changed.to_string())?;
+        machine
+            .run(&["presentations", "edit", &id, "draft.json"])
+            .await?
+            .failed("changed elsewhere");
+        // What readers get has no revision.
+        std::fs::write(machine.path("draft.json"), r#"{ "content": { "title": "Hail" } }"#)?;
+        machine
+            .run(&["presentations", "edit", &id, "draft.json"])
+            .await?
+            .failed("not a draft");
+
+        let publish = ["presentations", "publish", &id, "--project", &project.id.to_string()];
+        machine
+            .run_with(&publish, "Hail\n")
+            .await?
+            .failed("Nothing was changed");
+        assert!(Presentation::query().first_or_fail().await?.published.is_none());
+
+        // While someone reviews, it waits.
+        name_reviewers("reviewers").await?;
+        let sent = machine.run_with(&publish, "Snow\n").await?.ok();
+        assert!(sent.out.contains("It waits"), "{}", sent.out);
+        assert!(Presentation::query().first_or_fail().await?.published.is_none());
+        feature::deactivate(settings::reviewers).await?;
+
+        let done = machine.run_with(&publish, "Snow\n").await?.ok();
+        assert!(done.out.contains("Published."), "{}", done.out);
+        let shown = machine.run(&["presentations", "show", &id]).await?.ok();
+        assert!(shown.out.contains("Title: Snow"), "{}", shown.out);
+        machine.run(&["presentations", "unpublish", &id]).await?.ok();
+        assert!(Presentation::query().first_or_fail().await?.published.is_none());
+
+        Ok(())
+    })
+    .await
+}
+
+async fn name_reviewers(group: &str) -> laravel::Result<()> {
+    let made = create!(Group { name: group }).await?;
+    let reviewer = person("rita@example.org").await?;
+    create!(GroupMember {
+        group_id: made.id,
+        user_id: reviewer.id,
+    })
+    .await?;
+    let reviewers = Reviewers::try_from(group.to_owned()).map_err(laravel::Error::msg)?;
+    feature::activate_with(settings::reviewers, reviewers).await
 }
