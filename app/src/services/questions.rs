@@ -18,17 +18,16 @@ use serde::Deserialize;
 use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::Semaphore;
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::timeout;
 
 use crate::models::meta::MapAt;
 use crate::models::{DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
-use crate::services::places::Person;
+use crate::services::places::{Person, Places};
 use crate::services::tiles::MapFile;
 use crate::services::tiles::{Place, Tiles};
-use crate::services::turns::{Turns, attempt_in_turn};
+use crate::services::turns::attempt_in_turn;
 use crate::settings;
 
 /// The argument with which the server's own program answers one question and ends. `geotrove_tables` says why that
@@ -43,19 +42,20 @@ const LONGEST_LINE: u64 = 8 << 20;
 
 /// Each question may take one processor, and memory up to `geotrove_tables::MOST_MEMORY`.
 const AT_ONCE: usize = 2;
+/// How many of those guests may have together, so that one place stays for people with an account.
+const GUESTS_AT_ONCE: usize = 1;
+/// How many of those one person may have, with all their tokens together. Published charts have turns of their own, or
+/// an author's questions would hold up the readers of their charts.
+const EACH_AT_ONCE: usize = 1;
 
 pub struct Questions {
-    places: Semaphore,
-    /// Each person has one question answered at a time, so that the questions of one leave a place for others. Published
-    /// charts have turns of their own, or an author's questions would hold up the readers of their charts.
-    turns: Turns,
+    places: Places,
 }
 
 #[singleton]
 async fn questions() -> laravel::Result<Questions> {
     Ok(Questions {
-        places: Semaphore::new(AT_ONCE),
-        turns: Turns::new(1),
+        places: Places::new(AT_ONCE, GUESTS_AT_ONCE, EACH_AT_ONCE),
     })
 }
 
@@ -194,18 +194,7 @@ impl Questions {
         let key = version.table_key(layer_of(version, question.layer())?);
         let seconds = seconds().await?;
         let limit = Duration::from_secs(seconds);
-        let deadline = Instant::now() + limit;
-        // First the turn, or someone's second question would hold a place while it waits.
-        let _turn = match person {
-            Some(person) => {
-                let turn = timeout_at(deadline, self.turns.take(person.key()))
-                    .await
-                    .map_err(|_| laravel::abort_with(429, lang::get!("Wait until your other question is answered.")))?;
-                Some(turn?)
-            }
-            None => None,
-        };
-        let place = timeout_at(deadline, self.places.acquire()).await.map_err(|_| busy())?;
+        let place = self.places.take(person, limit).await?.ok_or_else(busy)?;
 
         // Counted from here, or a question that had to wait would seem to take too long. Giving up also ends the
         // process, so the place is free for the next question.

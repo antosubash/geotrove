@@ -173,6 +173,10 @@ pub async fn edit(
         let presentation = presentation.clone();
         inertia::lazy(async move || reviews::last_of_presentation(&presentation).await)
     };
+    let table_choices = {
+        let (visitor, words) = (visitor.clone(), search.q.clone());
+        inertia::optional(async move || presentations::table_choices(&visitor, &words).await)
+    };
     let choices = inertia::optional(async move || presentations::choices(&visitor, &search.q).await);
 
     Ok(inertia::render(
@@ -192,6 +196,7 @@ pub async fn edit(
             newer => newer,
             choices => choices,
             review => review,
+            table_choices => table_choices,
         },
     ))
 }

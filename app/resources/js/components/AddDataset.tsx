@@ -10,9 +10,13 @@ import { useLatestReload } from '@/lib/use-latest-reload';
 type AddDatasetProps = {
     choices?: Source[];
     onAdd: (source: Source) => void;
+    /** The prop of the page that holds the choices. */
+    prop?: 'choices' | 'table_choices';
+    /** What the button that opens the list says. */
+    label?: string;
 };
 
-export default function AddDataset({ choices, onAdd }: AddDatasetProps) {
+export default function AddDataset({ choices, onAdd, prop = 'choices', label }: AddDatasetProps) {
     const [open, setOpen] = useState(false);
     const [words, setWords] = useState('');
     const reload = useLatestReload();
@@ -20,10 +24,7 @@ export default function AddDataset({ choices, onAdd }: AddDatasetProps) {
     // Asked for when the list opens, and again a moment after the author stops typing.
     useEffect(() => {
         if (!open) return;
-        const timer = setTimeout(
-            () => reload({ only: ['choices'], data: { q: words }, replace: true }),
-            words ? 300 : 0,
-        );
+        const timer = setTimeout(() => reload({ only: [prop], data: { q: words }, replace: true }), words ? 300 : 0);
 
         return () => clearTimeout(timer);
     }, [open, words]);
@@ -31,7 +32,7 @@ export default function AddDataset({ choices, onAdd }: AddDatasetProps) {
     if (!open) {
         return (
             <Button variant="primary" className="self-start" onClick={() => setOpen(true)}>
-                {t('Add a dataset')}
+                {label ?? t('Add a dataset')}
             </Button>
         );
     }
