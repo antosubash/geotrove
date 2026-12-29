@@ -484,7 +484,7 @@ pub async fn last_of_presentation(presentation: &Presentation) -> laravel::Resul
     let mut about = Review::presentation_id.eq(presentation.id);
     if let Some(published_at) = presentation.published_at {
         // Published after a refusal, for fewer people, it is over.
-        about &= (Review::approved.is_null() | Review::approved.eq(true) | Review::decided_at.gt(published_at));
+        about &= Review::approved.is_null() | Review::approved.eq(true) | Review::decided_at.gt(published_at);
     }
 
     last_about(presentation, about, presentation.reviewed_at.is_some()).await
