@@ -49,8 +49,27 @@ pub async fn run(
     {
         return Ok(Ended::Absent);
     }
-    if !scratch.wait_for(attempt, &["size.json", "stopped"], end).await {
+    if !scratch
+        .wait_for(attempt, &["unpack.json", "size.json", "stopped"], end)
+        .await
+    {
         return Ok(Ended::TooLong);
+    }
+    // The file of an archive is unpacked first, because only then can anything be said about its map.
+    if let Some(Size { bytes }) = scratch.read(attempt, "unpack.json")? {
+        let unpacked = i64::try_from(bytes).unwrap_or(i64::MAX);
+        let space = scratch
+            .reserve_at_least(attempt, source_bytes.saturating_add(unpacked))
+            .await?;
+        if space != Space::Reserved {
+            // So that the next try waits for the space before it fetches the file again.
+            announced(unpacked).await?;
+            return Ok(Ended::NoSpace(space));
+        }
+        scratch.write(attempt, "unpack-go", "")?;
+        if !scratch.wait_for(attempt, &["size.json", "stopped"], end).await {
+            return Ok(Ended::TooLong);
+        }
     }
     if let Some(Size { bytes }) = scratch.read(attempt, "size.json")? {
         // The result and the temporary files together needed up to 1.73 times the announced size.

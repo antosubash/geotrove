@@ -76,6 +76,16 @@ impl Scratch {
         .await
     }
 
+    /// Sets aside `bytes`, unless the attempt has more already, which others must not get meanwhile.
+    pub async fn reserve_at_least(&self, attempt: Attempt, bytes: i64) -> laravel::Result<Space> {
+        let id = attempt.id;
+        let before = db::query!("SELECT bytes FROM scratch_reservations WHERE attempt = {id}")
+            .scalar::<i64>()
+            .await?;
+
+        self.reserve_more(attempt, bytes.max(before.unwrap_or(0))).await
+    }
+
     /// Sets aside `bytes` in place of what the attempt had before.
     pub async fn reserve_more(&self, attempt: Attempt, bytes: i64) -> laravel::Result<Space> {
         let id = attempt.id;

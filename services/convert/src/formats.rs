@@ -1,6 +1,6 @@
 //! The formats a job may name, and what each holds that can be drawn.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::job::{Failure, Tools};
 use crate::reader::{self, Archive, Measure, Table};
@@ -35,7 +35,7 @@ const MOST_TILES: u64 = 100_000;
 /// Uploads rarely shrink to less than this, so an archive that claims more is not believed.
 const MOST_EXPANSION: u64 = 20;
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
     Geotiff,
@@ -52,7 +52,7 @@ impl Format {
         let name = match self {
             Self::Geotiff => "GeoTIFF",
             Self::Gpkg => "GeoPackage",
-            Self::Shapefile => "zipped Shapefile",
+            Self::Shapefile => "zip archive",
             Self::Geojson => "GeoJSON file",
             Self::Csv => "CSV file",
             Self::Parquet => "GeoParquet file",
@@ -212,7 +212,7 @@ fn shapefiles(
 ) -> Result<Vec<Input>, Failure> {
     if names.is_empty() {
         return Err(Failure::refused(
-            "This archive holds no shapefile. Zip the .shp, .shx, .dbf and .prj files together and upload that zip",
+            "This archive holds no file that can become a map. Zip a GeoTIFF, NetCDF, GeoPackage or GeoJSON file, or the .shp, .shx, .dbf and .prj files of a shapefile, and upload that",
         ));
     }
     if names.len() > MOST_SHAPEFILES {

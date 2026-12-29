@@ -11,7 +11,7 @@ use app::jobs::ConvertVersion;
 use app::models::DatasetVersion;
 use laravel::db;
 use laravel::testing::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// Answers in all attempts' folders until it is dropped.
@@ -24,13 +24,22 @@ pub struct Converter {
 impl Converter {
     /// `convert` runs once a job may convert. If it returns false, the job goes on until it is cancelled.
     pub fn start(convert: impl Fn(&Path) -> bool + Send + 'static) -> Self {
+        Self::run(None, convert)
+    }
+
+    /// As for an archive, of which `bytes` have to be unpacked before anything is known about the map.
+    pub fn unpacking(bytes: u64, convert: impl Fn(&Path) -> bool + Send + 'static) -> Self {
+        Self::run(Some(bytes), convert)
+    }
+
+    fn run(unpacked: Option<u64>, convert: impl Fn(&Path) -> bool + Send + 'static) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let (starts, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         let (folder, counter, stopped) = (scratch.path().to_owned(), starts.clone(), stop.clone());
         thread::spawn(move || {
             while !stopped.load(Ordering::Relaxed) {
                 for attempt in attempts(&folder) {
-                    answer(&attempt, &counter, &convert);
+                    answer(&attempt, unpacked, &counter, &convert);
                 }
                 thread::sleep(Duration::from_millis(10));
             }
@@ -73,7 +82,7 @@ pub fn attempts(scratch: &Path) -> Vec<PathBuf> {
     folders(scratch).iter().flat_map(|version| folders(version)).collect()
 }
 
-fn answer(folder: &Path, starts: &AtomicUsize, convert: &impl Fn(&Path) -> bool) {
+fn answer(folder: &Path, unpacked: Option<u64>, starts: &AtomicUsize, convert: &impl Fn(&Path) -> bool) {
     let has = |name: &str| folder.join(name).exists();
     // The worker may have removed the folder in the meantime.
     let write = |name: &str, content: &str| fs::write(folder.join(name), content).ok();
@@ -87,6 +96,11 @@ fn answer(folder: &Path, starts: &AtomicUsize, convert: &impl Fn(&Path) -> bool)
             return;
         }
         starts.fetch_add(1, Ordering::Relaxed);
+        match unpacked {
+            Some(bytes) => write("unpack.json", &json!({ "bytes": bytes }).to_string()),
+            None => write("size.json", r#"{"bytes":1000}"#),
+        };
+    } else if has("unpack-go") && !has("size.json") {
         write("size.json", r#"{"bytes":1000}"#);
     } else if has("work") && has("go") && convert(folder) {
         write("stopped", "");

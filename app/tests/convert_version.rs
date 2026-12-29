@@ -95,6 +95,83 @@ async fn the_converter_is_told_the_format_of_the_file() -> laravel::Result<()> {
     .await
 }
 
+fn unpacked_raster(folder: &Path) -> bool {
+    fs::write(folder.join("work/raster.tif"), "a map").unwrap();
+    let mut meta = meta();
+    meta["kind"] = json!("raster");
+    give(folder, &json!({"ok": true, "meta": meta}))
+}
+
+/// What a `.zip` holds is only known once the converter has opened it.
+async fn uploaded_zip(app: &Application, owner: &User, name: &str) -> laravel::Result<DatasetVersion> {
+    let mut version = uploaded(app, owner).await?;
+    update!(version {
+        kind: Kind::Vector,
+        original_name: name
+    })
+    .await?;
+    Ok(version)
+}
+
+#[laravel::test]
+async fn a_zip_becomes_the_kind_of_map_that_the_converter_found_in_it() -> laravel::Result<()> {
+    let converter = Converter::unpacking(5000, |folder| {
+        assert!(folder.join("unpack-go").exists());
+        unpacked_raster(folder)
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_zip(&app, &user().await?, "Classes.ZIP").await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, version.kind), (Status::Ready, Kind::Raster));
+        assert_eq!(version.meta, Some(meta()));
+        assert_eq!(version.derived_bytes, Some("a map".len() as i64));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn only_a_zip_may_turn_out_to_be_another_kind() -> laravel::Result<()> {
+    let converter = Converter::start(unpacked_raster);
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_zip(&app, &user().await?, "europe.gpkg").await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, version.kind), (Status::Failed, Kind::Vector));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn an_archive_that_needs_more_space_than_there_is_is_not_unpacked() -> laravel::Result<()> {
+    let converter = Converter::unpacking(u64::MAX, |_| panic!("there was no room"));
+    let app = converter.app();
+    app.scope(async || {
+        let version = uploaded_zip(&app, &user().await?, "classes.zip").await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!(
+            (version.status, version.failure_reason.as_deref()),
+            (
+                Status::Failed,
+                Some("This file needs more disk space than the server has")
+            )
+        );
+        converter.assert_clean().await
+    })
+    .await
+}
+
 async fn seen_by(app: &Application, owner: &User, version: &DatasetVersion) -> Value {
     let [.., open_page] = ways_to_ask(app).await;
     let request = app.get(format!("/datasets/{}", version.dataset_id)).acting_as(owner);
@@ -542,6 +619,42 @@ async fn trouble_on_the_server_is_tried_three_times() -> laravel::Result<()> {
 async fn limit_space(bytes: u64) -> laravel::Result<()> {
     let bytes = NonZeroU64::new(bytes).ok_or_else(|| laravel::Error::msg("no space at all"))?;
     feature::activate_with(settings::conversion_space, bytes).await
+}
+
+/// Or each try would fetch the whole archive again, only to find that there is no room to unpack it.
+#[laravel::test]
+async fn a_zip_waits_for_the_space_to_unpack_it() -> laravel::Result<()> {
+    let converter = Converter::unpacking(10_000, unpacked_raster);
+    let size = fs::metadata(TIFF)?.len();
+    let app = converter.app();
+    app.scope(async || {
+        limit_space(size + 12_000).await?;
+        let owner = user().await?;
+        let other = uploaded(&app, &owner).await?.id;
+        let (attempt, bytes) = (laravel::str::uuid7(), 5_000_i64);
+        db::query!("INSERT INTO scratch_reservations VALUES ({attempt}, {other}, {bytes}, now())")
+            .insert()
+            .await?;
+
+        let version = uploaded_zip(&app, &owner, "classes.zip").await?;
+        send(&version).await?;
+        for _ in 0..3 {
+            work(&app).await;
+            assert_eq!(waiting_jobs().await?, 1);
+            db::query!("UPDATE jobs SET available_at = created_at").update().await?;
+        }
+        assert_eq!(converter.starts(), 1);
+        assert_eq!(
+            fresh(&version).await?.failure_reason.as_deref(),
+            Some("Waiting for disk space")
+        );
+
+        db::query!("DELETE FROM scratch_reservations").delete().await?;
+        work(&app).await;
+        assert_eq!(fresh(&version).await?.status, Status::Ready);
+        converter.assert_clean().await
+    })
+    .await
 }
 
 #[laravel::test]
