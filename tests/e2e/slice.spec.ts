@@ -254,6 +254,30 @@ async function fits(page: Page, path: string) {
     await accessible(page);
 }
 
+/** Makes a draft and publishes it in a project of its own. Nothing in the menu leads there yet. */
+async function makesAMap(page: Page) {
+    await page.goto('/projects');
+    await page.getByLabel('Name').fill('Snow');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('heading', { name: 'Snow', level: 1 })).toBeVisible();
+
+    await fits(page, '/presentations');
+    await page.getByLabel('Title').fill(`Where_it_snows_${'every_winter_'.repeat(8)}`);
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    await expect(page).toHaveURL(/\/presentations\/[0-9a-f-]{36}\/edit$/);
+    const draft = new URL(page.url()).pathname;
+    await fits(page, draft);
+    await fits(page, draft.replace(/edit$/, 'publish'));
+    await page.getByLabel('Project').selectOption('Snow');
+    await expect(page.getByText('Only you will see it')).toBeVisible();
+    await page.getByRole('checkbox', { name: 'I have checked who can read it' }).click();
+    await accessible(page);
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('Published.');
+    await fits(page, draft.replace(/\/edit$/, ''));
+    await fits(page, '/presentations');
+}
+
 test('no page scrolls sideways on a phone', async ({ browser }) => {
     // One account with a long name, as an administrator: registration allows only a few a minute.
     const { page, email } = await account(browser, 'maximiliana-featherstonehaugh-westmoreland');
@@ -277,6 +301,7 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     for (const path of others) {
         await fits(page, path);
     }
+    await makesAMap(page);
     // A token is shown once, so its button may say "Copied" only when it was.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/tokens');

@@ -134,7 +134,7 @@ Two rules differ from other datasets. A collection can lose an image when someon
 
 ## Maps, stories and dashboards
 
-This is release 3. The rules for who sees what are built, the pages are not yet. The [build plan](plans/release-3.md) has the rules and the steps.
+This is release 3. The rules for who sees what, and publishing, are built. The editors are not yet. The [build plan](plans/release-3.md) has the rules and the steps.
 
 A project presents its results as maps with several datasets, as stories whose map changes with the text, and as dashboards with numbers and charts. These three are one record, a **presentation**. Its author works on a draft and publishes it in a project, and whoever may open the project then sees it.
 

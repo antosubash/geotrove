@@ -12,7 +12,7 @@ use crate::models::{Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
-use crate::services::{presentation_checks, presentation_reach, presentations, projects};
+use crate::services::{presentation_checks, presentation_reach, presentations, projects, reviews};
 use crate::validation::Storable;
 
 const PER_PAGE: u64 = 20;
@@ -211,6 +211,7 @@ pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
             "project" => current,
             projects,
             used,
+            "is_reviewed" => reviews::reviewers().await?.is_some(),
         },
     ))
 }
