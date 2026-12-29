@@ -418,7 +418,7 @@ The map gets a list of variables, a slider with the time of the step, and button
 
 **Files:** `app/src/routes/stac.rs`, handler `api/stac`, `app/src/services/stac.rs`, `app/tests/stac.rs`
 
-[STAC](https://stacspec.org) is a common way to list maps and images by place and time. Below `/api/stac` are the landing page, `conformance`, `collections`, `collections/datasets`, its `items`, and `search` with `bbox`, `datetime`, `ids`, `collections`, `limit` and paging, by `GET` and `POST`. All datasets are in the one collection `datasets`. An item is a dataset with its newest released version. It names the outline, time, licence, keywords, DOI, the page, and the original as an asset with its size and checksum. The search uses `catalog::matching`.
+[STAC](https://stacspec.org) is a common way to list maps and images by place and time. Below `/api/stac` are the landing page, `conformance`, `collections`, `collections/datasets`, its `items`, and `search` with `bbox` or `intersects`, `datetime`, `ids`, `collections`, `limit` and paging, by `GET` and `POST`. All datasets are in the one collection `datasets`. An item is a dataset with its newest released version. It names the outline, time, licence, keywords, DOI, the page, and the original as an asset with its size and checksum. The search uses `catalog::matching`.
 
 An item needs a time. A dataset without one gives the day of its release, and `docs/api.md` says so.
 

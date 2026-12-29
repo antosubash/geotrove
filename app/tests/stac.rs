@@ -294,7 +294,6 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
         "datetime=0000-01-01T00:00:00Z",
         "datetime=../0000-06-01T00:00:00Z",
         "datetime=0000-01-01T00:00:00%2B01:00/..",
-        "intersects=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B1%2C2%5D%7D",
     ] {
         let response = app.get(format!("{SEARCH}?{wrong}")).token(&script).await;
         assert_eq!(response.status().as_u16(), 400, "{wrong}");
@@ -306,7 +305,6 @@ async fn a_search_narrows_by_place_and_time(app: Application) -> laravel::Result
         json!({ "limit": -1 }),
         json!({ "datetime": 2001 }),
         json!({ "datetime": "0000-01-01T00:00:00Z" }),
-        json!({ "intersects": { "type": "Point", "coordinates": [1, 2] } }),
     ] {
         let response = app.post(SEARCH).json(wrong.clone()).token(&script).await;
         assert_eq!(response.status().as_u16(), 400, "{wrong}");

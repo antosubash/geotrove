@@ -4,7 +4,6 @@
 //! The files are read in a process of its own, as for the attribute tables. The shapes come in pieces, so that the
 //! server holds no answer as a whole. A reader who is gone, or slower than an export allows, loses the place.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use geotrove_features::{Asked, Task, position_of};
@@ -13,12 +12,13 @@ use laravel::container::{Inject, singleton};
 use laravel::feature;
 use laravel::lang;
 use serde_json::Value;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::sync::mpsc;
+use tokio::time::timeout;
 
 use crate::models::{DatasetVersion, Meta};
 use crate::services::exports::{self, Pieces};
 use crate::services::large_files::LargeFiles;
+use crate::services::places::Places;
 use crate::services::questions::{Asking, size_of};
 use crate::settings;
 
@@ -31,15 +31,13 @@ const AT_ONCE: usize = 4;
 const GUESTS_AT_ONCE: usize = 3;
 
 pub struct Shapes {
-    places: Arc<Semaphore>,
-    guests: Arc<Semaphore>,
+    places: Places,
 }
 
 #[singleton]
 async fn shapes() -> laravel::Result<Shapes> {
     Ok(Shapes {
-        places: Arc::new(Semaphore::new(AT_ONCE)),
-        guests: Arc::new(Semaphore::new(GUESTS_AT_ONCE)),
+        places: Places::new(AT_ONCE, GUESTS_AT_ONCE),
     })
 }
 
@@ -90,35 +88,6 @@ impl geotrove_features::Source for Entry {
 }
 
 impl Shapes {
-    /// A place to read in, and for a guest one of those that guests have together. A program such as QGIS asks for
-    /// several pages at once, so they wait for one.
-    async fn places_for(
-        &self,
-        is_guest: bool,
-        wait: Duration,
-    ) -> laravel::Result<(OwnedSemaphorePermit, Option<OwnedSemaphorePermit>)> {
-        let deadline = Instant::now() + wait;
-        let busy = || {
-            laravel::abort_with(
-                429,
-                lang::get!("Geotrove is busy with other requests for shapes. Try again in a minute."),
-            )
-        };
-        let guest = match is_guest {
-            true => Some(
-                timeout_at(deadline, self.guests.clone().acquire_owned())
-                    .await
-                    .map_err(|_| busy())??,
-            ),
-            false => None,
-        };
-        let place = timeout_at(deadline, self.places.clone().acquire_owned())
-            .await
-            .map_err(|_| busy())??;
-
-        Ok((place, guest))
-    }
-
     /// Starts the answer about one layer. `end` gets `{"next": …, "returned": …}` and may add a last piece.
     pub async fn start(
         &self,
@@ -131,7 +100,17 @@ impl Shapes {
     ) -> laravel::Result<Pieces> {
         let seconds = feature::value(settings::question_seconds).await?;
         let seconds: u64 = seconds.unwrap_or(settings::QUESTION_SECONDS).get().into();
-        let places = self.places_for(is_guest, Duration::from_secs(seconds)).await?;
+        // A program such as QGIS asks for several pages at once, so they wait for a place.
+        let places = self
+            .places
+            .take(is_guest, Duration::from_secs(seconds))
+            .await?
+            .ok_or_else(|| {
+                laravel::abort_with(
+                    429,
+                    lang::get!("Geotrove is busy with other requests for shapes. Try again in a minute."),
+                )
+            })?;
 
         let table = version.table_key(layer);
         let features = version.features_key(layer);
@@ -190,32 +169,4 @@ pub async fn first(pieces: &mut Pieces) -> laravel::Result<Option<Bytes>> {
 
 fn broke_off(id: laravel::str::Uuid) -> laravel::Error {
     laravel::Error::msg(format!("the shapes of version {id} could not be read"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn guests_leave_a_place_free() {
-        // A refusal is in the reader's language, which only the application knows.
-        crate::app::create().scope(async || check_places().await).await;
-    }
-
-    async fn check_places() {
-        let shapes = Shapes {
-            places: Arc::new(Semaphore::new(AT_ONCE)),
-            guests: Arc::new(Semaphore::new(GUESTS_AT_ONCE)),
-        };
-        let take = async |is_guest| shapes.places_for(is_guest, Duration::from_millis(20)).await.ok();
-        let mut guests = Vec::new();
-        for _ in 0..GUESTS_AT_ONCE {
-            guests.push(take(true).await.expect("a place"));
-        }
-        assert!(take(true).await.is_none());
-        let other = take(false).await.expect("the place that guests leave");
-        assert!(take(false).await.is_none());
-        drop((other, guests.pop()));
-        assert!(take(true).await.is_some());
-    }
 }

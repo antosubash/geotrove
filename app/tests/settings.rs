@@ -72,6 +72,8 @@ async fn a_value_that_cannot_work_is_refused(app: Application) -> laravel::Resul
         ("upload_limit", "'1 GB'"),
         ("upload_limit", "false"),
         ("conversion_space", "0"),
+        ("search_seconds", "0"),
+        ("search_seconds", "61"),
         ("open_registration", "invited"),
         ("open_registration", "1"),
     ] {
