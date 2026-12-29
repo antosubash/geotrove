@@ -11,6 +11,7 @@ const section = (id: string, rest: Partial<ReadSection> = {}): ReadSection => ({
     shown: [],
     steps: {},
     chart: null,
+    photo: null,
     ...rest,
 });
 

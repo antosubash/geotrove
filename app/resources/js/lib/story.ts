@@ -3,7 +3,7 @@
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import type { ChartPart } from '@/lib/chart';
 import { framing, type Camera } from '@/lib/frame';
-import type { ContentLayer } from '@/lib/presentation';
+import type { ContentLayer, PhotoPart } from '@/lib/presentation';
 
 /** A section as a reader gets it. */
 export interface ReadSection {
@@ -14,6 +14,7 @@ export interface ReadSection {
     shown: string[];
     steps: Record<string, number>;
     chart: ChartPart | null;
+    photo: PhotoPart | null;
 }
 
 /**

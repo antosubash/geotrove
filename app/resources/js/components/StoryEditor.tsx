@@ -7,11 +7,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import DraftMap from '@/components/DraftMap';
 import { DraftChanged, DraftStatus, DraftTexts } from '@/components/DraftParts';
 import EditorSection from '@/components/EditorSection';
+import type { Collection, PhotoChoices } from '@/components/PhotoChooser';
 import type { TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t, tc } from '@/lib/i18n';
 import { moved, type Draft } from '@/lib/map-draft';
-import type { Source } from '@/lib/presentation';
+import type { Source, PhotoAbout } from '@/lib/presentation';
 import { chartsOf, MOST_SECTIONS, newSection, withoutGoneLayers } from '@/lib/story-draft';
 import { useDraft } from '@/lib/use-draft';
 import { useLatestReload } from '@/lib/use-latest-reload';
@@ -28,6 +29,11 @@ type StoryEditorProps = {
     tables: Record<string, TableLayer[]>;
     /** Only after the page asked for them. */
     choices?: Source[];
+    /** What is said under each photo of the draft. */
+    photos: Record<string, PhotoAbout>;
+    /** Only after the page asked for them, as the next one. */
+    collections?: Collection[];
+    photoChoices?: PhotoChoices | null;
     /** What goes below the title, and what the author can do with the whole draft. */
     heading: ReactNode;
     actions: (saved: boolean) => ReactNode;
@@ -42,9 +48,11 @@ export default function StoryEditor(props: StoryEditorProps) {
     // Of a dataset that was added since the page came.
     const reload = useLatestReload();
     const missing = content.layers.map((layer) => layer.version_id).filter((version) => !tables[version]);
+    const unknown = sections.flatMap(({ photo }) => (photo && !props.photos[photo.image_id] ? [photo.image_id] : []));
     useEffect(() => {
-        if (state === 'saved' && missing.length > 0) reload({ only: ['sources', 'tables'] });
-    }, [state, missing.join()]);
+        const only = [...(missing.length > 0 ? ['sources', 'tables'] : []), ...(unknown.length > 0 ? ['photos'] : [])];
+        if (state === 'saved' && only.length > 0) reload({ only });
+    }, [state, missing.join(), unknown.join()]);
 
     const update = (next: (all: NonNullable<Draft['sections']>) => NonNullable<Draft['sections']>) =>
         change((draft) => ({ ...draft, sections: next(draft.sections ?? []) }));
@@ -96,7 +104,9 @@ export default function StoryEditor(props: StoryEditorProps) {
                     {t('Sections')}
                 </Heading>
                 <Text>
-                    {t('Readers scroll through the sections, and the map follows. A section needs a text or a chart.')}
+                    {t(
+                        'Readers scroll through the sections, and the map follows. A section needs a text, a chart or a photo.',
+                    )}
                 </Text>
                 <ol className="flex flex-col gap-3">
                     {sections.map((section, index) => (
@@ -110,6 +120,9 @@ export default function StoryEditor(props: StoryEditorProps) {
                                 sources={sources}
                                 maps={maps}
                                 tables={tables}
+                                photos={props.photos}
+                                collections={props.collections}
+                                photoChoices={props.photoChoices}
                                 isOpen={open === key(section.id)}
                                 onOpen={(isOpen) => setOpen(isOpen ? key(section.id) : undefined)}
                                 onMove={(to) => update((all) => moved(all, index, to))}

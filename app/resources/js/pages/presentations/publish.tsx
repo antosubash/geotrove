@@ -157,7 +157,11 @@ function Missing({ parts }: { parts: Used[] }) {
 
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <Heading level={2}>{t('Not all of them will see these datasets')}</Heading>
+            <Heading level={2}>
+                {parts.some((part) => part.is_photo)
+                    ? t('Not all of them will see all of this')
+                    : t('Not all of them will see these datasets')}
+            </Heading>
             <Text>
                 {t(
                     'Publishing opens no dataset. Whoever cannot open one of these does not see what you made from it, and is not told that something is missing. Check that your texts do not give it away.',
@@ -167,15 +171,19 @@ function Missing({ parts }: { parts: Used[] }) {
                 {parts.map((part, index) => (
                     <li key={index}>
                         {/* What the author called it, unless that is the name of the dataset. */}
-                        {(!part.dataset || part.titles.some((title) => title !== part.dataset?.title)) && (
+                        {(part.is_photo
+                            ? !part.dataset
+                            : !part.dataset || part.titles.some((title) => title !== part.dataset?.title)) && (
                             <Text variant="strong">
-                                <Plain>{part.titles.join(', ') || t('Without a title')}</Plain>
+                                <Plain>
+                                    {part.titles.join(', ') || (part.is_photo ? t('Photos') : t('Without a title'))}
+                                </Plain>
                             </Text>
                         )}
                         {part.dataset && (
                             <Text className="wrap-anywhere">
-                                <Link href={`/datasets/${part.dataset.id}`}>{part.dataset.title}</Link> (
-                                {t('Version :number', { number: part.dataset.number })})
+                                <Link href={`/datasets/${part.dataset.id}`}>{part.dataset.title}</Link>
+                                {!part.is_photo && ` (${t('Version :number', { number: part.dataset.number })})`}
                             </Text>
                         )}
                         <Text>{t(whyMissing(part))}</Text>
