@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { accessible } from './accessible.ts';
 import { account, root } from './accounts.ts';
 import { monthly } from './monthly.ts';
+import { reviewsAMap } from './reviewing.ts';
 
 const files = [
     { name: 'elevation-float32.tif', title: 'Elevation', tiles: /\/versions\/[^/]+\/raster\/\d/ },
@@ -324,6 +325,10 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
         } finally {
             await context.close();
         }
+    });
+
+    await test.step('everyone gets a map once someone has looked at it', async () => {
+        await reviewsAMap(browser, owner.page, colleague, 'Monthly');
     });
 });
 

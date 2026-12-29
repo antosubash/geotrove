@@ -6,14 +6,14 @@ import { t } from '@/lib/i18n';
 
 interface Props {
     id: string;
-    /** Stands for the state of the dataset that the page shows. */
+    /** Stands for the state that the page shows. */
     seen: string;
-    onDecided: () => void;
+    onDecided?: () => void;
     /** It did not wait any more, so it leaves the list. */
     onGone: () => void;
 }
 
-/** Lets a reviewer approve or refuse what the owner has sent. */
+/** Lets a reviewer approve or refuse what someone has sent. */
 export default function DecideReview({ id, seen, onDecided, onGone }: Props) {
     const form = useForm({ answer: '', looked: false });
     const { data, processing } = form;
@@ -30,7 +30,7 @@ export default function DecideReview({ id, seen, onDecided, onGone }: Props) {
             preserveScroll: true,
             preserveState: true,
             onSuccess: onDecided,
-            // The page shows the dataset as it is now, so it has to be looked at again.
+            // The page shows it as it is now, so it has to be looked at again.
             onError: () => form.setData('looked', false),
             onHttpException: (response) => {
                 if (response.status === 404) onGone();
@@ -48,7 +48,7 @@ export default function DecideReview({ id, seen, onDecided, onGone }: Props) {
         <div className="flex flex-col gap-4">
             <Textarea
                 label={t('Answer')}
-                description={t('The owner gets to read it. If you refuse, say why.')}
+                description={t('Whoever sent it gets to read it. If you refuse, say why.')}
                 rows={2}
                 maxLength={1000}
                 value={data.answer}

@@ -41,9 +41,13 @@ export default function ReviewState({ review, isOwner }: Props) {
             <Asked review={review} />
             <Text>
                 {review.group
-                    ? t('Sent on :date. They can see the dataset until one of them decides.', {
-                          date: day(review.created_at),
-                      })
+                    ? review.asks.kind === 'publish'
+                        ? t('Sent on :date. They can read the draft until one of them decides.', {
+                              date: day(review.created_at),
+                          })
+                        : t('Sent on :date. They can see the dataset until one of them decides.', {
+                              date: day(review.created_at),
+                          })
                     : t('The group that you sent it to is deleted. Take it back, then send it again.')}
             </Text>
             {isOwner && (

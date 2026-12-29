@@ -1,0 +1,71 @@
+import { Heading, Link, Text } from '@fluxui-dev/react';
+
+import Dashboard from '@/components/Dashboard';
+import Markdown from '@/components/Markdown';
+import ReadersMap from '@/components/ReadersMap';
+import Story from '@/components/Story';
+import type { MapVersion } from '@/lib/dataset-map';
+import { t } from '@/lib/i18n';
+import { licenceName } from '@/lib/licence';
+import type { ContentTile } from '@/lib/map-draft';
+import { mapLayers, type ContentLayer, type PhotoAbout, type PresentationKind, type Source } from '@/lib/presentation';
+import type { ReadSection } from '@/lib/story';
+
+export interface BodyProps {
+    /** The page where people read it, such as `/presentations/…`. */
+    readAt: string;
+    kind: PresentationKind;
+    /** Only what this reader may see. Nothing says that more was there. */
+    content: {
+        title: string;
+        summary: string;
+        layers?: ContentLayer[];
+        view?: MapVersion['bounds'] | null;
+        sections: ReadSection[];
+        tiles: ContentTile[];
+    };
+    sources: Source[];
+    /** What the map draws, by version. */
+    maps: Record<string, MapVersion>;
+    /** What is said under each photo, by its id. */
+    photos: Record<string, PhotoAbout>;
+}
+
+/** All of a map, a story or a dashboard below its title, for its readers and for those who review it. */
+export default function PresentationBody({ readAt, kind, content, sources, maps, photos }: BodyProps) {
+    const layers = mapLayers(content.layers ?? [], maps, sources);
+
+    return (
+        <>
+            {content.summary && <Markdown text={content.summary} />}
+            {kind === 'story' && (
+                <Story readAt={readAt} content={content} maps={maps} sources={sources} photos={photos} />
+            )}
+            {kind === 'dashboard' && (
+                <Dashboard readAt={readAt} tiles={content.tiles} layers={layers} view={content.view ?? null} />
+            )}
+            {kind === 'map' && <ReadersMap layers={layers} view={content.view ?? null} />}
+
+            {sources.length > 0 && (
+                <section className="flex flex-col gap-3">
+                    <Heading size="lg" level={2}>
+                        {t('Datasets')}
+                    </Heading>
+                    <ul className="flex flex-col gap-2">
+                        {sources.map((source) => (
+                            <li key={source.version_id}>
+                                <Text className="wrap-anywhere">
+                                    <Link href={`/datasets/${source.dataset_id}`}>{source.title}</Link>
+                                    {' · '}
+                                    {t('Version :number', { number: source.number })}
+                                    {' · '}
+                                    {licenceName(source.licence)}
+                                </Text>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+        </>
+    );
+}

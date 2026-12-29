@@ -17,7 +17,8 @@ import { mapLayers, type ContentLayer, type Source, type PhotoAbout } from '@/li
 import { anchorOf, cameraOf, layersAt, sectionAt, sectionOfHash, type ReadSection } from '@/lib/story';
 
 interface Props {
-    id: string;
+    /** The page where its charts are read, such as `/presentations/…`. */
+    readAt: string;
     content: { layers?: ContentLayer[]; view?: MapVersion['bounds'] | null; sections: ReadSection[] };
     maps: Record<string, MapVersion>;
     sources: Source[];
@@ -25,7 +26,7 @@ interface Props {
     photos: Record<string, PhotoAbout>;
 }
 
-export default function Story({ id, content, maps, sources, photos }: Props) {
+export default function Story({ readAt, content, maps, sources, photos }: Props) {
     const { sections } = content;
     const [active, setActive] = useState(0);
     const list = useRef<HTMLDivElement>(null);
@@ -180,7 +181,7 @@ export default function Story({ id, content, maps, sources, photos }: Props) {
                         {section.text && <Markdown text={section.text} />}
                         {section.photo && <StoryPhoto photo={section.photo} about={photos[section.photo.image_id]} />}
                         {section.chart && (
-                            <Chart chart={section.chart} kind={kindOf(section.chart.question)} presentationId={id} />
+                            <Chart chart={section.chart} kind={kindOf(section.chart.question)} readAt={readAt} />
                         )}
                     </section>
                 ))}

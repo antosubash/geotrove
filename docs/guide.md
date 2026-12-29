@@ -61,6 +61,8 @@ On the dataset's page:
 
 **If you review for your institute**, the menu shows **Reviews** while something waits. Open each dataset, look at the map, the files and the details, and then approve or refuse. An approval counts for what the page showed: if the dataset has changed since, you have to look again. You no longer see the dataset once somebody has decided, unless you have access in another way.
 
+**Maps, stories and dashboards are reviewed too.** If you publish one in a public project, the page says **Send for review**. The group reads your draft, with your name and your note, as people without an account would get it. Until one of them approves, readers keep what you published before. If you change the draft, the review ends, and you send it again when it is ready. An approval publishes exactly what the reviewer saw: if a dataset in it becomes public later, only the members of the project and staff see what you made from it, until you publish again. In a project that is not public, nobody has to look. If such a project becomes public, its page tells you that not everyone sees it yet.
+
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
 
 The page of a project shows what it is about, then the maps, stories and dashboards published in it, then its datasets. The owner writes that text and chooses what comes first under **Settings and members**, where the members and the access are too. A shared link to a public project shows its name and the start of the text.
