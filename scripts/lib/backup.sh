@@ -102,7 +102,7 @@ required_files() {
             needed[id] = needed[id] id "\t" $at["original_key"] "\t" $at["size_bytes"] "\n"
             if (status == "ready") {
                 # A NetCDF file has a map for each variable and time step, counted in "maps".
-                if (match($at["meta"], /"maps": \[[0-9, ]+\]/)) {
+                if ($at["kind"] == "raster" && match($at["meta"], /"maps": \[[0-9, ]+\]/)) {
                     variables = split(substr($at["meta"], RSTART + 9, RLENGTH - 10), steps, ", ")
                     for (variable = 1; variable <= variables; variable++)
                         for (step = 0; step < steps[variable]; step++)

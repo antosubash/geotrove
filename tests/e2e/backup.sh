@@ -316,7 +316,7 @@ check "a changed file fails the check by name" refuses_damage changed
 check "a ready version's file that no list names fails the check too" refuses_damage unlisted
 check "so does an attachment that no list names" refuses_damage unlisted "$attachment"
 
-# `$1` is the name of a file that was made from the vector upload.
+# `$1` is the name of a file that was made from an upload.
 lost_in_storage() {
     local status=0
     rm -rf "${work:?}/incomplete"
