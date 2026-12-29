@@ -95,7 +95,7 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                 <Callout variant="warning" heading={t('This record has no file for a map')}>
                     <Text>
                         {t(
-                            'An import needs a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file of at most :size.',
+                            'An import needs a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file of at most :size.',
                             { size: maxSize },
                         )}
                     </Text>

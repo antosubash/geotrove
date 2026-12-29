@@ -5,7 +5,7 @@ import { columnType } from '@/lib/stored';
 import type { ReadyFile } from '@/components/DatasetFile';
 import { day } from '@/lib/day';
 import { formats, msg, t } from '@/lib/i18n';
-import type { VectorFacts } from '@/lib/facts';
+import type { RasterFacts, VectorFacts } from '@/lib/facts';
 
 const SHAPES = { point: msg('Points'), line: msg('Lines'), polygon: msg('Areas'), mixed: msg('Mixed shapes') };
 
@@ -40,6 +40,7 @@ export default function FileFacts({ file }: { file: ReadyFile }) {
         <div className="flex flex-col gap-3">
             <Heading level={2}>{t('About the file')}</Heading>
             <Rows rows={rows} />
+            {raster?.variables && <Variables variables={raster.variables} count={raster.variable_count ?? 0} />}
             {facts && 'layers' in facts && <Layers facts={facts} file={file} />}
         </div>
     );
@@ -56,6 +57,39 @@ function Rows({ rows }: { rows: [string, string][] }) {
             ))}
         </dl>
     );
+}
+
+/** The maps of a NetCDF file. */
+function Variables({ variables, count }: { variables: NonNullable<RasterFacts['variables']>; count: number }) {
+    return (
+        <details className="text-sm text-zinc-500 dark:text-white/70">
+            <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
+                {t('Variables (:count)', { count: number(count) })}
+            </summary>
+            <ul className="mt-2 flex flex-col gap-1">
+                {variables.map(({ title, unit, times }, index) => (
+                    <li key={index} className="wrap-anywhere">
+                        {[title, unit].filter(Boolean).join(', ')}
+                        {times[0] && ` · ${period(times)}`}
+                    </li>
+                ))}
+            </ul>
+            {count > variables.length && (
+                <Text className="mt-2">{t('And :count more.', { count: number(count - variables.length) })}</Text>
+            )}
+        </details>
+    );
+}
+
+/** As the file writes its times, which may be in a calendar that no date of a browser knows. */
+function period(times: (string | null)[]): string {
+    return times.length === 1
+        ? String(times[0])
+        : t(':count time steps from :first to :last', {
+              count: number(times.length),
+              first: String(times[0]),
+              last: String(times[times.length - 1]),
+          });
 }
 
 function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {

@@ -451,6 +451,7 @@ fn media_type(name: &str) -> &'static str {
         .map(|(_, extension)| extension.to_ascii_lowercase());
     match extension.as_deref() {
         Some("tif" | "tiff") => "image/tiff; application=geotiff",
+        Some("nc") => "application/netcdf",
         Some("gpkg") => "application/geopackage+sqlite3",
         Some("geojson") => GEOJSON,
         Some("zip") => "application/zip",

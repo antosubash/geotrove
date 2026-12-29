@@ -14,6 +14,7 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
 use crate::services::styles::{self, StyleForm};
+use crate::services::tiles::MapFile;
 use crate::services::tiles::Tiles;
 
 pub async fn edit(
@@ -63,7 +64,7 @@ pub async fn update(
     let meta = Meta::of(&version)?;
     // Which colours a raster takes is only in its file, so this waits for it.
     let colouring = match meta {
-        Meta::Raster(_) => Some(tiles.colouring(files, &version).await?),
+        Meta::Raster(_) => Some(tiles.colouring(files, &MapFile::first(&version)?).await?),
         Meta::Vector(_) => None,
     };
 

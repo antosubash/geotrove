@@ -13,15 +13,18 @@ use laravel::lang;
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 use laravel::validation::{InvalidInput, ValidationError};
+use serde::Deserialize;
 use serde_json::{Number, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::models::meta::MapAt;
 use crate::models::{DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
+use crate::services::tiles::MapFile;
 use crate::services::tiles::{Place, Tiles};
 use crate::services::turns::attempt_in_turn;
 use crate::settings;
@@ -57,8 +60,40 @@ async fn seconds() -> laravel::Result<u64> {
     Ok(seconds.unwrap_or(settings::QUESTION_SECONDS).get().into())
 }
 
+/// The body of a question to the API about one place.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceAsked {
+    longitude: f64,
+    latitude: f64,
+    #[serde(default)]
+    variable: usize,
+    #[serde(default)]
+    step: usize,
+}
+
+impl PlaceAsked {
+    pub fn parts(self) -> (Place, MapAt) {
+        let place = Place {
+            longitude: self.longitude,
+            latitude: self.latitude,
+        };
+        let at = MapAt {
+            variable: self.variable,
+            step: self.step,
+        };
+
+        (place, at)
+    }
+}
+
 /// The values of a raster at a place, as they stand in an answer.
-pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: Place) -> laravel::Result<Value> {
+pub async fn values(
+    files: Inject<LargeFiles>,
+    version: &DatasetVersion,
+    place: Place,
+    at: MapAt,
+) -> laravel::Result<Value> {
     let mut wrong = InvalidInput::new();
     if !(-180.0..=180.0).contains(&place.longitude) {
         wrong.add("longitude", lang::get!("The longitude has to be between -180 and 180."));
@@ -76,9 +111,10 @@ pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: 
         ));
     };
 
+    let map = MapFile::of(version, &raster, at).ok_or_else(|| laravel::abort(404))?;
     let tiles = laravel::resolve::<Tiles>().await?;
     let seconds = seconds().await?;
-    let values = timeout(Duration::from_secs(seconds), tiles.values(files, version, place))
+    let values = timeout(Duration::from_secs(seconds), tiles.values(files, &map, place))
         .await
         .map_err(|_| {
             laravel::abort_with(
@@ -91,11 +127,25 @@ pub async fn values(files: Inject<LargeFiles>, version: &DatasetVersion, place: 
             )
         })??;
 
-    Ok(json!({
+    let mut answer = json!({
         "inside": values.is_some(),
         "values": values.unwrap_or_default().into_iter().map(shown).collect::<Vec<_>>(),
         "bands": raster.source.bands,
-    }))
+    });
+    // A value of one map among many means nothing without saying which.
+    let variable = raster
+        .series
+        .as_ref()
+        .and_then(|series| series.variables.get(at.variable));
+    if let Some(variable) = variable {
+        answer["variable"] = json!(variable.name);
+        answer["title"] = json!(variable.title);
+        answer["level"] = json!(variable.level);
+        answer["unit"] = json!(variable.unit);
+        answer["time"] = json!(variable.times.get(at.step));
+    }
+
+    Ok(answer)
 }
 
 /// Counts a question that came through a page or the API, for its token, its account or, for guests, its network.

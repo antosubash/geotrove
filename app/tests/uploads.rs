@@ -134,16 +134,25 @@ async fn every_vector_format_is_taken(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn a_netcdf_file_is_taken_as_a_raster(app: Application) -> laravel::Result<()> {
+    let version = upload(&app, &user().await?, "sea.NC", 5).await?;
+    let key = format!("originals/{}/source.nc", version.id);
+    assert_eq!((version.kind, version.original_key), (Kind::Raster, key));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn other_files_and_impossible_sizes_are_refused(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
 
-    for name in ["sea-surface-temperature.nc", "tif", "map.tif.exe", "map"] {
+    for name in ["sea-surface-temperature.hdf", "tif", "map.tif.exe", "map"] {
         let refused = announce(&app, &owner, &dataset, name, 5).await;
         assert_eq!(refused.status(), 422, "{name}");
         assert_eq!(
             refused.json()["errors"]["name"][0],
-            "This kind of file does not work here. Upload a GeoTIFF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+            "This kind of file does not work here. Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
         );
     }
     let empty = announce(&app, &owner, &dataset, "map.tif", 0).await;

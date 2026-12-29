@@ -7,12 +7,13 @@ use laravel::lang;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
+use crate::models::meta::MapAt;
 use crate::models::{AccessLog, DatasetVersion, Kind, Meta, RampName, User};
 use crate::policies::Visitor;
 use crate::services::hex_sha256;
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{MOST, rgb};
-use crate::services::tiles::Tiles;
+use crate::services::tiles::{MapFile, Tiles};
 
 /// What `?min=&max=&ramp=` asks for. What cannot be used is left out. `?classes=` is `value:rrggbb`
 /// with commas between, and is refused if it says anything else.
@@ -22,6 +23,8 @@ pub struct Look {
     max: Option<f64>,
     ramp: Option<RampName>,
     classes: Option<String>,
+    variable: Option<String>,
+    step: Option<String>,
 }
 
 pub async fn raster(
@@ -36,9 +39,13 @@ pub async fn raster(
         return Err(laravel::abort(404));
     };
     let look = request.query::<Look>().await?;
-    let min = look.min.filter(|min| min.is_finite()).unwrap_or(meta.min);
-    let max = look.max.filter(|max| max.is_finite()).unwrap_or(meta.max);
-    let (min, max) = if min < max { (min, max) } else { (meta.min, meta.max) };
+    // Never another map than the one asked for.
+    let at = MapAt::asked(look.variable.as_deref(), look.step.as_deref()).ok_or_else(|| laravel::abort(404))?;
+    let map = MapFile::of(&version, &meta, at).ok_or_else(|| laravel::abort(404))?;
+    let range = meta.range(at);
+    let min = look.min.filter(|min| min.is_finite()).unwrap_or(range.0);
+    let max = look.max.filter(|max| max.is_finite()).unwrap_or(range.1);
+    let (min, max) = if min < max { (min, max) } else { range };
     let style = Style {
         min,
         max,
@@ -53,12 +60,12 @@ pub async fn raster(
 
     // Short, however many classes there are.
     let drawn = format!("{}-{}-{:?}-{:?}", style.min, style.max, style.ramp, style.classes);
-    let etag = format!("\"{id}-{}\"", hex_sha256(&drawn));
+    let etag = format!("\"{id}-{}-{}-{}\"", at.variable, at.step, hex_sha256(&drawn));
     if already_has(&request, &etag) {
         return Ok(cached(Response::new(()).with_status(304), etag));
     }
 
-    let response = match tiles.raster(files, &version, (z, x, y), style).await? {
+    let response = match tiles.raster(files, &map, (z, x, y), style).await? {
         Some(png) => Response::new(png).with_header(header::CONTENT_TYPE, "image/png"),
         None => Response::new(()).with_status(204),
     };
