@@ -31,7 +31,7 @@ pub use image::{Image, ImageSize, ImageState};
 pub use image_deletion::ImageDeletion;
 pub use image_report::{ImageReport, Reason, ReportNotice, Verdict};
 pub use invitation::Invitation;
-pub use meta::Meta;
+pub use meta::{Extent, Meta};
 pub use project::{Project, ProjectAccess, ProjectMember, Role};
 pub use proposal::Proposal;
 pub use style::{Class, LayerStyle, Mode, RampName, Stop, Style, VersionStyle};
