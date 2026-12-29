@@ -360,11 +360,59 @@ function BasemapControl({
         };
     }, [open]);
 
+    const localBasemaps = BASEMAPS.filter((entry) => !entry.external);
+    const externalBasemaps = BASEMAPS.filter((entry) => entry.external);
+
+    const renderOption = (entry: (typeof BASEMAPS)[number]) => {
+        const selected = entry.id === basemap;
+
+        return (
+            <button
+                key={entry.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onBasemap(entry.id)}
+                className={`flex items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors ${
+                    selected
+                        ? 'bg-zinc-900 font-medium text-white dark:bg-white dark:text-zinc-900'
+                        : 'text-zinc-800 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+            >
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                    <span>{t(entry.name)}</span>
+                    {entry.detail && (
+                        <span
+                            className={`text-[11px] font-normal ${
+                                selected ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-500 dark:text-zinc-400'
+                            }`}
+                        >
+                            {t(entry.detail)}
+                        </span>
+                    )}
+                </span>
+                {selected && (
+                    <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        className="size-3.5 shrink-0"
+                    >
+                        <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                )}
+            </button>
+        );
+    };
+
     return (
         <div ref={box} className="absolute top-2.5 left-2.5 z-10">
             <button
                 type="button"
-                aria-label={t('Basemap')}
+                title={t('Change basemap')}
+                aria-label={t('Change basemap')}
                 aria-expanded={open}
                 aria-haspopup="true"
                 onClick={() => setOpen((was) => !was)}
@@ -385,44 +433,20 @@ function BasemapControl({
                 <span>{t(active.name)}</span>
             </button>
             {open && (
-                <div className="mt-1.5 flex w-56 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15">
-                    <div role="radiogroup" aria-label={t('Basemap')} className="flex flex-col gap-0.5">
-                        {BASEMAPS.map((entry) => {
-                            const selected = entry.id === basemap;
-
-                            return (
-                                <button
-                                    key={entry.id}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={selected}
-                                    onClick={() => onBasemap(entry.id)}
-                                    className={`flex items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors ${
-                                        selected
-                                            ? 'bg-zinc-900 font-medium text-white dark:bg-white dark:text-zinc-900'
-                                            : 'text-zinc-800 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800'
-                                    }`}
-                                >
-                                    <span>{t(entry.name)}</span>
-                                    {selected && (
-                                        <svg
-                                            aria-hidden="true"
-                                            viewBox="0 0 16 16"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            className="size-3.5 shrink-0"
-                                        >
-                                            <path
-                                                d="M3.5 8.5 6.5 11.5 12.5 4.5"
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                            />
-                                        </svg>
-                                    )}
-                                </button>
-                            );
-                        })}
+                <div className="mt-1.5 flex w-60 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15">
+                    <div role="radiogroup" aria-label={t('Basemap')} className="flex flex-col gap-2">
+                        <div className="flex flex-col gap-0.5">
+                            <span className="px-2 pb-0.5 text-[11px] font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                                {t('Built-in (private)')}
+                            </span>
+                            {localBasemaps.map(renderOption)}
+                        </div>
+                        <div className="flex flex-col gap-0.5 border-t border-zinc-200 pt-2 dark:border-zinc-700">
+                            <span className="px-2 pb-0.5 text-[11px] font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                                {t('External maps')}
+                            </span>
+                            {externalBasemaps.map(renderOption)}
+                        </div>
                     </div>
                     {active.external && (
                         <p className="border-t border-zinc-200 pt-2 text-[11px] leading-snug text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
@@ -432,7 +456,7 @@ function BasemapControl({
                     {opacity !== undefined && onOpacity && (
                         <div className="flex flex-col gap-1 border-t border-zinc-200 pt-2 dark:border-zinc-700">
                             <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-100">
-                                <label htmlFor={opacityId}>{t('Opacity')}</label>
+                                <label htmlFor={opacityId}>{t('Layer opacity')}</label>
                                 <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
                                     {Math.round(opacity * 100)}%
                                 </span>

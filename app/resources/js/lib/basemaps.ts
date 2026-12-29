@@ -9,6 +9,7 @@ export type BasemapId = 'outline' | 'dark' | 'osm' | 'satellite' | 'terrain';
 export interface Basemap {
     id: BasemapId;
     name: string;
+    detail: string | null;
     external: boolean;
     attribution: string | null;
     tiles?: string[];
@@ -21,18 +22,21 @@ export const BASEMAPS: readonly Basemap[] = [
     {
         id: 'outline',
         name: msg('Light outline'),
+        detail: null,
         external: false,
         attribution: null,
     },
     {
         id: 'dark',
         name: msg('Dark outline'),
+        detail: null,
         external: false,
         attribution: null,
     },
     {
         id: 'osm',
         name: msg('OpenStreetMap'),
+        detail: msg('Streets'),
         external: true,
         attribution: '© OpenStreetMap contributors',
         tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
@@ -41,6 +45,7 @@ export const BASEMAPS: readonly Basemap[] = [
     {
         id: 'satellite',
         name: msg('Satellite'),
+        detail: msg('Imagery'),
         external: true,
         attribution: '© Esri',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
@@ -49,6 +54,7 @@ export const BASEMAPS: readonly Basemap[] = [
     {
         id: 'terrain',
         name: msg('Terrain'),
+        detail: msg('Elevation'),
         external: true,
         attribution: '© OpenTopoMap, © OpenStreetMap contributors',
         tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
