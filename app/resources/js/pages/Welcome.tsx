@@ -13,7 +13,7 @@ import terrain from '../../images/terrain.webp';
 
 /** Its licence asks for these words, so they are not translated. */
 const TERRAIN_SOURCE =
-    'Picture: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.';
+    'Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-90.';
 
 interface Props {
     datasets: ListedDataset[];
@@ -32,10 +32,11 @@ export default function Welcome({ datasets, presentations }: Props) {
                 alt=""
                 width={1408}
                 height={1218}
-                className="sticky top-0 -z-10 h-[38svh] min-h-56 w-full object-cover lg:fixed lg:inset-0 lg:h-dvh dark:brightness-75"
+                className="sticky top-0 -z-10 -mb-[max(38svh,14rem)] h-[max(38svh,14rem)] w-full object-cover lg:fixed lg:inset-0 lg:mb-0 lg:h-dvh dark:brightness-75"
             />
 
-            <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3 lg:static lg:p-0">
+            {/* As high as the picture, or higher if a long name needs it: then the page starts further down. */}
+            <div className="flex min-h-[max(38svh,14rem)] items-start justify-between gap-3 p-3 pb-9 lg:min-h-0 lg:p-0">
                 <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-white px-4 py-3 shadow-md dark:bg-zinc-800">
                     <span className="flex items-center gap-2.5 font-brand text-lg font-bold wrap-anywhere text-zinc-800 dark:text-white">
                         <Mark className="size-6 shrink-0" />
@@ -126,8 +127,8 @@ export default function Welcome({ datasets, presentations }: Props) {
                         </Link>
                         <LanguageSwitch className="max-w-40" />
                     </div>
-                    <Text lang="en" className="text-xs">
-                        {TERRAIN_SOURCE}
+                    <Text className="text-xs">
+                        {t('Picture:')} <span lang="en">{TERRAIN_SOURCE}</span>
                     </Text>
                 </footer>
             </div>
