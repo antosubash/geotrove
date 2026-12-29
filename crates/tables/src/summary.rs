@@ -6,10 +6,11 @@ use std::collections::HashMap;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::ask::{self, Calculation, MOST_GROUPED, MOST_SUMMARIES, SummaryAsked};
+use crate::ask::{self, Calculation, MOST_GROUPED, MOST_IN_ORDER, MOST_ROWS, MOST_SUMMARIES, SummaryAsked};
 use crate::cell::{Cell, Kind, Values, shown_real};
 use crate::filter::{Filters, place};
 use crate::rows::check_key;
+use crate::step::Steps;
 use crate::table::{Fold, Source, Table};
 use crate::{TableError, refused};
 
@@ -36,15 +37,29 @@ pub struct Group {
 
 impl<S: Source> Table<S> {
     pub fn answer_summary(&self, asked: &SummaryAsked) -> Result<Summaries, TableError> {
-        let limit = ask::limit(asked.limit)?;
+        let limit = match asked.limit {
+            None if asked.in_order => MOST_IN_ORDER,
+            limit if asked.in_order => ask::limit(limit, MOST_IN_ORDER)?,
+            limit => ask::limit(limit, MOST_ROWS)?,
+        };
         ask::at_most("group_by", &asked.group_by, MOST_GROUPED)?;
         ask::at_most("summaries", &asked.summaries, MOST_SUMMARIES)?;
         let mut read = Vec::new();
         let filters = Filters::check(self, &asked.filters, &mut read)?;
         let mut grouped = Vec::new();
-        for (number, name) in asked.group_by.iter().enumerate() {
-            let column = self.find(&format!("group_by.{number}"), name)?;
-            grouped.push((place(&mut read, column), self.columns()[column].kind));
+        for (number, group_by) in asked.group_by.iter().enumerate() {
+            let field = format!("group_by.{number}");
+            let column = self.find(&field, group_by.column())?;
+            let kind = self.columns()[column].kind;
+            let steps = match group_by.step() {
+                Some(step) => Some(Steps::check(&format!("{field}.step"), step, kind)?),
+                None => None,
+            };
+            grouped.push(Grouped {
+                place: place(&mut read, column),
+                kind: steps.as_ref().map_or(kind, Steps::kind),
+                steps,
+            });
         }
         let mut summed = Vec::new();
         for (number, summary) in asked.summaries.iter().enumerate() {
@@ -79,7 +94,47 @@ impl<S: Source> Table<S> {
         } else {
             self.scan(&read, &mut summing)?;
         }
-        summing.answer(asked.lowest_first, limit)
+        if asked.in_order && asked.limit.is_none() && summing.groups.len() > MOST_IN_ORDER {
+            let count = summing.groups.len();
+            return Err(refused(
+                "group_by",
+                format!(
+                    "There are {count} groups, and an answer has at most {MOST_IN_ORDER}. Group by larger steps, use \
+                     filters, or set a `limit` to get only the first ones."
+                ),
+            ));
+        }
+        let order = match (asked.in_order, asked.lowest_first) {
+            (true, _) => Order::Own,
+            (false, true) => Order::LowestFirst,
+            (false, false) => Order::HighestFirst,
+        };
+        summing.answer(order, limit)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Order {
+    HighestFirst,
+    LowestFirst,
+    /// That of the values which make the groups.
+    Own,
+}
+
+struct Grouped {
+    place: usize,
+    /// Of the values in the answer, which can differ from that of the column.
+    kind: Kind,
+    steps: Option<Steps>,
+}
+
+impl Grouped {
+    fn key<'a>(&self, cells: &[Cell<'a>]) -> Cell<'a> {
+        let cell = &cells[self.place];
+        match &self.steps {
+            Some(steps) => steps.start(cell),
+            None => cell.clone(),
+        }
     }
 }
 
@@ -91,7 +146,7 @@ struct Summed {
 
 struct Summing {
     filters: Filters,
-    grouped: Vec<(usize, Kind)>,
+    grouped: Vec<Grouped>,
     summed: Vec<Summed>,
     fitting: u64,
     places: HashMap<Vec<Cell<'static>>, usize>,
@@ -129,13 +184,13 @@ impl Summing {
         if self.groups.len() == MOST_GROUPS {
             return Err(refused(
                 "group_by",
-                format!("There are more than {MOST_GROUPS} groups. Use filters, or group by another column."),
+                format!("There are more than {MOST_GROUPS} groups. Use filters, larger steps or another column."),
             ));
         }
         Ok(self.group(key.iter().map(Cell::keep).collect()))
     }
 
-    fn answer(self, lowest_first: bool, limit: usize) -> Result<Summaries, TableError> {
+    fn answer(self, order: Order, limit: usize) -> Result<Summaries, TableError> {
         let mut groups = Vec::with_capacity(self.groups.len());
         for group in self.groups {
             let results = group.sums.into_iter().zip(&self.summed);
@@ -145,6 +200,10 @@ impl Summing {
             groups.push((group.key, group.rows, results));
         }
         groups.sort_by(|(key, rows, results), (other_key, other_rows, other_results)| {
+            if order == Order::Own {
+                return in_order(key, other_key);
+            }
+            let lowest_first = order == Order::LowestFirst;
             let order = match (results.first(), other_results.first()) {
                 (Some(a), Some(b)) => match (a.is_empty(), b.is_empty()) {
                     (false, false) if lowest_first => a.cmp(b),
@@ -167,7 +226,7 @@ impl Summing {
                     values: key
                         .iter()
                         .zip(&self.grouped)
-                        .map(|(cell, (_, kind))| cell.shown(*kind))
+                        .map(|(cell, grouped)| cell.shown(grouped.kind))
                         .collect(),
                     rows,
                     summaries: results
@@ -185,6 +244,13 @@ impl Summing {
     }
 }
 
+/// The lowest first, and empty values last.
+fn in_order(key: &[Cell], other: &[Cell]) -> Ordering {
+    let pairs = key.iter().zip(other);
+    let mut orders = pairs.map(|(a, b)| a.is_empty().cmp(&b.is_empty()).then_with(|| a.cmp(b)));
+    orders.find(|order| order.is_ne()).unwrap_or(Ordering::Equal)
+}
+
 /// Looks a borrowed key up without copying its texts.
 fn find<'a, 'b>(places: &'a HashMap<Vec<Cell<'b>>, usize>, key: &[Cell<'b>]) -> Option<&'a usize> {
     places.get(key)
@@ -200,7 +266,7 @@ impl Fold for Summing {
                 continue;
             }
             self.fitting += 1;
-            let key: Vec<Cell> = self.grouped.iter().map(|&(place, _)| cells[place].clone()).collect();
+            let key: Vec<Cell> = self.grouped.iter().map(|grouped| grouped.key(&cells)).collect();
             let place = self.place_of(&key)?;
             let group = &mut self.groups[place];
             group.rows += 1;

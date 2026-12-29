@@ -37,8 +37,8 @@ pub const ANSWER_QUESTION: &str = "answer-question";
 /// The server's program, for tests, which run in a program of their own.
 pub static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 
-/// An answer has at most 100 rows of 20 short values, but the names of columns may be long.
-const LONGEST_LINE: u64 = 4 << 20;
+/// An answer has at most 500 groups with 13 short values, but the names of columns may be long.
+const LONGEST_LINE: u64 = 8 << 20;
 
 /// Each question may take one processor, and memory up to `geotrove_tables::MOST_MEMORY`.
 const AT_ONCE: usize = 2;
