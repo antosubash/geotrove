@@ -416,3 +416,35 @@ async fn a_later_file_takes_nothing_from_a_withdrawn_version(app: Application) -
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_classes_of_a_file_are_shown_until_a_style_is_saved(app: Application) -> laravel::Result<()> {
+    let people = people().await?;
+    let (_dir, file) = elevation();
+    let mut version = raster_version(&app, &people.dataset, &file).await?;
+    let mut facts = version.meta.clone().expect("facts");
+    facts["classes"] = json!([
+        { "value": 200, "colour": "#1f77b4", "label": "Low" },
+        { "value": 300, "colour": "#d95f02", "label": null },
+    ]);
+    update!(version { meta: facts.clone() }).await?;
+
+    let style = shown(&app, &people.colleague, &people.dataset).await;
+    assert_eq!(style["type"], "classes");
+    assert_eq!(style["classes"][0]["label"], "Low");
+    assert_eq!(style["classes"][0]["colour"], "#1f77b4");
+
+    let ramp = json!({ "type": "ramp", "min": 0, "max": 9, "ramp": "grey" });
+    save(&app, &people.owner, &version, ramp).await;
+    assert_eq!(shown(&app, &people.colleague, &people.dataset).await["type"], "ramp");
+
+    // What a style could not be saved with is not shown either.
+    app.delete(format!("/versions/{}/style", version.id))
+        .acting_as(&people.owner)
+        .await;
+    facts["classes"][1]["colour"] = json!("red");
+    update!(version { meta: facts }).await?;
+    assert_eq!(shown(&app, &people.colleague, &people.dataset).await, Value::Null);
+
+    Ok(())
+}

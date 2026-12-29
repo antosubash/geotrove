@@ -295,9 +295,10 @@ This task is two pull requests: the converter (steps 1 to 6) and the job that ru
 
   `stopped` without `result.json` means that the job was cancelled, or that the server was to blame, for example after a restart or with a full disk. The worker may then try again with a new attempt. The converter looks at `work/` every second and refuses a file for which it holds more than twice the announced size plus 64 MiB. No single file there can grow past that at all.
 - Produces: `scratch_reservations(attempt uuid, version_id, bytes, created_at)`. Each run of the job makes a new id for its attempt, because the queue counts from 1 again when a lost job is sent again.
-- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source}`; vector `meta` = `{layers:[{name, geometry, fields, too_small, source}], minzoom, maxzoom, complete_from, bounds}`.
+- Produces: raster `meta` = `{bands, dtype, nodata, alpha, min, max, minzoom, maxzoom, bounds, source, classes?}`; vector `meta` = `{layers:[{name, geometry, fields, too_small, source}], minzoom, maxzoom, complete_from, bounds}`.
   - `bounds` is `[west, south, east, north]` in degrees. A dataset that crosses longitude 180 reaches from -180 to 180.
   - `dtype` is `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`, `float32` or `float64`. `bands` counts the alpha band too.
+  - `classes` is `[{value, colour, label}]`, at most 64, and only for a raster of one band whose file brings a colour table or a table of its values. The app draws them until a style is saved.
   - `nodata` is a number, `null`, or a text such as `"NaN"`, which JSON has no number for.
   - `min` and `max` are the 2nd and 98th percentiles of the first band, from an overview, without empty pixels.
   - `geometry` is `point`, `line`, `polygon` or `mixed`. `fields` is `[{name, type}]`, with `number`, `string` or `boolean` as the type. Columns with binary data are not in the tiles, so they are not in `fields`.

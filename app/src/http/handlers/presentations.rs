@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{Presentation, PresentationKind, Project, User};
+use crate::models::{Dataset, Presentation, PresentationKind, Project, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
@@ -27,6 +27,9 @@ pub struct NewPresentation {
     kind: PresentationKind,
     #[validate(required, max_length(255), Storable)]
     title: String,
+    /// A dataset that a map starts with.
+    #[validate(label = "dataset")]
+    dataset: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -88,8 +91,22 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewPresentation>) -> laravel::Result<Redirect> {
-    let presentation = presentations::create(&user, form.kind, form.title).await?;
+pub async fn store(
+    auth: Auth<User>,
+    user: Authenticated<User>,
+    Valid(form): Valid<NewPresentation>,
+) -> laravel::Result<Redirect> {
+    let presentation = match form.dataset.filter(|_| form.kind == PresentationKind::Map) {
+        Some(id) => {
+            let visitor = Visitor::of(&auth).await?;
+            let dataset = Dataset::seen_or_404(&visitor, id).await?;
+            let Some(version) = presentations::addable(&visitor, &dataset).await? else {
+                return Err(laravel::abort(404));
+            };
+            presentations::start_with(&user, form.title, &version).await?
+        }
+        None => presentations::create(&user, form.kind, form.title).await?,
+    };
 
     Ok(redirect!(edit, presentation.id))
 }

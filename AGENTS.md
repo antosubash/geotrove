@@ -37,6 +37,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The rows of a vector file can be looked through on a page of their own.
 - A tap on a raster shows the value of each band there.
 - Whoever styles a raster by a value range can name one value, such as that of a background, that is not drawn.
+- A raster whose file has a colour table or a table of its values is drawn in classes, with their names where the file has them, until a style is saved.
 - Visitors can switch the basemap on a dataset map (light or dark outline by default, or opt-in OpenStreetMap, satellite or terrain) and adjust the opacity of a raster.
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
@@ -102,6 +103,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The author of a map chooses which variable and time step of a NetCDF file a layer shows, and which parts of a vector file.
 - The author of a map gives a layer colours of its own on that map, without changing the dataset.
 - The editor of a map offers a newer version of a dataset, and says what the map would lose with it.
+- A dataset page starts a map with that dataset.
 - Administrators are warned by email and on their screens when something breaks.
 - A help page says what the platform is, whom to ask and which version runs.
 - People choose English or German, and a setting holds the institute's language. Pages and emails are translated.

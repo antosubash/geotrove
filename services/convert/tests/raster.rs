@@ -259,3 +259,199 @@ fn a_geotiff_that_names_another_file_for_its_overviews_is_refused() {
         (fixture("other-overviews.zip"), REASON),
     ]);
 }
+
+#[test]
+fn a_colour_table_gives_classes_of_the_values_that_are_in_the_file() {
+    let converter = Converter::start();
+    let meta = converter.convert(&data("landcover-classes-uint8.tif")).meta();
+    let classes = meta["classes"].as_array().expect("classes");
+    let info = gdalinfo(data("landcover-classes-uint8.tif").to_str().unwrap());
+    let table = &info["bands"][0]["colorTable"]["entries"];
+
+    assert!((2..12).contains(&classes.len()), "{meta}");
+    for class in classes {
+        let value = class["value"].as_f64().unwrap() as usize;
+        let [red, green, blue] = [0, 1, 2].map(|at| table[value][at].as_u64().unwrap());
+        assert_eq!(class["colour"], format!("#{red:02x}{green:02x}{blue:02x}"), "{value}");
+        assert_eq!(class["label"], Value::Null);
+    }
+    // No class for the value of pixels without data.
+    assert!(classes.iter().all(|class| class["value"] != 0.0));
+
+    // Numbers that measure something have none.
+    let measured = converter.convert(&data("elevation-float32.tif")).meta();
+    assert_eq!(measured.get("classes"), None);
+    let counted = converter.convert(&data("satellite-red-uint16.tif")).meta();
+    assert_eq!(counted.get("classes"), None);
+}
+
+/// A `.vat.dbf` with these rows of value, count and name.
+fn table_of(folder: &Path, rows: &str) -> std::path::PathBuf {
+    let csv = folder.join("values.csv");
+    std::fs::write(&csv, format!("VALUE,COUNT,Class_Name\n{rows}")).unwrap();
+    std::fs::write(folder.join("values.csvt"), "Integer,Integer,String").unwrap();
+    let table = folder.join("values.dbf");
+    support::run(
+        std::process::Command::new("ogr2ogr")
+            .args(["-f", "ESRI Shapefile"])
+            .arg(&table)
+            .arg(&csv),
+    );
+    table
+}
+
+/// The classes of a file with these files beside it.
+fn classes_with(converter: &Converter, name: &str, file: &Path, beside: &[(&Path, &str)]) -> Value {
+    let files = [&[(file, "source.tif")], beside].concat();
+    let attempt = converter.hand_over_all(name, &files, &json!({"kind": "raster"}));
+    attempt.go();
+    attempt.meta()["classes"].clone()
+}
+
+fn named(classes: &Value) -> Vec<(f64, Option<&str>)> {
+    let classes = classes.as_array().map(Vec::as_slice).unwrap_or_default();
+    classes
+        .iter()
+        .map(|class| (class["value"].as_f64().unwrap(), class["label"].as_str()))
+        .collect()
+}
+
+#[test]
+fn a_table_beside_a_file_names_the_values_that_are_in_it() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    // One row for each value of a byte, of which few are in use, and one that is older than the pixels.
+    let rows: String = (0..256)
+        .map(|value| match value {
+            10 => "10,5,Trees\n".to_owned(),
+            40 => "40,3,Crops\n".to_owned(),
+            _ => format!("{value},0,\n"),
+        })
+        .collect();
+    let table = table_of(folder.path(), &rows);
+    let landcover = data("landcover-classes-uint8.tif");
+
+    let classes = classes_with(&converter, "a", &landcover, &[(&table, "source.tif.vat.dbf")]);
+
+    // Values that the table does not know are drawn all the same.
+    let expected = [
+        (10.0, Some("Trees")),
+        (30.0, None),
+        (40.0, Some("Crops")),
+        (50.0, None),
+        (60.0, None),
+        (80.0, None),
+    ];
+    assert_eq!(named(&classes), expected);
+}
+
+#[test]
+fn a_saved_histogram_does_not_hide_values() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let saved = folder.path().join("source.tif.aux.xml");
+    let counts: Vec<&str> = (0..256).map(|value| if value == 10 { "7" } else { "0" }).collect();
+    let xml = format!(
+        "<PAMDataset><PAMRasterBand band=\"1\"><Histograms><HistItem><HistMin>-0.5</HistMin>\
+         <HistMax>255.5</HistMax><BucketCount>256</BucketCount><IncludeOutOfRange>0</IncludeOutOfRange>\
+         <Approximate>0</Approximate><HistCounts>{}</HistCounts></HistItem></Histograms></PAMRasterBand>\
+         </PAMDataset>",
+        counts.join("|")
+    );
+    std::fs::write(&saved, xml).unwrap();
+    let landcover = data("landcover-classes-uint8.tif");
+
+    let classes = classes_with(&converter, "a", &landcover, &[(&saved, "source.tif.aux.xml")]);
+
+    assert_eq!(classes.as_array().map(Vec::len), Some(6), "{classes}");
+}
+
+#[test]
+fn a_table_of_wider_values_must_list_every_one() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let wide = folder.path().join("wide.tif");
+    support::run(
+        std::process::Command::new("gdal_translate")
+            .args(["-q", "-ot", "UInt16"])
+            .arg(data("landcover-classes-uint8.tif"))
+            .arg(&wide),
+    );
+    let all = "10,1,Trees\n30,1,Grass\n40,1,Crops\n50,1,Built\n60,1,Bare\n80,1,Water\n";
+    let table = table_of(folder.path(), all);
+    let classes = classes_with(&converter, "all", &wide, &[(&table, "source.tif.vat.dbf")]);
+    assert_eq!(named(&classes).len(), 6, "{classes}");
+    assert_eq!(named(&classes)[1], (30.0, Some("Grass")));
+
+    std::fs::remove_file(&table).unwrap();
+    let table = table_of(folder.path(), &all.replace("50,1,Built\n", ""));
+    let classes = classes_with(&converter, "one-missing", &wide, &[(&table, "source.tif.vat.dbf")]);
+    assert_eq!(classes, Value::Null);
+}
+
+#[test]
+fn signed_bytes_are_counted_one_value_at_a_time() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let signed = folder.path().join("signed.tif");
+    // The codes 10 to 80 become -100 to -30, and the pixels without data -110.
+    support::run(
+        std::process::Command::new("gdal_translate")
+            .args([
+                "-q",
+                "-ot",
+                "Int8",
+                "-scale",
+                "0",
+                "80",
+                "-110",
+                "-30",
+                "-a_nodata",
+                "-110",
+            ])
+            .arg(data("landcover-classes-uint8.tif"))
+            .arg(&signed),
+    );
+
+    // A file of signed bytes has no colour table, so what is beside it says that the values are themes.
+    let about = folder.path().join("about.aux.xml");
+    let xml = "<PAMDataset><PAMRasterBand band=\"1\"><Metadata><MDI key=\"RepresentationType\">THEMATIC</MDI>\
+        </Metadata></PAMRasterBand></PAMDataset>";
+    std::fs::write(&about, xml).unwrap();
+
+    let classes = classes_with(&converter, "a", &signed, &[(&about, "source.tif.aux.xml")]);
+
+    let values: Vec<f64> = named(&classes).iter().map(|(value, _)| *value).collect();
+    assert_eq!(values, [-100.0, -80.0, -70.0, -60.0, -50.0, -30.0]);
+}
+
+#[test]
+fn counts_that_were_never_made_lose_no_names() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let table = table_of(folder.path(), "10,0,Trees\n40,0,Crops\n");
+    let landcover = data("landcover-classes-uint8.tif");
+
+    let classes = classes_with(&converter, "a", &landcover, &[(&table, "source.tif.vat.dbf")]);
+
+    assert_eq!(named(&classes)[0], (10.0, Some("Trees")));
+    assert_eq!(named(&classes)[2], (40.0, Some("Crops")));
+}
+
+#[test]
+fn values_of_four_bytes_give_no_classes() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let wide = folder.path().join("wide.tif");
+    support::run(
+        std::process::Command::new("gdal_translate")
+            .args(["-q", "-ot", "Int32"])
+            .arg(data("landcover-classes-uint8.tif"))
+            .arg(&wide),
+    );
+    let table = table_of(folder.path(), "10,1,a\n30,1,b\n40,1,c\n50,1,d\n60,1,e\n80,1,f\n");
+
+    let classes = classes_with(&converter, "a", &wide, &[(&table, "source.tif.vat.dbf")]);
+
+    assert_eq!(classes, Value::Null);
+}
