@@ -182,6 +182,17 @@ fn geo(text: &str) -> Result<Geo, Refusal> {
     })
 }
 
+/// The names of the columns, for an owner to choose from.
+pub fn names_of(source: &str) -> Result<Vec<String>, Refusal> {
+    let file = open(source)?;
+    Ok(file
+        .schema()
+        .fields()
+        .iter()
+        .map(|field| field.name().clone())
+        .collect())
+}
+
 /// A file that says nothing about shapes has points, if it has columns of coordinates.
 fn points(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> {
     let names: Vec<String> = file

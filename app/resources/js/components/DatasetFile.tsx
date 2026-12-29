@@ -3,6 +3,7 @@ import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
 import { usePoll } from '@inertiajs/react';
 
 import type { Facts } from '@/lib/facts';
+import PickColumns, { type TableColumns } from '@/components/PickColumns';
 import { t } from '@/lib/i18n';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 
@@ -21,6 +22,9 @@ export interface ReadyFile {
 
 /** The newest version, as those who may edit the dataset follow it. */
 export interface Latest {
+    id: string;
+    /** The columns to choose longitude and latitude from, if the conversion failed for want of them. */
+    points_from: TableColumns | null;
     status: 'importing' | 'uploading' | 'converting' | 'ready' | 'failed';
     /** Its files come from Zenodo and have not all arrived. */
     is_import: boolean;
@@ -65,6 +69,10 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
                         {latest.name}: {latest.reason ?? t('Something went wrong on the server.')}
                     </Text>
                 </Callout>
+            )}
+
+            {latest?.status === 'failed' && latest.points_from && (
+                <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
             )}
 
             {file ? (

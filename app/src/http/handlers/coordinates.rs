@@ -1,0 +1,72 @@
+//! The columns of longitude and latitude of a CSV or Parquet file, chosen by who may upload its correction.
+
+use laravel::auth::Auth;
+use laravel::db;
+use laravel::lang;
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+
+use crate::models::{Dataset, DatasetVersion, PointsFrom, Status, User};
+use crate::policies::Visitor;
+use crate::services::fair_queue::{self, Work};
+use crate::validation::Storable;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Columns {
+    #[validate(required, max_length(200), Storable, label = "longitude column")]
+    longitude: String,
+    #[validate(required, max_length(200), Storable, label = "latitude column")]
+    latitude: String,
+}
+
+/// Converts a file that made no points again, with these columns. It stays the same version.
+pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
+    // Check access before the form, or a wrong form would answer something other than 404.
+    let version = DatasetVersion::editable_or_404(&auth, id).await?;
+    let Columns { longitude, latitude } = request.validate::<Columns>().await?;
+    let visitor = Visitor::of(&auth).await?;
+
+    db::transaction(async |_| {
+        Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(&visitor)).await?;
+        let mut version = DatasetVersion::find_or_fail(version.id).await?;
+        // A newer file takes the place of this one.
+        let newest = DatasetVersion::query()
+            .filter(DatasetVersion::dataset_id.eq(version.dataset_id))
+            .order_by(DatasetVersion::number.desc())
+            .first()
+            .await?;
+        let columns = version.columns_to_choose().map(|from| from.columns);
+        let (Some(columns), true) = (
+            columns,
+            version.status == Status::Failed && newest.is_some_and(|newest| newest.id == version.id),
+        ) else {
+            return Err(laravel::abort_with(
+                409,
+                lang::get!("This file is not waiting for its columns."),
+            ));
+        };
+        if !(columns.contains(&longitude) && columns.contains(&latitude)) {
+            invalid!(longitude => lang::get!("Choose columns of this file."));
+        }
+        if longitude == latitude {
+            invalid!(latitude => lang::get!("Choose two different columns."));
+        }
+
+        let chosen = Some([longitude.clone(), latitude.clone()]);
+        let points_from = serde_json::to_value(PointsFrom { columns, chosen })?;
+        update!(version {
+            status: Status::Converting,
+            failure_reason: None,
+            derived_bytes: None,
+            points_from: points_from,
+        })
+        .await?;
+        fair_queue::send_after_commit(Work::Convert, version.id).await
+    })
+    .await?;
+
+    Ok(Redirect::back())
+}

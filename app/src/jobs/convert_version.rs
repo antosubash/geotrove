@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 
 use crate::jobs::{CoverPhotos, TellAboutFile};
 use crate::models::meta::RasterMeta;
-use crate::models::{DatasetKind, DatasetVersion, Kind, Meta, Status, features_name, features_rows_name, table_name};
+use crate::models::{
+    DatasetKind, DatasetVersion, Kind, Meta, PointsFrom, Status, features_name, features_rows_name, table_name,
+};
 use crate::services::converter::{self, Ended};
 use crate::services::fair_queue::{self, Work, then_the_next};
 use crate::services::images::{self, Imported};
@@ -215,6 +217,9 @@ async fn convert(
     if let Some(format) = format {
         order["format"] = json!(format);
     }
+    if let Some(chosen) = version.columns_to_choose().and_then(|from| from.chosen) {
+        order["coordinates"] = json!(chosen);
+    }
     let id = version.id;
     let announced = async |needed: i64| {
         db::query!("UPDATE dataset_versions SET convert_bytes = {needed} WHERE id = {id} AND status = 'converting'")
@@ -225,6 +230,10 @@ async fn convert(
     let meta = match converter::run(scratch, attempt, &order, version.size_bytes, end, announced).await? {
         Ended::Converted(meta) => meta,
         Ended::Refused(reason) => return Err(refused(reason)),
+        Ended::Unplaced(reason, columns) => {
+            keep_columns(&version, columns).await?;
+            return Err(refused(reason));
+        }
         Ended::TooLong => return Err(refused("This file takes too long to convert")),
         Ended::Absent => return Ok(Outcome::Later(1)),
         Ended::NoSpace(space) => {
@@ -242,6 +251,18 @@ async fn convert(
     store(version, attempt, meta, files, scratch).await?;
 
     Ok(Outcome::Done)
+}
+
+/// Keeps what the owner can choose from, and what they chose before.
+async fn keep_columns(version: &DatasetVersion, columns: Vec<String>) -> laravel::Result<()> {
+    let chosen = version.columns_to_choose().and_then(|from| from.chosen);
+    let points_from = serde_json::to_value(PointsFrom { columns, chosen })?;
+    let id = version.id;
+    db::query!("UPDATE dataset_versions SET points_from = {points_from} WHERE id = {id} AND status = 'converting'")
+        .update()
+        .await?;
+
+    Ok(())
 }
 
 /// Copies the original to the converter, and keeps its checksum.

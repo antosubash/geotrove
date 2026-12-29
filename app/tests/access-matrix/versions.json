@@ -12,6 +12,15 @@
         "version": "raster",
         "answer": "302 /"
     },
+    "POST /versions/{version}/coordinates": {
+        "right": "edit",
+        "version": "raster",
+        "send": {
+            "longitude": "east",
+            "latitude": "north"
+        },
+        "answer": "409"
+    },
     "POST /versions/{version}/release": {
         "right": "edit",
         "version": "raster",

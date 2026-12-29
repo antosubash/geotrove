@@ -202,6 +202,18 @@ fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Resul
     Ok(())
 }
 
+/// The names of the columns, for an owner to choose from.
+pub fn columns(source: &str) -> Result<Vec<String>, Refusal> {
+    let mut header = Vec::new();
+    rows(source, delimiter(source)?, |row, fields| {
+        if row == 0 {
+            header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
+        }
+        Ok(())
+    })?;
+    Ok(header)
+}
+
 /// Counts the rows and columns, before there is room for the table.
 pub fn measure(source: &str) -> Result<Measure, Refusal> {
     let (mut all, mut columns, mut names) = (0_u64, 0, 0);

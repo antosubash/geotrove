@@ -577,3 +577,59 @@ fn every_encoding_that_gdal_knows_is_read() {
     let attempt = converter.convert(&fixture("gbk-cpg.shp.zip"));
     assert_eq!(first_tile(&attempt)[0].1[0]["properties"]["city"], "东京");
 }
+
+#[test]
+fn columns_of_other_names_can_be_chosen() {
+    let converter = Converter::start();
+    let folder = tempfile::tempdir().unwrap();
+    let csv = folder.path().join("places.csv");
+    std::fs::write(&csv, "Ort;Länge;Breite\nWien;16,37;48,21\nGraz;15,44;47,07\n").unwrap();
+    let parquet = written(
+        "places.parquet",
+        [
+            ("east", Arc::new(Float64Array::from(vec![16.37])) as ArrayRef),
+            ("north", Arc::new(Float64Array::from(vec![48.21])) as ArrayRef),
+        ],
+        None,
+    );
+    let files = [
+        (
+            csv,
+            "source.csv",
+            "csv",
+            ["Länge", "Breite"],
+            json!(["Ort", "Länge", "Breite"]),
+            2,
+        ),
+        (
+            parquet,
+            "source.parquet",
+            "parquet",
+            ["east", "north"],
+            json!(["east", "north"]),
+            1,
+        ),
+    ];
+
+    for (number, (file, source, format, chosen, columns, rows)) in files.into_iter().enumerate() {
+        let order = json!({"kind": "vector", "format": format});
+        let attempt = converter.hand_over_all(&format!("{number}-first"), &[(&file, source)], &order);
+        attempt.go();
+        let result = attempt.result();
+        assert_eq!(result["ok"], false, "{result}");
+        assert_eq!(result["columns"], columns);
+
+        let order = json!({"kind": "vector", "format": format, "coordinates": chosen});
+        let attempt = converter.hand_over_all(&format!("{number}-chosen"), &[(&file, source)], &order);
+        attempt.go();
+        let meta = attempt.meta();
+        assert_eq!(meta["layers"][0]["coordinates"], json!(chosen));
+        assert_eq!(meta["layers"][0]["source"]["rows"], rows);
+
+        // Columns whose values are no degrees give the choice again.
+        let order = json!({"kind": "vector", "format": format, "coordinates": ["gone", chosen[1]]});
+        let attempt = converter.hand_over_all(&format!("{number}-gone"), &[(&file, source)], &order);
+        attempt.go();
+        assert_eq!(attempt.result()["columns"], columns);
+    }
+}

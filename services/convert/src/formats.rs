@@ -243,6 +243,35 @@ fn shapefiles(
     Ok(inputs)
 }
 
+const NO_DEGREES: &str =
+    "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90";
+/// More columns than this, or longer names, are not offered to choose from.
+const MOST_COLUMNS_TO_CHOOSE: usize = 500;
+const LONGEST_COLUMN_TO_CHOOSE: usize = 200;
+
+/// Adds the names of the columns to a refusal that another choice of columns may answer.
+pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure {
+    let Failure::Refused(reason) = failure else {
+        return failure;
+    };
+    if ![reader::NO_COORDINATES, NO_DEGREES].contains(&reason.as_str()) {
+        return Failure::Refused(reason);
+    }
+    let command = match format {
+        Format::Csv => reader::CSV_COLUMNS,
+        _ => reader::PARQUET_COLUMNS,
+    };
+    let source = format!("/source/{}", format.source());
+    let mut columns: Vec<String> = tools.read(format, &[command, &source]).unwrap_or_default();
+    // A name with a zero byte cannot be given back to a program.
+    columns.retain(|name| !name.is_empty() && name.chars().count() <= LONGEST_COLUMN_TO_CHOOSE && !name.contains('\0'));
+    if (2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
+        Failure::Unplaced { reason, columns }
+    } else {
+        Failure::Refused(reason)
+    }
+}
+
 /// Turns a CSV or GeoParquet upload into a table of text in `work/`, which GDAL reads.
 pub fn read_table(tools: &Tools, format: Format, numbered: bool) -> Result<Vec<Input>, Failure> {
     let source = format!("/source/{}", format.source());
@@ -254,9 +283,7 @@ pub fn read_table(tools: &Tools, format: Format, numbered: bool) -> Result<Vec<I
     args.extend(numbered.then_some(reader::NUMBERED));
     let table: Table = tools.read(format, &args)?;
     if table.rows > 0 && table.skipped == Some(table.rows) {
-        return Err(Failure::refused(
-            "No row of this file has coordinates in degrees. Longitude runs from -180 to 180, latitude from -90 to 90",
-        ));
+        return Err(Failure::refused(NO_DEGREES));
     }
     if table.rows == 0 {
         return Ok(Vec::new());

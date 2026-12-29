@@ -13,6 +13,7 @@ mod rows;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
+use std::sync::OnceLock;
 
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use serde::de::DeserializeOwned;
@@ -34,6 +35,12 @@ pub const CSV: &str = "csv";
 pub const PARQUET: &str = "parquet";
 pub const CSV_TABLE: &str = "csv-table";
 pub const PARQUET_TABLE: &str = "parquet-table";
+pub const CSV_COLUMNS: &str = "csv-columns";
+pub const PARQUET_COLUMNS: &str = "parquet-columns";
+/// Before a command: the two columns after it hold longitude and latitude, whatever they are called.
+const POINTS: &str = "points";
+/// The columns that the owner chose. A reader is a process of its own, which reads one file.
+static CHOSEN: OnceLock<[String; 2]> = OnceLock::new();
 pub const GPKG_TABLE: &str = "gpkg-table";
 pub const UTF_8: &str = "utf-8";
 pub const INDEX_ROWS: &str = "index-rows";
@@ -81,11 +88,15 @@ pub struct Measure {
 /// The names that the columns of coordinates go by, in any case. The first that a table has wins.
 const LONGITUDES: [&str; 6] = ["longitude", "lon", "long", "lng", "centroid_x", "x"];
 const LATITUDES: [&str; 4] = ["latitude", "lat", "centroid_y", "y"];
-const NO_COORDINATES: &str =
+pub const NO_COORDINATES: &str =
     "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y";
 
 /// The columns of the longitude and of the latitude.
 fn coordinates(names: &[String]) -> Option<(usize, usize)> {
+    if let Some([longitude, latitude]) = CHOSEN.get() {
+        let find = |wanted: &String| names.iter().position(|name| name == wanted);
+        return find(longitude).zip(find(latitude));
+    }
     let find = |wanted: &[&str]| {
         let is = |wanted: &&str| names.iter().position(|name| name.eq_ignore_ascii_case(wanted));
         wanted.iter().find_map(is)
@@ -148,7 +159,9 @@ impl Tools {
 
     /// `damaged` is the answer about a file at which the reader crashes.
     pub fn read_or<T: DeserializeOwned>(&self, damaged: impl FnOnce() -> Failure, args: &[&str]) -> Result<T, Failure> {
-        let finished = self.run(PROGRAM, &[&[COMMAND], args].concat())?;
+        let chosen = self.chosen().map(|[longitude, latitude]| [POINTS, longitude, latitude]);
+        let chosen = chosen.as_ref().map_or(&[][..], |chosen| chosen);
+        let finished = self.run(PROGRAM, &[&[COMMAND], chosen, args].concat())?;
         let answer: Option<Result<T, String>> = finished.json().filter(|_| finished.code == 0);
         if finished.errors.contains("memory allocation") {
             return Err(Failure::refused(OUT_OF_MEMORY));
@@ -183,7 +196,12 @@ pub fn run(args: &[String]) -> io::Result<()> {
         maximum: most(already.maximum),
     };
     setrlimit(Resource::As, limit)?;
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let [POINTS, longitude, latitude, ..] = args[..] {
+        // Nothing else sets it, so this cannot fail.
+        let _ = CHOSEN.set([longitude.to_owned(), latitude.to_owned()]);
+        args.drain(..3);
+    }
     match args[..] {
         [SHAPEFILES, source] => answer(shapefiles(source)),
         [FIND_MAP, source] => answer(archive::find(source)),
@@ -198,6 +216,8 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [INDEX_ROWS, features, table, list] => answer(rows::index(features, table, list)),
         [CSV_TABLE, source, table] => answer(csv::table(source, table)),
         [PARQUET_TABLE, source, table] => answer(parquet::table(source, table)),
+        [CSV_COLUMNS, source] => answer(csv::columns(source)),
+        [PARQUET_COLUMNS, source] => answer(parquet::names_of(source)),
         [GPKG_TABLE, copy, spec, table] => answer(geopackage::read(copy, spec, table)),
         [LIST_PHOTOS, source] => answer(photos::list(source)),
         [UNPACK_PHOTOS, source, folder] => answer(photos::unpack(source, folder)),
