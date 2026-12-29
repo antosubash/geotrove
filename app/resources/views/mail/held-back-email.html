@@ -2,8 +2,8 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>{{ __("Your datasets are held back") }}</h1>
-    <p>{{ __("The project that held these datasets of yours on :app was deleted:", app=app) }}</p>
+    <h1>{{ __("Your data is held back") }}</h1>
+    <p>{{ __("The project that held the following data of yours on :app was deleted:", app=app) }}</p>
     <ul>
         {% for title in titles %}
             <li>{{ title }}</li>
@@ -11,5 +11,5 @@
     </ul>
     <p>{{ __("Nothing in them was deleted. Only you and the people you share them with yourself can see them now.") }}</p>
     
-    {{ mail.button(__("Open your datasets"), url) }}
+    {{ mail.button(__("Open your data"), url) }}
 {% endblock %}
