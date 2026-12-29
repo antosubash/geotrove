@@ -147,8 +147,8 @@ impl Asked {
 impl Charts {
     /// The answer, from the file if it is not known. A reader can wait long for it, so check access again afterwards.
     pub async fn answer(&self, files: Inject<LargeFiles>, author_id: u64, asked: Asked) -> laravel::Result<Value> {
-        // Longer than the chart before may take, so that a slow one does not cost the next its turn, and shorter than a
-        // proxy waits.
+        // Longer than the chart before may take, so that a slow one does not cost the next its turn, and with the
+        // default shorter than a proxy waits.
         let patience = Duration::from_secs(2 * questions::seconds().await?);
 
         timeout(patience, self.wait_for(files, author_id, asked))

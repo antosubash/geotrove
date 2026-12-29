@@ -31,7 +31,7 @@ static FOLDER: LazyLock<TempDir> = LazyLock::new(|| {
 echo one >> "${0%/*}/started"
 read -r task
 case "$task" in
-    *'"fast"'*) /bin/sleep 0.5; echo '{"answer":{"groups":[]}}' ;;
+    *'"fast"'*) /bin/sleep 1; echo '{"answer":{"groups":[]}}' ;;
     *) exec /bin/sleep 60 ;;
 esac
 "#;
@@ -143,16 +143,15 @@ async fn a_chart_that_failed_is_left_alone_for_a_while(app: Application) -> lara
 #[laravel::test]
 async fn many_slow_charts_of_one_author_do_not_shut_out_others(app: Application) -> laravel::Result<()> {
     let _starts = Starts::begin().await?;
-    let (slow, other) = (case(&app, &["a", "b", "c"]).await?, case(&app, &["a"]).await?);
+    let (slow, other) = (case(&app, &["a", "b", "c"]).await?, case(&app, &["fast"]).await?);
     let (_, _, _, turn) = tokio::join!(
         slow.read(&app, "a"),
         slow.read(&app, "b"),
         // Later, so that it does not give up just before the other's turn.
         after(200, slow.read(&app, "c")),
-        after(300, other.read(&app, "a")),
+        after(300, other.read(&app, "fast")),
     );
-    // 429 would say that it was never asked.
-    assert_eq!(turn.0, 422);
+    assert_eq!(turn.0, 200);
 
     Ok(())
 }
@@ -184,7 +183,7 @@ async fn waiting_does_not_count_as_answering(app: Application) -> laravel::Resul
             .await;
         answer.status().as_u16()
     };
-    let (_, _, waited) = tokio::join!(ask("a"), ask("b"), after(300, ask("fast")));
+    let (_, _, waited) = tokio::join!(ask("a"), ask("b"), after(800, ask("fast")));
     assert_eq!(waited, 200);
 
     Ok(())
