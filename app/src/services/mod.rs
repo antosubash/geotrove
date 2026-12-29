@@ -16,6 +16,7 @@ pub mod details;
 pub mod drafts;
 pub mod exports;
 pub mod facts;
+pub mod fair_queue;
 pub mod features;
 pub mod groups;
 pub mod images;

@@ -11,6 +11,7 @@ use laravel::validation::invalid;
 use crate::jobs::DeleteFiles;
 use crate::models::{Dataset, DatasetDeletion, DatasetVersion, Image, ImageDeletion, Invitation};
 use crate::services::access_requests;
+use crate::services::fair_queue;
 use crate::services::large_files::LargeFiles;
 use crate::services::presentations;
 
@@ -77,7 +78,9 @@ pub async fn delete(dataset: &Dataset) -> laravel::Result<()> {
             .delete()
             .await?;
         access_requests::end_with(id).await?;
+        let owner_id = found.owner_id;
         found.delete().await?;
+        fair_queue::send_for_after_commit([owner_id]).await?;
 
         Ok(())
     })

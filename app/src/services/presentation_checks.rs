@@ -72,8 +72,25 @@ pub fn read(body: &[u8]) -> laravel::Result<Change> {
     })?;
     json.end()
         .map_err(|_| laravel::abort_with(400, lang::get!("Send the draft as JSON.")))?;
+    let mut change = change;
+    with_points(&mut change.content);
 
     Ok(change)
+}
+
+/// A stored stop of a number column has a point, and a page sends a whole number without one. They must read the same,
+/// or an unchanged layer would be checked again, and a save sent again would look like another one.
+fn with_points(content: &mut Content) {
+    for layer in &mut content.layers {
+        let Some(Style::Vector { layers }) = &mut layer.style else {
+            continue;
+        };
+        for stop in layers.iter_mut().flat_map(|layer| &mut layer.stops) {
+            if let Some(number) = stop.value.as_f64() {
+                stop.value = Value::from(number);
+            }
+        }
+    }
 }
 
 /// Checks all that needs no dataset: sizes, ids and what refers to them, and what the kind can hold.

@@ -8,16 +8,13 @@ use std::rc::Rc;
 use csv::{ByteRecord, ReaderBuilder};
 
 use super::geoparquet::{self, Datum, Rows};
-use super::{Measure, Refusal, Table, Writer, names, refuse};
+use super::{Measure, NO_COORDINATES, Refusal, Table, Writer, coordinates, degrees, names, refuse, wkb};
 
 const DAMAGED: &str = "This file is damaged or is not a CSV file";
 const NOT_UTF8: &str = "This file is not valid text (UTF-8). Save it as UTF-8 and upload it again";
 /// A longer row is a quote that never closes, which would pull the whole file into memory.
 const LONGEST_ROW: usize = 16 * 1024 * 1024;
 const BOM: &str = "\u{feff}";
-
-const LONGITUDES: [&str; 5] = ["longitude", "lon", "long", "lng", "x"];
-const LATITUDES: [&str; 3] = ["latitude", "lat", "y"];
 
 /// What all values of a column so far allow it to be.
 #[derive(Clone, Copy)]
@@ -175,15 +172,6 @@ fn delimiter(source: &str) -> Result<u8, Refusal> {
     Ok(found.filter(|&s| count(s) > 0).unwrap_or(b','))
 }
 
-/// The columns of the longitude and of the latitude.
-fn coordinates(names: &[String]) -> Option<(usize, usize)> {
-    let find = |wanted: &[&str]| {
-        let is = |wanted: &&str| names.iter().position(|name| name.eq_ignore_ascii_case(wanted));
-        wanted.iter().find_map(is)
-    };
-    find(&LONGITUDES).zip(find(&LATITUDES))
-}
-
 /// Calls `each` with every row, the first one too, as text.
 fn rows(source: &str, delimiter: u8, mut each: impl FnMut(u64, &[&str]) -> Result<(), Refusal>) -> Result<(), Refusal> {
     let left = Rc::new(Cell::new(LONGEST_ROW));
@@ -262,8 +250,7 @@ impl Survey {
             if row == 0 {
                 survey.header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
                 kinds = vec![Kind::UNKNOWN; survey.header.len()];
-                survey.place = coordinates(&survey.header)
-                    .ok_or_else(|| refuse("This file has no coordinate columns. Name them longitude and latitude"))?;
+                survey.place = coordinates(&survey.header).ok_or_else(|| refuse(NO_COORDINATES))?;
                 return Ok(());
             }
             survey.rows += 1;
@@ -286,10 +273,8 @@ impl Survey {
 
     /// The longitude and latitude of a row, if it has usable ones.
     fn place_of(&self, fields: &[&str]) -> Option<(f64, f64)> {
-        let degrees = |column: usize, most: f64| {
-            number(&decimal(fields[column], self.comma())).filter(|degrees| degrees.abs() <= most)
-        };
-        Some((degrees(self.place.0, 180.0)?, degrees(self.place.1, 90.0)?))
+        let value = |column: usize| number(&decimal(fields[column], self.comma()));
+        degrees(value(self.place.0), value(self.place.1))
     }
 
     fn columns(&self) -> Vec<(&str, &str)> {
@@ -329,6 +314,10 @@ pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal>
             .collect(),
         rows: survey.rows,
         skipped: Some(survey.skipped),
+        coordinates: Some([
+            survey.header[survey.place.0].clone(),
+            survey.header[survey.place.1].clone(),
+        ]),
         shape: "Point".to_owned(),
         crs: "EPSG:4326".to_owned(),
         system: "EPSG:4326".to_owned(),
@@ -348,13 +337,7 @@ pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
         if row == 0 {
             return Ok(());
         }
-        // A point in WKB: little-endian, type 1, longitude, latitude.
-        let shape = survey.place_of(fields).map(|(x, y)| {
-            let mut shape = vec![1, 1, 0, 0, 0];
-            shape.extend(x.to_le_bytes());
-            shape.extend(y.to_le_bytes());
-            shape
-        });
+        let shape = survey.place_of(fields).map(wkb);
         let cells = fields.iter().zip(&columns).map(|(value, (_, kind))| {
             let number = || decimal(value, survey.comma());
             match kind {

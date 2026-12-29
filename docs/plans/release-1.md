@@ -302,11 +302,11 @@ Two pull requests: the converter, then the app.
 
 **CSV and GeoParquet are read by our own code.** `geotrove-convert read` turns them into a table of text in `work/`, with the shapes as WKT and the type of each column in a `.csvt` file. From then on, GDAL reads that table and the file goes the usual way. The reader runs inside the sandbox, like GDAL, because the file is hostile. It holds only a few rows in memory, and may take 2 GB at most. A shapefile is refused if GDAL cannot turn its text into UTF-8, because its `.cpg` is missing or wrong.
 
-- **Parquet:** Ubuntu 26.04 ships GDAL 3.12.2 without that driver, tested on 27 December 2026. The reader uses the Rust [parquet](https://crates.io/crates/parquet) crate, one batch of rows after another, and takes shapes stored as WKB.
+- **Parquet:** Ubuntu 26.04 ships GDAL 3.12.2 without that driver, tested on 27 December 2026. The reader uses the Rust [parquet](https://crates.io/crates/parquet) crate, one batch of rows after another, and takes shapes stored as WKB. A file without the `geo` entry of GeoParquet needs coordinate columns, as a CSV file does.
 - **CSV:** GDAL guesses the type of a column from the start of a file, so later values were cut or lost, and `007` became 7. The reader looks at every row. Only whole numbers without leading zeros and ordinary decimals count as numbers, so `01.11` and `12e4` stay text. An exponent with a sign, such as `1e-05`, is a number. The file must be UTF-8 and have as many fields in every row as in the first.
 - **A table, not FlatGeobuf,** because the FlatGeobuf writer for Rust keeps something for every row in memory.
 
-For CSV, the coordinate columns are found by name, in any case: `longitude`, `lon`, `long`, `lng` or `x`, and `latitude`, `lat` or `y`. They must hold degrees (EPSG:4326). Where semicolons separate the columns, a comma may be the decimal mark. A first line such as `sep=;` names the separator. Rows without usable coordinates are left out of the map, and `meta.layers[].skipped` counts them for the owner.
+For CSV and plain Parquet, the coordinate columns are found by name, in any case: `longitude`, `lon`, `long`, `lng`, `centroid_x` or `x`, and `latitude`, `lat`, `centroid_y` or `y`. The dataset page says which two placed the points. They must hold degrees (EPSG:4326). Where semicolons separate the columns, a comma may be the decimal mark. A first line such as `sep=;` names the separator. Rows without usable coordinates are left out of the map, and `meta.layers[].skipped` counts them for the owner.
 
 **Tests**
 
@@ -315,7 +315,7 @@ For CSV, the coordinate columns are found by name, in any case: `longitude`, `lo
 - a shapefile without `.prj` fails with "This file has no coordinate system"
 - attribute text in Latin-1 with a `.cpg` file is read correctly
 - a zip with more than 100 shapefiles fails with "This archive holds more than 100 shapefiles"
-- a CSV with semicolons or tabs works; one without coordinate columns fails with "This file has no coordinate columns. Name them longitude and latitude"; coordinates beyond 180 or 90 count as unusable
+- a CSV with semicolons or tabs works; one without coordinate columns fails with "This file has no coordinate columns. Name them longitude and latitude, lon and lat, or x and y"; coordinates beyond 180 or 90 count as unusable
 - a truncated file, and one renamed from another format, fail with "This file is damaged or is not a …", naming the format
 - a zip that grows without end stops at the limits of the job
 - memory does not grow with the number of rows, shown with a generated CSV and a small memory limit, and tried by hand with GeoJSON, GeoParquet and CSV of 500 MB
