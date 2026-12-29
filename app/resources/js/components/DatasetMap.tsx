@@ -1,10 +1,11 @@
 import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import TimeSlider from '@/components/TimeSlider';
+import { BASEMAPS, type BasemapId, basemapOf, DEFAULT_BASEMAP } from '@/lib/basemaps';
 import { msg, t } from '@/lib/i18n';
 import type { Ended, Look, MapAt, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
@@ -58,6 +59,9 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
     // Kept here, so that a choice made while the map still loads is not lost.
     const [chosen, setChosen] = useState<Look>();
     const [hidden, setHidden] = useState<string[]>([]);
+    const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP);
+    const [opacity, setOpacity] = useState(1);
+    const opacityId = useId();
     // The page asks again while a newer upload converts, and the map stays as it is then.
     const opened = useRef(version);
 
@@ -103,6 +107,14 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
     useEffect(() => {
         if (!problem) drawn?.library.hideLayers(drawn.map, opened.current, hidden);
     }, [hidden, drawn, problem]);
+
+    useEffect(() => {
+        if (!problem) drawn?.library.setBasemap(drawn.map, basemap);
+    }, [basemap, drawn, problem]);
+
+    useEffect(() => {
+        if (!problem && version.kind === 'raster') drawn?.library.setOpacity(drawn.map, opacity);
+    }, [opacity, drawn, problem]);
 
     // Compared as text, so that a page that asks again does not draw the same again.
     const styled = JSON.stringify(style);
@@ -160,10 +172,12 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
         return <Callout variant="warning" heading={t('The map cannot be shown in this browser')} />;
     }
 
+    const activeBasemap = basemapOf(basemap);
+
     return (
         <div className={pinned ? 'contents' : 'flex flex-col gap-4'}>
             {/* A wrapper, because the library's own styles set the map's position, and win over ours. */}
-            <div className={pinned ? 'pinned-map pin:sticky pin:top-0 pin:z-10' : undefined}>
+            <div className={pinned ? 'pinned-map relative pin:sticky pin:top-0 pin:z-10' : 'relative'}>
                 <div
                     ref={element}
                     role="region"
@@ -173,6 +187,51 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
                         pinned ? 'pin:h-56 pin:min-h-0' : ''
                     }`}
                 />
+                {activeBasemap.attribution && (
+                    <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-white/85 px-1.5 py-0.5 text-xs text-zinc-800 dark:bg-zinc-900/85 dark:text-zinc-200">
+                        {activeBasemap.attribution}
+                    </div>
+                )}
+            </div>
+            <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,16rem)]">
+                    <Select
+                        label={t('Basemap')}
+                        value={basemap}
+                        onValueChange={(next) => setBasemap(next as BasemapId)}
+                    >
+                        {BASEMAPS.map((entry) => (
+                            <Select.Option key={entry.id} value={entry.id}>
+                                {t(entry.name)}
+                            </Select.Option>
+                        ))}
+                    </Select>
+                    {version.kind === 'raster' && (
+                        <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2 text-sm font-medium text-zinc-800 dark:text-white">
+                                <label htmlFor={opacityId}>{t('Opacity')}</label>
+                                <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+                                    {Math.round(opacity * 100)}%
+                                </span>
+                            </div>
+                            <input
+                                id={opacityId}
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={Math.round(opacity * 100)}
+                                onChange={(event) => setOpacity(Number(event.target.value) / 100)}
+                                className="h-10 w-full cursor-pointer accent-zinc-900 dark:accent-white"
+                            />
+                        </div>
+                    )}
+                </div>
+                {activeBasemap.external && (
+                    <Text className="text-xs">
+                        {t('External basemaps send the visible map area to the tile provider.')}
+                    </Text>
+                )}
             </div>
             {series && (
                 <TimeSlider
