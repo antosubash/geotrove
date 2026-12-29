@@ -12,6 +12,8 @@ pub enum Ended {
     Converted(Value),
     /// The files are to blame, for this reason.
     Refused(String),
+    /// A table of which no two columns made points, for this reason. These are its columns.
+    Unplaced(String, Vec<String>),
     TooLong,
     /// The converter did not take the job, which says nothing about the files.
     Absent,
@@ -27,8 +29,13 @@ struct Size {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Answer {
-    Converted { meta: Value },
-    Refused { reason: String },
+    Converted {
+        meta: Value,
+    },
+    Refused {
+        reason: String,
+        columns: Option<Vec<String>>,
+    },
 }
 
 /// Runs a job whose files are in `source/` already and take `source_bytes`. `announced` learns how much space the output
@@ -90,7 +97,11 @@ pub async fn run(
     }
     match scratch.read(attempt, "result.json")? {
         Some(Answer::Converted { meta }) => Ok(Ended::Converted(meta)),
-        Some(Answer::Refused { reason }) => Ok(Ended::Refused(reason)),
+        Some(Answer::Refused {
+            reason,
+            columns: Some(columns),
+        }) => Ok(Ended::Unplaced(reason, columns)),
+        Some(Answer::Refused { reason, columns: None }) => Ok(Ended::Refused(reason)),
         None => Err(laravel::Error::msg("the converter stopped without a result")),
     }
 }

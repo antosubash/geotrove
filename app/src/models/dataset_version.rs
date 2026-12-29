@@ -45,6 +45,8 @@ pub struct DatasetVersion {
     pub derived_bytes: Option<i64>,
     pub upload_id: Option<String>,
     pub meta: Option<serde_json::Value>,
+    /// A [`PointsFrom`], for a table that needed its owner to choose.
+    pub points_from: Option<serde_json::Value>,
     /// Set while only those who may edit the dataset get the version's files.
     pub withdrawn_at: Option<Timestamp>,
     pub withdrawn_reason: Option<String>,
@@ -66,7 +68,19 @@ pub struct DatasetVersion {
     pub reviews: HasMany<Review>,
 }
 
+/// The columns of a CSV or Parquet file that made no points, and which two its owner chose.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PointsFrom {
+    pub columns: Vec<String>,
+    /// Longitude and latitude.
+    pub chosen: Option<[String; 2]>,
+}
+
 impl DatasetVersion {
+    pub fn columns_to_choose(&self) -> Option<PointsFrom> {
+        serde_json::from_value(self.points_from.clone()?).ok()
+    }
+
     /// The version that people with access to a dataset get. It may be withdrawn, so check `withdrawal` too.
     pub async fn newest_shown(dataset_id: Uuid) -> laravel::Result<Option<Self>> {
         DatasetVersion::query()
