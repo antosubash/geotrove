@@ -226,6 +226,8 @@ fn per_minute(limit: u32) -> NonZeroU32 {
 /// `limit` requests are answered, and the next one is refused.
 async fn assert_limited(app: &Application, limit: usize, hidden: &str, missing: &str) {
     let ways = ways_to_ask(app).await;
+    // A refusal says when to try again, which differs between two seconds. So the clock stands still.
+    app.freeze_time();
     for _ in 0..limit {
         app.get(hidden).await.assert_not_found();
     }
