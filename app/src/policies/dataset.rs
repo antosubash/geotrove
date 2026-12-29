@@ -599,22 +599,17 @@ impl DatasetVersion {
             .filter(Dataset::id.eq(dataset.id) & only_for_its_owner())
             .exists()
             .await?;
-        let of_dataset = DatasetVersion::dataset_id.eq(dataset.id)
-            & DatasetVersion::status.eq(Status::Ready)
-            & DatasetVersion::kind.ne(Kind::Images);
-        let known = if only_its_owner {
-            of_dataset
+        let newest = if only_its_owner {
+            Self::query()
+                .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::status.eq(Status::Ready))
+                .order_by(DatasetVersion::number.desc())
+                .first()
+                .await?
         } else {
-            of_dataset & Self::shown()
+            Self::newest_offered(dataset.id).await?
         };
-        let newest = Self::query()
-            .filter(known)
-            .order_by(DatasetVersion::number.desc())
-            .first()
-            .await?;
 
-        // An older one does not take its place, as for everyone else.
-        Ok(newest.filter(|version| only_its_owner || version.withdrawn_at.is_none()))
+        Ok(newest.filter(|version| version.kind != Kind::Images))
     }
 
     pub async fn visible_or_404(auth: &Auth<User>, id: Uuid) -> laravel::Result<Self> {

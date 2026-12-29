@@ -11,8 +11,8 @@ pub async fn show() -> laravel::Result<Page> {
         props! {
             "notice" => feature::value(settings::privacy_notice).await?,
             "ai" => Service::current().await?.map(|service| json!({
-                "name": service.name(),
-                "is_in_house": service.is_in_house(),
+                // Guests read this page too, so it does not name a server inside the institute.
+                "company": (!service.is_in_house()).then(|| service.name()),
             })),
         },
     ))

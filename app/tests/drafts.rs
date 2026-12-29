@@ -180,7 +180,7 @@ async fn an_owner_gets_a_draft_and_nothing_is_stored(app: Application) -> larave
     app.get("/privacy")
         .await
         .assert_inertia()
-        .equals("ai", json!({ "name": "Anthropic", "is_in_house": false }));
+        .equals("ai", json!({ "company": "Anthropic" }));
 
     Ok(())
 }
@@ -299,6 +299,11 @@ async fn the_institutes_own_server_may_learn_about_every_dataset(app: Applicatio
         );
     ask(&app, &ada, &dataset).await.assert_ok();
     fake.assert_prompted_times(1);
+    // Guests need not learn what the server is called.
+    app.get("/privacy")
+        .await
+        .assert_inertia()
+        .equals("ai", json!({ "company": null }));
 
     Ok(())
 }
@@ -314,6 +319,44 @@ async fn a_new_address_is_outside_until_someone_says_otherwise(_app: Application
     let service = Service::current().await?.expect("a service");
     assert!(!service.is_in_house());
     assert_eq!(service.name(), "ai.example.org");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_key_of_one_provider_never_goes_to_the_next(_app: Application) -> laravel::Result<()> {
+    let provider = feature::find("ai_provider").expect("the setting");
+    let address = feature::find("ai_address").expect("the setting");
+    let has_key = async || feature::value(settings::ai_key).await.map(|key| key.is_some());
+    outside().await?;
+
+    // Neither the same value again nor one that does not fit changes who gets the key.
+    settings::store(&provider, "anthropic").await?;
+    assert!(settings::store(&provider, "nobody").await.is_err());
+    assert!(has_key().await?);
+    feature::activate_with(
+        settings::ai_model,
+        AiModel::try_from("one".to_owned()).expect("a model"),
+    )
+    .await?;
+    settings::store(&provider, "openai").await?;
+    assert!(!has_key().await?);
+    assert_eq!(feature::value(settings::ai_model).await?, None);
+    assert!(Service::current().await?.is_none());
+
+    // Also when AI was off in between.
+    feature::activate_with(settings::ai_key, Secret::new(KEY)?).await?;
+    settings::reset(&provider).await?;
+    settings::store(&provider, "compatible").await?;
+    assert!(!has_key().await?);
+
+    settings::store(&address, "https://one.example/v1").await?;
+    feature::activate_with(settings::ai_key, Secret::new(KEY)?).await?;
+    settings::store(&address, "https://one.example/v1").await?;
+    assert!(settings::store(&address, "http://two.example/v1").await.is_err());
+    assert!(has_key().await?);
+    settings::store(&address, "https://two.example/v1").await?;
+    assert!(!has_key().await?);
 
     Ok(())
 }

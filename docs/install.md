@@ -117,24 +117,24 @@ A language model can draft the title, the description and the keywords of a data
 **A model on your own server** keeps everything in the institute. It has to speak OpenAI's protocol, as [Ollama](https://ollama.com) and vLLM do. Start it where the container `app` can reach it and the internet cannot, then name it:
 
 ```sh
+docker compose exec app geotrove settings:set ai_provider compatible
 docker compose exec app geotrove settings:set ai_address http://ollama:11434/v1
 docker compose exec app geotrove settings:set ai_model qwen3:8b
 docker compose exec app geotrove settings:set ai_in_house true
-docker compose exec app geotrove settings:set ai_provider compatible
 ```
 
-Here `ollama` is a container in the same Docker network, and `qwen3:8b` a model that it already has. Without `https://`, the address must be a private one or a name without a dot. If the server wants a key, set `ai_key` too. Turn on `ai_in_house` only if nothing leaves the institute: people can then use AI for every dataset that they may edit. A new `ai_address` turns it off again.
+Here `ollama` is a container in the same Docker network, and `qwen3:8b` a model that it already has. Without `https://`, the address must be a private one or a name without a dot. If the server wants a key, set `ai_key` too. Turn on `ai_in_house` only if nothing leaves the institute: people can then use AI for every dataset that they may edit. The server must answer at this address itself, and not send the app on to another one.
 
 **A provider outside** is `anthropic`, `openai` or `gemini`, and needs a key. The command asks for it, and it is stored encrypted:
 
 ```sh
-docker compose exec app geotrove settings:set ai_key
 docker compose exec app geotrove settings:set ai_provider anthropic
+docker compose exec app geotrove settings:set ai_key
 ```
 
 It learns only about datasets that everyone can open, or whose owner has switched on “AI assistants may read this”. It never gets rows, values, file names or people. Set `ai_model` for another model than the usual one. Say in your [privacy notice](#write-your-privacy-notice) which provider you use, and check what your contract with it says about the data.
 
-Each person may ask for 50 drafts in a row, which administrators change with `ai_requests_per_day` on the settings page. If drafts fail, `docker compose logs app` says why. To turn the feature off, run `docker compose exec app geotrove settings:reset ai_provider`.
+Each person may ask for 50 drafts in a row, which administrators change with `ai_requests_per_day` on the settings page. A new `ai_provider` or `ai_address` removes `ai_key` and turns off `ai_in_house`, so that nobody gets the key or the private data meant for another. So set those two first. If drafts fail, `docker compose logs app` says why. To turn the feature off, run `docker compose exec app geotrove settings:reset ai_provider`.
 
 ## Back up
 

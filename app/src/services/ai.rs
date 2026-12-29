@@ -46,7 +46,7 @@ impl Service {
         let address = feature::value(settings::ai_address).await?;
         let model = feature::value(settings::ai_model).await?;
         let key = feature::value(settings::ai_key).await?;
-        // After the address: `settings::store` first turns this off when that changes.
+        // After the provider and the address: `settings::store` first turns this off when they change.
         let is_own = feature::active(settings::ai_in_house).await?;
 
         let server = match (provider, address) {

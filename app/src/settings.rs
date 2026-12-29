@@ -22,6 +22,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use laravel::feature::{self, AnyFlag, flag};
 use laravel::lang;
+use serde::Deserialize;
 use serde_json::Value;
 
 pub use self::ai::{AiAddress, AiModel, AiProvider};
@@ -164,7 +165,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
         "ai_provider" => {
             "Whose language model drafts titles, descriptions and keywords: anthropic, openai, gemini, or compatible \
              for a server that speaks OpenAI's protocol, such as Ollama. The first three also need ai_key, and \
-             compatible needs ai_address and ai_model. Not set: no AI in the app"
+             compatible needs ai_address and ai_model. Set it first, because a new provider removes ai_key, ai_model \
+             and ai_in_house. Not set: no AI in the app"
         }
         "ai_model" => {
             "The name of the language model, as the provider writes it. Not set: the one that Geotrove has chosen for \
@@ -172,8 +174,8 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         "ai_key" => "The key for the AI provider",
         "ai_address" => {
-            "The address of a compatible AI server, such as http://ollama:11434/v1. A new address also turns off \
-             ai_in_house"
+            "The address of a compatible AI server, such as http://ollama:11434/v1. A new address removes \
+             ai_key and ai_in_house"
         }
         "ai_in_house" => {
             "Whether the server at ai_address belongs to the institute. Then people can also use AI for datasets that \
@@ -301,16 +303,34 @@ pub async fn store(setting: &AnyFlag, text: &str) -> laravel::Result<()> {
         }
     };
 
-    if setting.name() == "ai_address" {
-        // What was said about the old server need not hold for the new one, which would get private data.
-        feature::deactivate(ai_in_house).await?;
-    }
+    forget_the_last_ai_provider(setting, &value).await?;
 
     if value == Value::Bool(false) && (can_be_off(setting.name()) || !setting.is_rich()) {
         feature::deactivate(setting).await
     } else {
         feature::activate_with(setting, value).await
     }
+}
+
+/// What was said about one AI provider need not hold for the next: it would get the key of another company, or private
+/// data that was only meant for a server of the institute. Before the new value counts, so that no request comes between.
+async fn forget_the_last_ai_provider(setting: &AnyFlag, value: &Value) -> laravel::Result<()> {
+    let fits = match setting.name() {
+        "ai_provider" => AiProvider::deserialize(value).is_ok(),
+        "ai_address" => AiAddress::deserialize(value).is_ok(),
+        _ => return Ok(()),
+    };
+    if !fits || feature::value(setting).await? == *value {
+        return Ok(());
+    }
+
+    feature::deactivate(ai_in_house).await?;
+    feature::forget(ai_key).await?;
+    if setting.name() == "ai_provider" {
+        feature::forget(ai_model).await?;
+    }
+
+    Ok(())
 }
 
 /// Gives a setting its default again.
