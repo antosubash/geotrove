@@ -200,7 +200,7 @@ async fn a_dataset_page_starts_a_map_with_its_newest_version(app: Application) -
     let stranger = user().await?;
     // As for a dataset that does not exist.
     let hidden = app.post("/presentations").acting_as(&stranger).json(&form).await;
-    let none = json!({ "kind": "map", "title": "Rain", "dataset": laravel::str::Uuid::now_v7() });
+    let none = json!({ "kind": "map", "title": "Rain", "dataset": laravel::str::Uuid::nil() });
     let missing = app.post("/presentations").acting_as(&stranger).json(&none).await;
     assert_eq!(hidden.assert_not_found().text(), missing.assert_not_found().text());
     assert_eq!(app::models::Presentation::query().count().await?, 1);
