@@ -4,7 +4,7 @@ mod support;
 use app::models::{Presentation, PresentationKind, Project, ProjectAccess, Role, User};
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use support::presentation_reviewing::Case;
+use support::presentation_reviewing::{Case, open_to_everyone};
 use support::presentations::{draft_by, publish_in, vector_of};
 use support::{dataset_of, member, project_of, tag, user};
 
@@ -284,6 +284,30 @@ async fn a_title_comes_only_from_what_the_reader_gets(app: Application) -> larav
         .await
         .assert_inertia()
         .equals("presentations.0.title", "Rain");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_dataset_that_opens_after_the_review_names_nothing_to_guests(app: Application) -> laravel::Result<()> {
+    let case = Case::story(app).await?;
+    let dataset = dataset_of(&case.author).await?;
+    let version = vector_of(&dataset).await?;
+    case.save(&json!({ "title": "Rain", "layers": [{ "id": "a", "version_id": version.id }] }))
+        .await?;
+    case.publish_approved().await?;
+    open_to_everyone(&dataset).await?;
+    let url = format!("/datasets/{}", dataset.id);
+
+    let guest = case.app.get(&url).await;
+    guest.assert_inertia().has_count("presentations", 0);
+    assert!(!guest.text().contains(&case.made.id.to_string()));
+    case.app
+        .get(&url)
+        .acting_as(&case.author)
+        .await
+        .assert_inertia()
+        .has_count("presentations", 1);
 
     Ok(())
 }
