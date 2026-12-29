@@ -2,6 +2,8 @@ import { Button, Heading, Text } from '@fluxui-dev/react';
 
 import { day } from '@/lib/day';
 import type { AgreedAccess, Offered } from '@/lib/project';
+import type { Review } from '@/lib/reviews';
+import ReviewState from '@/components/ReviewState';
 import { msg, t } from '@/lib/i18n';
 
 export type SeenBy = 'nobody' | 'members' | 'staff' | 'staff_and_members' | 'everyone';
@@ -14,6 +16,8 @@ interface Props {
     publicFrom: string | null;
     /** Whether everyone finds it who may not open it. */
     onRequest: Offered | null;
+    /** What the owner has last sent for a review. */
+    review: Review | null;
     isCollection?: boolean;
 }
 
@@ -74,7 +78,7 @@ export function whoSees(
 }
 
 /** Who sees the dataset without the owner naming them. Only its owner is given this. */
-export default function Openness({ datasetId, seenBy, agreed, publicFrom, onRequest, isCollection }: Props) {
+export default function Openness({ datasetId, seenBy, agreed, publicFrom, onRequest, review, isCollection }: Props) {
     return (
         <section className="flex flex-col gap-4">
             <Heading size="lg" level={2}>
@@ -83,6 +87,8 @@ export default function Openness({ datasetId, seenBy, agreed, publicFrom, onRequ
             {whoSees(seenBy, agreed, publicFrom, onRequest, isCollection).map((text) => (
                 <Text key={text}>{text}</Text>
             ))}
+            {/* Without an answer, one that was approved says nothing that is not above. */}
+            {review && (!review.approved || review.answer) && <ReviewState review={review} isOwner />}
             <Button href={`/datasets/${datasetId}/project`} className="self-start">
                 {t('Change')}
             </Button>

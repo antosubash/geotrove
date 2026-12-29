@@ -2,10 +2,8 @@ import { Button } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { t } from '@/lib/i18n';
-
-/** Takes back a request for access that nobody has answered. */
-export default function TakeBack({ id }: { id: string }) {
+/** Takes back what this person has sent and nobody has answered. */
+export default function TakeBack({ path, label }: { path: string; label: string }) {
     const [isBusy, setIsBusy] = useState(false);
 
     return (
@@ -13,19 +11,19 @@ export default function TakeBack({ id }: { id: string }) {
             size="sm"
             disabled={isBusy}
             onClick={() =>
-                router.delete(`/access-requests/${id}`, {
+                router.delete(path, {
                     preserveScroll: true,
                     onStart: () => setIsBusy(true),
                     onFinish: () => setIsBusy(false),
                     onHttpException: () => {
-                        // The owner has answered in the meantime, which the page then shows.
+                        // Someone has answered in the meantime, which the page then shows.
                         router.reload();
                         return false;
                     },
                 })
             }
         >
-            {t('Take the request back')}
+            {label}
         </Button>
     );
 }

@@ -472,8 +472,8 @@ fn in_project(who: &str) -> bool {
     .contains(&who)
 }
 
-/// Every page names the account of whoever asks, which is another one in each world. It also counts the reports and
-/// the requests for access that wait for them, whatever the address: none do once their dataset is deleted.
+/// Every page names the account of whoever asks, which is another one in each world. It also counts the reports,
+/// the requests for access and the reviews that wait for them, whatever the address: none do once their dataset is deleted.
 fn without_account(answer: Vec<String>) -> Vec<String> {
     let cut = |part: String| match part.split_once("\"auth\":{\"user\":{") {
         Some((before, after)) => {
@@ -487,7 +487,7 @@ fn without_account(answer: Vec<String>) -> Vec<String> {
         None => part,
     };
     let cut_counts = |part: String| {
-        ["\"reports_waiting\":", "\"requests_waiting\":"]
+        ["\"reports_waiting\":", "\"requests_waiting\":", "\"reviews_waiting\":"]
             .into_iter()
             .fold(part, cut_count)
     };
