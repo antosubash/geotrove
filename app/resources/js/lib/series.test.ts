@@ -73,8 +73,8 @@ describe('a refused style', () => {
             'variables.0.style.min': 'Not a number.',
             style: 'sst: The lowest value must be below the highest.',
         };
-        expect(namedErrors(found, sent)).toEqual([
-            'depth, 10 m: The value field is required.',
+        expect(namedErrors(found, sent, [sst, { ...deep, title: 'Depth at 10 m' }])).toEqual([
+            'Depth at 10 m: The value field is required.',
             'sst: Not a number.',
             'sst: The lowest value must be below the highest.',
         ]);

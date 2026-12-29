@@ -12,14 +12,23 @@ use crate::services::tiles::Colouring;
 /// As many as a file can have maps.
 const MOST_VARIABLES: usize = 1000;
 
-/// A problem with a style, with the variable that has it, which need not be the one on the screen.
-pub fn named(variable: &str, level: Option<&str>, problem: &str) -> String {
-    let variable = match level {
-        Some(level) => format!("{variable}, {level}"),
-        None => variable.to_owned(),
+/// A problem with a style, with the variable that has it, which need not be the one on the screen. It is called as in
+/// the list of the page, by its title, which names its level too.
+pub fn named(meta: &Meta, variable: &str, level: Option<&str>, problem: &str) -> String {
+    let series = match meta {
+        Meta::Raster(raster) => raster.series.as_ref(),
+        Meta::Vector(_) => None,
     };
+    let title = series
+        .and_then(|series| {
+            series
+                .variables
+                .iter()
+                .find(|known| known.name == variable && known.level.as_deref() == level)
+        })
+        .map_or(variable, |known| known.title.as_str());
 
-    format!("{variable}: {problem}")
+    format!("{title}: {problem}")
 }
 
 /// Each variable's style is fitted on its own. A style for a file with one map is taken for the first variable.
@@ -68,7 +77,7 @@ pub fn fit_series(style: Style, series: &Series, meta: &Meta, colouring: Option<
                 fitted
                     .dropped
                     .iter()
-                    .map(|problem| named(&entry.variable, level, problem)),
+                    .map(|problem| named(meta, &entry.variable, level, problem)),
             );
             Some(VariableStyle {
                 variable: entry.variable,

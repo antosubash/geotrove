@@ -134,7 +134,7 @@ impl StyleForm {
                         {
                             Ok(style) => style,
                             Err((_, problem)) => {
-                                let problem = series::named(&form.variable, form.level.as_deref(), &problem);
+                                let problem = series::named(meta, &form.variable, form.level.as_deref(), &problem);
                                 invalid!(style => problem);
                             }
                         };

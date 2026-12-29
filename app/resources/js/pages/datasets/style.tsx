@@ -86,7 +86,7 @@ function Editor({ dataset, map, own_style, dropped, unread }: Props) {
                 setSaved(sent === edits.current);
                 setUnsaved(sent !== edits.current);
             },
-            onError: (found) => setErrors(namedErrors(found, series?.variables ?? [])),
+            onError: (found) => setErrors(namedErrors(found, series?.variables ?? [], map.series ?? [])),
             // Also after a failure that is no refusal, or the button would stay off.
             onFinish: () => setSaving(false),
         });

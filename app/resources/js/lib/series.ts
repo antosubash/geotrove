@@ -97,12 +97,15 @@ export function latestOnly<T>(draw: (value: T) => Promise<void>, onSettled: (val
 export function namedErrors(
     found: Record<string, string>,
     sent: { variable: string; level: string | null }[],
+    series: Variable[],
 ): string[] {
     const named = Object.entries(found).map(([key, problem]) => {
         const place = /^variables\.(\d+)\./.exec(key);
         const entry = place && sent[Number(place[1])];
+        const variable = entry && series.find((one) => one.name === entry.variable && one.level === entry.level);
 
-        return entry ? `${[entry.variable, entry.level].filter(Boolean).join(', ')}: ${problem}` : problem;
+        // Called as in the list of the page.
+        return variable ? `${variable.title}: ${problem}` : problem;
     });
 
     return [...new Set(named)];

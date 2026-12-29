@@ -341,7 +341,7 @@ async fn each_variable_has_a_style_of_its_own(app: Application) -> laravel::Resu
     let backwards =
         json!({ "variable": "depth", "level": "10 m", "style": { "type": "ramp", "min": 2.0, "max": 1.0 } });
     let refused = save(json!([backwards])).await;
-    assert!(refused.text().contains("depth, 10 m:"), "{}", refused.text());
+    assert!(refused.text().contains("Depth at 10 m:"), "{}", refused.text());
 
     let twice = json!([ramp("sst", None, "grey"), ramp("sst", None, "magma")]);
     save(twice).await.assert_invalid(&["style"]);
