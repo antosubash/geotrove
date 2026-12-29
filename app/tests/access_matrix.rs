@@ -9,6 +9,10 @@
 //!   get. Everyone else gets 404.
 //! - `see_project` or `manage_project` for a route about a project, in the same way. `access-projects.json` says who has
 //!   that right.
+//! - `see_presentation`, `take_down_presentation` or `write_presentation` for a route about a map, a story or a
+//!   dashboard, in the same way. `access-presentations.json` says who has that right. With a `version`, it holds parts from
+//!   the dataset, and only those who see that find them in an answer. `of_project_owner` is what the owner of the
+//!   project gets, if that differs from the author's `answer`.
 //! - `administer` for the administration screens, in the same way.
 //! - `none` for any other route. `guest`, `unverified` and `verified` are the answers for someone
 //!   without an account, with an unconfirmed address, and with a confirmed one. A disabled account
@@ -66,6 +70,7 @@ use support::assistants::{arrange_for_assistants, assistant_levels};
 use support::levels::{
     DELETED, OPENED, Right, UNRELEASED, UNRELEASED_IN_REVIEW, WITHDRAWN, levels, project_in, project_levels,
 };
+use support::presentations::{AUTHOR, Reading, presentation_levels, published_in};
 use support::world::{Files, INVITED, Sender, Version, World, answer, ask};
 use support::{DECOY, comparable, ways_to_ask};
 
@@ -81,6 +86,9 @@ enum Route {
     Manage(Guarded),
     SeeProject(Guarded),
     ManageProject(Guarded),
+    SeePresentation(Guarded),
+    TakeDownPresentation(Guarded),
+    WritePresentation(Guarded),
     Administer(Guarded),
 }
 
@@ -115,6 +123,7 @@ struct Guarded {
     deleted: Option<Value>,
     #[serde(default)]
     as_guest: bool,
+    of_project_owner: Option<Value>,
 }
 
 /// What a token must be allowed to do.
@@ -129,7 +138,13 @@ enum Scope {
 impl Route {
     fn guarded(&self) -> Option<(Right, &Guarded)> {
         match self {
-            Self::None(_) | Self::SeeProject(_) | Self::ManageProject(_) | Self::Administer(_) => None,
+            Self::None(_)
+            | Self::SeeProject(_)
+            | Self::ManageProject(_)
+            | Self::SeePresentation(_)
+            | Self::TakeDownPresentation(_)
+            | Self::WritePresentation(_)
+            | Self::Administer(_) => None,
             Self::Find(route) => Some((Right::Find, route)),
             Self::See(route) => Some((Right::See, route)),
             Self::Edit(route) => Some((Right::Edit, route)),
@@ -158,6 +173,16 @@ impl Route {
         }
     }
 
+    /// The same for a route about a presentation.
+    fn guarded_presentation(&self) -> Option<(Reading, &Guarded)> {
+        match self {
+            Self::SeePresentation(route) => Some((Reading::See, route)),
+            Self::TakeDownPresentation(route) => Some((Reading::TakeDown, route)),
+            Self::WritePresentation(route) => Some((Reading::Write, route)),
+            _ => None,
+        }
+    }
+
     fn send(&self) -> Option<&Value> {
         match self {
             Self::None(route) => route.send.as_ref(),
@@ -167,6 +192,9 @@ impl Route {
             | Self::Manage(route)
             | Self::SeeProject(route)
             | Self::ManageProject(route)
+            | Self::SeePresentation(route)
+            | Self::TakeDownPresentation(route)
+            | Self::WritePresentation(route)
             | Self::Administer(route) => route.send.as_ref(),
         }
     }
@@ -180,6 +208,9 @@ impl Route {
             | Self::Manage(route)
             | Self::SeeProject(route)
             | Self::ManageProject(route)
+            | Self::SeePresentation(route)
+            | Self::TakeDownPresentation(route)
+            | Self::WritePresentation(route)
             | Self::Administer(route) => route.scope,
         }
     }
@@ -187,8 +218,22 @@ impl Route {
     fn version(&self) -> Option<Version> {
         match self {
             Self::Administer(route) => route.version,
-            _ => self.guarded().and_then(|(_, route)| route.version),
+            _ => match self.guarded_presentation() {
+                Some((_, route)) => route.version,
+                None => self.guarded().and_then(|(_, route)| route.version),
+            },
         }
+    }
+
+    /// What someone with this right to the presentation gets from a route about one.
+    fn answer_about_presentation(&self, has: Reading) -> Option<Value> {
+        let (needs, route) = self.guarded_presentation()?;
+        let answer = match &route.of_project_owner {
+            Some(answer) if has == Reading::TakeDown => answer,
+            _ => &route.answer,
+        };
+
+        Some(if has >= needs { answer.clone() } else { json!(404) })
     }
 
     fn answer_for(&self, (who, person): (&str, Option<&User>), has: Right, situation: &str) -> Value {
@@ -359,8 +404,8 @@ fn every_route_about_a_dataset_needs_a_right() {
         let hides = address.contains('{') && !route.is_public() && !address.starts_with("/admin");
         assert_eq!(
             hides,
-            route.guarded().is_some() || route.guarded_project().is_some(),
-            "{name} needs the right to find, see, edit or manage a dataset or a project, unless it is marked `public`"
+            route.guarded().is_some() || route.guarded_project().is_some() || route.guarded_presentation().is_some(),
+            "{name} needs the right to a dataset, a project or a presentation, unless it is marked `public`"
         );
         let administers = matches!(route, Route::Administer(_));
         assert_eq!(
@@ -368,7 +413,9 @@ fn every_route_about_a_dataset_needs_a_right() {
             administers,
             "{name}: the administration screens, and nothing else, need `administer`"
         );
-        if let Some((_, route)) = route.guarded().or(route.guarded_project()) {
+        let about_presentation = route.guarded_presentation().map(|(_, route)| route);
+        let about_others = route.guarded().or(route.guarded_project()).map(|(_, route)| route);
+        if let Some(route) = about_presentation.or(about_others) {
             // Otherwise the request is wrong, and the answers of the others prove nothing.
             assert_ne!(route.answer, json!(404), "{name} must work for those with the right");
         }
@@ -505,6 +552,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
     let ways = ways_to_ask(&app).await;
     let mut wrong = Vec::new();
     let (matrix, levels, project_levels) = (matrix(), levels(), project_levels());
+    let presentation_levels = presentation_levels();
 
     // What does not exist answers the same in every situation, so each person asks for it only once in each way, with a
     // body and without. An address that also names something of a world is different in each, so it is asked for again.
@@ -527,7 +575,14 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
         for who in names {
             // Two people may change the same thing, and the second would find it changed already.
             let administers = matches!(route, Route::Administer(_)) && who.ends_with("administrator");
-            if has_changed && (rights[who] >= Right::Edit || administers) {
+            let about_presentation = route.guarded_presentation().is_some();
+            let reading = if about_presentation {
+                presentation_levels[published_in(situation)][who]
+            } else {
+                Reading::None
+            };
+            let may_change = rights[who] >= Right::Edit || administers || reading >= Reading::TakeDown;
+            if has_changed && may_change {
                 world = World::create(&app, &files, Some(situation), route.version()).await?;
                 has_changed = false;
             }
@@ -549,7 +604,9 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             } else {
                 right
             };
-            let expected = route.answer_for((who, person), has, situation);
+            let expected = route
+                .answer_about_presentation(reading)
+                .unwrap_or_else(|| route.answer_for((who, person), has, situation));
             // Otherwise the limits on how often someone may ask would answer.
             app.travel(1.minutes());
             // An answer of 404 is compared as a whole below.
@@ -581,7 +638,7 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 wrong.push(format!("{name} as {who}: {got} instead of {expected}"));
                 continue;
             }
-            has_changed |= method != Method::GET && (right >= Right::Edit || administers) && got != json!(404);
+            has_changed |= method != Method::GET && may_change && got != json!(404);
 
             if got == json!(404) {
                 // Someone who guesses must not learn from any answer whether they are right. A wrong
@@ -629,8 +686,11 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                         route.guarded_project().is_none()
                             || !(*other == "project owner" || to_project == Right::Manage && in_project(other))
                     })
-                    // The page of a dataset names its owner.
-                    .flat_map(|(other, user)| [Some(&user.email), (other != "owner").then_some(&user.name)])
+                    // The page of a dataset names its owner, and that of a presentation its author.
+                    .flat_map(|(other, user)| {
+                        let is_named = other == "owner" || about_presentation && other == AUTHOR;
+                        [Some(&user.email), (!is_named).then_some(&user.name)]
+                    })
                     .flatten()
                     .cloned()
                     .chain((right < Right::Manage || route.guarded_project().is_some()).then(|| INVITED.to_owned()))
@@ -639,6 +699,9 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                 let dataset = &world.people.dataset;
                 let details = [dataset.id.to_string(), dataset.title.clone()];
                 let may_name = right == Right::Find && route.names_found();
+                // Authors read their own draft, also what they once wrote about a dataset that is closed to them now.
+                let wrote_it = matches!(route, Route::WritePresentation(_));
+                let of_draft = &world.of_draft;
                 let mut hidden = others
                     .iter()
                     .chain(&decoy)
@@ -647,13 +710,15 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
                         world
                             .private
                             .iter()
-                            .filter(|secret| right < Right::See && !(may_name && details.contains(secret))),
+                            .filter(|secret| right < Right::See && !(may_name && details.contains(secret)))
+                            .filter(|secret| !(wrote_it && of_draft.contains(secret))),
                     )
                     .chain(
                         world
                             .of_version
                             .iter()
-                            .filter(|_| is_unreleased(situation) && right < Right::Edit && who != "reviewer"),
+                            .filter(|_| is_unreleased(situation) && right < Right::Edit && who != "reviewer")
+                            .filter(|secret| !(wrote_it && of_draft.contains(secret))),
                     );
                 if let Some(secret) = hidden.find(|secret| text.contains(secret.as_str())) {
                     wrong.push(format!(

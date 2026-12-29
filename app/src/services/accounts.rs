@@ -13,7 +13,7 @@ use laravel::model::update;
 use serde::Serialize;
 
 use crate::models::{Dataset, Invitation, Project, User};
-use crate::services::originals;
+use crate::services::{originals, presentations};
 use crate::settings;
 
 /// The account to give access to. An address that is not confirmed answers like an unknown one, so nobody learns who has
@@ -178,6 +178,7 @@ pub async fn owned_by(user: &User) -> laravel::Result<Owned> {
 }
 
 /// Deletes the account, with its grants, memberships and access tokens. The access log keeps its lines, without a name.
+/// Maps, stories and dashboards that are published go to the owner of their project.
 ///
 /// Returns false, and changes nothing, while the person owns a dataset or a project.
 pub async fn close(user: &User) -> laravel::Result<bool> {
@@ -199,6 +200,7 @@ pub async fn close(user: &User) -> laravel::Result<bool> {
         // Also open ones, or their links would still hold the address.
         invitations.delete().await?;
         end_sessions(user.id).await?;
+        presentations::pass_on(user).await?;
         User::query().filter(User::id.eq(user.id)).delete().await?;
 
         Ok(true)

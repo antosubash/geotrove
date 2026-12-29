@@ -154,13 +154,10 @@ impl StyleForm {
             },
         };
 
-        match fit(style, meta, colouring) {
-            Fitted {
-                style: Some(style),
-                dropped,
-            } if dropped.is_empty() => Ok(style),
-            Fitted { dropped, .. } => {
-                invalid!(style => dropped.join(" "));
+        match check(style, meta, colouring) {
+            Ok(style) => Ok(style),
+            Err(problem) => {
+                invalid!(style => problem);
             }
         }
     }
@@ -253,6 +250,54 @@ impl Fitted {
             style: None,
             dropped: vec![reason],
         }
+    }
+}
+
+/// Checks a style that did not come through `StyleForm`, by the same rules, except that it keeps
+/// colours in upper case. Fails with what is wrong, in words.
+pub fn check(mut style: Style, meta: &Meta, colouring: Option<Colouring>) -> Result<Style, String> {
+    fn has_valid_parts(style: &Style) -> bool {
+        let colour = |text: &str| text.strip_prefix('#').and_then(rgb).is_some();
+        let label = |text: &Option<String>| text.as_ref().is_none_or(|text| text.chars().count() <= 100);
+
+        match style {
+            Style::Ramp { .. } => true,
+            Style::Classes { classes } => classes.iter().all(|class| colour(&class.colour) && label(&class.label)),
+            Style::Vector { layers } => {
+                let names: HashSet<_> = layers.iter().map(|layer| &layer.layer).collect();
+                names.len() == layers.len()
+                    && layers.iter().all(|layer| {
+                        layer.colour.as_deref().is_none_or(colour)
+                            && layer.stops.iter().all(|stop| {
+                                let is_short = stop.value.as_str().is_none_or(|text| text.chars().count() <= 255);
+                                colour(&stop.colour) && label(&stop.label) && is_short
+                            })
+                            && layer.popup.len() <= MOST
+                            && layer.popup.iter().collect::<HashSet<_>>().len() == layer.popup.len()
+                    })
+            }
+            Style::Series { variables } => variables.iter().all(|variable| {
+                matches!(*variable.style, Style::Ramp { .. } | Style::Classes { .. })
+                    && has_valid_parts(&variable.style)
+            }),
+        }
+    }
+    if !has_valid_parts(&style) {
+        return Err(lang::get!("The style cannot be read."));
+    }
+    if let Style::Vector { layers } = &mut style {
+        for layer in layers.iter_mut().filter(|layer| layer.mode == Mode::Single) {
+            // Nothing reads or checks them in this mode.
+            (layer.by, layer.stops) = (None, Vec::new());
+        }
+    }
+
+    match fit(style, meta, colouring) {
+        Fitted {
+            style: Some(style),
+            dropped,
+        } if dropped.is_empty() => Ok(style),
+        Fitted { dropped, .. } => Err(dropped.join(" ")),
     }
 }
 
