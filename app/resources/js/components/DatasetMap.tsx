@@ -61,7 +61,6 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
     const [hidden, setHidden] = useState<string[]>([]);
     const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP);
     const [opacity, setOpacity] = useState(1);
-    const opacityId = useId();
     // The page asks again while a newer upload converts, and the map stays as it is then.
     const opened = useRef(version);
 
@@ -187,50 +186,16 @@ export default function DatasetMap({ version, preview, pinned = false, onVariabl
                         pinned ? 'pin:h-56 pin:min-h-0' : ''
                     }`}
                 />
+                <BasemapControl
+                    basemap={basemap}
+                    onBasemap={setBasemap}
+                    opacity={version.kind === 'raster' ? opacity : undefined}
+                    onOpacity={version.kind === 'raster' ? setOpacity : undefined}
+                />
                 {activeBasemap.attribution && (
                     <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-white/85 px-1.5 py-0.5 text-xs text-zinc-800 dark:bg-zinc-900/85 dark:text-zinc-200">
                         {activeBasemap.attribution}
                     </div>
-                )}
-            </div>
-            <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,16rem)]">
-                    <Select
-                        label={t('Basemap')}
-                        value={basemap}
-                        onValueChange={(next) => setBasemap(next as BasemapId)}
-                    >
-                        {BASEMAPS.map((entry) => (
-                            <Select.Option key={entry.id} value={entry.id}>
-                                {t(entry.name)}
-                            </Select.Option>
-                        ))}
-                    </Select>
-                    {version.kind === 'raster' && (
-                        <div className="flex flex-col gap-1.5">
-                            <div className="flex items-center justify-between gap-2 text-sm font-medium text-zinc-800 dark:text-white">
-                                <label htmlFor={opacityId}>{t('Opacity')}</label>
-                                <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
-                                    {Math.round(opacity * 100)}%
-                                </span>
-                            </div>
-                            <input
-                                id={opacityId}
-                                type="range"
-                                min={0}
-                                max={100}
-                                step={5}
-                                value={Math.round(opacity * 100)}
-                                onChange={(event) => setOpacity(Number(event.target.value) / 100)}
-                                className="h-10 w-full cursor-pointer accent-zinc-900 dark:accent-white"
-                            />
-                        </div>
-                    )}
-                </div>
-                {activeBasemap.external && (
-                    <Text className="text-xs">
-                        {t('External basemaps send the visible map area to the tile provider.')}
-                    </Text>
                 )}
             </div>
             {series && (
@@ -357,6 +322,135 @@ function Scale({ min, max, ramp }: { min: number; max: number; ramp: Ramp | null
                 <Text>{min}</Text>
                 <Text>{max}</Text>
             </div>
+        </div>
+    );
+}
+
+/** Floating basemap switcher (and raster opacity slider) in the top-left corner of the map. */
+function BasemapControl({
+    basemap,
+    onBasemap,
+    opacity,
+    onOpacity,
+}: {
+    basemap: BasemapId;
+    onBasemap: (next: BasemapId) => void;
+    opacity?: number;
+    onOpacity?: (next: number) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    const opacityId = useId();
+    const active = basemapOf(basemap);
+
+    useEffect(() => {
+        if (!open) return;
+        const onPointerDown = (event: PointerEvent) => {
+            if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [open]);
+
+    return (
+        <div ref={box} className="absolute top-2.5 left-2.5 z-10">
+            <button
+                type="button"
+                aria-label={t('Basemap')}
+                aria-expanded={open}
+                aria-haspopup="true"
+                onClick={() => setOpen((was) => !was)}
+                className="flex min-h-8 items-center gap-1.5 rounded bg-white/95 px-2.5 py-1 text-xs font-medium text-zinc-800 shadow-sm ring-1 ring-black/15 hover:bg-white dark:bg-zinc-900/95 dark:text-zinc-100 dark:ring-white/15 dark:hover:bg-zinc-900"
+            >
+                <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    className="size-4 shrink-0"
+                >
+                    <path d="M10 3 2.5 7 10 11l7.5-4L10 3Z" strokeLinejoin="round" />
+                    <path d="M2.5 10.5 10 14.5l7.5-4" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M2.5 14 10 18l7.5-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>{t(active.name)}</span>
+            </button>
+            {open && (
+                <div className="mt-1.5 flex w-56 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15">
+                    <div role="radiogroup" aria-label={t('Basemap')} className="flex flex-col gap-0.5">
+                        {BASEMAPS.map((entry) => {
+                            const selected = entry.id === basemap;
+
+                            return (
+                                <button
+                                    key={entry.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    onClick={() => onBasemap(entry.id)}
+                                    className={`flex items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors ${
+                                        selected
+                                            ? 'bg-zinc-900 font-medium text-white dark:bg-white dark:text-zinc-900'
+                                            : 'text-zinc-800 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800'
+                                    }`}
+                                >
+                                    <span>{t(entry.name)}</span>
+                                    {selected && (
+                                        <svg
+                                            aria-hidden="true"
+                                            viewBox="0 0 16 16"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                            className="size-3.5 shrink-0"
+                                        >
+                                            <path
+                                                d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                            />
+                                        </svg>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    {active.external && (
+                        <p className="border-t border-zinc-200 pt-2 text-[11px] leading-snug text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+                            {t('External basemaps send the visible map area to the tile provider.')}
+                        </p>
+                    )}
+                    {opacity !== undefined && onOpacity && (
+                        <div className="flex flex-col gap-1 border-t border-zinc-200 pt-2 dark:border-zinc-700">
+                            <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-100">
+                                <label htmlFor={opacityId}>{t('Opacity')}</label>
+                                <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+                                    {Math.round(opacity * 100)}%
+                                </span>
+                            </div>
+                            <input
+                                id={opacityId}
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={Math.round(opacity * 100)}
+                                onChange={(event) => onOpacity(Number(event.target.value) / 100)}
+                                className="h-6 w-full cursor-pointer accent-zinc-900 dark:accent-white"
+                            />
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
