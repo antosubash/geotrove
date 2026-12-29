@@ -118,7 +118,7 @@ pub async fn give_to(visitor: &Visitor, dataset: &Dataset, form: &NewGrant) -> l
             .exists()
             .await?;
         Grant::give(dataset.id, person.id, form.role, form.expires_at).await?;
-        access_requests::end_for(dataset.id, person.id).await?;
+        access_requests::end_for(dataset.id, &person).await?;
         if !has_access {
             let (dataset_id, user_id) = (dataset.id, person.id);
             TellAboutShare { dataset_id, user_id }.dispatch().await?;

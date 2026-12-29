@@ -27,8 +27,10 @@ interface Request {
 
 /** One for a dataset of this person. */
 interface Received extends Request {
-    name: string;
-    email: string;
+    /** Neither stays for ever of someone without an account. */
+    name: string | null;
+    email: string | null;
+    is_guest: boolean;
     is_staff: boolean;
     decision: 'granted' | 'refused' | null;
     dataset: Dataset;
@@ -121,24 +123,36 @@ export default function AccessRequests(props: Props) {
 }
 
 function ReceivedCard({ request, onDecided }: { request: Received; onDecided: () => void }) {
+    const name = request.name ?? t('Someone without an account');
+
     return (
         <Card size="sm" className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                     <Heading level={2} className="min-w-0 wrap-anywhere">
-                        {request.name}
+                        {name}
                     </Heading>
                     {request.is_staff && <Badge size="sm">{t('Staff')}</Badge>}
+                    {request.is_guest && request.name && <Badge size="sm">{t('No account')}</Badge>}
                 </div>
-                <Text className="wrap-anywhere">
-                    <Link href={`mailto:${request.email}`}>{request.email}</Link>
-                </Text>
+                {request.email && (
+                    <Text className="wrap-anywhere">
+                        <Link href={`mailto:${request.email}`}>{request.email}</Link>
+                    </Text>
+                )}
+                {request.is_guest && !request.decision && (
+                    <Text size="sm">
+                        {t(
+                            'Nobody has checked this name and address. If you grant access, an invitation goes to the address, and only whoever reads it there gets in.',
+                        )}
+                    </Text>
+                )}
                 <About request={request} dataset={request.dataset} />
             </div>
             {request.decision ? (
                 <Outcome request={request} state={request.decision} isOwner />
             ) : (
-                <AnswerRequest id={request.id} name={request.name} onDecided={onDecided} />
+                <AnswerRequest id={request.id} name={name} onDecided={onDecided} />
             )}
         </Card>
     );

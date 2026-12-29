@@ -55,6 +55,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Datasets and projects can also be opened to all staff.
 - The owner of a dataset can let everyone find it, with its details but without its files, map or place.
 - People with an account ask the owner of such a dataset for access and accept their terms, and the owner grants or refuses it on a page.
+- People without an account can ask in the same way with a name and an email address, and get an invitation if the owner agrees.
 - The owner of a dataset can set a day on which it becomes public.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
 - A dataset can be shared with a group, and a group can be in a project.

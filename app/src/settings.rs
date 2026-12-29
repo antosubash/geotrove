@@ -110,7 +110,9 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         "leftovers_days" => {
             "Remove emails and other background work that failed, invitations that were used or have run out, and \
-             requests for access that ended without an answer, this many days later. Failed work cannot be sent again after that"
+             requests for access that ended without an answer, this many days later. Failed work cannot be sent again \
+             after that. The names and addresses of people who asked without an account go then too, but not before 30 \
+             days have passed since the answer"
         }
         "messages_per_day" => {
             "How many messages each person may send to owners of datasets in a row. The allowance fills up again over a \
@@ -118,6 +120,10 @@ pub fn describe(name: &str) -> Option<&'static str> {
         }
         "access_requests_per_day" => {
             "How many datasets each person may ask for in a row. The allowance fills up again over a day"
+        }
+        "guest_access_requests_per_day" => {
+            "How many requests for access may come in a row from one network address without a confirmed account. The \
+             allowance fills up again over a day"
         }
         "reports_per_day" => "How many photos each person may report in a row. The allowance fills up again over a day",
         "guest_reports_per_day" => {
@@ -332,6 +338,11 @@ pub fn messages_per_day() -> Option<NonZeroU32> {
 #[flag]
 pub fn access_requests_per_day() -> Option<NonZeroU32> {
     NonZeroU32::new(20)
+}
+
+#[flag]
+pub fn guest_access_requests_per_day() -> Option<NonZeroU32> {
+    NonZeroU32::new(5)
 }
 
 #[flag]

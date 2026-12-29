@@ -73,7 +73,7 @@ When someone who can open a dataset uses an AI assistant, the company that runs 
 6. How long we keep it
 - Your account: until you close it, or until [rule, such as 12 months after you leave the institute].
 - Datasets and photos: until their owner deletes them[, or until (rule)].
-- What you write when you ask for access to a dataset, and the answer: until the dataset is deleted or you close your account.
+- What you write when you ask for access to a dataset, and the answer: until the dataset is deleted or you close your account. If you have no account, your name and address go 30 days after the answer, and a request without an answer ends after 90 days.
 - What you write when you report a photo: until its collection is deleted. If you have no account and leave an email address, that goes as soon as someone has decided about the report and we have told you.
 - The access log: [period and reason. The software does not delete it by itself]. If your account is closed, most lines stay without your name. The page says below which lines keep it.
 - Emails that could not be sent, invitations that were used or have run out, and requests for access that ended without an answer: 30 days.

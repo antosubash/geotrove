@@ -26,7 +26,11 @@
         {% endfor %}
     {% endif %}
 
-    {{ mail.button(__("Open the page"), url) }}
+    {% if account_url %}
+        {{ mail.button(__("Open the page"), url) }}
 
-    {% include "mail.turn-off" %}
+        {% include "mail.turn-off" %}
+    {% else %}
+        <p>{{ __("You get this because someone asked for access on :app and gave this address. If it was not you, you can ignore this email.", app=app) }}</p>
+    {% endif %}
 {% endblock %}

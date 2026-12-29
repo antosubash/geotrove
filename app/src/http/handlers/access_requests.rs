@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{AccessDecision, AccessRequest, Dataset, User};
 use crate::policies::Visitor;
-use crate::services::access_requests::{self, New};
+use crate::services::access_requests::{self, Guest, New};
+use crate::services::language;
 use crate::validation::Storable;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -69,11 +70,41 @@ pub struct Question {
     accepted: bool,
 }
 
+/// What someone without an account gives besides.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Address {
+    #[validate(required, max_length(255), Storable)]
+    name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255), Storable)]
+    email: String,
+}
+
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     let visitor = Visitor::of(&auth).await?;
     // Check access before the form, or a wrong form would answer something other than 404.
     Dataset::found_or_404(&visitor, id).await?;
     let form = request.validate::<Question>().await?;
+    let guest = match visitor.account() {
+        Some(_) => None,
+        None => Some(request.validate::<Address>().await?),
+    };
+    let guest = match &guest {
+        Some(Address { name, email }) => Some(Guest {
+            name,
+            email,
+            language: language::of_request(&request).await?,
+            network: request.ip_network(),
+        }),
+        None => None,
+    };
+    let status = guest.as_ref().map(|_| {
+        // The same for every address, or the answer would tell who has an account or has asked before.
+        lang::get!(
+            "The owner decides about your request, and you get an email with the answer. If none comes within 90 days, the request has ended. A second request from this address is not passed on while one waits, or for 30 days after a refusal."
+        )
+    });
     access_requests::ask(
         &visitor,
         id,
@@ -81,11 +112,16 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             reason: &form.reason,
             terms: form.terms.as_deref(),
             accepted: form.accepted,
+            guest,
         },
     )
     .await?;
 
-    Ok(Redirect::back())
+    let back = Redirect::back();
+    Ok(match status {
+        Some(status) => back.with("status", status),
+        None => back,
+    })
 }
 
 #[laravel::input]

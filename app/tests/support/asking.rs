@@ -72,6 +72,10 @@ pub async fn listed(app: &Application, person: &User, view: &str) -> Vec<Value> 
         .props
         .clone();
     assert_eq!(props["view"], view);
+    if view == "waiting" {
+        // The number in the menu is counted in another way.
+        assert_eq!(props["requests_waiting"], props["requests"]["total"]);
+    }
     props["requests"]["data"].as_array().expect("a list").clone()
 }
 

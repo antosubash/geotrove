@@ -1,7 +1,8 @@
-import { Button, Callout, Checkbox, Link, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Input, Link, Text, Textarea } from '@fluxui-dev/react';
 import { useForm, usePage } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 
+import Status from '@/components/Status';
 import TakeBack from '@/components/TakeBack';
 import type { Asking } from '@/lib/access-requests';
 import { day } from '@/lib/day';
@@ -18,6 +19,7 @@ interface Props {
 /** Tells someone who can only find a dataset how to get access, and lets them ask its owner. */
 export default function AskForAccess({ datasetId, isCollection, asking, contact }: Props) {
     const { auth } = usePage().props;
+    const isGuest = asking.state === 'guest' || asking.state === 'login';
 
     return (
         <Callout heading={isCollection ? t('You have to ask for these photos') : t('You have to ask for this data')}>
@@ -26,19 +28,27 @@ export default function AskForAccess({ datasetId, isCollection, asking, contact 
                     ? t('You can read about this collection here. Its owner decides who sees the photos.')
                     : t('You can read about this dataset here. Its owner decides who gets the map and the file.')}
             </Text>
-            {asking.state === 'guest' && (
+            {isGuest && auth.user && (
                 <Text>
-                    {auth.user
-                        ? rich('To ask for access, :confirm first.', {
-                              confirm: <Link href="/verify-email">{t('confirm your email address')}</Link>,
+                    {rich('To ask for access, :confirm first.', {
+                        confirm: <Link href="/verify-email">{t('confirm your email address')}</Link>,
+                    })}
+                </Text>
+            )}
+            {isGuest && !auth.user && (
+                <Text>
+                    {asking.state === 'guest'
+                        ? rich('If you have an account, or if someone has shared it with you, :login first.', {
+                              login: <Link href="/login">{t('log in')}</Link>,
                           })
                         : rich('To ask for access, or if someone has shared it with you, :login.', {
                               login: <Link href="/login">{t('log in')}</Link>,
                           })}
                 </Text>
             )}
+            {asking.state === 'guest' && !auth.user && <Question datasetId={datasetId} terms={asking.terms} isGuest />}
             {/* Someone without an account may not be able to create one. */}
-            {asking.state === 'guest' && !auth.user && <WhomToAsk contact={contact} isGuest />}
+            {asking.state === 'login' && !auth.user && <WhomToAsk contact={contact} isGuest />}
             {asking.state === 'unreachable' && (
                 <>
                     <Text>{t('The owner cannot be reached at the moment.')}</Text>
@@ -94,29 +104,61 @@ function WhomToAsk({ contact, isGuest }: { contact: string | null; isGuest?: boo
     );
 }
 
-function Question({ datasetId, terms }: { datasetId: string; terms: string | null }) {
-    const form = useForm({ reason: '', accepted: false });
+function Question({ datasetId, terms, isGuest }: { datasetId: string; terms: string | null; isGuest?: boolean }) {
+    const form = useForm({ name: '', email: '', reason: '', accepted: false });
     const { data, errors } = form;
+    // The page of a guest stays as it is, because it must not tell who has asked.
+    const [hasSent, setHasSent] = useState(false);
+    const { status } = usePage().props;
 
     function submit(event: FormEvent) {
         event.preventDefault();
         // The terms go back word for word, so that nobody accepts others than they have read.
-        form.transform((data) => ({ ...data, terms }));
+        form.transform(({ name, email, ...rest }) => ({ ...rest, ...(isGuest && { name, email }), terms }));
         form.post(`/datasets/${datasetId}/access-requests`, {
             preserveScroll: true,
             preserveState: true,
             // The owner may have changed the terms, and those have to be read again.
             onError: () => form.setData('accepted', false),
+            onSuccess: () => setHasSent(true),
         });
     }
 
+    if (hasSent) return <Status message={t('Thank you.')} text={status ?? undefined} />;
+
     return (
         <form onSubmit={submit} className="flex flex-col gap-4">
+            {isGuest && (
+                <>
+                    <Input
+                        label={t('Your name')}
+                        autoComplete="name"
+                        maxLength={255}
+                        required
+                        value={data.name}
+                        onChange={(event) => form.setData('name', event.target.value)}
+                        error={errors.name}
+                    />
+                    <Input
+                        type="email"
+                        label={t('Your email address')}
+                        description={t('The answer goes there, and nothing before it.')}
+                        autoComplete="email"
+                        maxLength={255}
+                        required
+                        value={data.email}
+                        onChange={(event) => form.setData('email', event.target.value)}
+                        error={errors.email}
+                    />
+                </>
+            )}
             <Textarea
                 label={t('What do you need it for?')}
-                description={t(
-                    'The owner reads this with your name and your email address, and whether you are staff.',
-                )}
+                description={
+                    isGuest
+                        ? t('The owner reads this with your name and your email address.')
+                        : t('The owner reads this with your name and your email address, and whether you are staff.')
+                }
                 rows={4}
                 maxLength={1000}
                 required

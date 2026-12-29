@@ -15,7 +15,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::http::handlers::invitations;
-use crate::mail::{Contact, InvitationEmail};
+use crate::mail::{Contact, InvitationEmail, lines_of};
 use crate::models::{Dataset, Grant, GrantRole, Invitation, User};
 use crate::policies::Visitor;
 use crate::services::access_requests;
@@ -39,6 +39,22 @@ pub struct Offer<'a> {
 
 /// Sends an invitation. It replaces an earlier one to the same address for the same dataset.
 pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()> {
+    send(email, offer, None).await
+}
+
+/// What goes back to someone who asked without an account.
+pub struct Reply<'a> {
+    pub text: Option<&'a str>,
+    /// The one in which they asked.
+    pub language: Option<&'a str>,
+}
+
+/// Invites someone who has asked for the dataset.
+pub async fn answer_with(email: &str, offer: Offer<'_>, reply: Reply<'_>) -> laravel::Result<()> {
+    send(email, Some(offer), Some(reply)).await
+}
+
+async fn send(email: &str, offer: Option<Offer<'_>>, reply: Option<Reply<'_>>) -> laravel::Result<()> {
     let token = laravel::str::random(TOKEN_LENGTH);
     let dataset_id = offer.as_ref().map(|offer| offer.dataset.id);
 
@@ -52,15 +68,13 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
         }
 
         if let Some(offer) = &offer {
-            // An earlier invitation before the dataset, as when it is deleted.
-            Invitation::query()
-                .filter(Invitation::dataset_id.eq(offer.dataset.id) & Invitation::email.eq(email))
-                .lock_for_update()
-                .get()
-                .await?;
+            hold(offer.dataset.id, email).await?;
             // Someone else may own it since the form was opened.
             let inviter = Visitor::in_browser(Some(offer.owner.clone()));
             Dataset::locked_or_404(offer.dataset.id, Dataset::managed_by(&inviter)).await?;
+            if reply.is_none() {
+                access_requests::end_for_guest(offer.dataset.id, email).await?;
+            }
         }
 
         // One statement, so that inviting twice at once does not fail.
@@ -87,18 +101,35 @@ pub async fn invite(email: &str, offer: Option<Offer<'_>>) -> laravel::Result<()
         )
         .await?;
 
+        let language = match reply.as_ref().and_then(|reply| reply.language) {
+            Some(language) => language,
+            None => language::of_reader(None).await?,
+        };
+
         institute_brand::show_in_emails().await?;
         laravel::mail::to(email)
-            .locale(language::of_reader(None).await?)
+            .locale(language)
             .queue(InvitationEmail {
                 app: laravel::config().app.name.clone(),
                 inviter: offer.as_ref().map(|offer| Contact::from(offer.owner)),
+                lines: lines_of(reply.and_then(|reply| reply.text)),
                 url: route!(invitations::show, token = &token)?,
                 days: DAYS,
             })
             .await
     })
     .await
+}
+
+/// Locks an earlier invitation. It comes before the dataset, as when that is deleted.
+pub async fn hold(dataset_id: Uuid, email: &str) -> laravel::Result<()> {
+    Invitation::query()
+        .filter(Invitation::dataset_id.eq(dataset_id) & Invitation::email.eq(email))
+        .lock_for_update()
+        .get()
+        .await?;
+
+    Ok(())
 }
 
 /// Makes the link to one dataset useless, whether or not it was used.
@@ -155,7 +186,7 @@ pub async fn accept(token: &str, details: Option<Details>) -> laravel::Result<(U
         // Owners who take the address that they once invited need no grant on their own dataset.
         if invitation.invited_by != Some(user.id) {
             Grant::give(dataset_id, user.id, invitation.role, invitation.access_until).await?;
-            access_requests::end_for(dataset_id, user.id).await?;
+            access_requests::end_for(dataset_id, &user).await?;
         }
 
         Ok((user, Some(dataset_id)))
