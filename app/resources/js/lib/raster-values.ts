@@ -5,6 +5,7 @@ import type { LngLat, Map, Popup } from 'maplibre-gl';
 import { t } from '@/lib/i18n';
 import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import { openPopup, popupContent } from '@/lib/popup';
+import type { MapAt } from '@/lib/dataset-map';
 import type { Style } from '@/lib/style';
 
 export interface Values {
@@ -24,7 +25,13 @@ export interface Values {
 /** The copy for the map has all bands of a file with up to this many. */
 const KEPT_BANDS = 4;
 
-export function showValues(map: Map, versionId: string, style: () => Style | null): void {
+/** `at` says which map of a NetCDF file is on the page. The answer closes the popup, and its question. */
+export function showValues(
+    map: Map,
+    versionId: string,
+    style: () => Style | null,
+    at: () => MapAt | undefined = () => undefined,
+): () => void {
     let popup: Popup | undefined;
     let asking: AbortController | undefined;
 
@@ -41,7 +48,7 @@ export function showValues(map: Map, versionId: string, style: () => Style | nul
         opened.on('close', () => map.getCanvas().focus({ preventScroll: true }));
         popup = opened;
 
-        const answer = await valuesAt(versionId, place.wrap(), signal);
+        const answer = await valuesAt(versionId, place.wrap(), at(), signal);
         if (signal.aborted) {
             return;
         }
@@ -73,16 +80,23 @@ export function showValues(map: Map, versionId: string, style: () => Style | nul
         }
     });
     map.once('remove', () => asking?.abort());
+
+    return () => {
+        asking?.abort();
+        popup?.remove();
+    };
 }
 
 /** What the server says, or why it says nothing. */
 async function valuesAt(
     versionId: string,
     { lng, lat }: { lng: number; lat: number },
+    at: MapAt | undefined,
     signal: AbortSignal,
 ): Promise<Values | string> {
     try {
-        const response = await fetch(`/versions/${versionId}/values/${lng}/${lat}`, {
+        const query = at ? `?variable=${at.variable}&step=${at.step}` : '';
+        const response = await fetch(`/versions/${versionId}/values/${lng}/${lat}${query}`, {
             headers: { Accept: 'application/json' },
             signal,
         });

@@ -12,7 +12,9 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::meta::{FieldType, Layer, RasterMeta, Series};
-use crate::models::{Class, Dataset, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VariableStyle, VersionStyle};
+use crate::models::{
+    Class, Dataset, DatasetVersion, LayerStyle, Meta, Mode, RampName, Stop, Style, VariableStyle, VersionStyle,
+};
 use crate::policies::Visitor;
 use crate::services::deletions;
 use crate::services::tiles::Colouring;
@@ -132,7 +134,13 @@ impl StyleForm {
                         Ok(VariableStyle {
                             variable: form.variable,
                             level: form.level,
-                            style: Box::new(raster_style(raster.kind, raster.min, raster.max, raster.ramp, raster.classes)?),
+                            style: Box::new(raster_style(
+                                raster.kind,
+                                raster.min,
+                                raster.max,
+                                raster.ramp,
+                                raster.classes,
+                            )?),
                         })
                     })
                     .collect::<laravel::Result<_>>()?,
@@ -281,7 +289,10 @@ fn fit_series(style: Style, series: &Series, meta: &Meta, colouring: Option<Colo
                 .iter()
                 .any(|variable| variable.name == entry.variable && variable.level == entry.level);
             if !known || !named.insert((entry.variable.clone(), entry.level.clone())) {
-                dropped.push(lang::get!("The file has no variable “:variable”.", variable = entry.variable));
+                dropped.push(lang::get!(
+                    "The file has no variable “:variable”.",
+                    variable = entry.variable
+                ));
                 return None;
             }
             let fitted = fit_one(*entry.style, meta, colouring);

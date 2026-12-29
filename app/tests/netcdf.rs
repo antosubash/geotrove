@@ -309,15 +309,15 @@ async fn each_variable_has_a_style_of_its_own(app: Application) -> laravel::Resu
     let dataset = dataset_of(&ada).await?;
     let version = netcdf_version(&app, &dataset).await?;
     let url = format!("/versions/{}/style", version.id);
-    let ramp = |name: &str, level: Option<&str>, name_of_ramp: &str| {
-        json!({ "variable": name, "level": level, "style": { "type": "ramp", "min": 1.0, "max": 2.0, "ramp": name_of_ramp } })
-    };
+    let ramp = |name: &str, level: Option<&str>, name_of_ramp: &str| json!({ "variable": name, "level": level, "style": { "type": "ramp", "min": 1.0, "max": 2.0, "ramp": name_of_ramp } });
     let save = async |variables: Value| {
         let body = json!({ "type": "series", "variables": variables });
         app.put(&url).acting_as(&ada).json(body).await
     };
 
-    save(json!([ramp("depth", Some("10 m"), "grey")])).await.assert_valid(&[]);
+    save(json!([ramp("depth", Some("10 m"), "grey")]))
+        .await
+        .assert_valid(&[]);
     // What is not named looks as it did: the first map keeps its own colours.
     let script = token(&ada, Holder::Script).await?.plain_text().to_owned();
     let wmts = format!("/api/datasets/{}/wmts", dataset.id);

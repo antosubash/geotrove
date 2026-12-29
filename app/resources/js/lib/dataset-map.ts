@@ -46,9 +46,30 @@ export interface MapVersion {
     }[];
     /** From this zoom level on no shape of a vector file is left out, or `null` if some are even at the last. */
     complete_from: number | null;
-    /** Which of the maps of a NetCDF file this is. Missing or `null` for a file with one map. */
-    shown?: { title: string; level: string | null; unit: string | null; time?: string | null } | null;
+    /** The variables of a NetCDF file. Missing or `null` for a file with one map. */
+    series?: Variable[] | null;
+    /** Which of those maps is meant. Set by the page. */
+    at?: MapAt;
 }
+
+export interface Variable {
+    name: string;
+    level: string | null;
+    title: string;
+    unit: string | null;
+    range: { min: number; max: number } | null;
+    /** `null` for a variable without time. */
+    times: (string | null)[];
+}
+
+/** The place of a variable and of its time step, both from 0. */
+export interface MapAt {
+    variable: number;
+    step: number;
+}
+
+/** A map is not waited for longer than this, so that playing and later changes never hang. */
+const SLOWEST = 20_000;
 
 export interface Look {
     min: number;
@@ -70,6 +91,10 @@ const schemes = new WeakMap<Map, string>();
 const styles = new WeakMap<Map, Style | null>();
 /** The layers that the visitor has switched off, which a new style leaves off. */
 const hidden = new WeakMap<Map, ReadonlySet<string>>();
+/** Which map of a NetCDF file each map shows now. */
+const places = new WeakMap<Map, MapAt>();
+/** Closes the popup with the values of a raster. */
+const closers = new WeakMap<Map, () => void>();
 /** The popup that each map has open. */
 const popups = new WeakMap<Map, Popup>();
 
@@ -127,10 +152,20 @@ export async function createDatasetMap(
     addMapTools(map, bounds, fitBoundsOptions);
     schemes.set(map, scheme);
     styles.set(map, version.style);
+    if (version.at) places.set(map, version.at);
     if (version.kind === 'vector') {
         showPopups(map, version);
     } else {
-        showValues(map, version.version_id, () => styles.get(map) ?? null);
+        const made = map;
+        closers.set(
+            map,
+            showValues(
+                map,
+                version.version_id,
+                () => styles.get(made) ?? null,
+                () => places.get(made),
+            ),
+        );
     }
     map.once('remove', () => removeProtocol(scheme));
 
@@ -193,18 +228,53 @@ export function setLook(map: Map, version: MapVersion, look: Look): void {
     }
 }
 
+/**
+ * Shows another map of a NetCDF file, or the same in other colours. The old picture stays until the new one is
+ * there, which is when the answer resolves.
+ */
+export function drawMap(map: Map, version: MapVersion, look?: Look): Promise<void> {
+    const scheme = schemes.get(map);
+    const source = map.getSource<RasterTileSource>('data');
+    if (!source) {
+        return new Promise((resolve) => map.once('style.load', () => void drawMap(map, version, look).then(resolve)));
+    }
+    const before = places.get(map);
+    if (before?.variable !== version.at?.variable || before?.step !== version.at?.step) {
+        // It tells of the map before.
+        closers.get(map)?.();
+    }
+    if (version.at) places.set(map, version.at);
+    styles.set(map, version.style);
+    if (!scheme) return Promise.resolve();
+
+    return new Promise((resolve) => {
+        const done = () => {
+            clearTimeout(timer);
+            map.off('idle', done);
+            map.off('remove', done);
+            resolve();
+        };
+        const timer = setTimeout(done, SLOWEST);
+        map.on('idle', done);
+        map.on('remove', done);
+        source.setTiles([tileUrl(scheme, version, look)]);
+    });
+}
+
 function tileUrl(scheme: string, version: MapVersion, look?: Look): string {
     const url = `${scheme}:///versions/${version.version_id}/${version.kind}/{z}/{x}/{y}`;
-    const { style } = version;
+    const { style, at } = version;
+    const query = at ? [`variable=${at.variable}&step=${at.step}`] : [];
     if (!look && style?.type === 'classes') {
         const classes = style.classes.map((entry) => `${entry.value}:${entry.colour.slice(1)}`);
-
         // A number such as `1e+21` has a sign that would be read as a space.
-        return `${url}?classes=${encodeURIComponent(classes.join(','))}`;
+        query.push(`classes=${encodeURIComponent(classes.join(','))}`);
+    } else {
+        const drawn = look ?? (style?.type === 'ramp' ? style : undefined);
+        if (drawn) query.push(`min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}`);
     }
-    const drawn = look ?? (style?.type === 'ramp' ? style : undefined);
 
-    return drawn ? `${url}?min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}` : url;
+    return query.length > 0 ? `${url}?${query.join('&')}` : url;
 }
 
 export function datasetStyle(version: MapVersion, scheme: string, off?: ReadonlySet<string>): StyleSpecification {
