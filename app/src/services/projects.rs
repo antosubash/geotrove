@@ -11,8 +11,9 @@ use serde_json::{Value, json};
 
 use crate::http::handlers::datasets;
 use crate::mail::HeldBackEmail;
-use crate::models::{AgreedAccess, Dataset, Project, User};
+use crate::models::{AgreedAccess, Dataset, Project, ProjectAccess, User};
 use crate::policies::Visitor;
+use crate::services::access_requests;
 use crate::services::institute_brand;
 use crate::services::language;
 
@@ -24,6 +25,25 @@ pub async fn named(visitor: &Visitor, id: Uuid) -> laravel::Result<Option<Value>
         .await?;
 
     Ok(project.map(|project| json!({ "id": project.id, "name": project.name, "access": project.access })))
+}
+
+/// Renames a project or opens it as far as `access` says. Nobody can ask any more for a dataset that this hides.
+pub async fn change(project: &Project, name: String, access: ProjectAccess) -> laravel::Result<()> {
+    let mut project = project.clone();
+    db::transaction(async |_| {
+        update!(project {
+            name: name.clone(),
+            access: access,
+        })
+        .await?;
+        let hidden = Dataset::project_id.eq(project.id) & Dataset::on_request.eq(true);
+        for id in Dataset::query().filter(hidden).pluck(Dataset::id).await? {
+            access_requests::end_lost(id).await?;
+        }
+
+        Ok(())
+    })
+    .await
 }
 
 /// Deletes a project and keeps its datasets, which are then held back. What their owners agreed to was meant for this
@@ -54,6 +74,9 @@ pub async fn delete(project: &Project) -> laravel::Result<()> {
             on_request: false,
         })
         .await?;
+        for dataset in &datasets {
+            access_requests::end_lost(dataset.id).await?;
+        }
 
         institute_brand::show_in_emails().await?;
         // One email for each owner. Whoever deletes the project knows already.

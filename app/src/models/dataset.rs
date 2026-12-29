@@ -5,7 +5,9 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AdminOpening, DatasetVersion, Grant, Image, ImageReport, Invitation, Project, User};
+use crate::models::{
+    AccessRequest, AdminOpening, DatasetVersion, Grant, Image, ImageReport, Invitation, Project, User,
+};
 
 /// What the owner of a dataset has agreed to. Each level opens more than the one before, and `None` opens nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Enum)]
@@ -72,6 +74,8 @@ pub struct Dataset {
     /// its owner.
     #[default]
     pub on_request: bool,
+    /// What people have to accept who ask for access from now on. Those whom the owner adds accept nothing.
+    pub terms: Option<String>,
     /// The token that created it, if a program did.
     pub created_through: Option<i64>,
     pub created_at: Timestamp,
@@ -93,6 +97,8 @@ pub struct Dataset {
     pub images: HasMany<Image>,
     #[has_many]
     pub reports: HasMany<ImageReport>,
+    #[has_many]
+    pub access_requests: HasMany<AccessRequest>,
 }
 
 impl Dataset {

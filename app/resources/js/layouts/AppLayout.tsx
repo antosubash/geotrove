@@ -5,6 +5,7 @@ import {
     CheckCircleIcon,
     FlagIcon,
     FolderIcon,
+    InboxArrowDownIcon,
     KeyIcon,
     MagnifyingGlassIcon,
     MapIcon,
@@ -23,7 +24,14 @@ import { t } from '@/lib/i18n';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
-    const { name, auth, attention, proposals_waiting: waiting, reports_waiting: reports } = props;
+    const {
+        name,
+        auth,
+        attention,
+        proposals_waiting: waiting,
+        reports_waiting: reports,
+        requests_waiting: requests,
+    } = props;
     // Guests see the catalog and public datasets.
     const user = auth.user;
     const home = user ? '/datasets' : '/catalog';
@@ -65,6 +73,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     {waiting > 0 && (
                         <Sidebar.Item icon={CheckCircleIcon} href="/proposals" badge={waiting}>
                             {t('To confirm')}
+                        </Sidebar.Item>
+                    )}
+                    {requests > 0 && (
+                        <Sidebar.Item icon={InboxArrowDownIcon} href="/access-requests?view=waiting" badge={requests}>
+                            {t('Requests for access')}
                         </Sidebar.Item>
                     )}
                     {reports > 0 && (

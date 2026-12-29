@@ -12,8 +12,10 @@ use serde::Serialize;
 
 use crate::models::{AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Meta, Project, Status};
 use crate::policies::Visitor;
+use crate::services::access_requests;
 use crate::services::imports;
 use crate::services::sizes::readable_size;
+use crate::validation::Storable;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -28,6 +30,9 @@ pub struct Wish {
     /// Whether everyone may find it and ask for access. Left out, they may not. A public dataset needs no asking.
     #[serde(default)]
     on_request: bool,
+    /// What people have to accept who ask for access. Left out, it stays as it is.
+    #[validate(max_length(5000), Storable)]
+    terms: Sometimes<Option<String>>,
     /// Opening it to all staff or to everyone, now or on a date, needs these two: the versions that the owner was shown,
     /// and that they agree to open them.
     #[serde(default)]
@@ -44,6 +49,7 @@ impl Wish {
             agreed_access: Some(AgreedAccess::Public),
             public_from: None,
             on_request: false,
+            terms: Sometimes::Missing,
             versions: opening.versions.iter().map(|version| version.id).collect(),
             confirmed,
         }
@@ -359,13 +365,21 @@ pub async fn change(visitor: &Visitor, dataset_id: Uuid, wish: Wish) -> laravel:
             invalid!(on_request => reason);
         }
 
+        // One that a day has ended must not wait again.
+        access_requests::end_lost(dataset_id).await?;
+        let terms = match wish.terms.present() {
+            Some(terms) => terms.clone(),
+            None => dataset.terms.clone(),
+        };
         update!(dataset {
             project_id: project_id,
             agreed_access: agreed,
             public_from: public_from,
             on_request: on_request,
+            terms: terms,
         })
         .await?;
+        access_requests::end_lost(dataset_id).await?;
 
         Ok(match dataset.kind {
             _ if !moves || project_id.is_some() => lang::get!("Saved."),

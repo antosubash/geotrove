@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 use crate::jobs::TellAboutShare;
 use crate::models::{Dataset, DatasetKind, Grant, GrantRole, User};
 use crate::policies::Visitor;
-use crate::services::{accounts, groups, invitations};
+use crate::services::{access_requests, accounts, groups, invitations};
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -118,6 +118,7 @@ pub async fn give_to(visitor: &Visitor, dataset: &Dataset, form: &NewGrant) -> l
             .exists()
             .await?;
         Grant::give(dataset.id, person.id, form.role, form.expires_at).await?;
+        access_requests::end_for(dataset.id, person.id).await?;
         if !has_access {
             let (dataset_id, user_id) = (dataset.id, person.id);
             TellAboutShare { dataset_id, user_id }.dispatch().await?;

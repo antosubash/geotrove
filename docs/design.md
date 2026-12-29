@@ -26,7 +26,7 @@ The project fails if a private dataset leaks, or if uploading is more work than 
 
 ## Access
 
-Every upload starts private to its owner. The owner then picks one of five levels. “On request” is a switch that goes with each of the first three: everyone finds the dataset, and whoever could open it still can. Until people can ask for access on its page, the page says whom to contact.
+Every upload starts private to its owner. The owner then picks one of five levels. “On request” is a switch that goes with each of the first three: everyone finds the dataset, and whoever could open it still can. People with an account ask for access on its page, with a reason, and accept the terms if the owner has written any. The owner grants that, if they like until a day, or refuses it.
 
 | Level | Who can find it | Who can open it |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 - Roles are viewer, editor and owner. An editor can change details and style, and upload and release versions. Only the owner shares, publishes, withdraws and deletes.
 - Only invited people and institute staff get an account, unless an administrator opens registration to everyone.
 - Administrators manage accounts and groups, can give a dataset to a new owner but not to themselves, and see no private data by default. They can open a dataset for one hour with a reason, and look at single photos that were reported. The log records both, and the owner sees it.
-- People get an email when someone shares a dataset with their account, and owners when a file is ready or has failed. Those who check a collection of photos get one when a photo is reported. The email can name the dataset, so access is checked when it is sent, not when it is queued. Each person can turn these emails off. Sharing with a group sends none, and neither does a project. An email can get lost if the server stops in the moment after the change, and is then not sent again, but one about reports is made up for a day later.
+- People get an email when someone shares a dataset with their account, and owners when a file is ready or has failed, or when someone asks for access, who then gets one with the answer. Those who check a collection of photos get one when a photo is reported. The email can name the dataset, so access is checked when it is sent, not when it is queued. Each person can turn these emails off. Sharing with a group sends none, and neither does a project. An email can get lost if the server stops in the moment after the change, and is then not sent again, but one about reports is made up for a day later.
 - An owner can withdraw a version or delete a dataset. This counts from the next request on.
   - **Withdrawing can be undone** and changes no file. The page says when and why to those who could already see it. No older version takes its place, because it may have the same fault, but each one keeps its own page. The owner still gets the file.
   - **Deleting is final,** so the owner types `delete` first. The rows go at once, and the files right after. A list of what was deleted stays, so that files are removed even if the storage fails at that moment, and so that restoring a backup does not bring the data back.

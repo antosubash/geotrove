@@ -2,6 +2,8 @@
     "held back": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -25,6 +27,8 @@
     "version withdrawn": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -48,6 +52,8 @@
     "newest version not released": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -71,6 +77,8 @@
     "dataset deleted": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -94,6 +102,8 @@
     "agreed to nothing, no project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -117,6 +127,8 @@
     "agreed to nothing, private project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -140,6 +152,8 @@
     "agreed to nothing, shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -163,6 +177,8 @@
     "agreed to nothing, internal project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -186,6 +202,8 @@
     "agreed to nothing, public project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -209,6 +227,8 @@
     "agreed to members, no project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -232,6 +252,8 @@
     "agreed to members, private project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -255,6 +277,8 @@
     "agreed to members, shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -278,6 +302,8 @@
     "agreed to members, internal project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -301,6 +327,8 @@
     "agreed to members, public project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -324,6 +352,8 @@
     "agreed to internal, no project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -347,6 +377,8 @@
     "agreed to internal, private project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -370,6 +402,8 @@
     "agreed to internal, shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -393,6 +427,8 @@
     "agreed to internal, internal project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -416,6 +452,8 @@
     "agreed to internal, public project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -439,6 +477,8 @@
     "agreed to public, no project": {
         "guest": "see",
         "stranger": "see",
+        "someone who has asked": "see",
+        "someone whose request was refused": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
         "expired editor": "see",
@@ -462,6 +502,8 @@
     "agreed to public, private project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -485,6 +527,8 @@
     "agreed to public, shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -508,6 +552,8 @@
     "agreed to public, internal project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -531,6 +577,8 @@
     "agreed to public, public project": {
         "guest": "see",
         "stranger": "see",
+        "someone who has asked": "see",
+        "someone whose request was refused": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
         "expired editor": "see",
@@ -554,6 +602,8 @@
     "public from tomorrow, no project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -577,6 +627,8 @@
     "public since yesterday, no project": {
         "guest": "see",
         "stranger": "see",
+        "someone who has asked": "see",
+        "someone whose request was refused": "see",
         "unverified account": "see",
         "colleague with an expired grant": "see",
         "expired editor": "see",
@@ -600,6 +652,8 @@
     "public since yesterday, shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -623,6 +677,8 @@
     "opened by an administrator": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -646,6 +702,8 @@
     "opening by an administrator over": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -669,6 +727,8 @@
     "on request, no project": {
         "guest": "find",
         "stranger": "find",
+        "someone who has asked": "find",
+        "someone whose request was refused": "find",
         "unverified account": "find",
         "colleague with an expired grant": "find",
         "expired editor": "find",
@@ -692,6 +752,8 @@
     "on request and open to staff, no project": {
         "guest": "find",
         "stranger": "find",
+        "someone who has asked": "find",
+        "someone whose request was refused": "find",
         "unverified account": "find",
         "colleague with an expired grant": "find",
         "expired editor": "find",
@@ -715,6 +777,8 @@
     "on request, shared project": {
         "guest": "none",
         "stranger": "none",
+        "someone who has asked": "none",
+        "someone whose request was refused": "none",
         "unverified account": "none",
         "colleague with an expired grant": "none",
         "expired editor": "none",
@@ -738,6 +802,8 @@
     "on request, public project": {
         "guest": "find",
         "stranger": "find",
+        "someone who has asked": "find",
+        "someone whose request was refused": "find",
         "unverified account": "find",
         "colleague with an expired grant": "find",
         "expired editor": "find",

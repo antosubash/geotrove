@@ -1,4 +1,5 @@
 mod access_log;
+mod access_request;
 mod admin_opening;
 mod attachment;
 mod dataset;
@@ -19,6 +20,7 @@ mod user;
 mod zenodo_import;
 
 pub use access_log::{AccessLog, Action, Deed, Details, Way};
+pub use access_request::{AccessDecision, AccessRequest};
 pub use admin_opening::AdminOpening;
 pub use attachment::Attachment;
 pub use dataset::{AgreedAccess, Dataset, DatasetKind};
