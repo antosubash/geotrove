@@ -218,9 +218,9 @@ async fn missing_reviewers() -> laravel::Result<Found> {
     };
 
     Ok(if reviews::has_people(&reviewers).await? {
-        Found::Fine("Someone can review datasets again.".to_owned())
+        Found::Fine("Someone can review again.".to_owned())
     } else {
-        Found::Fault("The group that reviews datasets does not exist, or nobody in it can review. No dataset can become public until that changes.".to_owned())
+        Found::Fault("The group that reviews does not exist, or nobody in it can review. Nothing new reaches everyone until that changes.".to_owned())
     })
 }
 
@@ -454,8 +454,8 @@ mod tests {
             "1 conversion or import failed in the last 24 hours because of the server.",
             "2 conversions or imports failed in the last 24 hours because of the server.",
             "An email got through.",
-            "Someone can review datasets again.",
-            "The group that reviews datasets does not exist, or nobody in it can review. No dataset can become public until that changes.",
+            "Someone can review again.",
+            "The group that reviews does not exist, or nobody in it can review. Nothing new reaches everyone until that changes.",
             "1 attempt to send an email has failed.",
             "3 attempts to send an email have failed.",
         ] {

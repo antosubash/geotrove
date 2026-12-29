@@ -11,6 +11,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/release-3.md](docs/plans/release-3.md) is the plan for release 3: maps with several layers, stories, dashboards, maps on other websites, and AI inside the app.
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
+- [docs/plans/new-look.md](docs/plans/new-look.md) is the plan for the new look of the pages, with its designs. Read it before you change a layout.
 - [REVIEW.md](REVIEW.md) says how a change is judged.
 
 **Status:** what works now. Add what you build as a line of its own, so that two pull requests seldom change the same line.
@@ -72,6 +73,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People without an account can ask in the same way with a name and an email address, and get an invitation if the owner agrees.
 - The owner of a dataset can set a day on which it becomes public.
 - While a setting names a group of reviewers, one of them has to approve on a page before everyone gets a dataset or a new version of it.
+- The same group reads the draft of a map, a story or a dashboard before everyone gets it.
 - The owner of a dataset can share it with editors, who change its details and style, and upload and release files.
 - A dataset can be shared with a group, and a group can be in a project.
 - Administrators disable accounts, limit how much each person stores, and see storage use and failed conversions, but no private data.

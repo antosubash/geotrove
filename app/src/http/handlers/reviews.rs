@@ -63,9 +63,9 @@ pub async fn decide(auth: Auth<User>, Params(id): Params<Uuid>, request: Request
     let is_about_draft = review.presentation_id.is_some();
     let decision = request.validate::<Decision>().await?;
     let status = if decision.is_approval() {
-        lang::get!("Approved. It is done as the owner asked.")
+        lang::get!("Approved. It is done as asked.")
     } else {
-        lang::get!("Refused. The owner can read your answer.")
+        lang::get!("Refused. Whoever sent it can read your answer.")
     };
     reviews::decide(&Visitor::of(&auth).await?, &review, decision).await?;
 

@@ -37,7 +37,7 @@ Every upload starts private to its owner. The owner then picks one of five level
 | Public | Everyone | Everyone |
 
 - Access given to a person or group can have an end date.
-- An institute can have someone look first at what goes to everyone. Once the setting `reviewers` names a group, a dataset becomes public or can be found by everyone, now or on a day, only after a member of that group has approved it. The same holds for each new version of such a dataset, also while its project keeps it from everyone. The owner sends it to them; until one of them decides, they see the dataset in the browser. Administrators never review, because they choose who is in a group. What was open before the setting stays open.
+- An institute can have someone look first at what goes to everyone. Once the setting `reviewers` names a group, a dataset becomes public or can be found by everyone, now or on a day, only after a member of that group has approved it. The same holds for each new version of such a dataset, also while its project keeps it from everyone. The owner sends it to them; until one of them decides, they see the dataset in the browser. Administrators never review, because they choose who is in a group. What was open before the setting stays open. Maps, stories and dashboards go the same way: the group reads the draft as a guest would, and an approval publishes only the parts that the reviewer saw.
 - Whoever only finds a dataset reads its title, description and other details, and the number, date and size of each released version. They see no map, outline, file name or column name, and a search by area leaves it out, because the place itself can be the secret.
 - A dataset can switch to public on a set date, for example when a paper appears.
 - People who cannot find a dataset get “not found”, never “no permission”, so its existence stays hidden.
@@ -159,6 +159,8 @@ A dataset can belong to a project and has numbered versions. The project can nar
 | Grant | Person or group, role, end date |
 | Presentation (release 3) | Kind, author, project, draft, published content |
 | Log entry | Who, what, which dataset, when, through which connection |
+
+The pages get a new look, in which the map fills the screen and the rest lies over it or beside it. The [plan](plans/new-look.md) has its designs and steps.
 
 Release 1 has six screens:
 

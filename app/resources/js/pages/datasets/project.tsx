@@ -363,7 +363,7 @@ function ProjectForm({ dataset, project, projects, may_open_further, opening, re
             {isSent && reviewers && !isWaiting && (
                 <SendForReview
                     group={reviewers}
-                    isCollection={photos !== null}
+                    what={photos ? 'collection' : 'dataset'}
                     value={data.review_note}
                     onChange={(note) => form.setData('review_note', note)}
                     error={errors.review}
