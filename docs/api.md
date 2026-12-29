@@ -60,7 +60,7 @@ A script can make them and publish them. Each one has a `draft`, which only its 
 
 The `content` is what the pages save: `title`, `summary`, `layers`, `view`, and for a story `sections` and for a dashboard `tiles`. A layer names a `version_id` and has an `id` of its own. The easiest way to learn the rest is to make one on the page and read its draft.
 
-An assistant's token can start and change drafts. It reads a draft only if the author has let assistants read it, or if it made the last change itself, and never one with a photo or with a dataset that it may not read. It cannot publish, take down or delete.
+An assistant's token can start and change drafts. It lists and reads what is published for everyone, like a guest, so its list holds no drafts: keep the `id` that starting one answers with. It reads a draft only if the author has let assistants read it, or if it made the last change itself, and never one with a photo or with a dataset that it may not read. It cannot publish, take down or delete.
 
 ## Find datasets with STAC
 

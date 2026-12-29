@@ -7,7 +7,7 @@ use clap::{Subcommand, ValueEnum};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::api::{self, Api, Failed, Tries};
+use crate::api::{self, Api};
 use crate::commands::{field, line};
 use crate::text;
 use crate::text::say;
@@ -93,19 +93,7 @@ fn path(presentation: &str) -> anyhow::Result<String> {
 }
 
 async fn list(as_json: bool) -> anyhow::Result<()> {
-    let api = Api::current()?;
-    let mut all = Vec::new();
-    for page in 1.. {
-        let mut answer = api.get(&format!("presentations?page={page}")).await?;
-        let more = !answer["next_page_url"].is_null();
-        match answer["data"].take() {
-            Value::Array(found) => all.extend(found),
-            _ => bail!("the answer is not from a Geotrove API: check the address"),
-        }
-        if !more {
-            break;
-        }
-    }
+    let all = Api::current()?.all("presentations").await?;
 
     if as_json {
         say!("{}", text::json(&Value::Array(all)));
@@ -234,19 +222,13 @@ async fn publish(presentation: &str, project: &str, note: Option<String>) -> any
 }
 
 async fn unpublish(presentation: &str) -> anyhow::Result<()> {
-    let path = format!("{}/publish", path(presentation)?);
+    let path = path(presentation)?;
     let api = Api::current()?;
-    let mut tries = Tries::new();
-    let mut sent_before = false;
-    loop {
-        match api::send(api.request(Method::DELETE, &path)).await {
-            Ok(_) => break,
-            // It went through, and only the answer was lost.
-            Err(Failed::Refused(refused)) if sent_before && refused.status == 404 => break,
-            Err(failed) => tries.failed(failed).await?,
-        }
-        sent_before = true;
+    // Also for the owner of the project, who sees what is published there.
+    if api.get(&path).await?["published_at"].is_null() {
+        bail!("it is not published");
     }
+    api.delete(&format!("{path}/publish")).await?;
     say!("Taken down.");
 
     Ok(())

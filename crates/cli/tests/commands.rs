@@ -386,6 +386,11 @@ async fn a_script_makes_a_map_and_publishes_it_after_the_title_is_typed_again() 
         assert!(shown.out.contains("Title: Snow"), "{}", shown.out);
         machine.run(&["presentations", "unpublish", &id]).await?.ok();
         assert!(Presentation::query().first_or_fail().await?.published.is_none());
+        // Never “Taken down” for nothing.
+        machine
+            .run(&["presentations", "unpublish", &id])
+            .await?
+            .failed("not published");
 
         Ok(())
     })

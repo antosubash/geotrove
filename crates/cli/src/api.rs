@@ -97,6 +97,40 @@ impl Api {
         }
     }
 
+    /// Every entry of a list that comes in pages.
+    pub async fn all(&self, path: &str) -> anyhow::Result<Vec<Value>> {
+        let mut all = Vec::new();
+        for page in 1.. {
+            // Not the address the server gives: the token only goes to the one the person named.
+            let mut answer = self.get(&format!("{path}?page={page}")).await?;
+            let more = !answer["next_page_url"].is_null();
+            match answer["data"].take() {
+                Value::Array(entries) => all.extend(entries),
+                _ => bail!("the answer is not from a Geotrove API: check the address"),
+            }
+            if !more {
+                break;
+            }
+        }
+
+        Ok(all)
+    }
+
+    /// Deletes what the caller has just seen to be there, so that a later “not found” means that it is gone.
+    pub async fn delete(&self, path: &str) -> anyhow::Result<()> {
+        let mut tries = Tries::new();
+        let mut sent_before = false;
+        loop {
+            match send(self.request(Method::DELETE, path)).await {
+                Ok(_) => return Ok(()),
+                // It went through, and only the answer was lost.
+                Err(Failed::Refused(refused)) if sent_before && refused.status == 404 => return Ok(()),
+                Err(failed) => tries.failed(failed).await?,
+            }
+            sent_before = true;
+        }
+    }
+
     /// The server's page number `page` of the datasets.
     pub async fn datasets(&self, page: u64) -> anyhow::Result<Value> {
         self.get(&format!("datasets?page={page}")).await
