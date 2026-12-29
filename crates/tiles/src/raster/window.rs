@@ -7,7 +7,7 @@ use async_tiff::tags::PlanarConfiguration;
 use async_tiff::{Array, ImageFileDirectory, Tile, TileByteRange, TypedArray};
 
 use super::{Class, Cog, Level, RasterError, Shading};
-use crate::grid::{TILE, degrees, tile_exists, world_position};
+use crate::grid::{Square, TILE, degrees, tile_exists};
 
 /// A tile can touch four blocks, or a few more below the smallest overview. A file that would need
 /// more has no overviews worth the name, and reading it would cost too much.
@@ -86,37 +86,40 @@ pub fn tile_window(z: u8, x: u32, y: u32, level: &Level) -> Option<PixelWindow> 
 
 /// The level, and the place on it, of a picture that holds all of `bounds`: west, south, east and north in degrees.
 /// The picture is square, so the shorter side has room around it.
-pub fn preview_window([west, south, east, north]: [f64; 4], levels: &[Level]) -> Option<(usize, PixelWindow)> {
+pub fn preview_window(bounds: [f64; 4], levels: &[Level]) -> Option<(usize, PixelWindow)> {
     let finest = levels.first()?;
-    let ((left, top), (right, bottom)) = (world_position(west, north), world_position(east, south));
     // A box without an area, such as that of a single pixel, still needs one pixel.
-    let pixel = 1.0 / world_pixels(finest.zoom);
-    let span = (right - left).max(bottom - top).max(pixel);
-    if !span.is_finite() {
-        return None;
-    }
+    let square = Square::around(bounds, 1.0 / world_pixels(finest.zoom))?;
 
     // The coarsest level that still has a pixel for each one of the picture.
-    let scale = |level: &Level| span * world_pixels(level.zoom) / TILE as f64;
+    let scale = |level: &Level| square.span * world_pixels(level.zoom) / TILE as f64;
     let index = levels.iter().rposition(|level| scale(level) >= 1.0).unwrap_or(0);
     let level = &levels[index];
-    let corner = |start: f64, end: f64| ((start + end - span) / 2.0) * world_pixels(level.zoom);
     let window = PixelWindow {
-        x0: corner(left, right) - level.left,
-        y0: corner(top, bottom) - level.top,
+        x0: square.left * world_pixels(level.zoom) - level.left,
+        y0: square.top * world_pixels(level.zoom) - level.top,
         scale: scale(level),
     };
 
     Some((index, window))
 }
 
+/// The part of the map that a picture from this place on a level covers.
+pub(crate) fn picture_square(level: &Level, window: &PixelWindow) -> Square {
+    let world = world_pixels(level.zoom);
+
+    Square {
+        left: (level.left + window.x0) / world,
+        top: (level.top + window.y0) / world,
+        span: TILE as f64 * window.scale / world,
+    }
+}
+
 /// The box that a picture from this place on a level covers: west, south, east and north in degrees.
 pub(super) fn picture_bounds(level: &Level, window: &PixelWindow) -> [f64; 4] {
-    let world = world_pixels(level.zoom);
-    let span = TILE as f64 * window.scale;
-    let (left, top) = (level.left + window.x0, level.top + window.y0);
-    let (west, north) = degrees(left / world, top / world);
-    let (east, south) = degrees((left + span) / world, (top + span) / world);
+    let Square { left, top, span } = picture_square(level, window);
+    let (west, north) = degrees(left, top);
+    let (east, south) = degrees(left + span, top + span);
 
     [west, south, east, north]
 }

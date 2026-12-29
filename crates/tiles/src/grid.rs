@@ -31,3 +31,38 @@ pub(crate) fn degrees(across: f64, down: f64) -> (f64, f64) {
     let latitude = (PI * (1.0 - 2.0 * down)).sinh().atan().to_degrees();
     (across * 360.0 - 180.0, latitude)
 }
+
+/// A square part of the web map that a picture shows, from 0 to 1 across and down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Square {
+    pub left: f64,
+    pub top: f64,
+    pub span: f64,
+}
+
+impl Square {
+    /// The smallest one that holds all of `bounds`, which are west, south, east and north in degrees, but not smaller
+    /// than `least`. The shorter side gets room around it.
+    pub fn around([west, south, east, north]: [f64; 4], least: f64) -> Option<Self> {
+        let ((left, top), (right, bottom)) = (world_position(west, north), world_position(east, south));
+        let span = (right - left).max(bottom - top).max(least);
+
+        let square = Self {
+            left: (left + right - span) / 2.0,
+            top: (top + bottom - span) / 2.0,
+            span,
+        };
+
+        // `max` passes over what is not a number, but these do not.
+        (square.left.is_finite() && square.top.is_finite()).then_some(square)
+    }
+
+    /// With this share of its width added on each side.
+    pub fn with_room(self, share: f64) -> Self {
+        Self {
+            left: self.left - self.span * share,
+            top: self.top - self.span * share,
+            span: self.span * (1.0 + 2.0 * share),
+        }
+    }
+}
