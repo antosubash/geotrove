@@ -35,13 +35,13 @@ The steps run one after the other, because each one touches files that the next 
 
 ## Step 1: A picture of every dataset
 
-`GET /versions/{version}/picture` answers with a PNG of the whole map of a version, in the style its owner saved, on the ground of the default basemap. It is 480 by 320 pixels.
+`GET /versions/{version}/picture` answers with a PNG of the whole map of a version, in the style its owner saved, on the ground of the default basemap. It is square, 256 by 256 pixels, as large as a tile, which is enough for the rows of a list on a phone.
 
 - **Access is the one of tiles.** The route loads the version with `served_to`, before anything else, and gets a line in the access matrix. Someone who may only find a dataset gets 404 and sees a sign for its type instead, because its place is not shown to them either. Lists give the address of a picture only to those who may open it.
 - **It is not an opening.** A list shows many pictures at once. Writing each into the access log, or counting it, would make both useless. Opening the page or drawing its map is still logged.
 - **Rasters** use `geotrove_tiles::preview`, which exists. NetCDF files show their first map.
 - **Vectors** are drawn on the server from the tiles of the lowest zoom levels that hold them, with a library that draws shapes. Sending those tiles to the browser for each card would be too much for a phone. A picture draws at most a fixed number of tiles and shapes, and shows what it has by then.
-- **Collections** show their first photo that this visitor may open, in its covered copy. No such photo, no picture.
+- **Collections** need a way of their own, because `served_to` never gives out their archive. They show their first photo that this visitor may open, in its covered copy. No such photo, no picture.
 - **Drawing** takes a permit from the same limit as tiles. The browser keeps a picture privately and asks again each time, so taking access away works at once. A drawn picture is kept in the memory of the app, by version and style. Storing it on disk comes only if measuring shows that this is too slow.
 
 **Tests:** the access matrix; a raster picture against GDAL's colours at some places; a picture of polygons, lines and points; a changed style gives another picture; no entry in the access log; a withdrawn version.
