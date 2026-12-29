@@ -189,9 +189,11 @@ async fn a_dataset_page_starts_a_map_with_its_newest_version(app: Application) -
     let started = app.post("/presentations").acting_as(&author).json(&form).await;
 
     let made = app::models::Presentation::query().first().await?.expect("a map");
-    assert_eq!(
-        started.assert_redirect().header("location"),
-        Some(format!("http://localhost:8000/presentations/{}/edit", made.id).as_str())
+    // The host is that of the setting `APP_URL`, which differs between machines.
+    let location = started.assert_redirect().header("location").expect("an address");
+    assert!(
+        location.ends_with(&format!("/presentations/{}/edit", made.id)),
+        "{location}"
     );
     assert_eq!(made.draft["layers"][0]["version_id"], json!(newest.id));
     // Found again when the version is deleted.
