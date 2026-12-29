@@ -38,6 +38,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Its owner sets colours, classes, labels and popups for that map on a style page, can withdraw that version, and can delete the dataset.
 - The catalog searches what a person may see, with a map of outlines.
 - The catalog is also filtered by keyword and licence, and sorted by age or title.
+- On the catalog, pointing at a card marks its outline on the map, and choosing an outline marks the card.
 - Uploaded files are converted for the map.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
