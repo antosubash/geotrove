@@ -49,10 +49,13 @@ export function keepNorthUp(map: Map): void {
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
 }
 
-export function overOutline(data: SourceSpecification, layers: LayerSpecification[]): StyleSpecification {
+export function overOutline(
+    sources: Record<string, SourceSpecification>,
+    layers: LayerSpecification[],
+): StyleSpecification {
     return {
         version: 8,
-        sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] }, data },
+        sources: { outline: { type: 'geojson', data: outline as GeoJSONSourceSpecification['data'] }, ...sources },
         layers: [
             { id: 'sea', type: 'background', paint: { 'background-color': '#dbe4ea' } },
             { id: 'land', type: 'fill', source: 'outline', paint: { 'fill-color': '#f4f4f1' } },

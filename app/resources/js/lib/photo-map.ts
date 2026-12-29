@@ -20,7 +20,16 @@ export function createPhotoMap(element: HTMLElement, points: PhotoPoints, { onPh
     const map = new Map({
         container: element,
         style: overOutline(
-            { type: 'geojson', data: points, cluster: true, clusterRadius: 30, clusterMaxZoom: 22, maxzoom: 23 },
+            {
+                data: {
+                    type: 'geojson',
+                    data: points,
+                    cluster: true,
+                    clusterRadius: 30,
+                    clusterMaxZoom: 22,
+                    maxzoom: 23,
+                },
+            },
             [
                 {
                     id: 'photos',

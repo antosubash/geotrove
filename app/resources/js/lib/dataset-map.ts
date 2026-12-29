@@ -1,29 +1,14 @@
-/** A ready version drawn with MapLibre, over an outline of the countries that comes with the app. */
+/** Ready versions drawn with MapLibre, over an outline of the countries that comes with the app. */
 
-import {
-    addProtocol,
-    Map,
-    type Popup,
-    removeProtocol,
-    type LayerSpecification,
-    type RasterTileSource,
-    type SourceSpecification,
-    type StyleSpecification,
-} from 'maplibre-gl';
+import { Map, type LngLat, type StyleSpecification } from 'maplibre-gl';
 
-import { latestOnly } from '@/lib/latest-only';
-import { layerColour } from '@/lib/layer-colour';
+import { msg } from '@/lib/i18n';
+import { createLayer, drawLayer, dropLayer, partsOf, sourceOf, tileUrl, type Layer } from '@/lib/map-layer';
 import { addMapTools } from '@/lib/map-tools';
 import { keepNorthUp, overOutline, plainMap } from '@/lib/outline-map';
-import { openPopup, popupContent } from '@/lib/popup';
-import { showValues } from '@/lib/raster-values';
-import { colourOf, layerStyle, type Style } from '@/lib/style';
-
-interface Change {
-    version: MapVersion;
-    look?: Look;
-    onDrawn?: () => void;
-}
+import { popupContent } from '@/lib/popup';
+import { showTaps, type Target } from '@/lib/raster-values';
+import { layerStyle, type Style } from '@/lib/style';
 
 export type Ramp = 'viridis' | 'magma' | 'grey';
 
@@ -75,16 +60,24 @@ export interface MapAt {
     step: number;
 }
 
-/**
- * No tile is waited for longer than this. A change waits until every tile of the one before has ended, because a late
- * answer would otherwise be painted over the newer map.
- */
-const SLOWEST = 60_000;
-
 export interface Look {
     min: number;
     max: number;
     ramp: Ramp;
+}
+
+/** One dataset on a map with several. */
+export interface MapLayer {
+    /** A name of its own among the layers of the map. */
+    id: string;
+    /** With the style and, for a NetCDF file, the place to show, as `mapAt` gives them. */
+    version: MapVersion;
+    title: string;
+    /** From 0 to 1. */
+    opacity?: number;
+    shown?: boolean;
+    /** The layers of a vector file that are switched off. */
+    off?: string[];
 }
 
 /** Why the tiles stopped: no access any more, the version was withdrawn, or two-step sign-in must be set up first. */
@@ -92,25 +85,25 @@ export type Ended = 'ended' | 'withdrawn' | 'two-step';
 
 const ENDED: Record<number, Ended> = { 403: 'two-step', 404: 'ended', 410: 'withdrawn' };
 
-/** A transparent picture of one pixel, for a place where a raster has no tile. */
-const NOTHING = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
+type Bounds = [[number, number], [number, number]];
 
-let maps = 0;
-const schemes = new WeakMap<Map, string>();
-/** What each map shows now, for its popups. */
-const styles = new WeakMap<Map, Style | null>();
-/** The layers that the visitor has switched off, which a new style leaves off. */
-const hidden = new WeakMap<Map, ReadonlySet<string>>();
-/** The address of the tiles that each map asks for now. */
-const shown = new WeakMap<Map, string>();
-/** The changes of each raster that wait their turn. */
-const queues = new WeakMap<Map, (change: Change) => void>();
-/** Which map of a NetCDF file each map shows now. */
-const places = new WeakMap<Map, MapAt>();
-/** Closes the popup with the values of a raster. */
-const closers = new WeakMap<Map, () => void>();
-/** The popup that each map has open. */
-const popups = new WeakMap<Map, Popup>();
+/** What a map holds beside what MapLibre knows. */
+interface State {
+    /** From bottom to top. */
+    layers: Layer[];
+    /** Versions whose tiles were refused. They are not drawn again. */
+    refused: Set<string>;
+    over: boolean;
+    add: (id: string, version: MapVersion, title: string) => Layer;
+    /** Closes the popup of a tap. */
+    close: () => void;
+    /** Where the button for the whole map goes, kept up to date for it. */
+    bounds: Bounds;
+    fit: { padding: number; maxZoom: number };
+    view?: MapVersion['bounds'];
+}
+
+const states = new WeakMap<Map, State>();
 
 /**
  * Draws a version in `element`. Tiles are asked for one by one, and each request checks access. When one is
@@ -121,296 +114,356 @@ export async function createDatasetMap(
     version: MapVersion,
     { onEnded }: { onEnded: (reason: Ended) => void },
 ): Promise<Map> {
-    // A protocol of its own lets this map see the status of its tiles, which MapLibre does not pass on.
-    const scheme = `tiles${++maps}`;
-    let ended = false;
-    let map: Map | undefined;
-
-    addProtocol(scheme, async ({ url }, abort) => {
-        const response = await fetch(url.slice(`${scheme}://`.length), {
-            // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
-            headers: { accept: 'application/json' },
-            // The changes of a raster wait for one another, so none waits for ever for a tile.
-            signal:
-                version.kind === 'raster'
-                    ? AbortSignal.any([abort.signal, AbortSignal.timeout(SLOWEST)])
-                    : abort.signal,
-        });
-        if (response.status === 204) {
-            return { data: version.kind === 'raster' ? bytesOf(NOTHING) : new ArrayBuffer(0) };
-        }
-        const reason = ENDED[response.status];
-        if (reason && !ended) {
-            ended = true;
-            map?.remove();
+    const map: Map = createMap(element, {
+        view: undefined,
+        layers: [{ id: 'data', version, title: '' }],
+        label: undefined,
+        onEnded,
+        // The only layer is all there is to see.
+        onRefused: (_id, reason) => {
+            map.remove();
             onEnded(reason);
-        }
-        if (!response.ok) {
-            throw new Error(`The tile could not be loaded: ${response.status}`);
-        }
-
-        return { data: await response.arrayBuffer() };
+        },
+        source: () => 'data',
     });
-
-    const [west, south, east, north] = version.bounds;
-    const bounds: [[number, number], [number, number]] = [
-        [west, south],
-        [east, north],
-    ];
-    // A single point has no size, and would otherwise be shown as close as the map goes.
-    const fitBoundsOptions = { padding: 24, maxZoom: Math.max(version.maxzoom, 4) };
-    map = new Map({
-        container: element,
-        style: datasetStyle(version, scheme),
-        bounds,
-        fitBoundsOptions,
-        ...plainMap(),
-    });
-    keepNorthUp(map);
-    addMapTools(map, bounds, fitBoundsOptions);
-    schemes.set(map, scheme);
-    shown.set(map, tileUrl(scheme, version));
-    styles.set(map, version.style);
-    if (version.at) places.set(map, version.at);
-    if (version.kind === 'vector') {
-        showPopups(map, version);
-    } else {
-        const made = map;
-        closers.set(
-            map,
-            showValues(
-                map,
-                version.version_id,
-                () => styles.get(made) ?? null,
-                () => places.get(made),
-            ),
-        );
-    }
-    map.once('remove', () => removeProtocol(scheme));
 
     return map;
 }
 
+/**
+ * Draws several datasets on one map, the first at the bottom. When the tiles of one are refused, only that one goes
+ * and `onLayerEnded` is told. Two-step sign-in ends the whole map, as `onEnded` says. `view` is what the map opens
+ * with, and otherwise all layers that are shown. The caller removes the map otherwise.
+ */
+export async function createLayeredMap(
+    element: HTMLElement,
+    layers: MapLayer[],
+    {
+        view,
+        onEnded,
+        onLayerEnded,
+    }: {
+        view?: MapVersion['bounds'];
+        onEnded: (reason: Ended) => void;
+        onLayerEnded: (id: string, reason: Ended) => void;
+    },
+): Promise<Map> {
+    let sources = 0;
+
+    return createMap(element, {
+        view,
+        layers,
+        label: msg('Show the whole map'),
+        onEnded,
+        onRefused: onLayerEnded,
+        source: () => `layer-${++sources}`,
+    });
+}
+
+function createMap(
+    element: HTMLElement,
+    {
+        view,
+        layers,
+        label,
+        onEnded,
+        onRefused,
+        source,
+    }: {
+        view: MapVersion['bounds'] | undefined;
+        layers: MapLayer[];
+        /** Set for a map with several layers. */
+        label: string | undefined;
+        onEnded: (reason: Ended) => void;
+        onRefused: (id: string, reason: Ended) => void;
+        source: () => string;
+    },
+): Map {
+    let map: Map | undefined;
+    const state: State = {
+        layers: [],
+        refused: new Set(),
+        over: false,
+        add: (id, version, title) => {
+            const layer: Layer = createLayer(
+                source(),
+                id,
+                version,
+                title,
+                (status) => refused(layer, status),
+                label !== undefined || undefined,
+            );
+
+            return layer;
+        },
+        close: () => {},
+        bounds: [
+            [0, 0],
+            [0, 0],
+        ],
+        fit: { padding: 24, maxZoom: 4 },
+        view,
+    };
+
+    function refused(layer: Layer, status: number): void {
+        const reason = ENDED[status];
+        if (!reason || state.over || layer.gone) return;
+        if (reason === 'two-step') {
+            state.over = true;
+            map?.remove();
+            onEnded(reason);
+
+            return;
+        }
+        // The same version may be on the map twice.
+        state.refused.add(layer.version.version_id);
+        const lost = state.layers.filter((other) => other.version.version_id === layer.version.version_id);
+        state.layers = state.layers.filter((other) => !lost.includes(other));
+        lost.forEach(dropLayer);
+        frame(state);
+        // It may tell of a dataset that has just gone.
+        state.close();
+        if (label) redraw(map!);
+        lost.forEach((other) => onRefused(other.id, reason));
+    }
+
+    state.layers = layers.map((layer) => {
+        const made = state.add(layer.id, layer.version, layer.title);
+        applyLayer(made, layer);
+
+        return made;
+    });
+
+    frame(state);
+
+    map = new Map({
+        container: element,
+        style: composed(state),
+        bounds: state.bounds,
+        fitBoundsOptions: state.fit,
+        // Each source keeps tiles for zoom levels left behind, which ten of them on a phone cannot all do.
+        ...(label ? { maxTileCacheZoomLevels: 1 } : {}),
+        ...plainMap(),
+    });
+    keepNorthUp(map);
+    addMapTools(map, state.bounds, state.fit, label);
+    states.set(map, state);
+    const made = map;
+    // Listens to every map: which layers it has may change.
+    state.close = showTaps(made, (place) => targets(made, state, place, label !== undefined));
+    map.once('remove', () => state.layers.forEach(dropLayer));
+
+    return map;
+}
+
+/** The view asked for, or else all that is shown now. Changed in place, as the button holds both. */
+function frame({ layers, view, bounds, fit }: State): void {
+    const shown = layers.filter((layer) => layer.shown);
+    const [west, south, east, north] = view ?? around(shown.map((layer) => layer.version.bounds));
+    bounds[0] = [west, south];
+    bounds[1] = [east, north];
+    // A view that was asked for is shown as it is. A single point has no size, and would otherwise be shown as close
+    // as the map goes.
+    fit.padding = view ? 0 : 24;
+    fit.maxZoom = view ? 22 : Math.max(4, ...shown.map((layer) => layer.version.maxzoom));
+}
+
+/** The smallest box around these, or the world. */
+function around(boxes: MapVersion['bounds'][]): MapVersion['bounds'] {
+    if (boxes.length === 0) return [-180, -60, 180, 75];
+
+    return [
+        Math.min(...boxes.map((box) => box[0])),
+        Math.min(...boxes.map((box) => box[1])),
+        Math.max(...boxes.map((box) => box[2])),
+        Math.max(...boxes.map((box) => box[3])),
+    ];
+}
+
+function applyLayer(layer: Layer, { title, opacity = 1, shown = true, off = [] }: MapLayer): void {
+    layer.title = title;
+    layer.opacity = opacity;
+    layer.shown = shown;
+    layer.off = new Set(off);
+}
+
+/**
+ * Makes a map of `createLayeredMap` show these layers, the first at the bottom. Only what changed is asked for
+ * again. A layer whose tiles were refused stays off.
+ */
+export function setLayers(map: Map, layers: MapLayer[]): void {
+    const state = states.get(map);
+    if (!state || state.over) return;
+    const left = new globalThis.Map(state.layers.map((layer) => [layer.id, layer]));
+    const redrawn: [Layer, MapVersion][] = [];
+    let close = false;
+    const next = layers.flatMap((asked) => {
+        const { version } = asked;
+        if (state.refused.has(version.version_id)) return [];
+        let layer = left.get(asked.id);
+        left.delete(asked.id);
+        // Another version has other bounds and zoom levels, so it starts afresh.
+        if (layer && layer.version.version_id !== version.version_id) {
+            dropLayer(layer);
+            layer = undefined;
+            close = true;
+        }
+        if (!layer) {
+            layer = state.add(asked.id, version, asked.title);
+            applyLayer(layer, asked);
+
+            return [layer];
+        }
+        const wasShown = layer.shown;
+        const before = JSON.stringify([layer.shown, [...layer.off], layer.version.at]);
+        applyLayer(layer, asked);
+        close ||= before !== JSON.stringify([layer.shown, [...layer.off], version.at]);
+        if (version.kind === 'raster' && wasShown && layer.shown) {
+            // A raster on the map changes one step at a time.
+            redrawn.push([layer, version]);
+        } else {
+            layer.turn += 1;
+            layer.version = version;
+            layer.url = tileUrl(layer.scheme, version);
+        }
+
+        return [layer];
+    });
+    left.forEach(dropLayer);
+    close ||= left.size > 0;
+    state.layers = next;
+    frame(state);
+    if (close) state.close();
+    redraw(map);
+    redrawn.forEach(([layer, version]) => drawLayer(map, layer, { version }, () => state.close()));
+}
+
+/** Gives the map its whole style again. MapLibre changes only what differs, and keeps the tiles of the rest. */
+function redraw(map: Map): void {
+    const state = states.get(map)!;
+    const style = composed(state);
+    // A map with one dataset never changes its order.
+    if (state.layers.length > 1) {
+        reorder(
+            map,
+            style.layers.map((part) => part.id),
+        );
+    }
+    map.setStyle(style);
+}
+
+/**
+ * Puts the parts that the map has into this order. Left to `setStyle`, a part that moves is taken off and added
+ * again, and MapLibre then asks for all tiles of its source once more.
+ */
+function reorder(map: Map, wanted: string[]): void {
+    // Empty until the style is there, when nothing has been asked for yet.
+    const have = map.getLayersOrder();
+    const kept = wanted.filter((id) => have.includes(id));
+    const now = have.filter((id) => kept.includes(id));
+    if (kept.every((id, index) => now[index] === id)) return;
+    // From the top down, each below the one that was placed before it.
+    for (let index = kept.length - 1; index >= 0; index--) {
+        map.moveLayer(kept[index]!, kept[index + 1]);
+    }
+}
+
+function composed({ layers }: Pick<State, 'layers'>): StyleSpecification {
+    const shown = layers.filter((layer) => layer.shown);
+
+    return overOutline(
+        Object.fromEntries(shown.map((layer) => [layer.source, sourceOf(layer)])),
+        shown.flatMap(partsOf),
+    );
+}
+
+/** What a tap at this place finds, from the top down. */
+function targets(map: Map, state: State, place: LngLat, several: boolean): Target[] {
+    return state.layers
+        .filter((layer) => layer.shown)
+        .reverse()
+        .flatMap((layer): Target[] => {
+            const { version } = layer;
+            const title = several ? layer.title : undefined;
+            if (version.kind === 'raster') {
+                return [
+                    {
+                        title,
+                        versionId: version.version_id,
+                        style: version.style,
+                        at: version.at,
+                        // Outside them there is nothing to ask for, unless this is the only layer and says so.
+                        bounds: several ? version.bounds : undefined,
+                    },
+                ];
+            }
+            const content = found(map, layer, place);
+
+            return content ? [{ title, content }] : [];
+        });
+}
+
+/** The columns that the style names, of the shape of a vector file at this place. */
+function found(map: Map, { version, source }: Layer, place: LngLat): HTMLElement | undefined {
+    const popups = version.layers.flatMap((layer, index) => {
+        const columns = layerStyle(version.style, layer.name)?.popup ?? [];
+
+        return columns.length > 0 ? [{ prefix: `${source}-${index}-`, columns }] : [];
+    });
+    if (popups.length === 0) return;
+    const ids = popups.flatMap(({ prefix }) => ['area', 'line', 'point'].map((part) => `${prefix}${part}`));
+    const point = map.project(place);
+    // A finger is wider than a point or a line.
+    const near: [[number, number], [number, number]] = [
+        [point.x - 6, point.y - 6],
+        [point.x + 6, point.y + 6],
+    ];
+    const feature = map.queryRenderedFeatures(near, { layers: ids })[0];
+    if (!feature) return;
+    const { columns } = popups.find(({ prefix }) => feature.layer.id.startsWith(prefix))!;
+
+    return popupContent(columns, feature.properties);
+}
+
+/** The only layer of a map of `createDatasetMap`. */
+function only(map: Map): Layer | undefined {
+    return states.get(map)?.layers[0];
+}
+
 /** Draws the map again as this style says. The map keeps its place. */
 export function applyStyle(map: Map, version: MapVersion, style: Style | null): void {
-    const scheme = schemes.get(map);
-    if (scheme) {
-        styles.set(map, style);
-        shown.set(map, tileUrl(scheme, { ...version, style }));
-        map.setStyle(datasetStyle({ ...version, style }, scheme, hidden.get(map)));
+    const layer = only(map);
+    if (layer) {
+        layer.version = { ...version, at: version.at ?? layer.version.at, style };
+        layer.url = tileUrl(layer.scheme, layer.version);
+        redraw(map);
     }
 }
 
 /** Takes these layers of a vector file off the map, and shows all others. */
 export function hideLayers(map: Map, version: MapVersion, names: string[]): void {
+    const layer = only(map);
     // Nothing to draw again, as when the map has just been made.
-    if (names.length === 0 && !hidden.get(map)?.size) return;
-    hidden.set(map, new Set(names));
+    if (!layer || (names.length === 0 && layer.off.size === 0)) return;
+    layer.off = new Set(names);
     // It may tell of a shape that is not there any more.
-    popups.get(map)?.remove();
-    applyStyle(map, version, styles.get(map) ?? null);
-}
-
-/** A tap on a shape shows the columns that its layer's style names. */
-function showPopups(map: Map, version: MapVersion): void {
-    map.on('click', ({ point, lngLat }) => {
-        popups.get(map)?.remove();
-        const style = styles.get(map) ?? null;
-        const shown = version.layers.flatMap((layer, index) => {
-            const columns = layerStyle(style, layer.name)?.popup ?? [];
-
-            return columns.length > 0 ? [{ index, columns }] : [];
-        });
-        const ids = shown.flatMap(({ index }) => ['area', 'line', 'point'].map((part) => `data-${index}-${part}`));
-        // A finger is wider than a point or a line.
-        const near: [[number, number], [number, number]] = [
-            [point.x - 6, point.y - 6],
-            [point.x + 6, point.y + 6],
-        ];
-        const feature = ids.length > 0 ? map.queryRenderedFeatures(near, { layers: ids })[0] : undefined;
-        if (!feature) {
-            return;
-        }
-        const { columns } = shown.find(({ index }) => feature.layer.id.startsWith(`data-${index}-`))!;
-        popups.set(map, openPopup(map, lngLat, popupContent(columns, feature.properties)));
-    });
+    states.get(map)!.close();
+    applyStyle(map, version, layer.version.style);
 }
 
 /**
  * Shows a raster as this version and these colours say. Changes are drawn one at a time, and of those asked for
- * meanwhile only the last, so that no late tile of an earlier one covers it. `onDrawn` hears of the change after
- * which nothing waits.
+ * meanwhile only the last. `onDrawn` hears of the change after which nothing waits.
  */
 export function drawLatest(map: Map, version: MapVersion, look?: Look, onDrawn?: () => void): void {
-    let queue = queues.get(map);
-    if (!queue) {
-        queue = latestOnly<Change>(
-            (change) => draw(map, change.version, change.look),
-            (change) => change.onDrawn?.(),
-        );
-        queues.set(map, queue);
-    }
-    queue({ version, look, onDrawn });
+    const layer = only(map);
+    if (layer) drawLayer(map, layer, { version, look, onDrawn }, () => states.get(map)!.close());
 }
 
-/** The old picture stays until the new one is there, which is when the answer resolves. */
-function draw(map: Map, version: MapVersion, look?: Look): Promise<void> {
-    const scheme = schemes.get(map);
-    const source = map.getSource<RasterTileSource>('data');
-    if (!source) {
-        return new Promise((resolve) => map.once('style.load', () => void draw(map, version, look).then(resolve)));
-    }
-    const before = places.get(map);
-    if (before?.variable !== version.at?.variable || before?.step !== version.at?.step) {
-        // It tells of the map before.
-        closers.get(map)?.();
-    }
-    if (version.at) places.set(map, version.at);
-    styles.set(map, version.style);
-    if (!scheme) return Promise.resolve();
-
-    const url = tileUrl(scheme, version, look);
-    // Asked for again, every tile would be fetched and checked a second time.
-    if (url === shown.get(map)) {
-        return map.areTilesLoaded() ? Promise.resolve() : idle(map);
-    }
-    const change = () => {
-        shown.set(map, url);
-        map.getSource<RasterTileSource>('data')?.setTiles([url]);
-
-        return idle(map);
-    };
-
-    // Tiles on their way, such as the first ones, would otherwise arrive later and cover the new ones.
-    return map.areTilesLoaded() ? change() : idle(map).then(change);
-}
-
-/** Resolves once every tile asked for has ended and is drawn, or the map is gone. */
-function idle(map: Map): Promise<void> {
-    return new Promise((resolve) => {
-        const done = () => {
-            map.off('idle', done);
-            map.off('remove', done);
-            resolve();
-        };
-        map.on('idle', done);
-        map.on('remove', done);
-    });
-}
-
-function tileUrl(scheme: string, version: MapVersion, look?: Look): string {
-    const url = `${scheme}:///versions/${version.version_id}/${version.kind}/{z}/{x}/{y}`;
-    const { style, at } = version;
-    const query = at ? [`variable=${at.variable}&step=${at.step}`] : [];
-    if (!look && style?.type === 'classes') {
-        const classes = style.classes.map((entry) => `${entry.value}:${entry.colour.slice(1)}`);
-        // A number such as `1e+21` has a sign that would be read as a space.
-        query.push(`classes=${encodeURIComponent(classes.join(','))}`);
-    } else {
-        const drawn = look ?? (style?.type === 'ramp' ? style : undefined);
-        if (drawn) query.push(`min=${drawn.min}&max=${drawn.max}&ramp=${drawn.ramp}`);
-    }
-
-    return query.length > 0 ? `${url}?${query.join('&')}` : url;
-}
-
+/** The style of a map with this version alone. */
 export function datasetStyle(version: MapVersion, scheme: string, off?: ReadonlySet<string>): StyleSpecification {
-    const tiles = { tiles: [tileUrl(scheme, version)], bounds: version.bounds, maxzoom: version.maxzoom };
-    const data: SourceSpecification =
-        version.kind === 'raster'
-            ? // No `minzoom`: the server also draws tiles further out than the smallest overview.
-              { type: 'raster', tileSize: 256, ...tiles }
-            : { type: 'vector', minzoom: version.minzoom, ...tiles };
+    const url = tileUrl(scheme, version);
+    const layer = { source: 'data', version, url, opacity: 1, shown: true, off: off ?? new Set<string>() };
 
-    return overOutline(
-        data,
-        version.kind === 'raster'
-            ? // Pixels stay sharp, as they are in the file.
-              [{ id: 'data', type: 'raster', source: 'data', paint: { 'raster-resampling': 'nearest' } }]
-            : vectorLayers(version).map((layer) =>
-                  'source-layer' in layer && off?.has(layer['source-layer']!)
-                      ? ({ ...layer, layout: { ...layer.layout, visibility: 'none' } } as LayerSpecification)
-                      : layer,
-              ),
-    );
-}
-
-/** All areas first, then all lines, then all points, so that nothing small is covered, and all labels on top. */
-function vectorLayers(version: MapVersion): LayerSpecification[] {
-    const each = (draw: (name: string, colour: ReturnType<typeof colourOf>, id: string) => LayerSpecification[]) =>
-        version.layers.flatMap((layer, index) =>
-            draw(layer.name, colourOf(layerStyle(version.style, layer.name), layerColour(index)), `data-${index}`),
-        );
-
-    return [
-        ...each((name, colour, id) => [
-            {
-                id: `${id}-area`,
-                type: 'fill',
-                source: 'data',
-                'source-layer': name,
-                filter: ['==', ['geometry-type'], 'Polygon'],
-                paint: { 'fill-color': colour, 'fill-opacity': typeof colour === 'string' ? 0.25 : 0.6 },
-            },
-            {
-                id: `${id}-edge`,
-                type: 'line',
-                source: 'data',
-                'source-layer': name,
-                filter: ['==', ['geometry-type'], 'Polygon'],
-                paint: { 'line-color': colour, 'line-width': 1 },
-            },
-        ]),
-        ...each((name, colour, id) => [
-            {
-                id: `${id}-line`,
-                type: 'line',
-                source: 'data',
-                'source-layer': name,
-                filter: ['==', ['geometry-type'], 'LineString'],
-                paint: { 'line-color': colour, 'line-width': 2 },
-            },
-        ]),
-        ...each((name, colour, id) => [
-            {
-                id: `${id}-point`,
-                type: 'circle',
-                source: 'data',
-                'source-layer': name,
-                filter: ['==', ['geometry-type'], 'Point'],
-                paint: {
-                    'circle-color': colour,
-                    'circle-radius': 4,
-                    'circle-stroke-color': '#ffffff',
-                    'circle-stroke-width': 1,
-                },
-            },
-        ]),
-        ...version.layers.flatMap((layer, index): LayerSpecification[] => {
-            const column = layerStyle(version.style, layer.name)?.label;
-
-            return column
-                ? [
-                      {
-                          id: `data-${index}-label`,
-                          type: 'symbol',
-                          source: 'data',
-                          'source-layer': layer.name,
-                          // Without an address for fonts, MapLibre draws the letters with the browser's own.
-                          layout: {
-                              'text-field': ['to-string', ['get', column]],
-                              'text-size': 12,
-                              'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-                              'text-radial-offset': 0.6,
-                          },
-                          paint: { 'text-color': '#27272a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
-                      },
-                  ]
-                : [];
-        }),
-    ];
-}
-
-function bytesOf(base64: string): ArrayBuffer {
-    return Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0)).buffer;
+    return composed({ layers: [layer as Layer] });
 }
