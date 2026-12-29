@@ -1,8 +1,8 @@
 //! Lets someone else look at a dataset, a map, a story or a dashboard before everyone gets it, while the setting
 //! `reviewers` names a group.
 //!
-//! `openness`, `versions` and `presentations` ask here before they open something to everyone, so that no page, program or assistant can
-//! leave it out. They call `send` instead, and `decide` calls them again once someone has approved.
+//! `openness`, `versions` and `publishing` ask here before they open something to everyone, so that no page, program or
+//! assistant can leave it out. They call `send` instead, and `decide` calls them again once someone has approved.
 
 use laravel::db::{self, Condition};
 use laravel::feature;
