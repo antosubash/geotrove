@@ -2,6 +2,7 @@
 
 pub mod datasets;
 pub mod grants;
+pub mod maps;
 pub mod questions;
 pub mod stac;
 pub mod versions;

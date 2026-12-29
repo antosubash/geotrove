@@ -18,7 +18,7 @@ Never put a token in an address, because logs keep addresses. If one leaks, end 
 
 ## Routes
 
-Programs that speak STAC find datasets [below `/api/stac`](#find-datasets-with-stac).
+Programs that speak STAC find datasets [below `/api/stac`](#find-datasets-with-stac). Map programs such as QGIS [show them](#show-maps-in-qgis).
 
 | Request | Token | Does |
 | --- | --- | --- |
@@ -75,6 +75,20 @@ The download at `href` needs the same header.
 - A wrong search answers 400, with the reason in `description`. So does `intersects`: a search by a shape is not supported yet.
 - The limits on requests and the access log are those of the rest of the API. Reading one item is logged, a list of them is not.
 
+## Show maps in QGIS
+
+Both kinds of map have addresses for programs such as QGIS. Public datasets need no token. For the others, send the token in the header `Authorization`: in QGIS, add an authentication configuration of the type **API Header** with the key `Authorization` and the value `Bearer geotrove_…`, and choose it for the connection.
+
+| Request | Gives |
+| --- | --- |
+| `GET /api/datasets/{dataset}/wmts` | A WMTS 1.0.0 service with one layer: the newest released version of a raster, drawn with its saved style. In QGIS: **Add Layer**, **Add WMS/WMTS Layer**, **New**, and paste the address. |
+| `GET /api/versions/{version}/raster/{z}/{x}/{y}` | A PNG tile, 256 pixels, in Web Mercator. The description above names these, with the style in the address. |
+| `GET /api/versions/{version}/vector/{z}/{x}/{y}` | A Mapbox vector tile of a vector file. In QGIS: **Add Layer**, **Add Vector Tile Layer**, with `{z}`, `{x}` and `{y}` left in the address. `GET /api/datasets/{dataset}` gives the `version` with its `id`, `min_zoom` and `max_zoom`: enter the last two as the zoom levels in QGIS, or the map goes blank when you zoom further in. QGIS chooses its own colours. |
+
+A changed style shows once the program reads the description again. A vector tile address names one version, so change it after a new version is released. A place without data answers 204.
+
+Tiles and descriptions have limits of their own, not those of the rest of the API: a token may ask for 6000 a minute, and one network address without a token shares the limit of the website's maps. The owner sees in the access log that you opened the dataset, at most once an hour.
+
 ## Answers
 
 | Status | Means |
@@ -89,7 +103,7 @@ The download at `href` needs the same header.
 | 413 | A part is larger than `part_size`, or than the announced size leaves for it. |
 | 416 | The `Range` is outside the file. |
 | 422 | A field is wrong. `errors` names each one. |
-| 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
+| 429 | Too many requests. A token may send 600 a minute, and one network address without a token 60. [Map tiles](#show-maps-in-qgis) are counted on their own. Without a token, downloads also count towards a limit that the website shares. A person may share 20 times a minute. `Retry-After` says how many seconds to wait. |
 
 ## Questions about the data
 

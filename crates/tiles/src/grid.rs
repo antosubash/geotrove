@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 
 /// Half the width of the world in web mercator metres.
-pub(crate) const HALF_WORLD: f64 = 20_037_508.342_789_244;
+pub const HALF_WORLD: f64 = 20_037_508.342_789_244;
 /// Pixels along one side of a map tile.
 pub(crate) const TILE: usize = 256;
 /// Deeper than any map asks for, and small enough that pixel numbers stay exact.

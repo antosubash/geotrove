@@ -4,7 +4,7 @@ mod grid;
 mod raster;
 mod vector;
 
-pub use grid::tile_exists;
+pub use grid::{HALF_WORLD, tile_exists};
 pub use raster::{
     Class, Cog, Level, PixelWindow, Preview, Ramp, RasterError, Shading, Style, Window, preview, preview_window,
     read_window, render, tile, tile_window, values_at,

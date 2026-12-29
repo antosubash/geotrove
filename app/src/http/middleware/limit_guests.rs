@@ -1,11 +1,13 @@
 use std::num::NonZeroU32;
 
 use laravel::auth::Auth;
+use laravel::axum::http::header;
 use laravel::feature;
 use laravel::http::{Next, Response, middleware};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
+use super::api::by_address;
 use super::count_in_turn::count_in_turn;
 use crate::models::User;
 use crate::policies::Visitor;
@@ -14,6 +16,31 @@ use crate::settings;
 /// Counts the map tiles and photos that guests ask for. It answers before anything is looked up, so it says nothing about a dataset.
 #[middleware]
 pub async fn limit_guest_tiles(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    let limit = feature::value(settings::guest_tiles).await?;
+
+    limit_guests(limit, "guest-tiles", &auth, request, next).await
+}
+
+/// Tiles for programs. A token has a count of its own. Whoever counts as a guest shares that of the pages. A token that
+/// does not work counts as in the rest of the API, so that a program with an old one takes nothing from the website.
+#[middleware]
+pub async fn limit_api_tiles(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    let token = auth.token().await?;
+    if token.is_none() && request.headers().contains_key(header::AUTHORIZATION) {
+        let (key, limit) = by_address(&request);
+
+        return count_in_turn(&key, limit, request, next).await;
+    }
+    if Visitor::of(&auth).await?.account().is_some()
+        && let Some(token) = token
+    {
+        let Some(limit) = feature::value(settings::token_tiles).await? else {
+            return Ok(next.run(request).await);
+        };
+        let key = format!("tiles:token:{}", token.id);
+
+        return count_in_turn(&key, Limit::per_minute(limit.get()), request, next).await;
+    }
     let limit = feature::value(settings::guest_tiles).await?;
 
     limit_guests(limit, "guest-tiles", &auth, request, next).await
