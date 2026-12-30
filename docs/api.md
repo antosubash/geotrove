@@ -157,6 +157,8 @@ ogrinfo -al "OAPIF:$GEOTROVE/api/datasets/$DATASET/features"
 
 ## Questions about the data
 
+A CSV or Parquet file without places is a **table**. You upload, find, share and download it like a vector file. `GET /api/datasets/{dataset}` gives its `version` with the `kind` `table`. It has no map, so the addresses for map programs answer 404, and STAC lists it with `geometry: null`. Columns of longitude and latitude under other names are chosen on its page.
+
 Vector files and tables answer questions about their rows. Send the question as JSON. It changes nothing, so a read-only token is enough.
 
 ```sh
@@ -266,7 +268,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | Tool | Does |
 | --- | --- |
 | `find_datasets` | Finds the datasets it may read by words, area, time, type, keyword and licence, in a chosen order, or lists them all, 20 per page. |
-| `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
+| `get_dataset` | Gives the details of one, what its file holds, such as the columns and number of rows of a table, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute, of a NetCDF file its first map. |
 | `read_rows` | Gives rows of a vector file or a table that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
