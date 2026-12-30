@@ -1,6 +1,6 @@
 /** The conditions that leave rows out of a chart: what an author chooses, and what readers are told. */
 
-import { dateText, valueText, type Question } from '@/lib/chart';
+import { dateText, groupName, type Question } from '@/lib/chart';
 import type { ColumnType } from '@/lib/chart-editor';
 import { msg, t } from '@/lib/i18n';
 
@@ -73,7 +73,7 @@ function valueFrom(text: string, type: ColumnType): string | number | boolean | 
     if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : undefined;
     if (type === 'time') {
         // As the browser gives it, without seconds where they are zero, and without a zone.
-        const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2}(\.\d+)?)?$/.exec(text);
+        const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2}(\.\d+)?)?Z?$/.exec(text);
         return parts ? `${parts[1]}${parts[2] ?? ':00'}Z` : undefined;
     }
     const number = text.trim() === '' ? NaN : Number(text);
@@ -101,31 +101,37 @@ export function filterOf({ column, is, text }: Row, type: ColumnType): Filter | 
 }
 
 export function rowOf({ column, is, value }: Filter): Row {
-    // Only a time ends in a Z, which its field cannot hold. A text keeps its own.
-    const shown = (one: unknown) => {
-        if (typeof one === 'number' || typeof one === 'boolean') return String(one);
-        if (typeof one !== 'string') return '';
-
-        return /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(one) ? one.slice(0, -1) : one;
-    };
+    const shown = (one: unknown) =>
+        typeof one === 'string' || typeof one === 'number' || typeof one === 'boolean' ? String(one) : '';
 
     return { column, is: is as Test, text: Array.isArray(value) ? value.map(shown).join('\n') : shown(value) };
 }
 
-/** A value as a reader sees it. Texts are quoted, so that their spaces and ends can be seen. */
-function said(value: unknown): string {
-    if (typeof value === 'boolean') return value ? t('yes') : t('no');
-    if (typeof value === 'number') return valueText(value);
+/** A field for one value would drop the line breaks of a list unseen, so only its first value goes on. */
+export function withTest(row: Row, is: Test): Row {
+    const isList = row.is === 'one_of' && is !== 'one_of';
 
-    return dateText(String(value)) ?? `“${String(value)}”`;
+    return { ...row, is, text: isList ? (row.text.split('\n').find((line) => line !== '') ?? '') : row.text };
+}
+
+const quoted = (text: string) => t('“:text”', { text });
+
+/** A value as a reader sees it, as exact as it is counted. Texts are quoted, so that their spaces and ends show. */
+function said(value: unknown, isText: boolean): string {
+    if (typeof value === 'boolean') return value ? t('yes') : t('no');
+    if (typeof value === 'number') return groupName(value);
+
+    return (isText ? undefined : dateText(String(value))) ?? quoted(String(value));
 }
 
 /** One condition, such as “country” is “Peru”. */
 export function conditionText({ column, is, value }: Filter): string {
-    const isDate = typeof value === 'string' && dateText(value) !== undefined;
-    const name = testName(is as Test, isDate ? 'date' : 'number');
-    const condition = `“${column}” ${name}`;
+    // What a text holds is never a date, also if it looks like one.
+    const isText = is === 'contains';
+    const isDate = !isText && typeof value === 'string' && dateText(value) !== undefined;
+    const condition = `${quoted(column)} ${testName(is as Test, isDate ? 'date' : 'number')}`;
     if (!needsValue(is as Test)) return condition;
+    const values = Array.isArray(value) ? value : [value];
 
-    return `${condition} ${Array.isArray(value) ? value.map(said).join(', ') : said(value)}`;
+    return `${condition} ${values.map((one) => said(one, isText)).join(', ')}`;
 }

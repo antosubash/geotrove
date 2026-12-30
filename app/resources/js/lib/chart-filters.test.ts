@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { conditionText, filterOf, rowOf, testsOf } from './chart-filters';
+import { conditionText, filterOf, rowOf, testsOf, withTest } from './chart-filters';
 
 describe('filterOf', () => {
     it('takes the value as the type of the column', () => {
@@ -75,9 +75,28 @@ describe('conditionText', () => {
     it('says which rows are counted', () => {
         expect(conditionText({ column: 'country', is: 'equal', value: 'Peru' })).toBe('“country” is “Peru”');
         expect(conditionText({ column: 'rain', is: 'at_least', value: 2 })).toBe('“rain” is at least 2');
+        // As exact as it is counted, and a year or a code without separators.
+        expect(conditionText({ column: 'depth', is: 'at_least', value: 1.005 })).toBe('“depth” is at least 1.005');
+        expect(conditionText({ column: 'year', is: 'equal', value: 2024 })).toBe('“year” is 2024');
+        expect(conditionText({ column: 'c', is: 'contains', value: '2024-05-31' })).toBe('“c” contains “2024-05-31”');
         expect(conditionText({ column: 'on', is: 'more_than', value: '2024-05-31' })).toMatch(/^“on” is after .*2024/);
         expect(conditionText({ column: 'c', is: 'one_of', value: ['a', 'b'] })).toBe('“c” is one of “a”, “b”');
         expect(conditionText({ column: 'c', is: 'empty' })).toBe('“c” is empty');
         expect(conditionText({ column: 'wet', is: 'equal', value: false })).toBe('“wet” is no');
+    });
+});
+
+describe('withTest', () => {
+    it('keeps one value when a list becomes a single one', () => {
+        expect(withTest({ column: 'c', is: 'one_of', text: '\nAustria\nPeru' }, 'equal').text).toBe('Austria');
+        expect(withTest({ column: 'c', is: 'equal', text: 'Austria' }, 'one_of').text).toBe('Austria');
+    });
+});
+
+describe('a text that looks like a time', () => {
+    it('keeps its end', () => {
+        const filter = { column: 'c', is: 'equal', value: '2024-05-31T12:00:00Z' };
+        expect(filterOf(rowOf(filter), 'text')).toEqual(filter);
+        expect(filterOf(rowOf(filter), 'time')).toEqual(filter);
     });
 });

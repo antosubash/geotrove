@@ -2,6 +2,7 @@ import { Button, Input, Select, Text, Textarea } from '@fluxui-dev/react';
 import { useRef, useState } from 'react';
 
 import ColumnSelect from '@/components/ColumnSelect';
+import { questionKey } from '@/lib/chart';
 import type { Column, ColumnType } from '@/lib/chart-editor';
 import {
     MOST_FILTERS,
@@ -11,6 +12,7 @@ import {
     rowOf,
     testName,
     testsOf,
+    withTest,
     type Filter,
     type Row,
     type Test,
@@ -44,7 +46,9 @@ export default function ChartFilters({ filters, columns, onChange }: Props) {
     };
     const set = (rows: Held[]) => {
         setHeld(rows);
-        onChange(rows.map(made).filter((filter) => filter !== null));
+        const complete = rows.map(made).filter((filter) => filter !== null);
+        // A save that changes nothing would still end a review that the draft waits for.
+        if (questionKey({ filters: complete }) !== questionKey({ filters })) onChange(complete);
     };
     const change = (key: number, row: Row) => set(held.map((one) => (one.key === key ? { key, row } : one)));
     const [first] = columns;
@@ -108,7 +112,11 @@ function Condition({
     const typed = (text: string) => onChange({ ...row, text });
 
     return (
-        <div className="flex min-w-0 flex-col gap-2 border-s-2 border-zinc-200 ps-3 dark:border-white/10">
+        <div
+            role="group"
+            aria-label={t('Condition :number', { number })}
+            className="flex min-w-0 flex-col gap-2 border-s-2 border-zinc-200 ps-3 dark:border-white/10"
+        >
             <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-3">
                 <ColumnSelect
                     label={t('Column')}
@@ -123,7 +131,7 @@ function Condition({
                     <Select
                         label={t('Condition')}
                         value={row.is}
-                        onValueChange={(is) => onChange({ ...row, is: is as Test })}
+                        onValueChange={(is) => onChange(withTest(row, is as Test))}
                     >
                         {/* One that the API saved can be more than this list offers. */}
                         {[...new Set([...testsOf(type), row.is])].map((is) => (
@@ -152,6 +160,8 @@ function Condition({
                         {...value}
                         type="datetime-local"
                         step={1}
+                        // The field has no zone. It is said below.
+                        value={row.text.replace(/Z$/, '')}
                         description={t('In UTC.')}
                         onChange={(event) => typed(event.target.value)}
                     />
@@ -164,7 +174,9 @@ function Condition({
                     />
                 )}
             </div>
-            {isMissing && <Text size="sm">{t('This condition does not count until it has a value.')}</Text>}
+            {isMissing && (
+                <Text size="sm">{t('This condition does not count until it has a value that fits the column.')}</Text>
+            )}
             <Button size="sm" variant="ghost" className="self-start" onClick={onRemove}>
                 {t('Remove condition :number', { number })}
             </Button>

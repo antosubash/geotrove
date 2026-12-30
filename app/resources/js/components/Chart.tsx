@@ -17,7 +17,7 @@ import {
 } from '@/lib/chart';
 import { answerTo, type Asked } from '@/lib/chart-answer';
 import { conditionText } from '@/lib/chart-filters';
-import { formats, t, tc } from '@/lib/i18n';
+import { currentLanguage, formats, t, tc } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 
 /** Only a page with a line loads the library that draws it. Without it, the table still has the numbers. */
@@ -39,7 +39,7 @@ interface Props {
 }
 
 /** “a, b and c” in the words of the reader. */
-const listed = (parts: string[]) => new Intl.ListFormat(formats() ?? undefined).format(parts);
+const listed = (parts: string[]) => new Intl.ListFormat(currentLanguage()).format(parts);
 
 /** A number, bars or a line from the rows of a dataset. Each loads on its own, and says itself if it cannot. */
 export default function Chart({ chart, kind, title, readAt, level = 3, choice }: Props) {
