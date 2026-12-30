@@ -7,10 +7,6 @@ export type AnchorProps = ComponentProps<'a'> & {
     method?: 'post' | 'put' | 'patch' | 'delete';
 };
 
-/**
- * A link to a page of this app goes through Inertia, which draws the next page without a reload. Everything else, such
- * as another website or a file to save, is a plain link.
- */
 /** Whether an address is a page of this app, which is served from `origin`. */
 export function isInApp(href: string, origin: string | undefined): boolean {
     if (href.startsWith('?') || (href.startsWith('/') && !href.startsWith('//'))) {
@@ -21,6 +17,10 @@ export function isInApp(href: string, origin: string | undefined): boolean {
     return origin !== undefined && href.startsWith(`${origin}/`);
 }
 
+/**
+ * A link to a page of this app goes through Inertia, which draws the next page without a reload. Everything else, such
+ * as another website or a file to save, is a plain link.
+ */
 export default function Anchor({ href, method, download, target, children, ...props }: AnchorProps) {
     const inApp = isInApp(href, globalThis.location?.origin) && download === undefined && !target;
 
