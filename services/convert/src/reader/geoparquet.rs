@@ -45,12 +45,12 @@ pub struct Output {
 }
 
 impl Output {
-    /// `fields` includes the column `shape`, which holds WKB. Without `crs`, coordinates are
-    /// longitude and latitude on WGS 84.
+    /// `fields` includes the column `shape`, which holds WKB, unless the table has no places. Without `crs`,
+    /// coordinates are longitude and latitude on WGS 84.
     pub fn create(
         path: &str,
         fields: Vec<Field>,
-        shape: &str,
+        shape: Option<&str>,
         crs: Option<&Value>,
         more: &[(&str, Value)],
     ) -> io::Result<Self> {
@@ -61,10 +61,13 @@ impl Output {
         for (key, value) in more {
             about[*key] = value.clone();
         }
-        let geo = json!({"version": "1.1.0", "primary_column": shape, "columns": {shape: about}});
+        let geo = shape.map(|shape| {
+            let geo = json!({"version": "1.1.0", "primary_column": shape, "columns": {shape: about}});
+            vec![KeyValue::new("geo".to_owned(), geo.to_string())]
+        });
         let settings = WriterProperties::builder()
             .set_compression(Compression::ZSTD(ZstdLevel::default()))
-            .set_key_value_metadata(Some(vec![KeyValue::new("geo".to_owned(), geo.to_string())]))
+            .set_key_value_metadata(geo)
             .build();
         let schema = Arc::new(Schema::new(fields));
         let writer =
@@ -228,27 +231,27 @@ impl Builder {
     }
 }
 
-/// A table that is written row by row, with the shapes in its last column.
+/// A table that is written row by row, with the shapes, if it has places, in its last column.
 pub struct Rows {
     output: Output,
     columns: Vec<Builder>,
-    shapes: BinaryBuilder,
+    shapes: Option<BinaryBuilder>,
     rows: usize,
     bytes: usize,
 }
 
 impl Rows {
-    pub fn create(path: &str, columns: &[(&str, Kind)], shape: &str, crs: Option<&Value>) -> io::Result<Self> {
-        let shape = free_name(shape, columns.iter().map(|(name, _)| *name));
+    pub fn create(path: &str, columns: &[(&str, Kind)], shape: Option<&str>, crs: Option<&Value>) -> io::Result<Self> {
+        let shape = shape.map(|shape| free_name(shape, columns.iter().map(|(name, _)| *name)));
         let mut fields: Vec<Field> = columns
             .iter()
             .map(|(name, kind)| Field::new(*name, kind.data_type(), true))
             .collect();
-        fields.push(Field::new(&shape, DataType::Binary, true));
+        fields.extend(shape.iter().map(|shape| Field::new(shape, DataType::Binary, true)));
         Ok(Self {
-            output: Output::create(path, fields, &shape, crs, &[])?,
+            output: Output::create(path, fields, shape.as_deref(), crs, &[])?,
             columns: columns.iter().map(|(_, kind)| Builder::new(*kind)).collect(),
-            shapes: BinaryBuilder::new(),
+            shapes: shape.map(|_| BinaryBuilder::new()),
             rows: 0,
             bytes: 0,
         })
@@ -265,7 +268,9 @@ impl Rows {
             }
         }
         self.bytes += shape.map_or(0, <[u8]>::len);
-        self.shapes.append_option(shape);
+        if let Some(shapes) = &mut self.shapes {
+            shapes.append_option(shape);
+        }
         self.rows += 1;
         if self.rows == BATCH_ROWS || self.bytes >= BATCH_BYTES {
             self.flush()?;
@@ -275,7 +280,9 @@ impl Rows {
 
     fn flush(&mut self) -> io::Result<()> {
         let mut columns: Vec<ArrayRef> = self.columns.iter_mut().map(Builder::finish).collect();
-        columns.push(Arc::new(self.shapes.finish()));
+        if let Some(shapes) = &mut self.shapes {
+            columns.push(Arc::new(shapes.finish()));
+        }
         (self.rows, self.bytes) = (0, 0);
         self.output.write(columns)
     }

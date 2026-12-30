@@ -269,6 +269,16 @@ pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure 
         Err(Failure::Refused(_) | Failure::TooLarge) => Vec::new(),
         Err(failure) => return failure,
     };
+    keep_choosable(&mut columns);
+    if (2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
+        Failure::Unplaced { reason, columns }
+    } else {
+        Failure::Refused(reason)
+    }
+}
+
+/// Leaves the names from which an owner can choose columns of coordinates.
+pub fn keep_choosable(columns: &mut Vec<String>) {
     // A name with a zero byte cannot be given back to a program, and of equal names only one can be chosen.
     let mut seen = HashSet::new();
     columns.retain(|name| {
@@ -277,11 +287,6 @@ pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure 
             && !name.contains('\0')
             && seen.insert(name.clone())
     });
-    if (2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
-        Failure::Unplaced { reason, columns }
-    } else {
-        Failure::Refused(reason)
-    }
 }
 
 /// Turns a CSV or GeoParquet upload into a table of text in `work/`, which GDAL reads.

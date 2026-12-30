@@ -10,6 +10,10 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
+use arrow_array::{ArrayRef, RecordBatch};
+use parquet::arrow::ArrowWriter;
+use parquet::file::metadata::KeyValue;
+use parquet::file::properties::WriterProperties;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -228,4 +232,18 @@ pub fn value_at(file: &str, how: &str, longitude: f64, latitude: f64) -> f64 {
     let (longitude, latitude) = (longitude.to_string(), latitude.to_string());
     let output = run(Command::new("gdallocationinfo").args(["-valonly", how, file, &longitude, &latitude]));
     String::from_utf8(output.stdout).unwrap().trim().parse().unwrap()
+}
+
+/// A Parquet file of these columns, with this `geo` entry if it has one.
+pub fn written<const N: usize>(name: &str, columns: [(&str, ArrayRef); N], geo: Option<Value>) -> PathBuf {
+    let batch = RecordBatch::try_from_iter(columns).unwrap();
+    let metadata = geo.map(|geo| vec![KeyValue::new("geo".to_owned(), geo.to_string())]);
+    let settings = WriterProperties::builder().set_key_value_metadata(metadata).build();
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("parquet");
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(name);
+    let mut writer = ArrowWriter::try_new(File::create(&path).unwrap(), batch.schema(), Some(settings)).unwrap();
+    writer.write(&batch).unwrap();
+    writer.close().unwrap();
+    path
 }

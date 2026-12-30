@@ -194,15 +194,15 @@ pub fn names_of(source: &str) -> Result<Vec<String>, Refusal> {
 }
 
 /// A file that says nothing about shapes has points, if it has columns of coordinates.
-fn points(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> {
+fn points(file: &ParquetRecordBatchReaderBuilder<File>) -> Option<Geo> {
     let names: Vec<String> = file
         .schema()
         .fields()
         .iter()
         .map(|field| field.name().clone())
         .collect();
-    let points = coordinates(&names).ok_or_else(|| refuse(NO_COORDINATES))?;
-    Ok(Geo {
+    let points = coordinates(&names)?;
+    Some(Geo {
         column: "geometry".to_owned(),
         shape: "Point".to_owned(),
         crs: "EPSG:4326".to_owned(),
@@ -214,12 +214,13 @@ fn points(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> 
     })
 }
 
-fn geo_of(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Geo, Refusal> {
+/// Where the file has its shapes, or `None` if it has neither shapes nor columns of coordinates.
+fn geo_of(file: &ParquetRecordBatchReaderBuilder<File>) -> Result<Option<Geo>, Refusal> {
     let entries = file.metadata().file_metadata().key_value_metadata();
     let entry = entries.into_iter().flatten().find(|entry| entry.key == "geo");
     match entry {
-        Some(entry) => geo(entry.value.as_deref().ok_or_else(|| refuse(DAMAGED))?),
-        None => points(file),
+        Some(entry) => geo(entry.value.as_deref().ok_or_else(|| refuse(DAMAGED))?).map(Some),
+        None => Ok(points(file)),
     }
 }
 
@@ -265,15 +266,11 @@ fn well_known_texts(column: &ArrayRef) -> Result<Vec<Option<String>>, Refusal> {
         .collect()
 }
 
-/// Writes the attribute table: every row with its values as they are, without binary columns.
-pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
-    let file = open(source)?;
-    let geo = geo_of(&file)?;
-    let (shapes, columns) = columns(&file, &geo)?;
+/// The columns that an attribute table holds, which binary ones are not, and how each is described in it.
+fn kept<'a>(file: &ParquetRecordBatchReaderBuilder<File>, columns: &'a [Column]) -> (Vec<&'a Column>, Vec<Field>) {
+    let fields = file.schema().fields();
     let kept: Vec<&Column> = columns.iter().filter(|column| column.kind != "Binary").collect();
-    let fields = file.schema().fields().clone();
-    let shape = free_name(&geo.column, kept.iter().map(|column| column.name.as_str()));
-    let mut described: Vec<Field> = kept
+    let described = kept
         .iter()
         // With its metadata, which marks types such as UUID and JSON.
         .map(|column| {
@@ -281,8 +278,18 @@ pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
             field.with_name(&column.name).with_nullable(true)
         })
         .collect();
+    (kept, described)
+}
+
+/// Writes the attribute table: every row with its values as they are, without binary columns.
+pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
+    let file = open(source)?;
+    let geo = geo_of(&file)?.ok_or_else(|| refuse(NO_COORDINATES))?;
+    let (shapes, columns) = columns(&file, Some(&geo))?;
+    let (kept, mut described) = kept(&file, &columns);
+    let shape = free_name(&geo.column, kept.iter().map(|column| column.name.as_str()));
     described.push(Field::new(&shape, DataType::Binary, true));
-    let mut output = Output::create(table, described, &shape, geo.definition.as_ref(), &geo.about)?;
+    let mut output = Output::create(table, described, Some(&shape), geo.definition.as_ref(), &geo.about)?;
     for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
         let mut values: Vec<ArrayRef> = kept.iter().map(|column| batch.column(column.number).clone()).collect();
@@ -303,12 +310,44 @@ pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Writes every row of a file as a table without places, with its values as they are and no binary columns.
+pub fn plain(source: &str, table: &str) -> Result<Table, Refusal> {
+    let file = open(source)?;
+    let (_, columns) = columns(&file, None)?;
+    let (kept, described) = kept(&file, &columns);
+    let described_columns = kept
+        .iter()
+        .map(|column| (column.name.clone(), column.kind.to_owned()))
+        .collect();
+    let mut output = Output::create(table, described, None, None, &[])?;
+    let mut rows = 0;
+    for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
+        let batch = batch.map_err(damaged)?;
+        output.write(kept.iter().map(|column| batch.column(column.number).clone()).collect())?;
+        rows += i64::try_from(batch.num_rows()).map_err(damaged)?;
+    }
+    output.finish()?;
+    Ok(Table {
+        columns: described_columns,
+        rows,
+        skipped: None,
+        coordinates: None,
+        shape: String::new(),
+        crs: String::new(),
+        system: String::new(),
+    })
+}
+
 /// The number of the column of shapes, if there is one, and every other column that says something of its own.
-fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(Option<usize>, Vec<Column>), Refusal> {
+fn columns(
+    file: &ParquetRecordBatchReaderBuilder<File>,
+    geo: Option<&Geo>,
+) -> Result<(Option<usize>, Vec<Column>), Refusal> {
     let fields = file.schema().fields().clone();
-    let shapes = match geo.points {
-        Some(_) => None,
-        None => {
+    let shapes = match geo {
+        None => None,
+        Some(geo) if geo.points.is_some() => None,
+        Some(geo) => {
             let found = fields.iter().position(|field| *field.name() == geo.column);
             Some(found.ok_or_else(|| refuse(DAMAGED))?)
         }
@@ -316,7 +355,9 @@ fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(O
     let others: Vec<(usize, &Field)> = fields
         .iter()
         .enumerate()
-        .filter(|(number, field)| Some(*number) != shapes && !geo.covering.contains(field.name()))
+        .filter(|(number, field)| {
+            Some(*number) != shapes && !geo.is_some_and(|geo| geo.covering.contains(field.name()))
+        })
         .map(|(number, field)| (number, field.as_ref()))
         .collect();
     let columns = names(others.iter().map(|(_, field)| field.name().clone()))?
@@ -333,9 +374,12 @@ fn columns(file: &ParquetRecordBatchReaderBuilder<File>, geo: &Geo) -> Result<(O
 
 /// Reads all rows without writing them, to know how much room the table needs.
 pub fn measure(source: &str) -> Result<Measure, Refusal> {
-    let (table, bytes) = walk(source, None, false)?;
+    let (table, bytes, has_places) = walk(source, None, false)?;
+    let rows: u64 = table.rows.try_into().map_err(damaged)?;
+    let skipped = table.skipped.map_or(Ok(0), u64::try_from).map_err(damaged)?;
     Ok(Measure {
-        rows: table.rows.try_into().map_err(damaged)?,
+        placed: has_places.then(|| rows.saturating_sub(skipped)),
+        rows,
         columns: table.columns.len() as u64,
         names: table.columns.iter().map(|(name, _)| name.len() as u64).sum(),
         bytes,
@@ -346,12 +390,18 @@ pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal>
     Ok(walk(source, Some(table), numbered)?.0)
 }
 
-/// Goes through the file, and gives what it holds and the size of its text.
-fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64), Refusal> {
+/// Goes through the file, and gives what it holds, the size of its text and whether it has places. A table for
+/// the map cannot be written without them.
+fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64, bool), Refusal> {
     let file = open(source)?;
     let geo = geo_of(&file)?;
-    let (shapes, columns) = columns(&file, &geo)?;
-    let coordinates = geo.points.map(|(longitude, latitude)| {
+    if geo.is_none() && table.is_some() {
+        return Err(refuse(NO_COORDINATES));
+    }
+    let (shapes, columns) = columns(&file, geo.as_ref())?;
+    let has_places = geo.is_some();
+    let points = geo.as_ref().and_then(|geo| geo.points);
+    let coordinates = points.map(|(longitude, latitude)| {
         let fields = file.schema().fields();
         [fields[longitude].name().clone(), fields[latitude].name().clone()]
     });
@@ -366,13 +416,14 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
     let (mut rows, mut skipped) = (0, 0);
     for batch in file.with_batch_size(ROWS_AT_ONCE).build().map_err(damaged)? {
         let batch = batch.map_err(damaged)?;
-        let shapes = match (shapes, geo.points) {
+        let shapes = match (shapes, points) {
             (Some(shapes), _) => well_known_texts(batch.column(shapes))?,
             (None, Some(points)) => places(&batch, points)?
                 .into_iter()
                 .map(|place| place.map(|(x, y)| format!("POINT ({x} {y})")))
                 .collect(),
-            (None, None) => return Err(refuse(DAMAGED)),
+            // Only counted, for a table without places.
+            (None, None) => vec![None; batch.num_rows()],
         };
         let values = shown
             .iter()
@@ -381,7 +432,7 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
         for (row, shape) in shapes.iter().enumerate() {
             // As in a CSV file, a row without usable coordinates is left out of the map. The attribute table keeps it,
             // so it counts towards the room.
-            if shape.is_none() && geo.points.is_some() {
+            if shape.is_none() && points.is_some() {
                 skipped += 1;
                 writer.left_out(values.iter().map(|column| column[row].as_str()));
                 continue;
@@ -405,11 +456,11 @@ fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64
             .map(|column| (column.name.clone(), column.kind.to_owned()))
             .collect(),
         rows,
-        skipped: geo.points.map(|_| skipped),
+        skipped: points.map(|_| skipped),
         coordinates,
-        shape: geo.shape,
-        crs: geo.crs,
-        system: geo.system,
+        shape: geo.as_ref().map_or_else(String::new, |geo| geo.shape.clone()),
+        crs: geo.as_ref().map_or_else(String::new, |geo| geo.crs.clone()),
+        system: geo.map_or_else(String::new, |geo| geo.system),
     };
-    Ok((found, bytes))
+    Ok((found, bytes, has_places))
 }

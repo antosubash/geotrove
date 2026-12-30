@@ -219,14 +219,23 @@ pub fn columns(source: &str) -> Result<Vec<String>, Refusal> {
     Ok(header)
 }
 
-/// Counts the rows and columns, before there is room for the table.
+/// Counts the rows and columns, and the rows with a place, before there is room for the table.
 pub fn measure(source: &str) -> Result<Measure, Refusal> {
     let (mut all, mut columns, mut names) = (0_u64, 0, 0);
-    rows(source, delimiter(source)?, |row, fields| {
+    let delimiter = delimiter(source)?;
+    let (mut place, mut placed) = (None, 0);
+    rows(source, delimiter, |row, fields| {
         all += 1;
         columns = fields.len() as u64;
         if row == 0 {
             names = fields.iter().map(|name| name.len() as u64).sum();
+            let header: Vec<String> = fields
+                .iter()
+                .map(|name| name.trim_start_matches(BOM).trim().to_owned())
+                .collect();
+            place = coordinates(&header);
+        } else if let Some(place) = place {
+            placed += u64::from(place_in(fields, place, delimiter == b';').is_some());
         }
         Ok(())
     })?;
@@ -235,7 +244,14 @@ pub fn measure(source: &str) -> Result<Measure, Refusal> {
         columns,
         names,
         bytes: std::fs::metadata(source)?.len(),
+        placed: place.map(|_| placed),
     })
+}
+
+/// The longitude and latitude of a row in these columns, if it has usable ones.
+fn place_in(fields: &[&str], (longitude, latitude): (usize, usize), comma: bool) -> Option<(f64, f64)> {
+    let value = |column: usize| number(&decimal(fields.get(column)?, comma));
+    degrees(value(longitude), value(latitude))
 }
 
 /// What the first pass over a file finds out about it.
@@ -243,8 +259,8 @@ struct Survey {
     delimiter: u8,
     header: Vec<String>,
     kinds: Vec<&'static str>,
-    /// The columns of the longitude and of the latitude.
-    place: (usize, usize),
+    /// The columns of the longitude and of the latitude, if the file has them.
+    place: Option<(usize, usize)>,
     rows: i64,
     /// Rows without usable coordinates.
     skipped: i64,
@@ -258,7 +274,7 @@ impl Survey {
             delimiter,
             header: Vec::new(),
             kinds: Vec::new(),
-            place: (0, 0),
+            place: None,
             rows: 0,
             skipped: 0,
         };
@@ -267,7 +283,7 @@ impl Survey {
             if row == 0 {
                 survey.header = names(fields.iter().map(|name| name.trim_start_matches(BOM).trim().to_owned()))?;
                 kinds = vec![Kind::UNKNOWN; survey.header.len()];
-                survey.place = coordinates(&survey.header).ok_or_else(|| refuse(NO_COORDINATES))?;
+                survey.place = coordinates(&survey.header);
                 return Ok(());
             }
             survey.rows += 1;
@@ -288,10 +304,14 @@ impl Survey {
         self.delimiter == b';'
     }
 
+    /// The columns of places, which a map cannot do without.
+    fn places(&self) -> Result<(usize, usize), Refusal> {
+        self.place.ok_or_else(|| refuse(NO_COORDINATES))
+    }
+
     /// The longitude and latitude of a row, if it has usable ones.
     fn place_of(&self, fields: &[&str]) -> Option<(f64, f64)> {
-        let value = |column: usize| number(&decimal(fields[column], self.comma()));
-        degrees(value(self.place.0), value(self.place.1))
+        place_in(fields, self.place?, self.comma())
     }
 
     fn columns(&self) -> Vec<(&str, &str)> {
@@ -305,6 +325,7 @@ impl Survey {
 
 pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal> {
     let survey = Survey::of(source)?;
+    let place = survey.places()?;
     let columns = survey.columns();
     let mut writer = Writer::create(Some(table), &columns, numbered)?;
     rows(source, survey.delimiter, |row, fields| {
@@ -331,10 +352,7 @@ pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal>
             .collect(),
         rows: survey.rows,
         skipped: Some(survey.skipped),
-        coordinates: Some([
-            survey.header[survey.place.0].clone(),
-            survey.header[survey.place.1].clone(),
-        ]),
+        coordinates: Some([survey.header[place.0].clone(), survey.header[place.1].clone()]),
         shape: "Point".to_owned(),
         crs: "EPSG:4326".to_owned(),
         system: "EPSG:4326".to_owned(),
@@ -344,12 +362,36 @@ pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal>
 /// Writes every row as GeoParquet, also those without usable coordinates, which have no shape.
 pub fn table(source: &str, table: &str) -> Result<(), Refusal> {
     let survey = Survey::of(source)?;
+    survey.places()?;
+    write(source, table, &survey, Some("geometry"))
+}
+
+/// Writes every row of a file as a table without places.
+pub fn plain(source: &str, table: &str) -> Result<Table, Refusal> {
+    let survey = Survey::of(source)?;
+    write(source, table, &survey, None)?;
+    Ok(Table {
+        columns: survey
+            .columns()
+            .into_iter()
+            .map(|(name, kind)| (name.to_owned(), kind.to_owned()))
+            .collect(),
+        rows: survey.rows,
+        skipped: None,
+        coordinates: None,
+        shape: String::new(),
+        crs: String::new(),
+        system: String::new(),
+    })
+}
+
+fn write(source: &str, table: &str, survey: &Survey, shape: Option<&str>) -> Result<(), Refusal> {
     let columns: Vec<(&str, geoparquet::Kind)> = survey
         .columns()
         .into_iter()
         .map(|(name, kind)| (name, geoparquet::Kind::of(kind, None)))
         .collect();
-    let mut output = Rows::create(table, &columns, "geometry", None)?;
+    let mut output = Rows::create(table, &columns, shape, None)?;
     rows(source, survey.delimiter, |row, fields| {
         if row == 0 {
             return Ok(());
