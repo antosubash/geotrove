@@ -202,4 +202,9 @@ describe('the components', () => {
     it('draw words within a line as part of it', () => {
         expect(renderToStaticMarkup(<Text inline>a</Text>)).toMatch(/^<span /);
     });
+
+    it('keep words normal inside a heavier label, unless asked otherwise', () => {
+        expect(renderToStaticMarkup(<Text>a</Text>)).toContain('font-normal');
+        expect(renderToStaticMarkup(<Text className="font-medium">a</Text>)).not.toContain('font-normal');
+    });
 });

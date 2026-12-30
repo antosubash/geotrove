@@ -7,12 +7,15 @@ import { cx } from './cx';
 type Align = 'start' | 'center' | 'end';
 
 /** Which side of its button the menu lines up with. */
-const Aligned = createContext<Align>('end');
+const Aligned = createContext<Align>('start');
 
-function Dropdown({ align = 'end', children }: { align?: Align; children: ReactNode }) {
+function Dropdown({ align = 'start', children }: { align?: Align; children: ReactNode }) {
     return (
         <Aligned.Provider value={align}>
-            <Menu.Root>{children}</Menu.Root>
+            {/* A click elsewhere closes it and still reaches what it lands on. The arrows stop at both ends. */}
+            <Menu.Root modal={false} loopFocus={false}>
+                {children}
+            </Menu.Root>
         </Aligned.Provider>
     );
 }

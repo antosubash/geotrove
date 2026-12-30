@@ -19,5 +19,11 @@ const VARIANTS = {
 export default function Text({ size = 'base', variant = 'default', inline, className, ...props }: Props) {
     const Tag = inline ? 'span' : 'p';
 
-    return <Tag data-variant={variant} className={cx(SIZES[size], VARIANTS[variant], className)} {...props} />;
+    return (
+        <Tag
+            data-variant={variant}
+            className={cx('font-normal', SIZES[size], VARIANTS[variant], className)}
+            {...props}
+        />
+    );
 }
