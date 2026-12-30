@@ -1,5 +1,5 @@
-import type { Paginator } from '@/components/PagesOfList';
-import { Badge, Button, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
+import { Badge, Button, Callout, Card, Heading, Link, Text } from '@/components/ui';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
@@ -97,12 +97,7 @@ export default function Reviews({ reviews }: { reviews: List }) {
                         ))}
                     </ul>
                 )}
-                {reviews.last_page > 1 && (
-                    <Pagination
-                        paginator={reviews}
-                        onPageChange={(page) => router.get('/reviews', { page }, { preserveScroll: false })}
-                    />
-                )}
+                <PagesOfList of={reviews} />
             </div>
         </AppLayout>
     );

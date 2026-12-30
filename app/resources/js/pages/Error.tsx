@@ -1,4 +1,4 @@
-import { Heading, Link, Text } from '@fluxui-dev/react';
+import { Heading, Link, Text } from '@/components/ui';
 import { Head } from '@inertiajs/react';
 
 import StartLink from '@/components/StartLink';

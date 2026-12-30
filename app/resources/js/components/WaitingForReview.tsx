@@ -1,4 +1,4 @@
-import { Callout, Link as TextLink } from '@fluxui-dev/react';
+import { Callout, Link as TextLink } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 import type { PresentationEntry } from '@/lib/presentation';

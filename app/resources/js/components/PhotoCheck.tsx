@@ -1,12 +1,6 @@
-import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
-import {
-    CheckIcon,
-    PencilSquareIcon,
-    ChevronLeftIcon,
-    ChevronRightIcon,
-    EyeIcon,
-    EyeSlashIcon,
-} from '@fluxui-dev/react/icons';
+import { Button, Callout, Heading, Link, Text } from '@/components/ui';
+import { CheckIcon, PencilSquareIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/16/solid';
+import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid';
 import { Fragment, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 

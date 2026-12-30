@@ -1,6 +1,6 @@
-import type { Paginator } from '@/components/PagesOfList';
-import { Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
-import { Head, router } from '@inertiajs/react';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
+import { Card, Heading, Link, Text } from '@/components/ui';
+import { Head } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
@@ -52,12 +52,7 @@ export default function MyReports({ reports }: Props) {
                         ))}
                     </ul>
                 )}
-                {reports.last_page > 1 && (
-                    <Pagination
-                        paginator={reports}
-                        onPageChange={(page) => router.get('/reports/mine', { page }, { preserveScroll: false })}
-                    />
-                )}
+                <PagesOfList of={reports} />
             </div>
         </AppLayout>
     );

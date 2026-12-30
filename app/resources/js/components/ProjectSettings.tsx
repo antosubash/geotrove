@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Modal, Radio, Text } from '@fluxui-dev/react';
+import { Button, Heading, Input, Modal, Radio, Text } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 
 import type { ProjectAccess } from '@/lib/project';
@@ -65,7 +65,6 @@ export default function ProjectSettings({ project, published }: Props) {
                     </Button>
                 }
                 aria-label={t('Delete the project')}
-                className="w-full max-w-lg"
             >
                 <Form action={url} method="delete" className="flex flex-col gap-6">
                     <div className="flex flex-col gap-2">

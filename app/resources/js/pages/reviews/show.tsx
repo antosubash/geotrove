@@ -1,4 +1,4 @@
-import { Badge, Callout, Card, Heading, Link, Text } from '@fluxui-dev/react';
+import { Badge, Callout, Card, Heading, Link, Text } from '@/components/ui';
 import { Head } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 

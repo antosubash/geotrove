@@ -1,4 +1,4 @@
-import { Button, Callout, Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Heading, Input, Text } from '@/components/ui';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
@@ -115,14 +115,13 @@ export default function Show({ proposal, seen }: Props) {
                     </Text>
                 </div>
                 {refusal && <Callout variant="danger" heading={refusal} />}
-                <Callout heading={t('An AI assistant proposed this')}>
-                    <Callout.Text>
-                        {rich(
-                            'It used your token “:token”. Text in a dataset can mislead an assistant, so confirm only what you asked for.',
-                            { token: <Plain>{proposal.token}</Plain> },
-                        )}
-                    </Callout.Text>
-                </Callout>
+                <Callout
+                    heading={t('An AI assistant proposed this')}
+                    text={rich(
+                        'It used your token “:token”. Text in a dataset can mislead an assistant, so confirm only what you asked for.',
+                        { token: <Plain>{proposal.token}</Plain> },
+                    )}
+                />
 
                 <WhatChanges change={change} isCollection={dataset.is_collection} />
                 {opens && (

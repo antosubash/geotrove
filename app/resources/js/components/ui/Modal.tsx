@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { XMarkIcon } from '@heroicons/react/20/solid';
-import { type ReactElement, type ReactNode, useRef } from 'react';
+import { type ComponentProps, type ReactElement, type ReactNode, useRef } from 'react';
 
 import { t } from '@/lib/i18n';
 
@@ -12,6 +12,8 @@ type Props = {
     /** The button that opens it. */
     trigger?: ReactElement<Record<string, unknown>>;
     'aria-label'?: string;
+    /** Where the focus goes once it has closed, if not back to what opened it. */
+    finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus'];
     className?: string;
     children: ReactNode;
 };
