@@ -3,7 +3,7 @@ import { ChevronUpDownIcon } from '@heroicons/react/16/solid';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from './cx';
-import { CONTROL, ErrorText, LABEL, useError } from './field';
+import { CONTROL, Framed, useError } from './field';
 
 type Props = Omit<ComponentProps<'select'>, 'size'> & {
     label?: ReactNode;
@@ -16,8 +16,7 @@ function Select({ label, error, onValueChange, onChange, className, children, ..
     const message = useError(props.name, error);
 
     return (
-        <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
-            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
+        <Framed label={label} message={message} className={className}>
             <div className="relative">
                 <Field.Control
                     render={
@@ -38,12 +37,7 @@ function Select({ label, error, onValueChange, onChange, className, children, ..
                     className="pointer-events-none absolute top-3 right-3 size-4 text-zinc-400"
                 />
             </div>
-            {message && (
-                <Field.Error match>
-                    <ErrorText>{message}</ErrorText>
-                </Field.Error>
-            )}
-        </Field.Root>
+        </Framed>
     );
 }
 

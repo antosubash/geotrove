@@ -1,4 +1,3 @@
-import { Field } from '@base-ui/react/field';
 import { Input as BaseInput } from '@base-ui/react/input';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/20/solid';
 import { type ComponentProps, type ComponentType, type ReactNode, useState } from 'react';
@@ -6,7 +5,7 @@ import { type ComponentProps, type ComponentType, type ReactNode, useState } fro
 import { t } from '@/lib/i18n';
 
 import { cx } from './cx';
-import { CONTROL, DESCRIPTION, ErrorText, LABEL, useError } from './field';
+import { CONTROL, Framed, useError } from './field';
 
 type Props = ComponentProps<typeof BaseInput> & {
     label?: ReactNode;
@@ -40,9 +39,7 @@ export default function Input({
     const Eye = shown ? EyeSlashIcon : EyeIcon;
 
     return (
-        <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
-            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
-            {description && <Field.Description className={cx(DESCRIPTION, '-mt-1')}>{description}</Field.Description>}
+        <Framed label={label} description={description} message={message} className={className}>
             <div className="relative">
                 {Icon && (
                     <Icon
@@ -72,11 +69,6 @@ export default function Input({
                     </button>
                 )}
             </div>
-            {message && (
-                <Field.Error match>
-                    <ErrorText>{message}</ErrorText>
-                </Field.Error>
-            )}
-        </Field.Root>
+        </Framed>
     );
 }

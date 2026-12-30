@@ -21,7 +21,10 @@ export default function Switch({ label, description, error, align = 'end', class
             <BaseSwitch.Root
                 id={id}
                 aria-labelledby={props['aria-label'] ? undefined : `${id}-label`}
-                aria-describedby={description ? `${id}-description` : undefined}
+                aria-describedby={
+                    [description && `${id}-description`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+                }
+                aria-invalid={error ? true : undefined}
                 className={cx(
                     'relative h-5 w-8 shrink-0 cursor-pointer rounded-full bg-zinc-800/15 transition-colors data-checked:bg-accent dark:bg-white/20 dark:data-checked:bg-accent',
                     align === 'end' && 'order-last ml-auto',
@@ -39,7 +42,11 @@ export default function Switch({ label, description, error, align = 'end', class
                         {description}
                     </p>
                 )}
-                {error && <ErrorText>{error}</ErrorText>}
+                {error && (
+                    <p id={`${id}-error`}>
+                        <ErrorText>{error}</ErrorText>
+                    </p>
+                )}
             </div>
         </div>
     );

@@ -201,17 +201,12 @@ function Picture({ setting }: { setting: Setting }) {
     const { institute } = usePage().props;
     const [error, setError] = useState<string>();
     const [sending, setSending] = useState(false);
-    // A new control for each change, because the old one goes on naming its file.
-    const [changes, setChanges] = useState(0);
     const address = `/admin/settings/${setting.name}`;
 
     const options: VisitOptions = {
         preserveScroll: true,
         onStart: () => setSending(true),
-        onSuccess: () => {
-            setError(undefined);
-            setChanges((count) => count + 1);
-        },
+        onSuccess: () => setError(undefined),
         onError: (errors) => setError(errors.value),
         onFinish: () => setSending(false),
     };
@@ -221,7 +216,6 @@ function Picture({ setting }: { setting: Setting }) {
             {institute?.logo && <InstituteLogo institute={institute} className="max-h-20 max-w-full" />}
             <Input
                 error={error}
-                key={changes}
                 type="file"
                 aria-label={setting.title}
                 accept="image/png,image/jpeg"

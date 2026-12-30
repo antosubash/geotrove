@@ -146,7 +146,7 @@ export default function Show({ group, members, reaches }: Props) {
                         </Button>
                     }
                     aria-label={t('Delete the group')}
-                    className="w-full max-w-lg"
+                    className="max-w-lg"
                 >
                     <Form action={url} method="delete" className="flex flex-col gap-6">
                         <div className="flex flex-col gap-2">

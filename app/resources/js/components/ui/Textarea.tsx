@@ -2,7 +2,7 @@ import { Field } from '@base-ui/react/field';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from './cx';
-import { CONTROL, DESCRIPTION, ErrorText, LABEL, useError } from './field';
+import { CONTROL, Framed, useError } from './field';
 
 type Props = ComponentProps<'textarea'> & {
     label?: ReactNode;
@@ -14,18 +14,11 @@ export default function Textarea({ label, description, error, className, rows = 
     const message = useError(props.name, error);
 
     return (
-        <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
-            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
-            {description && <Field.Description className={cx(DESCRIPTION, '-mt-1')}>{description}</Field.Description>}
+        <Framed label={label} description={description} message={message} className={className}>
             <Field.Control
                 render={<textarea rows={rows} {...props} />}
                 className={cx(CONTROL, 'block h-auto resize-y py-2')}
             />
-            {message && (
-                <Field.Error match>
-                    <ErrorText>{message}</ErrorText>
-                </Field.Error>
-            )}
-        </Field.Root>
+        </Framed>
     );
 }

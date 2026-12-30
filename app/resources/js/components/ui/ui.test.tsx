@@ -63,4 +63,18 @@ describe('the components', () => {
         expect(html).toMatch(/<th scope="col" class="[^"]*text-end/);
         expect(html).toMatch(/<td class="[^"]*text-end/);
     });
+
+    it('keep a button that is busy where the keyboard is', () => {
+        const html = renderToStaticMarkup(<Button loading>Save</Button>);
+
+        expect(html).toContain('aria-disabled="true"');
+        expect(html).not.toContain(' disabled=""');
+    });
+
+    it('tie the refusal of a switch to it', () => {
+        const html = renderToStaticMarkup(<Switch label="Sign-up" error="No" />);
+
+        expect(html).toContain('aria-invalid="true"');
+        expect(html).toMatch(/aria-describedby="([^"]+)-error"[\s\S]*id="\1-error"/);
+    });
 });

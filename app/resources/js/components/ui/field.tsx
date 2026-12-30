@@ -1,6 +1,9 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/16/solid';
+import { Field } from '@base-ui/react/field';
 import { useFormContext, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+
+import { cx } from './cx';
 
 /**
  * What the server said about the field of this name. Inside an Inertia `<Form>`, those are that form's errors, and
@@ -30,5 +33,33 @@ export function ErrorText({ children }: { children: ReactNode }) {
             <ExclamationTriangleIcon aria-hidden="true" className="mr-1 inline size-4 align-[-3px]" />
             {children}
         </span>
+    );
+}
+
+/** The label, the words below it and the refusal that stand around a field. */
+export function Framed({
+    label,
+    description,
+    message,
+    className,
+    children,
+}: {
+    label?: ReactNode;
+    description?: ReactNode;
+    message?: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
+            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
+            {description && <Field.Description className={cx(DESCRIPTION, '-mt-1')}>{description}</Field.Description>}
+            {children}
+            {message && (
+                <Field.Error match>
+                    <ErrorText>{message}</ErrorText>
+                </Field.Error>
+            )}
+        </Field.Root>
     );
 }

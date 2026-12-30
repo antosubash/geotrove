@@ -52,7 +52,7 @@ export default function Button({
     // A button that sends a form shows that it is being sent, and cannot send it twice.
     const busy = loading ?? (type === 'submit' && Boolean(form?.processing));
     const styles = cx(
-        'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-75',
+        'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-75 data-disabled:cursor-default data-disabled:opacity-75',
         SIZES[size],
         VARIANTS[variant],
         className,
@@ -74,7 +74,14 @@ export default function Button({
     }
 
     return (
-        <BaseButton type={type} disabled={disabled || busy} className={styles} {...props}>
+        <BaseButton
+            type={type}
+            disabled={disabled || busy}
+            // Stays where the keyboard is while it waits, and still cannot be pressed.
+            focusableWhenDisabled={busy}
+            className={styles}
+            {...props}
+        >
             {busy ? (
                 <>
                     <span className="inline-flex items-center gap-2 opacity-0">{content}</span>

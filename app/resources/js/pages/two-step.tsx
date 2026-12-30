@@ -203,7 +203,7 @@ function Confirmed({ button, question, text, action, method }: ConfirmedProps) {
             onOpenChange={setIsOpen}
             trigger={<Button>{button}</Button>}
             aria-label={question}
-            className="w-full max-w-lg"
+            className="max-w-lg"
         >
             <Form action={action} method={method} onSuccess={() => setIsOpen(false)} className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
