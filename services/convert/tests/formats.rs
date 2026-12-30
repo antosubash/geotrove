@@ -13,7 +13,7 @@ use parquet::arrow::ArrowWriter;
 use parquet::file::metadata::KeyValue;
 use parquet::file::properties::WriterProperties;
 use serde_json::{Value, json};
-use support::{Attempt, Converter, assert_close, data, fixture, layers_in_first_tile, run};
+use support::{Attempt, Converter, assert_close, data, fixture, layers_in_first_tile, run, written};
 
 /// The shapes that went into the tiles, counted before tippecanoe thins them.
 fn layers(attempt: &Attempt) -> Vec<(String, String, i64)> {
@@ -253,19 +253,6 @@ fn parquet(name: &str, geo: Option<Value>) -> std::path::PathBuf {
         ),
     ];
     written(name, columns, geo)
-}
-
-fn written<const N: usize>(name: &str, columns: [(&str, ArrayRef); N], geo: Option<Value>) -> std::path::PathBuf {
-    let batch = RecordBatch::try_from_iter(columns).unwrap();
-    let metadata = geo.map(|geo| vec![KeyValue::new("geo".to_owned(), geo.to_string())]);
-    let settings = WriterProperties::builder().set_key_value_metadata(metadata).build();
-    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("parquet");
-    fs::create_dir_all(&folder).unwrap();
-    let path = folder.join(name);
-    let mut writer = ArrowWriter::try_new(File::create(&path).unwrap(), batch.schema(), Some(settings)).unwrap();
-    writer.write(&batch).unwrap();
-    writer.close().unwrap();
-    path
 }
 
 fn geo(column: Value) -> Value {

@@ -50,7 +50,7 @@ pub fn read(copy: &str, spec: &str, table: &str) -> Result<(), Refusal> {
         columns.push((given.as_str(), kind));
         kinds.push(kind);
     }
-    let mut rows = Rows::create(table, &columns, &spec.shape_name, spec.crs.as_ref())?;
+    let mut rows = Rows::create(table, &columns, Some(&spec.shape_name), spec.crs.as_ref())?;
 
     let selected = names.iter().map(|name| quoted(name)).collect::<Vec<_>>();
     let selected = [vec![quoted(&spec.shape_column)], selected].concat().join(", ");

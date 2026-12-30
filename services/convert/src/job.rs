@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::formats::Format;
 use crate::reader::{self, archive::Member};
 use crate::sandbox::{Ended, Finished, Sandbox};
-use crate::{cover, features, formats, images, netcdf, raster, table, vector};
+use crate::{cover, features, formats, images, netcdf, plain, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
 const TIME_LIMIT: Duration = Duration::from_hours(22);
@@ -33,6 +33,9 @@ struct Order {
     format: Option<Format>,
     /// The columns of longitude and latitude that the owner chose, of a CSV or Parquet file.
     coordinates: Option<[String; 2]>,
+    /// The app takes a table without places for a CSV or Parquet file that makes no points.
+    #[serde(default)]
+    or_table: bool,
     /// Only for `cover`.
     #[serde(default)]
     photos: Vec<cover::Order>,
@@ -158,6 +161,15 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
         }
         Kind::Vector => {
             let format = format.unwrap_or(Format::Gpkg);
+            // Columns that the owner chose are meant to make points, or to say why not.
+            if order.or_table
+                && order.coordinates.is_none()
+                && matches!(format, Format::Csv | Format::Parquet)
+                && let Some(plan) = plain::plan(&tools, format)?
+            {
+                tools.wait_for_space(plan.bytes)?;
+                return plain::convert(&tools, &plan).map_err(|failure| formats::with_columns(&tools, format, failure));
+            }
             let made = (|| {
                 let plan = vector::plan(&tools, format)?;
                 tools.wait_for_space(plan.bytes)?;

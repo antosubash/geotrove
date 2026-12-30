@@ -10,6 +10,7 @@ mod images;
 mod job;
 mod netcdf;
 mod notes;
+mod plain;
 mod raster;
 mod reader;
 mod sandbox;
