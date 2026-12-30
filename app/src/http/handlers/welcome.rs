@@ -6,8 +6,8 @@ use crate::policies::Visitor;
 use crate::services::catalog::{self, Filters};
 use crate::services::showcase;
 
-/// Enough to show what is there, and few enough to stay a start page on a phone.
-const NEWEST: u64 = 5;
+/// Two rows of tiles: enough to show what is there, and few enough to stay a start page on a phone.
+const NEWEST: u64 = 6;
 const PRESENTATIONS: u64 = 3;
 
 pub async fn show() -> laravel::Result<Page> {

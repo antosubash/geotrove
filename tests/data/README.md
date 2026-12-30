@@ -44,6 +44,7 @@ These files keep their own licences; the repository's licence does not cover the
 | `landcover-classes-uint8.tif` | [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) | CC BY 4.0 |
 | `satellite-red-uint16.tif`, `satellite-rgb-uint8.tif` | [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/), 29 June 2023 | Copernicus Sentinel terms: free use with the notice below |
 | `elevation-float32.tif` | [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/) | Copernicus DEM licence: free use with the notice below |
+| `app/resources/images/terrain.webp`, the picture on the start page made from `elevation-float32.tif` | [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/) | Copernicus DEM licence: free use with the notice below |
 
 Required notices:
 

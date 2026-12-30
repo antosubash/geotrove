@@ -55,9 +55,9 @@ async fn only_public_datasets_are_shown_to_everyone_alike(app: Application) -> l
 }
 
 #[laravel::test]
-async fn the_newest_five_are_shown_first(app: Application) -> laravel::Result<()> {
+async fn the_newest_six_are_shown_first(app: Application) -> laravel::Result<()> {
     let owner = user().await?;
-    for number in 1..=6 {
+    for number in 1..=7 {
         let mut dataset = dataset_of(&owner).await?;
         update!(dataset {
             title: format!("Dataset {number}"),
@@ -69,9 +69,16 @@ async fn the_newest_five_are_shown_first(app: Application) -> laravel::Result<()
 
     assert_eq!(
         listed(&app, None).await,
-        ["Dataset 6", "Dataset 5", "Dataset 4", "Dataset 3", "Dataset 2"]
+        [
+            "Dataset 7",
+            "Dataset 6",
+            "Dataset 5",
+            "Dataset 4",
+            "Dataset 3",
+            "Dataset 2"
+        ]
     );
-    assert_eq!(Dataset::query().count().await?, 6);
+    assert_eq!(Dataset::query().count().await?, 7);
 
     Ok(())
 }

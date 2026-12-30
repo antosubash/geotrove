@@ -34,6 +34,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People mark datasets as favourites and find them again in their list of datasets.
 - Owners see how often their datasets were opened and downloaded in each month, everyone sees the totals of public ones, and administrators those of the whole system.
 - On the page of a dataset with a map, that map fills the screen, and each long part beside it is a line that opens.
+- The start page has the search and pictures of the newest public datasets, in front of a picture of the terrain around Krems.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
 - The rows of a vector file can be looked through on a page of their own.
