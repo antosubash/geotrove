@@ -16,7 +16,8 @@ import {
     type ChartPart,
 } from '@/lib/chart';
 import { answerTo, type Asked } from '@/lib/chart-answer';
-import { formats, t, tc } from '@/lib/i18n';
+import { conditionText } from '@/lib/chart-filters';
+import { currentLanguage, formats, t, tc } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 
 /** Only a page with a line loads the library that draws it. Without it, the table still has the numbers. */
@@ -36,6 +37,9 @@ interface Props {
     /** The value that the reader chose on a dashboard. */
     choice?: string | null;
 }
+
+/** “a, b and c” in the words of the reader. */
+const listed = (parts: string[]) => new Intl.ListFormat(currentLanguage()).format(parts);
 
 /** A number, bars or a line from the rows of a dataset. Each loads on its own, and says itself if it cannot. */
 export default function Chart({ chart, kind, title, readAt, level = 3, choice }: Props) {
@@ -66,6 +70,8 @@ export default function Chart({ chart, kind, title, readAt, level = 3, choice }:
     const column = groupingOf(question)?.column;
     const what = column === undefined ? measure : t(':measure by “:column”', { measure, column });
 
+    const conditions = (question.filters ?? []).map(conditionText);
+
     return (
         <figure className="flex min-w-0 flex-col gap-3" aria-busy={!asked}>
             <figcaption>
@@ -77,6 +83,11 @@ export default function Chart({ chart, kind, title, readAt, level = 3, choice }:
                 <Text size="sm" className="wrap-anywhere">
                     {what}
                 </Text>
+                {conditions.length > 0 && (
+                    <Text size="sm" className="wrap-anywhere">
+                        {t('Only rows where :conditions.', { conditions: listed(conditions) })}
+                    </Text>
+                )}
             </figcaption>
             {!asked ? (
                 <Text role="status">{t('Loading the numbers…')}</Text>

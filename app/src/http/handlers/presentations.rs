@@ -315,6 +315,8 @@ pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
                 "revision": presentation.revision,
                 "published_at": presentation.published_at,
             }),
+            // To look for characters that nobody sees, which a program could have written.
+            "draft" => &content,
             // Where it is published now, if the author may still open that.
             "project" => current,
             projects,

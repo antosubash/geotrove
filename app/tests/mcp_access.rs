@@ -10,6 +10,9 @@
 //! `unknown` is true if `send` names something that nobody has made, so that everyone gets an error.
 //! `write` is true for a tool that needs a token which may make changes, of a confirmed account. Any other gets the same answer for every
 //! dataset. `upload` is true for a tool that the assistant may also use for a dataset that it created.
+//! `presentation` is true for a tool about maps, stories and dashboards. The one of the world is closed to every
+//! assistant, so a tool that names it answers everyone as for one that does not exist, and a list names no dataset.
+//! `mcp_presentations.rs` tries the ones that are open.
 //!
 //! The token of a disabled account is refused before any tool.
 //!
@@ -44,6 +47,8 @@ struct Tool {
     write: bool,
     #[serde(default)]
     upload: bool,
+    #[serde(default)]
+    presentation: bool,
     send: Value,
     version: Option<Version>,
 }
@@ -68,7 +73,8 @@ async fn assert_hidden(app: &Application, world: &World, secret: &str, name: &st
             .send
             .to_string()
             .replace("{dataset}", other)
-            .replace("{version}", other);
+            .replace("{version}", other)
+            .replace("{presentation}", other);
         let send = serde_json::from_str(&send).expect("JSON");
         assert_eq!(call(app, secret, name, send).await, hidden, "{name} {case}: “{other}”");
     }
@@ -137,7 +143,8 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
                         assert_eq!(refused["isError"], true, "{name} {case}: {refused}");
                         continue;
                     }
-                    if tool.right > rights[who] || refused {
+                    let closed = tool.presentation && tool.send.to_string().contains("{presentation}");
+                    if tool.right > rights[who] || refused || closed {
                         assert_hidden(&app, &world, secret, &name, &tool, &case).await;
                         continue;
                     }
@@ -145,13 +152,16 @@ async fn every_tool_follows_the_rules_for_assistants(app: Application) -> larave
                     let text = result.to_string();
                     assert_ne!(result["isError"], true, "{name} {case}: {text}");
                     assert!(!text.contains(DECOY), "{name} {case}");
+                    if tool.presentation {
+                        assert!(!text.contains("\"total\":1"), "{name} {case}");
+                    }
                     // Assistants never learn who else has access.
                     for (other, user) in world.people.everyone() {
                         let Some(user) = user else { continue };
                         assert!(!text.contains(&user.email), "{name} {case}: {other}");
                         assert!(other == "owner" || !text.contains(&user.name), "{name} {case}: {other}");
                     }
-                    if tool.right == Right::None && !tool.write {
+                    if tool.right == Right::None && !tool.write && !tool.presentation {
                         let id = world.people.dataset.id.to_string();
                         assert_eq!(text.contains(&id), rights[who] >= Right::See, "{name} {case}");
                     }

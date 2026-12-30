@@ -1,6 +1,7 @@
 import { Badge, Heading, Text } from '@fluxui-dev/react';
+import { MapIcon } from '@fluxui-dev/react/icons';
 import { Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { type DatasetKind, KindIcon } from '@/components/DatasetKindBadge';
 import { msg, t } from '@/lib/i18n';
@@ -22,18 +23,24 @@ export interface ListedDataset {
 
 export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
 
-export default function DatasetList({
+export default function DatasetList<Listed extends ListedDataset>({
     datasets,
     className = '',
     marked = [],
     onPoint,
+    whose = (dataset) => dataset.owner,
+    badges,
 }: {
-    datasets: ListedDataset[];
+    datasets: Listed[];
     className?: string;
     /** The ids of the datasets whose rows are marked. */
     marked?: string[];
     /** Told which row the mouse or the focus is on, and `null` once it has left. */
     onPoint?: (by: 'mouse' | 'focus', id: string | null) => void;
+    /** What the row says about the owner, if not only the name. */
+    whose?: (dataset: Listed) => string;
+    /** What else the row says about a dataset. */
+    badges?: (dataset: Listed) => ReactNode;
 }) {
     return (
         // The rows reach out, so that their pictures stand in line with the text around the list.
@@ -62,7 +69,7 @@ export default function DatasetList({
                                 {[
                                     dataset.kind && t(KINDS[dataset.kind]),
                                     years(dataset.covers_from, dataset.covers_to),
-                                    dataset.owner,
+                                    whose(dataset),
                                 ]
                                     .filter(Boolean)
                                     .join(' · ')}
@@ -72,6 +79,7 @@ export default function DatasetList({
                                     {t('On request')}
                                 </Badge>
                             )}
+                            {badges?.(dataset)}
                         </div>
                     </Link>
                 </li>
@@ -122,8 +130,11 @@ function Picture({ src, kind, className }: { src: string | null; kind: DatasetKi
                     className="size-full object-cover"
                     onError={() => setFailed(true)}
                 />
+            ) : kind ? (
+                <KindIcon kind={kind} className="size-7" />
             ) : (
-                kind && <KindIcon kind={kind} className="size-7" />
+                // Nothing in it is ready yet.
+                <MapIcon className="size-7" />
             )}
         </div>
     );

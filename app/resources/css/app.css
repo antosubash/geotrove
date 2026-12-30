@@ -7,6 +7,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 /* A phone held upright: narrow, and tall enough to give a map a part of the screen for good. */
 @custom-variant pin (@media (width < 40rem) and (height >= 36rem));
+/* The same for a map that fills the window, up to the width at which the page goes beside it. */
+@custom-variant pin-map (@media (width < 64rem) and (height >= 36rem));
 
 @source '../js';
 
@@ -113,10 +115,24 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
     }
 }
 
+@media (width < 64rem) and (height >= 36rem) {
+    html:has(.map-pinned) {
+        /* The height of the map, and a little more. */
+        scroll-padding-top: max(44svh, 19rem);
+    }
+}
+
 /* The map that fills the window. Its buttons fit a finger, and follow the theme. */
 .map-ground .maplibregl-ctrl-group {
     overflow: hidden;
     border-radius: var(--radius-lg);
+}
+
+/* Paper has no use for them. */
+@media print {
+    .map-ground .maplibregl-ctrl-top-right {
+        display: none;
+    }
 }
 
 /* Named closely, to win over the smaller ones of a map in a page. */
@@ -159,8 +175,13 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
         bottom: 3.25rem;
     }
 
-    .map-ground .maplibregl-ctrl-top-right {
+    .map-ground:not(.map-pinned) .maplibregl-ctrl-top-right {
         top: auto;
         bottom: 1.625rem;
+    }
+
+    /* The legend and the steps of a story have the lower edge. */
+    .map-pinned .maplibregl-ctrl-bottom-left {
+        bottom: 3.5rem;
     }
 }

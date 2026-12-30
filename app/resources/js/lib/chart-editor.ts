@@ -84,6 +84,12 @@ export function withMeasure(question: Question, summary: { of: Calculation; colu
     return summary ? { ...rest, summaries: [summary] } : rest;
 }
 
+export function withFilters(question: Question, filters: NonNullable<Question['filters']>): Question {
+    const { filters: _, ...rest } = question;
+
+    return filters.length > 0 ? { ...rest, filters } : rest;
+}
+
 export type Order = 'highest' | 'lowest' | 'own';
 
 export function orderOf({ in_order, lowest_first }: Question): Order {

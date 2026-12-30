@@ -4,6 +4,7 @@ import { Callout, Text } from '@fluxui-dev/react';
 import { useEffect, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
+import { clearOf } from '@/lib/clear-of';
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 
@@ -22,6 +23,8 @@ type PresentationMapProps = {
     onMap?: (map: DrawnMap) => void;
     /** How tall the map is, where a page has its own need. */
     height?: string;
+    /** The map of a page that it fills. */
+    filling?: boolean;
     /** For a second map on a page, which needs names of its own: of the map, and of what is moved in it. */
     names?: [string, string];
 };
@@ -29,7 +32,7 @@ type PresentationMapProps = {
 export type DrawnMap = Awaited<ReturnType<Loaded['createLayeredMap']>>;
 
 export default function PresentationMap(props: PresentationMapProps) {
-    const { layers, view, onLayerEnded, onZoom, onMap, height = 'h-[60dvh] min-h-72', names } = props;
+    const { layers, view, onLayerEnded, onZoom, onMap, height = 'h-[60dvh] min-h-72', filling, names } = props;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: DrawnMap }>();
     const [problem, setProblem] = useState<'two-step' | 'failed' | null>(null);
@@ -49,6 +52,7 @@ export default function PresentationMap(props: PresentationMapProps) {
             let removed = false;
             const map = await library.createLayeredMap(element.current, latest.current, {
                 view: view ?? undefined,
+                clear: filling ? clearOf(element.current) : undefined,
                 // Only two-step sign-in ends the whole map.
                 onEnded: () => {
                     removed = true;
@@ -86,25 +90,31 @@ export default function PresentationMap(props: PresentationMapProps) {
         if (!problem) drawn?.library.setLayers(drawn.map, latest.current);
     }, [asked, drawn, problem]);
 
-    if (problem === 'two-step') {
-        return <NeedsTwoStep />;
-    }
-    if (problem === 'failed') {
-        return (
-            <Callout variant="warning">
-                <Text>{t('The map cannot be shown in this browser')}</Text>
-            </Callout>
-        );
+    if (problem) {
+        const said =
+            problem === 'two-step' ? (
+                <NeedsTwoStep />
+            ) : (
+                <Callout variant="warning">
+                    <Text>{t('The map cannot be shown in this browser')}</Text>
+                </Callout>
+            );
+
+        return filling ? <div className="grid h-full place-items-center p-6">{said}</div> : said;
     }
 
     return (
         // A wrapper, because the library's own styles set the map's position, and win over ours.
-        <div>
+        <div className={filling ? 'h-full' : ''}>
             <div
                 ref={element}
                 role="region"
                 aria-label={names?.[0] ?? t('Map of the datasets')}
-                className={`${height} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700`}
+                className={
+                    filling
+                        ? 'size-full'
+                        : `${height} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700`
+                }
             />
         </div>
     );

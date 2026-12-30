@@ -36,9 +36,11 @@ interface Props {
     map?: ReactNode;
     /** What stands first in the panel, and on a phone lies over the map. Put a `MenuButton` into it. */
     top?: ReactNode;
+    /** On a phone the map then stays in sight, above the page that scrolls beneath it. */
+    pinned?: boolean;
 }
 
-export default function AppLayout({ children, map, top }: Props) {
+export default function AppLayout({ children, map, top, pinned = false }: Props) {
     const { url, props } = usePage();
     const {
         name,
@@ -218,9 +220,19 @@ export default function AppLayout({ children, map, top }: Props) {
                     role="main"
                     className="relative isolate flex min-w-0 flex-col bg-white p-0! lg:grid lg:grid-cols-[26.25rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] dark:bg-zinc-800"
                 >
-                    <div className="absolute inset-x-0 top-0 z-20 p-3 lg:static lg:p-6 lg:pb-0">{top}</div>
+                    <div
+                        className={`absolute top-0 z-20 p-3 lg:static lg:p-6 lg:pb-0 ${pinned ? 'pin-map:fixed' : 'inset-x-0'}`}
+                    >
+                        {top}
+                    </div>
                     {/* Tall enough to reach the lower edge of the window, however little it holds. */}
-                    <div className="relative z-10 -mt-6 min-h-[calc(38svh+1.5rem)] rounded-t-2xl bg-white p-4 pt-5 shadow-[0_-4px_16px_rgb(0_0_0/0.12)] sm:p-6 lg:mt-0 lg:min-h-0 lg:rounded-none lg:pt-4 lg:shadow-none dark:bg-zinc-800">
+                    <div
+                        className={`relative bg-white p-4 pt-5 sm:p-6 lg:pt-4 dark:bg-zinc-800 ${
+                            pinned
+                                ? ''
+                                : 'z-10 -mt-6 min-h-[calc(38svh+1.5rem)] rounded-t-2xl shadow-[0_-4px_16px_rgb(0_0_0/0.12)] lg:mt-0 lg:min-h-0 lg:rounded-none lg:shadow-none'
+                        }`}
+                    >
                         {warning}
                         <InPanel value={true}>{children}</InPanel>
                     </div>
@@ -228,9 +240,14 @@ export default function AppLayout({ children, map, top }: Props) {
                     <div
                         // On a phone the page may cover what the keyboard has just reached.
                         onFocus={(event) => {
-                            if (!isBesideMap() && event.target.matches(':focus-visible')) window.scrollTo({ top: 0 });
+                            if (!pinned && !isBesideMap() && event.target.matches(':focus-visible'))
+                                window.scrollTo({ top: 0 });
                         }}
-                        className="map-ground sticky top-0 order-first h-[62svh] min-h-72 bg-zinc-100 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-dvh dark:bg-zinc-700"
+                        className={`map-ground order-first bg-zinc-100 ${
+                            pinned
+                                ? 'map-pinned relative z-10 h-[42svh] min-h-72 pin-map:sticky pin-map:top-0 lg:sticky lg:top-0'
+                                : 'sticky top-0 h-[62svh] min-h-72'
+                        } lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-dvh dark:bg-zinc-700`}
                     >
                         {map}
                     </div>
@@ -251,7 +268,7 @@ export function MenuButton() {
         <Sidebar.Toggle
             icon={Bars2Icon}
             aria-label={t('Open the menu')}
-            className="size-11 bg-white shadow-md lg:hidden dark:bg-zinc-800"
+            className="size-11 bg-white shadow-md lg:hidden print:hidden dark:bg-zinc-800"
         />
     );
 }

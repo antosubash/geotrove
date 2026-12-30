@@ -31,17 +31,19 @@ export interface BodyProps {
     maps: Record<string, MapVersion>;
     /** What is said under each photo, by its id. */
     photos: Record<string, PhotoAbout>;
+    /** On a page that the map fills: where the map goes, and `null` until that is there. */
+    stage?: HTMLElement | null;
 }
 
 /** All of a map, a story or a dashboard below its title, for its readers and for those who review it. */
-export default function PresentationBody({ readAt, kind, content, sources, maps, photos }: BodyProps) {
+export default function PresentationBody({ readAt, kind, content, sources, maps, photos, stage }: BodyProps) {
     const layers = mapLayers(content.layers ?? [], maps, sources);
 
     return (
         <>
             {content.summary && <Markdown text={content.summary} />}
             {kind === 'story' && (
-                <Story readAt={readAt} content={content} maps={maps} sources={sources} photos={photos} />
+                <Story readAt={readAt} content={content} maps={maps} sources={sources} photos={photos} stage={stage} />
             )}
             {kind === 'dashboard' && (
                 <Dashboard
@@ -52,7 +54,7 @@ export default function PresentationBody({ readAt, kind, content, sources, maps,
                     choice={content.choice}
                 />
             )}
-            {kind === 'map' && <ReadersMap layers={layers} view={content.view ?? null} />}
+            {kind === 'map' && <ReadersMap layers={layers} view={content.view ?? null} stage={stage} />}
 
             {sources.length > 0 && (
                 <section className="flex flex-col gap-3">

@@ -2,7 +2,7 @@
 
 mod support;
 
-use app::models::{DatasetVersion, Kind, Status, User};
+use app::models::{AgreedAccess, DatasetVersion, Kind, Status, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -57,6 +57,36 @@ async fn the_list_says_whose_each_dataset_is(app: Application) -> laravel::Resul
         .assert_inertia()
         .equals("datasets.0.owner", owner.name.as_str())
         .equals("datasets.0.is_owner", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_has_pictures_and_says_what_everyone_sees(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let mut dataset = dataset_of(&owner).await?;
+    let mut shown = version(&dataset, 1, Status::Ready, "a.tif").await?;
+    version(&dataset, 2, Status::Failed, "b.tif").await?;
+    let picture = format!("/versions/{}/picture", shown.id);
+
+    let page = app.get("/datasets").acting_as(&owner).await;
+    page.assert_inertia()
+        .equals("datasets.0.kind", "raster")
+        .equals("datasets.0.picture", picture)
+        .equals("datasets.0.is_public", false);
+
+    update!(dataset {
+        agreed_access: Some(AgreedAccess::Public)
+    })
+    .await?;
+    update!(shown {
+        withdrawn_at: Some(laravel::now())
+    })
+    .await?;
+    let page = app.get("/datasets").acting_as(&owner).await;
+    page.assert_inertia()
+        .equals("datasets.0.picture", None::<()>)
+        .equals("datasets.0.is_public", true);
 
     Ok(())
 }

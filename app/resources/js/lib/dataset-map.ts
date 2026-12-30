@@ -162,10 +162,13 @@ export async function createLayeredMap(
     layers: MapLayer[],
     {
         view,
+        clear,
         onEnded,
         onLayerEnded,
     }: {
         view?: MapVersion['bounds'];
+        /** As for `createDatasetMap`. */
+        clear?: PaddingOptions;
         onEnded: (reason: Ended) => void;
         onLayerEnded: (id: string, reason: Ended) => void;
     },
@@ -174,6 +177,7 @@ export async function createLayeredMap(
 
     return createMap(element, {
         view,
+        clear,
         layers,
         label: msg('Show the whole map'),
         onEnded,

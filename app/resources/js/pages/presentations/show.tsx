@@ -1,11 +1,12 @@
 import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import PresentationBody, { type BodyProps } from '@/components/PresentationBody';
 import ReviewState from '@/components/ReviewState';
 import Status from '@/components/Status';
 import TakeDown from '@/components/TakeDown';
-import AppLayout from '@/layouts/AppLayout';
+import AppLayout, { MenuButton } from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
 import { t } from '@/lib/i18n';
 import type { PresentationKind } from '@/lib/presentation';
@@ -42,8 +43,16 @@ export default function Show({
     const { status } = usePage().props;
     const { project } = presentation;
 
+    const [stage, setStage] = useState<HTMLElement | null>(null);
+    // A dashboard has more than its map, and a story may have none.
+    const hasStage = presentation.kind !== 'dashboard' && !!content.layers?.length;
+
     return (
-        <AppLayout>
+        <AppLayout
+            top={hasStage && <MenuButton />}
+            map={hasStage && <div ref={setStage} className="relative h-full" />}
+            pinned={presentation.kind === 'story'}
+        >
             <Head title={content.title} />
 
             <div className={`flex flex-col gap-6 ${presentation.kind === 'map' ? 'max-w-3xl' : 'max-w-6xl'}`}>
@@ -83,6 +92,7 @@ export default function Show({
                     sources={sources}
                     maps={maps}
                     photos={photos}
+                    stage={hasStage ? stage : undefined}
                 />
 
                 {(is_author || can_take_down) && (

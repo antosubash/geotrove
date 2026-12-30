@@ -1,7 +1,8 @@
-import { Badge, Button, Card, Heading, Input, Radio, Text } from '@fluxui-dev/react';
+import { Badge, Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
-import { Head, Link, usePage, useRemember } from '@inertiajs/react';
+import { Head, usePage, useRemember } from '@inertiajs/react';
 
+import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Status from '@/components/Status';
 import StorageUse, { type Storage } from '@/components/StorageUse';
 import AppLayout from '@/layouts/AppLayout';
@@ -19,11 +20,10 @@ const STATES = {
 /** A phone shows about five at a time, so a long list comes in parts. */
 const PART = 20;
 
-interface Listed {
-    id: string;
-    title: string;
-    owner: string;
+interface Listed extends ListedDataset {
     is_owner: boolean;
+    /** Everyone can open it, also without an account. */
+    is_public: boolean;
     state: keyof typeof STATES | null;
 }
 
@@ -118,29 +118,28 @@ export default function Index({ datasets, favourites, storage }: Props) {
                                     : tc(found.length, ':count found', ':count found')}
                             </Text>
                         )}
-                        <ul className="mt-3 flex flex-col gap-3">
-                            {found.slice(0, count).map((dataset) => (
-                                <li key={dataset.id}>
-                                    <Link href={`/datasets/${dataset.id}`} className="block">
-                                        <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                            <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                                            <Text className="wrap-anywhere">
-                                                {dataset.is_owner
-                                                    ? t('Yours')
-                                                    : onlyFavourites
-                                                      ? t('By :name', { name: dataset.owner })
-                                                      : t('Shared with you by :name', { name: dataset.owner })}
-                                            </Text>
-                                            {dataset.state && (
-                                                <Badge size="sm" color={STATES[dataset.state][1]} className="mt-2">
-                                                    {t(STATES[dataset.state][0])}
-                                                </Badge>
-                                            )}
-                                        </Card>
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
+                        <DatasetList
+                            className="mt-3"
+                            datasets={found.slice(0, count)}
+                            whose={(dataset) => {
+                                if (dataset.is_owner) return t('Yours');
+                                return onlyFavourites
+                                    ? t('By :name', { name: dataset.owner })
+                                    : t('Shared with you by :name', { name: dataset.owner });
+                            }}
+                            badges={({ is_public, state }) =>
+                                (is_public || state) && (
+                                    <div className="mt-1 flex flex-wrap gap-1">
+                                        {is_public && <Badge size="sm">{t('Public')}</Badge>}
+                                        {state && (
+                                            <Badge size="sm" color={STATES[state][1]}>
+                                                {t(STATES[state][0])}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                )
+                            }
+                        />
                         {found.length > count && (
                             <Button className="mt-4" onClick={() => setCount(count + PART)}>
                                 {t('Show more')}

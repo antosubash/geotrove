@@ -6,6 +6,7 @@ import Plain from '@/components/Plain';
 import ReviewState from '@/components/ReviewState';
 import SendForReview from '@/components/SendForReview';
 import AppLayout from '@/layouts/AppLayout';
+import { hiding } from '@/lib/hidden';
 import { msg, rich, t } from '@/lib/i18n';
 import { type PresentationKind, type Used, whyMissing } from '@/lib/presentation';
 import type { ProjectAccess } from '@/lib/project';
@@ -31,6 +32,8 @@ interface Props {
     project: { id: string; name: string } | null;
     projects: Project[];
     used: Used[];
+    /** The whole content that would be published. */
+    draft: unknown;
     /** The group of the institute that looks at what goes to everyone, if there is one. */
     reviewers: string | null;
     /** What the author has sent, and what became of it. */
@@ -44,7 +47,7 @@ const readers: Record<ProjectAccess, string> = {
     public: msg('Everyone will see it, also people without an account, with your name.'),
 };
 
-export default function Publish({ presentation, project, projects, used, reviewers, review }: Props) {
+export default function Publish({ presentation, project, projects, used, draft, reviewers, review }: Props) {
     const form = useForm({
         project: projects.some(({ id }) => id === project?.id) ? project!.id : '',
         confirmed: false,
@@ -80,6 +83,8 @@ export default function Publish({ presentation, project, projects, used, reviewe
                         <Plain>{presentation.title}</Plain>
                     </Text>
                 </div>
+
+                <HiddenTexts draft={draft} />
 
                 {presentation.published_at && (
                     <Text className="wrap-anywhere">
@@ -174,6 +179,26 @@ export default function Publish({ presentation, project, projects, used, reviewe
                 </div>
             </form>
         </AppLayout>
+    );
+}
+
+/** The editor shows these characters no more than readers would see them, and an assistant may have written them. */
+function HiddenTexts({ draft }: { draft: unknown }) {
+    const texts = hiding(draft);
+    if (texts.length === 0) {
+        return null;
+    }
+
+    return (
+        <Callout variant="warning" heading={t('Some texts hold characters that are not visible')}>
+            <ul className="flex flex-col gap-2">
+                {texts.map((text, index) => (
+                    <li key={index}>
+                        <Plain>{text}</Plain>
+                    </li>
+                ))}
+            </ul>
+        </Callout>
     );
 }
 

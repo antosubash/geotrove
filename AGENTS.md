@@ -34,6 +34,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People mark datasets as favourites and find them again in their list of datasets.
 - Owners see how often their datasets were opened and downloaded in each month, everyone sees the totals of public ones, and administrators those of the whole system.
 - On the page of a dataset with a map, that map fills the screen, and each long part beside it is a line that opens.
+- The map of a published map or story fills the screen too. On a phone, that of a story stays above its text.
 - The start page has the search and pictures of the newest public datasets, in front of a picture of the terrain around Krems.
 - A dataset page says what the file holds: coordinate system, resolution or columns, size and upload date.
 - A running upload can be cancelled, which removes what was stored.
@@ -49,7 +50,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Uploaded files are converted for the map.
 - A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead of a shapefile.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
-- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. The catalog and the start page show them.
+- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. The catalog, the start page, projects and the list of datasets show them.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
 - A CSV or Parquet file with columns of longitude and latitude becomes points, and the dataset page names the two columns.
@@ -64,6 +65,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Scripts make, change and publish maps, stories and dashboards through [the API](docs/api.md#maps-stories-and-dashboards) and the command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
+- There they also read the maps, stories and dashboards that everyone sees, and prepare drafts that only the person can publish.
 - What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.
 - The API and the MCP server answer questions about the rows of vector files, and give the values of a raster at a place.
 - People group datasets in projects with members, and owners of a project open it to its members or to everyone.
@@ -104,6 +106,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A published story or dashboard shows numbers, bars and lines from the rows of a dataset, each with a table of the same numbers.
 - The author of a dashboard adds numbers, charts, texts and a map as tiles, orders them and gives each half or the full width; readers see them in that order, also on a phone and on paper.
 - The author of a dashboard offers readers one choice of up to 20 values, such as countries, which narrows its charts and map together and stays in the address.
+- The author of a story or a dashboard chooses which rows a chart counts, and its readers see which.
 - The text of a map may use headings, bold, italics, lists and links.
 - Someone writes a story: sections with a text, a chart and a view of its one map. Readers scroll through them and the map follows, on a phone too.
 - A section of a story can show a photo of a collection, with its licence and credit. Each reader gets only the photos that they can open and that nothing hides.
