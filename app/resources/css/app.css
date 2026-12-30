@@ -106,8 +106,7 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
 @media (width < 40rem) and (height >= 36rem) {
     /* A field that is moved to with the keyboard comes to rest below the map, not under it. */
     html:has(.pinned-map) {
-        --under-map: 15rem;
-        scroll-padding-top: var(--under-map);
+        scroll-padding-top: 15rem;
     }
 
     /* The smaller map still has to hold a whole popup, above or below what was tapped. */
@@ -119,14 +118,13 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
 @media (width < 64rem) and (height >= 36rem) {
     html:has(.map-pinned) {
         /* The height of the map, and a little more. */
-        --under-map: max(44svh, 18.5rem);
-        scroll-padding-top: var(--under-map);
+        scroll-padding-top: max(44svh, 19rem);
     }
 }
 
 /* What lies on such a map is in sight already: the page must not scroll back when the keyboard gets there. */
-:is(.pinned-map, .map-pinned) * {
-    scroll-margin-block: calc(-1 * var(--under-map, 0rem)) var(--under-map, 0rem);
+html:has(:is(.pinned-map, .map-pinned):focus-within) {
+    scroll-padding-top: 0;
 }
 
 /* The map that fills the window. Its buttons fit a finger, and follow the theme. */
