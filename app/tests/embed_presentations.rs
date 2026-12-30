@@ -201,3 +201,19 @@ async fn the_page_offers_the_lines_only_for_one_that_is_for_everyone(app: Applic
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_chart_says_why_not_in_the_language_of_the_frame(app: Application) -> laravel::Result<()> {
+    let it = case(&app).await?;
+    open(&it.people, Some(AgreedAccess::Public), None).await?;
+
+    let refused = app
+        .get(format!("{}?choice=none&lang=de", chart(&it.made)))
+        .header("accept", "application/json")
+        .await;
+
+    refused.assert_status(422);
+    assert_eq!(refused.json()["message"], "Dieser Wert kann nicht gewählt werden.");
+
+    Ok(())
+}

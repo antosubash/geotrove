@@ -30,7 +30,7 @@ fn anyone() -> Visitor {
 }
 
 /// Puts the frame in the language that its address names, or else in that of the institute.
-async fn set_language(request: &Request) -> laravel::Result<()> {
+pub(super) async fn set_language(request: &Request) -> laravel::Result<()> {
     let asked = request.query::<Wanted>().await?.lang;
     let language = match asked.as_deref().and_then(Language::from_code) {
         Some(language) => language,
@@ -131,6 +131,7 @@ pub async fn values(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
+    set_language(&request).await?;
     let asker = format!("network:{}", request.ip_network());
 
     page_values::read(&anyone(), &asker, asked, files, request).await

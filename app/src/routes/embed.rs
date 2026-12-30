@@ -4,8 +4,9 @@ use laravel::prelude::*;
 use crate::http::handlers::{charts, embed};
 use crate::http::middleware::{framed_anywhere, limit_public_photos};
 
-/// The map of a public dataset, and maps, stories and dashboards for everyone, for websites elsewhere to show in a frame. Like `/public`, it has no session, sets no
-/// cookie and looks at no token: everyone gets what a guest gets. So `require_two_step` has nobody to stop here.
+/// The map of a public dataset, and maps, stories and dashboards for everyone, for websites elsewhere to show in a
+/// frame. Like `/public`, it has no session, sets no cookie and looks at no token: everyone gets what a guest
+/// gets. So `require_two_step` has nobody to stop here.
 pub fn routes(route: &mut Router) {
     route.prefix("/embed").middleware(framed_anywhere).group(|route| {
         route.get("/datasets/{dataset}", embed::show);
