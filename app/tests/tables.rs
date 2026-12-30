@@ -9,6 +9,7 @@ use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::assistants::token;
+use support::mcp::call;
 use support::presentations::{draft_by, save};
 use support::table::table_version;
 use support::{dataset_of, user};
@@ -189,6 +190,61 @@ async fn what_opens_with_a_table_is_said_without_a_map(app: Application) -> lara
 
     let opening = serde_json::to_value(openness::opening(&dataset).await?)?;
     assert_eq!(opening["versions"][0]["has_map"], false);
+
+    Ok(())
+}
+
+/// A script and an assistant get from a table what they get from a vector file, apart from maps.
+#[laravel::test]
+async fn programs_and_assistants_find_a_table_and_ask_about_its_rows(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (mut dataset, version) = table_of(&app, &ada).await?;
+    update!(dataset {
+        open_to_assistants: true
+    })
+    .await?;
+    let (d, v) = (dataset.id, version.id);
+    let summary = json!({ "summaries": [{ "of": "sum", "column": "people" }] });
+
+    let script = token(&ada, Holder::Script).await?;
+    let script = script.plain_text();
+    let shown: Value = app.get(format!("/api/datasets/{d}")).token(script).await.json();
+    assert_eq!(shown["version"]["kind"], "table", "{shown}");
+    let rows: Value = app
+        .post(format!("/api/versions/{v}/rows"))
+        .json(json!({}))
+        .token(script)
+        .await
+        .json();
+    assert_eq!(rows["rows"].as_array().map(Vec::len), Some(3), "{rows}");
+    let sums: Value = app
+        .post(format!("/api/versions/{v}/summary"))
+        .json(summary.clone())
+        .token(script)
+        .await
+        .json();
+    assert_eq!(sums["groups"][0]["summaries"], json!([23]), "{sums}");
+
+    let assistant = token(&ada, Holder::Assistant).await?;
+    let secret = assistant.plain_text();
+    let found = call(&app, secret, "find_datasets", json!({ "kind": "table" })).await;
+    assert_eq!(found["structuredContent"]["datasets"][0]["id"], json!(d), "{found}");
+    let described = call(&app, secret, "get_dataset", json!({ "dataset_id": d })).await;
+    let file = &described["structuredContent"]["version"]["file"];
+    assert_eq!(file["layers"][0]["columns"][1]["name"], "people", "{described}");
+    let rows = call(&app, secret, "read_rows", json!({ "dataset_id": d })).await;
+    assert_eq!(
+        rows["structuredContent"]["rows"].as_array().map(Vec::len),
+        Some(3),
+        "{rows}"
+    );
+    let asked = json!({ "dataset_id": d, "question": summary });
+    let sums = call(&app, secret, "summarise_rows", asked).await;
+    assert_eq!(
+        sums["structuredContent"]["groups"][0]["summaries"],
+        json!([23]),
+        "{sums}"
+    );
 
     Ok(())
 }
