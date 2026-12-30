@@ -20,7 +20,7 @@ export default function MapPicture({
 
     return (
         <div
-            className={`grid place-items-center overflow-hidden bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300 ${className}`}
+            className={`grid grid-rows-[100%] place-items-center overflow-hidden bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300 ${className}`}
         >
             {src && !failed ? (
                 <img

@@ -60,11 +60,17 @@ async fn what_is_published_has_the_picture_of_a_layer_that_the_reader_gets(app: 
         { "id": "b", "version_id": above.id },
         { "id": "c", "version_id": below.id, "shown": false },
     ]);
-    published(&owner, &project, json!({ "title": "Two layers", "layers": layers })).await?;
+    let sections = json!([
+        { "id": "1", "text": "No map here." },
+        { "id": "2", "text": "Both.", "shown": ["a", "b"] },
+        { "id": "3", "text": "Later.", "shown": ["c"] },
+    ]);
+    let mut content = json!({ "title": "Two layers", "layers": layers, "sections": sections });
+    let mut story = published(&owner, &project, content.clone()).await?;
     let picture = |version: &DatasetVersion| format!("/versions/{}/picture", version.id);
     let url = format!("/projects/{}", project.id);
 
-    // The top one that is on the map.
+    // The top one of those that the first section with a map shows.
     app.get(&url)
         .acting_as(&owner)
         .await
@@ -75,6 +81,19 @@ async fn what_is_published_has_the_picture_of_a_layer_that_the_reader_gets(app: 
         .assert_inertia()
         .equals("presentations.data.0.picture", picture(&below));
     assert!(!guest.text().contains(&above.id.to_string()));
+
+    // A map has the top one of those that are on it.
+    content["sections"] = json!([]);
+    update!(story {
+        kind: PresentationKind::Map,
+        published: content,
+    })
+    .await?;
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("presentations.data.0.picture", picture(&above));
 
     Ok(())
 }

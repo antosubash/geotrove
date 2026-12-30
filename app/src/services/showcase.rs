@@ -11,7 +11,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::presentation::Content;
-use crate::models::{Dataset, DatasetVersion, Presentation, PresentationVersion, Project, Review};
+use crate::models::{Dataset, DatasetVersion, Presentation, PresentationKind, PresentationVersion, Project, Review};
 use crate::policies::Visitor;
 use crate::services::presentations;
 
@@ -20,9 +20,17 @@ const ON_A_DATASET: u64 = 20;
 /// The most that the owner of a project chooses from, the newest first.
 const TO_CHOOSE: u64 = 50;
 
-/// `content` is what the visitor gets, so that the address of the picture is of a dataset that they may open.
+/// `content` is what the visitor gets, or a draft for whoever writes it: the address of the picture names a version.
 fn entry(presentation: &Presentation, content: &Content) -> Value {
-    let top = content.layers.iter().rev().find(|layer| layer.shown);
+    let layers = || content.layers.iter().rev();
+    let top = match presentation.kind {
+        // Each section says which layers it shows.
+        PresentationKind::Story => content
+            .sections
+            .iter()
+            .find_map(|section| layers().find(|layer| section.shown.contains(&layer.id))),
+        _ => layers().find(|layer| layer.shown),
+    };
 
     json!({
         "id": presentation.id,
