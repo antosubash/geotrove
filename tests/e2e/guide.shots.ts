@@ -3,13 +3,19 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
-import { root } from './accounts.ts';
+import { account, root } from './accounts.ts';
 import { archiveOf } from './photos.ts';
 
 const pictures = `${root}docs/guide/images/`;
-const password = 'a long password for the guide';
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
+
+/** An account with a name and address that read well in a picture. */
+async function register(browser: Browser, first: string) {
+    const made = await account(browser, `${first} Example`, `${first.toLowerCase()}@example.org`);
+    await made.page.setViewportSize(DESKTOP.viewport);
+    return made;
+}
 
 const inside = (service: string, ...command: string[]) =>
     execFileSync('docker', ['compose', 'exec', '-T', service, ...command], { cwd: root });
@@ -28,20 +34,6 @@ async function shot(page: Page, name: string) {
         scale: phone ? 'device' : 'css',
         animations: 'disabled',
     });
-}
-
-async function register(browser: Browser, first: string) {
-    const page = await (await browser.newContext(DESKTOP)).newPage();
-    const email = `${first.toLowerCase()}@example.org`;
-    await page.goto('/register');
-    await page.getByLabel('Name').fill(`${first} Example`);
-    await page.getByLabel('Email address').fill(email);
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByLabel('Confirm password', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page).not.toHaveURL(/\/register/);
-    sql(`update users set email_verified_at = now() where email = '${email}'`);
-    return { page, email };
 }
 
 /** A phone of the same person. */

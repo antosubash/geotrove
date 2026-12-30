@@ -48,4 +48,4 @@ Scripts and AI assistants use an access token, which you create under **Access t
 
 **For an AI assistant, choose An AI assistant.** It then reads only public datasets and those whose owner switched on **AI assistants may read this**, and changes to what others can see are refused or wait for you to confirm them. A token for **A script** sees what you can, and changes it if you let it: never give one to an assistant. What an assistant reads goes to the company that runs it. See [the API](../api.md) and [the command line tool](../cli.md).
 
-On the page of one of your datasets, **AI assistants** lets assistants read it. What an assistant wants to share, publish or delete waits under **To confirm** in the menu until you agree.
+On the page of one of your datasets, **AI assistants** lets assistants read it. When an assistant that works through MCP proposes to share, publish or delete a dataset, the proposal waits under **To confirm** in the menu until you agree. It cannot publish or delete maps, stories and dashboards.

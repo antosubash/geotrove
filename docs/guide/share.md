@@ -2,7 +2,7 @@
 
 [All tasks](../guide.md)
 
-A new dataset is yours alone until you share it. All of this is on the dataset's page.
+A new dataset is yours alone until you share it. You share and publish a dataset on its page.
 
 ## Share with people and projects
 

@@ -31,4 +31,4 @@ On **Account**, **Send me emails about my data** turns off the emails about shar
 
 ## Close your account
 
-At the bottom of **Account**, **Close account**. It cannot be undone. You can do it once you own no dataset or project any more: delete them, or ask an administrator to give them to someone else.
+At the bottom of **Account**, **Close account**. It cannot be undone. You can do it once you own no dataset or project any more: delete them. An administrator can give a dataset to someone else, but not a project.

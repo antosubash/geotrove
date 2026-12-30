@@ -10,9 +10,8 @@ const run = Date.now();
 const password = 'a long password for this test';
 
 /** Registers in a browser of its own. The address is confirmed in the database, as no mail is sent. */
-export async function account(browser: Browser, name: string) {
+export async function account(browser: Browser, name: string, email = `${name}-${run}@example.com`) {
     const page = await (await browser.newContext()).newPage();
-    const email = `${name}-${run}@example.com`;
     await page.goto('/register');
     await page.getByLabel('Name').fill(name);
     await page.getByLabel('Email address').fill(email);

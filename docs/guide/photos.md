@@ -2,7 +2,7 @@
 
 [All tasks](../guide.md)
 
-Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. A program covers the faces and number plates that it finds. It can miss some, so check every photo: open the collection and press “Check the photos”. Say that a photo looks fine, withhold it, or press “Cover more” and draw over what the program has missed. The photo then has to be checked again. “Delete” removes a photo with its original for good. The other originals are deleted 30 days after the check, unless you turn on “Keep the originals” on the page of the collection. You get an email a week before; without it, nothing is deleted.
+To start a collection, open **Datasets**, choose **New dataset** and then **Photos**, and confirm that you may upload them. Photos are uploaded as a zip archive of JPEG files. They appear on a map where they were taken; those that do not say where can be placed on it by hand. A program covers the faces and number plates that it finds. It can miss some, so check every photo: open the collection and press “Check the photos”. Say that a photo looks fine, withhold it, or press “Cover more” and draw over what the program has missed. The photo then has to be checked again. “Delete” removes a photo with its original for good. The other originals are deleted 30 days after the check, unless you turn on “Keep the originals” on the page of the collection. You get an email a week before; without it, nothing is deleted.
 
 ## Reports about photos
 
