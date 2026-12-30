@@ -1,4 +1,4 @@
-import { Heading, Link } from '@fluxui-dev/react';
+import { Heading, Link } from '@/components/ui';
 
 import PresentationBody, { type BodyProps } from '@/components/PresentationBody';
 import type { PresentationKind } from '@/lib/presentation';
@@ -14,7 +14,8 @@ export default function EmbeddedPresentation({ presentation, title, link, ...bod
     return (
         <main className="flex min-h-dvh flex-col gap-4 p-3">
             <Heading size="lg" level={1} className="wrap-anywhere">
-                <Link href={link} target="_blank" rel="noopener">
+                {/* As heavy as the heading that it is. */}
+                <Link href={link} target="_blank" rel="noopener" className="font-bold">
                     {title}
                 </Link>
             </Heading>

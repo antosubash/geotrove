@@ -1,7 +1,7 @@
 /** A story for its readers: the text scrolls, and its one map follows the section that is read. */
 
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/16/solid';
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

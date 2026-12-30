@@ -1,4 +1,4 @@
-import { Heading } from '@fluxui-dev/react';
+import { Heading } from '@/components/ui';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 

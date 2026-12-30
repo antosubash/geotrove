@@ -1,6 +1,6 @@
 /** The datasets of a map, a story or a dashboard on one map. */
 
-import { Callout, Text } from '@fluxui-dev/react';
+import { Callout, Text } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';

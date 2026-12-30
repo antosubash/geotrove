@@ -1,4 +1,4 @@
-import { Heading, Link, Text } from '@fluxui-dev/react';
+import { Heading, Link, Text } from '@/components/ui';
 
 import Dashboard from '@/components/Dashboard';
 import Markdown from '@/components/Markdown';

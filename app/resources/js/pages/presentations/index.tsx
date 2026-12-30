@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
+import { Button, Heading, Input, Radio, Text } from '@/components/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import PagesOfList, { type Paginator } from '@/components/PagesOfList';

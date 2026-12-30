@@ -1,4 +1,4 @@
-import { Button, Heading, Table, Text } from '@fluxui-dev/react';
+import { Button, Heading, Table, Text } from '@/components/ui';
 import { lazy, Suspense, useEffect, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
