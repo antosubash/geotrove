@@ -46,6 +46,8 @@ pub enum Format {
     Csv,
     Parquet,
     Netcdf,
+    Xlsx,
+    Ods,
 }
 
 impl Format {
@@ -58,6 +60,8 @@ impl Format {
             Self::Csv => "CSV file",
             Self::Parquet => "Parquet file",
             Self::Netcdf => "NetCDF file",
+            Self::Xlsx => "Excel spreadsheet",
+            Self::Ods => "OpenDocument spreadsheet",
         };
         Failure::refused(format!("This file is damaged or is not a {name}"))
     }
@@ -72,6 +76,8 @@ impl Format {
             Self::Csv => "source.csv",
             Self::Parquet => "source.parquet",
             Self::Netcdf => "source.nc",
+            Self::Xlsx => "source.xlsx",
+            Self::Ods => "source.ods",
         }
     }
 
@@ -102,6 +108,8 @@ impl Format {
             ],
             Self::Csv | Self::Parquet => TABLE_OPTIONS,
             Self::Netcdf => &["-if", "netCDF"],
+            // GDAL never opens a spreadsheet, and no driver has this name.
+            Self::Xlsx | Self::Ods => &["-if", "none"],
         }
     }
 }
@@ -120,7 +128,9 @@ pub fn find(tools: &Tools, format: Format) -> Result<Found, Failure> {
     // What a compressed file unpacks to, as far as that is believable.
     let unpacked = |claimed: u64| claimed.clamp(size, size.saturating_mul(MOST_EXPANSION));
     let (bytes, inputs) = match format {
-        Format::Geotiff | Format::Netcdf => return Err(std::io::Error::other("a raster is no vector file").into()),
+        Format::Geotiff | Format::Netcdf | Format::Xlsx | Format::Ods => {
+            return Err(std::io::Error::other("this format makes no map").into());
+        }
         Format::Gpkg | Format::Geojson => (size.saturating_mul(5), vector::inputs(tools, format, &source, &[])?),
         Format::Shapefile => {
             let archive: Archive = tools.read(format, &[reader::SHAPEFILES, &source])?;

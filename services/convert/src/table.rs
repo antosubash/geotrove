@@ -49,6 +49,12 @@ pub struct Layer<'a> {
     pub crs: Option<Value>,
 }
 
+/// The room that a table without shapes may take, from the text of its values and names and the places it has for
+/// values.
+pub fn room(text: u64, cells: u64) -> u64 {
+    text.saturating_mul(2).saturating_add(cells.saturating_mul(10))
+}
+
 /// The name of the table of layer `number` of the map, in `work/`.
 pub fn name(number: usize) -> String {
     format!("table-{number}.parquet")

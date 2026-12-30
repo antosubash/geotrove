@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::formats::Format;
 use crate::reader::{self, archive::Member};
 use crate::sandbox::{Ended, Finished, Sandbox};
+use crate::spreadsheet;
 use crate::{cover, features, formats, images, netcdf, plain, raster, table, vector};
 
 /// One hour less than the worker waits, so that the owner gets a reason.
@@ -161,6 +162,10 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
         }
         Kind::Vector => {
             let format = format.unwrap_or(Format::Gpkg);
+            if matches!(format, Format::Xlsx | Format::Ods) {
+                tools.wait_for_space(spreadsheet::plan(&tools, format)?)?;
+                return spreadsheet::convert(&tools, format);
+            }
             // Columns that the owner chose are meant to make points, or to say why not.
             if order.or_table
                 && order.coordinates.is_none()

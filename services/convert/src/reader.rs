@@ -9,6 +9,7 @@ pub mod geoparquet;
 mod parquet;
 pub mod photos;
 mod rows;
+pub mod spreadsheet;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::formats::Format;
 use crate::job::{Failure, Tools};
+use crate::table;
 
 /// Where the sandbox sees this program.
 pub const PROGRAM: &str = "/geotrove-convert";
@@ -39,6 +41,8 @@ pub const PARQUET_TABLE: &str = "parquet-table";
 pub const PARQUET_ANY_SIZE: &str = "parquet-any-size";
 pub const CSV_PLAIN: &str = "csv-plain";
 pub const PARQUET_PLAIN: &str = "parquet-plain";
+pub const SHEETS_SIZE: &str = "sheets-size";
+pub const SHEETS: &str = "sheets";
 pub const CSV_COLUMNS: &str = "csv-columns";
 pub const PARQUET_COLUMNS: &str = "parquet-columns";
 /// Before a command: the two columns after it hold longitude and latitude, whatever they are called.
@@ -226,6 +230,8 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [PARQUET_TABLE, source, table] => answer(parquet::table(source, table)),
         [CSV_PLAIN, source, table] => answer(csv::plain(source, table)),
         [PARQUET_PLAIN, source, table] => answer(parquet::plain(source, table)),
+        [SHEETS_SIZE, source] => answer(spreadsheet::measure(source)),
+        [SHEETS, source] => answer(spreadsheet::tables(source, table::name)),
         [CSV_COLUMNS, source] => answer(csv::columns(source)),
         [PARQUET_COLUMNS, source] => answer(parquet::names_of(source)),
         [GPKG_TABLE, copy, spec, table] => answer(geopackage::read(copy, spec, table)),

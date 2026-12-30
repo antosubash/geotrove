@@ -17,6 +17,20 @@ A CSV or Parquet file without places becomes a **table**: a dataset with columns
 
 The rows are in `derived/{version}/table-0.parquet`. `layers` is a list, so that one upload can hold several tables later.
 
+## Spreadsheets
+
+Excel (`.xlsx`) and OpenDocument (`.ods`) files are read by the converter with `calamine`, never by GDAL.
+
+- Each sheet with a value is one table, under the name of the sheet. Hidden sheets are left out. The original holds them all the same.
+- The first row with a value names the columns. A title or notes above the names are passed over only where they look like that: within the first 20 rows, rows of one cell each, then at least three words, then a row of several values. Otherwise the title names a column, and no row is lost. A single named column above rows of three words would be taken for a title.
+- A formula without a stored value, and a cell that shows an error, are empty. Fractions of a second are kept.
+- An `.ods` file is read whole, so a very large one is refused for memory, and one with a sheet that reaches row 1,048,576 for its rows. `.xlsx` is read row by row. The `.ods` reader drops columns past 16,384, which no spreadsheet program writes.
+- Reading is stopped after 20 minutes.
+- A cell with more than 32,767 characters is refused, and a file that stands for more than 100 million cells or 256 MB of text, or a hundred times its own size if that is more.
+- The types come from the cells, so a code that is typed as text stays one. A column that mixes types is text.
+- A spreadsheet makes no map, also if it has columns of longitude and latitude.
+- At most 100 sheets and 1999 columns. The converter job sends `"format": "xlsx"` or `"ods"` with `"kind": "vector"`, and gets `"kind": "table"` with one layer for each sheet.
+
 ## Order of the pull requests
 
 Each leaves `main` ready to release.

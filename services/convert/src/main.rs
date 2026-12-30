@@ -14,6 +14,7 @@ mod plain;
 mod raster;
 mod reader;
 mod sandbox;
+mod spreadsheet;
 mod table;
 mod values;
 mod vector;
