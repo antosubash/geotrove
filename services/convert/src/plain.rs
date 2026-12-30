@@ -23,7 +23,7 @@ pub struct Plan {
 pub fn plan(tools: &Tools, format: Format) -> Result<Option<Plan>, Failure> {
     let command = match format {
         Format::Csv => reader::CSV_SIZE,
-        _ => reader::PARQUET_SIZE,
+        _ => reader::PARQUET_ANY_SIZE,
     };
     let found: Measure = tools.read(format, &[command, &format!("/source/{}", format.source())])?;
     // Coordinate columns of which no row holds degrees are not places, but a file without rows says nothing.
@@ -52,8 +52,7 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Value, Failure> {
     }
 
     // For the owner to choose from, if these are places after all.
-    let mut names: Vec<String> = found.columns.iter().map(|(name, _)| name.clone()).collect();
-    formats::keep_choosable(&mut names);
+    let names = formats::choosable_columns(tools, plan.format)?;
     let columns: Vec<Value> = found
         .columns
         .iter()

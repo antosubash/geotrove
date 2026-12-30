@@ -258,6 +258,15 @@ pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure 
     if ![reader::NO_COORDINATES, NO_DEGREES].contains(&reason.as_str()) {
         return Failure::Refused(reason);
     }
+    match choosable_columns(tools, format) {
+        Ok(columns) if !columns.is_empty() => Failure::Unplaced { reason, columns },
+        Ok(_) => Failure::Refused(reason),
+        Err(failure) => failure,
+    }
+}
+
+/// The names from which an owner can choose columns of coordinates, or none if there is no choice.
+pub fn choosable_columns(tools: &Tools, format: Format) -> Result<Vec<String>, Failure> {
     let command = match format {
         Format::Csv => reader::CSV_COLUMNS,
         _ => reader::PARQUET_COLUMNS,
@@ -265,20 +274,10 @@ pub fn with_columns(tools: &Tools, format: Format, failure: Failure) -> Failure 
     let source = format!("/source/{}", format.source());
     let mut columns: Vec<String> = match tools.read(format, &[command, &source]) {
         Ok(columns) => columns,
-        // The file is to blame, so the reason stays without a choice. A fault of the system is tried again.
-        Err(Failure::Refused(_) | Failure::TooLarge) => Vec::new(),
-        Err(failure) => return failure,
+        // The file is to blame, so there is no choice. A fault of the system is tried again.
+        Err(Failure::Refused(_) | Failure::TooLarge) => return Ok(Vec::new()),
+        Err(failure) => return Err(failure),
     };
-    keep_choosable(&mut columns);
-    if (2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
-        Failure::Unplaced { reason, columns }
-    } else {
-        Failure::Refused(reason)
-    }
-}
-
-/// Leaves the names from which an owner can choose columns of coordinates.
-pub fn keep_choosable(columns: &mut Vec<String>) {
     // A name with a zero byte cannot be given back to a program, and of equal names only one can be chosen.
     let mut seen = HashSet::new();
     columns.retain(|name| {
@@ -287,6 +286,10 @@ pub fn keep_choosable(columns: &mut Vec<String>) {
             && !name.contains('\0')
             && seen.insert(name.clone())
     });
+    if !(2..=MOST_COLUMNS_TO_CHOOSE).contains(&columns.len()) {
+        columns.clear();
+    }
+    Ok(columns)
 }
 
 /// Turns a CSV or GeoParquet upload into a table of text in `work/`, which GDAL reads.

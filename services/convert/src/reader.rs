@@ -35,6 +35,8 @@ pub const CSV: &str = "csv";
 pub const PARQUET: &str = "parquet";
 pub const CSV_TABLE: &str = "csv-table";
 pub const PARQUET_TABLE: &str = "parquet-table";
+/// As `PARQUET_SIZE`, also of a file without places.
+pub const PARQUET_ANY_SIZE: &str = "parquet-any-size";
 pub const CSV_PLAIN: &str = "csv-plain";
 pub const PARQUET_PLAIN: &str = "parquet-plain";
 pub const CSV_COLUMNS: &str = "csv-columns";
@@ -213,7 +215,8 @@ pub fn run(args: &[String]) -> io::Result<()> {
         [UNPACK_MAP, source, folder] => answer(archive::unpack(source, folder)),
         [UTF_8, table] => answer(is_utf8(table)),
         [CSV_SIZE, source] => answer(csv::measure(source)),
-        [PARQUET_SIZE, source] => answer(parquet::measure(source)),
+        [PARQUET_SIZE, source] => answer(parquet::measure(source, false)),
+        [PARQUET_ANY_SIZE, source] => answer(parquet::measure(source, true)),
         [CSV, source, table] => answer(csv::read(source, table, false)),
         [PARQUET, source, table] => answer(parquet::read(source, table, false)),
         [CSV, source, table, NUMBERED] => answer(csv::read(source, table, true)),

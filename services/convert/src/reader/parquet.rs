@@ -315,7 +315,11 @@ pub fn plain(source: &str, table: &str) -> Result<Table, Refusal> {
     let file = open(source)?;
     let (_, columns) = columns(&file, None)?;
     let (kept, described) = kept(&file, &columns);
-    let described_columns = kept
+    if kept.is_empty() {
+        return Err(refuse(NO_COORDINATES));
+    }
+    // Every column of the original, also one that the table cannot hold.
+    let described_columns = columns
         .iter()
         .map(|column| (column.name.clone(), column.kind.to_owned()))
         .collect();
@@ -373,8 +377,9 @@ fn columns(
 }
 
 /// Reads all rows without writing them, to know how much room the table needs.
-pub fn measure(source: &str) -> Result<Measure, Refusal> {
-    let (table, bytes, has_places) = walk(source, None, false)?;
+/// Counts the rows. With `any`, also of a file without places, which becomes a table and no map.
+pub fn measure(source: &str, any: bool) -> Result<Measure, Refusal> {
+    let (table, bytes, has_places) = walk(source, None, false, any)?;
     let rows: u64 = table.rows.try_into().map_err(damaged)?;
     let skipped = table.skipped.map_or(Ok(0), u64::try_from).map_err(damaged)?;
     Ok(Measure {
@@ -387,15 +392,15 @@ pub fn measure(source: &str) -> Result<Measure, Refusal> {
 }
 
 pub fn read(source: &str, table: &str, numbered: bool) -> Result<Table, Refusal> {
-    Ok(walk(source, Some(table), numbered)?.0)
+    Ok(walk(source, Some(table), numbered, false)?.0)
 }
 
 /// Goes through the file, and gives what it holds, the size of its text and whether it has places. A table for
-/// the map cannot be written without them.
-fn walk(source: &str, table: Option<&str>, numbered: bool) -> Result<(Table, u64, bool), Refusal> {
+/// the map cannot be written without them, and without `any` such a file is refused before it is read.
+fn walk(source: &str, table: Option<&str>, numbered: bool, any: bool) -> Result<(Table, u64, bool), Refusal> {
     let file = open(source)?;
     let geo = geo_of(&file)?;
-    if geo.is_none() && table.is_some() {
+    if geo.is_none() && !any {
         return Err(refuse(NO_COORDINATES));
     }
     let (shapes, columns) = columns(&file, geo.as_ref())?;

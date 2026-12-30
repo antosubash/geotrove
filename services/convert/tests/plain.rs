@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use arrow_array::{ArrayRef, Date32Array, Int64Array, StringArray};
+use arrow_array::{ArrayRef, BinaryArray, Date32Array, Int64Array, StringArray};
 use serde_json::{Value, json};
 use support::{Attempt, Converter, written};
 
@@ -151,4 +151,64 @@ fn a_table_of_many_short_rows_fits_in_the_room_it_asks_for() {
 
     let taken = fs::metadata(attempt.output("table-0.parquet")).unwrap().len();
     assert!(taken < size["bytes"].as_u64().unwrap(), "{taken} {size}");
+}
+
+fn texts(values: &[&str]) -> ArrayRef {
+    Arc::new(StringArray::from(values.to_vec()))
+}
+
+fn bytes(values: &[&[u8]]) -> ArrayRef {
+    Arc::new(BinaryArray::from(values.to_vec()))
+}
+
+/// As before tables: from the names of the columns alone, without reading the rows or asking for room.
+#[test]
+fn a_parquet_file_without_places_is_refused_at_once_without_the_order() {
+    let converter = Converter::start();
+    let columns: [(&str, ArrayRef); 2] = [("name", texts(&["a"])), ("code", texts(&["b"]))];
+    let attempt = offer(&converter, &written("plain-refused.parquet", columns, None), json!({}));
+    let result = attempt.result();
+
+    assert_eq!(result["reason"], NO_COORDINATES);
+    assert_eq!(result["columns"], json!(["name", "code"]));
+    assert!(!attempt.has("size.json"));
+}
+
+/// The owner chooses by the names that the file has, not by those that the table gives them.
+#[test]
+fn the_columns_to_choose_from_are_those_of_the_file() {
+    let converter = Converter::start();
+    let columns: [(&str, ArrayRef); 4] = [
+        ("Pos", texts(&["a"])),
+        ("pos", texts(&["b"])),
+        ("east", bytes(&[b"15"])),
+        ("n", Arc::new(Int64Array::from(vec![1]))),
+    ];
+    let meta = or_table(&converter, &written("plain-names.parquet", columns, None)).meta();
+
+    assert_eq!(meta["columns"], json!(["Pos", "pos", "east", "n"]));
+    assert_eq!(
+        meta["layers"][0]["source"]["columns"],
+        json!([
+            {"name": "Pos", "type": "String"},
+            {"name": "pos_2", "type": "String"},
+            {"name": "east", "type": "Binary"},
+            {"name": "n", "type": "Integer64"},
+        ])
+    );
+}
+
+#[test]
+fn a_single_column_offers_no_choice() {
+    let converter = Converter::start();
+    let meta = or_table(&converter, &file("single.csv", "name\nKrems\n")).meta();
+    assert_eq!(meta["columns"], json!([]));
+}
+
+#[test]
+fn a_file_of_binary_columns_alone_has_no_table() {
+    let converter = Converter::start();
+    let columns: [(&str, ArrayRef); 1] = [("blob", bytes(&[b"x"]))];
+    let result = or_table(&converter, &written("plain-blob.parquet", columns, None)).result();
+    assert_eq!(result["reason"], NO_COORDINATES);
 }
