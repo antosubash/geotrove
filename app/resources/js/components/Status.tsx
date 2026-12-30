@@ -1,4 +1,4 @@
-import { Callout } from '@fluxui-dev/react';
+import { Callout } from '@/components/ui';
 import { useEffect, useState } from 'react';
 
 interface Props {

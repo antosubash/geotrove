@@ -1,4 +1,4 @@
-import { Button, Input, Text } from '@fluxui-dev/react';
+import { Button, Input, Text } from '@/components/ui';
 import { useState } from 'react';
 
 import { copyText } from '@/lib/copy';

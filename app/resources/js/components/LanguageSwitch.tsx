@@ -1,4 +1,4 @@
-import { Select } from '@fluxui-dev/react';
+import { Select } from '@/components/ui';
 import { router } from '@inertiajs/react';
 
 import { currentLanguage, t } from '@/lib/i18n';

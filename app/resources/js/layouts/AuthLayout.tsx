@@ -1,4 +1,4 @@
-import { Card, Heading, Link, Text } from '@fluxui-dev/react';
+import { Card, Heading, Link, Text } from '@/components/ui';
 import type { ReactNode } from 'react';
 
 import LanguageSwitch from '@/components/LanguageSwitch';
