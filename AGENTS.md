@@ -62,6 +62,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Scripts make, change and publish maps, stories and dashboards through [the API](docs/api.md#maps-stories-and-dashboards) and the command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
+- There they also read the maps, stories and dashboards that everyone sees, and prepare drafts that only the person can publish.
 - What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.
 - The API and the MCP server answer questions about the rows of vector files, and give the values of a raster at a place.
 - People group datasets in projects with members, and owners of a project open it to its members or to everyone.

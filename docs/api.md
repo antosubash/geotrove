@@ -241,7 +241,7 @@ What an assistant reads goes to the company that runs it. So a token for an AI a
 
 ## The MCP server
 
-AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets, and ask about their data, at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
+AI assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can find, describe, look at, create and edit datasets, ask about their data, and prepare maps, stories and dashboards, at `/mcp`. The assistant must be able to send a token. Web and phone chat apps that need a sign-in of their own do not work yet.
 
 1. Create a token for an AI assistant, as above. It needs the right to make changes for `create_dataset` and everything below it in the table.
 2. Add the server to the assistant. In Claude Code:
@@ -268,6 +268,12 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `publish_dataset` | Proposes to make a dataset public. You choose another level, a project or a date on the page. |
 | `delete_dataset` | Proposes to delete a dataset. |
 | `check_proposal` | Says whether you have confirmed or declined what it proposed. |
+| `find_presentations` | Finds the maps, stories and dashboards that everyone sees, and the drafts that it may read, 20 per page. |
+| `get_presentation` | Gives what is published for everyone, or a draft that it may read. |
+| `create_presentation` | Starts a draft, up to 30 an hour together with new datasets, and gives the page where you publish it. |
+| `edit_presentation` | Changes a draft that it may read. What is published stays until you publish again. |
+
+For maps, stories and dashboards, [the rules above](#maps-stories-and-dashboards) hold. No tool publishes, takes down or deletes one.
 
 A proposal changes nothing. The assistant gives you a link to a page that shows exactly what would happen, and there you confirm or decline it. **To confirm** in the menu lists what waits for you. A proposal ends after a day, or when you end the token. It never waits in the API or the command line tool.
 

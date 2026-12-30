@@ -108,5 +108,36 @@
             "dataset_id": "{dataset}",
             "place": { "longitude": 15.6, "latitude": 48.4 }
         }
+    },
+    "find_presentations": {
+        "right": "none",
+        "presentation": true,
+        "send": {}
+    },
+    "get_presentation": {
+        "right": "none",
+        "presentation": true,
+        "send": {
+            "presentation_id": "{presentation}"
+        }
+    },
+    "create_presentation": {
+        "right": "none",
+        "presentation": true,
+        "write": true,
+        "send": {
+            "kind": "map",
+            "content": { "title": "Rivers" }
+        }
+    },
+    "edit_presentation": {
+        "right": "none",
+        "presentation": true,
+        "write": true,
+        "send": {
+            "presentation_id": "{presentation}",
+            "revision": 0,
+            "content": { "title": "Rivers" }
+        }
     }
 }

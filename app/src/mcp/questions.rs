@@ -153,7 +153,7 @@ impl Geotrove {
 }
 
 /// A question can name many columns, so a refusal says which part it means, as the API does.
-fn with_place(error: laravel::Error) -> laravel::Error {
+pub(super) fn with_place(error: laravel::Error) -> laravel::Error {
     let Some(invalid) = error.downcast_ref::<InvalidInput>() else {
         return error;
     };
