@@ -35,7 +35,11 @@ export default function Checkbox({ label, description, error, className, ...prop
                     </BaseCheckbox.Indicator>
                 </BaseCheckbox.Root>
                 <div className="flex flex-col gap-2">
-                    <label id={`${id}-label`} htmlFor={`${id}-box`} className={cx(LABEL, 'cursor-pointer')}>
+                    <label
+                        id={`${id}-label`}
+                        htmlFor={`${id}-box`}
+                        className={cx(LABEL, props.disabled ? 'opacity-50' : 'cursor-pointer')}
+                    >
                         {label}
                     </label>
                     {description && (
