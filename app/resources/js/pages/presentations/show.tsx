@@ -52,6 +52,7 @@ export default function Show({
             top={hasStage && <MenuButton />}
             map={hasStage && <div ref={setStage} className="relative h-full" />}
             pinned={presentation.kind === 'story'}
+            quiet={presentation.kind === 'dashboard'}
         >
             <Head title={content.title} />
 

@@ -25,6 +25,8 @@ type PresentationMapProps = {
     height?: string;
     /** The map of a page that it fills. */
     filling?: boolean;
+    /** The map reaches the edges of a tile, which has a frame of its own. */
+    frameless?: boolean;
     /** For a second map on a page, which needs names of its own: of the map, and of what is moved in it. */
     names?: [string, string];
 };
@@ -32,7 +34,17 @@ type PresentationMapProps = {
 export type DrawnMap = Awaited<ReturnType<Loaded['createLayeredMap']>>;
 
 export default function PresentationMap(props: PresentationMapProps) {
-    const { layers, view, onLayerEnded, onZoom, onMap, height = 'h-[60dvh] min-h-72', filling, names } = props;
+    const {
+        layers,
+        view,
+        onLayerEnded,
+        onZoom,
+        onMap,
+        height = 'h-[60dvh] min-h-72',
+        filling,
+        frameless,
+        names,
+    } = props;
     const element = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ library: Loaded; map: DrawnMap }>();
     const [problem, setProblem] = useState<'two-step' | 'failed' | null>(null);
@@ -113,7 +125,7 @@ export default function PresentationMap(props: PresentationMapProps) {
                 className={
                     filling
                         ? 'size-full'
-                        : `${height} w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700`
+                        : `${height} w-full ${frameless ? '' : 'overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700'}`
                 }
             />
         </div>
