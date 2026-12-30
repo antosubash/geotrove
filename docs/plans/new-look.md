@@ -30,7 +30,7 @@ The steps run one after the other, because each one touches files that the next 
 - **Tab order follows the page:** menu, panel or sheet, then the map and its buttons.
 - **Buttons on a map** have a ground of their own, so they can be read on any data. They are at least 44 by 44 pixels.
 - **Both themes, both languages.** German texts are longer: no row of buttons or filters may rely on the English width.
-- **Flux stays.** The look comes from the variables in `app/resources/css/app.css` and from Flux components, not from copies of them.
+- **One source for the look.** It comes from the variables in `app/resources/css/app.css` and from the components in `app/resources/js/components/ui`, not from copies of them.
 - **An institute's name and logo** keep their place below those of Geotrove, also where the menu is narrow.
 
 ## Step 1: A picture of every dataset

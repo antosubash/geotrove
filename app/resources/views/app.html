@@ -6,13 +6,15 @@
 
         <script>
             (() => {
-                let saved;
-                try { saved = localStorage['flux.appearance']; } catch {}
+                // Light or dark as the system is set, also when that changes while the page is open.
                 const media = matchMedia('(prefers-color-scheme: dark)');
-                const dark = saved ? saved === 'dark' : media.matches;
-                const html = document.documentElement;
-                html.classList.toggle('dark', dark);
-                html.style.colorScheme = dark ? 'dark' : 'light';
+                const follow = () => {
+                    const html = document.documentElement;
+                    html.classList.toggle('dark', media.matches);
+                    html.style.colorScheme = media.matches ? 'dark' : 'light';
+                };
+                follow();
+                media.addEventListener('change', follow);
             })();
         </script>
 
