@@ -13,7 +13,7 @@ import { latestOnly } from '@/lib/latest-only';
 import { layerColour } from '@/lib/layer-colour';
 import { mapRequest } from '@/lib/map-requests';
 import { colourOf, layerStyle } from '@/lib/style';
-import type { Look, MapVersion } from '@/lib/dataset-map';
+import type { Only, Look, MapVersion } from '@/lib/dataset-map';
 
 /**
  * No tile is waited for longer than this. A change waits until every tile of the one before has ended, because a late
@@ -44,6 +44,7 @@ export interface Layer {
     shown: boolean;
     /** The layers of a vector file that are switched off. */
     off: ReadonlySet<string>;
+    only?: Only[] | undefined;
     scheme: string;
     /** The address of the tiles that the map asks for now. */
     url: string;
@@ -144,20 +145,32 @@ export function partsOf({
     version,
     opacity,
     off,
-}: Pick<Layer, 'source' | 'version' | 'opacity' | 'off'>): LayerSpecification[] {
+    only,
+}: Pick<Layer, 'source' | 'version' | 'opacity' | 'off' | 'only'>): LayerSpecification[] {
     const parts: LayerSpecification[] =
         version.kind === 'raster'
             ? // Pixels stay sharp, as they are in the file.
               [{ id: source, type: 'raster', source, paint: { 'raster-resampling': 'nearest' } }]
             : vectorParts(version, source);
 
-    return parts.map((part) => {
+    return parts.map((whole) => {
+        const part = narrow(whole, only);
         const faded = opacity < 1 ? fade(part, opacity) : part;
 
         return 'source-layer' in faded && off.has(faded['source-layer']!)
             ? ({ ...faded, layout: { ...faded.layout, visibility: 'none' } } as LayerSpecification)
             : faded;
     });
+}
+
+/** The part with the shapes that fit, if it draws a layer of the file that is narrowed. */
+function narrow(part: LayerSpecification, only: Only[] = []): LayerSpecification {
+    const fits = 'source-layer' in part ? only.find((one) => one.sourceLayer === part['source-layer']) : undefined;
+    if (!fits) return part;
+    const test = ['==', ['get', fits.column], fits.value];
+    const before = 'filter' in part ? part.filter : undefined;
+
+    return { ...part, filter: before ? ['all', before, test] : test } as LayerSpecification;
 }
 
 /** What each kind of part calls its opacity. */

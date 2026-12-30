@@ -33,21 +33,28 @@ interface Props {
     readAt?: string;
     /** The level of the heading of its title. */
     level?: 2 | 3;
+    /** The value that the reader chose on a dashboard. */
+    choice?: string | null;
 }
 
 /** A number, bars or a line from the rows of a dataset. Each loads on its own, and says itself if it cannot. */
-export default function Chart({ chart, kind, title, readAt, level = 3 }: Props) {
+export default function Chart({ chart, kind, title, readAt, level = 3, choice }: Props) {
     const [tries, setTries] = useState(0);
     // What is asked. An answer to anything else is not shown.
     // An author's chart is asked of the file, where neither its id nor the way the question is written matters.
-    const asking = JSON.stringify([readAt, readAt ? chart : [chart.version_id, questionKey(chart.question)], tries]);
+    const asking = JSON.stringify([
+        readAt,
+        readAt ? chart : [chart.version_id, questionKey(chart.question)],
+        tries,
+        choice,
+    ]);
     const [answered, setAnswered] = useState<{ to: string; asked: Asked }>();
     const asked = answered?.to === asking ? answered.asked : undefined;
 
     useEffect(() => {
         const left = new AbortController();
         // The chart as it is, not as it was compared.
-        void answerTo(chart, readAt, left.signal).then((found) => {
+        void answerTo(chart, readAt, left.signal, choice).then((found) => {
             if (!left.signal.aborted) setAnswered({ to: asking, asked: found });
         });
 

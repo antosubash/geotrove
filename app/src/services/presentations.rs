@@ -633,6 +633,7 @@ pub async fn forget_restored(versions: Vec<Uuid>) -> laravel::Result<()> {
                     UNION ALL SELECT jsonb_path_query(contents, '$[*].sections[*].chart.version_id')
                     UNION ALL SELECT jsonb_path_query(contents, '$[*].sections[*].photo.image_id')
                     UNION ALL SELECT jsonb_path_query(contents, '$[*].tiles[*].chart.version_id')
+                    UNION ALL SELECT jsonb_path_query(contents, '$[*].choice.version_id')
                 ) AS named (part)
                 WHERE part #>> '{{}}' IN ({...gone}))"
         )

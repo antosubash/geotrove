@@ -133,6 +133,47 @@ pub struct Content {
     /// Only of a dashboard.
     #[serde(default)]
     pub tiles: Vec<Tile>,
+    /// Only of a dashboard.
+    // Without one it is not written, so that the state which a review was asked for stays the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<Choice>,
+}
+
+/// One list of values that a reader chooses from, which narrows the charts and the shapes on the map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    pub values: Vec<String>,
+    /// The version that the values were picked from. Only who may open it gets the list.
+    pub version_id: Uuid,
+    #[serde(default)]
+    pub columns: Vec<ChoiceColumn>,
+}
+
+/// The column of one table that holds the same values as the list.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChoiceColumn {
+    pub version_id: Uuid,
+    /// Counted from 1, as in the question of a chart.
+    pub layer: usize,
+    pub column: String,
+}
+
+impl Choice {
+    /// The column that narrows the table of this layer, if one does. A question without a layer is about the only one.
+    pub fn column_of(&self, version_id: Uuid, layer: Option<usize>) -> Option<&str> {
+        let layer = layer.unwrap_or(1);
+        let column = self
+            .columns
+            .iter()
+            .find(|column| column.version_id == version_id && column.layer == layer);
+
+        column.map(|column| column.column.as_str())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -286,7 +327,11 @@ impl Content {
     pub fn versions(&self) -> BTreeSet<Uuid> {
         let of_layers = self.layers.iter().map(|layer| layer.version_id);
 
-        of_layers.chain(self.charts().map(|chart| chart.version_id)).collect()
+        let of_charts = self.charts().map(|chart| chart.version_id);
+        let of_choice = self.choice.iter().map(|choice| choice.version_id);
+
+        // The columns of a choice name no other versions than these.
+        of_layers.chain(of_charts).chain(of_choice).collect()
     }
 
     pub fn photos(&self) -> impl Iterator<Item = &Photo> {
@@ -316,6 +361,7 @@ impl Content {
             .chain(tiles)
             .chain(self.charts().map(|chart| &chart.id))
             .chain(self.photos().map(|photo| &photo.id))
+            .chain(self.choice.iter().map(|choice| &choice.id))
             .map(String::as_str)
             .collect()
     }
@@ -323,6 +369,10 @@ impl Content {
     /// Leaves out each part whose version is not kept, and each mention of it.
     pub fn keep(&mut self, is_kept: impl Fn(&Uuid) -> bool) {
         self.keep_where(|layer| is_kept(&layer.version_id), |chart| is_kept(&chart.version_id));
+        self.choice.take_if(|choice| !is_kept(&choice.version_id));
+        if let Some(choice) = &mut self.choice {
+            choice.columns.retain(|column| is_kept(&column.version_id));
+        }
     }
 
     /// Leaves out each part whose id is not in the list, and each mention of it.
@@ -333,6 +383,7 @@ impl Content {
             section.photo.take_if(|photo| !ids.contains(&photo.id));
         }
         self.tiles.retain(|tile| ids.contains(&tile.id));
+        self.choice.take_if(|choice| !ids.contains(&choice.id));
     }
 
     fn keep_where(&mut self, keeps_layer: impl Fn(&MapLayer) -> bool, keeps_chart: impl Fn(&Chart) -> bool) {
@@ -357,6 +408,19 @@ impl Content {
             self.tiles.retain(|tile| tile.kind != TileKind::Map);
             // The place that the map opens with is that of what was on it.
             self.view = None;
+        }
+        // A choice that narrows nothing is not shown, and it names no column of a part that is not there.
+        if let Some(mut choice) = self.choice.take() {
+            let has_map = self.tiles.iter().any(|tile| tile.kind == TileKind::Map);
+            choice.columns.retain(|column| {
+                has_map && self.layers.iter().any(|layer| layer.version_id == column.version_id)
+                    || self.charts().any(|chart| {
+                        chart.version_id == column.version_id && chart.question.layer.unwrap_or(1) == column.layer
+                    })
+            });
+            if !choice.columns.is_empty() {
+                self.choice = Some(choice);
+            }
         }
     }
 
@@ -419,6 +483,9 @@ impl Content {
             if let Some(chart) = &mut tile.chart {
                 rename(&mut chart.id);
             }
+        }
+        if let Some(choice) = &mut self.choice {
+            rename(&mut choice.id);
         }
     }
 }

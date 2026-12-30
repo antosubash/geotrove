@@ -52,7 +52,8 @@ pub async fn used_in(author: &Visitor, content: &Content) -> laravel::Result<Vec
         .tiles
         .iter()
         .filter_map(|tile| Some((tile.chart.as_ref()?.version_id, tile.title.as_ref())));
-    for (id, title) in of_layers.chain(of_sections).chain(of_tiles) {
+    let of_choice = content.choice.iter().map(|choice| (choice.version_id, None));
+    for (id, title) in of_layers.chain(of_sections).chain(of_tiles).chain(of_choice) {
         let titles = titles.entry(id).or_insert_with(|| {
             order.push(id);
             Vec::new()

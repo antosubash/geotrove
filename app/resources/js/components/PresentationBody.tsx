@@ -4,6 +4,7 @@ import Dashboard from '@/components/Dashboard';
 import Markdown from '@/components/Markdown';
 import ReadersMap from '@/components/ReadersMap';
 import Story from '@/components/Story';
+import type { Choice } from '@/lib/choice';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
@@ -23,6 +24,7 @@ export interface BodyProps {
         view?: MapVersion['bounds'] | null;
         sections: ReadSection[];
         tiles: ContentTile[];
+        choice?: Choice | null;
     };
     sources: Source[];
     /** What the map draws, by version. */
@@ -42,7 +44,13 @@ export default function PresentationBody({ readAt, kind, content, sources, maps,
                 <Story readAt={readAt} content={content} maps={maps} sources={sources} photos={photos} />
             )}
             {kind === 'dashboard' && (
-                <Dashboard readAt={readAt} tiles={content.tiles} layers={layers} view={content.view ?? null} />
+                <Dashboard
+                    readAt={readAt}
+                    tiles={content.tiles}
+                    layers={layers}
+                    view={content.view ?? null}
+                    choice={content.choice}
+                />
             )}
             {kind === 'map' && <ReadersMap layers={layers} view={content.view ?? null} />}
 

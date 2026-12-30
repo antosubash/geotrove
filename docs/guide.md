@@ -83,6 +83,8 @@ Public means that people without an account can find and download the data. You 
 
 A dashboard shows numbers, charts, texts and a map on one page. Under **Maps**, choose **Dashboard** and create the draft. **Add a number or chart** takes a dataset with rows, such as a GeoPackage, and then asks what to show and how: one number, bars or a line. **Add a text** and **Add a map** put those beside them. Give each tile a heading and half or the full width, and order them with the arrows. On a phone they stand below each other. The draft is saved as you go.
 
+**Choice for readers** lets a reader narrow the whole dashboard, for example to one country. Pick a column, tick up to 20 of its values, and check for each other dataset which column holds the same values. Choosing one narrows the charts and the map together, and the address of the page keeps it. A chart of data without such a column says that the choice does not count for it. Only readers who may open the dataset that the values come from get the list.
+
 **Publish** shows it to whoever sees the project that you choose. A reader gets only the tiles about data that they may open anyway, and the others move up. The page can be printed.
 
 ## Find and download

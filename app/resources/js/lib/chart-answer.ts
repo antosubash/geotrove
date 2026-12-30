@@ -10,12 +10,18 @@ const WAITS = [2, 5, 10, 20];
 
 /**
  * The numbers of a chart: of what is published, which the server keeps, or without `readAt` from the file, for
- * its author. A busy server is asked again for a reader, but not for an author, whose questions are counted.
+ * its author. `choice` is the value that a reader chose on a dashboard. A busy server is asked again for a reader, but not for an author, whose questions are counted.
  */
-export async function answerTo(chart: ChartPart, readAt: string | undefined, signal: AbortSignal): Promise<Asked> {
+export async function answerTo(
+    chart: ChartPart,
+    readAt: string | undefined,
+    signal: AbortSignal,
+    choice?: string | null,
+): Promise<Asked> {
+    const query = choice == null ? '' : `?choice=${encodeURIComponent(choice)}`;
     const ask = () =>
         readAt
-            ? fetch(`${readAt}/charts/${chart.id}`, {
+            ? fetch(`${readAt}/charts/${chart.id}${query}`, {
                   headers: { Accept: 'application/json' },
                   signal,
               })
