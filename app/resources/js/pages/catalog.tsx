@@ -1,5 +1,5 @@
-import { Button, Callout, Heading, Input, Select, Text } from '@fluxui-dev/react';
-import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Heading, Input, Select, Text } from '@/components/ui';
+import { MagnifyingGlassIcon } from '@heroicons/react/20/solid';
 import type { VisitOptions } from '@inertiajs/core';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';

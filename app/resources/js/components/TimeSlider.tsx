@@ -1,6 +1,6 @@
 /** Chooses which map of a NetCDF file is on the page: its variable and its time step. */
 
-import { Button, Select, Text } from '@fluxui-dev/react';
+import { Button, Select, Text } from '@/components/ui';
 import { useEffect } from 'react';
 
 import type { MapAt, Variable } from '@/lib/dataset-map';

@@ -1,4 +1,4 @@
-import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
+import { Button, Callout, Input, Select, Text } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

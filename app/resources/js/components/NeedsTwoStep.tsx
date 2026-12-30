@@ -1,4 +1,4 @@
-import { Callout, Text } from '@fluxui-dev/react';
+import { Callout, Text } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';

@@ -11,13 +11,22 @@ import { cx } from './cx';
  */
 export function useError(name: string | undefined, given: string | undefined): string | undefined {
     const form = useFormContext();
-    const { errors } = usePage().props;
+    const errors = usePageErrors();
 
     if (given !== undefined || !name) {
         return given;
     }
 
-    return (form ? form.errors : errors)[name] as string | undefined;
+    return (form ? form.errors : errors)?.[name] as string | undefined;
+}
+
+/** Nothing outside Inertia, such as on a map on another website, where asking for the page fails. */
+function usePageErrors() {
+    try {
+        return usePage().props.errors;
+    } catch {
+        return undefined;
+    }
 }
 
 /**
