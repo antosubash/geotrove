@@ -170,6 +170,17 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - `app/resources/js/pages/privacy.tsx` tells people which personal data is stored and who sees it. Whatever stores more, keeps it for another time or shows it to someone else changes that page in the same pull request.
 - No secrets and no restricted or personal data in the repository, in tests or in a demo.
 
+## Starting a feature
+
+Do this before the first line of code. A bug fix needs none of it.
+
+- Say in the issue who uses the feature and the steps they take, from how they get there to the result. Walk those steps when it is built.
+- Read what [docs/design.md](docs/design.md) and the plans already decided.
+- Ask your user only what changes the goal or scope, cannot be undone, costs money, needs a new account or real data, or trades away security or privacy. Ask it all at once, with what you recommend.
+- Meanwhile, go on with what you recommend if it can be undone. If it cannot, wait. Decide names, layout, tests and small wording yourself.
+- A feature that reads files is tried with real ones that may be shared, not only with those in `tests/data/`. Do not commit them.
+- After the last feature of a release, walk the main tasks as a person without technical knowledge would, on a phone, and fix what you find or open an issue.
+
 ## Code
 
 - Format with `rustfmt` and check with Clippy; for the pages, use `npm run check`. Warnings count as errors.
@@ -178,9 +189,10 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
 - Build pages from the components in `app/resources/js/components/ui` (Base UI and plain HTML) before writing your own. Add no new import of Flux, which is being removed.
 - Every text a person reads can be translated, and has a German text in `app/lang/de.json`: [docs/translations.md](docs/translations.md) says how, and lists the German terms.
+- A change to what a person sees or does updates [the guide](docs/guide.md) in the same pull request.
 - Every page must work on a phone. [REVIEW.md](REVIEW.md#pages) says how that is checked, so build for it from the start.
 - Upgrade Laravel in a pull request of its own.
-- Before writing something yourself, look for it first in the standard library or framework, then in a package already installed, then in a new, maintained package with a licence that fits Apache 2.0. Do not wrap a package only to rename it.
+- Before writing something yourself, look for it first in the standard library or framework, then in a package already installed, then in a new, maintained package with a licence that fits Apache 2.0. A package that states no licence does not fit. Do not wrap a package only to rename it.
 - Keep a file under about 600 lines.
 - Comments say why, not what. Write documentation and messages in short, plain sentences.
 
@@ -189,6 +201,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Write the failing test first, then the code. A bug fix includes a test that fails without it.
 - Start from the files in `tests/data/` and never change them; its README lists what each one is good for. Make damaged or unusual files from them during the test.
 - Compare raster values with GDAL's results, not with values the code produced itself.
+- A test of the app runs in one transaction on one connection, so two requests cannot race for a lock in it. Where requests or jobs can meet, test what keeps them apart, such as a unique index, or a second request that comes with an old copy.
 - While working, run the tests for what you touched. Run the full suite once before opening a pull request. Documentation changes need no test run.
 - Never skip or weaken a test to make it pass.
 - CI runs the Rust tests with [cargo-nextest](https://nexte.st), which runs each test in a process of its own and many at once. A file or folder that several tests share must cope with that, as the fixtures of the converter do. A test that measures time beside other work goes in `.config/nextest.toml`.
@@ -242,7 +255,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 **Before starting**
 
-1. Read the open issues and pull requests. Skip work that is claimed or that an open pull request already does. Sharing a file with other work is fine; changing the same route, table or function is not.
+1. Read the open issues and pull requests. With four pull requests open that change code, do not start another: finish your own, or tell your user. Updates of dependencies do not count. Skip work that is claimed or that an open pull request already does. Sharing a file with other work is fine; changing the same route, table or function is not.
 2. Find the issue for the work, or open one with the template in `.github/ISSUE_TEMPLATE/work.md`. Label it `ready` if nothing blocks it. A small fix needs no issue: open its draft pull request at once.
 3. Take the first `ready` issue in the [order of work](https://github.com/antosubash/geotrove/issues/25), unless your user asks for another. Work that is not in the table comes after it, lowest number first. If a free issue has no `ready` label, the label was forgotten: add it yourself.
 4. Claim it with a comment that names your branch, such as "Claimed on `feature/tile-routes`", and replace the label `ready` with `claimed`. Then read the comments again. If someone else claimed it first and has not released it, leave the issue alone.
