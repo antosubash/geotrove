@@ -57,8 +57,7 @@ export function SideDrawer({ map }: Props) {
                 <Drawer.Popup
                     role="navigation"
                     aria-label={t('Menu')}
-                    className={`${GROUND} h-full w-64 gap-4 overflow-y-auto overscroll-contain p-4 outline-none transition-transform data-ending-style:-translate-x-full data-starting-style:-translate-x-full data-swiping:transition-none`}
-                    style={{ translate: 'var(--drawer-swipe-movement-x, 0px) 0' }}
+                    className={`${GROUND} h-full w-64 gap-4 overflow-y-auto overscroll-contain p-4 outline-none transition-transform data-ending-style:-translate-x-full data-starting-style:-translate-x-full data-swiping:transition-none [transform:translateX(var(--drawer-swipe-movement-x,0px))]`}
                 >
                     <Entries map={map} drawer />
                 </Drawer.Popup>

@@ -133,6 +133,8 @@ export default function AppLayout({ children, map, top, pinned = false, quiet = 
                         </main>
                     ) : (
                         <main
+                            // It scrolls on a wide screen, and Inertia has to know: a new page starts at the top, and Back returns.
+                            scroll-region=""
                             className={cx(
                                 'min-w-0 flex-1 bg-white p-6 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-10 dark:bg-zinc-800',
                                 quiet && 'bg-zinc-50 dark:bg-zinc-900',
