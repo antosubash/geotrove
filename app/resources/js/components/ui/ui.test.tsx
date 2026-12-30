@@ -265,4 +265,12 @@ describe('the components', () => {
         expect(plain).toContain('bg-white');
         expect(renderToStaticMarkup(<Callout variant="warning">Wait</Callout>)).toContain('border-yellow-400');
     });
+
+    it('write on a callout dark enough to be read', () => {
+        for (const variant of ['success', 'warning'] as const) {
+            const html = renderToStaticMarkup(<Callout variant={variant} heading="Head" text="Body" />);
+
+            expect(html).not.toMatch(/(^|[ "])text-(green|yellow)-[1-6]00/);
+        }
+    });
 });

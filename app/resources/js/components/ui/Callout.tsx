@@ -20,12 +20,12 @@ const VARIANTS = {
     },
     success: {
         box: 'border-green-300 bg-green-50 dark:border-green-400/50 dark:bg-green-400/10',
-        head: 'text-green-600 dark:text-green-200',
-        words: 'text-green-600 dark:text-green-300',
+        head: 'text-green-700 dark:text-green-200',
+        words: 'text-green-700 dark:text-green-300',
     },
     warning: {
         box: 'border-yellow-400 bg-yellow-50 dark:border-yellow-400/50 dark:bg-yellow-400/10',
-        head: 'text-yellow-600 dark:text-yellow-200',
+        head: 'text-yellow-700 dark:text-yellow-200',
         words: 'text-yellow-700 dark:text-yellow-300',
     },
     danger: {
