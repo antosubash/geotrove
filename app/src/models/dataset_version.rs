@@ -47,7 +47,7 @@ pub struct DatasetVersion {
     pub derived_bytes: Option<i64>,
     pub upload_id: Option<String>,
     pub meta: Option<serde_json::Value>,
-    /// A [`PointsFrom`], for a table that needed its owner to choose.
+    /// A [`PointsFrom`], for one whose owner chose or may choose.
     pub points_from: Option<serde_json::Value>,
     /// Set while only those who may edit the dataset get the version's files.
     pub withdrawn_at: Option<Timestamp>,
@@ -81,6 +81,20 @@ pub struct PointsFrom {
 impl DatasetVersion {
     pub fn columns_to_choose(&self) -> Option<PointsFrom> {
         serde_json::from_value(self.points_from.clone()?).ok()
+    }
+
+    /// What columns can be chosen now. A conversion that failed for want of them gets them. So does a table that is
+    /// ready, whose columns may be places after all, and a map of columns that were chosen, perhaps wrongly. A ready
+    /// version never changes, so those two make the next one. A withdrawn file is not to be served again that way.
+    pub fn takes_columns(&self) -> Option<PointsFrom> {
+        let from = self.columns_to_choose()?;
+        let again = self.kind == Kind::Table || from.chosen.is_some();
+        let takes = match self.status {
+            Status::Failed => true,
+            Status::Ready => again && self.withdrawn_at.is_none(),
+            _ => false,
+        };
+        takes.then_some(from)
     }
 
     /// The version that people with access to a dataset get. It may be withdrawn, so check `withdrawal` too.

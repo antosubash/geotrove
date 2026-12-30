@@ -191,3 +191,81 @@ async fn choosing_columns_of_a_ready_table_makes_a_new_version() -> laravel::Res
     })
     .await
 }
+
+/// Columns chosen the wrong way round still give points, so they can be chosen again.
+#[laravel::test]
+async fn columns_chosen_wrongly_can_be_chosen_again() -> laravel::Result<()> {
+    let converter = Converter::start(|folder| give(folder, &json!({"ok": false, "reason": REASON})));
+    let app = converter.app();
+    app.scope(async || {
+        let owner = user().await?;
+        let csv = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let dataset = dataset_of(&owner).await?;
+        let mut points = version_with(&app, &dataset, "places.csv", &csv).await?;
+        update!(points {
+            kind: Kind::Vector,
+            points_from: json!({"columns": ["x1", "y1"], "chosen": ["y1", "x1"]}),
+        })
+        .await?;
+        let url = format!("/versions/{}/coordinates", points.id);
+        let choose = async |longitude: &str, latitude: &str| {
+            app.post(url.clone())
+                .json(json!({"longitude_column": longitude, "latitude_column": latitude}))
+                .acting_as(&owner)
+                .await
+        };
+        assert_eq!(
+            page(&app, &owner, &points).await["points_from"]["chosen"],
+            json!(["y1", "x1"])
+        );
+        // The same again would only be the same map under another number.
+        choose("y1", "x1").await.assert_status(422);
+        // Another map takes about as much room as this one, and could otherwise be asked for without end.
+        update!(points {
+            derived_bytes: Some(1000)
+        })
+        .await?;
+        let mut limited = owner.clone();
+        update!(limited {
+            storage_limit: Some(100)
+        })
+        .await?;
+        choose("x1", "y1").await.assert_status(422);
+        update!(limited { storage_limit: None }).await?;
+        choose("x1", "y1").await.assert_status(302);
+
+        let new = DatasetVersion::query()
+            .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::number.eq(points.number + 1))
+            .first()
+            .await?
+            .expect("a new version");
+        assert_eq!((new.kind, new.status), (Kind::Vector, Status::Converting));
+        assert_eq!(
+            new.columns_to_choose().and_then(|from| from.chosen),
+            Some(["x1".into(), "y1".into()])
+        );
+        assert_eq!(fresh(&points).await?.status, Status::Ready);
+        Ok(())
+    })
+    .await
+}
+
+/// Where the names of the columns said which hold the places, nothing was chosen, and there is nothing to change.
+#[laravel::test]
+async fn columns_found_by_their_names_are_not_offered(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let csv = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let mut points = version_with(&app, &dataset_of(&owner).await?, "places.csv", &csv).await?;
+    update!(points {
+        kind: Kind::Vector,
+        points_from: json!({"columns": ["lon", "lat"], "chosen": null}),
+    })
+    .await?;
+    assert_eq!(page(&app, &owner, &points).await["points_from"], Value::Null);
+    app.post(format!("/versions/{}/coordinates", points.id))
+        .json(json!({"longitude_column": "lat", "latitude_column": "lon"}))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+    Ok(())
+}

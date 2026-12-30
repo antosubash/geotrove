@@ -8,7 +8,7 @@ A CSV or Parquet file without places becomes a **table**: a dataset with columns
 - Nothing treats a table as a map. It has no footprint, tiles, style or picture, and map services answer as for any version without a map. STAC lists it with `geometry: null`.
 - The original is never changed.
 - Uploading asks nothing extra. With coordinates found by name, a file becomes points as before. Without them, or if no row holds degrees, it becomes a table.
-- Choosing the coordinate columns of a ready table makes the next version from the same original, because a ready version never changes.
+- Choosing the coordinate columns of a ready table makes the next version from the same original, because a ready version never changes. Columns that were chosen can be chosen again in the same way.
 - A guess is shown and can be changed: separator, text encoding, column types.
 
 ## Facts of a table
