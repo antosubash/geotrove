@@ -1,4 +1,4 @@
-import { Button, Checkbox, Heading, Input, Link, Radio, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Checkbox, Heading, Input, Link, Radio, Text, Textarea } from '@/components/ui';
 import { Form, Head } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -37,7 +37,6 @@ export default function Create({ photo_licences }: { photo_licences: string[] })
                         variant="cards"
                         value={kind}
                         onValueChange={setKind}
-                        className="max-sm:flex-col"
                     >
                         <Radio
                             value="data"

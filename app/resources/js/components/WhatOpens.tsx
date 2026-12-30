@@ -1,4 +1,4 @@
-import { Heading, Text } from '@fluxui-dev/react';
+import { Heading, Text } from '@/components/ui';
 
 import Plain from './Plain';
 import { msg, rich, t, tc } from '@/lib/i18n';

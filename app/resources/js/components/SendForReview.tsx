@@ -1,4 +1,4 @@
-import { Callout, Text, Textarea } from '@fluxui-dev/react';
+import { Callout, Text, Textarea } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 

@@ -1,4 +1,4 @@
-import { Input, Select } from '@fluxui-dev/react';
+import { Input, Select } from '@/components/ui';
 import { useState } from 'react';
 
 import { msg, t } from '@/lib/i18n';

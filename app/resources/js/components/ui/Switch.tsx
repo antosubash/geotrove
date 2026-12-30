@@ -2,7 +2,7 @@ import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
 import { cx } from './cx';
-import { DESCRIPTION, ErrorText, LABEL } from './field';
+import { DESCRIPTION, ErrorText, LABEL, useFormReset } from './field';
 
 type Props = Omit<ComponentProps<typeof BaseSwitch.Root>, 'className'> & {
     label: ReactNode;
@@ -15,10 +15,12 @@ type Props = Omit<ComponentProps<typeof BaseSwitch.Root>, 'className'> & {
 
 export default function Switch({ label, description, error, align = 'end', className, ...props }: Props) {
     const id = useId();
+    const [ref, round] = useFormReset();
 
     return (
-        <div className={cx('flex items-start gap-3', className)}>
+        <div ref={ref} className={cx('flex items-start gap-3', className)}>
             <BaseSwitch.Root
+                key={round}
                 id={id}
                 aria-labelledby={props['aria-label'] ? undefined : `${id}-label`}
                 aria-describedby={
@@ -26,7 +28,7 @@ export default function Switch({ label, description, error, align = 'end', class
                 }
                 aria-invalid={error ? true : undefined}
                 className={cx(
-                    'relative h-5 w-8 shrink-0 cursor-pointer rounded-full bg-zinc-800/15 transition-colors data-checked:bg-accent dark:bg-white/20 dark:data-checked:bg-accent',
+                    'relative h-5 w-8 shrink-0 cursor-pointer rounded-full bg-zinc-800/15 transition-colors data-checked:bg-accent data-disabled:cursor-default data-disabled:opacity-50 dark:bg-white/20 dark:data-checked:bg-accent',
                     align === 'end' && 'order-last ml-auto',
                 )}
                 {...props}

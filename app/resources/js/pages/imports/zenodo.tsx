@@ -1,4 +1,4 @@
-import { Badge, Button, Callout, Card, Heading, Input, Link, Radio, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Card, Heading, Input, Link, Radio, Text } from '@/components/ui';
 import { Form, Head } from '@inertiajs/react';
 
 import { t } from '@/lib/i18n';

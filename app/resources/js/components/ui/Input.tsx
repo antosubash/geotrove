@@ -9,6 +9,8 @@ import { CONTROL, Framed, useError } from './field';
 
 type Props = ComponentProps<typeof BaseInput> & {
     label?: ReactNode;
+    /** Stands beside the label. */
+    badge?: ReactNode;
     description?: ReactNode;
     error?: string;
     variant?: 'outline' | 'filled';
@@ -21,10 +23,11 @@ type Props = ComponentProps<typeof BaseInput> & {
 
 /** The browser's own button and name of the file, in the looks of this app. */
 const FILE =
-    'block w-full text-sm text-zinc-500 file:mr-3 file:h-10 file:cursor-pointer file:rounded-lg file:border file:border-zinc-200 file:bg-white file:px-4 file:font-medium file:text-zinc-800 dark:text-zinc-300 dark:file:border-zinc-600 dark:file:bg-zinc-700 dark:file:text-white';
+    'block w-full text-sm text-zinc-500 file:mr-3 file:h-10 file:cursor-pointer disabled:opacity-50 file:rounded-lg file:border file:border-zinc-200 file:bg-white file:px-4 file:font-medium file:text-zinc-800 dark:text-zinc-300 dark:file:border-zinc-600 dark:file:bg-zinc-700 dark:file:text-white';
 
 export default function Input({
     label,
+    badge,
     description,
     error,
     variant = 'outline',
@@ -39,7 +42,7 @@ export default function Input({
     const Eye = shown ? EyeSlashIcon : EyeIcon;
 
     return (
-        <Framed label={label} description={description} message={message} className={className}>
+        <Framed label={label} badge={badge} description={description} message={message} className={className}>
             <div className="relative">
                 {Icon && (
                     <Icon

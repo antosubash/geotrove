@@ -63,6 +63,14 @@ test('an owner and a colleague see both maps, and nobody else finds them', async
             await expect(page.getByRole('button', { name: 'Remove access for colleague' })).toBeVisible();
             // A screen reader hears that it was done.
             await expect(page.getByRole('status').filter({ hasText: /colleague/ })).toBeVisible();
+            // The form is empty again, and what it shows is what it sends next.
+            await page.getByRole('radio', { name: 'Editor' }).click();
+            await page.getByLabel('Email address').fill(colleague.email);
+            await page.getByRole('button', { name: 'Share', exact: true }).click();
+            await expect(page.getByRole('radio', { name: 'Viewer' })).toBeChecked();
+            await page.getByLabel('Email address').fill(colleague.email);
+            await page.getByRole('button', { name: 'Share', exact: true }).click();
+            await expect(page.getByLabel('Email address')).toHaveValue('');
             shared.push({ url: page.url(), tile: drawn, tiles: file.tiles });
 
             await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

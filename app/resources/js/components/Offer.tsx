@@ -1,4 +1,4 @@
-import { Callout, Heading, Switch, Text, Textarea } from '@fluxui-dev/react';
+import { Callout, Heading, Switch, Text, Textarea } from '@/components/ui';
 
 import type { Opening } from '@/components/WhatOpens';
 import { t } from '@/lib/i18n';

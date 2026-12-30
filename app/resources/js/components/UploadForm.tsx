@@ -1,4 +1,4 @@
-import { Button, Callout, Input, Link, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Callout, Input, Link, Text, Textarea } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 

@@ -7,6 +7,7 @@ import { CONTROL, Framed, useError } from './field';
 
 type Props = Omit<ComponentProps<'select'>, 'size'> & {
     label?: ReactNode;
+    description?: ReactNode;
     error?: string;
     /** Shown while the value is empty. */
     placeholder?: string;
@@ -14,16 +15,32 @@ type Props = Omit<ComponentProps<'select'>, 'size'> & {
 };
 
 /** The browser's own list: phones show their own picker for it. */
-function Select({ label, error, placeholder, onValueChange, onChange, className, children, ...props }: Props) {
+function Select({
+    label,
+    description,
+    error,
+    placeholder,
+    onValueChange,
+    onChange,
+    className,
+    children,
+    ...props
+}: Props) {
     const message = useError(props.name, error);
 
     return (
-        <Framed label={label} message={message} className={className}>
+        <Framed label={label} description={description} message={message} className={className}>
             <div className="relative">
                 <Field.Control
                     render={
                         <select
                             {...props}
+                            // Or the browser would take the first choice, as the offer to choose cannot be chosen.
+                            defaultValue={
+                                placeholder && props.value === undefined
+                                    ? (props.defaultValue ?? '')
+                                    : props.defaultValue
+                            }
                             className={cx(CONTROL, 'cursor-pointer appearance-none pr-10 dark:*:bg-zinc-700')}
                         >
                             {placeholder && (

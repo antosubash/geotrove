@@ -1,4 +1,4 @@
-import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Modal, Text } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -54,7 +54,6 @@ export default function ReleaseVersion({ version, contents, isOlder, isOwner, re
                         </Button>
                     }
                     aria-label={t('Release version :number', { number: version.number })}
-                    className="w-full max-w-lg"
                 >
                     <Form
                         action={`/versions/${contents.id}/release`}

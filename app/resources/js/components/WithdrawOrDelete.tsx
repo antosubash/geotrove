@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Modal, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Heading, Input, Modal, Text, Textarea } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 import { FoldHeading } from '@/components/Fold';
@@ -41,7 +41,6 @@ function Withdraw({ versionId, number }: { versionId: string; number?: number })
             onOpenChange={setIsOpen}
             trigger={<Button>{t('Withdraw version :number', { number: number ?? '' })}</Button>}
             aria-label={t('Withdraw version :number', { number: number ?? '' })}
-            className="w-full max-w-lg"
         >
             <Form
                 action={`/versions/${versionId}/withdraw`}
@@ -82,7 +81,7 @@ function Delete({ dataset, isCollection }: Pick<Props, 'dataset' | 'isCollection
     const open = isCollection ? t('Delete the collection') : t('Delete the dataset');
 
     return (
-        <Modal trigger={<Button variant="danger">{open}</Button>} aria-label={open} className="w-full max-w-lg">
+        <Modal trigger={<Button variant="danger">{open}</Button>} aria-label={open}>
             <Form action={`/datasets/${dataset.id}`} method="delete" className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
                     <Heading size="lg" level={2} className="wrap-anywhere">

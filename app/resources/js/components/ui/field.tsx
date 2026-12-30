@@ -1,7 +1,7 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/16/solid';
 import { Field } from '@base-ui/react/field';
 import { useFormContext, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { cx } from './cx';
 
@@ -20,6 +20,29 @@ export function useError(name: string | undefined, given: string | undefined): s
     return (form ? form.errors : errors)[name] as string | undefined;
 }
 
+/**
+ * A form that is emptied after it was sent puts the boxes of the browser back, but not what these controls show, which
+ * would then differ from what is sent next. The number changes then, and as a `key` draws the control afresh.
+ */
+export function useFormReset(onReset?: () => void) {
+    const [round, setRound] = useState(0);
+    const latest = useRef(onReset);
+    useEffect(() => {
+        latest.current = onReset;
+    });
+    const ref = useCallback((node: HTMLElement | null) => {
+        const form = node?.closest('form');
+        const reset = () => {
+            setRound((before) => before + 1);
+            latest.current?.();
+        };
+        form?.addEventListener('reset', reset);
+        return () => form?.removeEventListener('reset', reset);
+    }, []);
+
+    return [ref, round] as const;
+}
+
 export const LABEL = 'text-sm font-medium text-zinc-800 dark:text-white';
 export const DESCRIPTION = 'text-sm text-zinc-500 dark:text-white/60';
 
@@ -36,15 +59,26 @@ export function ErrorText({ children }: { children: ReactNode }) {
     );
 }
 
+/** A word beside a label, such as that the field may stay empty. It is part of the label, so it is read with it. */
+export function LabelBadge({ children }: { children: ReactNode }) {
+    return (
+        <span className="ml-2 rounded-md bg-zinc-800/5 px-1.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-white/10 dark:text-white/70">
+            {children}
+        </span>
+    );
+}
+
 /** The label, the words below it and the refusal that stand around a field. */
 export function Framed({
     label,
+    badge,
     description,
     message,
     className,
     children,
 }: {
     label?: ReactNode;
+    badge?: ReactNode;
     description?: ReactNode;
     message?: string;
     className?: string;
@@ -52,7 +86,12 @@ export function Framed({
 }) {
     return (
         <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
-            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
+            {label && (
+                <Field.Label className={LABEL}>
+                    {label}
+                    {badge && <LabelBadge>{badge}</LabelBadge>}
+                </Field.Label>
+            )}
             {description && <Field.Description className={cx(DESCRIPTION, '-mt-1')}>{description}</Field.Description>}
             {children}
             {message && (

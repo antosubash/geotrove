@@ -1,4 +1,4 @@
-import { Switch } from '@fluxui-dev/react';
+import { Switch } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
