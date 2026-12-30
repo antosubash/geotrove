@@ -263,6 +263,7 @@ fn give_table(folder: &Path) -> bool {
     fs::write(folder.join("work/table-0.parquet"), "rows").unwrap();
     let mut meta = table_meta();
     meta["kind"] = json!("table");
+    meta["columns"] = json!(["depth", "height"]);
     give(folder, &json!({"ok": true, "meta": meta}))
 }
 
@@ -286,8 +287,14 @@ async fn a_table_is_stored_without_a_map() -> laravel::Result<()> {
         );
         let mut facts = table_meta();
         facts["tables"] = json!(1);
+        facts["columns"] = json!(["depth", "height"]);
         assert_eq!(version.meta, Some(facts));
         assert_eq!(version.derived_bytes, Some("rows".len() as i64));
+        // For the owner to choose from, if these are places after all.
+        assert_eq!(
+            version.points_from,
+            Some(json!({"columns": ["depth", "height"], "chosen": null}))
+        );
         let id = version.id;
         let footprint = db::query!("SELECT ST_AsText(footprint) FROM dataset_versions WHERE id = {id}")
             .scalar::<Option<String>>()
