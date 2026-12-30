@@ -10,19 +10,23 @@ export function DraftChanged({ state, stopAsking }: { state: Saving['state']; st
     if (state !== 'changed') return null;
 
     return (
-        <Callout variant="danger" role="alert">
+        <Callout
+            variant="danger"
+            role="alert"
+            actions={
+                <Button
+                    onClick={() => {
+                        stopAsking();
+                        window.location.reload();
+                    }}
+                >
+                    {t('Load it again')}
+                </Button>
+            }
+        >
             <Text>
                 {t('This draft has been changed elsewhere since you opened it. Load it again before you go on.')}
             </Text>
-            <Button
-                className="mt-3"
-                onClick={() => {
-                    stopAsking();
-                    window.location.reload();
-                }}
-            >
-                {t('Load it again')}
-            </Button>
         </Callout>
     );
 }

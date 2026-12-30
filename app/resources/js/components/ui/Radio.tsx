@@ -65,7 +65,7 @@ function Radio({ value, label, description, disabled }: Props) {
             <BaseRadio.Root
                 value={value}
                 disabled={disabled}
-                className="flex h-8 flex-1 cursor-pointer data-disabled:cursor-default data-disabled:opacity-50 items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 hover:text-zinc-800 dark:hover:text-white data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
+                className="flex h-8 flex-1 cursor-pointer data-disabled:cursor-default data-disabled:opacity-50 items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 not-data-disabled:hover:text-zinc-800 dark:not-data-disabled:hover:text-white data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
             >
                 {label}
             </BaseRadio.Root>

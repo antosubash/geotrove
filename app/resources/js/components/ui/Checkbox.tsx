@@ -34,7 +34,7 @@ export default function Checkbox({ label, description, error, className, ...prop
                         <CheckIcon className="size-3.5 text-accent-foreground" />
                     </BaseCheckbox.Indicator>
                 </BaseCheckbox.Root>
-                <div className="flex flex-col gap-2">
+                <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
                     <label
                         id={`${id}-label`}
                         htmlFor={`${id}-box`}
