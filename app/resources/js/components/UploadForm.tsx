@@ -40,9 +40,13 @@ export default function UploadForm({
     unfinished,
     isCorrection = false,
     label = isCorrection
-        ? t('Upload a corrected GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file')
-        : t('Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file'),
-    accept = '.tif,.tiff,.nc,.gpkg,.zip,.geojson,.json,.csv,.parquet',
+        ? t(
+              'Upload a corrected GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON, CSV, Excel (.xlsx) or OpenDocument (.ods) file',
+          )
+        : t(
+              'Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON, CSV, Excel (.xlsx) or OpenDocument (.ods) file',
+          ),
+    accept = '.tif,.tiff,.nc,.gpkg,.zip,.geojson,.json,.csv,.parquet,.xlsx,.ods',
 }: Props) {
     const [file, setFile] = useState<File | null>(null);
     const [changeNote, setChangeNote] = useState('');

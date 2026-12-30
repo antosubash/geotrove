@@ -124,6 +124,8 @@ async fn every_vector_format_is_taken(app: Application) -> laravel::Result<()> {
         ("rivers.json", "geojson"),
         ("cities.csv", "csv"),
         ("cities.parquet", "parquet"),
+        ("Stations.XLSX", "xlsx"),
+        ("stations.ods", "ods"),
     ] {
         let version = upload(&app, &owner, name, 5).await?;
         let key = format!("originals/{}/source.{extension}", version.id);
@@ -152,7 +154,7 @@ async fn other_files_and_impossible_sizes_are_refused(app: Application) -> larav
         assert_eq!(refused.status(), 422, "{name}");
         assert_eq!(
             refused.json()["errors"]["name"][0],
-            "This kind of file does not work here. Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+            "This kind of file does not work here. Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON, CSV, Excel (.xlsx) or OpenDocument (.ods) file"
         );
     }
     let empty = announce(&app, &owner, &dataset, "map.tif", 0).await;

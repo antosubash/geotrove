@@ -171,6 +171,7 @@ async fn nothing_connects_to_the_internal_network(_app: Application) -> laravel:
 async fn the_file_chosen_for_the_map_is_one_that_is_surely_map_data(app: Application) -> laravel::Result<()> {
     // The page chooses the first file that can be a map.
     let names = [
+        "codebook.xlsx",
         "metadata.json",
         "tiles.zip",
         "stations.csv",
@@ -193,6 +194,8 @@ async fn the_file_chosen_for_the_map_is_one_that_is_surely_map_data(app: Applica
         "metadata.json",
         "tiles.zip",
         "stations.csv",
+        // More often a description of the data than the data.
+        "codebook.xlsx",
     ];
     for (place, name) in order.iter().enumerate() {
         shown.equals(&format!("record.files.{place}.name"), *name);

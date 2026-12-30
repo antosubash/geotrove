@@ -52,7 +52,7 @@ pub async fn create(
 }
 
 /// The page chooses the first file for the map, so those that are surely map data come first. Any archive,
-/// table or JSON file can be something else.
+/// table or JSON file can be something else, and a spreadsheet most of all.
 fn rank(name: &str) -> u8 {
     let ending = name
         .rsplit_once('.')
@@ -60,6 +60,8 @@ fn rank(name: &str) -> u8 {
     match ending.as_str() {
         "tif" | "tiff" | "nc" | "gpkg" | "shp" => 0,
         "geojson" | "parquet" => 1,
+        // More often a description of the data than the data.
+        "xlsx" | "ods" => 3,
         _ => 2,
     }
 }
@@ -139,7 +141,7 @@ pub async fn store(
         Some(Use::Map(kind, extension)) => (kind, extension),
         Some(Use::TooLarge) => invalid!(file => lang::get!("Files can be at most :size", size = readable_size(limit))),
         _ => {
-            invalid!(file => lang::get!("Choose a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"))
+            invalid!(file => lang::get!("Choose a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON, CSV, Excel (.xlsx) or OpenDocument (.ods) file"))
         }
     };
     // The files of a shapefile become one original, which the import makes. It has no checksum on Zenodo.

@@ -72,6 +72,8 @@ async fn the_converter_is_told_the_format_of_the_file() -> laravel::Result<()> {
             ("rivers.json", "source.geojson", Some("geojson")),
             ("cities.csv", "source.csv", Some("csv")),
             ("cities.parquet", "source.parquet", Some("parquet")),
+            ("Stations.XLSX", "source.xlsx", Some("xlsx")),
+            ("stations.ods", "source.ods", Some("ods")),
         ] {
             let mut version = uploaded(&app, &owner).await?;
             update!(version {
@@ -303,6 +305,40 @@ async fn a_table_is_stored_without_a_map() -> laravel::Result<()> {
             .scalar::<Option<String>>()
             .await?;
         assert_eq!(footprint, Some(None));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_spreadsheet_is_stored_with_a_table_for_each_sheet() -> laravel::Result<()> {
+    let sheets = || {
+        let sheet = |name: &str| json!({ "name": name, "source": { "rows": 2, "columns": [] } });
+        json!({ "layers": [sheet("Stations"), sheet("Readings")] })
+    };
+    let converter = Converter::start(move |folder| {
+        fs::write(folder.join("work/table-0.parquet"), "rows").unwrap();
+        fs::write(folder.join("work/table-1.parquet"), "more").unwrap();
+        let mut meta = sheets();
+        meta["kind"] = json!("table");
+        give(folder, &json!({"ok": true, "meta": meta}))
+    });
+    let app = converter.app();
+    app.scope(async || {
+        for name in ["Stations.XLSX", "stations.ods"] {
+            let mut version = uploaded_vector(&app).await?;
+            update!(version { original_name: name }).await?;
+            send(&version).await?;
+            work(&app).await;
+
+            let version = fresh(&version).await?;
+            assert_eq!((version.status, version.kind), (Status::Ready, Kind::Table), "{name}");
+            let mut facts = sheets();
+            facts["tables"] = json!(2);
+            assert_eq!(version.meta, Some(facts), "{name}");
+            // A sheet has no columns that its owner could choose as places.
+            assert_eq!(version.points_from, None, "{name}");
+        }
         converter.assert_clean().await
     })
     .await

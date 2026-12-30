@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use crate::models::{AccessLog, Dataset, DatasetVersion, User};
+use crate::models::{AccessLog, Dataset, DatasetVersion, Kind, User};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::places::Person;
@@ -73,6 +73,8 @@ pub async fn index(
             "dataset" => json!({ "id": dataset.id, "title": dataset.title }),
             "version_id" => version.id,
             layers,
+            // Only a spreadsheet makes a table with several.
+            "sheets" => version.kind == Kind::Table,
             layer,
             skip,
             skip_columns,

@@ -24,6 +24,9 @@ pub fn kind_of(dataset: DatasetKind, name: &str) -> Option<(Kind, &'static str)>
         (DatasetKind::Data, "geojson" | "json") => Some((Kind::Vector, "geojson")),
         (DatasetKind::Data, "csv") => Some((Kind::Vector, "csv")),
         (DatasetKind::Data, "parquet") => Some((Kind::Vector, "parquet")),
+        // Each sheet becomes a table, never a map.
+        (DatasetKind::Data, "xlsx") => Some((Kind::Vector, "xlsx")),
+        (DatasetKind::Data, "ods") => Some((Kind::Vector, "ods")),
         // The backup leaves files of this name out, because they are deleted soon and must not come back.
         (DatasetKind::Images, "zip") => Some((Kind::Images, "photos.zip")),
         _ => None,
