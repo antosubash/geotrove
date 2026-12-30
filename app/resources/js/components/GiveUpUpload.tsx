@@ -43,7 +43,6 @@ export default function GiveUpUpload({ versionId, name }: { versionId: string; n
                 </Button>
             }
             aria-label={t('Give up this upload')}
-            className="w-full max-w-lg"
         >
             <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">

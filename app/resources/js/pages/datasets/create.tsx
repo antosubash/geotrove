@@ -37,7 +37,6 @@ export default function Create({ photo_licences }: { photo_licences: string[] })
                         variant="cards"
                         value={kind}
                         onValueChange={setKind}
-                        className="max-sm:flex-col"
                     >
                         <Radio
                             value="data"

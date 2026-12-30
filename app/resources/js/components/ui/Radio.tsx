@@ -3,7 +3,7 @@ import { RadioGroup } from '@base-ui/react/radio-group';
 import { type ComponentProps, createContext, type ReactNode, useContext, useId } from 'react';
 
 import { cx } from './cx';
-import { DESCRIPTION, ErrorText, LABEL, useError } from './field';
+import { DESCRIPTION, ErrorText, LABEL, useError, useFormReset } from './field';
 
 type Props = {
     value: string;
@@ -77,12 +77,12 @@ function Radio({ value, label, description }: Props) {
                 id={id}
                 className={cx(
                     CIRCLE,
-                    'mt-px cursor-pointer data-checked:border-transparent data-checked:bg-accent dark:data-checked:bg-accent',
+                    'mt-px cursor-pointer data-disabled:cursor-default data-disabled:opacity-50 data-checked:border-transparent data-checked:bg-accent dark:data-checked:bg-accent',
                 )}
             >
                 <BaseRadio.Indicator className={DOT} />
             </BaseRadio.Root>
-            <div className="flex flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
                 <label id={`${id}-label`} htmlFor={id} className={cx(LABEL, 'cursor-pointer')}>
                     {label}
                 </label>
@@ -117,9 +117,13 @@ function Group({
 }: GroupProps) {
     const id = useId();
     const message = useError(props.name, error);
+    // Whoever holds the choice hears of the default, and otherwise the group starts afresh with it.
+    const [ref, round] = useFormReset(() => {
+        if (typeof props.defaultValue === 'string') onValueChange?.(props.defaultValue);
+    });
 
     return (
-        <div className={cx('flex flex-col gap-3', className)}>
+        <div ref={ref} className={cx('flex flex-col gap-3', className)}>
             {label && (
                 <div id={id} className={LABEL}>
                     {label}
@@ -131,6 +135,7 @@ function Group({
                 </p>
             )}
             <RadioGroup
+                key={round}
                 aria-labelledby={label ? id : undefined}
                 aria-describedby={
                     [description && `${id}-description`, message && `${id}-error`].filter(Boolean).join(' ') ||

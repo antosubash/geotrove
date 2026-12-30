@@ -23,7 +23,7 @@ type Props = ComponentProps<typeof BaseInput> & {
 
 /** The browser's own button and name of the file, in the looks of this app. */
 const FILE =
-    'block w-full text-sm text-zinc-500 file:mr-3 file:h-10 file:cursor-pointer file:rounded-lg file:border file:border-zinc-200 file:bg-white file:px-4 file:font-medium file:text-zinc-800 dark:text-zinc-300 dark:file:border-zinc-600 dark:file:bg-zinc-700 dark:file:text-white';
+    'block w-full text-sm text-zinc-500 file:mr-3 file:h-10 file:cursor-pointer disabled:opacity-50 file:rounded-lg file:border file:border-zinc-200 file:bg-white file:px-4 file:font-medium file:text-zinc-800 dark:text-zinc-300 dark:file:border-zinc-600 dark:file:bg-zinc-700 dark:file:text-white';
 
 export default function Input({
     label,

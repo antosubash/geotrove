@@ -19,7 +19,6 @@ export default function ContactOwner({ datasetId, owner }: { datasetId: string; 
             }}
             trigger={<Button>{t('Contact the owner')}</Button>}
             aria-label={t('Contact the owner')}
-            className="w-full max-w-lg"
         >
             {isSent ? (
                 <div className="flex flex-col gap-6">

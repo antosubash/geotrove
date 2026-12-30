@@ -25,6 +25,8 @@ export default function Recipient({ groups, label, description, onAddress }: Pro
                 <Radio.Group
                     label={label}
                     value={isGroup ? 'group' : 'person'}
+                    // What it goes back to when its form is emptied.
+                    defaultValue="person"
                     onValueChange={(kind) => {
                         setWantsGroup(kind === 'group');
                         onAddress?.('');

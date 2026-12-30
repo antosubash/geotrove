@@ -1,7 +1,7 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/16/solid';
 import { Field } from '@base-ui/react/field';
 import { useFormContext, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { cx } from './cx';
 
@@ -18,6 +18,29 @@ export function useError(name: string | undefined, given: string | undefined): s
     }
 
     return (form ? form.errors : errors)[name] as string | undefined;
+}
+
+/**
+ * A form that is emptied after it was sent puts the boxes of the browser back, but not what these controls show, which
+ * would then differ from what is sent next. The number changes then, and as a `key` draws the control afresh.
+ */
+export function useFormReset(onReset?: () => void) {
+    const [round, setRound] = useState(0);
+    const latest = useRef(onReset);
+    useEffect(() => {
+        latest.current = onReset;
+    });
+    const ref = useCallback((node: HTMLElement | null) => {
+        const form = node?.closest('form');
+        const reset = () => {
+            setRound((before) => before + 1);
+            latest.current?.();
+        };
+        form?.addEventListener('reset', reset);
+        return () => form?.removeEventListener('reset', reset);
+    }, []);
+
+    return [ref, round] as const;
 }
 
 export const LABEL = 'text-sm font-medium text-zinc-800 dark:text-white';
