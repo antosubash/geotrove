@@ -14,6 +14,7 @@ pub struct Attachment {
     pub size_bytes: i64,
     /// MD5, in lower case.
     pub checksum: String,
+    /// A version that is made from the file of an earlier one has rows of its own that name the same stored file.
     pub key: String,
 
     #[belongs_to]
