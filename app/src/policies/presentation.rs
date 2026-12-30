@@ -107,21 +107,42 @@ impl Presentation {
     /// For reading or changing the draft. An assistant gets none that names a dataset which it may not read.
     pub async fn drafted_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
         let presentation = Self::matching_or_404(id, Self::drafted_by(visitor)).await?;
-        if let Through::Assistant(_) = visitor.through() {
-            let content = presentation.draft_content()?;
-            let versions: Vec<Uuid> = content.versions().into_iter().collect();
-            let photos: Vec<Uuid> = content.images().into_iter().collect();
-            let (version_count, photo_count) = (versions.len() as u64, photos.len() as u64);
-            let readable = DatasetVersion::id.is_in(versions) & DatasetVersion::visible_to(visitor);
-            let seen = Image::id.is_in(photos) & Image::visible_to(visitor);
-            if DatasetVersion::query().filter(readable).count().await? < version_count
-                || Image::query().filter(seen).count().await? < photo_count
-            {
-                return Err(laravel::abort(404));
-            }
+        if !presentation.names_only_readable(visitor).await? {
+            return Err(laravel::abort(404));
         }
 
         Ok(presentation)
+    }
+
+    /// All those whose draft `drafted_or_404` gives this visitor. For a list, and only of one person's own drafts.
+    pub async fn readable_drafts(visitor: &Visitor) -> laravel::Result<Vec<Self>> {
+        let mut readable = Vec::new();
+        for presentation in Self::query().filter(Self::drafted_by(visitor)).get().await? {
+            if presentation.names_only_readable(visitor).await? {
+                readable.push(presentation);
+            }
+        }
+
+        Ok(readable)
+    }
+
+    /// Whether an assistant may read all that the draft names. A person reads their draft whatever it names.
+    async fn names_only_readable(&self, visitor: &Visitor) -> laravel::Result<bool> {
+        let Through::Assistant(_) = visitor.through() else {
+            return Ok(true);
+        };
+        let content = self.draft_content()?;
+        let versions: Vec<Uuid> = content.versions().into_iter().collect();
+        let photos: Vec<Uuid> = content.images().into_iter().collect();
+        if versions.is_empty() && photos.is_empty() {
+            return Ok(true);
+        }
+        let (version_count, photo_count) = (versions.len() as u64, photos.len() as u64);
+        let readable = DatasetVersion::id.is_in(versions) & DatasetVersion::visible_to(visitor);
+        let seen = Image::id.is_in(photos) & Image::visible_to(visitor);
+
+        Ok(DatasetVersion::query().filter(readable).count().await? == version_count
+            && Image::query().filter(seen).count().await? == photo_count)
     }
 
     /// Holds the presentation until the transaction ends. The caller then checks the right again, in a query of its own:

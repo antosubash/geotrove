@@ -289,7 +289,7 @@ impl Geotrove {
 }
 
 impl Geotrove {
-    fn may_write(&self) -> laravel::Result<()> {
+    pub(super) fn may_write(&self) -> laravel::Result<()> {
         if !self.may_write {
             return Err(laravel::abort_with(403, READ_ONLY));
         }
@@ -462,7 +462,7 @@ impl Geotrove {
         })))
     }
 
-    async fn count(&self) -> laravel::Result<()> {
+    pub(super) async fn count(&self) -> laravel::Result<()> {
         let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
         rate_limit::attempt(&format!("mcp-new:{token}"), Limit::per_hour(NEW_PER_HOUR)).await??;
 

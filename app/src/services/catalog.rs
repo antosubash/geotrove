@@ -15,7 +15,7 @@ use crate::services::collections::OPEN_LICENCES;
 use crate::services::shapes::Shape;
 
 /// The longest text to search for.
-const WORDS: usize = 200;
+pub const WORDS: usize = 200;
 /// The longest keyword or licence to filter by, which is as long as a stored one can be.
 const NAME: usize = 255;
 /// More licences and keywords than these would make a page that nobody reads through. The most used stay.
