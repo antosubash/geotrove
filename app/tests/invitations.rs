@@ -639,6 +639,8 @@ async fn twenty_invitations_a_minute_are_the_limit(app: Application) -> laravel:
     let mail = mail::fake();
     let owner = user().await?;
     let dataset = dataset_of(&owner).await?;
+    // An invitation would come back after 3 seconds, which a slow machine takes.
+    app.freeze_time();
 
     for number in 0..20 {
         invite(&app, &owner, &dataset, &format!("p{number}@example.org"))

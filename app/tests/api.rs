@@ -280,6 +280,8 @@ async fn sharing_has_one_limit_for_all_tokens_and_the_page(app: Application) -> 
     let form = json!({ "email": "nobody@example.org" });
     let (first, second) = (secret(&ada, Holder::Script).await?, secret(&ada, Holder::Script).await?);
     let url = format!("/api/datasets/{id}/grants");
+    // An attempt would come back after 3 seconds, which a slow machine takes.
+    app.freeze_time();
 
     for token in [&first, &second] {
         for _ in 0..10 {
