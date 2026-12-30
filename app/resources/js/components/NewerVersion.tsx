@@ -1,20 +1,31 @@
-/** The offer of a newer version of a layer's dataset, with what the layer would lose by it. */
+/** The offer of a newer version of a layer's dataset, with what the layer would lose by it, or why there is none. */
 
 import { Button, Text } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
-import type { Offer } from '@/lib/map-draft';
+import type { Newer, Offer } from '@/lib/map-draft';
 
 type NewerVersionProps = {
-    offer: Offer;
+    offer: Newer;
     /** What the list calls the layer. */
     name: string;
     /** The offer does not fit the layer yet. */
     stale: boolean;
-    onTake: () => void;
+    onTake: (offer: Offer) => void;
 };
 
 export default function NewerVersion({ offer, name, stale, onTake }: NewerVersionProps) {
+    if ('no_map' in offer) {
+        return (
+            <Text>
+                {t(
+                    'The newest version of this dataset (version :number) is a table without places, so it has no map. This layer stays on its present version.',
+                    { number: offer.no_map },
+                )}
+            </Text>
+        );
+    }
+
     const { number } = offer.source;
 
     return (
@@ -36,7 +47,7 @@ export default function NewerVersion({ offer, name, stale, onTake }: NewerVersio
                 size="sm"
                 aria-label={t('Use version :number of :title', { number, title: name })}
                 disabled={stale}
-                onClick={onTake}
+                onClick={() => onTake(offer)}
             >
                 {t('Use version :number', { number })}
             </Button>

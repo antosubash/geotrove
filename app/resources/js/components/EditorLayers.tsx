@@ -8,7 +8,7 @@ import NewerVersion from '@/components/NewerVersion';
 import SortableCard, { useDragOrder } from '@/components/SortableCard';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import { moved, type Offer } from '@/lib/map-draft';
+import { moved, type Newer, type Offer } from '@/lib/map-draft';
 import { whyMissing, type ContentLayer, type Source } from '@/lib/presentation';
 
 type EditorLayersProps = {
@@ -21,7 +21,7 @@ type EditorLayersProps = {
     valuesInView: (key: string, sourceLayer: string) => (column: string) => string[];
     onChange: (update: (layers: ContentLayer[]) => ContentLayer[]) => void;
     /** By the id of a layer. */
-    newer: Record<string, Offer>;
+    newer: Record<string, Newer>;
     onTake: (id: string, offer: Offer) => void;
     /** The offers do not fit the draft yet. */
     stale: boolean;
@@ -88,7 +88,7 @@ export default function EditorLayers({
                                         offer={newer[layer.id]}
                                         name={name}
                                         stale={stale}
-                                        onTake={() => onTake(layer.id, newer[layer.id])}
+                                        onTake={(offer) => onTake(layer.id, offer)}
                                     />
                                 )}
                                 <Input
