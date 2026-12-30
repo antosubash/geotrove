@@ -10,6 +10,7 @@ import {
     withOrder,
     withStep,
     type Column,
+    columnsBetween,
 } from './chart-editor';
 
 const columns: Column[] = [
@@ -95,4 +96,30 @@ it('knows which columns a line can run over', () => {
     expect(canBe('line', columns)).toBe(true);
     expect(canBe('line', columns.slice(0, 1))).toBe(false);
     expect((['number', 'bars'] as const).map((kind) => canBe(kind, []))).toEqual([true, false]);
+});
+
+describe('a line across several columns', () => {
+    const column = (name: string, type: Column['type'] = 'number'): Column => ({ name, type });
+    const wide = [column('country', 'text'), column('1990'), column('1991'), column('1992')];
+
+    it('is offered for columns that are named after years', () => {
+        expect(withKind({ layer: 1 }, 'line', wide).across).toEqual({ of: 'sum', columns: ['1990', '1991', '1992'] });
+        const coded = [column('country', 'text'), column('y1990'), column('y1991'), column('y1992')];
+        expect(withKind({ layer: 1 }, 'line', coded).across?.columns).toEqual(['y1990', 'y1991', 'y1992']);
+        // A year in one column, with two numbers beside it, is not that.
+        const long = [column('year', 'integer'), column('people'), column('area')];
+        expect(withKind({ layer: 1 }, 'line', long).across).toBeUndefined();
+    });
+
+    it('is not kept by bars or a number', () => {
+        const line = withKind({ layer: 1 }, 'line', wide);
+        expect(withKind(line, 'bars', wide)).not.toHaveProperty('across');
+        expect(withKind(line, 'number', wide)).toEqual({ layer: 1 });
+    });
+
+    it('takes all numbers from one column to another', () => {
+        const mixed = [column('a'), column('note', 'text'), column('b'), column('c')];
+        expect(columnsBetween(mixed, 'c', 'a')).toEqual(['a', 'b', 'c']);
+        expect(columnsBetween(mixed, 'b', 'b')).toEqual(['b']);
+    });
 });

@@ -26,6 +26,8 @@ import {
     orderOf,
     withGroup,
     withKind,
+    withAcross,
+    columnsBetween,
     withMeasure,
     withOrder,
     withFilters,
@@ -103,9 +105,29 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
                 <Text size="sm">{t('A line needs a column of dates or numbers, and this layer has none.')}</Text>
             )}
 
-            <Measure question={question} kind={kind} columns={columns} onChange={change} />
+            {kind === 'line' && columns.filter(isNumeric).length > 1 && (
+                <Radio.Group
+                    label={t('Where the points of the line are')}
+                    value={question.across ? 'across' : 'column'}
+                    onValueChange={(value) => {
+                        const numbers = columns.filter(isNumeric).map(({ name }) => name);
+                        const first = columns.find((column) => canGroup('line', column));
+                        if (value === 'across') change(withAcross(question, numbers));
+                        else if (first) change(inColumn(question, first));
+                    }}
+                >
+                    <Radio value="column" label={t('In the values of one column')} />
+                    <Radio value="across" label={t('In several columns, such as one for each year')} />
+                </Radio.Group>
+            )}
 
-            {kind !== 'number' && (
+            {question.across ? (
+                <Across question={question} columns={columns} onChange={change} />
+            ) : (
+                <Measure question={question} kind={kind} columns={columns} onChange={change} />
+            )}
+
+            {kind !== 'number' && !question.across && (
                 <ColumnSelect
                     label={kind === 'line' ? t('Along the values of') : t('A bar for each value of')}
                     columns={columns.filter((column) => canGroup(kind, column))}
@@ -171,6 +193,57 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
 }
 
 const CALCULATIONS: Calculation[] = ['sum', 'mean', 'min', 'max', 'count'];
+
+/** A line along the values of one column, from one across several. */
+function inColumn(question: Question, column: Column): Question {
+    const { across: _, ...rest } = question;
+
+    return { ...withGroup(rest, column), in_order: true };
+}
+
+/** What is calculated on each column, and from which column to which. */
+function Across({
+    question,
+    columns,
+    onChange,
+}: {
+    question: Question;
+    columns: Column[];
+    onChange: (question: Question) => void;
+}) {
+    const across = question.across!;
+    const numbers = columns.filter(isNumeric);
+    const [first, last] = [across.columns[0], across.columns.at(-1)];
+    const between = (one: string, other: string) => onChange(withAcross(question, columnsBetween(columns, one, other)));
+
+    return (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+                label={t('What to show')}
+                value={across.of}
+                onValueChange={(of) => onChange({ ...question, across: { ...across, of: of as Calculation } })}
+            >
+                {CALCULATIONS.map((calculation) => (
+                    <Select.Option key={calculation} value={calculation}>
+                        {t(measures[calculation], { column: '…' })}
+                    </Select.Option>
+                ))}
+            </Select>
+            <ColumnSelect
+                label={t('From column')}
+                columns={numbers}
+                value={first}
+                onChange={({ name }) => between(name, last ?? name)}
+            />
+            <ColumnSelect
+                label={t('To column')}
+                columns={numbers}
+                value={last}
+                onChange={({ name }) => between(first ?? name, name)}
+            />
+        </div>
+    );
+}
 
 /** What is calculated, and from which column. */
 function Measure({

@@ -107,6 +107,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - People draft a map, a story or a dashboard and publish it in a project; each reader gets only the datasets in it that they may open.
 - The page of a published map draws its layers, with a legend that switches each one, its text and its datasets.
 - A published story or dashboard shows numbers, bars and lines from the rows of a dataset, each with a table of the same numbers.
+- Such a line can also run across columns, such as a column for each year.
 - The author of a dashboard adds numbers, charts, texts and a map as tiles, orders them and gives each half or the full width; readers see them in that order, also on a phone and on paper.
 - The author of a dashboard offers readers one choice of up to 20 values, such as countries, which narrows its charts and map together and stays in the address.
 - The author of a story or a dashboard chooses which rows a chart counts, and its readers see which.

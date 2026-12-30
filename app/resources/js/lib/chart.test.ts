@@ -36,6 +36,7 @@ describe('the kind of a chart without a tile', () => {
         expect(kindOf({})).toBe('number');
         expect(kindOf({ group_by: ['country'] })).toBe('bars');
         expect(kindOf({ group_by: ['year'], in_order: true })).toBe('line');
+        expect(kindOf({ across: { of: 'sum', columns: ['1990'] } })).toBe('line');
     });
 });
 
@@ -220,6 +221,9 @@ describe('numbers', () => {
 describe('what a chart shows', () => {
     it('is named by its calculation and column', () => {
         expect(measureName({})).toBe('Number of rows');
+        expect(measureName({ across: { of: 'sum', columns: ['1990', '1991', '1992'] } })).toBe(
+            'Sum of each column from “1990” to “1992”',
+        );
         expect(measureName({ summaries: [...mean] })).toBe('Mean of “rain”');
     });
 });

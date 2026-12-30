@@ -229,7 +229,7 @@ function Bars({ answer, chart }: { answer: Answer; chart: ChartPart }) {
 function Numbers({ answer, chart, label }: { answer: Answer; chart: ChartPart; label: string }) {
     const { question } = chart;
     const grouping = groupingOf(question);
-    const hasSummary = Boolean(question.summaries?.length);
+    const hasSummary = Boolean(question.summaries?.length || question.across);
 
     return (
         <details>
@@ -239,7 +239,7 @@ function Numbers({ answer, chart, label }: { answer: Answer; chart: ChartPart; l
             <div className="mt-2 max-h-96 overflow-y-auto">
                 <Table ref={scrollsByKeyboard} aria-label={label}>
                     <Table.Columns>
-                        <Table.Column>{grouping?.column}</Table.Column>
+                        <Table.Column>{question.across ? t('Column') : grouping?.column}</Table.Column>
                         {hasSummary && <Table.Column align="end">{measureName(question)}</Table.Column>}
                         <Table.Column align="end">{t('Rows')}</Table.Column>
                     </Table.Columns>

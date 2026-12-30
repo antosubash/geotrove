@@ -18,6 +18,8 @@ Choose **Maps**, create a story and add its datasets. Then add sections. Each se
 
 Under **Maps**, choose **Dashboard** and create the draft. **Add a number or chart** takes a dataset with rows, such as a GeoPackage or a table without places, and then asks what to show and how: one number, bars or a line. **Add a text** and **Add a map** put those beside them. Give each tile a heading and half or the full width, and order them with the arrows. On a phone they stand below each other, except two numbers of half the width, which share a row. The draft is saved as you go.
 
+A line can run along the values of one column, such as a column of years, or across several columns, such as one for each year. For a table with a column for each year, this is chosen for you, and you can change it, or take only some of the years.
+
 **Only some rows** narrows one chart, for example to one country or to what was measured after a date. Add a condition: a column, what it has to be, and a value. A row is counted if it fits all conditions. Readers see under the chart which rows it counts. Charts in stories can do the same.
 
 **Choice for readers** lets a reader narrow the whole dashboard, for example to one country. Pick a column, tick up to 20 of its values, and check for each other dataset which column holds the same values. Choosing one narrows the charts and the map together, and the address of the page keeps it. A chart of data without such a column says that the choice does not count for it. Only readers who may open the dataset that the values come from get the list.

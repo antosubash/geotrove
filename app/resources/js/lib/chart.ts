@@ -17,6 +17,8 @@ export interface Question {
     lowest_first?: boolean;
     in_order?: boolean;
     limit?: number | null;
+    /** One point for each of these columns, such as a column for each year. */
+    across?: { of: Calculation; columns: string[] } | null;
 }
 
 /**
@@ -52,6 +54,7 @@ export interface ChartPart {
 
 /** The kind of a chart in a story, which stores none. `presentation_checks.rs` has the same rule. */
 export function kindOf(question: Question): ChartKind {
+    if (question.across) return 'line';
     if (!question.group_by?.length) return 'number';
 
     return question.in_order ? 'line' : 'bars';
@@ -66,8 +69,20 @@ export const measures: Record<Calculation, string> = {
     max: msg('Highest value of “:column”'),
 };
 
+const acrossMeasures: Record<Calculation, string> = {
+    count: msg('Number of values in each column from “:first” to “:last”'),
+    sum: msg('Sum of each column from “:first” to “:last”'),
+    mean: msg('Mean of each column from “:first” to “:last”'),
+    min: msg('Lowest value of each column from “:first” to “:last”'),
+    max: msg('Highest value of each column from “:first” to “:last”'),
+};
+
 /** What the numbers of a chart are. */
 export function measureName(question: Question): string {
+    const { across } = question;
+    if (across) {
+        return t(acrossMeasures[across.of], { first: across.columns[0]!, last: across.columns.at(-1)! });
+    }
     const summary = question.summaries?.[0];
 
     return summary ? t(measures[summary.of], { column: summary.column }) : t('Number of rows');

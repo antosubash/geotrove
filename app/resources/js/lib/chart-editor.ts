@@ -25,6 +25,37 @@ export const BAR_LIMITS = [5, 10, 20, 50, MOST_BARS];
 export const USUAL_BARS = 20;
 
 export const isNumeric = ({ type }: Column) => type === 'integer' || type === 'number';
+
+/** As the server has it. */
+const MOST_ACROSS = 200;
+
+/** The columns of numbers that are named after a year, such as `1990` or `y1990`, if they look like a series. */
+function yearColumns(columns: Column[]): string[] {
+    const years = columns.filter(
+        (column) => isNumeric(column) && /^[A-Za-z_ ]{0,8}(1[6-9]|2[01])\d\d$/.test(column.name),
+    );
+
+    return years.length >= 3 ? years.slice(0, MOST_ACROSS).map(({ name }) => name) : [];
+}
+
+/** The columns of numbers from one to another, in the order of the file. */
+export function columnsBetween(columns: Column[], one: string, other: string): string[] {
+    const names = columns.filter(isNumeric).map(({ name }) => name);
+    const [from, to] = [names.indexOf(one), names.indexOf(other)].sort((a, b) => a - b);
+
+    return names.slice(Math.max(from!, 0), to! + 1).slice(0, MOST_ACROSS);
+}
+
+/** A line with a point for each of these columns, which keeps the filters and, if it can, what was calculated. */
+export function withAcross(question: Question, names: string[]): Question {
+    const { layer, filters, across, summaries } = question;
+
+    return {
+        layer,
+        ...(filters && { filters }),
+        across: { of: across?.of ?? summaries?.[0]?.of ?? 'sum', columns: names },
+    };
+}
 export const isDated = ({ type }: Column) => type === 'date' || type === 'time';
 
 /** Whether a chart of this kind can have a bar or a point for each value of the column. */
@@ -50,7 +81,12 @@ export function freshQuestion(layer: number): Question {
 }
 
 export function withKind(question: Question, kind: ChartKind, columns: Column[]): Question {
-    const { group_by, in_order: _, limit, lowest_first, summaries, ...rest } = question;
+    if (kind === 'line') {
+        if (question.across) return question;
+        const years = yearColumns(columns);
+        if (years.length > 0) return withAcross(question, years);
+    }
+    const { group_by, in_order: _, limit, lowest_first, summaries, across: __, ...rest } = question;
     const summary = summaries?.[0];
     const of = columns.find(({ name }) => name === summary?.column);
     const kept =

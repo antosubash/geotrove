@@ -16,8 +16,8 @@ mod summary;
 mod table;
 
 pub use ask::{
-    Calculation, Filter, GroupBy, MOST_FILTERS, MOST_ROWS, RowsAsked, Sort, Span, Step, Stepped, Summary, SummaryAsked,
-    Test,
+    Across, Calculation, Filter, GroupBy, MOST_ACROSS, MOST_FILTERS, MOST_ROWS, RowsAsked, Sort, Span, Step, Stepped,
+    Summary, SummaryAsked, Test,
 };
 pub use export::{ExportAsked, Format};
 pub use process::{Input, Line, MOST_MEMORY, Question, Task, answer_question, in_limited_process, limit_time, say};

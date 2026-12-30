@@ -2606,5 +2606,15 @@
     "The members of the project read it.": "Die Mitglieder des Projekts lesen es.",
     "What the page shows first": "Was die Seite zuerst zeigt",
     "Copy these lines into the page. Everyone who visits it sees what a guest sees here.": "Fügen Sie diese Zeilen in die Seite ein. Alle, die sie besuchen, sehen, was ein Gast hier sieht.",
-    "This story scrolls inside its frame. The buttons at the bottom lead through it.": "Diese Story scrollt in ihrem Rahmen. Die Schaltflächen unten führen durch sie."
+    "This story scrolls inside its frame. The buttons at the bottom lead through it.": "Diese Story scrollt in ihrem Rahmen. Die Schaltflächen unten führen durch sie.",
+    "Number of values in each column from “:first” to “:last”": "Anzahl der Werte je Spalte von „:first“ bis „:last“",
+    "Sum of each column from “:first” to “:last”": "Summe je Spalte von „:first“ bis „:last“",
+    "Mean of each column from “:first” to “:last”": "Mittelwert je Spalte von „:first“ bis „:last“",
+    "Lowest value of each column from “:first” to “:last”": "Kleinster Wert je Spalte von „:first“ bis „:last“",
+    "Highest value of each column from “:first” to “:last”": "Größter Wert je Spalte von „:first“ bis „:last“",
+    "Where the points of the line are": "Wo die Punkte der Linie stehen",
+    "In the values of one column": "In den Werten einer Spalte",
+    "In several columns, such as one for each year": "In mehreren Spalten, etwa einer je Jahr",
+    "From column": "Von Spalte",
+    "To column": "Bis Spalte"
 }

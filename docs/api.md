@@ -193,6 +193,17 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEO
 - With `"in_order": true`, the groups come from the lowest to the highest of their own values, those without a value last. A step without any row has no group.
 - Without `limit`, a question with `in_order` gives all groups, and is refused if there are more than 500. Then take larger steps. `limit` gives only the first ones.
 
+A table can also have a column for each year, or another row of values side by side. `across` then gives one group for each of the named columns, at most 200, in the order of the question:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/summary" -d '{
+  "filters": [{"column": "country", "is": "equal", "value": "Kenya"}],
+  "across": {"of": "sum", "columns": ["2000", "2001", "2002"]}
+}'
+```
+
+The value of a group is the name of its column, as a number if all these names are whole numbers, and its one summary is the calculation on that column. `group_by`, `summaries`, `lowest_first`, `in_order` and `limit` are left out.
+
 About all these questions:
 
 - `layer` is the number of the layer, from 1. You need it only if the file has several.
