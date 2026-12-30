@@ -1,5 +1,5 @@
-import { Button, Text } from '@fluxui-dev/react';
-import { ChevronDownIcon, ChevronUpIcon } from '@fluxui-dev/react/icons';
+import { Button, Text } from '@/components/ui';
+import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/16/solid';
 import type { Map } from 'maplibre-gl';
 import { useEffect, useId, useState, type RefObject } from 'react';
 

@@ -1,6 +1,6 @@
-import type { Paginator } from '@/components/PagesOfList';
-import { Badge, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
-import { Head, router, usePage } from '@inertiajs/react';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
+import { Badge, Callout, Card, Heading, Link, Text } from '@/components/ui';
+import { Head, usePage } from '@inertiajs/react';
 import { useRef } from 'react';
 
 import AnswerRequest from '@/components/AnswerRequest';
@@ -109,14 +109,7 @@ export default function AccessRequests(props: Props) {
                               ))}
                     </ul>
                 )}
-                {requests.last_page > 1 && (
-                    <Pagination
-                        paginator={requests}
-                        onPageChange={(page) =>
-                            router.get('/access-requests', { view, page }, { preserveScroll: false })
-                        }
-                    />
-                )}
+                <PagesOfList of={requests} />
             </div>
         </AppLayout>
     );

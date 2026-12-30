@@ -1,5 +1,6 @@
-import { Button, Callout, Heading, Input, Link, Text } from '@fluxui-dev/react';
-import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Heading, Input, Link, Text } from '@/components/ui';
+import { ArrowDownTrayIcon } from '@heroicons/react/16/solid';
+import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { Form, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 

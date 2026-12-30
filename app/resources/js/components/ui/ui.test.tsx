@@ -257,4 +257,12 @@ describe('the components', () => {
         expect(worded).toContain('px-3');
         expect(worded).toContain('<svg class="size-4 shrink-0"');
     });
+
+    it('draw a callout as words alone, on white unless it warns', () => {
+        const plain = renderToStaticMarkup(<Callout heading="Note" text="More" />);
+
+        expect(plain).not.toContain('<svg');
+        expect(plain).toContain('bg-white');
+        expect(renderToStaticMarkup(<Callout variant="warning">Wait</Callout>)).toContain('border-yellow-400');
+    });
 });

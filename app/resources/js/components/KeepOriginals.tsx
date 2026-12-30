@@ -1,4 +1,4 @@
-import { Button, Heading, Modal, Switch, Text } from '@fluxui-dev/react';
+import { Button, Heading, Modal, Switch, Text } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -58,12 +58,7 @@ export default function KeepOriginals({ datasetId, isKept, ending }: Props) {
                     {t('Turn this on if you want to keep them.')}
                 </Text>
             )}
-            <Modal
-                open={isAsking}
-                onOpenChange={setIsAsking}
-                aria-label={t('Stop keeping the originals')}
-                className="w-full max-w-lg"
-            >
+            <Modal open={isAsking} onOpenChange={setIsAsking} aria-label={t('Stop keeping the originals')}>
                 <div className="flex flex-col gap-6">
                     <div className="flex flex-col gap-2">
                         <Heading size="lg" level={2}>

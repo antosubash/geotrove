@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Text } from '@fluxui-dev/react';
+import { Button, Heading, Input, Text } from '@/components/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import PictureRow from '@/components/PictureRow';

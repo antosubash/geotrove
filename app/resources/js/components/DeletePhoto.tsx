@@ -1,5 +1,5 @@
-import { Button, Heading, Modal, Text } from '@fluxui-dev/react';
-import { TrashIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Modal, Text } from '@/components/ui';
+import { TrashIcon } from '@heroicons/react/20/solid';
 import { useRef, useState } from 'react';
 
 import { t } from '@/lib/i18n';
@@ -53,7 +53,6 @@ export default function DeletePhoto({ name, onDelete, focusAfter }: Props) {
                 return !next;
             }}
             aria-label={t('Delete the photo')}
-            className="w-full max-w-lg"
         >
             <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">

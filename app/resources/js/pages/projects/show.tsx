@@ -1,4 +1,4 @@
-import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Heading, Separator, Text } from '@/components/ui';
 import { Head, usePage } from '@inertiajs/react';
 
 import CopyField from '@/components/CopyField';

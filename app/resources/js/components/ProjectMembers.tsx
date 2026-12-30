@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
+import { Button, Heading, Input, Radio, Text } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 
 import Recipient from '@/components/Recipient';
