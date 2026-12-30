@@ -110,7 +110,7 @@ fn described_collection() -> Value {
         "stac_version": VERSION,
         "id": COLLECTION,
         "title": "Datasets",
-        "description": "Rasters and vector files, each with its newest released version.",
+        "description": "Rasters, vector files and tables, each with its newest released version.",
         "license": "other",
         "extent": {
             "spatial": { "bbox": [[-180, -90, 180, 90]] },

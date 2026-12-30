@@ -88,7 +88,7 @@ impl Geotrove {
             a pixel beside those of the file. Of a file with more than four `bands`, only those that the map draws \
             are given: the first, or the first three if they are colours. A NetCDF file has a map for each variable and \
             time step: name one with `variable` and `step`, or the first is read, and the answer says which it was, \
-            with its time and unit. Not for vector data or photos.",
+            with its time and unit. Not for vector data, tables or photos.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn read_values(&self, Parameters(asked): Parameters<AboutPlace>) -> Result<CallToolResult, ErrorData> {
