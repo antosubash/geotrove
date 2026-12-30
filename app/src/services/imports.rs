@@ -335,6 +335,24 @@ pub async fn attachments_of(version_id: Uuid) -> laravel::Result<Vec<Attachment>
         .await
 }
 
+/// Gives a version that is made from the file of another one the files that came with it. Both name the same stored
+/// file, which is counted once and goes when the dataset does.
+pub async fn keep_attachments(from: Uuid, to: Uuid) -> laravel::Result<()> {
+    for attachment in attachments_of(from).await? {
+        create!(Attachment {
+            id: laravel::str::uuid7(),
+            version_id: to,
+            name: attachment.name,
+            size_bytes: attachment.size_bytes,
+            checksum: attachment.checksum,
+            key: attachment.key,
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
 pub(crate) async fn is_importing(id: Uuid) -> laravel::Result<bool> {
     DatasetVersion::query()
         .filter(DatasetVersion::id.eq(id) & DatasetVersion::status.eq(Status::Importing))

@@ -6,11 +6,12 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use app::models::{DatasetVersion, Kind, Status, User};
+use app::models::{Attachment, DatasetVersion, Kind, Status, User};
 use app::services::conversions::remove_maps_if_failed;
+use app::services::imports;
 use app::services::large_files::LargeFiles;
 use app::services::storage_use;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -144,6 +145,16 @@ async fn choosing_columns_of_a_ready_table_makes_a_new_version() -> laravel::Res
         })
         .await?;
 
+        // Came with the file, as from Zenodo.
+        create!(Attachment {
+            id: laravel::str::uuid7(),
+            version_id: table.id,
+            name: "README.txt",
+            size_bytes: 7,
+            checksum: "0".repeat(32),
+            key: format!("attachments/{}/readme/file", table.id),
+        })
+        .await?;
         let url = format!("/versions/{}/coordinates", table.id);
         let body = json!({"longitude_column": "code", "latitude_column": "people"});
         // A file that was withdrawn is not to be served again under another number.
@@ -178,7 +189,18 @@ async fn choosing_columns_of_a_ready_table_makes_a_new_version() -> laravel::Res
         let before = fresh(&table).await?;
         assert_eq!((before.kind, before.status), (Kind::Table, Status::Ready));
         // The two share one file, which the owner has no more of than before.
-        assert_eq!(storage_use::in_total().await?.originals, table.size_bytes);
+        assert_eq!(storage_use::in_total().await?.originals, table.size_bytes + 7);
+        // The other files stay with the dataset once the new version is the one shown.
+        let [old] = &imports::attachments_of(table.id).await?[..] else {
+            panic!("one attachment before");
+        };
+        let [copy] = &imports::attachments_of(new.id).await?[..] else {
+            panic!("one attachment after");
+        };
+        assert_eq!(
+            (&copy.name, &copy.key, copy.size_bytes),
+            (&old.name, &old.key, old.size_bytes)
+        );
 
         // Not for a version that a newer one has replaced.
         app.post(url).json(body).acting_as(&owner).await.assert_status(409);
