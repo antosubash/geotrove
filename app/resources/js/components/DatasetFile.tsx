@@ -11,6 +11,7 @@ import { CHANGES_WITH_A_VERSION } from '@/lib/version';
 
 export interface ReadyFile {
     id: string;
+    kind: 'raster' | 'vector' | 'table';
     name: string;
     size: string;
     /** Its rows can be looked through. */
@@ -25,7 +26,7 @@ export interface ReadyFile {
 /** The newest version, as those who may edit the dataset follow it. */
 export interface Latest {
     id: string;
-    /** The columns to choose longitude and latitude from, if the conversion failed for want of them. */
+    /** The columns to choose longitude and latitude from: of a failed conversion that wanted them, or of a table. */
     points_from: TableColumns | null;
     status: 'importing' | 'uploading' | 'converting' | 'ready' | 'failed';
     /** Its files come from Zenodo and have not all arrived. */
@@ -77,6 +78,17 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
 
             {latest?.status === 'failed' && latest.points_from && (
                 <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
+            )}
+            {/* Closed, because most tables have no places and need nothing from this. */}
+            {latest?.status === 'ready' && latest.points_from && latest.id === file?.id && (
+                <details className="self-stretch text-sm">
+                    <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
+                        {t('Show this table on a map')}
+                    </summary>
+                    <div className="mt-2">
+                        <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
+                    </div>
+                </details>
             )}
 
             {file ? (

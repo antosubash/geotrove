@@ -21,7 +21,7 @@ export interface ListedDataset {
     on_request: boolean;
 }
 
-export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos') };
+export const KINDS = { raster: msg('Raster'), vector: msg('Vector'), images: msg('Photos'), table: msg('Table') };
 
 export default function DatasetList<Listed extends ListedDataset>({
     datasets,

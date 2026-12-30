@@ -16,7 +16,7 @@ use crate::services::ai::{self, Service};
 use crate::services::catalog::Asked;
 
 /// The kinds that the catalog filters by. Sent with the question.
-const KINDS: [&str; 3] = ["raster", "vector", "images"];
+const KINDS: [&str; 4] = ["raster", "vector", "images", "table"];
 
 /// The filters as the model fills them. Everything is text, and empty if the question does not ask for it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]

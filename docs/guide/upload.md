@@ -6,10 +6,10 @@
 
 1. Open **Datasets** and choose **New dataset**.
 2. Give it a title and a licence. The licence says what others may do with the data.
-3. On the dataset's page, choose the file and **Upload**. It takes GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON and CSV. A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead, together with the files that belong to it. A zip that holds a shapefile is read as that shapefile. A CSV file, or a Parquet file without shapes, needs columns of degrees named `longitude`, `lon`, `long`, `lng`, `centroid_x` or `x`, and `latitude`, `lat`, `centroid_y` or `y`. The dataset page says which two placed the points. If the columns are named otherwise, or hold no degrees, the dataset page shows the file's columns, and you choose the two there. The page says how large a file may be.
+3. On the dataset's page, choose the file and **Upload**. It takes GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON and CSV. A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead, together with the files that belong to it. A zip that holds a shapefile is read as that shapefile. A CSV file, or a Parquet file without shapes, becomes points if it has columns of degrees named `longitude`, `lon`, `long`, `lng`, `centroid_x` or `x`, and `latitude`, `lat`, `centroid_y` or `y`. The dataset page says which two placed the points. Without such columns, or with no degrees in them, the file becomes a **table**: it has columns and rows and no map. You look through it, share it and download it like any other dataset. If its places are under other names, open **Show this table on a map** on the dataset page and choose the two columns. That makes a new version with a map, which you then release. The page says how large a file may be.
 4. Keep the page open until the upload is done. If it stops, choose the same file again, in the same browser, to continue.
 
-The map appears once the file has been converted. A new dataset is yours alone until you share it.
+The map appears once the file has been converted, unless the file became a table. A new dataset is yours alone until you share it.
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page. A record that lists the files of a shapefile one by one offers them as one map, with `.shx` and `.dbf` beside the `.shp`; they are kept as one zip.
 

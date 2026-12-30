@@ -32,7 +32,9 @@ export default function ReleaseVersion({ version, contents, isOlder, isOwner, re
     return (
         <Callout variant="warning" heading={t('Version :number is not released yet', { number: version.number })}>
             <Text>
-                {t('Only people who can edit the dataset see it. Check the map and the file, then release it.')}
+                {contents.has_map
+                    ? t('Only people who can edit the dataset see it. Check the map and the file, then release it.')
+                    : t('Only people who can edit the dataset see it. Check the table and the file, then release it.')}
             </Text>
             {review && <ReviewState review={review} isOwner={isOwner} />}
             {reviewedBy && !isOwner ? (

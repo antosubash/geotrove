@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::models::{
-    AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Meta, Project, ProjectAccess, Status,
+    AgreedAccess, Dataset, DatasetKind, DatasetVersion, Image, ImageState, Kind, Meta, Project, ProjectAccess, Status,
 };
 use crate::policies::Visitor;
 use crate::services::access_requests;
@@ -155,6 +155,8 @@ pub struct OpenVersion {
     withdrawn: bool,
     /// It is not known what is in the file.
     pub unread: bool,
+    /// Whether others also get a map of it.
+    has_map: bool,
     /// Of a vector file, with every column. Empty for a raster.
     layers: Vec<OpenLayer>,
     /// Of a NetCDF file, also those that no map shows.
@@ -314,6 +316,7 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
         from_assistant: version.needs_release,
         withdrawn: version.withdrawn_at.is_some(),
         unread,
+        has_map: matches!(version.kind, Kind::Raster | Kind::Vector),
         layers,
         variables,
         attachments,

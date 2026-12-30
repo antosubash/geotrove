@@ -5,7 +5,7 @@ import { columnType } from '@/lib/stored';
 import type { ReadyFile } from '@/components/DatasetFile';
 import { day } from '@/lib/day';
 import { formats, msg, t } from '@/lib/i18n';
-import type { RasterFacts, VectorFacts } from '@/lib/facts';
+import type { RasterFacts, TableFacts, VectorFacts } from '@/lib/facts';
 
 const SHAPES = { point: msg('Points'), line: msg('Lines'), polygon: msg('Areas'), mixed: msg('Mixed shapes') };
 
@@ -92,7 +92,7 @@ function period(times: (string | null)[]): string {
           });
 }
 
-function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
+function Layers({ facts, file }: { facts: VectorFacts | TableFacts; file: ReadyFile }) {
     const more = facts.layer_count - facts.layers.length;
 
     return (
@@ -105,20 +105,14 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
                             {layer.name}
                         </Heading>
                     )}
-                    <Rows
-                        rows={[
-                            [t('Shapes'), t(SHAPES[layer.geometry])],
-                            [t('Rows'), number(layer.rows)],
-                            [t('Coordinate system'), layer.crs_name],
-                            ...(layer.coordinates ? [pointsFrom(layer.coordinates)] : []),
-                        ]}
-                    />
+                    <Rows rows={'geometry' in layer ? shapeRows(layer) : [[t('Rows'), number(layer.rows)]]} />
                     {file.exports[position] && (
                         <OtherFormats
                             versionId={file.id}
                             layer={facts.layer_count > 1 ? position + 1 : null}
                             name={layer.name}
                             geojson={file.exports[position].geojson}
+                            hasShapes={'geometry' in layer}
                         />
                     )}
                     {layer.column_count > 0 && (
@@ -149,6 +143,15 @@ function Layers({ facts, file }: { facts: VectorFacts; file: ReadyFile }) {
     );
 }
 
+function shapeRows(layer: VectorFacts['layers'][number]): [string, string][] {
+    return [
+        [t('Shapes'), t(SHAPES[layer.geometry])],
+        [t('Rows'), number(layer.rows)],
+        [t('Coordinate system'), layer.crs_name],
+        ...(layer.coordinates ? [pointsFrom(layer.coordinates)] : []),
+    ];
+}
+
 /** Which columns placed the points, so that a wrong choice can be seen. */
 function pointsFrom([longitude, latitude]: [string, string]): [string, string] {
     return [t('Points from'), t(':longitude (longitude) and :latitude (latitude)', { longitude, latitude })];
@@ -160,10 +163,11 @@ interface FormatsProps {
     layer: number | null;
     name: string;
     geojson: boolean;
+    hasShapes: boolean;
 }
 
 /** The rows of a layer in formats that other programs open. Written when asked for, so they take a while to start. */
-function OtherFormats({ versionId, layer, name, geojson }: FormatsProps) {
+function OtherFormats({ versionId, layer, name, geojson, hasShapes }: FormatsProps) {
     const offered = geojson ? (['CSV', 'GeoJSON'] as const) : (['CSV'] as const);
     const query = layer === null ? '' : `?layer=${layer}`;
 
@@ -184,7 +188,7 @@ function OtherFormats({ versionId, layer, name, geojson }: FormatsProps) {
                     </Button>
                 ))}
             </div>
-            {!geojson && (
+            {!geojson && hasShapes && (
                 <Text>
                     {t(
                         'No GeoJSON here: it only holds longitude and latitude on WGS 84, and this layer is in another system. The CSV names the system.',

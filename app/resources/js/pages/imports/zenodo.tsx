@@ -94,7 +94,7 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
             </div>
 
             {maps.length === 0 ? (
-                <Callout variant="warning" heading={t('This record has no file for a map')}>
+                <Callout variant="warning" heading={t('This record has no data file')}>
                     <Text>
                         {t(
                             'An import needs a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file of at most :size.',
@@ -114,7 +114,7 @@ function Found({ record, maxSize, noRoom }: { record: ZenodoRecord; maxSize: str
                         <>
                             <Radio.Group
                                 name="file"
-                                label={t('File for the map')}
+                                label={t('Data file')}
                                 description={t('All other files up to the size limit become attachments.')}
                                 defaultValue={maps[0].name}
                             >

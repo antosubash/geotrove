@@ -196,7 +196,11 @@ function WhatEveryoneGets({ review: { asks, versions, photos } }: { review: Wait
                 <Photos photos={photos} />
             ) : (
                 <>
-                    <Text>{t('The map, and these files as they were uploaded, with everything that is in them:')}</Text>
+                    <Text>
+                        {versions.some((version) => version.has_map)
+                            ? t('The map, and these files as they were uploaded, with everything that is in them:')
+                            : t('These files as they were uploaded, with everything that is in them:')}
+                    </Text>
                     {versions.map((version) => (
                         <VersionThatOpens
                             key={version.id}

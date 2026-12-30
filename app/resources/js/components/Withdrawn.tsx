@@ -28,8 +28,12 @@ export default function Withdrawn({ withdrawal, number, versionId, canUndo }: Pr
             {withdrawal.reason && <Text className="whitespace-pre-line wrap-anywhere">{withdrawal.reason}</Text>}
             <Text>
                 {versionId
-                    ? t('Others can still open this page and read this, but they no longer get the map or the file.')
-                    : t('The owner has taken back this file, so its map and download are not available.')}
+                    ? t(
+                          'Others can still open this page and read this, but they no longer get the file or what is shown of it.',
+                      )
+                    : t(
+                          'The owner has taken back this file, so neither its download nor what was shown of it is available.',
+                      )}
             </Text>
             {versionId && canUndo && (
                 <Form action={`/versions/${versionId}/withdraw`} method="delete" options={{ preserveScroll: true }}>

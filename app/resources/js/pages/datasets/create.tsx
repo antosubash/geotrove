@@ -40,7 +40,7 @@ export default function Create({ photo_licences }: { photo_licences: string[] })
                     >
                         <Radio
                             value="data"
-                            label={t('Map data')}
+                            label={t('Data')}
                             description={t('Such as a GeoTIFF, GeoPackage or CSV file')}
                         />
                         <Radio value="images" label={t('Photos')} description={t('A zip archive of JPEG photos')} />

@@ -26,7 +26,9 @@ export default function AskForAccess({ datasetId, isCollection, asking, contact 
             <Text>
                 {isCollection
                     ? t('You can read about this collection here. Its owner decides who sees the photos.')
-                    : t('You can read about this dataset here. Its owner decides who gets the map and the file.')}
+                    : t(
+                          'You can read about this dataset here. Its owner decides who gets the file and what is shown of it.',
+                      )}
             </Text>
             {isGuest && auth.user && (
                 <Text>

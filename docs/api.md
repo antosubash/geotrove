@@ -37,7 +37,7 @@ Programs that speak STAC find datasets [below `/api/stac`](#find-datasets-with-s
 | `GET /api/versions/{version}` | read | The `status`: `uploading`, `importing`, `converting`, `ready` or `failed`, with a `failure_reason`. Only for people who may upload to the dataset. |
 | `POST /api/versions/{version}/release` | write | Gives a ready version to everyone who sees the dataset. The first one is released by itself, unless an assistant uploaded it and others can find the dataset. |
 | `POST /api/versions/{version}/values` | read | The value of each band of a raster [at a place](#questions-about-the-data). |
-| `POST /api/versions/{version}/rows` | read | Rows of a vector file, with [filters](#questions-about-the-data). |
+| `POST /api/versions/{version}/rows` | read | Rows of a vector file or a table, with [filters](#questions-about-the-data). |
 | `POST /api/versions/{version}/summary` | read | Counts, sums, means, lowest and highest values of those rows. |
 | `GET /api/versions/{version}/download` | read | The original file. Ask for a `Range` to continue after a break. |
 
@@ -157,7 +157,7 @@ ogrinfo -al "OAPIF:$GEOTROVE/api/datasets/$DATASET/features"
 
 ## Questions about the data
 
-Vector files answer questions about their rows. Send the question as JSON. It changes nothing, so a read-only token is enough.
+Vector files and tables answer questions about their rows. Send the question as JSON. It changes nothing, so a read-only token is enough.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$GEOTROVE/api/versions/$VERSION/rows" -d '{
@@ -257,7 +257,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `find_datasets` | Finds the datasets it may read by words, area, time, type, keyword and licence, in a chosen order, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute, of a NetCDF file its first map. |
-| `read_rows` | Gives rows of a vector file that fit some filters. |
+| `read_rows` | Gives rows of a vector file or a table that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `read_values` | Gives the values of a raster at a place, of a NetCDF file for one variable and time step. |
 | `find_presentations` | Finds the maps, stories and dashboards that everyone sees, and the drafts that it may read, 20 per page. |

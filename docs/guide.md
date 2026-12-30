@@ -18,7 +18,7 @@ Geotrove keeps your institute's map data in one place. You decide who sees each 
 ## In short
 
 1. Open **Datasets**, choose **New dataset**, and upload a file.
-2. Look at its map. Nobody else sees it yet.
+2. Look at its map, or at its rows if it is a table. Nobody else sees it yet.
 3. Share it with people, or publish it for everyone.
 
 The pages use the English words of the screens. Geotrove also speaks German: choose it in the menu. Whom to ask is under **Help** in the menu.

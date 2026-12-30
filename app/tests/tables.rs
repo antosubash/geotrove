@@ -4,6 +4,7 @@ mod support;
 use app::models::{Dataset, DatasetVersion, PresentationKind, User};
 use app::services::openness;
 use app::services::tokens::Holder;
+use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -145,6 +146,49 @@ async fn stac_gives_a_table_without_a_place(app: Application) -> laravel::Result
     let item: Value = response.json();
     assert_eq!(item["geometry"], Value::Null);
     assert!(item.get("bbox").is_none(), "{item}");
+
+    Ok(())
+}
+
+/// The page has no map to say what kind of thing this is, and offers the columns in case they are places after all.
+#[laravel::test]
+async fn the_page_of_a_table_says_so_and_offers_its_columns(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (dataset, mut version) = table_of(&app, &ada).await?;
+    update!(version {
+        points_from: json!({"columns": ["code", "people"], "chosen": null}),
+    })
+    .await?;
+
+    let address = format!("/datasets/{}", dataset.id);
+    let page = get(&app, &ada, &address).await.assert_ok().assert_inertia();
+    assert_eq!(page.prop("file").expect("a file")["ready"]["kind"], "table");
+    assert_eq!(
+        page.prop("uploads").expect("uploads")["latest"]["points_from"]["columns"],
+        json!(["code", "people"])
+    );
+
+    // Not once it is withdrawn, because choosing would serve the file again.
+    update!(version {
+        withdrawn_at: laravel::now(),
+    })
+    .await?;
+    let page = get(&app, &ada, &address).await.assert_inertia();
+    assert_eq!(
+        page.prop("uploads").expect("uploads")["latest"]["points_from"],
+        Value::Null
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn what_opens_with_a_table_is_said_without_a_map(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (dataset, _) = table_of(&app, &ada).await?;
+
+    let opening = serde_json::to_value(openness::opening(&dataset).await?)?;
+    assert_eq!(opening["versions"][0]["has_map"], false);
 
     Ok(())
 }

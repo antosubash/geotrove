@@ -365,7 +365,7 @@ pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
     if !has_rows(version.kind) {
         return Err(laravel::abort_with(
             422,
-            lang::get!("Only vector data has rows to ask about."),
+            lang::get!("Only vector data and tables have rows to ask about."),
         ));
     }
     let meta = Meta::of(version)?;

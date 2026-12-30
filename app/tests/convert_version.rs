@@ -88,6 +88,10 @@ async fn the_converter_is_told_the_format_of_the_file() -> laravel::Result<()> {
             if let Some(format) = format {
                 expected["format"] = json!(format);
             }
+            // Only our own reader opens these, so only they may turn out to be tables.
+            if matches!(format, Some("csv" | "parquet")) {
+                expected["or_table"] = json!(true);
+            }
             assert_eq!(serde_json::from_str::<Value>(&job)?, expected, "{name}");
         }
         converter.assert_clean().await
@@ -405,7 +409,7 @@ async fn a_table_that_is_missing_or_a_link_ends_as_failed() -> laravel::Result<(
             assert_eq!(version.status, Status::Failed, "case {number}");
             assert_eq!(
                 version.failure_reason.as_deref(),
-                Some("This file could not be turned into a map")
+                Some("This file could not be converted")
             );
             converter.assert_clean().await
         })
@@ -472,7 +476,7 @@ async fn an_output_that_cannot_be_trusted_ends_as_failed() -> laravel::Result<()
             assert_eq!(version.status, Status::Failed, "case {number}");
             assert_eq!(
                 version.failure_reason.as_deref(),
-                Some("This file could not be turned into a map")
+                Some("This file could not be converted")
             );
             converter.assert_clean().await
         })

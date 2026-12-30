@@ -55,6 +55,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
 - A CSV or Parquet file with columns of longitude and latitude becomes points, and the dataset page names the two columns.
+- A CSV or Parquet file without places becomes a table: a dataset with rows to look through and download, and no map. Its owner can still choose columns of longitude and latitude, which makes a new version.
 - Where the names do not say which columns those are, whoever may upload a correction chooses them on the dataset page.
 - A shapefile whose files a record lists one by one is imported as one map; they are zipped into its original.
 - Scripts and AI assistants use [the API](docs/api.md) with access tokens, which a person creates and ends on a page.

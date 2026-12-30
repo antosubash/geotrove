@@ -55,7 +55,7 @@ function Withdraw({ versionId, number }: { versionId: string; number?: number })
                     </Heading>
                     <Text>
                         {t(
-                            'People you share the dataset with lose the map and the download of this version at once. They see that it was withdrawn, when, and your reason. You keep both, and can make them available again.',
+                            'People you share the dataset with lose the download of this version, and what is shown of it, at once. They see that it was withdrawn, when, and your reason. You keep both, and can make them available again.',
                         )}
                     </Text>
                 </div>
@@ -88,9 +88,7 @@ function Delete({ dataset, isCollection }: Pick<Props, 'dataset' | 'isCollection
                         {t('Delete “:title”?', { title: dataset.title })}
                     </Heading>
                     <Text>
-                        {t(
-                            'This removes its page, its map and every file you uploaded to it, for you and everyone else.',
-                        )}{' '}
+                        {t('This removes its page and every file you uploaded to it, for you and everyone else.')}{' '}
                         <strong>{t('It cannot be undone.')}</strong>{' '}
                         {t(
                             'Copies that people have downloaded stay with them, and backups of the server may keep one.',
