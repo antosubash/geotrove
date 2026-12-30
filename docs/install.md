@@ -1,6 +1,6 @@
 # Install on a server
 
-This sets up Geotrove on one Linux server, with HTTPS. [Caddy](https://caddyserver.com) stands in front, gets the certificate and passes requests on. Geotrove is an early experiment with no release yet, so do not use it for licensed or personal data.
+This sets up Geotrove on one Linux server, with HTTPS. [Caddy](https://caddyserver.com) stands in front, gets the certificate and passes requests on. Geotrove is an early experiment, so do not use it for licensed or personal data.
 
 ## What you need
 
@@ -58,11 +58,11 @@ Only invited people, and staff with an [institute sign-in](../README.md#institut
 
 ### Ready-made images
 
-Instead of building, you can run the images of a published version, for x86-64 servers. **None is published yet.** Once one is, add these two lines to `.env`, with its number:
+Instead of building, you can run the images of a [release](https://github.com/antosubash/geotrove/releases), for x86-64 servers. Until that page lists one, build as below. Add these two lines to `.env`, with the number of the release:
 
 ```
 COMPOSE_FILE=docker-compose.yml:docker-compose.images.yml
-GEOTROVE_VERSION=0.1.0
+GEOTROVE_VERSION=0.0.1
 ```
 
 Then, in place of the build command above, get the images, move the clone to the commit they were built from, and start them. The clone holds the Compose files and the backup scripts, which must fit the images.
@@ -70,7 +70,7 @@ Then, in place of the build command above, get the images, move the clone to the
 ```sh
 docker compose pull &&
 git fetch &&
-git checkout "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/antosubash/geotrove-app:0.1.0)" &&
+git checkout "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/antosubash/geotrove-app:0.0.1)" &&
 docker compose up -d --wait
 ```
 
