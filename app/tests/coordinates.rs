@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use app::models::{DatasetVersion, Kind, Status, User};
 use app::services::conversions::remove_maps_if_failed;
 use app::services::large_files::LargeFiles;
+use app::services::storage_use;
 use laravel::model::update;
 use laravel::storage;
 use laravel::testing::prelude::*;
@@ -109,4 +110,84 @@ async fn the_clean_up_keeps_the_maps_of_a_version_that_is_converted_again(app: A
     assert!(!storage::disk("s3")?.exists(&key).await?);
 
     Ok(())
+}
+
+/// A table's columns may be places after all. What others saw stays, so the map is a new version.
+#[laravel::test]
+async fn choosing_columns_of_a_ready_table_makes_a_new_version() -> laravel::Result<()> {
+    let orders = Arc::new(Mutex::new(Vec::new()));
+    let seen = orders.clone();
+    let converter = Converter::start(move |folder| {
+        let order: Value = serde_json::from_slice(&fs::read(folder.join("job.json")).unwrap()).unwrap();
+        seen.lock().unwrap().push(order);
+        give(
+            folder,
+            &json!({"ok": false, "reason": REASON, "columns": ["code", "people"]}),
+        )
+    });
+    let app = converter.app();
+    app.scope(async || {
+        let owner = user().await?;
+        let csv = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let dataset = dataset_of(&owner).await?;
+        let mut table = version_with(&app, &dataset, "population.csv", &csv).await?;
+        // Where an upload keeps its file.
+        let key = format!("originals/{}/source.csv", table.id);
+        app.resolve::<LargeFiles>().await.store_file(&key, &csv).await?;
+        update!(table {
+            original_key: key,
+            kind: Kind::Table,
+            points_from: json!({"columns": ["code", "people"], "chosen": null}),
+            // An assistant uploaded it, and nobody has released it yet.
+            needs_release: true,
+            released_at: None,
+        })
+        .await?;
+
+        let url = format!("/versions/{}/coordinates", table.id);
+        let body = json!({"longitude_column": "code", "latitude_column": "people"});
+        // A file that was withdrawn is not to be served again under another number.
+        update!(table {
+            withdrawn_at: laravel::now(),
+        })
+        .await?;
+        app.post(url.clone())
+            .json(body.clone())
+            .acting_as(&owner)
+            .await
+            .assert_status(409);
+        update!(table { withdrawn_at: None }).await?;
+        app.post(url.clone())
+            .json(body.clone())
+            .acting_as(&owner)
+            .await
+            .assert_status(302);
+
+        let new = DatasetVersion::query()
+            .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::number.eq(table.number + 1))
+            .first()
+            .await?
+            .expect("a new version");
+        assert_eq!((new.kind, new.status), (Kind::Vector, Status::Converting));
+        assert_eq!(
+            (&new.original_key, &new.original_name, new.size_bytes, new.released_at),
+            (&table.original_key, &table.original_name, table.size_bytes, None)
+        );
+        // Or it could be released without anyone having looked at what the assistant uploaded.
+        assert!(new.needs_release);
+        let before = fresh(&table).await?;
+        assert_eq!((before.kind, before.status), (Kind::Table, Status::Ready));
+        // The two share one file, which the owner has no more of than before.
+        assert_eq!(storage_use::in_total().await?.originals, table.size_bytes);
+
+        // Not for a version that a newer one has replaced.
+        app.post(url).json(body).acting_as(&owner).await.assert_status(409);
+
+        work(&app).await;
+        let orders = orders.lock().unwrap().clone();
+        assert_eq!(orders.len(), 1);
+        assert_eq!(orders[0]["coordinates"], json!(["code", "people"]));
+        converter.assert_clean().await
+    })
+    .await
 }

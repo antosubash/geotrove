@@ -180,11 +180,20 @@ fn files() -> Builder {
 }
 
 /// The size of an original, or nothing once it is deleted: the archive of a collection goes when its photos are stored.
-/// Photos that were stored before anyone measured them count as much as their archive.
+/// Photos that were stored before anyone measured them count as much as their archive. A version that was made again
+/// from the file of an earlier one adds nothing, because the file is kept once.
 fn original_bytes() -> Expr {
     let ready = Status::Ready;
     let unmeasured = db::raw!("status = {ready} and derived_bytes is null").into_expr();
-    db::raw!("case when original_deleted_at is null or ({unmeasured}) then size_bytes else 0 end").into_expr()
+    // An upload or import keeps its file as `originals/{its version}/source.…`.
+    let of_another = db::raw!(
+        "original_key like 'originals/%/%' and original_key not like 'originals/' || dataset_versions.id || '/%'"
+    )
+    .into_expr();
+    db::raw!(
+        "case when ({of_another}) then 0 when original_deleted_at is null or ({unmeasured}) then size_bytes else 0 end"
+    )
+    .into_expr()
 }
 
 /// Every version, with what it adds up to.

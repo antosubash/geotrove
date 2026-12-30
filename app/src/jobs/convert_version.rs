@@ -390,6 +390,16 @@ async fn store(
         Some(extent) => extent.bounds.map(Some),
         None => [None; 4],
     };
+    // The columns of a table may be places after all, under other names. They are not one of its facts.
+    let columns = value.as_object_mut().and_then(|facts| facts.remove("columns"));
+    let points_from = match &meta {
+        Meta::Table(_) => columns
+            .and_then(|columns| serde_json::from_value::<Vec<String>>(columns).ok())
+            .filter(|columns| columns.len() >= 2)
+            .map(|columns| serde_json::to_value(PointsFrom { columns, chosen: None }))
+            .transpose()?,
+        _ => version.points_from.clone(),
+    };
     let (id, kind) = (version.id, version.kind);
     let now: Timestamp = laravel::now().into();
     db::transaction(async |_| {
@@ -397,7 +407,7 @@ async fn store(
         let stored = db::query!(
             "UPDATE dataset_versions
              SET status = 'ready', kind = {kind}, meta = {value}, derived_bytes = {derived_bytes}, failure_reason = NULL,
-                 updated_at = {now}, released_at = {released_at},
+                 updated_at = {now}, released_at = {released_at}, points_from = {points_from},
                  footprint = ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326)
              WHERE id = {id} AND status = 'converting'"
         )
