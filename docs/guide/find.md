@@ -36,7 +36,7 @@ Of a NetCDF file, choose the variable in the list by the map, and the time with 
 
 On a dataset's page, **Download** gives you the file as it was uploaded. **How to cite**, with the details and versions, has the text to copy into your own work.
 
-The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude.
+The rows of a vector file can also be downloaded as CSV, and as GeoJSON where the shapes are longitude and latitude. The rows of a table can also be downloaded as CSV.
 
 ## Ask for access
 

@@ -5,7 +5,6 @@ import { usePoll } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import type { Facts } from '@/lib/facts';
-import Fold from '@/components/Fold';
 import PickColumns, { type TableColumns } from '@/components/PickColumns';
 import { t } from '@/lib/i18n';
 import { CHANGES_WITH_A_VERSION } from '@/lib/version';
@@ -80,10 +79,16 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
             {latest?.status === 'failed' && latest.points_from && (
                 <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
             )}
+            {/* Closed, because most tables have no places and need nothing from this. */}
             {latest?.status === 'ready' && latest.points_from && (
-                <Fold label={t('Show this table on a map')}>
-                    <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
-                </Fold>
+                <details className="self-stretch text-sm">
+                    <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
+                        {t('Show this table on a map')}
+                    </summary>
+                    <div className="mt-2">
+                        <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
+                    </div>
+                </details>
             )}
 
             {file ? (
