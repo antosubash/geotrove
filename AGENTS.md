@@ -189,7 +189,7 @@ A bug fix needs none of this.
 - No `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
 - Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`. Short guides to common tasks are in `app/.agents/skills/`.
 - Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
-- Build pages from the components in `app/resources/js/components/ui` (Base UI and plain HTML) before writing your own. Add no new import of Flux, which is being removed.
+- Build pages from the components in `app/resources/js/components/ui` (Base UI and plain HTML) before writing your own.
 - Every text a person reads can be translated, and has a German text in `app/lang/de.json`: [docs/translations.md](docs/translations.md) says how, and lists the German terms.
 - A change to what a person sees or does updates [the guide](docs/guide.md) in the same pull request.
 - Every page must work on a phone. [REVIEW.md](REVIEW.md#pages) says how that is checked, so build for it from the start.

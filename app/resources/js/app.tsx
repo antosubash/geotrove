@@ -1,7 +1,6 @@
 import '../css/app.css';
 // First, so that it hears of Back before Inertia does.
 import '@/lib/back-button';
-import { FluxProvider } from '@fluxui-dev/react/inertia';
 import { createInertiaApp, router } from '@inertiajs/react';
 
 import { currentLanguage, loadLanguage } from '@/lib/i18n';
@@ -14,7 +13,6 @@ void loadLanguage(typeof document === 'undefined' ? 'en' : document.documentElem
         progress: {
             color: 'var(--color-accent-content)',
         },
-        withApp: (app) => <FluxProvider>{app}</FluxProvider>,
     }),
 );
 

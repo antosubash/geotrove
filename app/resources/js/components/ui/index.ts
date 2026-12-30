@@ -1,4 +1,5 @@
 /** The components of this app, on Base UI and plain HTML. */
+export { default as Avatar } from './Avatar';
 export { default as Badge } from './Badge';
 export { default as Brand } from './Brand';
 export { default as Button } from './Button';

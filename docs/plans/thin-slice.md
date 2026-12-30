@@ -4,7 +4,7 @@
 
 **Architecture:** One Laravel for Rust app does everything a user can reach: accounts, datasets, access rules, uploads, map tiles and downloads. It checks access on every request. The same program, started as a queue worker, moves files between storage and scratch disk. A separate converter with no network turns originals into map-ready files.
 
-**Tech Stack:** Rust (stable, 1.99 or later), Laravel for Rust 0.7 (crate `laravel-rust`, pinned to an exact version), Inertia with React and TypeScript, Flux for React, PostgreSQL 16+ with PostGIS, aws-sdk-s3, object_store 0.14, async-tiff 0.4, pmtiles 0.28, GDAL 3.9+, tippecanoe-rs 2.83, bubblewrap, MapLibre GL JS, SeaweedFS for local S3.
+**Tech Stack:** Rust (stable, 1.99 or later), Laravel for Rust 0.7 (crate `laravel-rust`, pinned to an exact version), Inertia with React and TypeScript, Base UI, PostgreSQL 16+ with PostGIS, aws-sdk-s3, object_store 0.14, async-tiff 0.4, pmtiles 0.28, GDAL 3.9+, tippecanoe-rs 2.83, bubblewrap, MapLibre GL JS, SeaweedFS for local S3.
 
 **Spec:** [docs/design.md](../design.md)
 
@@ -56,7 +56,7 @@ manby and freestiler keep features in memory, so vector tiles use tippecanoe-rs,
 - Its storage stops at about 84 GB per file (10,000 parts of 8 MiB) and has no uploads that a browser can resume. Large files therefore use the `aws-sdk-s3` client of Laravel's own `s3` disk, through `LargeFiles`.
 - It answers 503 when a handler takes over 30 seconds, which includes reading the body, and it limits bodies to 2 MB. The routes for parts and for `complete` need limits of their own.
 - Requests other than `GET` need the CSRF token over plain HTTP. `fetch` does not send it by itself, so the uploader copies the `XSRF-TOKEN` cookie into the `X-XSRF-TOKEN` header.
-- The pages use Flux for React (`@fluxui-dev/react`), as the starter kit does. The kit still targets `laravel-rust` 0.1, so move its code to the pinned version with the crate's `docs/upgrade.md`.
+- The pages are built from the components in `app/resources/js/components/ui`, on Base UI. The starter kit that the app began with still targets `laravel-rust` 0.1, so move its code to the pinned version with the crate's `docs/upgrade.md`.
 
 ## File Structure
 
@@ -118,7 +118,7 @@ Tiles and downloads of a version that is not `ready` answer 409 to people who ma
 
 **Files:**
 - Create: `docker-compose.yml`, `LICENSE`, `.github/workflows/ci.yml`; modify `README.md`, `.gitignore`
-- Create: `app/` (Laravel for Rust with its official [Flux React starter kit](https://github.com/laravel/laravel-rust-flux-react), whose MIT code covers registration, login and password reset), `crates/tiles/`, `services/convert/`, and the workspace `Cargo.toml`
+- Create: `app/` (Laravel for Rust with its official [React starter kit](https://github.com/laravel/laravel-rust-flux-react), whose MIT code covers registration, login and password reset), `crates/tiles/`, `services/convert/`, and the workspace `Cargo.toml`
 - Test: `app/tests/accounts.rs`, `tests/e2e/network.sh`
 
 **Interfaces:**

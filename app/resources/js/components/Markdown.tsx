@@ -63,7 +63,7 @@ const components: Components = {
     ),
     a: ({ href, children }) =>
         href ? (
-            // Not Flux's link, which opens one to this app, such as a download, as a page of it.
+            // Not the link of components/ui, which opens one to this app, such as a download, as a page of it.
             <a
                 href={href}
                 target={isFramed() ? '_blank' : undefined}

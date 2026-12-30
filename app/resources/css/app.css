@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import '@fluxui-dev/react/flux.css';
 @import '@fontsource-variable/red-hat-display';
 @import '@fontsource-variable/red-hat-text';
 @import '@fontsource-variable/red-hat-text/wght-italic.css';
@@ -32,7 +31,7 @@
     --color-night: #111a2a;
     --color-paper: #f4f6fa;
 
-    /* Flux draws its greys with zinc. Slate has the same steps with a little of the blue of ink. */
+    /* The greys are written as zinc. Slate has the same steps with a little of the blue of ink. */
     --color-zinc-50: var(--color-slate-50);
     --color-zinc-100: var(--color-slate-100);
     --color-zinc-200: var(--color-slate-200);
@@ -45,11 +44,7 @@
     --color-zinc-900: var(--color-slate-900);
     --color-zinc-950: var(--color-slate-950);
 
-    /* Flux writes the headings of warnings and successes in these, which are too light to read on their ground. */
-    --color-yellow-600: oklch(55.4% 0.135 66.442);
-    --color-green-600: oklch(52.7% 0.154 150.069);
-    /* The same for the words of amber badges, and for white words on red buttons. */
-    --color-amber-700: oklch(47.3% 0.137 46.201);
+    /* White words on red buttons are easier to read on a darker red. */
     --color-red-500: oklch(57.7% 0.245 27.325);
     /* One step on, so that such a button still changes under the pointer. */
     --color-red-600: oklch(50.5% 0.213 27.518);
@@ -64,29 +59,7 @@
         --color-accent: var(--color-gold);
         --color-accent-content: var(--color-gold);
         --color-accent-foreground: var(--color-night);
-        /* Flux writes the words of amber badges in this. */
-        --color-amber-200: oklch(98.7% 0.022 95.277);
     }
-}
-
-/* Flux sets the weight and size of these with its own classes, so change the variables that they read. */
-@layer base {
-    [data-flux-brand],
-    [data-flux-sidebar-brand] {
-        --font-weight-medium: 700;
-        --text-sm: 1.125rem;
-        font-family: var(--font-brand);
-    }
-
-    h1[data-flux-heading] {
-        --font-weight-medium: 700;
-        font-family: var(--font-brand);
-    }
-}
-
-/* The name of the chosen file, which Flux writes too faintly in the dark. */
-.dark [data-flux-input-file] div.cursor-default {
-    color: var(--color-zinc-300);
 }
 
 /* MapLibre's button to close a popup is too small for a finger. */
