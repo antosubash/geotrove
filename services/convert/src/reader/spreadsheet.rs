@@ -1,7 +1,7 @@
 //! The sheets of an Excel or OpenDocument spreadsheet, each as a table. The first row with a value names the
 //! columns, and the values of the cells say their types, so a code that is typed as text stays one.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 
@@ -13,8 +13,20 @@ use serde::{Deserialize, Serialize};
 use super::geoparquet::{self, Datum, Rows};
 use super::{MOST_COLUMNS, Refusal, names, refuse};
 
-/// More sheets than anyone can look through.
+/// More sheets than anyone can look through, hidden ones left out. Counted before any is read, because many entries
+/// can name one large part.
 const MOST_SHEETS: usize = 100;
+/// What Excel allows in one cell.
+const LONGEST_CELL: usize = 32_767;
+/// A spreadsheet writes a repeated text once, so a small file can stand for any amount of text, and one cell far to
+/// the right makes every row wide. Beyond these, or a hundred times the file, the room set aside would be out of
+/// all measure.
+const MOST_CELLS: u64 = 100_000_000;
+const MOST_TEXT: u64 = 256 << 20;
+const MOST_EXPANSION: u64 = 100;
+/// The reader of OpenDocument files drops what is below this row, so a sheet that reaches it may have lost rows.
+const LAST_OPEN_ROW: u32 = 1_048_575;
+const TOO_MANY_CELLS: &str = "This spreadsheet has too many cells. Save its sheets as CSV files and upload those";
 /// Excel allows 31 characters, but a hand-made file can name a sheet with any number.
 const LONGEST_NAME: usize = 100;
 const TOO_WIDE: &str = "This file has too many columns";
@@ -27,6 +39,8 @@ pub struct Size {
     pub rows: u64,
     /// Of all rows together, the values that each has a place for.
     pub cells: u64,
+    /// Of all sheets together.
+    pub columns: u64,
     /// The length of all values as text, and of all names.
     pub bytes: u64,
 }
@@ -136,7 +150,7 @@ impl Book {
         if source.ends_with(".ods") {
             let damaged = |error| match error {
                 OdsError::Password => refuse(PROTECTED),
-                _ => refuse("This file is damaged, too large or not an OpenDocument spreadsheet"),
+                _ => damaged_open(),
             };
             Ok(Self::Open(Box::new(Ods::new(file).map_err(damaged)?)))
         } else {
@@ -149,15 +163,28 @@ impl Book {
     }
 
     /// The worksheets that are not hidden.
-    fn sheets(&self) -> Vec<String> {
+    fn sheets(&self) -> Result<Vec<String>, Refusal> {
         let all = match self {
             Self::Excel(book) => book.sheets_metadata(),
             Self::Open(book) => book.sheets_metadata(),
         };
-        all.iter()
+        // Sheets are read by name, so of two with one name the first would be read twice, also if it is hidden.
+        let mut taken = HashSet::new();
+        if !all.iter().all(|sheet| taken.insert(sheet.name.as_str())) {
+            return Err(match self {
+                Self::Excel(_) => damaged_excel(),
+                Self::Open(_) => damaged_open(),
+            });
+        }
+        let shown: Vec<String> = all
+            .iter()
             .filter(|sheet| sheet.typ == SheetType::WorkSheet && sheet.visible == SheetVisible::Visible)
             .map(|sheet| sheet.name.clone())
-            .collect()
+            .collect();
+        if shown.len() > MOST_SHEETS {
+            return Err(refuse("This spreadsheet has more than 100 sheets"));
+        }
+        Ok(shown)
     }
 
     /// Calls `each` with every row of a sheet that has a value, from the top.
@@ -192,9 +219,10 @@ impl Book {
                 }
             }
             Self::Open(book) => {
-                let range = book
-                    .worksheet_range(sheet)
-                    .map_err(|_| refuse("This file is damaged, too large or not an OpenDocument spreadsheet"))?;
+                let range = book.worksheet_range(sheet).map_err(|_| damaged_open())?;
+                if range.end().is_some_and(|(last, _)| last >= LAST_OPEN_ROW) {
+                    return Err(refuse("A sheet of this file has too many rows"));
+                }
                 let Some((_, first)) = range.start() else {
                     return Ok(());
                 };
@@ -237,6 +265,10 @@ fn borrowed(cell: &Data) -> DataRef<'_> {
     }
 }
 
+fn damaged_open() -> Refusal {
+    refuse("This file is damaged, too large or not an OpenDocument spreadsheet")
+}
+
 /// What a cell holds, or nothing if it is empty or shows an error.
 fn value(cell: &DataRef) -> Option<Value> {
     let text = |text: &str| {
@@ -256,39 +288,58 @@ fn value(cell: &DataRef) -> Option<Value> {
     }
 }
 
+/// The first day after the last that Excel knows, 31 December 9999.
+const AFTER_THE_CALENDAR: f64 = 2_958_466.0;
+const MILLIS_A_DAY: f64 = 86_400_000.0;
+
 /// A number that Excel shows as a date or a time.
 fn moment(time: ExcelDateTime) -> Value {
     let days = time.as_f64();
-    if time.is_duration() || (0.0..1.0).contains(&days) {
-        // A time of day, or how long something took.
-        let seconds = (days * 86400.0).round();
-        return Value::Text(clock(seconds));
+    if time.is_duration() {
+        // How long something took.
+        return Value::Text(clock((days * MILLIS_A_DAY).round()));
     }
-    let (year, month, day, hour, minute, second, millis) = time.to_ymd_hms_milli();
-    if !(0.0..3_000_000.0).contains(&days) || year > 9999 {
+    if (0.0..1.0).contains(&days) {
+        // A time of day, which never rounds up to the next one.
+        return Value::Text(clock((days * MILLIS_A_DAY).round().min(MILLIS_A_DAY - 1.0)));
+    }
+    if !(0.0..AFTER_THE_CALENDAR).contains(&days) {
         return Value::Number(days);
     }
+    let (year, month, day, hour, minute, second, millis) = time.to_ymd_hms_milli();
     let date = format!("{year:04}-{month:02}-{day:02}");
-    if (hour, minute, second, millis) == (0, 0, 0, 0) {
-        return Value::Date(date);
-    }
+    let is_midnight = (hour, minute, second, millis) == (0, 0, 0, 0);
     let fraction = if millis == 0 {
         String::new()
     } else {
         format!(".{millis:03}")
     };
-    Value::DateTime(format!("{date}T{hour:02}:{minute:02}:{second:02}{fraction}"))
+    let full = format!("{date}T{hour:02}:{minute:02}:{second:02}{fraction}");
+    // Excel counts a 29 February 1900, which stays as text because no calendar has it.
+    match geoparquet::date(&date) {
+        Some(_) if is_midnight => Value::Date(date),
+        Some(_) => Value::DateTime(full),
+        None if is_midnight => Value::Text(date),
+        None => Value::Text(full),
+    }
 }
 
-fn clock(seconds: f64) -> String {
-    let sign = if seconds < 0.0 { "-" } else { "" };
-    let seconds = seconds.abs();
+/// Milliseconds as `12:30:00`, with their fraction of a second if there is one.
+fn clock(millis: f64) -> String {
+    let sign = if millis < 0.0 { "-" } else { "" };
+    let millis = millis.abs();
+    let (seconds, fraction) = ((millis / 1000.0).floor(), millis % 1000.0);
     let (hours, minutes, seconds) = (
         (seconds / 3600.0).floor(),
         (seconds / 60.0).floor() % 60.0,
         seconds % 60.0,
     );
-    format!("{sign}{hours:02.0}:{minutes:02.0}:{seconds:02.0}")
+    let fraction = if fraction == 0.0 {
+        String::new()
+    } else {
+        format!(".{fraction:03.0}")
+    };
+    format!("{sign}{hours:02.0}:{minutes:02.0}:{seconds:02.0}{fraction}")
 }
 
 /// A date or time as OpenDocument writes it. One that cannot be read stays text.
@@ -309,28 +360,41 @@ fn iso(text: &str) -> Value {
 /// `PT12H30M00S`, which is how OpenDocument writes a time, as `12:30:00`.
 fn duration(text: &str) -> String {
     let parts = || {
-        let rest = text.strip_prefix("PT")?;
+        let (sign, rest) = text.strip_prefix('-').map_or((1.0, text), |rest| (-1.0, rest));
+        let rest = rest.strip_prefix("PT")?;
         let (hours, rest) = rest.split_once('H')?;
         let (minutes, rest) = rest.split_once('M')?;
         let seconds = rest.strip_suffix('S')?;
         let number = |part: &str| part.parse::<f64>().ok().filter(|number| number.is_finite());
-        Some(number(hours)? * 3600.0 + number(minutes)? * 60.0 + number(seconds)?)
+        Some(sign * (number(hours)? * 3600.0 + number(minutes)? * 60.0 + number(seconds)?))
     };
-    parts().map_or_else(|| text.to_owned(), |seconds| clock(seconds.round()))
+    parts().map_or_else(|| text.to_owned(), |seconds| clock((seconds * 1000.0).round()))
 }
 
 /// Rows that are looked at for the names of the columns. A title and notes rarely take more.
 const MOST_TITLE_ROWS: usize = 20;
 
-/// How many rows of one value each stand above the first row of several, which then names the columns.
+/// How many rows stand above the one that names the columns. Those are a title and notes only if each holds one
+/// cell, and they are followed by at least three words and then a row of more than one value. Anything less may be
+/// data, which must not be lost, so then the first row names the columns.
 fn title_rows(book: &mut Book, sheet: &str) -> Result<usize, Refusal> {
-    let (mut seen, mut titles, mut is_done) = (0, 0, false);
+    let (mut seen, mut names_at, mut titles, mut is_done) = (0, None, 0, false);
     let read = book.rows(sheet, |row| {
-        if row.len() > 1 {
-            titles = seen;
+        match names_at {
+            Some(at) => {
+                if row.len() > 1 {
+                    titles = at;
+                }
+                is_done = true;
+            }
+            None if row.len() > 1 => {
+                let are_words = row.values().all(|value| matches!(value, Value::Text(_)));
+                is_done = row.len() < 3 || !are_words;
+                names_at = Some(seen);
+            }
+            None => is_done = seen + 1 == MOST_TITLE_ROWS,
         }
         seen += 1;
-        is_done = row.len() > 1 || seen == MOST_TITLE_ROWS;
         // Only the top is wanted, and the sheet may be large.
         match is_done {
             true => Err(refuse("")),
@@ -376,7 +440,15 @@ impl Survey {
                     let new = Kind::of(value);
                     *kind = Some(kind.map_or(new, |kind| kind.with(new)));
                 }
-                bytes += value.text().len() as u64 + 1;
+                let text = value.text();
+                let length = text.len();
+                // Counted only if the bytes could be too many characters.
+                if length > LONGEST_CELL && text.chars().count() > LONGEST_CELL {
+                    return Err(refuse(
+                        "A cell of this spreadsheet has more text than a spreadsheet program allows",
+                    ));
+                }
+                bytes += length as u64 + 1;
             }
             if kinds.len() >= MOST_COLUMNS {
                 return Err(refuse(TOO_WIDE));
@@ -415,14 +487,8 @@ impl Survey {
 
 fn surveys(book: &mut Book) -> Result<Vec<Survey>, Refusal> {
     let mut found = Vec::new();
-    for sheet in book.sheets() {
-        let Some(survey) = Survey::of(book, &sheet)? else {
-            continue;
-        };
-        if found.len() == MOST_SHEETS {
-            return Err(refuse("This spreadsheet has more than 100 sheets with data"));
-        }
-        found.push(survey);
+    for sheet in book.sheets()? {
+        found.extend(Survey::of(book, &sheet)?);
     }
     if found.is_empty() {
         return Err(refuse(NO_DATA));
@@ -431,13 +497,21 @@ fn surveys(book: &mut Book) -> Result<Vec<Survey>, Refusal> {
 }
 
 pub(super) fn measure(source: &str) -> Result<Size, Refusal> {
+    let file = std::fs::metadata(source)?.len();
+    let most = |floor: u64| file.saturating_mul(MOST_EXPANSION).max(floor);
     let mut size = Size::default();
     for sheet in surveys(&mut Book::open(source)?)? {
+        let columns = sheet.header.len() as u64;
         size.rows = size.rows.saturating_add(sheet.rows);
-        size.cells = size
-            .cells
-            .saturating_add(sheet.rows.saturating_mul(sheet.header.len() as u64));
+        size.cells = size.cells.saturating_add(sheet.rows.saturating_mul(columns));
+        size.columns = size.columns.saturating_add(columns);
         size.bytes = size.bytes.saturating_add(sheet.bytes);
+        if size.cells > most(MOST_CELLS) {
+            return Err(refuse(TOO_MANY_CELLS));
+        }
+        if size.bytes > most(MOST_TEXT) {
+            return Err(refuse(TOO_MANY_CELLS));
+        }
     }
     Ok(size)
 }
@@ -483,8 +557,10 @@ pub(super) fn tables(source: &str, output: impl Fn(usize) -> String) -> Result<V
                     (Some(&Value::Boolean(value)), Kind::Boolean, _) => Datum::Integer(value.into()),
                     _ => Datum::Null,
                 });
-            // Every value fits, because the kinds come from the same values.
-            table.add(cells, None)?;
+            // Every value fits, because the kinds come from the same values. One that did not would be a lost row.
+            if !table.add(cells, None)? {
+                return Err(refuse("This file has a date or time that cannot be read"));
+            }
             Ok(())
         })?;
         table.finish()?;

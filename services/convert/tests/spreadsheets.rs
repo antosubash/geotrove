@@ -30,7 +30,7 @@ fn zipped(name: &str, parts: &[(&str, String)]) -> PathBuf {
 /// A sheet: its name, whether it is hidden, and the XML of its rows.
 type Sheet<'a> = (&'a str, bool, String);
 
-/// An Excel workbook. Style 1 shows a number as a date, style 2 as a date with a time.
+/// An Excel workbook. Style 1 shows a number as a date, style 2 as a date with a time, style 3 as minutes and seconds.
 fn xlsx(name: &str, sheets: &[Sheet]) -> PathBuf {
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     let relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -68,7 +68,7 @@ fn xlsx(name: &str, sheets: &[Sheet]) -> PathBuf {
         (
             "xl/styles.xml".to_owned(),
             format!(
-                r#"<styleSheet xmlns="{main}"><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/></cellXfs></styleSheet>"#
+                r#"<styleSheet xmlns="{main}"><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/><xf numFmtId="47"/></cellXfs></styleSheet>"#
             ),
         ),
     ];
@@ -270,8 +270,8 @@ fn a_title_above_the_names_of_the_columns_is_passed_over() {
     let titled = [
         row(1, &[text("A1", "Census of 2024")]),
         row(2, &[text("A2", "All numbers are estimates")]),
-        row(4, &[text("A4", "town"), text("B4", "people")]),
-        row(5, &[text("A5", "Krems"), number("B5", "25000")]),
+        row(4, &[text("A4", "town"), text("B4", "people"), text("C4", "state")]),
+        row(5, &[text("A5", "Krems"), number("B5", "25000"), text("C5", "NOE")]),
     ]
     .concat();
     let list = row(1, &[text("A1", "town")]) + &row(2, &[text("A2", "Krems")]) + &row(3, &[text("A3", "Stein")]);
@@ -284,6 +284,7 @@ fn a_title_above_the_names_of_the_columns_is_passed_over() {
             {"name": "Titled", "source": {"rows": 1, "columns": [
                 {"name": "town", "type": "String"},
                 {"name": "people", "type": "Integer64"},
+                {"name": "state", "type": "String"},
             ]}},
             // A single column has nothing but single cells, so its first names it.
             {"name": "List", "source": {"rows": 2, "columns": [{"name": "town", "type": "String"}]}},
@@ -350,7 +351,7 @@ fn what_cannot_be_read_says_why() {
         .collect();
     assert_eq!(
         refused(&xlsx("many.xlsx", &many)),
-        "This spreadsheet has more than 100 sheets with data"
+        "This spreadsheet has more than 100 sheets"
     );
 
     let wide = row(1, &[text("A1", "a"), text("CZZ1", "b")]);
@@ -358,4 +359,132 @@ fn what_cannot_be_read_says_why() {
         refused(&xlsx("wide.xlsx", &[("s", false, wide)])),
         "This file has too many columns"
     );
+}
+
+/// Cells that only look like a title above names are rows of the table, and none of them is left out.
+#[test]
+fn rows_that_may_be_data_are_never_taken_for_a_title() {
+    let converter = Converter::start();
+    let words = |number: u32, values: &[&str]| {
+        let cells: Vec<String> = ["A", "B", "C"]
+            .iter()
+            .zip(values)
+            .map(|(column, value)| text(&format!("{column}{number}"), value))
+            .collect();
+        row(number, &cells)
+    };
+    // A list with a note beside one of its entries.
+    let note =
+        words(1, &["species"]) + &words(2, &["oak"]) + &words(3, &["fir", "checked", "twice"]) + &words(4, &["yew"]);
+    // Only the first column has a name.
+    let unnamed = words(1, &["station"])
+        + &row(2, &[text("A2", "Krems"), number("B2", "12.3"), text("C2", "north")])
+        + &words(3, &["Stein", "13", "south"]);
+    let pairs = words(1, &["code"]) + &words(2, &["AT", "Austria"]) + &words(3, &["DE", "Germany"]);
+    let path = xlsx(
+        "kept.xlsx",
+        &[
+            ("Note", false, note),
+            ("Unnamed", false, unnamed),
+            ("Pairs", false, pairs),
+        ],
+    );
+    let meta = offer(&converter, &path).meta();
+
+    let first: Vec<(&str, i64)> = meta["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|layer| {
+            let source = &layer["source"];
+            (
+                source["columns"][0]["name"].as_str().unwrap(),
+                source["rows"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(first, [("species", 3), ("station", 2), ("code", 2)]);
+}
+
+/// Excel counts a 29 February 1900, which no calendar has. It stays as Excel shows it.
+#[test]
+fn a_day_that_no_calendar_has_loses_no_row() {
+    let converter = Converter::start();
+    let rows = row(1, &[text("A1", "when"), text("B1", "what")])
+        + &row(2, &[styled("A2", "59", 1), number("B2", "1")])
+        + &row(3, &[styled("A3", "60", 1), number("B3", "2")])
+        + &row(4, &[styled("A4", "61", 1), number("B4", "3")]);
+    let attempt = offer(&converter, &xlsx("leap.xlsx", &[("s", false, rows)]));
+
+    assert_eq!(attempt.meta()["layers"][0]["source"]["rows"], 3);
+    assert_eq!(
+        texts(&column(&attempt, 0, "when")),
+        ["1900-02-28", "1900-02-29", "1900-03-01"].map(|day| Some(day.to_owned()))
+    );
+}
+
+#[test]
+fn fractions_of_a_second_are_kept() {
+    let converter = Converter::start();
+    // 83.4 and 83.44 seconds, shown as minutes and seconds, and the last moment of a day.
+    let rows = row(1, &[text("A1", "lap")])
+        + &row(2, &[styled("A2", "0.000965277777777778", 3)])
+        + &row(3, &[styled("A3", "0.000965740740740741", 3)])
+        + &row(4, &[styled("A4", "0.9999999999", 3)]);
+    let attempt = offer(&converter, &xlsx("laps.xlsx", &[("s", false, rows)]));
+    attempt.meta();
+
+    assert_eq!(
+        texts(&column(&attempt, 0, "lap")),
+        ["00:01:23.400", "00:01:23.440", "23:59:59.999"].map(|lap| Some(lap.to_owned()))
+    );
+}
+
+#[test]
+fn a_small_file_that_stands_for_much_is_refused() {
+    let shared = "x".repeat(40_000);
+    let long = row(1, &[text("A1", "a")]) + &row(2, &[text("A2", &shared)]);
+    assert_eq!(
+        refused(&xlsx("long.xlsx", &[("s", false, long)])),
+        "A cell of this spreadsheet has more text than a spreadsheet program allows"
+    );
+
+    // One cell far to the right makes every row as wide.
+    let mut wide = row(1, &[text("A1", "a"), text("BXD1", "b")]);
+    for number in 2..=120_000 {
+        wide += &row(number, &[self::number(&format!("A{number}"), "1")]);
+    }
+    assert_eq!(
+        refused(&xlsx("sparse.xlsx", &[("s", false, wide)])),
+        "This spreadsheet has too many cells. Save its sheets as CSV files and upload those"
+    );
+}
+
+#[test]
+fn rows_that_the_reader_would_drop_are_refused() {
+    let rows = r#"<table:table-row table:number-rows-repeated="1048700"><table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell></table:table-row>"#;
+    let path = ods(
+        "long.ods",
+        &format!(r#"<table:table table:name="s">{rows}</table:table>"#),
+    );
+    assert_eq!(refused(&path), "A sheet of this file has too many rows");
+}
+
+#[test]
+fn sheets_are_limited_before_they_are_read() {
+    let many: Vec<(String, bool, String)> = (0..101)
+        .map(|number| (format!("s{number}"), false, String::new()))
+        .collect();
+    let many: Vec<Sheet> = many
+        .iter()
+        .map(|(name, hidden, rows)| (name.as_str(), *hidden, rows.clone()))
+        .collect();
+    assert_eq!(
+        refused(&xlsx("empty-many.xlsx", &many)),
+        "This spreadsheet has more than 100 sheets"
+    );
+
+    let rows = row(1, &[text("A1", "name")]);
+    let twice = xlsx("twice.xlsx", &[("s", true, rows.clone()), ("s", false, rows)]);
+    assert_eq!(refused(&twice), "This file is damaged or is not an Excel spreadsheet");
 }

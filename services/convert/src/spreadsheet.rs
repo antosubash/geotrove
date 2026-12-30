@@ -14,10 +14,8 @@ use crate::table;
 pub fn plan(tools: &Tools, format: Format) -> Result<u64, Failure> {
     let source = format!("/source/{}", format.source());
     let size: Size = tools.read(format, &[reader::SHEETS_SIZE, &source])?;
-    Ok(size
-        .bytes
-        .saturating_mul(2)
-        .saturating_add(size.cells.saturating_mul(10)))
+    // Each column takes a little of its own, however few its rows.
+    Ok(table::room(size.bytes, size.cells).saturating_add(size.columns.saturating_mul(1024)))
 }
 
 pub fn convert(tools: &Tools, format: Format) -> Result<Value, Failure> {

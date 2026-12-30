@@ -31,11 +31,7 @@ pub fn plan(tools: &Tools, format: Format) -> Result<Option<Plan>, Failure> {
 
     Ok((!has_places).then(|| Plan {
         format,
-        bytes: found
-            .bytes
-            .saturating_mul(2)
-            .saturating_add(found.rows.saturating_mul(found.columns).saturating_mul(10))
-            .saturating_add(found.names),
+        bytes: table::room(found.bytes, found.rows.saturating_mul(found.columns)).saturating_add(found.names),
     }))
 }
 
