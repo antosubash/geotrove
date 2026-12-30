@@ -1,4 +1,5 @@
 import { Badge, Heading, Text } from '@fluxui-dev/react';
+import { MapIcon } from '@fluxui-dev/react/icons';
 import { Link } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
@@ -129,8 +130,11 @@ function Picture({ src, kind, className }: { src: string | null; kind: DatasetKi
                     className="size-full object-cover"
                     onError={() => setFailed(true)}
                 />
+            ) : kind ? (
+                <KindIcon kind={kind} className="size-7" />
             ) : (
-                kind && <KindIcon kind={kind} className="size-7" />
+                // Nothing in it is ready yet.
+                <MapIcon className="size-7" />
             )}
         </div>
     );

@@ -1,12 +1,12 @@
 //! The page of a project, and the other pages that show what is published in it.
 mod support;
 
-use app::models::{Presentation, PresentationKind, Project, ProjectAccess, Role, User};
+use app::models::{AgreedAccess, Presentation, PresentationKind, Project, ProjectAccess, Role, User};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use support::presentation_reviewing::{Case, open_to_everyone};
 use support::presentations::{draft_by, publish_in, vector_of};
-use support::{dataset_of, member, project_of, tag, user};
+use support::{dataset_of, member, project_of, tag, user, version_of};
 
 async fn published(author: &User, project: &Project, content: serde_json::Value) -> laravel::Result<Presentation> {
     let mut made = draft_by(author, PresentationKind::Story, &content).await?;
@@ -44,6 +44,39 @@ async fn the_page_lists_what_the_reader_may_see_and_counts_only_that(app: Applic
         .await
         .assert_inertia()
         .equals("presentations.total", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn its_datasets_have_pictures_unless_they_are_withdrawn(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
+    let mut dataset = dataset_of(&owner).await?;
+    update!(dataset {
+        project_id: Some(project.id),
+        agreed_access: Some(AgreedAccess::Public),
+    })
+    .await?;
+    let mut version = version_of(&dataset).await?;
+    let url = format!("/projects/{}", project.id);
+
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("datasets.data.0.kind", "raster")
+        .equals("datasets.data.0.picture", format!("/versions/{}/picture", version.id));
+
+    update!(version {
+        withdrawn_at: Some(laravel::now())
+    })
+    .await?;
+    app.get(&url)
+        .await
+        .assert_inertia()
+        .equals("datasets.data.0.title", dataset.title.as_str())
+        .equals("datasets.data.0.kind", None::<()>)
+        .equals("datasets.data.0.picture", None::<()>);
 
     Ok(())
 }
