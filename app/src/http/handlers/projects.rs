@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
+use crate::http::handlers::catalog::{card, shown_for};
 use crate::http::handlers::shared_links;
 use crate::models::grant::named;
 use crate::models::{Dataset, Presentation, Project, ProjectAccess, ProjectMember, Role, User};
@@ -105,14 +106,9 @@ pub async fn show(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Result
         .order_by(Dataset::created_at.desc())
         .order_by(Dataset::id.desc())
         .paginate(PER_PAGE)
-        .await?
-        .map(|dataset| {
-            json!({
-                "id": dataset.id,
-                "title": dataset.title,
-                "owner": dataset.owner.name,
-            })
-        });
+        .await?;
+    let shown = shown_for(&visitor, datasets.items()).await?;
+    let datasets = datasets.map(|dataset| card(&dataset, &shown, true));
     // The leading one counts only while it is published here, and only for who may see it.
     let here = Presentation::project_id.eq(id) & Presentation::visible_to(&visitor);
     let leading = match project.leading_presentation_id {

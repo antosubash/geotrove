@@ -1,7 +1,8 @@
-import { Button, Card, Heading, Separator, Text, type PaginationProps } from '@fluxui-dev/react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Button, Heading, Separator, Text, type PaginationProps } from '@fluxui-dev/react';
+import { Head, usePage } from '@inertiajs/react';
 
 import CopyField from '@/components/CopyField';
+import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Markdown from '@/components/Markdown';
 import PagesOfList from '@/components/PagesOfList';
 import PresentationCards from '@/components/PresentationCards';
@@ -29,7 +30,7 @@ interface Props {
     /** Where other maps find its photos, if everyone may see some. */
     photos_address: string | null;
     datasets: {
-        data: { id: string; title: string; owner: string }[];
+        data: ListedDataset[];
         /** Only of those that this person may see. */
         total: number;
         prev_page_url: string | null;
@@ -98,18 +99,7 @@ export default function Show({
                             ` ${t('To add one, open one of your datasets and choose Change under Project and access.')}`}
                     </Text>
                 ) : (
-                    <ul className="flex flex-col gap-3">
-                        {datasets.data.map((dataset) => (
-                            <li key={dataset.id}>
-                                <Link href={`/datasets/${dataset.id}`} className="block">
-                                    <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                        <Heading className="wrap-anywhere">{dataset.title}</Heading>
-                                        <Text className="wrap-anywhere">{dataset.owner}</Text>
-                                    </Card>
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
+                    <DatasetList datasets={datasets.data} />
                 )}
                 {(datasets.prev_page_url || datasets.next_page_url) && (
                     <div className="flex flex-wrap gap-3">

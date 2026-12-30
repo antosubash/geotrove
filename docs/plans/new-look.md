@@ -76,7 +76,7 @@ The steps run one after the other, because each one touches files that the next 
 
 ## Step 6: All other pages
 
-Maps get the map layout, and stories and dashboards the new type and spacing. Lists of datasets, projects and presentations get rows with pictures. Forms, account and administration follow from step 2 and are only checked. The designs of these pages are drawn first and shown to the maintainer.
+Maps get the map layout, and stories and dashboards the new type and spacing. Lists of datasets, projects and presentations get rows with pictures. Forms, account and administration follow from step 2 and are only checked. The designs of these pages are drawn first and shown to the maintainer. The lists of datasets come first, because nothing else changes them. The list of a person's datasets also says which ones are public.
 
 ## Sources of the pictures
 
