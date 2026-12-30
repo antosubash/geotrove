@@ -1,4 +1,4 @@
-import { Badge, Heading, Text } from '@fluxui-dev/react';
+import { Badge, Heading, Text } from '@/components/ui';
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 

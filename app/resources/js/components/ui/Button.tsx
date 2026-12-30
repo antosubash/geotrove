@@ -12,10 +12,14 @@ type Props = Omit<ComponentProps<'button'>, 'color'> & {
     size?: 'base' | 'sm' | 'xs';
     /** Makes it a link that looks like a button. */
     href?: string;
+    /** For a link: keeps what the page holds, such as what is typed. */
+    preserveState?: boolean;
     render?: ReactElement<Record<string, unknown>>;
     loading?: boolean;
     /** Drawn before the words. */
     icon?: ComponentType<{ className?: string }>;
+    /** Drawn after the words. */
+    iconTrailing?: ComponentType<{ className?: string }>;
 };
 
 const VARIANTS = {
@@ -39,9 +43,11 @@ export default function Button({
     variant = 'outline',
     size = 'base',
     href,
+    preserveState,
     render,
     loading,
     icon: Icon,
+    iconTrailing: Trailing,
     type = 'button',
     disabled,
     className,
@@ -61,11 +67,18 @@ export default function Button({
         <>
             {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
             {children}
+            {Trailing && <Trailing aria-hidden="true" className="size-4 shrink-0" />}
         </>
     );
     const link = useRender({
         render: render ?? <Anchor href={href ?? ''} />,
-        props: { ...props, ...(href !== undefined && { href }), className: styles, children: content },
+        props: {
+            ...props,
+            ...(href !== undefined && { href }),
+            ...(preserveState !== undefined && { preserveState }),
+            className: styles,
+            children: content,
+        },
         enabled: href !== undefined || render !== undefined,
     });
 

@@ -1,5 +1,5 @@
-import { Button, Heading, Text } from '@fluxui-dev/react';
-import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Text } from '@/components/ui';
+import { ArrowDownTrayIcon } from '@heroicons/react/16/solid';
 
 import { columnType } from '@/lib/stored';
 import type { ReadyFile } from '@/components/DatasetFile';

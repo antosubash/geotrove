@@ -1,5 +1,5 @@
-import { Button } from '@fluxui-dev/react';
-import { MapIcon } from '@fluxui-dev/react/icons';
+import { Button } from '@/components/ui';
+import { MapIcon } from '@heroicons/react/16/solid';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 

@@ -1,4 +1,4 @@
-import { Badge, Heading, Link, Text } from '@fluxui-dev/react';
+import { Badge, Heading, Link, Text } from '@/components/ui';
 
 import CopyButton from '@/components/CopyButton';
 import { day } from '@/lib/day';

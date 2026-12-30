@@ -1,6 +1,6 @@
 /** Lets who may upload say which columns of a table hold longitude and latitude, where their names do not. */
 
-import { Button, Select, Text } from '@fluxui-dev/react';
+import { Button, Select, Text } from '@/components/ui';
 import { useForm } from '@inertiajs/react';
 
 import { t } from '@/lib/i18n';

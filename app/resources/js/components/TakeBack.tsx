@@ -1,4 +1,4 @@
-import { Button } from '@fluxui-dev/react';
+import { Button } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 

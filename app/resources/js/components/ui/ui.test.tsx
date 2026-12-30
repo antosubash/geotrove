@@ -1,12 +1,23 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { isInApp } from './anchor';
 import Button from './Button';
+import Callout from './Callout';
+import Checkbox from './Checkbox';
 import { ErrorText } from './field';
 import Link from './Link';
+import Radio from './Radio';
+import Select from './Select';
 import Switch from './Switch';
 import Table from './Table';
+import Text from './Text';
+
+// Fields ask the page what the server refused, and there is no page here.
+vi.mock('@inertiajs/react', async (original) => ({
+    ...(await original<typeof import('@inertiajs/react')>()),
+    usePage: () => ({ props: { errors: {} } }),
+}));
 
 describe('the components', () => {
     it('give the address to an element that they are drawn as', () => {
@@ -76,5 +87,52 @@ describe('the components', () => {
 
         expect(html).toContain('aria-invalid="true"');
         expect(html).toMatch(/aria-describedby="([^"]+)-error"[\s\S]*id="\1-error"/);
+    });
+
+    it('put what a callout holds below its heading', () => {
+        const html = renderToStaticMarkup(
+            <Callout heading="Waiting">
+                <Text>Soon.</Text>
+            </Callout>,
+        );
+
+        expect(html).toMatch(/Waiting<\/div>.*Soon\./);
+    });
+
+    it('offer to choose where nothing is chosen yet', () => {
+        const html = renderToStaticMarkup(
+            <Select label="Column" placeholder="Choose a column" value="" onValueChange={() => {}}>
+                <Select.Option value="x">x</Select.Option>
+            </Select>,
+        );
+
+        expect(html).toMatch(/<option value="" disabled="" hidden="" selected="">Choose a column<\/option>/);
+    });
+
+    it('say why a box has to be ticked', () => {
+        const html = renderToStaticMarkup(<Checkbox label="I accept" error="Accept them" />);
+
+        expect(html).toContain('role="alert"');
+        expect(html).toContain('aria-invalid="true"');
+    });
+
+    it('draw choices beside each other as one control', () => {
+        const html = renderToStaticMarkup(
+            <Radio.Group variant="segmented" aria-label="Which" value="a">
+                <Radio value="a" label="All" />
+            </Radio.Group>,
+        );
+
+        expect(html).toContain('role="radiogroup"');
+        expect(html).toContain('All');
+        expect(html).not.toContain('<label');
+    });
+
+    it('keep a box the same one when a refusal appears beside it', () => {
+        const without = renderToStaticMarkup(<Checkbox label="I accept" />);
+        const refused = renderToStaticMarkup(<Checkbox label="I accept" error="Accept them" />);
+
+        expect(without).toMatch(/^<div[^>]*><label/);
+        expect(refused).toMatch(/^<div[^>]*><label/);
     });
 });

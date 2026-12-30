@@ -1,4 +1,4 @@
-import { MapIcon } from '@fluxui-dev/react/icons';
+import { MapIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 
 import { type DatasetKind, KindIcon } from '@/components/DatasetKindBadge';

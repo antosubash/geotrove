@@ -1,4 +1,4 @@
-import { Heading } from '@fluxui-dev/react';
+import { Heading } from '@/components/ui';
 
 import PresentationCards from '@/components/PresentationCards';
 import { t } from '@/lib/i18n';

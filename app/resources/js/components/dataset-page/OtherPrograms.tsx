@@ -1,4 +1,4 @@
-import { Link, Text } from '@fluxui-dev/react';
+import { Link, Text } from '@/components/ui';
 
 import CopyField from '@/components/CopyField';
 import Fold, { FoldHeading } from '@/components/Fold';

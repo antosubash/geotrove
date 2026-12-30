@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { XMarkIcon } from '@heroicons/react/20/solid';
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useRef } from 'react';
 
 import { t } from '@/lib/i18n';
 
@@ -17,12 +17,17 @@ type Props = {
 };
 
 function Modal({ open, onOpenChange, trigger, className, children, ...props }: Props) {
+    const popup = useRef<HTMLDivElement>(null);
+
     return (
         <Dialog.Root open={open} onOpenChange={(opened) => onOpenChange?.(opened)}>
             {trigger && <Dialog.Trigger render={trigger} />}
             <Dialog.Portal>
                 <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/10 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0 dark:bg-black/40" />
                 <Dialog.Popup
+                    ref={popup}
+                    // On the dialog itself, so that what it says is read before the first field.
+                    initialFocus={popup}
                     className={cx(
                         'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-xl bg-white p-6 shadow-lg ring-1 ring-black/5 transition data-ending-style:opacity-0 data-starting-style:opacity-0 dark:bg-zinc-800 dark:ring-white/10',
                         className,

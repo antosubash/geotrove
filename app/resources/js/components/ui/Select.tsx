@@ -8,11 +8,13 @@ import { CONTROL, Framed, useError } from './field';
 type Props = Omit<ComponentProps<'select'>, 'size'> & {
     label?: ReactNode;
     error?: string;
+    /** Shown while the value is empty. */
+    placeholder?: string;
     onValueChange?: (value: string) => void;
 };
 
 /** The browser's own list: phones show their own picker for it. */
-function Select({ label, error, onValueChange, onChange, className, children, ...props }: Props) {
+function Select({ label, error, placeholder, onValueChange, onChange, className, children, ...props }: Props) {
     const message = useError(props.name, error);
 
     return (
@@ -24,6 +26,11 @@ function Select({ label, error, onValueChange, onChange, className, children, ..
                             {...props}
                             className={cx(CONTROL, 'cursor-pointer appearance-none pr-10 dark:*:bg-zinc-700')}
                         >
+                            {placeholder && (
+                                <option value="" disabled hidden>
+                                    {placeholder}
+                                </option>
+                            )}
                             {children}
                         </select>
                     }

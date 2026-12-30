@@ -1,5 +1,5 @@
-import { Button, Callout, Heading, Link, Text } from '@fluxui-dev/react';
-import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Heading, Link, Text } from '@/components/ui';
+import { ArrowDownTrayIcon } from '@heroicons/react/16/solid';
 import { usePoll } from '@inertiajs/react';
 
 import type { ReactNode } from 'react';

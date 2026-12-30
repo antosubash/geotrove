@@ -1,4 +1,4 @@
-import { Link } from '@fluxui-dev/react';
+import { Link } from '@/components/ui';
 
 import { authorName } from '@/lib/stored';
 import { calendarDay } from '@/lib/day';

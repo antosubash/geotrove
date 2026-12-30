@@ -15,5 +15,5 @@ const VARIANTS = {
 };
 
 export default function Text({ size = 'base', variant = 'default', className, ...props }: Props) {
-    return <p className={cx(SIZES[size], VARIANTS[variant], className)} {...props} />;
+    return <p data-variant={variant} className={cx(SIZES[size], VARIANTS[variant], className)} {...props} />;
 }

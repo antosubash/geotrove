@@ -1,4 +1,4 @@
-import { Badge } from '@fluxui-dev/react';
+import { Badge } from '@/components/ui';
 
 import { msg, t } from '@/lib/i18n';
 

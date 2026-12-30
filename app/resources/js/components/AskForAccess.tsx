@@ -1,4 +1,4 @@
-import { Button, Callout, Checkbox, Input, Link, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Input, Link, Text, Textarea } from '@/components/ui';
 import { useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 

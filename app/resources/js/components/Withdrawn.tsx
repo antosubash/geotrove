@@ -1,4 +1,4 @@
-import { Button, Callout, Text } from '@fluxui-dev/react';
+import { Button, Callout, Text } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 
 import { day } from '@/lib/day';

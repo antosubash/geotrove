@@ -1,4 +1,4 @@
-import { Select } from '@fluxui-dev/react';
+import { Select } from '@/components/ui';
 
 import type { Column } from '@/lib/chart-editor';
 import { t } from '@/lib/i18n';
