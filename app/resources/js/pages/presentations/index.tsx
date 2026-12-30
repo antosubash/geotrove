@@ -1,7 +1,8 @@
-import { Badge, Button, Card, Heading, Input, type PaginationProps, Radio, Text } from '@fluxui-dev/react';
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Button, Heading, Input, type PaginationProps, Radio, Text } from '@fluxui-dev/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 
 import PagesOfList from '@/components/PagesOfList';
+import PictureRow from '@/components/PictureRow';
 import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
 import { day } from '@/lib/day';
@@ -14,6 +15,7 @@ interface Props {
             id: string;
             kind: PresentationKind;
             title: string;
+            picture: string | null;
             updated_at: string;
             published_at: string | null;
         }[];
@@ -45,22 +47,16 @@ export default function Index({ presentations }: Props) {
                     <Text>{t('You have not made one yet.')}</Text>
                 ) : (
                     <div>
-                        <ul className="flex flex-col gap-3">
+                        <ul className="-mx-2 flex flex-col gap-1">
                             {presentations.data.map((made) => (
-                                <li key={made.id}>
-                                    <Link href={`/presentations/${made.id}/edit`} className="block">
-                                        <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                            <div className="flex items-start justify-between gap-4">
-                                                <Heading className="min-w-0 wrap-anywhere">{made.title}</Heading>
-                                                <Badge size="sm">{t(kindNames[made.kind])}</Badge>
-                                            </div>
-                                            <Text>
-                                                {made.published_at ? t('Published') : t('Draft')} ·{' '}
-                                                {t('Changed on :date', { date: day(made.updated_at) })}
-                                            </Text>
-                                        </Card>
-                                    </Link>
-                                </li>
+                                <PictureRow
+                                    key={made.id}
+                                    href={`/presentations/${made.id}/edit`}
+                                    picture={made.picture}
+                                    title={made.title}
+                                    badge={t(kindNames[made.kind])}
+                                    text={`${made.published_at ? t('Published') : t('Draft')} · ${t('Changed on :date', { date: day(made.updated_at) })}`}
+                                />
                             ))}
                         </ul>
                         <PagesOfList of={presentations} />

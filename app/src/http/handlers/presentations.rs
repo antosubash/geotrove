@@ -14,7 +14,8 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
 use crate::services::{
-    presentation_checks, presentation_newer, presentation_reach, presentations, projects, publishing, reviews, stac,
+    presentation_checks, presentation_newer, presentation_reach, presentations, projects, publishing, reviews,
+    showcase, stac,
 };
 use crate::settings::Reviewers;
 use crate::validation::Storable;
@@ -81,6 +82,8 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
                 "id": presentation.id,
                 "kind": presentation.kind,
                 "title": presentation.draft["title"],
+                // The route of the picture asks whether the author may still open the dataset.
+                "picture": presentation.draft_content().ok().and_then(|draft| showcase::picture_of(&presentation, &draft)),
                 "updated_at": presentation.updated_at,
                 "published_at": presentation.published_at,
             })

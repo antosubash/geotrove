@@ -121,13 +121,15 @@ pub async fn shown_for(visitor: &Visitor, datasets: &[Dataset]) -> laravel::Resu
     catalog::shown(visitor, &ids).await
 }
 
+/// The address of a small picture of a dataset, for those who may open it.
+pub fn picture_of(shown: &Shown) -> Option<String> {
+    (!shown.withdrawn).then(|| format!("/versions/{}/picture", shown.version))
+}
+
 /// A dataset in a list, as `DatasetList` on the pages takes it. Its owner must be loaded.
 /// Whoever can only find it gets no address of a picture, because its place is not shown to them.
 pub fn card(dataset: &Dataset, shown: &HashMap<Uuid, Shown>, is_open: bool) -> Value {
     let shown = shown.get(&dataset.id);
-    let picture = shown
-        .filter(|version| is_open && !version.withdrawn)
-        .map(|version| format!("/versions/{}/picture", version.version));
 
     json!({
         "id": dataset.id,
@@ -135,7 +137,7 @@ pub fn card(dataset: &Dataset, shown: &HashMap<Uuid, Shown>, is_open: bool) -> V
         "excerpt": excerpt(&dataset.description),
         "owner": dataset.owner.name,
         "kind": shown.map(|version| &version.kind),
-        "picture": picture,
+        "picture": shown.filter(|_| is_open).and_then(picture_of),
         "on_request": !is_open,
         "covers_from": dataset.covers_from,
         "covers_to": dataset.covers_to,
