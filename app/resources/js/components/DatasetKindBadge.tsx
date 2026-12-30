@@ -27,16 +27,17 @@ export default function DatasetKindBadge({ kind }: { kind: DatasetKind }) {
 
     return (
         <Badge size="sm" color={color} className={`inline-flex items-center gap-1 ${darkClass}`}>
-            <KindIcon kind={kind} />
+            <KindIcon kind={kind} className="size-3" />
             <span>{t(label)}</span>
         </Badge>
     );
 }
 
-function KindIcon({ kind }: { kind: DatasetKind }) {
+/** The sign of a type. It says nothing by itself, so the type stands beside it in words. */
+export function KindIcon({ kind, className = '' }: { kind: DatasetKind; className?: string }) {
     if (kind === 'raster') {
         return (
-            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="size-3 shrink-0">
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className={`shrink-0 ${className}`}>
                 <rect x="2" y="2" width="5" height="5" rx="0.75" opacity="0.9" />
                 <rect x="9" y="2" width="5" height="5" rx="0.75" opacity="0.45" />
                 <rect x="2" y="9" width="5" height="5" rx="0.75" opacity="0.45" />
@@ -53,7 +54,7 @@ function KindIcon({ kind }: { kind: DatasetKind }) {
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.5"
-                className="size-3 shrink-0"
+                className={`shrink-0 ${className}`}
             >
                 <path d="M3.5 11.5 6.5 4.5 12.5 6.5 10.5 12.5Z" strokeLinejoin="round" />
                 <circle cx="3.5" cy="11.5" r="1.2" fill="currentColor" stroke="none" />
@@ -71,7 +72,7 @@ function KindIcon({ kind }: { kind: DatasetKind }) {
             fill="none"
             stroke="currentColor"
             strokeWidth="1.5"
-            className="size-3 shrink-0"
+            className={`shrink-0 ${className}`}
         >
             <rect x="2" y="3.5" width="12" height="9" rx="1.5" />
             <circle cx="5.5" cy="6.5" r="1" fill="currentColor" stroke="none" />

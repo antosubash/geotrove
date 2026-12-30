@@ -56,7 +56,7 @@ The steps run one after the other, because each one touches files that the next 
 ## Step 3: Catalog
 
 - The map is always there. It fills what the panel leaves, and the button “Show map” goes away. On a phone the list lies in the sheet.
-- Each filter is a button that opens its own field. The filter that is set says so on its button. The search with a plain question stays above them.
+- Each filter is a button that opens its own field. The filter that is set says so on its button. The search with a plain question is one more of these buttons: its field says which provider gets the question, and there is no room for that above a map.
 - Each dataset is a row with its picture, title, type, years and owner. Its description moves to the card that opens on the map.
 - Choosing an outline marks its row and opens that card, as pointing at a row marks its outline today.
 - Pages of results, sorting, the search within a map area and everything in the address stay as they are.

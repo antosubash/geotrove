@@ -19,7 +19,13 @@ const FILTERS: Record<string, string> = {
 };
 
 /** A field for a question in plain words, which opens the catalog with the filters that answer it. */
-export default function CatalogQuestion({ asked, onAnswer }: { asked: Provider; onAnswer: () => void }) {
+export default function CatalogQuestion({
+    asked,
+    onAnswer,
+}: {
+    asked: Provider;
+    onAnswer: (leftOut: string[]) => void;
+}) {
     const { url } = usePage();
     const [question, setQuestion] = useState('');
     const [isAsking, setIsAsking] = useState(false);
@@ -44,7 +50,7 @@ export default function CatalogQuestion({ asked, onAnswer }: { asked: Provider; 
                 preserveState: true,
                 onSuccess: (page) => {
                     setLeftOut({ url: page.url, names: found.left_out });
-                    onAnswer();
+                    onAnswer(found.left_out);
                 },
             });
         } catch (error) {
@@ -55,21 +61,17 @@ export default function CatalogQuestion({ asked, onAnswer }: { asked: Provider; 
     }
 
     return (
-        <form onSubmit={ask} className="mt-6 flex flex-col gap-2">
-            <div className="flex flex-col gap-3 sm:flex-row">
-                <div className="grow">
-                    <Input
-                        aria-label={t('Ask a question')}
-                        placeholder={t('Ask a question, such as “rasters about rain since 2015”')}
-                        value={question}
-                        onChange={(event) => setQuestion(event.target.value)}
-                        maxLength={500}
-                    />
-                </div>
-                <Button type="submit" icon={SparklesIcon} loading={isAsking} disabled={isAsking}>
-                    {t('Ask')}
-                </Button>
-            </div>
+        <form onSubmit={ask} className="flex flex-col gap-2">
+            <Input
+                label={t('Ask a question')}
+                placeholder={t('Rasters about rain since 2015')}
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                maxLength={500}
+            />
+            <Button type="submit" variant="primary" icon={SparklesIcon} loading={isAsking} disabled={isAsking}>
+                {t('Ask')}
+            </Button>
             <Text className="wrap-anywhere">
                 {asked.is_in_house
                     ? t(

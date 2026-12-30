@@ -2,7 +2,7 @@
 
 mod support;
 
-use app::models::{Dataset, Kind, Status, User};
+use app::models::{Dataset, DatasetVersion, Kind, Status, User};
 use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;
@@ -280,8 +280,27 @@ async fn kind_and_outline_come_from_the_newest_ready_version(app: Application) -
     assert_eq!(found(&app, &owner, "?bbox=40,40,42,42").await?, Vec::<String>::new());
     assert_eq!(found(&app, &owner, "?bbox=19,19,22,22").await?, ["Changed"]);
 
+    let newest = DatasetVersion::query()
+        .filter(DatasetVersion::number.eq(2))
+        .first_or_fail()
+        .await?;
     let page = app.get("/catalog").acting_as(&owner).await;
-    page.assert_inertia().equals("results.data.0.kind", "vector");
+    page.assert_inertia()
+        .equals("results.data.0.kind", "vector")
+        .equals("results.data.0.picture", format!("/versions/{}/picture", newest.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_outline_brings_the_start_of_the_description(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let dataset = named(&owner, "Long", &"snow ".repeat(100), "").await?;
+    version(&dataset, 1, Kind::Vector, Status::Ready, [0.0, 0.0, 1.0, 1.0]).await?;
+
+    let outlines = app.get("/catalog/outlines").acting_as(&owner).await.json();
+    let excerpt = outlines["features"][0]["properties"]["excerpt"].as_str().expect("text");
+    assert!(excerpt.starts_with("snow snow") && excerpt.ends_with('…') && excerpt.len() < 210);
 
     Ok(())
 }
@@ -342,6 +361,11 @@ async fn a_withdrawn_version_gives_only_those_who_may_edit_its_outline(app: Appl
     assert_eq!(found(&app, &owner, "?kind=raster").await?, ["Faulty"]);
     assert_eq!(found(&app, &owner, "?bbox=0,0,2,2").await?, Vec::<String>::new());
     assert_eq!(outlined(&app, Some(&owner), "").await, (vec!["Faulty".to_owned()], 1));
+    // Its picture would not come, for its owner either.
+    let page = app.get("/catalog").acting_as(&owner).await;
+    page.assert_inertia()
+        .equals("results.data.0.kind", "raster")
+        .equals("results.data.0.picture", None::<()>);
 
     Ok(())
 }

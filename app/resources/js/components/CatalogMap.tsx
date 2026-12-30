@@ -1,8 +1,10 @@
-import { Button, Callout, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
+import { XMarkIcon } from '@fluxui-dev/react/icons';
 import { Link } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
+import { isBesideMap } from '@/lib/beside-map';
 import { t } from '@/lib/i18n';
 import type { Found } from '@/lib/catalog-map';
 
@@ -57,8 +59,12 @@ export default function CatalogMap({
             if (left.signal.aborted || !element.current) {
                 return;
             }
-            map = library.createCatalogMap(element.current, outlines, new URLSearchParams(query).get('bbox'), (found) =>
-                pick(found),
+            map = library.createCatalogMap(
+                element.current,
+                outlines,
+                new URLSearchParams(query).get('bbox'),
+                clearOf(element.current),
+                (found) => pick(found),
             );
             setDrawn(map);
             setShown({ outlines: outlines.features.length, total: outlines.total });
@@ -76,44 +82,100 @@ export default function CatalogMap({
         };
     }, [query]);
 
-    if (failed === 'two-step') {
+    if (failed) {
         return (
-            <div className="mt-6">
-                <NeedsTwoStep />
+            <div className="grid h-full place-items-center p-6">
+                {failed === 'two-step' ? (
+                    <NeedsTwoStep />
+                ) : (
+                    <Callout variant="warning" heading={t('The map cannot be shown')} />
+                )}
             </div>
         );
     }
-    if (failed) {
-        return <Callout variant="warning" heading={t('The map cannot be shown')} className="mt-6" />;
-    }
 
     return (
-        <div className="mt-6 flex flex-col gap-3">
-            <div
-                ref={element}
-                role="region"
-                aria-label={t('Map of dataset outlines')}
-                className="h-[40dvh] min-h-64 w-full overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"
-            />
-            <div className="flex flex-wrap items-center gap-3">
-                <Button size="sm" disabled={!drawn} onClick={() => drawn && onArea(drawn.area())}>
+        <div className="relative h-full">
+            <div ref={element} role="region" aria-label={t('Map of dataset outlines')} className="size-full" />
+            {/* Above the sheet of a phone, and beside the buttons of the map. */}
+            <div className="pointer-events-none absolute right-17 bottom-9 left-3 flex flex-col items-start gap-2 *:pointer-events-auto lg:right-auto lg:bottom-4 lg:left-4 lg:w-88">
+                {shown && shown.outlines === 500 && shown.total > 500 && (
+                    <Text className="rounded-lg bg-white px-3 py-2 shadow-md dark:bg-zinc-800">
+                        {t('The map shows at most 500 outlines. Narrow the search to see others.')}
+                    </Text>
+                )}
+                <Button
+                    // A phone has no room for both.
+                    className={`h-11 shadow-md ${picked.length > 0 ? 'max-lg:hidden' : ''}`}
+                    disabled={!drawn}
+                    onClick={() => drawn && onArea(drawn.area())}
+                >
                     {t('Search this map area')}
                 </Button>
-                {shown && shown.outlines === 500 && shown.total > 500 && (
-                    <Text>{t('The map shows at most 500 outlines. Narrow the search to see others.')}</Text>
-                )}
+                <div role="status" className="w-full">
+                    {picked.length > 0 && (
+                        <Picked
+                            datasets={picked}
+                            onClose={() => {
+                                pick([]);
+                                // The button goes with the card, so the keyboard goes back to the map.
+                                drawn?.focus();
+                            }}
+                        />
+                    )}
+                </div>
             </div>
-            {picked.length > 0 && (
-                <ul className="flex flex-col gap-1" aria-label={t('Datasets at this place')}>
-                    {picked.map((dataset) => (
+        </div>
+    );
+}
+
+/** What lies at the place that was chosen: one dataset with its description, or several by name. */
+function Picked({ datasets, onClose }: { datasets: Found[]; onClose: () => void }) {
+    const only = datasets.length === 1 ? datasets[0] : undefined;
+
+    return (
+        <section
+            aria-label={t('Datasets at this place')}
+            className="relative max-h-[30svh] overflow-y-auto rounded-xl bg-white p-4 pe-12 shadow-lg dark:bg-zinc-800"
+        >
+            <Button
+                size="sm"
+                variant="ghost"
+                icon={XMarkIcon}
+                aria-label={t('Close')}
+                className="absolute top-1 right-1 size-11"
+                onClick={onClose}
+            />
+            {only ? (
+                <>
+                    <Heading className="wrap-anywhere">{only.title}</Heading>
+                    {only.excerpt && <Text className="mt-1 line-clamp-3 wrap-anywhere">{only.excerpt}</Text>}
+                    <Button href={`/datasets/${only.id}`} variant="primary" className="mt-3">
+                        {t('Open')}
+                    </Button>
+                </>
+            ) : (
+                <ul className="flex flex-col">
+                    {datasets.map((dataset) => (
                         <li key={dataset.id}>
-                            <Link href={`/datasets/${dataset.id}`} className="underline wrap-anywhere">
-                                <Text>{dataset.title}</Text>
+                            <Link
+                                href={`/datasets/${dataset.id}`}
+                                className="block py-1.5 text-sm font-medium wrap-anywhere text-zinc-800 underline dark:text-white"
+                            >
+                                {dataset.title}
                             </Link>
                         </li>
                     ))}
                 </ul>
             )}
-        </div>
+        </section>
     );
+}
+
+/** What lies over the edges of the map: on a phone the search over the upper one, and the list over the lower. */
+function clearOf(element: HTMLElement) {
+    return isBesideMap() || element.clientHeight < 400
+        ? // Held sideways, a phone has no room to spare.
+          { top: 40, right: 40, bottom: 40, left: 40 }
+        : { top: 130, right: 24, bottom: 48, left: 24 };
 }

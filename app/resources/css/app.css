@@ -112,3 +112,34 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
         max-height: 4.5rem;
     }
 }
+
+/* The map that fills the window. Its buttons fit a finger, and follow the theme. */
+.map-ground .maplibregl-ctrl-group {
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+}
+
+.map-ground .maplibregl-ctrl-group button {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+.dark .map-ground .maplibregl-ctrl-group {
+    background: var(--color-zinc-800);
+}
+
+.dark .map-ground .maplibregl-ctrl-group button + button {
+    border-color: var(--color-zinc-600);
+}
+
+.dark .map-ground .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+    filter: invert(1);
+}
+
+/* On a phone the search lies over the upper edge, so they stand just above the sheet. */
+@media (width < 64rem) {
+    .map-ground .maplibregl-ctrl-top-right {
+        top: auto;
+        bottom: 1.625rem;
+    }
+}

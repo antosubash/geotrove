@@ -19,7 +19,7 @@ pub async fn show() -> laravel::Result<Page> {
         .get()
         .await?;
     let shown = shown_for(&everyone, &datasets).await?;
-    let datasets: Vec<_> = datasets.iter().map(|dataset| card(dataset, &shown)).collect();
+    let datasets: Vec<_> = datasets.iter().map(|dataset| card(dataset, &shown, true)).collect();
 
     let presentations = showcase::newest(&everyone, PRESENTATIONS).await?;
 

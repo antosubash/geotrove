@@ -545,15 +545,25 @@ test('no page scrolls sideways on a phone', async ({ browser }) => {
     await expect(page.getByText('did not copy it')).toBeVisible();
     await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-    // On a phone the catalog opens its map and its filters on request, and the list can be searched.
+    // On a phone the list of the catalog lies over its map, and each filter opens its own field.
     await page.goto('/catalog');
     const map = page.getByRole('region', { name: 'Map of dataset outlines' });
-    await expect(map).toHaveCount(0);
-    await expect(page.getByLabel('Data from')).toBeHidden();
-    await page.getByRole('button', { name: 'Show map' }).click();
     await expect(map).toBeVisible();
-    await page.getByRole('button', { name: 'Filters' }).click();
-    await expect(page.getByLabel('Data from')).toBeVisible();
+    await page.getByRole('button', { name: 'Dates' }).click();
+    await page.getByLabel('Data from').fill('1801-01-01');
+    await page.getByLabel('Data to').fill('1802-01-01');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.getByRole('button', { name: 'Dates: 1801–1802' })).toBeVisible();
+    await expect(page.getByText('Nothing matches.')).toBeVisible();
+    await page.getByRole('link', { name: 'Clear filters' }).click();
+    // The whole list can be reached, although it starts below the map.
+    const listed = page.getByRole('link', { name: /Snow_depth/ });
+    await listed.scrollIntoViewIfNeeded();
+    await expect(listed).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Type' }).click();
+    await page.getByRole('menuitemradio', { name: 'Photos' }).click();
+    await expect(page).toHaveURL(/kind=images/);
+    await expect(page.getByRole('button', { name: 'Type: Photos' })).toBeVisible();
 
     await page.goto('/datasets');
     const found = page.getByRole('link', { name: /Snow_depth/ });

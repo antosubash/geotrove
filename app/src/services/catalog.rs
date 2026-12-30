@@ -407,6 +407,7 @@ pub fn outlined(visitor: &Visitor) -> Condition {
 #[derive(db::FromRow)]
 struct Row {
     dataset_id: Uuid,
+    version: Uuid,
     kind: String,
     withdrawn: bool,
     west: Option<f64>,
@@ -417,13 +418,15 @@ struct Row {
 
 /// The version of a dataset that the catalog shows.
 pub struct Shown {
+    pub version: Uuid,
     pub kind: String,
+    pub withdrawn: bool,
     /// West, south, east and north.
     pub bounds: Option<[f64; 4]>,
 }
 
-/// The shown versions of datasets that the caller has found with `matching` or `findable`. Show the bounds only for the
-/// first.
+/// The shown versions of datasets that the caller has found with `matching` or `findable`. Give the version and
+/// its bounds only for those that the visitor may open.
 pub async fn shown(visitor: &Visitor, ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, Shown>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
@@ -433,6 +436,7 @@ pub async fn shown(visitor: &Visitor, ids: &[Uuid]) -> laravel::Result<HashMap<U
     let rows = db::table("dataset_versions")
         .select(["dataset_id"])
         .add_select([
+            db::raw!("id").alias("version"),
             db::raw!("kind::text").alias("kind"),
             db::raw!("withdrawn_at IS NOT NULL").alias("withdrawn"),
             db::raw!("ST_XMin(footprint)").alias("west"),
@@ -470,7 +474,13 @@ pub async fn shown(visitor: &Visitor, ids: &[Uuid]) -> laravel::Result<HashMap<U
                 (Some(west), Some(south), Some(east), Some(north)) => Some([west, south, east, north]),
                 _ => None,
             };
-            (id, Shown { kind: row.kind, bounds })
+            let shown = Shown {
+                version: row.version,
+                kind: row.kind,
+                withdrawn: row.withdrawn,
+                bounds,
+            };
+            (id, shown)
         })
         .collect())
 }
