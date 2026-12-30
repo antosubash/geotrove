@@ -1,6 +1,6 @@
 /** The colours that a layer has on this map only. The dataset keeps its own. */
 
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 import { useId, useState } from 'react';
 
 import LayerStyleFields from '@/components/LayerStyleFields';

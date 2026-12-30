@@ -1,6 +1,8 @@
 /** A story for its readers: the text scrolls, and its one map follows the section that is read. */
 
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/16/solid';
+// The larger ones are drawn for a button with nothing but the icon.
+import { ChevronDownIcon as LargeDownIcon, ChevronUpIcon as LargeUpIcon } from '@heroicons/react/20/solid';
 import { Button, Text } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -341,9 +343,9 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
         >
             <Button
                 size={isFloating ? 'base' : 'sm'}
-                className={isFloating ? 'size-11 px-0' : ''}
+                className={isFloating ? 'size-11' : ''}
                 variant={isFloating ? 'ghost' : 'outline'}
-                icon={ChevronUpIcon}
+                icon={isFloating ? LargeUpIcon : ChevronUpIcon}
                 disabled={active === 0}
                 aria-label={isFloating ? previous : undefined}
                 onClick={() => onStep(active - 1)}
@@ -353,9 +355,9 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
             <Text className="tabular-nums">{t(':number of :total', { number: active + 1, total })}</Text>
             <Button
                 size={isFloating ? 'base' : 'sm'}
-                className={isFloating ? 'size-11 px-0' : ''}
+                className={isFloating ? 'size-11' : ''}
                 variant={isFloating ? 'ghost' : 'outline'}
-                icon={ChevronDownIcon}
+                icon={isFloating ? LargeDownIcon : ChevronDownIcon}
                 disabled={active === total - 1}
                 aria-label={isFloating ? next : undefined}
                 onClick={() => onStep(active + 1)}

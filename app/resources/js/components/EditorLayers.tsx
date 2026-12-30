@@ -1,6 +1,6 @@
 /** The datasets of a map in the draft of its author, the top one first. */
 
-import { Checkbox, Heading, Input, Text } from '@fluxui-dev/react';
+import { Checkbox, Heading, Input, Text } from '@/components/ui';
 
 import EditorLayerParts from '@/components/EditorLayerParts';
 import LayerColours from '@/components/LayerColours';

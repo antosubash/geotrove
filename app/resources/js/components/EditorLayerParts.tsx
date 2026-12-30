@@ -1,6 +1,6 @@
 /** Which part of a dataset a layer of a map shows: a variable and time step, or some layers of its file. */
 
-import { Checkbox, Select } from '@fluxui-dev/react';
+import { Checkbox, Select } from '@/components/ui';
 import { useId } from 'react';
 
 import type { MapVersion } from '@/lib/dataset-map';

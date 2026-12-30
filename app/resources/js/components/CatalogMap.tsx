@@ -1,5 +1,5 @@
 import { Button, Callout, Heading, Text } from '@/components/ui';
-import { XMarkIcon } from '@heroicons/react/16/solid';
+import { XMarkIcon } from '@heroicons/react/20/solid';
 import { Link } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 

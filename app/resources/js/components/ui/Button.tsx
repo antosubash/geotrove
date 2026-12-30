@@ -39,6 +39,9 @@ const SIZES = {
     xs: 'h-6 rounded-md px-2 text-xs',
 };
 
+/** As wide as high, for a button with nothing but an icon. */
+const SQUARES = { base: 'w-10 px-0', sm: 'w-8 px-0', xs: 'w-6 px-0' };
+
 export default function Button({
     variant = 'outline',
     size = 'base',
@@ -57,17 +60,20 @@ export default function Button({
     const form = useFormContext();
     // A button that sends a form shows that it is being sent, and cannot send it twice.
     const busy = loading ?? (type === 'submit' && Boolean(form?.processing));
+    const square = Boolean(Icon) !== Boolean(Trailing) && !children;
+    const iconSize = square && size !== 'xs' ? 'size-5' : 'size-4';
     const styles = cx(
         'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-75 data-disabled:cursor-default data-disabled:opacity-75',
         SIZES[size],
+        square && SQUARES[size],
         VARIANTS[variant],
         className,
     );
     const content = (
         <>
-            {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+            {Icon && <Icon aria-hidden="true" className={cx(iconSize, 'shrink-0')} />}
             {children}
-            {Trailing && <Trailing aria-hidden="true" className="size-4 shrink-0" />}
+            {Trailing && <Trailing aria-hidden="true" className={cx(iconSize, 'shrink-0')} />}
         </>
     );
     const link = useRender({

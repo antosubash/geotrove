@@ -1,4 +1,4 @@
-import { Button, Checkbox, Heading, Select, Text } from '@fluxui-dev/react';
+import { Button, Checkbox, CheckboxGroup, Heading, Select, Text } from '@/components/ui';
 
 import StyleRows, { ColourField } from '@/components/StyleRows';
 import type { MapVersion } from '@/lib/dataset-map';
@@ -111,7 +111,7 @@ export default function LayerStyleFields({
                         {columns}
                     </Select>
 
-                    <Checkbox.Group
+                    <CheckboxGroup
                         label={t('Show on a tap')}
                         value={draft.popup}
                         onValueChange={(popup) => change({ popup })}
@@ -119,7 +119,7 @@ export default function LayerStyleFields({
                         {layer.fields.map((field) => (
                             <Checkbox key={field.name} value={field.name} label={field.name} />
                         ))}
-                    </Checkbox.Group>
+                    </CheckboxGroup>
                 </>
             )}
         </section>
