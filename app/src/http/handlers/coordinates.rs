@@ -11,6 +11,7 @@ use laravel::validation::invalid;
 use crate::models::{Dataset, DatasetVersion, Kind, PointsFrom, Status, User};
 use crate::policies::Visitor;
 use crate::services::fair_queue::{self, Work};
+use crate::services::storage_use;
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -34,7 +35,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
     let visitor = Visitor::of(&auth).await?;
 
     db::transaction(async |_| {
-        Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(&visitor)).await?;
+        let dataset = Dataset::locked_or_404(version.dataset_id, Dataset::edited_by(&visitor)).await?;
         // Locked, because the clean-up of failed conversions writes to it too.
         let mut version = DatasetVersion::query()
             .filter(DatasetVersion::id.eq(version.id))
@@ -75,6 +76,9 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
         let chosen = Some(chosen);
         let points_from = serde_json::to_value(PointsFrom { columns, chosen })?;
         let id = if is_ready {
+            // Its file is kept once, but each version has a map of its own, about as large as the one before.
+            let needed = version.derived_bytes.unwrap_or(0).unsigned_abs();
+            storage_use::make_room(dataset.owner_id, visitor.account(), needed, "longitude_column").await?;
             create!(DatasetVersion {
                 dataset_id: version.dataset_id,
                 number: newest.number + 1,

@@ -10,9 +10,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::http::handlers::{datasets, exports, shared_links};
-use crate::models::{
-    AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Kind, Meta, Status, User, ZenodoImport,
-};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Kind, Meta, User, ZenodoImport};
 use crate::policies::{DatasetPolicy, Visitor};
 use crate::services::access_requests;
 use crate::services::catalog;

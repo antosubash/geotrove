@@ -47,7 +47,7 @@ pub struct DatasetVersion {
     pub derived_bytes: Option<i64>,
     pub upload_id: Option<String>,
     pub meta: Option<serde_json::Value>,
-    /// A [`PointsFrom`], for a table that needed its owner to choose.
+    /// A [`PointsFrom`], for one whose owner chose or may choose.
     pub points_from: Option<serde_json::Value>,
     /// Set while only those who may edit the dataset get the version's files.
     pub withdrawn_at: Option<Timestamp>,

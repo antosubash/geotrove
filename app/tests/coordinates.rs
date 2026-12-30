@@ -220,6 +220,18 @@ async fn columns_chosen_wrongly_can_be_chosen_again() -> laravel::Result<()> {
         );
         // The same again would only be the same map under another number.
         choose("y1", "x1").await.assert_status(422);
+        // Another map takes about as much room as this one, and could otherwise be asked for without end.
+        update!(points {
+            derived_bytes: Some(1000)
+        })
+        .await?;
+        let mut limited = owner.clone();
+        update!(limited {
+            storage_limit: Some(100)
+        })
+        .await?;
+        choose("x1", "y1").await.assert_status(422);
+        update!(limited { storage_limit: None }).await?;
         choose("x1", "y1").await.assert_status(302);
 
         let new = DatasetVersion::query()

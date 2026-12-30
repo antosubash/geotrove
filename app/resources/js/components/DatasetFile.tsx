@@ -26,7 +26,8 @@ export interface ReadyFile {
 /** The newest version, as those who may edit the dataset follow it. */
 export interface Latest {
     id: string;
-    /** The columns to choose longitude and latitude from: of a failed conversion that wanted them, or of a table. */
+    /** The columns to choose longitude and latitude from: of a failed conversion that wanted them, of a table, or of a map of
+     * chosen columns. */
     points_from: TableColumns | null;
     status: 'importing' | 'uploading' | 'converting' | 'ready' | 'failed';
     /** Its files come from Zenodo and have not all arrived. */
