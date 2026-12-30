@@ -1,8 +1,8 @@
 name: Release
 
 # Builds what a release holds: the images of the app and of the converter, and the command line tool.
-# Nothing is published unless the maintainer starts this workflow on `main` and ticks `publish`: no
-# push and no tag starts it. Without the tick, it builds and tests everything and stops.
+# Only a person who starts this workflow on `main` publishes: no push and no tag starts it. It
+# publishes unless `publish` is unticked, which only builds and tests everything.
 on:
   workflow_dispatch:
     inputs:
@@ -15,9 +15,9 @@ on:
         description: Version such as 0.2.0, only with "custom"
         type: string
       publish:
-        description: Publish the release (without it, only build and test)
+        description: Publish the release (untick to only build and test)
         type: boolean
-        default: false
+        default: true
   # A change to how releases are made is tried out. It cannot publish.
   pull_request:
     paths:
@@ -53,7 +53,7 @@ jobs:
       - name: Check that this may be published
         if: inputs.publish && github.ref != 'refs/heads/main'
         run: |
-          echo "Only main can be published"
+          echo "Only main can be published. To try out another branch, untick publish."
           exit 1
       - uses: actions/checkout@v7
         with:
