@@ -7,6 +7,7 @@ use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::presentations::{draft_by, publish_in, vector_of};
+use support::table::table_version;
 use support::{dataset_of, project_of, user};
 
 /// A vector file with a title.
@@ -28,6 +29,12 @@ async fn a_chart_is_offered_only_files_with_rows(app: Application) -> laravel::R
     let mut raster = titled(&author, "Heights").await?;
     update!(raster { kind: Kind::Raster }).await?;
     titled(&user().await?, "Closed").await?;
+    let mut flat = dataset_of(&author).await?;
+    update!(flat {
+        title: "Flat".to_owned()
+    })
+    .await?;
+    table_version(&app, &flat).await?;
     let made = draft_by(&author, PresentationKind::Dashboard, &json!({ "title": "Rain" })).await?;
 
     let page = app
@@ -40,13 +47,14 @@ async fn a_chart_is_offered_only_files_with_rows(app: Application) -> laravel::R
     let asked = page.reload_only(&["table_choices"]).await;
     let choices: Value = asked.prop("table_choices").cloned().expect("the choices");
 
-    let titles: Vec<_> = choices
+    let mut titles: Vec<_> = choices
         .as_array()
         .expect("a list")
         .iter()
-        .map(|one| &one["title"])
+        .map(|one| one["title"].as_str().expect("a title"))
         .collect();
-    assert_eq!(titles, ["Cities"]);
+    titles.sort_unstable();
+    assert_eq!(titles, ["Cities", "Flat"]);
 
     Ok(())
 }

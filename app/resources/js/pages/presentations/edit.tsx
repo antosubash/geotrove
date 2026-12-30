@@ -135,6 +135,7 @@ export default function Edit(props: Props) {
                     />
                 ) : isStory ? (
                     <StoryEditor
+                        tableChoices={table_choices}
                         key={presentation.id}
                         id={presentation.id}
                         revision={presentation.revision}

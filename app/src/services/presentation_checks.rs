@@ -13,7 +13,7 @@ use serde_json::Value;
 use serde_json::error::Category;
 
 use crate::models::meta::MapAt;
-use crate::models::meta::{FieldType, VectorMeta};
+use crate::models::meta::{FieldType};
 use crate::models::presentation::{Chart, Choice, ChoiceColumn, Content, MapLayer, TileKind};
 use crate::models::{DatasetVersion, Image, Meta, PresentationKind, Style};
 use crate::policies::Visitor;
@@ -415,9 +415,11 @@ pub async fn parts(
     }
     for (place, chart) in charts {
         match open.get(&chart.version_id) {
-            Some((Meta::Vector(vector), _)) => {
+            Some((Meta::Raster(_), _)) => faults.add(format!("{place}.version_id"), only_vector()),
+            Some((meta, _)) => {
+                let tables = meta.tables().len();
                 let layer = chart.question.layer;
-                let exists = layer.map_or(vector.tables == 1, |layer| (1..=vector.tables).contains(&layer));
+                let exists = layer.map_or(tables == 1, |layer| (1..=tables).contains(&layer));
                 if !exists {
                     faults.add(
                         format!("{place}.question"),
@@ -425,27 +427,23 @@ pub async fn parts(
                     );
                 }
             }
-            Some((Meta::Raster(_), _)) => faults.add(format!("{place}.version_id"), only_vector()),
-            Some((Meta::Table(_), _)) => faults.add(format!("{place}.version_id"), no_places()),
             None => faults.add(format!("{place}.version_id"), not_open()),
         }
     }
 
     if let Some(source) = source {
         match open.get(&source) {
-            Some((Meta::Vector(_), _)) => {}
+            Some((Meta::Vector(_) | Meta::Table(_), _)) => {}
             Some((Meta::Raster(_), _)) => faults.add("choice.version_id", only_vector()),
-            Some((Meta::Table(_), _)) => faults.add("choice.version_id", no_places()),
             None => faults.add("choice.version_id", not_open()),
         }
     }
     for (index, column) in columns {
         let place = format!("choice.columns.{index}");
         match open.get(&column.version_id) {
-            Some((Meta::Vector(vector), _)) if holds_texts(vector, column) => {}
-            Some((Meta::Vector(_), _)) => faults.add(place, lang::get!("Choose a column with text.")),
             Some((Meta::Raster(_), _)) => faults.add(place, only_vector()),
-            Some((Meta::Table(_), _)) => faults.add(place, no_places()),
+            Some((meta, _)) if holds_texts(meta, column) => {}
+            Some(_) => faults.add(place, lang::get!("Choose a column with text.")),
             None => faults.add(place, not_open()),
         }
     }
@@ -493,23 +491,32 @@ pub async fn parts(
     faults.found()
 }
 
-/// Whether the column is text both in the table, which the charts ask, and in the tiles, which the map draws.
-fn holds_texts(vector: &VectorMeta, column: &ChoiceColumn) -> bool {
-    let index = column.layer.checked_sub(1).filter(|index| *index < vector.tables);
-    index.and_then(|index| vector.layers.get(index)).is_some_and(|layer| {
-        let mut table = layer.source.columns.iter();
-        let mut tiles = layer.fields.iter();
+/// Whether the column is text in the table, which the charts ask, and for a vector file also in the tiles, which the map
+/// draws.
+fn holds_texts(meta: &Meta, column: &ChoiceColumn) -> bool {
+    let Some(index) = column.layer.checked_sub(1) else {
+        return false;
+    };
+    let in_table = meta.tables().get(index).is_some_and(|(_, columns)| {
+        let mut columns = columns.iter();
+        columns.any(|one| one.name == column.column && one.kind == "String")
+    });
+    let in_tiles = || match meta {
+        Meta::Vector(vector) => vector.layers.get(index).is_some_and(|layer| {
+            let mut fields = layer.fields.iter();
+            fields.any(|one| one.name == column.column && one.kind == FieldType::String)
+        }),
+        _ => true,
+    };
 
-        table.any(|one| one.name == column.column && one.kind == "String")
-            && tiles.any(|one| one.name == column.column && one.kind == FieldType::String)
-    })
+    in_table && in_tiles()
 }
 
 fn only_vector() -> String {
-    lang::get!("Only vector data has rows to ask about.")
+    lang::get!("Only vector data and tables have rows to ask about.")
 }
 
-/// Said of a table, which maps, stories and dashboards cannot use yet.
+/// Said of a table as a layer of a map.
 fn no_places() -> String {
     lang::get!("This file has no places, so it cannot be used here.")
 }

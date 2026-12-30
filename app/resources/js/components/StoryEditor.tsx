@@ -29,6 +29,8 @@ type StoryEditorProps = {
     tables: Record<string, TableLayer[]>;
     /** Only after the page asked for them. */
     choices?: Source[];
+    /** Only those with rows, for a new chart. */
+    tableChoices?: Source[];
     /** What is said under each photo of the draft. */
     photos: Record<string, PhotoAbout>;
     /** Only after the page asked for them, as the next one. */
@@ -47,7 +49,13 @@ export default function StoryEditor(props: StoryEditorProps) {
 
     // Of a dataset that was added since the page came.
     const reload = useLatestReload();
-    const missing = content.layers.map((layer) => layer.version_id).filter((version) => !tables[version]);
+    const charted = sections.flatMap(({ chart }) => (chart ? [chart] : []));
+    const missing = [...content.layers, ...charted].flatMap(({ version_id }) =>
+        tables[version_id] ? [] : [version_id],
+    );
+    // Those of a new chart, whose title the page does not have yet.
+    const [picked, setPicked] = useState<Source[]>([]);
+    const known = [...sources, ...picked.filter((one) => !sources.some((s) => s.version_id === one.version_id))];
     const unknown = sections.flatMap(({ photo }) => (photo && !props.photos[photo.image_id] ? [photo.image_id] : []));
     useEffect(() => {
         const only = [...(missing.length > 0 ? ['sources', 'tables'] : []), ...(unknown.length > 0 ? ['photos'] : [])];
@@ -82,7 +90,7 @@ export default function StoryEditor(props: StoryEditorProps) {
                 state={state}
                 change={(next) =>
                     change((draft) => {
-                        const tidied = withoutGoneLayers(next(draft));
+                        const tidied = withoutGoneLayers(next(draft), draft);
                         const lost = chartsOf(draft) - chartsOf(tidied);
                         const question = tc(
                             lost,
@@ -117,9 +125,11 @@ export default function StoryEditor(props: StoryEditorProps) {
                                 total={sections.length}
                                 content={content}
                                 keyOf={key}
-                                sources={sources}
+                                sources={known}
                                 maps={maps}
                                 tables={tables}
+                                tableChoices={props.tableChoices}
+                                onPick={(source) => setPicked((all) => [...all, source])}
                                 photos={props.photos}
                                 collections={props.collections}
                                 photoChoices={props.photoChoices}

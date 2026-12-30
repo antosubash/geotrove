@@ -174,7 +174,7 @@ pub async fn choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Valu
 
 /// The same for a chart, which needs a file with rows.
 pub async fn table_choices(visitor: &Visitor, words: &str) -> laravel::Result<Vec<Value>> {
-    let has_rows = db::raw!("kind = 'vector' AND withdrawn_at IS NULL").into();
+    let has_rows = db::raw!("kind IN ('vector', 'table') AND withdrawn_at IS NULL").into();
     let mut choices = Vec::new();
     for (dataset, version) in newest_of(visitor, words, has_rows).await? {
         // A few vector files have shapes only.

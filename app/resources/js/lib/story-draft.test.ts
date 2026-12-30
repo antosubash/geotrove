@@ -24,18 +24,26 @@ describe('a section of a story', () => {
 
     it('forgets a layer that is taken off the story', () => {
         const section = { ...newSection(draft), shown: ['a', 'b'], steps: { a: 1, b: 2 } };
-        const next = withoutGoneLayers({ ...draft, layers: [layer('b', true)], sections: [section] });
+        const next = withoutGoneLayers({ ...draft, layers: [layer('b', true)], sections: [section] }, draft);
         expect(next.sections![0]!.shown).toEqual(['b']);
         expect(next.sections![0]!.steps).toEqual({ b: 2 });
-        expect(withoutGoneLayers(draft)).toBe(draft);
+        expect(withoutGoneLayers(draft, draft)).toBe(draft);
     });
 
     it('loses its chart with the dataset of it', () => {
         const chart = { id: 'c', version_id: 'a', question: {} };
         const section = { ...newSection(draft), chart };
-        const of = (layers: Draft['layers']) => withoutGoneLayers({ ...draft, layers, sections: [section] });
+        const of = (layers: Draft['layers']) => withoutGoneLayers({ ...draft, layers, sections: [section] }, draft);
         expect(of(draft.layers).sections![0]!.chart).toBe(chart);
         expect(of([layer('b', true)]).sections![0]!.chart).toBeNull();
+    });
+
+    it('keeps a chart of a dataset that was never on its map', () => {
+        const chart = { id: 'c', version_id: 'table', question: {} };
+        const section = { ...newSection(draft), chart };
+        const before = { ...draft, sections: [section] };
+        const next = { ...before, layers: [layer('b', true)] };
+        expect(withoutGoneLayers(next, before).sections![0]!.chart).toBe(chart);
     });
 
     it('is named after its first words', () => {
