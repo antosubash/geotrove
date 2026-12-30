@@ -74,8 +74,8 @@ export default function Chart({ chart, kind, title, readAt, level = 3, choice }:
 
     return (
         <figure className="flex min-w-0 flex-col gap-3" aria-busy={!asked}>
-            {/* A number stands above what it says. */}
-            <figcaption className={kind === 'number' ? 'order-last' : ''}>
+            {/* A number stands above what it says, once it is there. */}
+            <figcaption className={kind === 'number' && asked && 'answer' in asked ? 'order-last' : ''}>
                 {title && (
                     <Heading level={level} className="wrap-anywhere">
                         {title}
@@ -119,7 +119,7 @@ function Drawn({ answer, chart, kind, label }: { answer: Answer; chart: ChartPar
                 <p
                     className="font-brand leading-tight font-bold wrap-anywhere text-zinc-800 dark:text-white"
                     // As large as it fits on one line, since a number on two lines is easily misread.
-                    style={{ fontSize: `clamp(1.125rem, ${150 / text.length}cqi, 2.5rem)` }}
+                    style={{ fontSize: `clamp(0.75rem, ${150 / text.length}cqi, 2.5rem)` }}
                 >
                     {text}
                 </p>

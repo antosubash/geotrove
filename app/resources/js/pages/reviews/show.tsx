@@ -35,7 +35,7 @@ export default function ShowReview({ review, presentation, content, sources, map
     }
 
     return (
-        <AppLayout>
+        <AppLayout quiet={presentation.kind === 'dashboard'}>
             <Head title={t('Review of :title', { title: content.title })} />
 
             <div className={`flex flex-col gap-6 ${presentation.kind === 'map' ? 'max-w-3xl' : 'max-w-6xl'}`}>

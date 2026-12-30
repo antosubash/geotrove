@@ -112,7 +112,9 @@ export default function PresentationMap(props: PresentationMapProps) {
                 </Callout>
             );
 
-        return filling ? <div className="grid h-full place-items-center p-6">{said}</div> : said;
+        if (filling) return <div className="grid h-full place-items-center p-6">{said}</div>;
+
+        return frameless ? <div className="p-4 sm:p-5">{said}</div> : said;
     }
 
     return (
