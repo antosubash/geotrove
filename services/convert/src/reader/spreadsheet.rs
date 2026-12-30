@@ -421,8 +421,8 @@ struct Survey {
 }
 
 impl Survey {
-    /// `None` for a sheet without a value.
-    fn of(book: &mut Book, sheet: &str) -> Result<Option<Self>, Refusal> {
+    /// `None` for a sheet without a value. Stops as soon as the sheet takes more than is left.
+    fn of(book: &mut Book, sheet: &str, left: &Size) -> Result<Option<Self>, Refusal> {
         let mut header: Option<Row> = None;
         let mut kinds: BTreeMap<u32, Option<Kind>> = BTreeMap::new();
         let (mut rows, mut bytes) = (0_u64, 0_u64);
@@ -444,9 +444,7 @@ impl Survey {
                 let length = text.len();
                 // Counted only if the bytes could be too many characters.
                 if length > LONGEST_CELL && text.chars().count() > LONGEST_CELL {
-                    return Err(refuse(
-                        "A cell of this spreadsheet has more text than a spreadsheet program allows",
-                    ));
+                    return Err(refuse("A cell of this spreadsheet has more text than Excel allows"));
                 }
                 bytes += length as u64 + 1;
             }
@@ -457,6 +455,13 @@ impl Survey {
                 header = Some(row.clone());
             } else {
                 rows += 1;
+            }
+            let width = match (kinds.first_key_value(), kinds.last_key_value()) {
+                (Some((&first, _)), Some((&last, _))) => u64::from(last - first) + 1,
+                _ => 0,
+            };
+            if rows.saturating_mul(width) > left.cells || bytes > left.bytes {
+                return Err(refuse(TOO_MANY_CELLS));
             }
             Ok(())
         })?;
@@ -485,41 +490,49 @@ impl Survey {
     }
 }
 
-fn surveys(book: &mut Book) -> Result<Vec<Survey>, Refusal> {
-    let mut found = Vec::new();
+/// The surveys of the sheets with data, and what their tables take together. `file` is the size of the upload.
+fn surveys(book: &mut Book, file: u64) -> Result<(Vec<Survey>, Size), Refusal> {
+    let most = |floor: u64| file.saturating_mul(MOST_EXPANSION).max(floor);
+    let mut left = Size {
+        cells: most(MOST_CELLS),
+        bytes: most(MOST_TEXT),
+        ..Size::default()
+    };
+    let (mut found, mut size) = (Vec::new(), Size::default());
     for sheet in book.sheets()? {
-        found.extend(Survey::of(book, &sheet)?);
+        let Some(survey) = Survey::of(book, &sheet, &left)? else {
+            continue;
+        };
+        let columns = survey.header.len() as u64;
+        let cells = survey.rows.saturating_mul(columns);
+        // Names count too, and can be what is too much.
+        left.cells = left.cells.checked_sub(cells).ok_or_else(|| refuse(TOO_MANY_CELLS))?;
+        left.bytes = left
+            .bytes
+            .checked_sub(survey.bytes)
+            .ok_or_else(|| refuse(TOO_MANY_CELLS))?;
+        size.rows = size.rows.saturating_add(survey.rows);
+        size.cells = size.cells.saturating_add(cells);
+        size.columns = size.columns.saturating_add(columns);
+        size.bytes = size.bytes.saturating_add(survey.bytes);
+        found.push(survey);
     }
     if found.is_empty() {
         return Err(refuse(NO_DATA));
     }
-    Ok(found)
+    Ok((found, size))
 }
 
 pub(super) fn measure(source: &str) -> Result<Size, Refusal> {
     let file = std::fs::metadata(source)?.len();
-    let most = |floor: u64| file.saturating_mul(MOST_EXPANSION).max(floor);
-    let mut size = Size::default();
-    for sheet in surveys(&mut Book::open(source)?)? {
-        let columns = sheet.header.len() as u64;
-        size.rows = size.rows.saturating_add(sheet.rows);
-        size.cells = size.cells.saturating_add(sheet.rows.saturating_mul(columns));
-        size.columns = size.columns.saturating_add(columns);
-        size.bytes = size.bytes.saturating_add(sheet.bytes);
-        if size.cells > most(MOST_CELLS) {
-            return Err(refuse(TOO_MANY_CELLS));
-        }
-        if size.bytes > most(MOST_TEXT) {
-            return Err(refuse(TOO_MANY_CELLS));
-        }
-    }
-    Ok(size)
+    Ok(surveys(&mut Book::open(source)?, file)?.1)
 }
 
 /// Writes the table of each sheet to the file that `output` names by its number.
 pub(super) fn tables(source: &str, output: impl Fn(usize) -> String) -> Result<Vec<Sheet>, Refusal> {
+    let file = std::fs::metadata(source)?.len();
     let mut book = Book::open(source)?;
-    let surveys = surveys(&mut book)?;
+    let (surveys, _) = surveys(&mut book, file)?;
     let shown = names(
         surveys
             .iter()

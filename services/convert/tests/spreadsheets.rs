@@ -446,7 +446,7 @@ fn a_small_file_that_stands_for_much_is_refused() {
     let long = row(1, &[text("A1", "a")]) + &row(2, &[text("A2", &shared)]);
     assert_eq!(
         refused(&xlsx("long.xlsx", &[("s", false, long)])),
-        "A cell of this spreadsheet has more text than a spreadsheet program allows"
+        "A cell of this spreadsheet has more text than Excel allows"
     );
 
     // One cell far to the right makes every row as wide.
