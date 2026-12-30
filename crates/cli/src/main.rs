@@ -5,6 +5,7 @@ mod api;
 mod commands;
 mod config;
 mod download;
+mod presentations;
 mod text;
 mod upload;
 
@@ -89,6 +90,9 @@ enum Command {
     },
     /// End someone's access, after you type the address again.
     Unshare { dataset: String, email: String },
+    /// Maps, stories and dashboards.
+    #[command(subcommand)]
+    Presentations(presentations::Command),
 }
 
 #[derive(Args)]
@@ -135,5 +139,6 @@ async fn run(command: Command) -> anyhow::Result<()> {
             editor,
         } => commands::share(&dataset, &email, until, editor).await,
         Command::Unshare { dataset, email } => commands::unshare(&dataset, &email).await,
+        Command::Presentations(command) => presentations::run(command).await,
     }
 }

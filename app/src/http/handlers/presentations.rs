@@ -328,16 +328,7 @@ pub async fn confirm(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
 pub async fn publish(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     let visitor = Visitor::of(&auth).await?;
     Presentation::writable_or_404(&visitor, id).await?;
-    let form = request.validate::<Publishing>().await?;
-    if !form.confirmed {
-        invalid!(confirmed => lang::get!("Confirm that these people may see it."));
-    }
-    let is_published = if form.review {
-        publishing::send(&visitor, id, form.project, form.revision, form.review_note.as_deref()).await?
-    } else {
-        publishing::publish(&visitor, id, form.project, form.revision).await?;
-        true
-    };
+    let is_published = publish_as_asked(&visitor, id, request).await?;
 
     Ok(if is_published {
         redirect!(show, id).with("status", lang::get!("Published."))
@@ -347,6 +338,21 @@ pub async fn publish(auth: Auth<User>, Params(id): Params<Uuid>, request: Reques
             lang::get!("Sent for review. Everyone gets it once someone has approved it."),
         )
     })
+}
+
+/// Publishes what the form names, or sends it to the reviewers. Returns whether it is published. The caller has checked
+/// that the visitor may write it.
+pub(super) async fn publish_as_asked(visitor: &Visitor, id: Uuid, request: Request) -> laravel::Result<bool> {
+    let form = request.validate::<Publishing>().await?;
+    if !form.confirmed {
+        invalid!(confirmed => lang::get!("Confirm that these people may see it."));
+    }
+    if form.review {
+        publishing::send(visitor, id, form.project, form.revision, form.review_note.as_deref()).await
+    } else {
+        publishing::publish(visitor, id, form.project, form.revision).await?;
+        Ok(true)
+    }
 }
 
 /// For its author, who keeps the draft, and for the owner of the project, who sees nothing of it afterwards.

@@ -70,5 +70,68 @@
     "DELETE /presentations/{presentation}": {
         "right": "write_presentation",
         "answer": "302 /presentations"
+    },
+    "GET /api/presentations": {
+        "right": "none",
+        "scope": "read",
+        "guest": 200,
+        "unverified": 200,
+        "verified": 200
+    },
+    "POST /api/presentations": {
+        "right": "none",
+        "scope": "write",
+        "send": {
+            "kind": "map",
+            "content": {
+                "title": "Rain"
+            }
+        },
+        "guest": 401,
+        "unverified": 403,
+        "verified": 201
+    },
+    "GET /api/presentations/{presentation}": {
+        "right": "see_presentation",
+        "scope": "read",
+        "version": "raster",
+        "answer": 200
+    },
+    "GET /api/presentations/{presentation}/draft": {
+        "right": "write_presentation",
+        "scope": "read",
+        "version": "raster",
+        "answer": 200
+    },
+    "PUT /api/presentations/{presentation}/draft": {
+        "right": "write_presentation",
+        "scope": "write",
+        "send": {
+            "revision": 0,
+            "content": {
+                "title": "Rain"
+            }
+        },
+        "answer": 200
+    },
+    "POST /api/presentations/{presentation}/publish": {
+        "right": "write_presentation",
+        "scope": "share",
+        "send": {
+            "project": "{own_project}",
+            "revision": 0,
+            "confirmed": true
+        },
+        "answer": 200
+    },
+    "DELETE /api/presentations/{presentation}/publish": {
+        "right": "take_down_presentation",
+        "scope": "share",
+        "answer": 204
+    },
+    "DELETE /api/presentations/{presentation}": {
+        "right": "write_presentation",
+        "scope": "share",
+        "answer": 204
     }
 }

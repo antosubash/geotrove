@@ -7,7 +7,7 @@ use laravel::model::Relation;
 use laravel::str::Uuid;
 
 use super::{Through, Visitor};
-use crate::models::{DatasetVersion, Kind, Presentation, Project, ProjectAccess, Review, Status};
+use crate::models::{DatasetVersion, Image, Kind, Presentation, Project, ProjectAccess, Review, Status};
 
 fn nothing() -> Condition {
     Presentation::id.is_in(Vec::<Uuid>::new())
@@ -108,10 +108,15 @@ impl Presentation {
     pub async fn drafted_or_404(visitor: &Visitor, id: Uuid) -> laravel::Result<Self> {
         let presentation = Self::matching_or_404(id, Self::drafted_by(visitor)).await?;
         if let Through::Assistant(_) = visitor.through() {
-            let named: Vec<Uuid> = presentation.draft_content()?.versions().into_iter().collect();
-            let count = named.len() as u64;
-            let readable = DatasetVersion::id.is_in(named) & DatasetVersion::visible_to(visitor);
-            if DatasetVersion::query().filter(readable).count().await? < count {
+            let content = presentation.draft_content()?;
+            let versions: Vec<Uuid> = content.versions().into_iter().collect();
+            let photos: Vec<Uuid> = content.images().into_iter().collect();
+            let (version_count, photo_count) = (versions.len() as u64, photos.len() as u64);
+            let readable = DatasetVersion::id.is_in(versions) & DatasetVersion::visible_to(visitor);
+            let seen = Image::id.is_in(photos) & Image::visible_to(visitor);
+            if DatasetVersion::query().filter(readable).count().await? < version_count
+                || Image::query().filter(seen).count().await? < photo_count
+            {
                 return Err(laravel::abort(404));
             }
         }

@@ -6,7 +6,7 @@ use anyhow::{Context, bail};
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 
-use crate::api::{self, Api, Failed, Tries};
+use crate::api::{self, Api};
 use crate::config::{self, Login};
 use crate::text;
 use crate::text::say;
@@ -41,19 +41,7 @@ pub async fn login(address: &str) -> anyhow::Result<()> {
 
 pub async fn list(as_json: bool) -> anyhow::Result<()> {
     let api = Api::current()?;
-    let mut all = Vec::new();
-    for page in 1.. {
-        // Not the address the server gives: the token only goes to the one the person named.
-        let mut answer = api.datasets(page).await?;
-        let more = !answer["next_page_url"].is_null();
-        match answer["data"].take() {
-            Value::Array(datasets) => all.extend(datasets),
-            _ => bail!("the answer is not from a Geotrove API: check the address"),
-        }
-        if !more {
-            break;
-        }
-    }
+    let all = api.all("datasets").await?;
 
     if as_json {
         say!("{}", text::json(&Value::Array(all)));
@@ -190,17 +178,7 @@ pub async fn unshare(dataset: &str, email: &str) -> anyhow::Result<()> {
         email,
     )?;
 
-    let mut tries = Tries::new();
-    let mut sent_before = false;
-    loop {
-        match api::send(api.request(Method::DELETE, &format!("{path}/grants/{grant}"))).await {
-            Ok(_) => break,
-            // It went through, and only the answer was lost.
-            Err(Failed::Refused(refused)) if sent_before && refused.status == 404 => break,
-            Err(failed) => tries.failed(failed).await?,
-        }
-        sent_before = true;
-    }
+    api.delete(&format!("{path}/grants/{grant}")).await?;
     say!("Removed. Someone who also has access through a group or a project keeps that.");
 
     Ok(())
@@ -216,7 +194,7 @@ fn confirm(question: &str, email: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn line() -> anyhow::Result<String> {
+pub fn line() -> anyhow::Result<String> {
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line)?;
 

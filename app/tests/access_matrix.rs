@@ -899,9 +899,21 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                 arrange_for_assistants(situation, &world.people).await?;
                 let mut has_changed = false;
                 let names: Vec<_> = world.people.everyone().iter().map(|(who, _)| *who).collect();
+                // A script may do what its person may. An assistant sees what guests see, and the draft that the world
+                // publishes is not open to it.
+                let presentation_levels = presentation_levels();
+                let published = &presentation_levels[published_in("held back")];
 
                 for who in names {
-                    if has_changed && rights[who] >= Right::Upload {
+                    let reading = match holder {
+                        _ if route.3.guarded_presentation().is_none() => Reading::None,
+                        Holder::Script => published[who],
+                        Holder::Assistant => published["guest"],
+                    };
+                    // Guests have no token, so no assistant either.
+                    let may_change =
+                        rights.get(who).is_some_and(|right| *right >= Right::Upload) || reading >= Reading::TakeDown;
+                    if has_changed && may_change {
                         world = World::create(&app, &files, None, route.3.version()).await?;
                         arrange_for_assistants(situation, &world.people).await?;
                         has_changed = false;
@@ -923,7 +935,9 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                             token: Some(answer), ..
                         }) => answer.clone(),
                         Route::Edit(route) if route.upload && rights[who] >= Right::Upload => route.answer.clone(),
-                        other => other.answer_for((who, Some(person)), rights[who], situation),
+                        other => other
+                            .answer_about_presentation(reading)
+                            .unwrap_or_else(|| other.answer_for((who, Some(person)), rights[who], situation)),
                     };
                     if expected == json!(404) {
                         assert_refused(&app, &world, &route, token.plain_text(), 404, &case).await;
@@ -936,13 +950,16 @@ async fn tokens_get_what_is_listed(app: Application, share: usize) -> laravel::R
                     let body = body_of(&world, &route.3);
                     let response = ask(&app, method, &address, &headers, body.as_ref(), sender).await;
                     assert_eq!(answer(&app, &response), expected, "{name} {case}");
-                    has_changed |= *method != Method::GET && rights[who] >= Right::Upload;
+                    has_changed |= *method != Method::GET && may_change;
+                    // Authors read their own draft, also what they once wrote about a dataset that is closed to them now.
+                    let wrote_it = matches!(route.3, Route::WritePresentation(_));
                     if rights[who] < Right::See {
                         let text = response.text();
-                        assert!(
-                            !world.private.iter().any(|secret| text.contains(secret)),
-                            "{name} {case}"
-                        );
+                        let mut private = world
+                            .private
+                            .iter()
+                            .filter(|secret| !(wrote_it && world.of_draft.contains(secret)));
+                        assert!(!private.any(|secret| text.contains(secret.as_str())), "{name} {case}");
                     }
                 }
             }

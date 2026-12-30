@@ -59,6 +59,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - QGIS and other programs open a vector file with its attributes through [OGC API Features](docs/api.md#open-vector-files-with-ogc-api-features), a private one with a token.
 - A dataset page shows the address for QGIS and other programs, with the steps. The [guide](docs/guide.md#qgis-and-other-programs) says more, also for Python and R.
 - [`geotrove`](docs/cli.md) does the same from a command line.
+- Scripts make, change and publish maps, stories and dashboards through [the API](docs/api.md#maps-stories-and-dashboards) and the command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
 - They can also upload a corrected file to a dataset that others can open, which waits until its owner releases it.
 - What else an assistant wants to change, share, release, publish or delete waits on a page until the owner confirms it.

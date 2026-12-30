@@ -43,6 +43,25 @@ Programs that speak STAC find datasets [below `/api/stac`](#find-datasets-with-s
 
 The owner sees in the access log that you read the details or rows, or downloaded the file, and that you did it with a script or an assistant.
 
+## Maps, stories and dashboards
+
+A script can make them and publish them. Each one has a `draft`, which only its author reads, and what is published, which whoever sees its project reads. What a reader gets leaves out the parts that they may not open.
+
+| Request | Token | Does |
+| --- | --- | --- |
+| `GET /api/presentations` | read | Your drafts and what is published for you, 50 per page. |
+| `POST /api/presentations` | write | Starts a draft from `kind` (`map`, `story` or `dashboard`) and `content`, which needs at least a `title`. Answers with the `id`, the `revision` and the stored `content`, where new parts have ids of the server. |
+| `GET /api/presentations/{presentation}` | read | What is published: `content`, its `sources` and `photos`, and the `project`. Its author gets `content: null` while nothing is published. |
+| `GET /api/presentations/{presentation}/draft` | read | The draft with its `revision`. Only for its author. |
+| `PUT /api/presentations/{presentation}/draft` | write | Saves `content` as the whole new draft. `revision` is the one that you read; if the draft has changed since, you get 409 and nothing is changed. |
+| `POST /api/presentations/{presentation}/publish` | write, script | Publishes the draft in `project`, with the `revision` that you read and `confirmed: true`. Answers `published`. While someone has to review what everyone gets, a public project needs `review: true`, and an optional `review_note`: `published` is then `false`, and nothing is open until the reviewer agrees. |
+| `DELETE /api/presentations/{presentation}/publish` | write, script | Takes it down. The draft stays. For its author and the owner of the project. |
+| `DELETE /api/presentations/{presentation}` | write, script | Deletes it. |
+
+The `content` is what the pages save: `title`, `summary`, `layers`, `view`, and for a story `sections` and for a dashboard `tiles`. A layer names a `version_id` and has an `id` of its own. The easiest way to learn the rest is to make one on the page and read its draft.
+
+An assistant's token can start and change drafts. It lists and reads what is published for everyone, like a guest, so its list holds no drafts: keep the `id` that starting one answers with. It reads a draft only if the author has let assistants read it, or if it made the last change itself, and never one with a photo or with a dataset that it may not read. It cannot publish, take down or delete.
+
 ## Find datasets with STAC
 
 [STAC](https://stacspec.org) is a common way to list maps and images by place and time. Point a STAC program at `$GEOTROVE/api/stac`. Without a token it finds the public datasets. With a token, in the header `Authorization`, it finds what the token may open.
