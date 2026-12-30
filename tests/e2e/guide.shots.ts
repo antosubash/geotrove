@@ -19,7 +19,6 @@ async function register(browser: Browser, first: string) {
 
 const inside = (service: string, ...command: string[]) =>
     execFileSync('docker', ['compose', 'exec', '-T', service, ...command], { cwd: root });
-const sql = (statement: string) => inside('db', 'psql', '-U', 'geotrove', '-v', 'ON_ERROR_STOP=1', '-c', statement);
 const app = (...command: string[]) => inside('app', 'geotrove', ...command);
 
 /** Waits until the page and its map have stopped loading, and takes what fills the window. */
