@@ -155,6 +155,52 @@ async fn a_table_has_charts_and_a_choice_but_no_layer(app: Application) -> larav
 }
 
 #[laravel::test]
+async fn a_line_can_run_across_columns(app: Application) -> laravel::Result<()> {
+    let author = user().await?;
+    let dataset = dataset_of(&author).await?;
+    let version = table_version(&app, &dataset).await?;
+    let project = project_of(&author, ProjectAccess::Public).await?;
+    let question = json!({ "across": { "of": "sum", "columns": ["people"] } });
+    let tile = |kind: &str, question: &Value| {
+        let mut content = dashboard(&version, question);
+        content["tiles"][0]["type"] = json!(kind);
+        content
+    };
+    let empty = draft_by(&author, PresentationKind::Dashboard, &json!({ "title": "Years" })).await?;
+
+    // Only a line has its points from columns, and it says nothing else about groups.
+    let with_groups = json!({ "group_by": ["code"], "across": { "of": "sum", "columns": ["people"] } });
+    for content in [tile("bars", &question), tile("line", &with_groups)] {
+        let refused = save(&app, &empty, &author, empty.revision, &content).await;
+        let refusal = refused.assert_unprocessable().json();
+        assert!(
+            !refusal["errors"]["content.tiles.0.chart.question"].is_null(),
+            "{refusal}"
+        );
+    }
+
+    save(&app, &empty, &author, empty.revision, &tile("line", &question))
+        .await
+        .assert_ok();
+    let mut made = Presentation::find_or_fail(empty.id).await?;
+    publish_in(&mut made, &project).await?;
+    let part = made.draft["tiles"][0]["chart"]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let chart = app
+        .get(format!("/presentations/{}/charts/{part}", made.id))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(chart["groups"][0]["values"], json!(["people"]));
+    assert_eq!(chart["groups"][0]["summaries"], json!([23]));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_hundred_readers_at_once_cause_one_question(app: Application) -> laravel::Result<()> {
     let it = case(&app).await?;
     let reader = it.reader().await?;

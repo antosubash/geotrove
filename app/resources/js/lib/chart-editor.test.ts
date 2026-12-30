@@ -10,6 +10,8 @@ import {
     withOrder,
     withStep,
     type Column,
+    columnsBetween,
+    inColumn,
 } from './chart-editor';
 
 const columns: Column[] = [
@@ -95,4 +97,54 @@ it('knows which columns a line can run over', () => {
     expect(canBe('line', columns)).toBe(true);
     expect(canBe('line', columns.slice(0, 1))).toBe(false);
     expect((['number', 'bars'] as const).map((kind) => canBe(kind, []))).toEqual([true, false]);
+});
+
+describe('a line across several columns', () => {
+    const column = (name: string, type: Column['type'] = 'number'): Column => ({ name, type });
+    const wide = [column('country', 'text'), column('1990'), column('1991'), column('1992')];
+
+    it('is offered for columns that are named after years', () => {
+        expect(withKind({ layer: 1 }, 'line', wide).across).toEqual({ of: 'sum', columns: ['1990', '1991', '1992'] });
+        const coded = [column('country', 'text'), column('y1990'), column('y1991'), column('y1992')];
+        expect(withKind({ layer: 1 }, 'line', coded).across?.columns).toEqual(['y1990', 'y1991', 'y1992']);
+        // A year in one column, with two numbers beside it, is not that.
+        const long = [column('year', 'integer'), column('people'), column('area')];
+        expect(withKind({ layer: 1 }, 'line', long).across).toBeUndefined();
+    });
+
+    it('is not kept by bars or a number', () => {
+        const line = withKind({ layer: 1 }, 'line', wide);
+        expect(withKind(line, 'bars', wide)).not.toHaveProperty('across');
+        expect(withKind(line, 'number', wide)).toEqual({ layer: 1 });
+    });
+
+    it('takes all numbers from one column to another', () => {
+        const mixed = [column('a'), column('note', 'text'), column('b'), column('c')];
+        expect(columnsBetween(mixed, 'c', 'a')).toEqual(['a', 'b', 'c']);
+        expect(columnsBetween(mixed, 'b', 'b')).toEqual(['b']);
+    });
+
+    it('keeps one series apart from another', () => {
+        const two = [1990, 2000, 2010].flatMap((year) => [column(`pop_${year}`), column(`gdp_${year}`)]);
+        two.push(column('pop_2020'), column('id'));
+        const pop = ['pop_1990', 'pop_2000', 'pop_2010', 'pop_2020'];
+        expect(withKind({ layer: 1 }, 'line', two).across?.columns).toEqual(pop);
+        expect(columnsBetween(two, 'pop_2000', 'pop_2020')).toEqual(pop.slice(1));
+    });
+
+    it('takes the latest years, and moves the other end when the picked one needs it', () => {
+        const long = Array.from({ length: 301 }, (_, index) => column(String(1800 + index)));
+        const chosen = withKind({ layer: 1 }, 'line', long).across!.columns;
+        expect([chosen.length, chosen[0], chosen.at(-1)]).toEqual([200, '1901', '2100']);
+        const early = columnsBetween(long, '1800', '2100');
+        expect([early[0], early.at(-1)]).toEqual(['1800', '1999']);
+        const late = columnsBetween(long, '2050', '1800');
+        expect([late[0], late.at(-1)]).toEqual(['1851', '2050']);
+    });
+
+    it('goes back to the values of one column', () => {
+        const back = inColumn(withKind({ layer: 1 }, 'line', wide), column('1990'));
+        expect(back).not.toHaveProperty('across');
+        expect(back).toMatchObject({ group_by: ['1990'], in_order: true });
+    });
 });

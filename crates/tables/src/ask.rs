@@ -18,6 +18,8 @@ pub const MOST_COLUMNS: usize = 20;
 pub const MOST_SKIPPED: u64 = 1000;
 pub const MOST_GROUPED: usize = 3;
 pub const MOST_SUMMARIES: usize = 10;
+/// The most columns of a question across them, so that the years of two centuries fit.
+pub const MOST_ACROSS: usize = 200;
 
 // An unknown name is an error everywhere here, or a misspelled filter would count every row.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
@@ -65,6 +67,20 @@ pub struct SummaryAsked {
     pub in_order: bool,
     /// How many groups to give, from 1 to 100, or to 500 with `in_order`. Without that, 20 if you leave it out.
     pub limit: Option<usize>,
+    /// For a table with a column for each year or the like: one group for each of these columns, in their order here.
+    /// Not together with `group_by`, `summaries`, `lowest_first`, `in_order` or `limit`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub across: Option<Across>,
+}
+
+/// One calculation on each of several columns. The value of a group is the name of its column. If all these names are
+/// whole numbers, they are numbers instead, and the lowest comes first.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Across {
+    pub of: Calculation,
+    /// From 1 to 200 columns.
+    pub columns: Vec<String>,
 }
 
 /// The exact name of a column, or with a step.

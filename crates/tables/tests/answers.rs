@@ -4,7 +4,10 @@ mod support;
 
 use geotrove_tables::TableError;
 use serde_json::{Value, json};
-use support::{Written, assert_close, by_name, filter, sql, table_of};
+use std::sync::Arc;
+
+use arrow_array::{ArrayRef, Int64Array};
+use support::{Written, assert_close, by_name, filter, refusal, sql, table_of, write};
 
 const COUNTRIES: &str = "countries.shp.zip";
 const STATIONS: &str = "weather-stations.csv";
@@ -140,6 +143,81 @@ fn all_rows_can_be_summed_up_together() {
         .unwrap();
     assert_eq!((nothing.fitting, nothing.groups[0].rows), (0, 0));
     assert_eq!(nothing.groups[0].summaries, [Value::Null, json!(0)]);
+}
+
+#[test]
+fn each_of_several_columns_is_one_group() {
+    let countries = table_of(COUNTRIES, None);
+    let asked = json!({
+        "across": { "of": "sum", "columns": ["POP_EST", "GDP_MD"] },
+        "filters": [filter("CONTINENT", "equal", json!("Europe"))],
+    });
+    let answer = countries.summary(asked).unwrap();
+    let query = "SELECT count(*) n, sum(POP_EST) a, sum(GDP_MD) b FROM ne_110m_admin_0_countries \
+                 WHERE CONTINENT = 'Europe'";
+    let expected = &sql(COUNTRIES, query)[0];
+    assert_eq!(answer.group_count, 2);
+    assert_eq!(json!(answer.fitting), expected["n"]);
+    for (group, (name, total)) in answer.groups.iter().zip([("POP_EST", "a"), ("GDP_MD", "b")]) {
+        assert_eq!(group.values, [json!(name)]);
+        assert_eq!(json!(group.rows), expected["n"]);
+        assert_close(&group.summaries[0], &expected[total]);
+    }
+}
+
+#[test]
+fn columns_named_by_whole_numbers_become_numbers() {
+    let years: Vec<(&str, ArrayRef)> = vec![
+        ("2001", Arc::new(Int64Array::from(vec![Some(1), None]))),
+        ("2000", Arc::new(Int64Array::from(vec![5, 7]))),
+    ];
+    let written = write(years, 10);
+    let answer = written
+        .summary(json!({ "across": { "of": "max", "columns": ["2000", "2001"] } }))
+        .unwrap();
+    let found: Vec<_> = answer
+        .groups
+        .iter()
+        .map(|group| (group.values[0].clone(), group.summaries[0].clone()))
+        .collect();
+    assert_eq!(found, [(json!(2000), json!(7)), (json!(2001), json!(1))]);
+
+    let nothing = written
+        .summary(json!({
+            "across": { "of": "count", "columns": ["2000"] },
+            "filters": [filter("2000", "more_than", json!(100))],
+        }))
+        .unwrap();
+    assert_eq!((nothing.fitting, nothing.group_count, nothing.groups.len()), (0, 0, 0));
+}
+
+#[test]
+fn a_question_across_columns_takes_no_groups_and_no_unfit_column() {
+    let countries = table_of(COUNTRIES, None);
+    let across = |columns: Value| json!({ "of": "sum", "columns": columns });
+    for (asked, field) in [
+        (
+            json!({ "across": across(json!(["POP_EST"])), "group_by": ["CONTINENT"] }),
+            "group_by",
+        ),
+        (
+            json!({ "across": across(json!(["POP_EST"])), "summaries": [{ "of": "sum", "column": "POP_EST" }] }),
+            "summaries",
+        ),
+        (json!({ "across": across(json!(["POP_EST"])), "limit": 1 }), "limit"),
+        (json!({ "across": across(json!([])) }), "across.columns"),
+        (
+            json!({ "across": across(json!(vec!["POP_EST"; 201])) }),
+            "across.columns",
+        ),
+        (
+            json!({ "across": across(json!(["POP_EST", "NAME"])) }),
+            "across.columns.1",
+        ),
+        (json!({ "across": across(json!(["absent"])) }), "across.columns.0"),
+    ] {
+        assert_eq!(refusal(countries.summary(asked.clone())).0, field, "{asked}");
+    }
 }
 
 #[test]

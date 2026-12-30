@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use geotrove_tables::{MOST_FILTERS, SummaryAsked};
+use geotrove_tables::{MOST_ACROSS, MOST_FILTERS, SummaryAsked};
 use laravel::container::Inject;
 use laravel::lang;
 use laravel::str::Uuid;
@@ -276,6 +276,16 @@ fn of_choice(faults: &mut Faults, content: &Content, kind: PresentationKind, cho
 /// without groups, a line if they come in their own order, and bars otherwise.
 fn can_be_drawn(kind: Option<TileKind>, question: &SummaryAsked) -> bool {
     let groups = question.group_by.len();
+    if let Some(across) = &question.across {
+        // A line with a point for each column. A story stores no kind, and draws it as one.
+        return matches!(kind, Some(TileKind::Line) | None)
+            && groups == 0
+            && question.summaries.is_empty()
+            && !question.in_order
+            && !question.lowest_first
+            && question.limit.is_none()
+            && (1..=MOST_ACROSS).contains(&across.columns.len());
+    }
     let fits = match kind {
         Some(TileKind::Number) => groups == 0,
         Some(TileKind::Line) => groups == 1 && question.in_order,
@@ -288,7 +298,7 @@ fn can_be_drawn(kind: Option<TileKind>, question: &SummaryAsked) -> bool {
 
 fn no_chart() -> String {
     lang::get!(
-        "A chart shows one result: as a number without groups, or as bars or a line for the groups of one column. Those of a line come in their own order."
+        "A chart shows one result: as a number without groups, or as bars or a line for the groups of one column. Those of a line come in their own order. A line can instead run across several columns, with `across`."
     )
 }
 

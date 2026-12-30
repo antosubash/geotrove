@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::ask::{self, Calculation, MOST_GROUPED, MOST_IN_ORDER, MOST_ROWS, MOST_SUMMARIES, SummaryAsked};
+use crate::ask::{
+    self, Across, Calculation, MOST_ACROSS, MOST_GROUPED, MOST_IN_ORDER, MOST_ROWS, MOST_SUMMARIES, SummaryAsked,
+};
 use crate::cell::{Cell, Kind, Values, shown_real};
 use crate::filter::{Filters, place};
 use crate::rows::check_key;
@@ -41,6 +43,9 @@ pub struct Group {
 
 impl<S: Source> Table<S> {
     pub fn answer_summary(&self, asked: &SummaryAsked) -> Result<Summaries, TableError> {
+        if let Some(across) = &asked.across {
+            return self.answer_across(asked, across);
+        }
         let limit = match asked.limit {
             None if asked.in_order => MOST_IN_ORDER,
             limit if asked.in_order => ask::limit(limit, MOST_IN_ORDER)?,
@@ -71,36 +76,10 @@ impl<S: Source> Table<S> {
         let mut summed = Vec::new();
         for (number, summary) in asked.summaries.iter().enumerate() {
             let field = format!("summaries.{number}.column");
-            let column = self.find(&field, &summary.column)?;
-            let kind = self.columns()[column].kind;
-            if matches!(summary.of, Calculation::Sum | Calculation::Mean) && !kind.is_number() {
-                return Err(refused(field, "`sum` and `mean` need a column of numbers."));
-            }
-            summed.push(Summed {
-                of: summary.of,
-                place: place(&mut read, column),
-                kind,
-            });
+            summed.push(self.summed(field, summary.of, &summary.column, &mut read)?);
         }
 
-        let mut summing = Summing {
-            filters,
-            grouped,
-            summed,
-            fitting: 0,
-            places: HashMap::new(),
-            groups: Vec::new(),
-        };
-        if summing.grouped.is_empty() {
-            // Without groups there is one answer, also if no row fits.
-            summing.group(Vec::new());
-        }
-        if read.is_empty() {
-            summing.fitting = self.rows();
-            summing.groups[0].rows = self.rows();
-        } else {
-            self.scan(&read, &mut summing)?;
-        }
+        let summing = self.sum_up(filters, grouped, summed, &read)?;
         if asked.in_order && asked.limit.is_none() && summing.groups.len() > MOST_IN_ORDER {
             let count = summing.groups.len();
             return Err(refused(
@@ -117,6 +96,116 @@ impl<S: Source> Table<S> {
             (false, false) => Order::HighestFirst,
         };
         summing.answer(order, limit)
+    }
+
+    /// The groups are the columns, not values of the rows, so all rows that fit are summed up together and then taken
+    /// apart.
+    fn answer_across(&self, asked: &SummaryAsked, across: &Across) -> Result<Summaries, TableError> {
+        for (field, given) in [
+            ("group_by", !asked.group_by.is_empty()),
+            ("summaries", !asked.summaries.is_empty()),
+            ("lowest_first", asked.lowest_first),
+            ("in_order", asked.in_order),
+            ("limit", asked.limit.is_some()),
+        ] {
+            if given {
+                return Err(refused(field, "Leave this out with `across`."));
+            }
+        }
+        if across.columns.is_empty() {
+            return Err(refused("across.columns", "Name at least one column."));
+        }
+        ask::at_most("across.columns", &across.columns, MOST_ACROSS)?;
+        let mut read = Vec::new();
+        let filters = Filters::check(self, &asked.filters, &mut read)?;
+        let mut summed = Vec::new();
+        for (number, column) in across.columns.iter().enumerate() {
+            let field = format!("across.columns.{number}");
+            summed.push(self.summed(field, across.of, column, &mut read)?);
+        }
+        let summing = self.sum_up(filters, Vec::new(), summed, &read);
+        let all = summing
+            .and_then(|summing| summing.answer(Order::Own, 1))
+            .map_err(|error| match error {
+                // What goes wrong in a column is named as the question names it.
+                TableError::Refused { field, message } => {
+                    let field = field.replacen("summaries", "across.columns", 1);
+                    // A column is named there as it is, without a field of its own.
+                    refused(field.trim_end_matches(".column"), message)
+                }
+                other => other,
+            })?;
+
+        let results = all.groups.into_iter().next().map(|group| group.summaries);
+        let numbers: Option<Vec<i64>> = across.columns.iter().map(|name| name.parse().ok()).collect();
+        let values: Vec<Value> = match &numbers {
+            Some(numbers) => numbers.iter().copied().map(Value::from).collect(),
+            None => across.columns.iter().cloned().map(Value::from).collect(),
+        };
+        let mut groups: Vec<Group> = values
+            .into_iter()
+            .zip(results.unwrap_or_default())
+            .map(|(value, result)| Group {
+                values: vec![value],
+                rows: all.fitting,
+                summaries: vec![result],
+            })
+            .collect();
+        // Numbers have a place on a line of their own, whatever order they were named in.
+        if numbers.is_some() {
+            groups.sort_by_key(|group| group.values[0].as_i64());
+        }
+        // As with groups of rows: without a row that fits there is nothing to show.
+        if all.fitting == 0 {
+            groups.clear();
+        }
+        Ok(Summaries {
+            fitting: all.fitting,
+            group_count: groups.len(),
+            groups,
+        })
+    }
+
+    fn summed(&self, field: String, of: Calculation, name: &str, read: &mut Vec<usize>) -> Result<Summed, TableError> {
+        let column = self.find(&field, name)?;
+        let kind = self.columns()[column].kind;
+        if matches!(of, Calculation::Sum | Calculation::Mean) && !kind.is_number() {
+            return Err(refused(field, "`sum` and `mean` need a column of numbers."));
+        }
+        Ok(Summed {
+            of,
+            place: place(read, column),
+            kind,
+        })
+    }
+
+    /// Reads the columns in `read` and counts every row that fits.
+    fn sum_up(
+        &self,
+        filters: Filters,
+        grouped: Vec<Grouped>,
+        summed: Vec<Summed>,
+        read: &[usize],
+    ) -> Result<Summing, TableError> {
+        let mut summing = Summing {
+            filters,
+            grouped,
+            summed,
+            fitting: 0,
+            places: HashMap::new(),
+            groups: Vec::new(),
+        };
+        if summing.grouped.is_empty() {
+            // Without groups there is one answer, also if no row fits.
+            summing.group(Vec::new());
+        }
+        if read.is_empty() {
+            summing.fitting = self.rows();
+            summing.groups[0].rows = self.rows();
+        } else {
+            self.scan(read, &mut summing)?;
+        }
+        Ok(summing)
     }
 }
 
