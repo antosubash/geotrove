@@ -115,6 +115,12 @@ A NetCDF file with a time slider needs the height 600 to show everything without
 
 The language is the institute's. Add `?lang=en` or `?lang=de` to the address to choose one. When the dataset stops being public, the frame stops showing the map.
 
+## Show a map, a story or a dashboard on another website
+
+A published map, story or dashboard that everyone may see can also be put into a web page. Open its page, choose a height under **Show on another website**, copy the lines of HTML and paste them into the page. Visitors see what a guest sees, also when they are signed in, so a dataset that only some people may open is left out.
+
+A story scrolls inside its frame, with buttons at the bottom that lead through its sections. Give it a height of at least 600 pixels, so that its map stays in view. `?lang=` chooses the language, as for the map of a dataset.
+
 ## QGIS and other programs
 
 A dataset's page has a part **Use in QGIS and other programs**. It shows the address and the steps in QGIS. The address gives the newest released version:

@@ -158,6 +158,14 @@ impl Route {
         }
     }
 
+    /// Whether the address gives everyone what a guest gets.
+    fn is_as_guest(&self) -> bool {
+        let guarded = self.guarded().map(|(_, route)| route);
+        let about_presentation = self.guarded_presentation().map(|(_, route)| route);
+
+        guarded.or(about_presentation).is_some_and(|route| route.as_guest)
+    }
+
     fn is_public(&self) -> bool {
         matches!(self, Self::None(route) if route.public)
     }
@@ -613,8 +621,10 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             // Two people may change the same thing, and the second would find it changed already.
             let administers = matches!(route, Route::Administer(_)) && who.ends_with("administrator");
             let about_presentation = route.guarded_presentation().is_some();
+            // The person whose rights count at this address.
+            let asker = if route.is_as_guest() { "guest" } else { who };
             let reading = if about_presentation {
-                presentation_levels[published_in(situation)][who]
+                presentation_levels[published_in(situation)][asker]
             } else {
                 Reading::None
             };
@@ -629,10 +639,8 @@ async fn routes_answer_as_listed(app: Application, share: usize) -> laravel::Res
             let right = if situation == OPENED && who == "administrator" && route.version() == Some(Version::Images) {
                 // Nobody opens a collection by giving a reason.
                 Right::None
-            } else if route.guarded().is_some_and(|(_, route)| route.as_guest) {
-                rights["guest"]
             } else {
-                rights[who]
+                rights[asker]
             };
             let to_project = project_levels[project_in(situation)][who];
             let body = body_of(&world, route);

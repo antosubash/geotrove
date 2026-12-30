@@ -3,7 +3,7 @@
 import type { LngLat, Map, Popup } from 'maplibre-gl';
 
 import { t } from '@/lib/i18n';
-import { mapRequest } from '@/lib/map-requests';
+import { readerRequest } from '@/lib/reader-requests';
 import { NEEDS_TWO_STEP } from '@/lib/needs-two-step';
 import { openPopup, popupContent } from '@/lib/popup';
 import type { MapAt } from '@/lib/dataset-map';
@@ -181,7 +181,7 @@ async function valuesAt(
 ): Promise<Values | string> {
     try {
         const query = at ? `?variable=${at.variable}&step=${at.step}` : '';
-        const response = await mapRequest(`/versions/${versionId}/values/${lng}/${lat}${query}`, {
+        const response = await readerRequest(`/versions/${versionId}/values/${lng}/${lat}${query}`, {
             headers: { Accept: 'application/json' },
             signal,
         });
