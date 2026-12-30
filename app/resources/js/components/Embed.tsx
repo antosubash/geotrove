@@ -1,4 +1,4 @@
-import { Link, Text } from '@fluxui-dev/react';
+import { Link, Text } from '@/components/ui';
 
 import DatasetMap from '@/components/DatasetMap';
 import type { MapVersion } from '@/lib/dataset-map';

@@ -1,6 +1,6 @@
 /** The datasets of a map, a story or a dashboard on one map. */
 
-import { Callout, Text } from '@fluxui-dev/react';
+import { Callout } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import NeedsTwoStep from '@/components/NeedsTwoStep';
@@ -107,9 +107,7 @@ export default function PresentationMap(props: PresentationMapProps) {
             problem === 'two-step' ? (
                 <NeedsTwoStep />
             ) : (
-                <Callout variant="warning">
-                    <Text>{t('The map cannot be shown in this browser')}</Text>
-                </Callout>
+                <Callout variant="warning" text={t('The map cannot be shown in this browser')} />
             );
 
         if (filling) return <div className="grid h-full place-items-center p-6">{said}</div>;

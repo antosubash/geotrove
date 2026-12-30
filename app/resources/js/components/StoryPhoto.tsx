@@ -1,6 +1,6 @@
 /** A photo of a story, with what its licence asks to be said under it. */
 
-import { Text } from '@fluxui-dev/react';
+import { Text } from '@/components/ui';
 import { useState } from 'react';
 
 import { t } from '@/lib/i18n';

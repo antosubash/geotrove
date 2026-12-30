@@ -1,6 +1,6 @@
 /** A dashboard as its readers see it: its tiles in their order, two beside each other where there is room. */
 
-import { Card, Heading, Select, Text } from '@fluxui-dev/react';
+import { Card, Heading, Select, Text } from '@/components/ui';
 import { useState } from 'react';
 
 import Chart from '@/components/Chart';

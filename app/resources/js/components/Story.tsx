@@ -1,7 +1,7 @@
 /** A story for its readers: the text scrolls, and its one map follows the section that is read. */
 
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/16/solid';
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 import { router } from '@inertiajs/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -341,7 +341,7 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
         >
             <Button
                 size={isFloating ? 'base' : 'sm'}
-                className={isFloating ? 'size-11' : ''}
+                className={isFloating ? 'size-11 px-0' : ''}
                 variant={isFloating ? 'ghost' : 'outline'}
                 icon={ChevronUpIcon}
                 disabled={active === 0}
@@ -353,7 +353,7 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
             <Text className="tabular-nums">{t(':number of :total', { number: active + 1, total })}</Text>
             <Button
                 size={isFloating ? 'base' : 'sm'}
-                className={isFloating ? 'size-11' : ''}
+                className={isFloating ? 'size-11 px-0' : ''}
                 variant={isFloating ? 'ghost' : 'outline'}
                 icon={ChevronDownIcon}
                 disabled={active === total - 1}
