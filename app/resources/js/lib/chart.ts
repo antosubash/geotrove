@@ -148,7 +148,7 @@ export function groupName(value: Cell, step?: Step): string {
 }
 
 /** A date or a time, or `undefined` for anything else. */
-function dateText(value: Cell): string | undefined {
+export function dateText(value: Cell): string | undefined {
     const time = timeOf(value);
     if (time === undefined) return undefined;
     const text = String(value);

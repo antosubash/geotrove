@@ -2,6 +2,8 @@ import { Button, Input, Radio, Select, Text } from '@fluxui-dev/react';
 import { useState } from 'react';
 
 import Chart from '@/components/Chart';
+import ChartFilters from '@/components/ChartFilters';
+import ColumnSelect from '@/components/ColumnSelect';
 import {
     groupingOf,
     measures,
@@ -26,6 +28,7 @@ import {
     withKind,
     withMeasure,
     withOrder,
+    withFilters,
     withStep,
     type Column,
     type Order,
@@ -144,6 +147,16 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
                 </div>
             )}
 
+            {layer && (
+                <ChartFilters
+                    // Its rows are those of one layer of one file.
+                    key={JSON.stringify([chart.version_id, layer.layer])}
+                    filters={question.filters ?? []}
+                    columns={columns}
+                    onChange={(filters) => change(withFilters(question, filters))}
+                />
+            )}
+
             {tried === asked ? (
                 <Chart chart={chart} kind={kind} />
             ) : (
@@ -201,40 +214,6 @@ function Measure({
                 />
             )}
         </div>
-    );
-}
-
-/** A column by its place in the list, because its name can be anything, also one that differs only in its spaces. */
-function ColumnSelect({
-    label,
-    columns,
-    value,
-    onChange,
-}: {
-    label: string;
-    columns: Column[];
-    value: string | undefined;
-    onChange: (column: Column) => void;
-}) {
-    const chosen = columns.findIndex(({ name }) => name === value);
-
-    return (
-        <Select
-            label={label}
-            // A column that this version does not have any more is shown as none, not as the first.
-            placeholder={t('Choose a column')}
-            value={chosen < 0 ? '' : String(chosen)}
-            onValueChange={(index) => {
-                const column = columns[Number(index)];
-                if (column) onChange(column);
-            }}
-        >
-            {columns.map((column, index) => (
-                <Select.Option key={index} value={String(index)}>
-                    {column.name}
-                </Select.Option>
-            ))}
-        </Select>
     );
 }
 
