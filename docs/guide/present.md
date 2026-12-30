@@ -4,15 +4,27 @@
 
 A map puts several datasets on top of each other. A story is a text in sections, and the map follows it. A dashboard shows numbers, charts, texts and a map on one page. All three start under **Maps** as a draft that only you see. **Publish** shows it in a project.
 
+![Your maps, stories and dashboards](images/presentations.jpg)
+
 ## Make a map
 
 Choose **Map** and create the draft, or choose **Use in a map** on a dataset's page. **Add a dataset**, then order the datasets, name them, choose their parts, colours and opacity, and set the view that the map opens with. The draft is saved as you go.
+
+![Editing a map](images/map-editor.jpg)
+
+![A published map](images/map.jpg)
+
+<img src="images/map-phone.jpg" alt="A published map on a phone" width="260">
 
 A reader gets only the datasets that they may open anyway. **Publish** tells you before if some readers will not see all of it.
 
 ## Tell a story
 
 Choose **Maps**, create a story and add its datasets. Then add sections. Each section has a text and can hold one chart from the rows of a dataset and one photo. The photo is one of a collection that you may open, and shows its licence and credit; describe what is in it for those who cannot see it. Readers get only the photos that they could open in the collection, and a photo that is withheld, reported, deleted or waiting for a new check is gone from the story at once. Before publishing, you see which photos some readers will miss. Move the map in the section to the place that it should show, choose **Use this view**, and switch the layers that readers see there. Publish the story in a project when it is ready. Readers scroll through the text, and the map follows. A link copied while reading opens the story at that section.
+
+![Editing a story](images/story-editor.jpg)
+
+<img src="images/story-phone.jpg" alt="A story on a phone" width="260">
 
 ## Build a dashboard
 
@@ -23,6 +35,10 @@ Under **Maps**, choose **Dashboard** and create the draft. **Add a number or cha
 **Choice for readers** lets a reader narrow the whole dashboard, for example to one country. Pick a column, tick up to 20 of its values, and check for each other dataset which column holds the same values. Choosing one narrows the charts and the map together, and the address of the page keeps it. A chart of data without such a column says that the choice does not count for it. Only readers who may open the dataset that the values come from get the list.
 
 **Publish** shows it to whoever sees the project that you choose. A reader gets only the tiles about data that they may open anyway, and the others move up. The page can be printed.
+
+![Editing a dashboard](images/dashboard-editor.jpg)
+
+![A published dashboard](images/dashboard.jpg)
 
 ## Show it on another website
 

@@ -2,6 +2,7 @@
 // (`docker compose down --volumes`, then `up`), because the accounts and datasets have fixed names.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 import { account, root } from './accounts.ts';
 import { archiveOf } from './photos.ts';
@@ -108,6 +109,19 @@ test('the pictures of the user guide', async ({ browser }) => {
         await shot(page, 'table');
         await page.goto(sets.sea!);
         await shot(page, 'netcdf');
+
+        // The stations again, with their places under names that are not recognised: such a file becomes a table.
+        await create(page, 'Weather station list', 'Names and heights of the Austrian weather stations, from NOAA.');
+        const list = readFileSync(`${root}tests/data/weather-stations.csv`, 'utf8');
+        const [header, ...rows] = list.split('\n');
+        await page.getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,').setInputFiles({
+            name: 'weather-station-list.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from([header!.replace('LAT', 'north').replace('LON', 'east'), ...rows].join('\n')),
+        });
+        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+        await expect(page.getByRole('link', { name: 'Look at the table' })).toBeVisible({ timeout: 5 * 60_000 });
+        await shot(page, 'table-dataset');
     });
 
     await test.step('sharing and publishing', async () => {
@@ -144,6 +158,7 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByLabel('Search for a dataset').fill('Europe');
         await page.getByRole('button', { name: 'Add Europe: countries and cities' }).first().click();
         await expect(page.getByText('All changes are saved.')).toBeVisible();
+        await page.goto(page.url());
         await shot(page, 'map-editor');
         await publish(page, 'Open maps of Krems');
         const map = page.url().replace(/\/publish.*$/, '');
@@ -166,6 +181,7 @@ test('the pictures of the user guide', async ({ browser }) => {
             await page.getByLabel('Text of the section').last().fill(text);
         }
         await expect(page.getByText('All changes are saved.')).toBeVisible();
+        await page.goto(page.url());
         await shot(page, 'story-editor');
         await publish(page, 'Open maps of Krems');
         await phone.goto(page.url().replace(/\/publish.*$/, ''));
@@ -183,6 +199,7 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByRole('button', { name: 'Add a dataset' }).click();
         await page.getByRole('button', { name: 'Add Europe: countries and cities' }).click();
         await expect(page.getByText('All changes are saved.')).toBeVisible();
+        await page.goto(page.url());
         await shot(page, 'dashboard-editor');
         await publish(page, 'Open maps of Krems');
         await page.goto(page.url().replace(/\/publish.*$/, ''));
@@ -225,6 +242,7 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.goto(collection);
         await shot(page, 'photos');
         await page.getByRole('link', { name: 'Check the photos' }).click();
+        await expect(page.getByRole('heading', { name: 'Check the photos' })).toBeVisible();
         await shot(page, 'check-photos');
     });
 

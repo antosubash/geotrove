@@ -11,6 +11,8 @@ On the dataset's page:
 - **Share with people** gives someone access by email address. A viewer sees and downloads. An editor also changes details and map style, and uploads and releases files: what an editor releases reaches everyone who sees the dataset, also the public. Only you, the owner, can share it. You can set a last day of access.
 - **Project and access**, then **Change**, puts the dataset in a project or opens it to all staff of the institute. A project alone shows it to nobody: choose under **Who may see it** how far it may go.
 
+![Sharing a dataset with a colleague](images/share.jpg)
+
 ## Projects
 
 **Projects** groups datasets for people who work together. Its owner adds members. Each dataset stays with its owner, who decides what the project may show.
@@ -20,6 +22,8 @@ The page of a project shows what it is about, then the maps, stories and dashboa
 ## Publish
 
 Under **Project and access**, choose **Everyone**, or set a day on which the dataset becomes public. The page lists what everyone will see, every released version included. Read it: each download is the file as it was uploaded, with everything in it. Then tick that you have checked the list, and **Save**.
+
+![Project and access](images/project-and-access.jpg)
 
 If the dataset is in a project, what you choose is the most that you agree to. It becomes public only once the owner of the project opens the project to everyone, which they can do without asking you again. Staff access works the same way. To keep that decision yourself, leave the dataset out of projects.
 
@@ -40,5 +44,7 @@ Public means that people without an account can find and download the data. You 
 ## See who used your data
 
 The **Access log**, under sharing, shows who opened or downloaded your dataset. People without an account are only counted. If an administrator has to look at a private dataset, they open it for one hour with a reason. You get an email with the reason, and it is listed there too.
+
+![The access log](images/access-log.jpg)
 
 The page of your dataset also says how often it was opened and downloaded, counted each night. **See each month** shows this by month and by way in: browser, scripts and AI assistants. Your own use and search engines are not counted. Everyone sees the totals of a public dataset.

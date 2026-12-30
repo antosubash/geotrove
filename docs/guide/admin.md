@@ -15,7 +15,11 @@
 | **Failed conversions** | Whose uploads could not be used, when and why, without file names |
 | **Settings** | The settings that cannot open private data |
 
+![The overview for administrators](images/admin.jpg)
+
 A change under **Settings** takes effect at once. There you can, for example, open registration, require two-step sign-in, set the largest upload, say whom to ask for help, write the privacy text, and show your institute's name and logo.
+
+![Settings for administrators](images/admin-settings.jpg)
 
 Opening a private dataset and giving it away are both told to the owner by email.
 
