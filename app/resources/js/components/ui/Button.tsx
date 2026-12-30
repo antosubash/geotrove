@@ -56,7 +56,7 @@ export default function Button({
     );
     const link = useRender({
         render: render ?? <Anchor href={href ?? ''} />,
-        props: { ...props, className: styles, children },
+        props: { ...props, ...(href !== undefined && { href }), className: styles, children },
         enabled: href !== undefined || render !== undefined,
     });
 
@@ -68,7 +68,7 @@ export default function Button({
         <BaseButton type={type} disabled={disabled || busy} className={styles} {...props}>
             {busy ? (
                 <>
-                    <span className="contents opacity-0">{children}</span>
+                    <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
                     <Spinner className="absolute" />
                 </>
             ) : (

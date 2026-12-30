@@ -22,6 +22,6 @@ export default function Link({ href, variant = 'default', className, render, ...
 
     return useRender({
         render: render ?? <Anchor href={href ?? ''} />,
-        props: { ...props, className: styles },
+        props: { ...props, ...(href !== undefined && { href }), className: styles },
     });
 }

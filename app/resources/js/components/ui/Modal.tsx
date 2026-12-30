@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { XMarkIcon } from '@heroicons/react/20/solid';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { t } from '@/lib/i18n';
 
@@ -42,8 +42,9 @@ function Modal({ open, onOpenChange, trigger, className, children, ...props }: P
     );
 }
 
-function Close(props: ComponentProps<typeof Dialog.Close>) {
-    return <Dialog.Close {...props} />;
+/** Makes the button inside it close the dialog. */
+function Close({ children }: { children: ReactElement<Record<string, unknown>> }) {
+    return <Dialog.Close render={children} />;
 }
 
 export default Object.assign(Modal, { Close });

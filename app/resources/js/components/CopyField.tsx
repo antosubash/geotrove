@@ -4,8 +4,7 @@ import CopyButton from '@/components/CopyButton';
 import { t } from '@/lib/i18n';
 
 /**
- * A value to take somewhere else, such as a token, with a button that copies it. The button that Flux puts into a field
- * says that it copied also when the browser gave it no clipboard.
+ * A value to take somewhere else, such as a token, with a button that copies it, which says so only if the browser did.
  */
 export default function CopyField({ label, value }: { label: string; value: string }) {
     return (
@@ -14,7 +13,7 @@ export default function CopyField({ label, value }: { label: string; value: stri
                 label={label}
                 value={value}
                 readOnly
-                className="font-mono"
+                className="[&_input]:font-mono"
                 onFocus={(event) => event.target.select()}
             />
             <div className="flex flex-wrap items-center gap-3">

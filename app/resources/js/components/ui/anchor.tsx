@@ -11,8 +11,18 @@ export type AnchorProps = ComponentProps<'a'> & {
  * A link to a page of this app goes through Inertia, which draws the next page without a reload. Everything else, such
  * as another website or a file to save, is a plain link.
  */
+/** Whether an address is a page of this app, which is served from `origin`. */
+export function isInApp(href: string, origin: string | undefined): boolean {
+    if (href.startsWith('?') || (href.startsWith('/') && !href.startsWith('//'))) {
+        return true;
+    }
+
+    // Laravel's pages of a list come with the whole address.
+    return origin !== undefined && href.startsWith(`${origin}/`);
+}
+
 export default function Anchor({ href, method, download, target, children, ...props }: AnchorProps) {
-    const inApp = href.startsWith('/') && !href.startsWith('//') && download === undefined && !target;
+    const inApp = isInApp(href, globalThis.location?.origin) && download === undefined && !target;
 
     if (!inApp) {
         return (

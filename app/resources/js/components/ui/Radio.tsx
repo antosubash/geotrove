@@ -59,13 +59,18 @@ function Group({ label, error, onValueChange, className, children, ...props }: G
             )}
             <RadioGroup
                 aria-labelledby={label ? id : undefined}
+                aria-describedby={message ? `${id}-error` : undefined}
                 onValueChange={(value) => onValueChange?.(String(value))}
                 className="flex flex-col gap-3"
                 {...props}
             >
                 {children}
             </RadioGroup>
-            {message && <ErrorText>{message}</ErrorText>}
+            {message && (
+                <div id={`${id}-error`}>
+                    <ErrorText>{message}</ErrorText>
+                </div>
+            )}
         </div>
     );
 }
