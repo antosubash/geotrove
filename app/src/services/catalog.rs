@@ -115,8 +115,9 @@ impl Asked {
             Some("raster") => Some(Kind::Raster),
             Some("vector") => Some(Kind::Vector),
             Some("images") => Some(Kind::Images),
+            Some("table") => Some(Kind::Table),
             Some(_) => {
-                errors.add("kind", lang::get!("The type is raster, vector or images."));
+                errors.add("kind", lang::get!("The type is raster, vector, images or table."));
                 None
             }
         };
@@ -373,6 +374,7 @@ fn of_kind(kind: Kind) -> Condition {
         Kind::Raster => "raster",
         Kind::Vector => "vector",
         Kind::Images => "images",
+        Kind::Table => "table",
     };
     db::raw!("kind = {kind}").into()
 }

@@ -69,6 +69,8 @@ enum Shape {
     Vector,
     /// A collection of photos.
     Images,
+    /// Rows without places.
+    Table,
 }
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
@@ -95,6 +97,7 @@ impl Find {
                 Some(Shape::Raster) => "raster",
                 Some(Shape::Vector) => "vector",
                 Some(Shape::Images) => "images",
+                Some(Shape::Table) => "table",
             }
             .to_owned(),
             keyword: self.keyword.clone().unwrap_or_default(),
@@ -220,10 +223,11 @@ impl Geotrove {
         let version = self.version(&dataset).await?;
         let meta = Meta::of(&version)?;
         let Meta::Raster(raster) = &meta else {
-            return Err(laravel::abort_with(
-                422,
-                "This is a vector dataset. Only rasters have a picture.",
-            ));
+            let said = match meta {
+                Meta::Table(_) => "This is a table. Only rasters have a picture.",
+                _ => "This is a vector dataset. Only rasters have a picture.",
+            };
+            return Err(laravel::abort_with(422, said));
         };
         let token = self.visitor.token_id().ok_or_else(|| laravel::abort(401))?;
         rate_limit::attempt(&format!("previews:{token}"), Limit::per_minute(30)).await??;

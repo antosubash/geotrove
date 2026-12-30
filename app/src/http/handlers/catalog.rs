@@ -123,7 +123,8 @@ pub async fn shown_for(visitor: &Visitor, datasets: &[Dataset]) -> laravel::Resu
 
 /// The address of a small picture of a dataset, for those who may open it.
 pub fn picture_of(shown: &Shown) -> Option<String> {
-    (!shown.withdrawn).then(|| format!("/versions/{}/picture", shown.version))
+    // A table has no map to make a picture of.
+    (!shown.withdrawn && shown.kind != "table").then(|| format!("/versions/{}/picture", shown.version))
 }
 
 /// A dataset in a list, as `DatasetList` on the pages takes it. Its owner must be loaded.

@@ -304,16 +304,28 @@ async fn store(
     if is_zip && found.as_ref().and_then(Value::as_str) == Some("raster") {
         version.kind = Kind::Raster;
     }
+    // A table has no places. Only a file that our own reader opens can be one.
+    let name = version.original_name.to_ascii_lowercase();
+    let is_text_table = name.ends_with(".csv") || name.ends_with(".parquet");
+    if is_text_table && found.as_ref().and_then(Value::as_str) == Some("table") {
+        version.kind = Kind::Table;
+    }
     let meta = Meta::read(version.kind, &value);
     // A NetCDF file has a map for each variable and time step.
     let maps: Vec<String> = match &meta {
         Ok(Meta::Raster(meta)) => meta.map_names(),
+        Ok(Meta::Table(_)) => Vec::new(),
         _ => vec![version.derived_name().to_owned()],
     };
     let outputs: Vec<PathBuf> = maps.iter().map(|name| work.join(name)).collect();
     // Beside its map, a vector version has a table and its shapes for each layer.
     let layers = match &meta {
         Ok(Meta::Vector(meta)) => meta.layers.len(),
+        _ => 0,
+    };
+    // A table has only its tables.
+    let tables = match &meta {
+        Ok(Meta::Table(meta)) => meta.layers.len(),
         _ => 0,
     };
     let beside: Vec<(PathBuf, String)> = (0..layers)
@@ -324,6 +336,7 @@ async fn store(
                 (features_rows_name(number), version.features_rows_key(number)),
             ]
         })
+        .chain((0..tables).map(|number| (table_name(number), version.table_key(number))))
         .map(|(name, key)| (work.join(name), key))
         .collect();
     // The converter checks all of them too. But what opened the file may have been taken over by it.
@@ -365,13 +378,18 @@ async fn store(
                 facts.remove("maps");
             }
         }
+        Meta::Table(_) => value["tables"] = json!(tables),
     }
     let mut derived_bytes: i64 = 0;
     for path in outputs.iter().chain(beside.iter().map(|(path, _)| path)) {
         derived_bytes = derived_bytes.saturating_add(i64::try_from(fs::metadata(path)?.len())?);
     }
 
-    let [west, south, east, north] = meta.extent().bounds;
+    // Without places there is no footprint: `ST_MakeEnvelope` of nothing is nothing.
+    let [west, south, east, north] = match meta.extent() {
+        Some(extent) => extent.bounds.map(Some),
+        None => [None; 4],
+    };
     let (id, kind) = (version.id, version.kind);
     let now: Timestamp = laravel::now().into();
     db::transaction(async |_| {

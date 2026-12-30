@@ -90,6 +90,10 @@ async fn carried(
     files: &Inject<LargeFiles>,
 ) -> laravel::Result<Option<(Value, Vec<String>, usize)>> {
     let meta = Meta::of(new)?;
+    // A map cannot draw a version without places.
+    if matches!(meta, Meta::Table(_)) {
+        return Ok(None);
+    }
     let no_variable = |name: &str| lang::get!("The new version has no variable “:variable”.", variable = name);
     let mut left_out = Vec::new();
     let (mut variable, mut step, mut steps) = (0, 0, 1);
@@ -122,7 +126,7 @@ async fn carried(
 
     let (off, gone): (Vec<&String>, Vec<&String>) = layer.off.iter().partition(|name| match &meta {
         Meta::Vector(vector) => vector.layers.iter().any(|layer| layer.name == **name),
-        Meta::Raster(_) => false,
+        Meta::Raster(_) | Meta::Table(_) => false,
     });
     left_out.extend(
         gone.iter()
@@ -135,7 +139,7 @@ async fn carried(
                     Some(colouring) => Some(colouring),
                     None => return Ok(None),
                 },
-                Meta::Vector(_) => None,
+                Meta::Vector(_) | Meta::Table(_) => None,
             };
             let Fitted { style, dropped } = styles::fit(style.clone(), &meta, colouring);
             left_out.extend(dropped);
@@ -157,6 +161,6 @@ async fn carried(
 fn series_of(meta: &Meta) -> Option<&Series> {
     match meta {
         Meta::Raster(raster) => raster.series.as_ref().filter(|series| !series.variables.is_empty()),
-        Meta::Vector(_) => None,
+        Meta::Vector(_) | Meta::Table(_) => None,
     }
 }

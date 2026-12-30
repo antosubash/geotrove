@@ -274,14 +274,16 @@ async fn programs(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Optio
     };
     let home = stac::home();
     let (kind, address, zoom) = match newest.kind {
-        Kind::Images => return Ok(None),
+        Kind::Images | Kind::Table => return Ok(None),
         Kind::Raster => ("raster", format!("{home}/api/datasets/{}/wmts", dataset.id), None),
         Kind::Vector if !features::layers(&newest)?.is_empty() => {
             ("features", format!("{home}/api/datasets/{}/features", dataset.id), None)
         }
         // A file from before its shapes could be served has map tiles only. QGIS has to be told their levels.
         Kind::Vector => {
-            let extent = meta.extent();
+            let Some(extent) = meta.extent() else {
+                return Ok(None);
+            };
             (
                 "tiles",
                 format!("{home}/api/versions/{}/vector/{{z}}/{{x}}/{{y}}", newest.id),
@@ -300,7 +302,9 @@ async fn embed(dataset: &Dataset) -> laravel::Result<Option<String>> {
     // Photos have a map of their own.
     if dataset.kind == DatasetKind::Images
         || !Visitor::in_browser(None).can(DatasetPolicy::view, dataset).await?
-        || DatasetVersion::newest_offered(dataset.id).await?.is_none()
+        || DatasetVersion::newest_offered(dataset.id)
+            .await?
+            .is_none_or(|newest| newest.kind == Kind::Table)
     {
         return Ok(None);
     }

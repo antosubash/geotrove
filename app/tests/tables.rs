@@ -1,0 +1,150 @@
+//! A table has no places. Every list and address knows it, and none treats it as a map.
+mod support;
+
+use app::models::{Dataset, DatasetVersion, PresentationKind, User};
+use app::services::openness;
+use app::services::tokens::Holder;
+use laravel::queue;
+use laravel::testing::prelude::*;
+use serde_json::{Value, json};
+use support::assistants::token;
+use support::presentations::{draft_by, save};
+use support::table::table_version;
+use support::{dataset_of, user};
+
+async fn table_of(app: &Application, owner: &User) -> laravel::Result<(Dataset, DatasetVersion)> {
+    let dataset = dataset_of(owner).await?;
+    let version = table_version(app, &dataset).await?;
+
+    Ok((dataset, version))
+}
+
+async fn get(app: &Application, person: &User, address: &str) -> laravel::testing::TestResponse {
+    app.get(address).acting_as(person).await
+}
+
+#[laravel::test]
+async fn a_table_is_in_the_catalog_but_not_on_its_map(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (dataset, _) = table_of(&app, &ada).await?;
+
+    for query in ["", "?kind=table"] {
+        let page = get(&app, &ada, &format!("/catalog{query}")).await.assert_inertia();
+        let listed = &page.prop("results.data").expect("results")[0];
+        assert_eq!(listed["id"], json!(dataset.id), "{query}");
+        assert_eq!(listed["kind"], "table");
+        assert_eq!(listed["picture"], Value::Null);
+    }
+    let outlines = get(&app, &ada, "/catalog/outlines").await.json();
+    assert_eq!(outlines["features"], json!([]));
+    // A search by area cannot find what has no place.
+    let page = get(&app, &ada, "/catalog?bbox=-180,-90,180,90").await.assert_inertia();
+    assert_eq!(page.prop("results.data"), Some(&json!([])));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_map_service_serves_a_table(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (dataset, version) = table_of(&app, &ada).await?;
+    let (v, d) = (version.id, dataset.id);
+
+    for address in [
+        format!("/versions/{v}/raster/0/0/0"),
+        format!("/versions/{v}/vector/0/0/0"),
+        format!("/api/datasets/{d}/wmts"),
+        format!("/api/datasets/{d}/features"),
+        format!("/versions/{v}/style"),
+    ] {
+        get(&app, &ada, &address).await.assert_status(404);
+    }
+    get(&app, &ada, &format!("/versions/{v}/picture"))
+        .await
+        .assert_status(204);
+    get(&app, &ada, &format!("/versions/{v}/values/16/48"))
+        .await
+        .assert_status(422);
+    let page = get(&app, &ada, &format!("/datasets/{d}"))
+        .await
+        .assert_ok()
+        .assert_inertia();
+    assert_eq!(page.prop("file").expect("a file")["map"], Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_table_has_rows_and_csv_but_no_geojson(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (_, version) = table_of(&app, &ada).await?;
+    let v = version.id;
+
+    let rows = get(&app, &ada, &format!("/versions/{v}/rows")).await;
+    rows.assert_ok();
+    let csv = get(&app, &ada, &format!("/versions/{v}/download/csv")).await;
+    csv.assert_ok();
+    // A value that a spreadsheet would run is made harmless, as for a map.
+    assert_eq!(csv.text(), "code,people\r\n007,5\r\n'=1+1,7\r\n040,11\r\n");
+    get(&app, &ada, &format!("/versions/{v}/download/geojson"))
+        .await
+        .assert_status(422);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_table_cannot_become_a_layer_or_a_chart(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let ada = user().await?;
+    let (dataset, version) = table_of(&app, &ada).await?;
+    let made = draft_by(&ada, PresentationKind::Map, &json!({ "title": "People" })).await?;
+
+    let page = get(&app, &ada, &format!("/presentations/{}/edit", made.id))
+        .await
+        .assert_inertia()
+        .reload_only(&["choices"])
+        .await;
+    assert_eq!(page.prop("choices"), Some(&json!([])));
+    let page = get(&app, &ada, &format!("/datasets/{}", dataset.id))
+        .await
+        .assert_inertia();
+    assert_eq!(page.prop("viewer").expect("the viewer")["can_map"], false);
+    let layer = json!({ "title": "People", "layers": [{ "id": "a", "version_id": version.id }] });
+    save(&app, &made, &ada, 0, &layer).await.assert_status(422);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn opening_a_table_lists_its_columns(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (_, version) = table_of(&app, &ada).await?;
+
+    // What the page that opens a dataset further lists, so that no column goes out unseen.
+    let listed = serde_json::to_value(openness::contents(&version).await?)?;
+    assert_eq!(
+        listed["layers"],
+        json!([{ "name": "population", "columns": ["code", "people"] }])
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stac_gives_a_table_without_a_place(app: Application) -> laravel::Result<()> {
+    let ada = user().await?;
+    let (dataset, _) = table_of(&app, &ada).await?;
+
+    let token = token(&ada, Holder::Script).await?;
+    let response = app
+        .get(format!("/api/stac/collections/datasets/items/{}", dataset.id))
+        .token(token.plain_text())
+        .await;
+    response.assert_ok();
+    let item: Value = response.json();
+    assert_eq!(item["geometry"], Value::Null);
+    assert!(item.get("bbox").is_none(), "{item}");
+
+    Ok(())
+}

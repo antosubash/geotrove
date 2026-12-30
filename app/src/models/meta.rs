@@ -13,6 +13,27 @@ const LAST_ZOOM: u8 = 24;
 pub enum Meta {
     Raster(RasterMeta),
     Vector(VectorMeta),
+    Table(TableMeta),
+}
+
+/// Rows without places.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TableMeta {
+    /// A list, as of a map, so that one upload can hold several tables one day.
+    pub layers: Vec<TableLayer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TableLayer {
+    pub name: String,
+    pub source: TableSource,
+}
+
+/// The original table.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TableSource {
+    pub rows: u64,
+    pub columns: Vec<Column>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -244,20 +265,22 @@ pub struct Extent {
 }
 
 impl Meta {
-    /// Reads the converter's answer and checks that a map can use it.
+    /// Reads the converter's answer and checks that it can be used.
     pub fn read(kind: Kind, value: &Value) -> laravel::Result<Self> {
         let meta = match kind {
             Kind::Raster => Self::Raster(RasterMeta::deserialize(value)?),
             Kind::Vector => Self::Vector(VectorMeta::deserialize(value)?),
+            Kind::Table => Self::Table(TableMeta::deserialize(value)?),
             Kind::Images => return Err(laravel::Error::msg("an archive of photos has no such facts")),
         };
 
-        let is_usable = meta.extent().is_usable()
+        let is_usable = meta.extent().is_none_or(Extent::is_usable)
             && match &meta {
                 Self::Raster(raster) => {
                     raster.bands > 0 && raster.min <= raster.max && raster.series.as_ref().is_none_or(Series::is_usable)
                 }
                 Self::Vector(vector) => !vector.layers.is_empty(),
+                Self::Table(table) => !table.layers.is_empty(),
             };
         if !is_usable {
             return Err(laravel::Error::msg("the facts about a file are out of range"));
@@ -277,10 +300,30 @@ impl Meta {
         Self::read(version.kind, value)
     }
 
-    pub fn extent(&self) -> &Extent {
+    /// Where a map shows the data. A table has no places.
+    pub fn extent(&self) -> Option<&Extent> {
         match self {
-            Self::Raster(raster) => &raster.extent,
-            Self::Vector(vector) => &vector.extent,
+            Self::Raster(raster) => Some(&raster.extent),
+            Self::Vector(vector) => Some(&vector.extent),
+            Self::Table(_) => None,
+        }
+    }
+
+    /// The layers whose rows are stored, in their order: each one's name and columns.
+    pub fn tables(&self) -> Vec<(&str, &[Column])> {
+        match self {
+            Self::Raster(_) => Vec::new(),
+            Self::Vector(vector) => vector
+                .layers
+                .iter()
+                .take(vector.tables)
+                .map(|layer| (layer.name.as_str(), layer.source.columns.as_slice()))
+                .collect(),
+            Self::Table(table) => table
+                .layers
+                .iter()
+                .map(|layer| (layer.name.as_str(), layer.source.columns.as_slice()))
+                .collect(),
         }
     }
 }

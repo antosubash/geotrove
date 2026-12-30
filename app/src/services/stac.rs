@@ -513,6 +513,7 @@ fn media_type(name: &str) -> &'static str {
         Some("geojson") => GEOJSON,
         Some("zip") => "application/zip",
         Some("csv") => "text/csv",
+        Some("parquet") => "application/vnd.apache.parquet",
         Some("kml") => "application/vnd.google-earth.kml+xml",
         _ => "application/octet-stream",
     }

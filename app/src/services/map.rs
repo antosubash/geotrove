@@ -43,7 +43,8 @@ pub async fn colouring(tiles: &Tiles, files: Inject<LargeFiles>, version: &Datas
 /// `None` if the version has no facts a map could use. The rest of the page still works then.
 pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersion, can_edit: bool) -> Option<Drawn> {
     let meta = Meta::of(version).map_err(laravel::report).ok()?;
-    let extent = *meta.extent();
+    // A table has no map.
+    let extent = *meta.extent()?;
 
     let (kind, range, colouring, layers, complete_from) = match &meta {
         Meta::Raster(raster) => {
@@ -76,6 +77,7 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
 
             (Kind::Vector, None, None, layers, vector.complete_from)
         }
+        Meta::Table(_) => return None,
     };
 
     let unread = matches!(meta, Meta::Raster(_)) && colouring.is_none();
@@ -84,7 +86,7 @@ pub async fn of(tiles: &Tiles, files: Inject<LargeFiles>, version: &DatasetVersi
     // A file with several maps says what each variable is, and the page chooses one.
     let series = match &meta {
         Meta::Raster(raster) => raster.series.as_ref(),
-        Meta::Vector(_) => None,
+        Meta::Vector(_) | Meta::Table(_) => None,
     };
     let takes_range = colouring.is_some_and(|colouring| colouring.range);
     let series = series.map(|series| {

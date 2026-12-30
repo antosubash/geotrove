@@ -17,7 +17,7 @@ const MOST_VARIABLES: usize = 1000;
 pub fn named(meta: &Meta, variable: &str, level: Option<&str>, problem: &str) -> String {
     let series = match meta {
         Meta::Raster(raster) => raster.series.as_ref(),
-        Meta::Vector(_) => None,
+        Meta::Vector(_) | Meta::Table(_) => None,
     };
     let title = series
         .and_then(|series| {

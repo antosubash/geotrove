@@ -102,7 +102,11 @@ impl Served {
 
     fn collection(&self, layer: usize) -> laravel::Result<Value> {
         let own = self.address(&format!("/collections/{}", layer + 1));
-        let bounds = Meta::of(&self.version)?.extent().bounds;
+        let meta = Meta::of(&self.version)?;
+        let bounds = meta
+            .extent()
+            .ok_or_else(|| laravel::Error::msg("shapes without an extent"))?
+            .bounds;
 
         Ok(json!({
             "id": (layer + 1).to_string(),

@@ -426,6 +426,7 @@ pub async fn parts(
                 }
             }
             Some((Meta::Raster(_), _)) => faults.add(format!("{place}.version_id"), only_vector()),
+            Some((Meta::Table(_), _)) => faults.add(format!("{place}.version_id"), no_places()),
             None => faults.add(format!("{place}.version_id"), not_open()),
         }
     }
@@ -434,6 +435,7 @@ pub async fn parts(
         match open.get(&source) {
             Some((Meta::Vector(_), _)) => {}
             Some((Meta::Raster(_), _)) => faults.add("choice.version_id", only_vector()),
+            Some((Meta::Table(_), _)) => faults.add("choice.version_id", no_places()),
             None => faults.add("choice.version_id", not_open()),
         }
     }
@@ -443,6 +445,7 @@ pub async fn parts(
             Some((Meta::Vector(vector), _)) if holds_texts(vector, column) => {}
             Some((Meta::Vector(_), _)) => faults.add(place, lang::get!("Choose a column with text.")),
             Some((Meta::Raster(_), _)) => faults.add(place, only_vector()),
+            Some((Meta::Table(_), _)) => faults.add(place, no_places()),
             None => faults.add(place, not_open()),
         }
     }
@@ -506,6 +509,11 @@ fn only_vector() -> String {
     lang::get!("Only vector data has rows to ask about.")
 }
 
+/// Said of a table, which maps, stories and dashboards cannot use yet.
+fn no_places() -> String {
+    lang::get!("This file has no places, so it cannot be used here.")
+}
+
 fn not_open() -> String {
     lang::get!("There is no dataset version with this id that you can open.")
 }
@@ -542,6 +550,7 @@ fn has_map(meta: &Meta, variable: usize, step: usize) -> bool {
     match meta {
         Meta::Raster(raster) => raster.map_name(at).is_some(),
         Meta::Vector(_) => at == MapAt::default(),
+        Meta::Table(_) => false,
     }
 }
 
@@ -553,12 +562,15 @@ async fn on_file(
     tiles: &Tiles,
     files: &Inject<LargeFiles>,
 ) -> laravel::Result<Result<Option<Style>, (&'static str, String)>> {
+    if matches!(meta, Meta::Table(_)) {
+        return Ok(Err(("version_id", no_places())));
+    }
     if !has_map(meta, layer.variable, layer.step) {
         return Ok(Err(("step", no_map())));
     }
     let knows = |name: &String| match meta {
         Meta::Vector(vector) => vector.layers.iter().any(|layer| layer.name == *name),
-        Meta::Raster(_) => false,
+        Meta::Raster(_) | Meta::Table(_) => false,
     };
     if !layer.off.iter().all(knows) {
         return Ok(Err(("off", lang::get!("The file has no layer with this name."))));
@@ -569,7 +581,7 @@ async fn on_file(
     // Which colours a raster takes is only in its file.
     let colouring = match meta {
         Meta::Raster(_) => Some(tiles.colouring(files.clone(), &MapFile::first(version)?).await?),
-        Meta::Vector(_) => None,
+        Meta::Vector(_) | Meta::Table(_) => None,
     };
 
     Ok(match styles::check(style.clone(), meta, colouring) {

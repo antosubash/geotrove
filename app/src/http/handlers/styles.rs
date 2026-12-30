@@ -65,7 +65,7 @@ pub async fn update(
     // Which colours a raster takes is only in its file, so this waits for it.
     let colouring = match meta {
         Meta::Raster(_) => Some(tiles.colouring(files, &MapFile::first(&version)?).await?),
-        Meta::Vector(_) => None,
+        Meta::Vector(_) | Meta::Table(_) => None,
     };
 
     styles::save(
@@ -90,7 +90,8 @@ pub async fn destroy(auth: Auth<User>, Params(id): Params<Uuid>) -> laravel::Res
 /// The version whose style is being changed. Access comes first.
 async fn styled_version(auth: &Auth<User>, id: Uuid) -> laravel::Result<DatasetVersion> {
     let version = DatasetVersion::editable_or_404(auth, id).await?;
-    if version.kind == Kind::Images {
+    // Neither has a map to style.
+    if matches!(version.kind, Kind::Images | Kind::Table) {
         return Err(laravel::abort(404));
     }
     if version.status != Status::Ready {

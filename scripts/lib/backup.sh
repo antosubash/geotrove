@@ -107,7 +107,8 @@ required_files() {
                     for (variable = 1; variable <= variables; variable++)
                         for (step = 0; step < steps[variable]; step++)
                             needed[id] = needed[id] id "\tderived/" id "/raster-" variable - 1 "-" step ".tif\t-\n"
-                } else {
+                } else if ($at["kind"] != "table") {
+                    # A table has no map, only its tables below.
                     needed[id] = needed[id] id "\tderived/" id "/" ($at["kind"] == "raster" ? "raster.tif" : "vector.pmtiles") "\t-\n"
                 }
                 # Versions that were converted earlier have no tables, and their facts no count of them.

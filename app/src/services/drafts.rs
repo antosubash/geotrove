@@ -10,7 +10,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::meta::{Layer, Variable};
+use crate::models::meta::{Layer, TableLayer, Variable};
 use crate::models::{AccessLog, Action, Dataset, DatasetKind, DatasetVersion, Kind, Meta, User};
 use crate::policies::Visitor;
 use crate::services::ai::{self, Service};
@@ -165,6 +165,7 @@ fn known(dataset: &Dataset, version: Option<&DatasetVersion>) -> laravel::Result
             (DatasetKind::Images, _) => "collection of photos",
             (DatasetKind::Data, Some(Kind::Raster)) => "raster",
             (DatasetKind::Data, Some(Kind::Vector)) => "vector",
+            (DatasetKind::Data, Some(Kind::Table)) => "table",
             (DatasetKind::Data, _) => "not known yet",
         },
         "time_covered": { "from": dataset.covers_from, "to": dataset.covers_to },
@@ -174,8 +175,10 @@ fn known(dataset: &Dataset, version: Option<&DatasetVersion>) -> laravel::Result
     };
 
     let meta = Meta::of(version)?;
-    let [west, south, east, north] = meta.extent().bounds;
-    known["extent_in_degrees"] = json!({ "west": west, "south": south, "east": east, "north": north });
+    if let Some(extent) = meta.extent() {
+        let [west, south, east, north] = extent.bounds;
+        known["extent_in_degrees"] = json!({ "west": west, "south": south, "east": east, "north": north });
+    }
     let systems: BTreeSet<_> = match &meta {
         Meta::Raster(raster) => {
             if let Some(series) = &raster.series {
@@ -189,6 +192,16 @@ fn known(dataset: &Dataset, version: Option<&DatasetVersion>) -> laravel::Result
             let layers = vector.layers.iter().take(LAYERS);
             known["layers"] = layers.clone().map(|layer| of_layer(layer, has_names)).collect();
             layers.map(|layer| facts::crs_name(&layer.source.crs)).collect()
+        }
+        // Its one layer is named after the file. It has columns and no system.
+        Meta::Table(table) => {
+            let columns = |layer: &TableLayer| {
+                let names = layer.source.columns.iter().take(COLUMNS);
+
+                json!({ "name": None::<String>, "columns": names.map(|column| column.name.limit(NAME)).collect::<Vec<_>>() })
+            };
+            known["layers"] = table.layers.iter().take(LAYERS).map(columns).collect();
+            BTreeSet::new()
         }
     };
     known["coordinate_systems"] = json!(systems);
