@@ -128,7 +128,10 @@ async fn a_table_has_charts_and_a_choice_but_no_layer(app: Application) -> larav
     let mut made = Presentation::find_or_fail(empty.id).await?;
     publish_in(&mut made, &project).await?;
     // Saving gave the parts ids of the server.
-    let part = made.draft["tiles"][0]["chart"]["id"].as_str().expect("an id").to_owned();
+    let part = made.draft["tiles"][0]["chart"]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
     let chart = app
         .get(format!("/presentations/{}/charts/{part}?choice=007", made.id))
         .acting_as(&author)

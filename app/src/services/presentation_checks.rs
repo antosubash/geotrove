@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::error::Category;
 
+use crate::models::meta::FieldType;
 use crate::models::meta::MapAt;
-use crate::models::meta::{FieldType};
 use crate::models::presentation::{Chart, Choice, ChoiceColumn, Content, MapLayer, TileKind};
 use crate::models::{DatasetVersion, Image, Meta, PresentationKind, Style};
 use crate::policies::Visitor;
