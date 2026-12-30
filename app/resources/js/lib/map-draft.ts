@@ -259,6 +259,9 @@ export interface Offer {
     left_out: string[];
 }
 
+/** What the server says about a newer version: an offer, or that it has no map, being a table. */
+export type Newer = Offer | { from: string; no_map: number };
+
 /** The draft with a layer on the newer version. A section's time step that the new file has no map for is dropped. */
 export function takeVersion(draft: Draft, id: string, { take, steps }: Offer): Draft {
     const fits = ([layer, step]: [string, number]) => layer !== id || step < steps;

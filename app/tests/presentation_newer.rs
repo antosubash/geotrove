@@ -86,6 +86,32 @@ async fn a_dataset_that_the_author_may_no_longer_open_offers_nothing(app: Applic
     Ok(())
 }
 
+#[laravel::test]
+async fn the_editor_says_that_a_table_has_no_map(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let author = user().await?;
+    let dataset = dataset_of(&author).await?;
+    let old = vector_of(&dataset).await?;
+    let content = json!({ "title": "Rain", "layers": [{ "id": "a", "version_id": old.id }] });
+    let made = draft_by(&author, PresentationKind::Map, &json!({ "title": "Rain" })).await?;
+    save(&app, &made, &author, 0, &content).await.assert_ok();
+
+    // The corrected file has no places, such as a spreadsheet.
+    let mut new = support::version_of(&dataset).await?;
+    let facts = json!({ "layers": [{ "name": "rain", "source": { "rows": 2, "columns": [] } }], "tables": 1 });
+    laravel::model::update!(new {
+        kind: app::models::Kind::Table,
+        meta: facts
+    })
+    .await?;
+
+    let offered = newer(&app, &made, &author).await;
+    let said: Vec<&Value> = offered.as_object().expect("offers").values().collect();
+    assert_eq!(said, [&json!({ "from": old.id, "no_map": 2 })]);
+
+    Ok(())
+}
+
 /// A NetCDF file of these variables, each with its time steps.
 async fn netcdf_of(
     dataset: &app::models::Dataset,

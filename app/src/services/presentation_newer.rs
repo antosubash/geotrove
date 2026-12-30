@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::models::meta::{Series, Variable};
 use crate::models::presentation::{Content, MapLayer};
-use crate::models::{DatasetVersion, Meta};
+use crate::models::{DatasetVersion, Kind, Meta};
 use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::styles::{self, Fitted};
@@ -58,6 +58,12 @@ pub async fn offers(
             let Some((old, new)) = pair else {
                 return Ok::<_, laravel::Error>(None);
             };
+            // A map cannot draw a version without places. Its author is told, or the layer would stay behind without a word.
+            if new.kind == Kind::Table {
+                let offer = json!({ "from": old.id, "no_map": new.number });
+
+                return Ok(Some((layer.id.clone(), offer)));
+            }
             let carried = carried(layer, &Meta::of(old)?, new, tiles, files).await?;
 
             Ok(carried.map(|(take, left_out, steps)| {
@@ -90,10 +96,6 @@ async fn carried(
     files: &Inject<LargeFiles>,
 ) -> laravel::Result<Option<(Value, Vec<String>, usize)>> {
     let meta = Meta::of(new)?;
-    // A map cannot draw a version without places.
-    if matches!(meta, Meta::Table(_)) {
-        return Ok(None);
-    }
     let no_variable = |name: &str| lang::get!("The new version has no variable “:variable”.", variable = name);
     let mut left_out = Vec::new();
     let (mut variable, mut step, mut steps) = (0, 0, 1);

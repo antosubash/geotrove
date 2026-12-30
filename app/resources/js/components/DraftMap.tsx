@@ -8,7 +8,7 @@ import EditorLayers from '@/components/EditorLayers';
 import PresentationMap, { type DrawnMap } from '@/components/PresentationMap';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import { layerFor, readingOf, takeVersion, viewOf, type Draft, type Offer, type Saving } from '@/lib/map-draft';
+import { layerFor, readingOf, takeVersion, viewOf, type Draft, type Newer, type Saving } from '@/lib/map-draft';
 import { mapLayers, type Source } from '@/lib/presentation';
 import { columnValues } from '@/lib/style';
 import { useDraftSources } from '@/lib/use-draft-sources';
@@ -28,7 +28,7 @@ type DraftMapProps = {
     /** What the map draws, by version. */
     maps: Record<string, MapVersion>;
     /** By the id of a layer. */
-    newer?: Record<string, Offer>;
+    newer?: Record<string, Newer>;
     /** Only after the page asked for them. */
     choices?: Source[];
     /** Gets the map once it is there, for an editor that reads its view. */
