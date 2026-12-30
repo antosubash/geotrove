@@ -3,33 +3,46 @@ import { CheckIcon } from '@heroicons/react/16/solid';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
 import { cx } from './cx';
-import { ErrorText, LABEL, useError } from './field';
+import { DESCRIPTION, ErrorText, LABEL, useError } from './field';
 
 type Props = Omit<ComponentProps<typeof BaseCheckbox.Root>, 'className'> & {
     label: ReactNode;
+    description?: ReactNode;
     error?: string;
     className?: string;
 };
 
-export default function Checkbox({ label, error, className, ...props }: Props) {
+export default function Checkbox({ label, description, error, className, ...props }: Props) {
     const id = useId();
     const message = useError(props.name, error);
+    const describedBy = [description && `${id}-description`, message && id].filter(Boolean).join(' ') || undefined;
     // Always inside the same element, so that the box keeps its state and the focus when a refusal comes.
     return (
         <div className={cx('flex flex-col gap-2', className)}>
-            <label className="flex cursor-pointer items-center gap-3">
+            <div className="flex items-start gap-3">
                 <BaseCheckbox.Root
-                    className="flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3rem] border border-zinc-300 bg-white shadow-xs data-checked:border-transparent data-checked:bg-accent dark:border-white/10 dark:bg-white/10 dark:data-checked:bg-accent"
+                    id={`${id}-box`}
+                    className="mt-px flex size-[1.125rem] shrink-0 cursor-pointer items-center justify-center rounded-[0.3rem] border border-zinc-300 bg-white shadow-xs data-checked:border-transparent data-checked:bg-accent dark:border-white/10 dark:bg-white/10 dark:data-checked:bg-accent"
+                    aria-labelledby={`${id}-label`}
                     aria-invalid={message ? true : undefined}
-                    aria-describedby={message ? id : undefined}
+                    aria-describedby={describedBy}
                     {...props}
                 >
                     <BaseCheckbox.Indicator>
                         <CheckIcon className="size-3.5 text-accent-foreground" />
                     </BaseCheckbox.Indicator>
                 </BaseCheckbox.Root>
-                <span className={LABEL}>{label}</span>
-            </label>
+                <div className="flex flex-col gap-2">
+                    <label id={`${id}-label`} htmlFor={`${id}-box`} className={cx(LABEL, 'cursor-pointer')}>
+                        {label}
+                    </label>
+                    {description && (
+                        <p id={`${id}-description`} className={DESCRIPTION}>
+                            {description}
+                        </p>
+                    )}
+                </div>
+            </div>
             {message && (
                 <p id={id}>
                     <ErrorText>{message}</ErrorText>

@@ -1,4 +1,4 @@
-import { Button, Checkbox, Heading, Input, Link, Radio, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Checkbox, Heading, Input, Link, Radio, Text, Textarea } from '@/components/ui';
 import { Form, Head } from '@inertiajs/react';
 import { useState } from 'react';
 

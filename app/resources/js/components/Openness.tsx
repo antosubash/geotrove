@@ -1,4 +1,4 @@
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 
 import { FoldHeading } from '@/components/Fold';
 import { day } from '@/lib/day';

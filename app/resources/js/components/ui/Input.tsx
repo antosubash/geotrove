@@ -9,6 +9,8 @@ import { CONTROL, Framed, useError } from './field';
 
 type Props = ComponentProps<typeof BaseInput> & {
     label?: ReactNode;
+    /** Stands beside the label. */
+    badge?: ReactNode;
     description?: ReactNode;
     error?: string;
     variant?: 'outline' | 'filled';
@@ -25,6 +27,7 @@ const FILE =
 
 export default function Input({
     label,
+    badge,
     description,
     error,
     variant = 'outline',
@@ -39,7 +42,7 @@ export default function Input({
     const Eye = shown ? EyeSlashIcon : EyeIcon;
 
     return (
-        <Framed label={label} description={description} message={message} className={className}>
+        <Framed label={label} badge={badge} description={description} message={message} className={className}>
             <div className="relative">
                 {Icon && (
                     <Icon

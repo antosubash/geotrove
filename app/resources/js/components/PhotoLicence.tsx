@@ -1,4 +1,4 @@
-import { Select } from '@fluxui-dev/react';
+import { Select } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';

@@ -1,4 +1,4 @@
-import { Callout, Text } from '@fluxui-dev/react';
+import { Callout, Text } from '@/components/ui';
 
 import TakeBack from '@/components/TakeBack';
 import { day } from '@/lib/day';

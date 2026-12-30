@@ -36,15 +36,26 @@ export function ErrorText({ children }: { children: ReactNode }) {
     );
 }
 
+/** A word beside a label, such as that the field may stay empty. It is part of the label, so it is read with it. */
+export function LabelBadge({ children }: { children: ReactNode }) {
+    return (
+        <span className="ml-2 rounded-md bg-zinc-800/5 px-1.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-white/10 dark:text-white/70">
+            {children}
+        </span>
+    );
+}
+
 /** The label, the words below it and the refusal that stand around a field. */
 export function Framed({
     label,
+    badge,
     description,
     message,
     className,
     children,
 }: {
     label?: ReactNode;
+    badge?: ReactNode;
     description?: ReactNode;
     message?: string;
     className?: string;
@@ -52,7 +63,12 @@ export function Framed({
 }) {
     return (
         <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
-            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
+            {label && (
+                <Field.Label className={LABEL}>
+                    {label}
+                    {badge && <LabelBadge>{badge}</LabelBadge>}
+                </Field.Label>
+            )}
             {description && <Field.Description className={cx(DESCRIPTION, '-mt-1')}>{description}</Field.Description>}
             {children}
             {message && (

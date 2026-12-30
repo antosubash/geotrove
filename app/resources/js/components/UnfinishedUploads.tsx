@@ -1,4 +1,4 @@
-import { Callout, Text } from '@fluxui-dev/react';
+import { Callout, Text } from '@/components/ui';
 
 import { t, tc } from '@/lib/i18n';
 import GiveUpUpload from '@/components/GiveUpUpload';

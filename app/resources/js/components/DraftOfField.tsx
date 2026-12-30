@@ -1,4 +1,4 @@
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 

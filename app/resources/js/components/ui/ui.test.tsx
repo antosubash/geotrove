@@ -6,6 +6,7 @@ import Button from './Button';
 import Callout from './Callout';
 import Checkbox from './Checkbox';
 import { ErrorText } from './field';
+import Input from './Input';
 import Link from './Link';
 import Radio from './Radio';
 import Select from './Select';
@@ -132,7 +133,50 @@ describe('the components', () => {
         const without = renderToStaticMarkup(<Checkbox label="I accept" />);
         const refused = renderToStaticMarkup(<Checkbox label="I accept" error="Accept them" />);
 
-        expect(without).toMatch(/^<div[^>]*><label/);
-        expect(refused).toMatch(/^<div[^>]*><label/);
+        expect(without).toMatch(/^<div[^>]*><div[^>]*><span/);
+        expect(refused).toMatch(/^<div[^>]*><div[^>]*><span/);
+    });
+
+    it('say beside the label that a field may stay empty', () => {
+        const html = renderToStaticMarkup(<Input label="Title" badge="Optional" />);
+
+        expect(html).toMatch(/<label[^>]*>Title<span[^>]*>Optional<\/span><\/label>/);
+    });
+
+    it('tie the words about a box, a list and a set of choices to each', () => {
+        const box = renderToStaticMarkup(<Checkbox label="I may" description="I took them." />);
+        const list = renderToStaticMarkup(<Select label="Licence" description="Terms for others." />);
+        const group = renderToStaticMarkup(<Radio.Group label="File" description="The rest is attached." />);
+
+        for (const html of [box, group]) {
+            const id = html.match(/<p id="([^"]+)"/)?.[1];
+            expect(id).toBeDefined();
+            expect(html).toMatch(new RegExp(`aria-describedby="[^"]*${id}`));
+        }
+        expect(list).toContain('Terms for others.');
+    });
+
+    it('name a card of a choice by its label, and describe it', () => {
+        const html = renderToStaticMarkup(
+            <Radio.Group variant="cards" aria-label="Kind" value="a">
+                <Radio value="a" label="Photos" description="A zip" />
+            </Radio.Group>,
+        );
+
+        const card = html.match(/<span[^>]*role="radio"[^>]*>/)?.[0] ?? '';
+        expect(card).toContain('aria-labelledby');
+        expect(card).toContain('aria-describedby');
+        expect(html).toMatch(/role="radio"[^>]*>.*Photos.*<\/span>/s);
+        expect(html).not.toContain('<label');
+    });
+
+    it('choose nothing by itself where it offers to choose', () => {
+        const html = renderToStaticMarkup(
+            <Select name="licence" placeholder="Choose a licence">
+                <Select.Option value="x">x</Select.Option>
+            </Select>,
+        );
+
+        expect(html).toMatch(/<option value="" disabled="" hidden="" selected="">/);
     });
 });

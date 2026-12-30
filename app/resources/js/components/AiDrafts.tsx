@@ -1,4 +1,4 @@
-import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Text } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { askForDraft, type Offer, type Texts } from '@/lib/drafts';

@@ -1,6 +1,6 @@
 /** Finds a dataset to put on a map, among those that the author may open. */
 
-import { Button, Input, Text } from '@fluxui-dev/react';
+import { Button, Input, Text } from '@/components/ui';
 import { useEffect, useState } from 'react';
 
 import { t } from '@/lib/i18n';

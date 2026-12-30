@@ -1,4 +1,4 @@
-import { Input, Radio, Select } from '@fluxui-dev/react';
+import { Input, Radio, Select } from '@/components/ui';
 import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { t } from '@/lib/i18n';

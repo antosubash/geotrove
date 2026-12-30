@@ -26,7 +26,7 @@ const VARIANTS = {
     outline:
         'border-zinc-200 border-b-zinc-300/80 bg-white text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-white dark:hover:bg-zinc-600/75',
     primary:
-        'border-black/10 bg-accent text-accent-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.2)] hover:bg-accent/90 dark:border-0',
+        'border-black/10 bg-accent text-accent-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.2)] hover:bg-accent/90 disabled:opacity-50 data-disabled:opacity-50 dark:border-0',
     danger: 'border-black/10 bg-red-500 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2)] hover:bg-red-600',
     filled: 'border-transparent bg-zinc-800/5 text-zinc-800 hover:bg-zinc-800/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20',
     ghost: 'border-transparent text-zinc-800 hover:bg-zinc-800/5 dark:text-white dark:hover:bg-white/15',
