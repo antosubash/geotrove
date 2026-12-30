@@ -172,14 +172,14 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 
 ## Starting a feature
 
-Do this before the first line of code. A bug fix needs none of it.
+A bug fix needs none of this.
 
-- Say in the issue who uses the feature and the steps they take, from how they get there to the result. Walk those steps when it is built.
+- Say in the issue who uses the feature and the steps they take, from how they get there to the result. Do this before the first line of code, and walk those steps when it is built.
 - Read what [docs/design.md](docs/design.md) and the plans already decided.
 - Ask your user only what changes the goal or scope, cannot be undone, costs money, needs a new account or real data, or trades away security or privacy. Ask it all at once, with what you recommend.
-- Meanwhile, go on with what you recommend if it can be undone. If it cannot, wait. Decide names, layout, tests and small wording yourself.
-- A feature that reads files is tried with real ones that may be shared, not only with those in `tests/data/`. Do not commit them.
-- After the last feature of a release, walk the main tasks as a person without technical knowledge would, on a phone, and fix what you find or open an issue.
+- Money, a new account, real data and a question of security or privacy wait for the answer. For the rest, go on with what you recommend if it can be undone, but do not merge a change of goal or scope before the answer. Decide names, layout, tests and small wording yourself.
+- A feature that reads files is also tried with larger, real files than those in `tests/data/`: public, openly licensed ones without personal data. Do not commit them.
+- Whoever builds the last feature of a release walks the main tasks as a person without technical knowledge would, on a phone, and fixes what they find or opens an issue.
 
 ## Code
 
@@ -255,7 +255,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 
 **Before starting**
 
-1. Read the open issues and pull requests. With four pull requests open that change code, do not start another: finish your own, or tell your user. Updates of dependencies do not count. Skip work that is claimed or that an open pull request already does. Sharing a file with other work is fine; changing the same route, table or function is not.
+1. Read the open issues and pull requests. With four pull requests open that change code, do not start another feature: finish your own, or tell your user. Fixes of bugs and security problems do not wait. Updates of dependencies do not count. Skip work that is claimed or that an open pull request already does. Sharing a file with other work is fine; changing the same route, table or function is not.
 2. Find the issue for the work, or open one with the template in `.github/ISSUE_TEMPLATE/work.md`. Label it `ready` if nothing blocks it. A small fix needs no issue: open its draft pull request at once.
 3. Take the first `ready` issue in the [order of work](https://github.com/antosubash/geotrove/issues/25), unless your user asks for another. Work that is not in the table comes after it, lowest number first. If a free issue has no `ready` label, the label was forgotten: add it yourself.
 4. Claim it with a comment that names your branch, such as "Claimed on `feature/tile-routes`", and replace the label `ready` with `claimed`. Then read the comments again. If someone else claimed it first and has not released it, leave the issue alone.
