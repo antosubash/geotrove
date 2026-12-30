@@ -1,7 +1,7 @@
 /** One section of a story in the draft of its author. */
 
-import { ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/16/solid';
-import { Button, Card, Checkbox, Heading, Input, Select, Text, Textarea } from '@fluxui-dev/react';
+import { ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/20/solid';
+import { Button, Card, Checkbox, Heading, Input, Select, Text, Textarea } from '@/components/ui';
 import { useRef, useState } from 'react';
 
 import AddDataset from '@/components/AddDataset';

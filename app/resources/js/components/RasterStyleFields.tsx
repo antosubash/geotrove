@@ -1,6 +1,6 @@
 /** The colours of a raster: between two values, or a colour for each class. */
 
-import { Input, Select, Text } from '@fluxui-dev/react';
+import { Input, Select, Text } from '@/components/ui';
 
 import { RAMPS } from '@/components/DatasetMap';
 import StyleRows from '@/components/StyleRows';

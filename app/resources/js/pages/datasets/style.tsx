@@ -1,4 +1,4 @@
-import { Button, Callout, Heading, Separator, Text } from '@fluxui-dev/react';
+import { Button, Callout, Heading, Separator, Text } from '@/components/ui';
 import { Head, router } from '@inertiajs/react';
 import type { Map } from 'maplibre-gl';
 import { useRef, useState } from 'react';

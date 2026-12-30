@@ -1,5 +1,5 @@
-import { Button, Heading, Input, Link, Modal, Radio, Text, Textarea } from '@fluxui-dev/react';
-import { FlagIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Input, Link, Modal, Radio, Text, Textarea } from '@/components/ui';
+import { FlagIcon } from '@heroicons/react/16/solid';
 import { Form, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
@@ -51,7 +51,6 @@ export default function ReportPhoto({ photo, form, onReported, focusAfter }: Pro
                 return !next;
             }}
             aria-label={t('Report this photo')}
-            className="w-full max-w-lg"
         >
             {hasSent ? (
                 // Room for the button that closes it.

@@ -1,4 +1,4 @@
-import { Button, Callout, Text } from '@fluxui-dev/react';
+import { Button, Callout, Text } from '@/components/ui';
 import { usePoll } from '@inertiajs/react';
 
 import { formats, t, tc } from '@/lib/i18n';

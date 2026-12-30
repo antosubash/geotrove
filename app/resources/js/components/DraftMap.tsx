@@ -1,6 +1,6 @@
 /** The map of a draft, with its layers, the view that it opens with, and more datasets to add. */
 
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import AddDataset from '@/components/AddDataset';

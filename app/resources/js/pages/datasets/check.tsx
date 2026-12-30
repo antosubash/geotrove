@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from '@fluxui-dev/react';
+import { Button, Heading, Text } from '@/components/ui';
 import { Head, router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 

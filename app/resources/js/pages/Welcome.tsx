@@ -1,5 +1,5 @@
-import { Button, Heading, Input, Link, Text } from '@fluxui-dev/react';
-import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Input, Link, Text } from '@/components/ui';
+import { MagnifyingGlassIcon } from '@heroicons/react/16/solid';
 import { Head, router, usePage } from '@inertiajs/react';
 
 import { DatasetTiles, type ListedDataset } from '@/components/DatasetList';

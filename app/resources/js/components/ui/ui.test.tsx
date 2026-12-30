@@ -5,6 +5,7 @@ import { isInApp } from './anchor';
 import Button from './Button';
 import Callout from './Callout';
 import Checkbox from './Checkbox';
+import CheckboxGroup from './CheckboxGroup';
 import Dropdown from './Dropdown';
 import { ErrorText } from './field';
 import Input from './Input';
@@ -206,5 +207,70 @@ describe('the components', () => {
     it('keep words normal inside a heavier label, unless asked otherwise', () => {
         expect(renderToStaticMarkup(<Text>a</Text>)).toContain('font-normal');
         expect(renderToStaticMarkup(<Text className="font-medium">a</Text>)).not.toContain('font-normal');
+    });
+
+    it('tick the boxes of a group that its value names', () => {
+        const html = renderToStaticMarkup(
+            <CheckboxGroup label="Show" value={['name']}>
+                <Checkbox value="name" label="name" />
+                <Checkbox value="code" label="code" />
+            </CheckboxGroup>,
+        );
+
+        expect(
+            html
+                .match(
+                    /role="checkbox"[^>]*aria-checked="(true|false)"|aria-checked="(true|false)"[^>]*role="checkbox"/g,
+                )
+                ?.map((box) => box.includes('"true"')),
+        ).toEqual([true, false]);
+        expect(html).toContain('role="group"');
+    });
+
+    it('refuse a choice that cannot be made', () => {
+        const html = renderToStaticMarkup(
+            <Radio.Group variant="segmented" aria-label="Which" value="a">
+                <Radio value="b" label="Bars" disabled />
+            </Radio.Group>,
+        );
+
+        expect(html).toContain('aria-disabled="true"');
+    });
+
+    it('tell a screen reader what a callout is for', () => {
+        expect(renderToStaticMarkup(<Callout role="alert">Wrong</Callout>)).toContain('role="alert"');
+    });
+
+    it('draw a button with nothing but an icon as a square around a larger icon', () => {
+        const Icon = ({ className }: { className?: string }) => <svg className={className} />;
+
+        const alone = renderToStaticMarkup(<Button size="sm" icon={Icon} aria-label="Up" />);
+        expect(alone).toContain('w-8');
+        expect(alone).toContain('px-0');
+        expect(alone).toContain('<svg class="size-5 shrink-0"');
+
+        const worded = renderToStaticMarkup(
+            <Button size="sm" icon={Icon}>
+                Up
+            </Button>,
+        );
+        expect(worded).toContain('px-3');
+        expect(worded).toContain('<svg class="size-4 shrink-0"');
+    });
+
+    it('draw a callout as words alone, on white unless it warns', () => {
+        const plain = renderToStaticMarkup(<Callout heading="Note" text="More" />);
+
+        expect(plain).not.toContain('<svg');
+        expect(plain).toContain('bg-white');
+        expect(renderToStaticMarkup(<Callout variant="warning">Wait</Callout>)).toContain('border-yellow-400');
+    });
+
+    it('write on a callout dark enough to be read', () => {
+        for (const variant of ['success', 'warning'] as const) {
+            const html = renderToStaticMarkup(<Callout variant={variant} heading="Head" text="Body" />);
+
+            expect(html).not.toMatch(/(^|[ "])text-(green|yellow)-[1-6]00/);
+        }
     });
 });

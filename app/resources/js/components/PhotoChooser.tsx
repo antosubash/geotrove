@@ -1,6 +1,6 @@
 /** Finds a photo for a section, in the collections that the author may open. */
 
-import { Button, Input, Text } from '@fluxui-dev/react';
+import { Button, Input, Text } from '@/components/ui';
 import { useEffect, useState } from 'react';
 
 import { t } from '@/lib/i18n';

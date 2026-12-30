@@ -1,6 +1,6 @@
 /** What the editors of maps, stories and dashboards all show around their own parts. */
 
-import { Button, Callout, Input, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Callout, Input, Text, Textarea } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 import type { Saving } from '@/lib/map-draft';
@@ -10,19 +10,23 @@ export function DraftChanged({ state, stopAsking }: { state: Saving['state']; st
     if (state !== 'changed') return null;
 
     return (
-        <Callout variant="danger" role="alert">
+        <Callout
+            variant="danger"
+            role="alert"
+            actions={
+                <Button
+                    onClick={() => {
+                        stopAsking();
+                        window.location.reload();
+                    }}
+                >
+                    {t('Load it again')}
+                </Button>
+            }
+        >
             <Text>
                 {t('This draft has been changed elsewhere since you opened it. Load it again before you go on.')}
             </Text>
-            <Button
-                className="mt-3"
-                onClick={() => {
-                    stopAsking();
-                    window.location.reload();
-                }}
-            >
-                {t('Load it again')}
-            </Button>
         </Callout>
     );
 }

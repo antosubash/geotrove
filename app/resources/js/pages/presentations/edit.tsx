@@ -1,4 +1,4 @@
-import { Badge, Button, Heading, Modal, Text } from '@fluxui-dev/react';
+import { Badge, Button, Heading, Modal, Text } from '@/components/ui';
 import { Form, usePage } from '@inertiajs/react';
 
 import DashboardEditor from '@/components/DashboardEditor';
@@ -84,11 +84,7 @@ export default function Edit(props: Props) {
                         <TakeDown id={presentation.id} isAuthor />
                     </>
                 )}
-                <Modal
-                    trigger={<Button variant="danger">{t('Delete')}</Button>}
-                    aria-label={t('Delete the draft')}
-                    className="w-full max-w-lg"
-                >
+                <Modal trigger={<Button variant="danger">{t('Delete')}</Button>} aria-label={t('Delete the draft')}>
                     <Form action={url} method="delete" className="flex flex-col gap-6">
                         <div className="flex flex-col gap-2">
                             <Heading size="lg" level={2}>

@@ -1,6 +1,6 @@
 /** Where the author of a dashboard makes its one choice for readers: the values, and the column of each table. */
 
-import { Button, Checkbox, Heading, Input, Select, Text } from '@fluxui-dev/react';
+import { Button, Checkbox, Heading, Input, Select, Text } from '@/components/ui';
 import { useState } from 'react';
 
 import type { TableLayer } from '@/lib/chart-editor';

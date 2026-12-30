@@ -1,6 +1,6 @@
 /** Where the author of a story puts its datasets on a map and writes its sections. */
 
-import { Button, Heading, Text } from '@fluxui-dev/react';
+import { Button, Heading, Text } from '@/components/ui';
 import { Head } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
