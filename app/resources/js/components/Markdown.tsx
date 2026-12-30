@@ -3,6 +3,8 @@
 import { Component, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 
+import { isFramed } from '@/lib/reader-requests';
+
 const ALLOWED = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'ul', 'ol', 'li', 'a', 'br'];
 
 /** Only full addresses lead somewhere: not `javascript:`, and no relative one. */
@@ -62,7 +64,12 @@ const components: Components = {
     a: ({ href, children }) =>
         href ? (
             // Not Flux's link, which opens one to this app, such as a download, as a page of it.
-            <a href={href} rel="noreferrer nofollow" className="font-medium text-zinc-800 underline dark:text-white">
+            <a
+                href={href}
+                target={isFramed() ? '_blank' : undefined}
+                rel="noreferrer nofollow"
+                className="font-medium text-zinc-800 underline dark:text-white"
+            >
                 {children}
             </a>
         ) : (

@@ -1,4 +1,5 @@
-//! The map of a public dataset, for other websites. It never matters who asks.
+//! The map of a public dataset, and maps, stories and dashboards for everyone, for other websites. It never matters who
+//! asks.
 
 use laravel::axum::http::Method;
 use laravel::container::Inject;
@@ -10,11 +11,12 @@ use laravel::view::{View, view};
 use serde_json::{Value, json};
 
 use super::{tiles, values as page_values};
-use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion};
+use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Presentation};
 use crate::policies::Visitor;
 use crate::services::language::{self, Language};
 use crate::services::large_files::LargeFiles;
 use crate::services::map;
+use crate::services::presentations;
 use crate::services::stac;
 use crate::services::tiles::Tiles;
 
@@ -25,6 +27,23 @@ struct Wanted {
 
 fn anyone() -> Visitor {
     Visitor::in_browser(None)
+}
+
+/// Puts the frame in the language that its address names, or else in that of the institute.
+pub(super) async fn set_language(request: &Request) -> laravel::Result<()> {
+    let asked = request.query::<Wanted>().await?.lang;
+    let language = match asked.as_deref().and_then(Language::from_code) {
+        Some(language) => language,
+        None => language::of_the_institute().await?,
+    };
+    lang::set_locale(language.code());
+
+    Ok(())
+}
+
+/// The frame, whose script draws what the page holds.
+fn framed(title: &str, page: Value) -> View {
+    view("embed", data! { title => title, page => page.to_string() })
 }
 
 pub async fn show(
@@ -39,12 +58,7 @@ pub async fn show(
     if dataset.kind == DatasetKind::Images {
         return Err(laravel::abort(404));
     }
-    let asked = request.query::<Wanted>().await?.lang;
-    let language = match asked.as_deref().and_then(Language::from_code) {
-        Some(language) => language,
-        None => language::of_the_institute().await?,
-    };
-    lang::set_locale(language.code());
+    set_language(&request).await?;
 
     let newest = DatasetVersion::newest_shown(dataset.id).await?;
     let withdrawn = newest.as_ref().is_some_and(|version| version.withdrawn_at.is_some());
@@ -65,10 +79,33 @@ pub async fn show(
         "withdrawn": withdrawn,
     });
 
-    Ok(view(
-        "embed",
-        data! { title => dataset.title, page => page.to_string() },
-    ))
+    Ok(framed(&dataset.title, page))
+}
+
+/// What is published, as a guest gets it.
+pub async fn presentation(
+    Params(id): Params<Uuid>,
+    tiles: Inject<Tiles>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<View> {
+    let visitor = anyone();
+    let presentation = Presentation::visible_or_own_or_404(&visitor, id).await?;
+    let content = presentations::shown_to(&visitor, &presentation).await?;
+    let content = content.ok_or_else(|| laravel::abort(404))?;
+    set_language(&request).await?;
+
+    let page = json!({
+        "presentation": { "id": presentation.id, "kind": presentation.kind },
+        "title": content.title,
+        "link": format!("{}/presentations/{}", stac::home(), presentation.id),
+        "sources": presentations::sources(&visitor, &content).await?,
+        "maps": presentations::maps(&visitor, &content, &tiles, &files).await?,
+        "photos": presentations::photos(&visitor, &content).await?,
+        "content": content,
+    });
+
+    Ok(framed(&content.title, page))
 }
 
 pub async fn raster(
@@ -94,6 +131,7 @@ pub async fn values(
     files: Inject<LargeFiles>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
+    set_language(&request).await?;
     let asker = format!("network:{}", request.ip_network());
 
     page_values::read(&anyone(), &asker, asked, files, request).await

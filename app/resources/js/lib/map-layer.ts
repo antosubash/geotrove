@@ -11,7 +11,7 @@ import {
 
 import { latestOnly } from '@/lib/latest-only';
 import { layerColour } from '@/lib/layer-colour';
-import { mapRequest } from '@/lib/map-requests';
+import { readerRequest } from '@/lib/reader-requests';
 import { colourOf, layerStyle } from '@/lib/style';
 import type { Only, Look, MapVersion } from '@/lib/dataset-map';
 
@@ -74,7 +74,7 @@ export function createLayer(
     const scheme = `tiles${++schemes}`;
 
     addProtocol(scheme, async ({ url }, abort) => {
-        const response = await mapRequest(url.slice(`${scheme}://`.length), {
+        const response = await readerRequest(url.slice(`${scheme}://`.length), {
             // Without this, someone who must set up two-step sign-in is led to that page instead of being told.
             headers: { accept: 'application/json' },
             // The changes of a raster wait for one another, so none waits for ever for a tile.

@@ -10,6 +10,7 @@ import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
 import type { ContentTile } from '@/lib/map-draft';
 import { mapLayers, type ContentLayer, type PhotoAbout, type PresentationKind, type Source } from '@/lib/presentation';
+import { isFramed } from '@/lib/reader-requests';
 import type { ReadSection } from '@/lib/story';
 
 export interface BodyProps {
@@ -65,7 +66,13 @@ export default function PresentationBody({ readAt, kind, content, sources, maps,
                         {sources.map((source) => (
                             <li key={source.version_id}>
                                 <Text className="wrap-anywhere">
-                                    <Link href={`/datasets/${source.dataset_id}`}>{source.title}</Link>
+                                    <Link
+                                        href={`/datasets/${source.dataset_id}`}
+                                        // The page of a dataset cannot be framed.
+                                        {...(isFramed() && { target: '_blank', rel: 'noopener' })}
+                                    >
+                                        {source.title}
+                                    </Link>
                                     {' · '}
                                     {t('Version :number', { number: source.number })}
                                     {' · '}

@@ -14,7 +14,8 @@ use crate::policies::Visitor;
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
 use crate::services::{
-    presentation_checks, presentation_newer, presentation_reach, presentations, projects, publishing, reviews, showcase,
+    presentation_checks, presentation_newer, presentation_reach, presentations, projects, publishing, reviews,
+    showcase, stac,
 };
 use crate::settings::Reviewers;
 use crate::validation::Storable;
@@ -134,9 +135,11 @@ pub async fn show(
     let is_author = has(&presentation, Presentation::written_by(&visitor)).await?;
     let can_take_down = has(&presentation, Presentation::taken_down_by(&visitor)).await?;
     let everyone = Visitor::in_browser(None);
-    if has(&presentation, Presentation::visible_to(&everyone)).await? {
+    let for_everyone = has(&presentation, Presentation::visible_to(&everyone)).await?;
+    if for_everyone {
         shared_links::name(&content.title, &content.summary);
     }
+    let embed = for_everyone.then(|| format!("{}/embed/presentations/{}", stac::home(), presentation.id));
 
     Ok(inertia::render(
         "presentations/show",
@@ -155,6 +158,7 @@ pub async fn show(
             photos,
             is_author,
             can_take_down,
+            embed,
             // The author can change that: everyone could see the project, but not this.
             "review" => if is_author { reviews::last_of_presentation(&presentation).await? } else { None },
             "waits_for_everyone" => is_author && publishing::waits_for_everyone(&presentation).await?,

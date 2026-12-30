@@ -1,6 +1,7 @@
 import { csrfToken } from '@/lib/csrf';
 import type { Answer, ChartPart } from '@/lib/chart';
 import { t } from '@/lib/i18n';
+import { readerRequest } from '@/lib/reader-requests';
 
 /** `two-step` if the reader first has to set up two-step sign-in, or else what to tell them. */
 export type Asked = { answer: Answer } | { failure: string };
@@ -21,7 +22,7 @@ export async function answerTo(
     const query = choice == null ? '' : `?choice=${encodeURIComponent(choice)}`;
     const ask = () =>
         readAt
-            ? fetch(`${readAt}/charts/${chart.id}${query}`, {
+            ? readerRequest(`${readAt}/charts/${chart.id}${query}`, {
                   headers: { Accept: 'application/json' },
                   signal,
               })
