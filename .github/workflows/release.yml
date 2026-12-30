@@ -24,6 +24,7 @@ on:
       - .github/workflows/release.yml
       - .github/scripts/next-version*.sh
       - .github/scripts/set-version.sh
+      - .github/scripts/earlier-release*.sh
       - .github/scripts/commit-version.sh
       - docker-compose.images.yml
       - crates/cli/**
@@ -58,6 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - run: bash .github/scripts/next-version.test.sh
+      - run: bash .github/scripts/earlier-release.test.sh
       - name: Choose the version
         id: next
         env:
@@ -66,16 +68,18 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
         run: |
           tags=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||')
-          previous=$(bash .github/scripts/next-version.sh latest <<< "$tags")
-          version=$(bash .github/scripts/next-version.sh "$BUMP" "$CUSTOM" <<< "$tags")
-          # "Re-run all jobs" after a release was tagged would choose the number after it, and publish
-          # the same code twice. The tag of a release is a commit on top of the one it was built from.
-          if [ "$PUBLISH" = true ] && [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -n "$previous" ]; then
-            git fetch --quiet --depth=2 origin "refs/tags/$previous"
-            if [ "$(git rev-parse FETCH_HEAD^)" = "$GITHUB_SHA" ]; then
-              echo "This commit is tagged $previous already. Re-run the failed jobs only, or start a new run."
-              exit 1
-            fi
+          # A re-run of a publish whose commit is tagged already finishes that release, and never makes a
+          # second one of the same code. The steps of `publish` leave what is there.
+          earlier=''
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -n "$tags" ]; then
+            git fetch --quiet --depth=2 origin '+refs/tags/v*:refs/tags/v*'
+            earlier=$(bash .github/scripts/earlier-release.sh "$GITHUB_SHA")
+          fi
+          if [ -n "$earlier" ]; then
+            read -r version previous <<< "$earlier"
+          else
+            previous=$(bash .github/scripts/next-version.sh latest <<< "$tags")
+            version=$(bash .github/scripts/next-version.sh "$BUMP" "$CUSTOM" <<< "$tags")
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
