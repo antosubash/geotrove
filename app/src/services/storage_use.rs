@@ -200,8 +200,10 @@ fn original_bytes() -> Expr {
 fn versions() -> Builder {
     let ready = Status::Ready;
     let original = original_bytes();
+    // As with originals, a file that an earlier version has too is kept once.
+    let own = db::raw!("sum(size_bytes) filter (where key like 'attachments/' || version_id || '/%')");
     let attached = db::table("attachments")
-        .select(("version_id", db::raw!("sum(size_bytes)").alias("bytes")))
+        .select(("version_id", own.alias("bytes")))
         .group_by(["version_id"]);
 
     db::table("dataset_versions")

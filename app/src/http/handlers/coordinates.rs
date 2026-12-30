@@ -11,7 +11,7 @@ use laravel::validation::invalid;
 use crate::models::{Dataset, DatasetVersion, Kind, PointsFrom, Status, User};
 use crate::policies::Visitor;
 use crate::services::fair_queue::{self, Work};
-use crate::services::storage_use;
+use crate::services::{imports, storage_use};
 use crate::validation::Storable;
 
 #[laravel::input]
@@ -79,7 +79,7 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             // Its file is kept once, but each version has a map of its own, about as large as the one before.
             let needed = version.derived_bytes.unwrap_or(0).unsigned_abs();
             storage_use::make_room(dataset.owner_id, visitor.account(), needed, "longitude_column").await?;
-            create!(DatasetVersion {
+            let next = create!(DatasetVersion {
                 dataset_id: version.dataset_id,
                 number: newest.number + 1,
                 kind: Kind::Vector,
@@ -92,8 +92,9 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
                 // Who has to release the file does not change with what is made from it.
                 needs_release: version.needs_release,
             })
-            .await?
-            .id
+            .await?;
+            imports::keep_attachments(version.id, next.id).await?;
+            next.id
         } else {
             update!(version {
                 status: Status::Converting,
