@@ -28,6 +28,9 @@ import {
     withKind,
     withAcross,
     columnsBetween,
+    firstAcross,
+    inColumn,
+    MOST_ACROSS,
     withMeasure,
     withOrder,
     withFilters,
@@ -110,9 +113,8 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
                     label={t('Where the points of the line are')}
                     value={question.across ? 'across' : 'column'}
                     onValueChange={(value) => {
-                        const numbers = columns.filter(isNumeric).map(({ name }) => name);
                         const first = columns.find((column) => canGroup('line', column));
-                        if (value === 'across') change(withAcross(question, numbers));
+                        if (value === 'across') change(withAcross(question, firstAcross(columns)));
                         else if (first) change(inColumn(question, first));
                     }}
                 >
@@ -194,13 +196,6 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
 
 const CALCULATIONS: Calculation[] = ['sum', 'mean', 'min', 'max', 'count'];
 
-/** A line along the values of one column, from one across several. */
-function inColumn(question: Question, column: Column): Question {
-    const { across: _, ...rest } = question;
-
-    return { ...withGroup(rest, column), in_order: true };
-}
-
 /** What is calculated on each column, and from which column to which. */
 function Across({
     question,
@@ -214,7 +209,8 @@ function Across({
     const across = question.across!;
     const numbers = columns.filter(isNumeric);
     const [first, last] = [across.columns[0], across.columns.at(-1)];
-    const between = (one: string, other: string) => onChange(withAcross(question, columnsBetween(columns, one, other)));
+    const between = (picked: string, other: string) =>
+        onChange(withAcross(question, columnsBetween(columns, picked, other)));
 
     return (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -239,8 +235,11 @@ function Across({
                 label={t('To column')}
                 columns={numbers}
                 value={last}
-                onChange={({ name }) => between(first ?? name, name)}
+                onChange={({ name }) => between(name, first ?? name)}
             />
+            {across.columns.length >= MOST_ACROSS && (
+                <Text size="sm">{t('A line takes at most :most columns.', { most: MOST_ACROSS })}</Text>
+            )}
         </div>
     );
 }

@@ -181,6 +181,14 @@ fn columns_named_by_whole_numbers_become_numbers() {
         .map(|group| (group.values[0].clone(), group.summaries[0].clone()))
         .collect();
     assert_eq!(found, [(json!(2000), json!(7)), (json!(2001), json!(1))]);
+
+    let nothing = written
+        .summary(json!({
+            "across": { "of": "count", "columns": ["2000"] },
+            "filters": [filter("2000", "more_than", json!(100))],
+        }))
+        .unwrap();
+    assert_eq!((nothing.fitting, nothing.group_count, nothing.groups.len()), (0, 0, 0));
 }
 
 #[test]

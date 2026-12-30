@@ -27,23 +27,62 @@ export const USUAL_BARS = 20;
 export const isNumeric = ({ type }: Column) => type === 'integer' || type === 'number';
 
 /** As the server has it. */
-const MOST_ACROSS = 200;
+export const MOST_ACROSS = 200;
 
-/** The columns of numbers that are named after a year, such as `1990` or `y1990`, if they look like a series. */
+/** What the name of a column has before its year, such as `pop_` of `pop_1990`, if it ends in one. */
+const seriesOf = (name: string) => /^([A-Za-z_ ]{0,8})(1[6-9]|2[01])\d\d$/.exec(name)?.[1];
+
+/** The latest columns of numbers that are named after a year, of the largest series with at least three of them. */
 function yearColumns(columns: Column[]): string[] {
-    const years = columns.filter(
-        (column) => isNumeric(column) && /^[A-Za-z_ ]{0,8}(1[6-9]|2[01])\d\d$/.test(column.name),
-    );
+    const series = new Map<string, string[]>();
+    for (const column of columns.filter(isNumeric)) {
+        const before = seriesOf(column.name);
+        if (before !== undefined) series.set(before, [...(series.get(before) ?? []), column.name]);
+    }
+    const longest = [...series.values()].sort((a, b) => b.length - a.length)[0] ?? [];
 
-    return years.length >= 3 ? years.slice(0, MOST_ACROSS).map(({ name }) => name) : [];
+    return longest.length >= 3 ? longest.slice(-MOST_ACROSS) : [];
 }
 
-/** The columns of numbers from one to another, in the order of the file. */
-export function columnsBetween(columns: Column[], one: string, other: string): string[] {
-    const names = columns.filter(isNumeric).map(({ name }) => name);
-    const [from, to] = [names.indexOf(one), names.indexOf(other)].sort((a, b) => a - b);
+/** What a line across columns takes without a choice by its author. */
+export function firstAcross(columns: Column[]): string[] {
+    const years = yearColumns(columns);
 
-    return names.slice(Math.max(from!, 0), to! + 1).slice(0, MOST_ACROSS);
+    return years.length > 0
+        ? years
+        : columns
+              .filter(isNumeric)
+              .slice(0, MOST_ACROSS)
+              .map(({ name }) => name);
+}
+
+/**
+ * The columns of numbers from the one that was just picked to the other end, in the order of the file. Between two years
+ * of one series, only those of the series count. If there are too many, the other end moves.
+ */
+export function columnsBetween(columns: Column[], picked: string, other: string): string[] {
+    const series = seriesOf(picked);
+    const one = series !== undefined && seriesOf(other) === series;
+    const names = columns
+        .filter(isNumeric)
+        .map(({ name }) => name)
+        .filter((name) => !one || seriesOf(name) === series);
+    const from = names.indexOf(picked);
+    if (from < 0) return [];
+    const to = names.indexOf(other);
+
+    if (to < 0) return [picked];
+
+    return from <= to
+        ? names.slice(from, Math.min(to + 1, from + MOST_ACROSS))
+        : names.slice(Math.max(to, from - MOST_ACROSS + 1), from + 1);
+}
+
+/** A line along the values of one column, from one across several. */
+export function inColumn(question: Question, column: Column): Question {
+    const { across: _, ...rest } = question;
+
+    return { ...withGroup(rest, column), in_order: true };
 }
 
 /** A line with a point for each of these columns, which keeps the filters and, if it can, what was calculated. */

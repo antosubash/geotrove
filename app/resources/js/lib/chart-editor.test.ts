@@ -11,6 +11,7 @@ import {
     withStep,
     type Column,
     columnsBetween,
+    inColumn,
 } from './chart-editor';
 
 const columns: Column[] = [
@@ -121,5 +122,29 @@ describe('a line across several columns', () => {
         const mixed = [column('a'), column('note', 'text'), column('b'), column('c')];
         expect(columnsBetween(mixed, 'c', 'a')).toEqual(['a', 'b', 'c']);
         expect(columnsBetween(mixed, 'b', 'b')).toEqual(['b']);
+    });
+
+    it('keeps one series apart from another', () => {
+        const two = [1990, 2000, 2010].flatMap((year) => [column(`pop_${year}`), column(`gdp_${year}`)]);
+        two.push(column('pop_2020'), column('id'));
+        const pop = ['pop_1990', 'pop_2000', 'pop_2010', 'pop_2020'];
+        expect(withKind({ layer: 1 }, 'line', two).across?.columns).toEqual(pop);
+        expect(columnsBetween(two, 'pop_2000', 'pop_2020')).toEqual(pop.slice(1));
+    });
+
+    it('takes the latest years, and moves the other end when the picked one needs it', () => {
+        const long = Array.from({ length: 301 }, (_, index) => column(String(1800 + index)));
+        const chosen = withKind({ layer: 1 }, 'line', long).across!.columns;
+        expect([chosen.length, chosen[0], chosen.at(-1)]).toEqual([200, '1901', '2100']);
+        const early = columnsBetween(long, '1800', '2100');
+        expect([early[0], early.at(-1)]).toEqual(['1800', '1999']);
+        const late = columnsBetween(long, '2050', '1800');
+        expect([late[0], late.at(-1)]).toEqual(['1851', '2050']);
+    });
+
+    it('goes back to the values of one column', () => {
+        const back = inColumn(withKind({ layer: 1 }, 'line', wide), column('1990'));
+        expect(back).not.toHaveProperty('across');
+        expect(back).toMatchObject({ group_by: ['1990'], in_order: true });
     });
 });

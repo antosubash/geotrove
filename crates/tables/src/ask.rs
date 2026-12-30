@@ -73,8 +73,8 @@ pub struct SummaryAsked {
     pub across: Option<Across>,
 }
 
-/// One calculation on each of several columns. The value of a group is the name of its column, or a number if all these
-/// names are whole numbers.
+/// One calculation on each of several columns. The value of a group is the name of its column. If all these names are
+/// whole numbers, they are numbers instead, and the lowest comes first.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Across {

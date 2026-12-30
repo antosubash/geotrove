@@ -298,7 +298,7 @@ fn can_be_drawn(kind: Option<TileKind>, question: &SummaryAsked) -> bool {
 
 fn no_chart() -> String {
     lang::get!(
-        "A chart shows one result: as a number without groups, or as bars or a line for the groups of one column. Those of a line come in their own order."
+        "A chart shows one result: as a number without groups, or as bars or a line for the groups of one column. Those of a line come in their own order. A line can instead run across several columns, with `across`."
     )
 }
 

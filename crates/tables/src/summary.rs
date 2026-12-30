@@ -123,27 +123,44 @@ impl<S: Source> Table<S> {
             let field = format!("across.columns.{number}");
             summed.push(self.summed(field, across.of, column, &mut read)?);
         }
-        let all = self.sum_up(filters, Vec::new(), summed, &read)?.answer(Order::Own, 1)?;
+        let summing = self.sum_up(filters, Vec::new(), summed, &read);
+        let all = summing
+            .and_then(|summing| summing.answer(Order::Own, 1))
+            .map_err(|error| match error {
+                // What goes wrong in a column is named as the question names it.
+                TableError::Refused { field, message } => {
+                    refused(field.replacen("summaries", "across.columns", 1), message)
+                }
+                other => other,
+            })?;
 
+        let results = all.groups.into_iter().next().map(|group| group.summaries);
         let numbers: Option<Vec<i64>> = across.columns.iter().map(|name| name.parse().ok()).collect();
-        let values: Vec<Value> = match numbers {
-            Some(numbers) => numbers.into_iter().map(Value::from).collect(),
+        let values: Vec<Value> = match &numbers {
+            Some(numbers) => numbers.iter().copied().map(Value::from).collect(),
             None => across.columns.iter().cloned().map(Value::from).collect(),
         };
-        let together = all.groups.into_iter().next();
-        let (rows, results) = together.map_or_else(Default::default, |group| (group.rows, group.summaries));
+        let mut groups: Vec<Group> = values
+            .into_iter()
+            .zip(results.unwrap_or_default())
+            .map(|(value, result)| Group {
+                values: vec![value],
+                rows: all.fitting,
+                summaries: vec![result],
+            })
+            .collect();
+        // Numbers have a place on a line of their own, whatever order they were named in.
+        if numbers.is_some() {
+            groups.sort_by_key(|group| group.values[0].as_i64());
+        }
+        // As with groups of rows: without a row that fits there is nothing to show.
+        if all.fitting == 0 {
+            groups.clear();
+        }
         Ok(Summaries {
             fitting: all.fitting,
-            group_count: values.len(),
-            groups: values
-                .into_iter()
-                .zip(results)
-                .map(|(value, result)| Group {
-                    values: vec![value],
-                    rows,
-                    summaries: vec![result],
-                })
-                .collect(),
+            group_count: groups.len(),
+            groups,
         })
     }
 
