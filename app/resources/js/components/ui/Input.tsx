@@ -1,0 +1,68 @@
+import { Field } from '@base-ui/react/field';
+import { Input as BaseInput } from '@base-ui/react/input';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/20/solid';
+import { type ComponentProps, type ReactNode, useState } from 'react';
+
+import { t } from '@/lib/i18n';
+
+import { cx } from './cx';
+import { CONTROL, DESCRIPTION, ErrorText, LABEL, useError } from './field';
+
+type Props = ComponentProps<typeof BaseInput> & {
+    label?: ReactNode;
+    description?: ReactNode;
+    error?: string;
+    variant?: 'outline' | 'filled';
+    /** Adds a button that shows and hides a password. */
+    viewable?: boolean;
+    className?: string;
+};
+
+export default function Input({
+    label,
+    description,
+    error,
+    variant = 'outline',
+    viewable,
+    className,
+    type,
+    ...props
+}: Props) {
+    const message = useError(props.name, error);
+    const [shown, setShown] = useState(false);
+    const Eye = shown ? EyeSlashIcon : EyeIcon;
+
+    return (
+        <Field.Root invalid={Boolean(message)} className={cx('flex w-full min-w-0 flex-col gap-3', className)}>
+            {label && <Field.Label className={LABEL}>{label}</Field.Label>}
+            {description && <Field.Description className={cx(DESCRIPTION, '-mt-1')}>{description}</Field.Description>}
+            <div className="relative">
+                <BaseInput
+                    type={viewable && shown ? 'text' : type}
+                    className={cx(
+                        CONTROL,
+                        variant === 'filled' && 'border-0 bg-zinc-800/5 shadow-none dark:bg-white/10',
+                        viewable && 'pr-10',
+                    )}
+                    {...props}
+                />
+                {viewable && (
+                    <button
+                        type="button"
+                        aria-label={t('Toggle password visibility')}
+                        aria-pressed={shown}
+                        onClick={() => setShown(!shown)}
+                        className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-zinc-500 hover:text-zinc-800 dark:text-white/70 dark:hover:text-white"
+                    >
+                        <Eye aria-hidden="true" className="size-5" />
+                    </button>
+                )}
+            </div>
+            {message && (
+                <Field.Error match>
+                    <ErrorText>{message}</ErrorText>
+                </Field.Error>
+            )}
+        </Field.Root>
+    );
+}

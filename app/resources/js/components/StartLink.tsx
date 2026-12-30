@@ -1,4 +1,4 @@
-import { Brand } from '@fluxui-dev/react';
+import { Brand } from '@/components/ui';
 import { usePage } from '@inertiajs/react';
 
 import Institute from '@/components/Institute';
@@ -11,13 +11,7 @@ export default function StartLink() {
 
     return (
         <div className="flex max-w-full flex-col items-center gap-4">
-            <Brand
-                href="/"
-                name={name ?? 'Geotrove'}
-                logo={<Mark className="size-8" />}
-                logoClassName="size-8 rounded-none"
-                className="me-0 [--text-sm:1.5rem]"
-            />
+            <Brand href="/" name={name ?? 'Geotrove'} logo={<Mark className="size-8" />} className="text-2xl" />
             <Institute className="max-w-xs items-center text-center" />
         </div>
     );
