@@ -1,4 +1,4 @@
-import { Button, Callout, Checkbox, Input, Link, Separator } from '@fluxui-dev/react';
+import { Button, Callout, Checkbox, Input, Link, Separator } from '@/components/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import Status from '@/components/Status';

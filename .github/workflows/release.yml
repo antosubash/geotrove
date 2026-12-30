@@ -1,0 +1,277 @@
+name: Release
+
+# Builds what a release holds: the images of the app and of the converter, and the command line tool.
+# Nothing is published unless the maintainer starts this workflow on `main` and ticks `publish`: no
+# push and no tag starts it. Without the tick, it builds and tests everything and stops.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Next version
+        type: choice
+        options: [patch, minor, major, custom]
+        default: patch
+      version:
+        description: Version such as 0.2.0, only with "custom"
+        type: string
+      publish:
+        description: Publish the release (without it, only build and test)
+        type: boolean
+        default: false
+  # A change to how releases are made is tried out. It cannot publish.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/next-version*.sh
+      - .github/scripts/set-version.sh
+      - .github/scripts/earlier-release*.sh
+      - .github/scripts/commit-version.sh
+      - docker-compose.images.yml
+      - crates/cli/**
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+env:
+  REPOSITORY: ghcr.io/antosubash/geotrove
+
+# Bash by name turns on `pipefail`. Without it, a failed `git ls-remote` would read as "no release yet".
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Choose the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      previous: ${{ steps.next.outputs.previous }}
+    steps:
+      - name: Check that this may be published
+        if: inputs.publish && github.ref != 'refs/heads/main'
+        run: |
+          echo "Only main can be published"
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/next-version.test.sh
+      - run: bash .github/scripts/earlier-release.test.sh
+      - name: Choose the version
+        id: next
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+          CUSTOM: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          tags=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||')
+          # A re-run of a publish whose commit is tagged already finishes that release, and never makes a
+          # second one of the same code. The steps of `publish` leave what is there.
+          earlier=''
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -n "$tags" ]; then
+            git fetch --quiet --depth=2 origin '+refs/tags/v*:refs/tags/v*'
+            earlier=$(bash .github/scripts/earlier-release.sh "$GITHUB_SHA")
+          fi
+          if [ -n "$earlier" ]; then
+            read -r version previous <<< "$earlier"
+          else
+            previous=$(bash .github/scripts/next-version.sh latest <<< "$tags")
+            version=$(bash .github/scripts/next-version.sh "$BUMP" "$CUSTOM" <<< "$tags")
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          if [ "$PUBLISH" = true ]; then
+            echo "This run publishes $version, if everything passes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "Nothing is published. With **publish** ticked, this run would publish $version:"
+              echo "- the tag v$version and a GitHub release with the command line tool"
+              echo "- $REPOSITORY-app:$version and $REPOSITORY-convert:$version"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  images:
+    name: Build and start the images
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      COMPOSE_FILE: docker-compose.yml:docker-compose.images.yml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set the version
+        run: bash .github/scripts/commit-version.sh "$VERSION"
+      - name: Build the images
+        run: |
+          COMPOSE_FILE=docker-compose.yml APP_KEY=x DB_PASSWORD=x STORAGE_SECRET_KEY=x docker compose build
+          # So that whoever runs an image can get the Compose files that belong to it.
+          revision=$(git rev-parse HEAD)
+          for image in geotrove-app geotrove-convert; do
+            echo "FROM $image" | docker build --label "org.opencontainers.image.revision=$revision" \
+              --label "org.opencontainers.image.version=$VERSION" -t "$image" -
+          done
+      - name: Start the system from them
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          cp .env.example .env
+          sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
+          sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
+          sed -i "s|^STORAGE_SECRET_KEY=.*|STORAGE_SECRET_KEY=$(openssl rand -hex 24)|" .env
+          echo "GEOTROVE_VERSION=built" >> .env
+          for image in app convert; do docker tag "geotrove-$image" "$REPOSITORY-$image:built"; done
+          docker compose up -d --wait --no-build
+          bash tests/e2e/network.sh
+          bash tests/e2e/convert.sh
+          bash tests/e2e/cover.sh
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Keep the tested images for publishing
+        if: inputs.publish
+        run: docker save geotrove-app geotrove-convert | gzip > images.tar.gz
+      - uses: actions/upload-artifact@v7
+        if: inputs.publish
+        with:
+          name: images
+          path: images.tar.gz
+          retention-days: 14
+
+  cli:
+    name: Command line tool for ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu runners, so that the program also starts on older systems.
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { runner: macos-15, target: aarch64-apple-darwin }
+          - { runner: macos-15, target: x86_64-apple-darwin }
+          - { runner: windows-2025, target: x86_64-pc-windows-msvc }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Set the version
+        run: bash .github/scripts/set-version.sh "$VERSION"
+      - name: Build
+        run: cargo build --release --locked -p geotrove-cli --target "$TARGET"
+      - name: Pack it
+        run: |
+          name=geotrove-cli-$VERSION-$TARGET
+          mkdir -p "dist/$name"
+          cp LICENSE docs/cli.md "dist/$name/"
+          cp "target/$TARGET/release/geotrove$([[ $TARGET == *windows* ]] && echo .exe || true)" "dist/$name/"
+          cd dist
+          if [[ $TARGET == *windows* ]]; then 7z a "$name.zip" "$name"; else tar -czf "$name.tar.gz" "$name"; fi
+      # The Intel program on macOS runs through Rosetta here.
+      - name: Check that it starts and names the version
+        run: |
+          out=$("target/$TARGET/release/geotrove" --version | tr -d '\r')
+          [ "$out" = "geotrove $VERSION" ] || { echo "It says: $out"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: inputs.publish
+        with:
+          name: cli-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          retention-days: 14
+
+  publish:
+    name: Publish
+    needs: [version, images, cli]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # A required reviewer on this environment, in the repository's settings, makes each publish wait.
+    environment: release
+    # Two runs at once could both find a version free.
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PREVIOUS: ${{ needs.version.outputs.previous }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      # A published version never changes. Every step below leaves what an earlier try of this same
+      # commit has published, so that "Re-run failed jobs" finishes a release.
+      - name: Make the commit of the release
+        run: |
+          bash .github/scripts/commit-version.sh "$VERSION"
+          tagged=$(git ls-remote origin "refs/tags/v$VERSION" | cut -f1)
+          [ -z "$tagged" ] || [ "$tagged" = "$(git rev-parse HEAD)" ] ||
+            { echo "v$VERSION is another commit already. Start a new run."; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/artifacts
+      - name: Sign in to the registry
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the images
+        run: |
+          docker load < "$RUNNER_TEMP/artifacts/images/images.tar.gz"
+          revision=$(git rev-parse HEAD)
+          # Both the list of versions and the registry are asked, because either one can fail, and a
+          # 404 can also mean that the token may not look.
+          for image in app convert; do
+            exists=false
+            if docker manifest inspect "$REPOSITORY-$image:$VERSION" > /dev/null 2>&1; then exists=true; fi
+            if tags=$(gh api --paginate "users/$GITHUB_REPOSITORY_OWNER/packages/container/geotrove-$image/versions" \
+              --jq '.[].metadata.container.tags[]' 2> error.log); then
+              if grep -qxF "$VERSION" <<< "$tags"; then exists=true; fi
+            elif ! grep -q 'HTTP 404' error.log; then
+              cat error.log
+              exit 1
+            fi
+            if [ "$exists" = false ]; then
+              docker tag "geotrove-$image" "$REPOSITORY-$image:$VERSION"
+              docker push "$REPOSITORY-$image:$VERSION"
+              continue
+            fi
+            # Pulling under its full name leaves the loaded `geotrove-$image` as it is.
+            docker pull "$REPOSITORY-$image:$VERSION"
+            found=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$REPOSITORY-$image:$VERSION")
+            [ "$found" = "$revision" ] || { echo "$image $VERSION is published already, from another commit. Choose \"custom\" and a higher number."; exit 1; }
+          done
+      - name: Tag the release
+        run: git push origin "$(git rev-parse HEAD):refs/tags/v$VERSION"
+      - name: Make the GitHub release
+        run: |
+          # A published release is left as it is. One that is still a draft was cut off while its
+          # files were uploaded, and is made again.
+          draft=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"v$VERSION\") | .draft")
+          if [ "$draft" = false ]; then
+            echo "$VERSION was published by an earlier try" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$draft" = true ]; then gh release delete "v$VERSION" --yes; fi
+          mkdir files
+          cp "$RUNNER_TEMP"/artifacts/cli-*/* files/
+          (cd files && sha256sum -- * > SHA256SUMS)
+          # The first release has no earlier one to list the changes since.
+          since=()
+          if [ -n "$PREVIOUS" ]; then since=(--generate-notes --notes-start-tag "$PREVIOUS"); fi
+          gh release create "v$VERSION" files/* --verify-tag --title "Geotrove $VERSION" \
+            --notes "$(cat .github/release-notes.md)" "${since[@]}"
+          echo "Published $VERSION" >> "$GITHUB_STEP_SUMMARY"

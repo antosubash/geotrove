@@ -1,4 +1,4 @@
-import { Heading, Link, Text } from '@fluxui-dev/react';
+import { Heading, Link, Text } from '@/components/ui';
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 

@@ -1,4 +1,4 @@
-import { Button, Link } from '@fluxui-dev/react';
+import { Button, Link } from '@/components/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import Status from '@/components/Status';

@@ -1,4 +1,4 @@
-import { Badge, Button, Callout, Heading, Input, Radio, Select, Separator, Switch, Text } from '@fluxui-dev/react';
+import { Badge, Button, Callout, Heading, Input, Radio, Select, Separator, Switch, Text } from '@/components/ui';
 import { Form, Head, router, useHttp, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 

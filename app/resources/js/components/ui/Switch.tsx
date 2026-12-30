@@ -1,0 +1,44 @@
+import { Switch as BaseSwitch } from '@base-ui/react/switch';
+import { type ComponentProps, type ReactNode, useId } from 'react';
+
+import { cx } from './cx';
+import { DESCRIPTION, LABEL } from './field';
+
+type Props = Omit<ComponentProps<typeof BaseSwitch.Root>, 'className'> & {
+    label: ReactNode;
+    description?: ReactNode;
+    /** `start` puts the switch before its label, `end` at the far side of the line. */
+    align?: 'start' | 'end';
+    className?: string;
+};
+
+export default function Switch({ label, description, align = 'end', className, ...props }: Props) {
+    const id = useId();
+
+    return (
+        <div className={cx('flex items-start gap-3', className)}>
+            <BaseSwitch.Root
+                id={id}
+                aria-labelledby={`${id}-label`}
+                aria-describedby={description ? `${id}-description` : undefined}
+                className={cx(
+                    'relative h-5 w-8 shrink-0 cursor-pointer rounded-full bg-zinc-800/15 transition-colors data-checked:bg-accent dark:bg-white/20 dark:data-checked:bg-accent',
+                    align === 'end' && 'order-last ml-auto',
+                )}
+                {...props}
+            >
+                <BaseSwitch.Thumb className="block size-3.5 translate-x-[0.1875rem] translate-y-[0.1875rem] rounded-full bg-white transition-transform data-checked:translate-x-[0.9375rem] data-checked:bg-accent-foreground" />
+            </BaseSwitch.Root>
+            <div className="flex flex-col gap-3">
+                <label id={`${id}-label`} htmlFor={id} className={cx(LABEL, 'cursor-pointer')}>
+                    {label}
+                </label>
+                {description && (
+                    <p id={`${id}-description`} className={cx(DESCRIPTION, '-mt-1')}>
+                        {description}
+                    </p>
+                )}
+            </div>
+        </div>
+    );
+}

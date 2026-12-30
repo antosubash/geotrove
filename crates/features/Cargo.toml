@@ -1,6 +1,6 @@
 [package]
 name = "geotrove-features"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -15,7 +15,7 @@ flatgeobuf = { version = "7.2", default-features = false }
 # Whether a shape really meets a box, not only the box around it.
 geo = { version = "0.34", default-features = false }
 serde = { version = "1", features = ["derive"] }
-geotrove-tables = { version = "0.1.0", path = "../tables" }
+geotrove-tables = { path = "../tables" }
 geozero = { version = "0.15.1", default-features = false, features = ["with-geo", "with-geojson"] }
 serde_json = "1"
 thiserror = "2"

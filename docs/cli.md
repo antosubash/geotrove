@@ -4,7 +4,19 @@
 
 ## Install
 
-There is no release yet. With Rust installed, build it from a copy of this repository:
+Each [release](https://github.com/antosubash/geotrove/releases) has the program for Linux, macOS and Windows. Download the file for your system, unpack it and put `geotrove` into a folder that your shell searches. `SHA256SUMS` beside the files says what each one must hold.
+
+| System | End of the file name |
+| --- | --- |
+| Linux, Intel or AMD | `x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, ARM | `aarch64-unknown-linux-gnu.tar.gz` |
+| Mac with Apple silicon | `aarch64-apple-darwin.tar.gz` |
+| Mac with Intel | `x86_64-apple-darwin.tar.gz` |
+| Windows | `x86_64-pc-windows-msvc.zip` |
+
+The programs are not signed, so macOS and Windows may warn before they first start one.
+
+If the page lists no release, or for another system, install Rust and build it from a copy of this repository:
 
 ```sh
 cargo install --path crates/cli --locked

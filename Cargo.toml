@@ -3,6 +3,8 @@ resolver = "3"
 members = ["app", "crates/cli", "crates/features", "crates/tables", "crates/tiles", "services/convert"]
 
 [workspace.package]
+# A release writes its own version here: .github/scripts/set-version.sh.
+version = "0.0.0"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"

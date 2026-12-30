@@ -12,7 +12,7 @@ Say what someone could see or do that they should not, how to repeat it, and whi
 
 ## What to expect
 
-Geotrove is an early experiment with no release yet, so fixes go to `main` only. There is no reward for reports, and no promised time for an answer.
+Geotrove is an early experiment, so fixes go to `main` only and reach a release with the next one. There is no reward for reports, and no promised time for an answer.
 
 ## What counts
 

@@ -60,7 +60,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Python, R, QGIS and other programs find datasets by place and time through [STAC](docs/api.md#find-datasets-with-stac).
 - QGIS and other map programs [show maps](docs/api.md#show-maps-in-qgis), rasters with their saved style, private ones with a token.
 - QGIS and other programs open a vector file with its attributes through [OGC API Features](docs/api.md#open-vector-files-with-ogc-api-features), a private one with a token.
-- A dataset page shows the address for QGIS and other programs, with the steps. The [guide](docs/guide.md#qgis-and-other-programs) says more, also for Python and R.
+- A dataset page shows the address for QGIS and other programs, with the steps. The [guide](docs/guide/tools.md#qgis-and-other-programs) says more, also for Python and R.
 - [`geotrove`](docs/cli.md) does the same from a command line.
 - Scripts make, change and publish maps, stories and dashboards through [the API](docs/api.md#maps-stories-and-dashboards) and the command line.
 - AI assistants can also read through an MCP server at `/mcp`, and create and edit datasets there that nobody else can find or open.
@@ -176,7 +176,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - No `unwrap` or `expect` on anything that comes from a request, a file or the network. Decoding and other heavy work runs in `spawn_blocking`.
 - Laravel here is the Rust framework, not PHP. It is in beta and changes fast, so do not write it from memory: read the guides of the pinned version, which ship in the `laravel-rust` crate under `docs/`. Short guides to common tasks are in `app/.agents/skills/`.
 - Use what Laravel offers before writing your own. Check input with `#[laravel::input]` structs. Send slow work to the queue. Take the time from `laravel::now()`.
-- Build pages from Flux for React components before writing your own.
+- Build pages from the components in `app/resources/js/components/ui` (Base UI and plain HTML) before writing your own. Add no new import of Flux, which is being removed.
 - Every text a person reads can be translated, and has a German text in `app/lang/de.json`: [docs/translations.md](docs/translations.md) says how, and lists the German terms.
 - Every page must work on a phone. [REVIEW.md](REVIEW.md#pages) says how that is checked, so build for it from the start.
 - Upgrade Laravel in a pull request of its own.
@@ -275,7 +275,7 @@ The repository is public. Only issues, comments and pull requests from accounts 
 5. Review any later commit before merging, and update the summary.
 6. Squash merge once the review is clean and the checks are green. For now this needs no approval, also for changes to security, stored data, migrations or CI. The outside security review in the design still comes before any real private data.
 
-Never publish a release without the maintainer's go-ahead. That includes running the workflow `Images` with `publish`.
+Never publish a release without the maintainer's go-ahead. That includes running the workflow `Release` with `publish`. The version in the Cargo files stays `0.0.0`: a release writes its own.
 
 ## Dependencies
 

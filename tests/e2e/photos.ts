@@ -9,11 +9,15 @@ export type Place = [number, number];
 
 type Entry = [tag: number, type: 2 | 3 | 4 | 5, values: string | number[]];
 
-/** A photo per entry, named `photo-001.jpg` and so on. `null` makes one that does not say where it is. */
-export function archiveOf(sample: string, places: (Place | null)[]): { path: string; remove: () => void } {
+/**
+ * A photo per entry, named `photo-001.jpg` and so on, made from the samples in turn. `null` makes one that does not
+ * say where it is.
+ */
+export function archiveOf(sample: string | string[], places: (Place | null)[]): { path: string; remove: () => void } {
     const folder = mkdtempSync(join(tmpdir(), 'geotrove-photos-'));
-    const jpeg = readFileSync(sample);
+    const samples = [sample].flat().map((path) => readFileSync(path));
     const names = places.map((place, index) => {
+        const jpeg = samples[index % samples.length]!;
         const name = `photo-${String(index + 1).padStart(3, '0')}.jpg`;
         // The camera's own data goes right behind the first two bytes, which start every JPEG file.
         const photo = Buffer.concat([jpeg.subarray(0, 2), cameraData(place, index), jpeg.subarray(2)]);
