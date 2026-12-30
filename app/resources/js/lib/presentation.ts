@@ -18,6 +18,8 @@ export interface PresentationEntry {
     kind: PresentationKind;
     title: string;
     summary: string;
+    /** The address of a small picture of its top layer, if it has one. */
+    picture: string | null;
 }
 
 /** A layer as a content holds it. */

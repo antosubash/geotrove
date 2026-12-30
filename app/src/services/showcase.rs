@@ -20,12 +20,16 @@ const ON_A_DATASET: u64 = 20;
 /// The most that the owner of a project chooses from, the newest first.
 const TO_CHOOSE: u64 = 50;
 
+/// `content` is what the visitor gets, so that the address of the picture is of a dataset that they may open.
 fn entry(presentation: &Presentation, content: &Content) -> Value {
+    let top = content.layers.iter().rev().find(|layer| layer.shown);
+
     json!({
         "id": presentation.id,
         "kind": presentation.kind,
         "title": content.title,
         "summary": content.summary,
+        "picture": top.map(|layer| format!("/versions/{}/picture", layer.version_id)),
     })
 }
 

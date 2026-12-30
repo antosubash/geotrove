@@ -84,7 +84,7 @@ export default function Show({
                         <Heading size="lg" level={2} id="presentations">
                             {t('Maps, stories and dashboards')}
                         </Heading>
-                        <PresentationCards presentations={shown} />
+                        <PresentationCards presentations={shown} leads={leading !== null} />
                         <PagesOfList of={presentations} name="shown" />
                     </section>
                 )}

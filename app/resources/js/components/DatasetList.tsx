@@ -1,9 +1,9 @@
 import { Badge, Heading, Text } from '@fluxui-dev/react';
-import { MapIcon } from '@fluxui-dev/react/icons';
 import { Link } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { type DatasetKind, KindIcon } from '@/components/DatasetKindBadge';
+import type { DatasetKind } from '@/components/DatasetKindBadge';
+import MapPicture from '@/components/MapPicture';
 import { msg, t } from '@/lib/i18n';
 import { years } from '@/lib/years';
 
@@ -57,7 +57,7 @@ export default function DatasetList<Listed extends ListedDataset>({
                         onFocus={() => onPoint?.('focus', dataset.id)}
                         onBlur={() => onPoint?.('focus', null)}
                     >
-                        <Picture
+                        <MapPicture
                             key={dataset.picture}
                             src={dataset.picture}
                             kind={dataset.kind}
@@ -95,7 +95,7 @@ export function DatasetTiles({ datasets }: { datasets: ListedDataset[] }) {
             {datasets.map((dataset) => (
                 <li key={dataset.id}>
                     <Link href={`/datasets/${dataset.id}`} className="group flex flex-col gap-1.5 rounded-xl">
-                        <Picture
+                        <MapPicture
                             key={dataset.picture}
                             src={dataset.picture}
                             kind={dataset.kind}
@@ -108,34 +108,5 @@ export function DatasetTiles({ datasets }: { datasets: ListedDataset[] }) {
                 </li>
             ))}
         </ul>
-    );
-}
-
-/** The map of a dataset, or the sign of its type if there is none or it does not come. */
-function Picture({ src, kind, className }: { src: string | null; kind: DatasetKind | null; className: string }) {
-    const [failed, setFailed] = useState(false);
-
-    return (
-        <div
-            className={`grid place-items-center overflow-hidden bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300 ${className}`}
-        >
-            {src && !failed ? (
-                <img
-                    src={src}
-                    // The title beside it says what it is.
-                    alt=""
-                    width={256}
-                    height={256}
-                    loading="lazy"
-                    className="size-full object-cover"
-                    onError={() => setFailed(true)}
-                />
-            ) : kind ? (
-                <KindIcon kind={kind} className="size-7" />
-            ) : (
-                // Nothing in it is ready yet.
-                <MapIcon className="size-7" />
-            )}
-        </div>
     );
 }
