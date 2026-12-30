@@ -310,7 +310,7 @@ function SectionChart({ section, content, sources, tables, tableChoices, onPick,
     return (
         <fieldset className="flex min-w-0 flex-col gap-4">
             <legend className="mb-2 text-sm font-medium text-zinc-800 dark:text-white">{t('Chart')}</legend>
-            {versions.length > 1 || (tables[chart.version_id] && !versions.includes(chart.version_id)) ? (
+            {tables[chart.version_id] && (versions.length > 1 || !versions.includes(chart.version_id)) ? (
                 <Select
                     label={t('Dataset of the chart')}
                     placeholder={t('Choose a dataset')}
