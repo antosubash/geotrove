@@ -1,11 +1,14 @@
 import { Button, Callout, Input, Select, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';
 import NeedsTwoStep from '@/components/NeedsTwoStep';
 import TimeSlider from '@/components/TimeSlider';
 import { BASEMAPS, type BasemapId, basemapOf, DEFAULT_BASEMAP } from '@/lib/basemaps';
+import { useBesideMap } from '@/lib/beside-map';
+import { clearOf } from '@/lib/clear-of';
 import { msg, t } from '@/lib/i18n';
 import type { Ended, Look, MapAt, MapVersion, Ramp } from '@/lib/dataset-map';
 import { fieldsFor, lookFrom } from '@/lib/look';
@@ -37,6 +40,9 @@ type DatasetMapProps = {
     onVariable?: (variable: number) => void;
     /** On another website: the map fills the frame, and there is only its legend and time slider beside it. */
     embedded?: boolean;
+    /** The map of a page that it fills. What belongs to it lies over it, or on a phone goes into `legendIn`. */
+    filling?: boolean;
+    legendIn?: HTMLElement | null;
     /** Gets the map once it is made. */
     onMap?: (map: Awaited<ReturnType<Loaded['createDatasetMap']>>) => void;
 };
@@ -47,10 +53,13 @@ export default function DatasetMap({
     preview,
     pinned = false,
     embedded = false,
+    filling = false,
+    legendIn = null,
     onVariable,
     onMap,
 }: DatasetMapProps) {
     const editing = preview !== undefined;
+    const beside = useBesideMap();
     const series = version.series;
     // A link to the page may name the map. The editor starts with the first.
     const [at, setAt] = useState<MapAt>(() =>
@@ -88,6 +97,7 @@ export default function DatasetMap({
                     removed = true;
                     setProblem(reason);
                 },
+                clear: filling ? clearOf(element.current) : undefined,
             });
             remove = () => {
                 if (!removed) map.remove();
@@ -160,31 +170,99 @@ export default function DatasetMap({
         setAt(next);
     };
 
-    if (problem === 'ended' && embedded) {
-        return <Callout variant="warning" heading={t('This map is not shown to everyone any more')} />;
-    }
-    if (problem === 'ended') {
-        return (
-            <Callout variant="danger" heading={t('Your access to this dataset has ended')}>
-                <Text>{t('If you have been signed out instead, sign in and open this page again.')}</Text>
-            </Callout>
-        );
-    }
-    if (problem === 'withdrawn') {
-        return (
-            <Callout variant="warning" heading={t('This file has just been withdrawn')}>
-                <Text>{t('Open this page again to see when and why.')}</Text>
-            </Callout>
-        );
-    }
-    if (problem === 'two-step') {
-        return <NeedsTwoStep />;
-    }
-    if (problem === 'failed') {
-        return <Callout variant="warning" heading={t('The map cannot be shown in this browser')} />;
+    if (problem) {
+        const said = <Problem reason={problem} embedded={embedded} />;
+
+        return filling ? <div className="grid h-full place-items-center p-6">{said}</div> : said;
     }
 
     const activeBasemap = basemapOf(basemap);
+    const notes = version.kind === 'vector' && zoom !== undefined ? missingShapes(shownOf(version, hidden), zoom) : [];
+    // What says what the map shows, and changes it.
+    const below = (
+        <>
+            {series && (
+                <TimeSlider
+                    series={series}
+                    at={at}
+                    drawn={settled === asked}
+                    playing={playing}
+                    onPlaying={setPlaying}
+                    onChange={show}
+                />
+            )}
+            {!editing && !embedded && current.range && style?.type !== 'classes' && (
+                <Colours
+                    key={at.variable}
+                    applied={
+                        chosen ??
+                        (style?.type === 'ramp'
+                            ? { min: style.min, max: style.max, ramp: style.ramp }
+                            : { ...current.range, ramp: 'viridis' })
+                    }
+                    withRamp={version.ramp}
+                    narrow={filling}
+                    onChange={setChosen}
+                />
+            )}
+            {editing && style?.type === 'ramp' && (
+                <Scale min={style.min} max={style.max} ramp={version.ramp ? style.ramp : null} />
+            )}
+            {embedded && current.range && style?.type !== 'classes' && (
+                <Scale
+                    {...(style?.type === 'ramp' ? style : current.range)}
+                    ramp={version.ramp ? (style?.type === 'ramp' ? style.ramp : 'viridis') : null}
+                />
+            )}
+            {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
+            {version.layers.length > 0 && (
+                <LayerLegend
+                    layers={version.layers}
+                    style={style ?? null}
+                    hidden={hidden}
+                    onToggle={(name, shown) =>
+                        setHidden((off) => (shown ? off.filter((other) => other !== name) : [...off, name]))
+                    }
+                />
+            )}
+            {notes.map((note) => (
+                <Text key={note}>{note}</Text>
+            ))}
+        </>
+    );
+
+    if (filling) {
+        const isEmpty = !series && !current.range && style?.type !== 'classes' && version.layers.length === 0;
+
+        return (
+            <div className="relative h-full">
+                <div ref={element} role="region" aria-label={t('Map of the dataset')} className="size-full" />
+                <BasemapControl
+                    basemap={basemap}
+                    onBasemap={setBasemap}
+                    opacity={version.kind === 'raster' ? opacity : undefined}
+                    onOpacity={version.kind === 'raster' ? setOpacity : undefined}
+                    filling
+                />
+                {activeBasemap.attribution && (
+                    <div className="map-attribution pointer-events-none absolute bottom-8 left-2 max-w-[calc(100%-5rem)] rounded bg-white/85 px-1.5 py-0.5 text-xs text-zinc-800 lg:right-2 lg:bottom-2 lg:left-auto dark:bg-zinc-900/85 dark:text-zinc-200">
+                        {activeBasemap.attribution}
+                    </div>
+                )}
+                {!beside && legendIn && createPortal(below, legendIn)}
+                {beside && !isEmpty && (
+                    <section
+                        aria-label={t('Legend')}
+                        // The keyboard can scroll a long one.
+                        tabIndex={0}
+                        className="absolute bottom-4 left-4 flex max-h-[55dvh] w-80 flex-col gap-4 overflow-y-auto rounded-xl bg-white p-4 shadow-lg dark:bg-zinc-800"
+                    >
+                        {below}
+                    </section>
+                )}
+            </div>
+        );
+    }
 
     return (
         <div className={pinned ? 'contents' : `flex flex-col gap-4 ${embedded ? 'flex-1' : ''}`}>
@@ -221,54 +299,35 @@ export default function DatasetMap({
                     </div>
                 )}
             </div>
-            {series && (
-                <TimeSlider
-                    series={series}
-                    at={at}
-                    drawn={settled === asked}
-                    playing={playing}
-                    onPlaying={setPlaying}
-                    onChange={show}
-                />
-            )}
-            {!editing && !embedded && current.range && style?.type !== 'classes' && (
-                <Colours
-                    key={at.variable}
-                    applied={
-                        chosen ??
-                        (style?.type === 'ramp'
-                            ? { min: style.min, max: style.max, ramp: style.ramp }
-                            : { ...current.range, ramp: 'viridis' })
-                    }
-                    withRamp={version.ramp}
-                    onChange={setChosen}
-                />
-            )}
-            {editing && style?.type === 'ramp' && (
-                <Scale min={style.min} max={style.max} ramp={version.ramp ? style.ramp : null} />
-            )}
-            {embedded && current.range && style?.type !== 'classes' && (
-                <Scale
-                    {...(style?.type === 'ramp' ? style : current.range)}
-                    ramp={version.ramp ? (style?.type === 'ramp' ? style.ramp : 'viridis') : null}
-                />
-            )}
-            {style?.type === 'classes' && <ClassLegend classes={style.classes} />}
-            {version.layers.length > 0 && (
-                <LayerLegend
-                    layers={version.layers}
-                    style={style ?? null}
-                    hidden={hidden}
-                    onToggle={(name, shown) =>
-                        setHidden((off) => (shown ? off.filter((other) => other !== name) : [...off, name]))
-                    }
-                />
-            )}
-            {version.kind === 'vector' &&
-                zoom !== undefined &&
-                missingShapes(shownOf(version, hidden), zoom).map((note) => <Text key={note}>{note}</Text>)}
+            {below}
         </div>
     );
+}
+
+/** Why there is no map. */
+function Problem({ reason, embedded }: { reason: Ended | 'failed'; embedded: boolean }) {
+    if (reason === 'ended' && embedded) {
+        return <Callout variant="warning" heading={t('This map is not shown to everyone any more')} />;
+    }
+    if (reason === 'ended') {
+        return (
+            <Callout variant="danger" heading={t('Your access to this dataset has ended')}>
+                <Text>{t('If you have been signed out instead, sign in and open this page again.')}</Text>
+            </Callout>
+        );
+    }
+    if (reason === 'withdrawn') {
+        return (
+            <Callout variant="warning" heading={t('This file has just been withdrawn')}>
+                <Text>{t('Open this page again to see when and why.')}</Text>
+            </Callout>
+        );
+    }
+    if (reason === 'two-step') {
+        return <NeedsTwoStep />;
+    }
+
+    return <Callout variant="warning" heading={t('The map cannot be shown in this browser')} />;
 }
 
 /** A layer that is switched off has no shapes to miss. Its rows without coordinates are still worth knowing of. */
@@ -282,39 +341,21 @@ function shownOf(version: MapVersion, hidden: string[]): MapVersion {
 function Colours({
     applied,
     withRamp,
+    narrow,
     onChange,
 }: {
     applied: Look;
     withRamp: boolean;
+    /** Over or beneath a map that fills the window, the fields open on request. */
+    narrow: boolean;
     onChange: (look: Look) => void;
 }) {
     const [fields, setFields] = useState(() => fieldsFor(applied));
     const [wrong, setWrong] = useState(false);
 
-    return (
-        <form
-            className="flex flex-col gap-3"
-            onSubmit={(event) => {
-                event.preventDefault();
-                const look = lookFrom(applied, fields);
-                setWrong(!look);
-                if (look) {
-                    onChange(look);
-                    // As they will be compared next time.
-                    setFields(fieldsFor(look));
-                }
-            }}
-        >
-            {withRamp && (
-                <div className="flex flex-col gap-1">
-                    <div className="h-3 rounded" style={{ background: RAMPS[applied.ramp].gradient }} />
-                    <div className="flex justify-between gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-                        <span>{applied.min}</span>
-                        <span>{applied.max}</span>
-                    </div>
-                </div>
-            )}
-            <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+    const fieldsOfIt = (
+        <>
+            <div className={`grid grid-cols-2 items-end gap-3 ${narrow ? '' : 'sm:grid-cols-[1fr_1fr_1fr_auto]'}`}>
                 <Input
                     type="number"
                     step="any"
@@ -346,6 +387,45 @@ function Colours({
                 <Button type="submit">{t('Apply')}</Button>
             </div>
             {wrong && <Text role="alert">{t('The lowest value must be below the highest.')}</Text>}
+        </>
+    );
+
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+                event.preventDefault();
+                const look = lookFrom(applied, fields);
+                setWrong(!look);
+                if (look) {
+                    onChange(look);
+                    // As they will be compared next time.
+                    setFields(fieldsFor(look));
+                }
+            }}
+        >
+            {withRamp && (
+                <div className="flex flex-col gap-1">
+                    <div className="h-3 rounded" style={{ background: RAMPS[applied.ramp].gradient }} />
+                    <div className="flex justify-between gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                        <span>{applied.min}</span>
+                        <span>{applied.max}</span>
+                    </div>
+                </div>
+            )}
+            {!withRamp && narrow && (
+                <Text>{t('Values from :min to :max', { min: applied.min, max: applied.max })}</Text>
+            )}
+            {narrow ? (
+                <details>
+                    <summary className="flex min-h-8 cursor-pointer items-center text-sm font-medium text-zinc-800 underline dark:text-white">
+                        {t('Change the colours')}
+                    </summary>
+                    <div className="mt-2 flex flex-col gap-3">{fieldsOfIt}</div>
+                </details>
+            ) : (
+                fieldsOfIt
+            )}
         </form>
     );
 }
@@ -369,11 +449,14 @@ function BasemapControl({
     onBasemap,
     opacity,
     onOpacity,
+    filling = false,
 }: {
     basemap: BasemapId;
     onBasemap: (next: BasemapId) => void;
     opacity?: number;
     onOpacity?: (next: number) => void;
+    /** On a phone the button of the menu then has the corner. */
+    filling?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLDivElement>(null);
@@ -445,7 +528,7 @@ function BasemapControl({
     };
 
     return (
-        <div ref={box} className="absolute top-2.5 left-2.5 z-10">
+        <div ref={box} className={`absolute z-10 ${filling ? 'top-17 left-3 lg:top-4 lg:left-4' : 'top-2.5 left-2.5'}`}>
             <button
                 type="button"
                 title={t('Change basemap')}
@@ -453,7 +536,7 @@ function BasemapControl({
                 aria-expanded={open}
                 aria-haspopup="true"
                 onClick={() => setOpen((was) => !was)}
-                className="flex min-h-8 items-center gap-1.5 rounded bg-white/95 px-2.5 py-1 text-xs font-medium text-zinc-800 shadow-sm ring-1 ring-black/15 hover:bg-white dark:bg-zinc-900/95 dark:text-zinc-100 dark:ring-white/15 dark:hover:bg-zinc-900"
+                className={`${filling ? 'min-h-11 rounded-lg px-3 shadow-md' : 'min-h-8 rounded px-2.5'} flex items-center gap-1.5 bg-white/95 py-1 text-xs font-medium text-zinc-800 shadow-sm ring-1 ring-black/15 hover:bg-white dark:bg-zinc-900/95 dark:text-zinc-100 dark:ring-white/15 dark:hover:bg-zinc-900`}
             >
                 <svg
                     aria-hidden="true"
@@ -470,7 +553,10 @@ function BasemapControl({
                 <span>{t(active.name)}</span>
             </button>
             {open && (
-                <div className="mt-1.5 flex w-60 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15">
+                <div
+                    // On a phone the page lies over the lower part of the map, so it scrolls above that.
+                    className={`mt-1.5 flex w-60 flex-col gap-2 rounded-md bg-white/95 p-2 shadow-lg ring-1 ring-black/15 backdrop-blur-sm dark:bg-zinc-900/95 dark:ring-white/15 ${filling ? 'overflow-y-auto max-lg:max-h-[calc(max(62svh,18rem)-9.5rem)]' : ''}`}
+                >
                     <div role="radiogroup" aria-label={t('Basemap')} className="flex flex-col gap-2">
                         <div className="flex flex-col gap-0.5">
                             <span className="px-2 pb-0.5 text-[11px] font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">

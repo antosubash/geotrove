@@ -1,5 +1,6 @@
-import { Button, Heading, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@fluxui-dev/react';
 
+import { FoldHeading } from '@/components/Fold';
 import { day } from '@/lib/day';
 import type { AgreedAccess, Offered } from '@/lib/project';
 import type { Review } from '@/lib/reviews';
@@ -81,9 +82,7 @@ export function whoSees(
 export default function Openness({ datasetId, seenBy, agreed, publicFrom, onRequest, review, isCollection }: Props) {
     return (
         <section className="flex flex-col gap-4">
-            <Heading size="lg" level={2}>
-                {t('Project and access')}
-            </Heading>
+            <FoldHeading size="lg">{t('Project and access')}</FoldHeading>
             {whoSees(seenBy, agreed, publicFrom, onRequest, isCollection).map((text) => (
                 <Text key={text}>{text}</Text>
             ))}

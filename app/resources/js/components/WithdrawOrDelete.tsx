@@ -1,6 +1,7 @@
 import { Button, Heading, Input, Modal, Text, Textarea } from '@fluxui-dev/react';
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
+import { FoldHeading } from '@/components/Fold';
 import { t } from '@/lib/i18n';
 
 interface Props {
@@ -16,9 +17,7 @@ interface Props {
 export default function WithdrawOrDelete({ dataset, versionId, number, isCollection }: Props) {
     return (
         <section className="flex flex-col gap-4">
-            <Heading size="lg" level={2}>
-                {versionId ? t('Withdraw or delete') : t('Delete')}
-            </Heading>
+            <FoldHeading size="lg">{versionId ? t('Withdraw or delete') : t('Delete')}</FoldHeading>
             <Text>
                 {versionId && `${t('Withdraw this version if something is wrong with it. You can undo that.')} `}
                 {isCollection

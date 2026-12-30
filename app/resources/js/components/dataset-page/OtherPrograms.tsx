@@ -1,7 +1,7 @@
-import { Heading, Link, Text } from '@fluxui-dev/react';
+import { Link, Text } from '@fluxui-dev/react';
 
 import CopyField from '@/components/CopyField';
-import Fold from '@/components/Fold';
+import Fold, { FoldHeading } from '@/components/Fold';
 import type { Programs } from '@/lib/dataset-page';
 import { t } from '@/lib/i18n';
 
@@ -19,7 +19,7 @@ export default function OtherPrograms({ programs }: { programs: Programs | null 
     return (
         <Fold label={t('Use in QGIS and other programs')}>
             <div className="flex flex-col gap-3">
-                <Heading level={2}>{t('Use in QGIS and other programs')}</Heading>
+                <FoldHeading>{t('Use in QGIS and other programs')}</FoldHeading>
                 <Text>
                     {kind === 'tiles'
                         ? t('This address names one version. After a new release, take the new address from here.')

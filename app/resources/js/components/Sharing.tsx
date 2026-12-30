@@ -2,6 +2,7 @@ import { Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { FoldHeading } from '@/components/Fold';
 import Status from '@/components/Status';
 import Recipient from '@/components/Recipient';
 import { isOver, until } from '@/lib/access-end';
@@ -51,9 +52,7 @@ export default function Sharing({ datasetId, grants, groups, invitations, isColl
     return (
         <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <Heading size="lg" level={2}>
-                    {t('Sharing')}
-                </Heading>
+                <FoldHeading size="lg">{t('Sharing')}</FoldHeading>
                 <Button href={`/datasets/${datasetId}/log`} size="sm">
                     {t('Access log')}
                 </Button>

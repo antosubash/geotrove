@@ -1,6 +1,6 @@
 /** Ready versions drawn with MapLibre, over an outline of the countries that comes with the app. */
 
-import { Map, type LngLat, type StyleSpecification } from 'maplibre-gl';
+import { Map, type LngLat, type PaddingOptions, type StyleSpecification } from 'maplibre-gl';
 
 import { framing } from '@/lib/frame';
 import { type BasemapId, DEFAULT_BASEMAP } from '@/lib/basemaps';
@@ -101,7 +101,9 @@ interface State {
     close: () => void;
     /** Where the button for the whole map goes, kept up to date for it. */
     bounds: Bounds;
-    fit: { padding: number; maxZoom: number };
+    fit: { padding: number | PaddingOptions; maxZoom: number };
+    /** What lies over the edges of a map that fills the window. */
+    clear?: PaddingOptions;
     view?: MapVersion['bounds'];
     basemap: BasemapId;
 }
@@ -115,10 +117,18 @@ const states = new WeakMap<Map, State>();
 export async function createDatasetMap(
     element: HTMLElement,
     version: MapVersion,
-    { onEnded }: { onEnded: (reason: Ended) => void },
+    {
+        onEnded,
+        clear,
+    }: {
+        onEnded: (reason: Ended) => void;
+        /** For a map that fills the window: how far in from each edge its data starts. */
+        clear?: PaddingOptions;
+    },
 ): Promise<Map> {
     const map: Map = createMap(element, {
         view: undefined,
+        clear,
         layers: [{ id: 'data', version, title: '' }],
         label: undefined,
         onEnded,
@@ -167,6 +177,7 @@ function createMap(
     element: HTMLElement,
     {
         view,
+        clear,
         layers,
         label,
         onEnded,
@@ -174,6 +185,7 @@ function createMap(
         source,
     }: {
         view: MapVersion['bounds'] | undefined;
+        clear?: PaddingOptions;
         layers: MapLayer[];
         /** Set for a map with several layers. */
         label: string | undefined;
@@ -205,6 +217,7 @@ function createMap(
             [0, 0],
         ],
         fit: { padding: 24, maxZoom: 4 },
+        clear,
         view,
         basemap: DEFAULT_BASEMAP,
     };
@@ -248,6 +261,8 @@ function createMap(
         // Each source keeps tiles for zoom levels left behind, which ten of them on a phone cannot all do.
         ...(label ? { maxTileCacheZoomLevels: 1 } : {}),
         ...plainMap(),
+        // Nobody has to scroll past one that fills the window.
+        cooperativeGestures: !clear,
         // A printed page would else have an empty box where the map is.
         canvasContextAttributes: { preserveDrawingBuffer: true },
     });
@@ -263,7 +278,7 @@ function createMap(
 }
 
 /** The view asked for, or else all that is shown now. Changed in place, as the button holds both. */
-function frame({ layers, view, bounds, fit }: State): void {
+function frame({ layers, view, bounds, fit, clear }: State): void {
     const shown = layers.filter((layer) => layer.shown);
     const { box, padding, maxZoom } = framing(
         view,
@@ -271,7 +286,7 @@ function frame({ layers, view, bounds, fit }: State): void {
     );
     bounds[0] = [box[0], box[1]];
     bounds[1] = [box[2], box[3]];
-    fit.padding = padding;
+    fit.padding = view || !clear ? padding : clear;
     fit.maxZoom = maxZoom;
 }
 

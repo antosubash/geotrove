@@ -119,25 +119,46 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
     border-radius: var(--radius-lg);
 }
 
-.map-ground .maplibregl-ctrl-group button {
+/* Named closely, to win over the smaller ones of a map in a page. */
+.map-ground .maplibregl-map .maplibregl-ctrl-group button[type] {
     width: 2.75rem;
     height: 2.75rem;
 }
 
+/* Turned around as a whole, because the signs are pictures. The ground becomes the one of a card. */
 .dark .map-ground .maplibregl-ctrl-group {
-    background: var(--color-zinc-800);
-}
-
-.dark .map-ground .maplibregl-ctrl-group button + button {
-    border-color: var(--color-zinc-600);
-}
-
-.dark .map-ground .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+    background: #e1d6c4;
+    box-shadow: none;
     filter: invert(1);
 }
 
-/* On a phone the search lies over the upper edge, so they stand just above the sheet. */
+/* The legend has the left corner, so the scale and the coordinates go to the right one, above who made the basemap. */
+@media (width >= 64rem) {
+    .map-ground .maplibregl-ctrl-bottom-left {
+        right: 0;
+        left: auto;
+    }
+
+    .map-ground .maplibregl-ctrl-bottom-left .maplibregl-ctrl {
+        float: right;
+        margin: 0 0.625rem 0.625rem 0;
+    }
+
+    .map-ground:has(.map-attribution) .maplibregl-ctrl-bottom-left {
+        bottom: 1.5rem;
+    }
+}
+
+/* On a phone the menu lies over the upper edge, so they stand just above the sheet. */
 @media (width < 64rem) {
+    .map-ground .maplibregl-ctrl-bottom-left {
+        bottom: 1.625rem;
+    }
+
+    .map-ground:has(.map-attribution) .maplibregl-ctrl-bottom-left {
+        bottom: 3.25rem;
+    }
+
     .map-ground .maplibregl-ctrl-top-right {
         top: auto;
         bottom: 1.625rem;
