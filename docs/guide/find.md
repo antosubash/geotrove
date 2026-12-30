@@ -6,7 +6,7 @@
 
 The start page shows the newest public datasets and has a search. No account is needed for public data.
 
-**Catalog** lists everything you may see, and what you can find but have to ask for, marked **On request**. A search by area leaves those out, because their place is not shown. Search for words, or narrow by type, licence, keyword, time or an area on the map.
+**Catalog** lists everything you may see, and what you can find but have to ask for, marked **On request**. A search by area leaves those out, because their place is not shown, and also tables, which have no place. Search for words, or narrow by type, licence, keyword, time or an area on the map.
 
 Beside the list, a map shows where each dataset is. **Search this map area** keeps those in view. On a phone the map lies behind the list. Under **Order** you choose the newest, the oldest or the titles from A to Z. After a search for words, the best matches come first.
 
@@ -14,12 +14,12 @@ Beside the list, a map shows where each dataset is. **Search this map area** kee
 
 ## Look at a dataset
 
-The page of a dataset shows its map and, beside or below it, the details.
+The page of a dataset shows its map, unless it is a table and, beside or below it, the details.
 
 - The button at the top left of the map changes the basemap. Outlines come with Geotrove. OpenStreetMap, satellite and terrain come from other companies, which then learn which area you look at.
 - For a raster, a tap on the map shows the value of each band there. A slider sets how see-through the layer is.
 - If vector data has several layers, switch them on and off in the legend: on the map on a computer, below it on a phone. A tap on a shape shows its details, if the owner chose some.
-- **Look at the table** shows the rows of a vector file.
+- **Look at the table** shows the rows of a vector file or a table.
 - **Details, citation and versions** says the coordinate system, size, resolution or columns, and earlier versions.
 
 Of a NetCDF file, choose the variable in the list by the map, and the time with the slider, **Step back**, **Step on** or **Play**. A tap shows the value at that time. The address of the page then names the map, so a link shows the same one. In **Edit map style**, each variable has its own style.

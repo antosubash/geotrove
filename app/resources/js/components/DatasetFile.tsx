@@ -80,7 +80,7 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
                 <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
             )}
             {/* Closed, because most tables have no places and need nothing from this. */}
-            {latest?.status === 'ready' && latest.points_from && (
+            {latest?.status === 'ready' && latest.points_from && latest.id === file?.id && (
                 <details className="self-stretch text-sm">
                     <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
                         {t('Show this table on a map')}

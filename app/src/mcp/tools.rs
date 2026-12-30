@@ -159,7 +159,7 @@ impl Geotrove {
         description = "Draws a raster dataset as one picture of 256 by 256 pixels, with north at the top, in the \
             colours that its owner chose. Pixels without data are transparent. The picture is in web mercator, and a \
             raster that is not square has transparent room around it. `picture_bounds` is what the whole picture \
-            covers: west, south, east and north in degrees. The picture cannot show a vector dataset or photos.",
+            covers: west, south, east and north in degrees. The picture cannot show a vector dataset, a table or photos.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn preview_dataset(&self, Parameters(asked): Parameters<One>) -> Result<CallToolResult, ErrorData> {

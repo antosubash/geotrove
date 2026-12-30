@@ -54,7 +54,7 @@ export default function Show({
     const page = (
         <>
             <Notices dataset={dataset} viewer={viewer} versions={versions} file={file} />
-            <Header dataset={dataset} project={project} kind={ready?.kind ?? map?.kind ?? null} />
+            <Header dataset={dataset} project={project} kind={ready?.kind ?? null} />
             <DatasetFile
                 file={ready}
                 attachments={file.attachments}

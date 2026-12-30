@@ -170,7 +170,9 @@ export default function Catalog({ filters, question, licences, keywords, results
                 <Text className="mt-2">
                     {t('In the chosen map area')}
                     {'. '}
-                    {t('Datasets that you have to ask for are left out here, because their place is not shown.')}
+                    {t(
+                        'Tables and datasets that you have to ask for are left out here, because no place of theirs is shown.',
+                    )}
                 </Text>
             )}
 

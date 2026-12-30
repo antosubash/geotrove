@@ -55,7 +55,7 @@ struct AboutPlace {
 impl Geotrove {
     #[tool(
         title = "Read rows",
-        description = "Gives rows of a vector dataset, at most 100, with filters and in the order you ask for. \
+        description = "Gives rows of a vector dataset or a table, at most 100, with filters and in the order you ask for. \
             `get_dataset` lists the layers and columns of the file. `fitting` is how many rows fit the filters, also \
             those that are not given. Each row has its values in the order of `columns`. An empty value is null, and \
             a text of more than 200 characters is cut off and ends in “…”. `skip` reads on after an earlier answer. Shapes are not given. To count or add up, \
@@ -68,7 +68,7 @@ impl Geotrove {
 
     #[tool(
         title = "Summarise rows",
-        description = "Counts the rows of a vector dataset and calculates sums, means, lowest and highest values, for \
+        description = "Counts the rows of a vector dataset or a table and calculates sums, means, lowest and highest values, for \
             all rows that fit the filters or for groups of them. `fitting` is how many rows fit, and `group_count` how \
             many groups there are, also those that are not given. Each group has the `values` of the columns in \
             `group_by`, its number of `rows`, and its `summaries` in the order you asked for them. For a course over time, \

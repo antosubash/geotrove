@@ -57,7 +57,8 @@ const headings: Record<Props['to'], string> = {
 
 /** Everything that others get once the dataset is open to them. */
 export default function WhatOpens({ versions, to }: Props) {
-    const hasMap = versions.some((version) => version.has_map);
+    // Without a file yet, the first one opens by itself, and most have a map.
+    const hasMap = versions.length === 0 || versions.some((version) => version.has_map);
 
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">

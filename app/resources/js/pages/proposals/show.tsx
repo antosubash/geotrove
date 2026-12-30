@@ -269,9 +269,7 @@ function WhatChanges({ change, isCollection }: { change: Change; isCollection: b
                         ? t(
                               'This removes the page, the map and every file of the collection, for you and everyone else.',
                           )
-                        : t(
-                              'This removes the page, the map and every file of the dataset, for you and everyone else.',
-                          )}{' '}
+                        : t('This removes the page and every file of the dataset, for you and everyone else.')}{' '}
                     <strong>{t('It cannot be undone.')}</strong>{' '}
                     {t('It has :versions, and you share it with :people and :groups.', {
                         versions: tc(change.versions, ':count version', ':count versions'),

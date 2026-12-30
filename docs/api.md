@@ -257,7 +257,7 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `find_datasets` | Finds the datasets it may read by words, area, time, type, keyword and licence, in a chosen order, or lists them all, 20 per page. |
 | `get_dataset` | Gives the details of one, what its file holds, and links to its page and download for you to open. |
 | `preview_dataset` | Draws a raster as a small picture, up to 30 times a minute, of a NetCDF file its first map. |
-| `read_rows` | Gives rows of a vector file that fit some filters. |
+| `read_rows` | Gives rows of a vector file or a table that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `read_values` | Gives the values of a raster at a place, of a NetCDF file for one variable and time step. |
 | `find_presentations` | Finds the maps, stories and dashboards that everyone sees, and the drafts that it may read, 20 per page. |
