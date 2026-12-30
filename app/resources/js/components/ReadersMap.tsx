@@ -12,10 +12,12 @@ interface Props {
     view: MapVersion['bounds'] | null;
     /** Where the map goes if it fills the window, and `null` until that is there. The legend stays here. */
     stage?: HTMLElement | null;
+    /** It is all of a tile, whose edges the map reaches. */
+    inTile?: boolean;
 }
 
 /** The map and its legend, where the reader switches layers for themselves. */
-export default function ReadersMap({ layers, view, stage }: Props) {
+export default function ReadersMap({ layers, view, stage, inTile }: Props) {
     const [changes, setChanges] = useState<Record<string, Partial<MapLayer>>>({});
     // A layer that the reader may not see any more is off the map and out of the list, without a word.
     const [ended, setEnded] = useState<string[]>([]);
@@ -30,6 +32,8 @@ export default function ReadersMap({ layers, view, stage }: Props) {
             layers={shown}
             view={view}
             filling={isStaged}
+            frameless={inTile}
+            height={inTile ? 'h-[50dvh] max-h-112 min-h-72' : undefined}
             onZoom={setZoom}
             onLayerEnded={(id) => setEnded((all) => [...all, id])}
         />
@@ -46,7 +50,7 @@ export default function ReadersMap({ layers, view, stage }: Props) {
         return (
             <>
                 {map}
-                {keys}
+                {inTile ? shown.length > 0 && <div className="p-4 sm:p-5">{keys}</div> : keys}
             </>
         );
     }

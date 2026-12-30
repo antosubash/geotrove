@@ -333,7 +333,7 @@ Flux for React has no charts. [Recharts](https://recharts.github.io) (MIT, maint
 
 **Files:** components `DashboardEditor.tsx` and `Dashboard.tsx`, `app/tests/dashboards.rs`
 
-A dashboard has up to 12 tiles: a number, bars, a line, a text or one map with its layers. They fill a half or the full width, in the order of the list, and stand below each other on a phone. The editor changes that order as [#364](https://github.com/antosubash/geotrove/issues/364) does. There is no free placing, which would not work on a phone.
+A dashboard has up to 12 tiles: a number, bars, a line, a text or one map with its layers. They fill a half or the full width, in the order of the list, and stand below each other on a phone, except two numbers of half the width in a row. The editor changes that order as [#364](https://github.com/antosubash/geotrove/issues/364) does. There is no free placing, which would not work on a phone.
 
 **Tests**
 

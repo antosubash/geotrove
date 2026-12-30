@@ -72,9 +72,12 @@ export default function Chart({ chart, kind, title, readAt, level = 3, choice }:
 
     const conditions = (question.filters ?? []).map(conditionText);
 
+    const hasNumber = kind === 'number' && !!asked && 'answer' in asked && asked.answer.groups.length > 0;
+
     return (
         <figure className="flex min-w-0 flex-col gap-3" aria-busy={!asked}>
-            <figcaption>
+            {/* A number stands above what it says, once it is there. */}
+            <figcaption className={hasNumber ? 'order-last' : ''}>
                 {title && (
                     <Heading level={level} className="wrap-anywhere">
                         {title}
@@ -111,10 +114,20 @@ function Drawn({ answer, chart, kind, label }: { answer: Answer; chart: ChartPar
     const [group] = answer.groups;
     if (!group) return <Text>{t('No rows fit this chart.')}</Text>;
     if (kind === 'number') {
+        const text = valueText(valueOf(group));
+        // The first or last of some texts wraps like any text.
+        const smallest = text.length > 20 ? 1.125 : 0.75;
+
         return (
-            <p className="text-4xl font-semibold wrap-anywhere text-zinc-800 dark:text-white">
-                {valueText(valueOf(group))}
-            </p>
+            <div className="@container">
+                <p
+                    className="font-brand leading-tight font-bold wrap-anywhere text-zinc-800 dark:text-white"
+                    // As large as it fits on one line, since a number on two lines is easily misread.
+                    style={{ fontSize: `clamp(${smallest}rem, ${150 / text.length}cqi, 2.5rem)` }}
+                >
+                    {text}
+                </p>
+            </div>
         );
     }
 
