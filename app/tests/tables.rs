@@ -20,7 +20,7 @@ async fn table_of(app: &Application, owner: &User) -> laravel::Result<(Dataset, 
 }
 
 async fn get(app: &Application, person: &User, address: &str) -> laravel::testing::TestResponse {
-    app.get(address.to_owned()).acting_as(person).await
+    app.get(address).acting_as(person).await
 }
 
 #[laravel::test]

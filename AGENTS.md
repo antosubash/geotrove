@@ -9,6 +9,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - [docs/plans/release-1.md](docs/plans/release-1.md) is the plan for release 1: levels, pages, formats and administration. It shows what can be built at the same time.
 - [docs/plans/release-2.md](docs/plans/release-2.md) is the plan for release 2: access on request, review, usage, NetCDF, and access from QGIS and other programs.
 - [docs/plans/release-3.md](docs/plans/release-3.md) is the plan for release 3: maps with several layers, stories, dashboards, maps on other websites, and AI inside the app.
+- [docs/plans/tables.md](docs/plans/tables.md) is the plan for tables, files with rows and no places.
 - [docs/plans/ai-access.md](docs/plans/ai-access.md) is the plan for tokens, the API, the command line and MCP, which come after the first slice.
 - [docs/plans/image-collections.md](docs/plans/image-collections.md) is the plan for images on the map, with hidden faces and number plates, projects and reports. It also comes after the first slice.
 - [docs/plans/new-look.md](docs/plans/new-look.md) is the plan for the new look of the pages, with its designs. Read it before you change a layout.

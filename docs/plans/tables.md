@@ -21,10 +21,10 @@ The rows are in `derived/{version}/table-0.parquet`. `layers` is a list, so that
 
 Each leaves `main` ready to release.
 
-1. **The app knows tables** (#458). The kind, its facts and every place that lists or serves a version. Nobody can make a table yet.
+1. **The app knows tables** (#458). The kind, its facts and every place that lists or serves a version. Nobody can make a table yet, and the pages do not know it.
 2. **The converter writes tables**, only when `job.json` has `"or_table": true`, which the app does not send yet. Its answer then has `"kind": "table"` beside the facts, and `columns`, the list that a refusal gives today. Parquet without shapes keeps its types. Columns that were chosen and hold no degrees are still refused, and so is Parquet with a broken `geo` entry.
 3. **Points from a ready table:** choosing columns makes the next version. It is released at once only if nobody else can open the dataset.
-4. **The switch:** the app sends `or_table`. The dataset page, the catalog filter, the types that a catalog question sends to the AI provider, texts, the guide and the privacy page where needed.
+4. **The switch:** the app sends `or_table`. The dataset page and the lists, which would break on a table without their changes (kind labels, icons, facts without a shape type), the catalog filter, the types that a catalog question sends to the AI provider, texts, the guide and the privacy page where needed.
 5. Later, one subject each: separators including `|`, Windows-1252, a choice of both for the owner, keeping files that cannot be read, dates.
 
 Then #459 (charts, also from a column for each year), #460 (API, command line, MCP) and #461 (spreadsheets and several tables).
