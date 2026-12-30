@@ -14,6 +14,8 @@ pub enum Kind {
     Vector,
     /// An archive of photos, which become rows of `images`.
     Images,
+    /// Rows without places. It has no map.
+    Table,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -109,7 +111,7 @@ impl DatasetVersion {
     pub fn described(&self) -> Value {
         // The levels of its map tiles, which a program such as QGIS has to be told. Only a ready version has them.
         let meta = Meta::of(self).ok();
-        let extent = meta.as_ref().map(Meta::extent);
+        let extent = meta.as_ref().and_then(Meta::extent);
 
         json!({
             "min_zoom": extent.map(|extent| extent.minzoom),
@@ -155,6 +157,8 @@ impl DatasetVersion {
     /// The converter gives its output the same name.
     pub fn derived_name(&self) -> &'static str {
         match self.kind {
+            // The same file as `table_key(0)`: a table has nothing else.
+            Kind::Table => "table-0.parquet",
             Kind::Raster => "raster.tif",
             Kind::Vector => "vector.pmtiles",
             // A folder. Its photos are stored one by one, and never under `derived_key`.

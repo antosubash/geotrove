@@ -202,7 +202,7 @@ pub async fn addable(visitor: &Visitor, dataset: &Dataset) -> laravel::Result<Op
 
 /// What a newest version has to be for a map to draw it.
 fn drawable() -> Condition {
-    db::raw!("kind <> 'images' AND withdrawn_at IS NULL").into()
+    db::raw!("kind IN ('raster', 'vector') AND withdrawn_at IS NULL").into()
 }
 
 /// The datasets that match the words and whose newest version meets the condition, each with that version.

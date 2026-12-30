@@ -255,6 +255,69 @@ fn vector_meta(converter_says: Option<u64>) -> Value {
     meta
 }
 
+fn table_meta() -> Value {
+    json!({ "layers": [{ "name": "snow", "source": { "rows": 2, "columns": [] } }] })
+}
+
+fn give_table(folder: &Path) -> bool {
+    fs::write(folder.join("work/table-0.parquet"), "rows").unwrap();
+    let mut meta = table_meta();
+    meta["kind"] = json!("table");
+    give(folder, &json!({"ok": true, "meta": meta}))
+}
+
+#[laravel::test]
+async fn a_table_is_stored_without_a_map() -> laravel::Result<()> {
+    let converter = Converter::start(give_table);
+    let app = converter.app();
+    app.scope(async || {
+        let mut version = uploaded_vector(&app).await?;
+        update!(version {
+            original_name: "Snow.CSV"
+        })
+        .await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!(
+            (version.status, version.kind, version.failure_reason.clone()),
+            (Status::Ready, Kind::Table, None)
+        );
+        let mut facts = table_meta();
+        facts["tables"] = json!(1);
+        assert_eq!(version.meta, Some(facts));
+        assert_eq!(version.derived_bytes, Some("rows".len() as i64));
+        let id = version.id;
+        let footprint = db::query!("SELECT ST_AsText(footprint) FROM dataset_versions WHERE id = {id}")
+            .scalar::<Option<String>>()
+            .await?;
+        assert_eq!(footprint, Some(None));
+        converter.assert_clean().await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn only_a_text_table_may_turn_out_to_have_no_places() -> laravel::Result<()> {
+    let converter = Converter::start(give_table);
+    let app = converter.app();
+    app.scope(async || {
+        let mut version = uploaded_vector(&app).await?;
+        update!(version {
+            original_name: "europe.gpkg"
+        })
+        .await?;
+        send(&version).await?;
+        work(&app).await;
+
+        let version = fresh(&version).await?;
+        assert_eq!((version.status, version.kind), (Status::Failed, Kind::Vector));
+        converter.assert_clean().await
+    })
+    .await
+}
+
 /// The files that the converter writes for layer `number`, besides the map.
 fn layer_files(number: usize) -> [String; 3] {
     [

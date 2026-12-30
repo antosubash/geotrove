@@ -362,16 +362,15 @@ fn invalid(field: &str, message: String) -> laravel::Error {
 
 /// The names of the layers that have a table.
 pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
-    if version.kind != Kind::Vector {
+    if !has_rows(version.kind) {
         return Err(laravel::abort_with(
             422,
             lang::get!("Only vector data has rows to ask about."),
         ));
     }
-    let Meta::Vector(meta) = Meta::of(version)? else {
-        return Err(laravel::Error::msg("a vector version has the facts of a raster"));
-    };
-    if meta.tables == 0 {
+    let meta = Meta::of(version)?;
+    let tables = meta.tables();
+    if tables.is_empty() {
         return Err(laravel::abort_with(
             422,
             lang::get!(
@@ -380,34 +379,33 @@ pub fn layers(version: &DatasetVersion) -> laravel::Result<Vec<String>> {
         ));
     }
 
-    Ok(meta
-        .layers
-        .into_iter()
-        .take(meta.tables)
-        .map(|layer| layer.name)
-        .collect())
+    Ok(tables.into_iter().map(|(name, _)| name.to_owned()).collect())
+}
+
+fn has_rows(kind: Kind) -> bool {
+    matches!(kind, Kind::Vector | Kind::Table)
 }
 
 /// The layers with a table and their columns, for a page on which someone chooses what to ask. The names of the types are
 /// those of the answers. Columns that cannot be asked about are left out, and so is everything of a version without tables.
 pub fn tables(version: &DatasetVersion) -> laravel::Result<Vec<Value>> {
-    if version.kind != Kind::Vector {
+    if !has_rows(version.kind) {
         return Ok(Vec::new());
     }
-    let Meta::Vector(meta) = Meta::of(version)? else {
-        return Ok(Vec::new());
-    };
-    let tables = meta.layers.iter().take(meta.tables).enumerate();
+    let meta = Meta::of(version)?;
 
-    Ok(tables
-        .map(|(index, layer)| {
-            let columns = layer.source.columns.iter().filter_map(|column| {
+    Ok(meta
+        .tables()
+        .into_iter()
+        .enumerate()
+        .map(|(index, (name, columns))| {
+            let columns = columns.iter().filter_map(|column| {
                 let kind = type_of(&column.kind)?;
 
                 Some(json!({ "name": column.name, "type": kind }))
             });
 
-            json!({ "layer": index + 1, "name": layer.name, "columns": columns.collect::<Vec<_>>() })
+            json!({ "layer": index + 1, "name": name, "columns": columns.collect::<Vec<_>>() })
         })
         .collect())
 }

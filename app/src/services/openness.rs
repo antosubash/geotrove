@@ -266,6 +266,14 @@ pub async fn contents(version: &DatasetVersion) -> laravel::Result<OpenVersion> 
                 columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
             })
             .collect(),
+        Ok(Meta::Table(table)) => table
+            .layers
+            .into_iter()
+            .map(|layer| OpenLayer {
+                name: layer.name,
+                columns: layer.source.columns.into_iter().map(|column| column.name).collect(),
+            })
+            .collect(),
         Ok(Meta::Raster(raster)) => {
             if let Some(series) = raster.series {
                 for name in series

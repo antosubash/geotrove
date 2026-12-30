@@ -39,6 +39,7 @@ pub fn offered(version: &DatasetVersion) -> Vec<Value> {
             .take(meta.tables)
             .map(|layer| json!({ "geojson": holds_geojson(&layer.source.crs) }))
             .collect(),
+        Ok(Meta::Table(meta)) => meta.layers.iter().map(|_| json!({ "geojson": false })).collect(),
         _ => Vec::new(),
     }
 }
@@ -85,10 +86,18 @@ async fn send(
             lang::get!("Ask for a layer from 1 to :count.", count = layers.len()),
         )
     })?;
-    let Meta::Vector(meta) = Meta::of(&version)? else {
-        return Err(laravel::Error::msg("a vector version has the facts of a raster"));
+    let meta = Meta::of(&version)?;
+    // A table has no shapes, and so no system.
+    let crs = match &meta {
+        Meta::Vector(meta) => meta.layers.get(layer).map_or("", |layer| layer.source.crs.as_str()),
+        _ => "",
     };
-    let crs = meta.layers.get(layer).map_or("", |layer| layer.source.crs.as_str());
+    if format == Format::Geojson && matches!(meta, Meta::Table(_)) {
+        return Err(laravel::abort_with(
+            422,
+            lang::get!("This table has no places, so there is no GeoJSON of it. Take CSV."),
+        ));
+    }
     if format == Format::Geojson && !holds_geojson(crs) {
         return Err(laravel::abort_with(
             422,

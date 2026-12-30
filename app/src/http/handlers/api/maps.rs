@@ -23,9 +23,12 @@ pub async fn wmts(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) 
         return Err(laravel::abort(404));
     }
     let meta = Meta::of(&version)?;
+    let Meta::Raster(raster) = &meta else {
+        return Err(laravel::Error::msg("a raster version has the facts of another kind"));
+    };
     // As on the dataset page: what the file cannot show of a saved style is left out.
     let (Fitted { style, .. }, _) = styles::fitted(&version, &meta, None).await;
-    let description = wmts::describe(&dataset, &version, &meta, style.as_ref());
+    let description = wmts::describe(&dataset, &version, raster, style.as_ref());
     // `HEAD` shows nothing.
     if request.method() != Method::HEAD {
         AccessLog::opened(&visitor, Some(&request.ip_network()), &dataset, Some(version.id)).await?;

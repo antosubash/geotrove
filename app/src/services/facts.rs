@@ -4,7 +4,7 @@ use laravel::str::Str;
 use serde_json::{Value, json};
 
 use crate::models::Meta;
-use crate::models::meta::{Layer, RasterMeta, Variable};
+use crate::models::meta::{Column, Layer, RasterMeta, TableLayer, Variable};
 
 /// The most layers in one answer, and the most columns of a layer. A file may have thousands.
 const LAYERS: usize = 50;
@@ -22,8 +22,14 @@ pub fn of(meta: &Meta) -> Value {
             "layer_count": vector.layers.len(),
             "layers": vector.layers.iter().take(LAYERS).map(of_layer).collect::<Vec<_>>(),
         }),
+        Meta::Table(table) => json!({
+            "layer_count": table.layers.len(),
+            "layers": table.layers.iter().take(LAYERS).map(of_table).collect::<Vec<_>>(),
+        }),
     };
-    facts["bounds"] = json!(meta.extent().bounds);
+    if let Some(extent) = meta.extent() {
+        facts["bounds"] = json!(extent.bounds);
+    }
 
     facts
 }
@@ -75,11 +81,26 @@ fn of_layer(layer: &Layer) -> Value {
         "rows": source.rows,
         "coordinates": layer.coordinates.as_ref().map(|names| names.each_ref().map(|name| name.limit(TEXT))),
         "column_count": source.columns.len(),
-        "columns": source.columns.iter().take(COLUMNS).map(|column| json!({
-            "name": column.name.limit(TEXT),
-            "type": column.kind.limit(TEXT),
-        })).collect::<Vec<_>>(),
+        "columns": of_columns(&source.columns),
     })
+}
+
+fn of_table(layer: &TableLayer) -> Value {
+    let source = &layer.source;
+    json!({
+        "name": layer.name.limit(TEXT),
+        "rows": source.rows,
+        "column_count": source.columns.len(),
+        "columns": of_columns(&source.columns),
+    })
+}
+
+fn of_columns(columns: &[Column]) -> Vec<Value> {
+    columns
+        .iter()
+        .take(COLUMNS)
+        .map(|column| json!({ "name": column.name.limit(TEXT), "type": column.kind.limit(TEXT) }))
+        .collect()
 }
 
 /// What people call a coordinate system. The converter gives a code such as `EPSG:3035`, or the whole definition

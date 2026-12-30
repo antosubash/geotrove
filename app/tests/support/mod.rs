@@ -13,6 +13,7 @@ pub mod presentations;
 pub mod proposals;
 pub mod raster;
 pub mod reviewing;
+pub mod table;
 pub mod vector;
 pub mod world;
 

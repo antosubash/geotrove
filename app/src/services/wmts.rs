@@ -6,7 +6,7 @@ use std::fmt::Write;
 use geotrove_tiles::HALF_WORLD;
 use quick_xml::escape::escape;
 
-use crate::models::{Dataset, DatasetVersion, Meta, Style};
+use crate::models::{Dataset, DatasetVersion, Style, meta::RasterMeta};
 use crate::services::series_styles;
 use crate::services::stac::home;
 
@@ -15,16 +15,13 @@ const SCALE: f64 = 559_082_264.028_717_8;
 
 /// The description of the service for one released version. A style that changes shows at the next reading, because
 /// the address of the tiles names it.
-pub fn describe(dataset: &Dataset, version: &DatasetVersion, meta: &Meta, style: Option<&Style>) -> String {
-    let extent = meta.extent();
+pub fn describe(dataset: &Dataset, version: &DatasetVersion, meta: &RasterMeta, style: Option<&Style>) -> String {
+    let extent = meta.extent;
     let tiles = format!(
         "{}/api/versions/{}/raster/{{TileMatrix}}/{{TileCol}}/{{TileRow}}{}",
         home(),
         version.id,
-        query(match meta {
-            Meta::Raster(raster) => series_styles::first(style, raster),
-            Meta::Vector(_) => style,
-        })
+        query(series_styles::first(style, meta))
     );
     let [west, south, east, north] = extent.bounds;
     let mut matrices = String::new();
@@ -57,11 +54,8 @@ pub fn describe(dataset: &Dataset, version: &DatasetVersion, meta: &Meta, style:
 }
 
 /// A NetCDF file has more maps than this layer shows, so its title names the one.
-fn layer_title(title: &str, meta: &Meta) -> String {
-    let first = match meta {
-        Meta::Raster(raster) => raster.series.as_ref().and_then(|series| series.variables.first()),
-        Meta::Vector(_) => None,
-    };
+fn layer_title(title: &str, meta: &RasterMeta) -> String {
+    let first = meta.series.as_ref().and_then(|series| series.variables.first());
     match first {
         Some(variable) => match variable.times.first().and_then(Option::as_ref) {
             Some(time) => format!("{title} ({}, {time})", variable.title),

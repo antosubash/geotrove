@@ -121,6 +121,8 @@ async fn draw(
     let fit = |colouring| style.and_then(|style| styles::fit(style, &meta, colouring).style);
 
     match &meta {
+        // There is nothing to draw without places.
+        Meta::Table(_) => Ok(None),
         Meta::Raster(raster) => {
             let map = MapFile::first(&version)?;
             let colouring = tiles.colouring(files.clone(), &map).await?;
