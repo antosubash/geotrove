@@ -133,6 +133,9 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByRole('button', { name: /Remove access for Sam/ }).scrollIntoViewIfNeeded();
         await shot(page, 'share');
         await page.goto(`${sets.europe}/project`);
+        // Chosen but not saved: the page then lists what everyone would see.
+        await page.getByRole('radio', { name: 'Everyone' }).click();
+        await page.getByRole('checkbox', { name: /everyone may see and download it/ }).scrollIntoViewIfNeeded();
         await shot(page, 'project-and-access');
         await colleague.page.goto(sets.europe!);
         await page.goto(`${sets.europe}/log`);
@@ -155,10 +158,12 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByRole('button', { name: 'Use in a map' }).click();
         await expect(page).toHaveURL(/\/edit$/);
         await page.getByRole('button', { name: 'Add a dataset' }).click();
-        await page.getByLabel('Search for a dataset').fill('Europe');
-        await page.getByRole('button', { name: 'Add Europe: countries and cities' }).first().click();
+        await page.getByLabel('Search for a dataset').fill('Land cover');
+        await page.getByRole('button', { name: 'Add Land cover around Krems' }).first().click();
         await expect(page.getByText('All changes are saved.')).toBeVisible();
         await page.goto(page.url());
+        // From the view of the map down to its datasets.
+        await page.getByRole('button', { name: 'Open the map with this view' }).evaluate((found) => found.scrollIntoView());
         await shot(page, 'map-editor');
         await publish(page, 'Open maps of Krems');
         const map = page.url().replace(/\/publish.*$/, '');
@@ -182,6 +187,7 @@ test('the pictures of the user guide', async ({ browser }) => {
         }
         await expect(page.getByText('All changes are saved.')).toBeVisible();
         await page.goto(page.url());
+        await page.getByRole('button', { name: 'Add a section' }).evaluate((found) => found.scrollIntoView({ block: 'center' }));
         await shot(page, 'story-editor');
         await publish(page, 'Open maps of Krems');
         await phone.goto(page.url().replace(/\/publish.*$/, ''));
@@ -253,6 +259,8 @@ test('the pictures of the user guide', async ({ browser }) => {
         await shot(page, 'tokens');
         await page.goto('/help');
         await shot(page, 'help');
+        // The scheduler has not had its first turn yet, and the page would warn of that.
+        app('health:check');
         await admin.page.goto('/admin');
         await shot(admin.page, 'admin');
         await admin.page.goto('/admin/settings');
