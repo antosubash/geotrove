@@ -312,7 +312,7 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
         <nav
             className={`flex items-center ${
                 isFloating
-                    ? 'shrink-0 gap-1 rounded-xl bg-white p-1 shadow-lg dark:bg-zinc-800'
+                    ? 'shrink-0 gap-1 rounded-xl bg-white p-1 shadow-lg dark:bg-zinc-800 print:hidden'
                     : 'justify-between gap-3'
             }`}
             aria-label={t('Sections')}

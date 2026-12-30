@@ -268,7 +268,7 @@ export function MenuButton() {
         <Sidebar.Toggle
             icon={Bars2Icon}
             aria-label={t('Open the menu')}
-            className="size-11 bg-white shadow-md lg:hidden dark:bg-zinc-800"
+            className="size-11 bg-white shadow-md lg:hidden print:hidden dark:bg-zinc-800"
         />
     );
 }

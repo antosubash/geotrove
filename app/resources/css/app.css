@@ -117,7 +117,8 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
 
 @media (width < 64rem) and (height >= 36rem) {
     html:has(.map-pinned) {
-        scroll-padding-top: 44svh;
+        /* The height of the map, and a little more. */
+        scroll-padding-top: max(44svh, 19rem);
     }
 }
 
@@ -125,6 +126,13 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
 .map-ground .maplibregl-ctrl-group {
     overflow: hidden;
     border-radius: var(--radius-lg);
+}
+
+/* Paper has no use for them. */
+@media print {
+    .map-ground .maplibregl-ctrl-top-right {
+        display: none;
+    }
 }
 
 /* Named closely, to win over the smaller ones of a map in a page. */
