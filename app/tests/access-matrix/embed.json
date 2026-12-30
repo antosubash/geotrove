@@ -4,6 +4,19 @@
         "as_guest": true,
         "answer": 200
     },
+    "GET /embed/presentations/{presentation}": {
+        "right": "see_presentation",
+        "version": "raster",
+        "as_guest": true,
+        "answer": 200
+    },
+    "GET /embed/presentations/{presentation}/charts/{part}": {
+        "right": "see_presentation",
+        "version": "vector",
+        "about_part": true,
+        "as_guest": true,
+        "answer": 200
+    },
     "GET /embed/versions/{version}/raster/{z}/{x}/{y}": {
         "right": "see",
         "version": "raster",

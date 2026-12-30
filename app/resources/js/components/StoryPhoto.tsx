@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { t } from '@/lib/i18n';
 import { licenceName } from '@/lib/licence';
 import type { PhotoAbout, PhotoPart } from '@/lib/presentation';
+import { photoAddress } from '@/lib/reader-requests';
 
 type StoryPhotoProps = {
     photo: PhotoPart;
@@ -25,7 +26,7 @@ export default function StoryPhoto({ photo, about, size = 'medium' }: StoryPhoto
         <figure className="flex min-w-0 flex-col gap-2">
             <img
                 // The address that the page of the collection uses, so that each reader is asked about again.
-                src={`/images/${photo.image_id}/${size}`}
+                src={photoAddress(photo.image_id, size)}
                 alt={photo.description || t('A photo without a description')}
                 loading="lazy"
                 onError={() => setIsGone(true)}

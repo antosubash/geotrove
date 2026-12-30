@@ -26,6 +26,18 @@ pub async fn show(
     answered(&visitor, &Place::Published(id), &part, chosen(&request), charts, files).await
 }
 
+/// The same in a frame on another website, where everyone is a guest.
+pub async fn framed(
+    Params((id, part)): Params<(Uuid, String)>,
+    charts: Inject<Charts>,
+    files: Inject<LargeFiles>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let guest = Visitor::in_browser(None);
+
+    answered(&guest, &Place::Published(id), &part, chosen(&request), charts, files).await
+}
+
 /// The same for the draft that this person reviews. They get what a guest would.
 pub async fn of_review(
     auth: Auth<User>,

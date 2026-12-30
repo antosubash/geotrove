@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 
 import Embed, { type EmbedPage } from '@/components/Embed';
 import { loadLanguage } from '@/lib/i18n';
-import { requestAsGuest } from '@/lib/map-requests';
+import { requestAsGuest } from '@/lib/reader-requests';
 
 requestAsGuest();
 const element = document.getElementById('embed')!;
