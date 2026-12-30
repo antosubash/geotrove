@@ -20,12 +20,14 @@ export function newSection({ layers }: Draft): ContentSection {
 
 /**
  * Without what belongs to a layer that is not there any more: the server would refuse its id, and a chart of a dataset
- * that was taken off the story would still show its numbers to readers.
+ * that was taken off the story would still show its numbers to readers. `before` is the draft as it was, because a chart
+ * can also be of a dataset that was never on the map, such as a table.
  */
-export function withoutGoneLayers(draft: Draft): Draft {
+export function withoutGoneLayers(draft: Draft, before: Draft): Draft {
     if (!draft.sections) return draft;
     const there = new Set(draft.layers.map((layer) => layer.id));
     const versions = new Set(draft.layers.map((layer) => layer.version_id));
+    const taken = new Set(before.layers.map((layer) => layer.version_id).filter((version) => !versions.has(version)));
 
     return {
         ...draft,
@@ -33,7 +35,7 @@ export function withoutGoneLayers(draft: Draft): Draft {
             ...section,
             shown: section.shown.filter((id) => there.has(id)),
             steps: Object.fromEntries(Object.entries(section.steps).filter(([id]) => there.has(id))),
-            chart: section.chart && versions.has(section.chart.version_id) ? section.chart : null,
+            chart: section.chart && !taken.has(section.chart.version_id) ? section.chart : null,
         })),
     };
 }

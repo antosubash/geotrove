@@ -22,6 +22,7 @@ use parquet::basic::{Compression, ZstdLevel};
 use parquet::file::properties::WriterProperties;
 use serde_json::Value;
 use support::presentations::{draft_by, publish_in, save};
+use support::table::table_version;
 use support::{dataset_of, grant, project_of, user, vector};
 
 /// A dashboard about the cities, published for everyone, whose dataset is private.
@@ -105,6 +106,50 @@ async fn a_chart_has_the_numbers_of_the_question(app: Application) -> laravel::R
         let chart = app.get(it.address()).acting_as(&reader).await.assert_ok().json();
         assert_eq!(chart, tried);
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_table_has_charts_and_a_choice_but_no_layer(app: Application) -> laravel::Result<()> {
+    let author = user().await?;
+    let dataset = dataset_of(&author).await?;
+    let version = table_version(&app, &dataset).await?;
+    let project = project_of(&author, ProjectAccess::Public).await?;
+    let question = json!({ "group_by": ["code"], "summaries": [{ "of": "sum", "column": "people" }] });
+    let mut content = dashboard(&version, &question);
+    content["choice"] = json!({
+        "id": "choice", "title": "Code", "values": ["007"], "version_id": version.id,
+        "columns": [{ "version_id": version.id, "layer": 1, "column": "code" }],
+    });
+
+    let empty = draft_by(&author, PresentationKind::Dashboard, &json!({ "title": "Cities" })).await?;
+    save(&app, &empty, &author, empty.revision, &content).await.assert_ok();
+    let mut made = Presentation::find_or_fail(empty.id).await?;
+    publish_in(&mut made, &project).await?;
+    // Saving gave the parts ids of the server.
+    let part = made.draft["tiles"][0]["chart"]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let chart = app
+        .get(format!("/presentations/{}/charts/{part}?choice=007", made.id))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(chart["groups"][0]["summaries"][0], 5);
+
+    // A map draws places, which a table does not have.
+    content["layers"] = json!([{ "id": "layer", "version_id": version.id }]);
+    content["tiles"] = json!([content["tiles"][0].clone(), { "id": "map", "type": "map" }]);
+    let stored = Presentation::find_or_fail(made.id).await?;
+    let refused = save(&app, &stored, &author, stored.revision, &content);
+    let refusal = refused.await.assert_unprocessable().json();
+    assert_eq!(
+        refusal["errors"]["content.layers.0.version_id"][0],
+        "This file has no places, so it cannot be used here."
+    );
 
     Ok(())
 }

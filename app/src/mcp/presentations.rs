@@ -121,7 +121,7 @@ impl Geotrove {
             `shown` as a list of layer ids, and optionally `view` and a `chart`. A dashboard has `tiles`, each with \
             an `id`, a `type` (`number`, `bars`, `line`, `text` or `map`), optionally `title` and `width` (`half` or \
             `full`), a `text` for a text, and a `chart` for the first three. A `chart` has an `id`, a `version_id` \
-            of a vector dataset and a `question` as `summarise_rows` takes it. The server gives each part an id of \
+            of a vector dataset or a table and a `question` as `summarise_rows` takes it. The server gives each part an id of \
             its own and answers with them. You cannot use photos.",
         annotations(
             read_only_hint = false,

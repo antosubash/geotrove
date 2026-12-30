@@ -15,7 +15,7 @@ import { moved, type Draft } from '@/lib/map-draft';
 import type { Source, PhotoAbout } from '@/lib/presentation';
 import { chartsOf, MOST_SECTIONS, newSection, withoutGoneLayers } from '@/lib/story-draft';
 import { useDraft } from '@/lib/use-draft';
-import { useLatestReload } from '@/lib/use-latest-reload';
+import { useDraftSources } from '@/lib/use-draft-sources';
 
 type StoryEditorProps = {
     id: string;
@@ -29,6 +29,8 @@ type StoryEditorProps = {
     tables: Record<string, TableLayer[]>;
     /** Only after the page asked for them. */
     choices?: Source[];
+    /** Only those with rows, for a new chart. */
+    tableChoices?: Source[];
     /** What is said under each photo of the draft. */
     photos: Record<string, PhotoAbout>;
     /** Only after the page asked for them, as the next one. */
@@ -45,14 +47,18 @@ export default function StoryEditor(props: StoryEditorProps) {
     const sections = content.sections ?? [];
     const [open, setOpen] = useState<string>();
 
-    // Of a dataset that was added since the page came.
-    const reload = useLatestReload();
-    const missing = content.layers.map((layer) => layer.version_id).filter((version) => !tables[version]);
+    // Of a dataset that was added since the page came, and what is said under a new photo.
+    const charted = sections.flatMap(({ chart }) => (chart ? [chart] : []));
+    const tableless = [...content.layers, ...charted].flatMap(({ version_id }) =>
+        tables[version_id] ? [] : [version_id],
+    );
     const unknown = sections.flatMap(({ photo }) => (photo && !props.photos[photo.image_id] ? [photo.image_id] : []));
-    useEffect(() => {
-        const only = [...(missing.length > 0 ? ['sources', 'tables'] : []), ...(unknown.length > 0 ? ['photos'] : [])];
-        if (state === 'saved' && only.length > 0) reload({ only });
-    }, [state, missing.join(), unknown.join()]);
+    const { known, add } = useDraftSources(
+        sources,
+        state,
+        [...tableless, ...unknown],
+        [...(tableless.length > 0 ? ['sources', 'tables'] : []), ...(unknown.length > 0 ? ['photos'] : [])],
+    );
 
     const update = (next: (all: NonNullable<Draft['sections']>) => NonNullable<Draft['sections']>) =>
         change((draft) => ({ ...draft, sections: next(draft.sections ?? []) }));
@@ -82,7 +88,7 @@ export default function StoryEditor(props: StoryEditorProps) {
                 state={state}
                 change={(next) =>
                     change((draft) => {
-                        const tidied = withoutGoneLayers(next(draft));
+                        const tidied = withoutGoneLayers(next(draft), draft);
                         const lost = chartsOf(draft) - chartsOf(tidied);
                         const question = tc(
                             lost,
@@ -117,9 +123,11 @@ export default function StoryEditor(props: StoryEditorProps) {
                                 total={sections.length}
                                 content={content}
                                 keyOf={key}
-                                sources={sources}
+                                sources={known}
                                 maps={maps}
                                 tables={tables}
+                                tableChoices={props.tableChoices}
+                                onPick={add}
                                 photos={props.photos}
                                 collections={props.collections}
                                 photoChoices={props.photoChoices}

@@ -60,7 +60,7 @@ Made while planning, on 29 December 2026. The maintainer can change any of them 
 4. **Everyone edits a draft of their own.** What readers see changes only when the author publishes again. There is one author, and no editing together.
 5. **It keeps the version of each dataset that its author chose.** A text about numbers would become wrong if the numbers changed under it. The editor says when there is a newer version, and one tap takes it.
 6. **A story has one map.** Its sections move that map and switch its layers. Pictures come only from photo collections, where faces and number plates are covered and a person has checked them. There is no other way to upload a picture.
-7. **Charts are counted from vector files,** with the questions of the API. There is no query language and no chart of a raster.
+7. **Charts are counted from the rows of vector files and tables,** with the questions of the API. There is no query language and no chart of a raster.
 8. **Only what everyone may see works on other websites,** on any website, and without cookies. Someone who is signed in sees there what a guest sees.
 9. **An assistant prepares, a person publishes.** An assistant writes only drafts, which no reader sees. So it needs no proposals here.
 10. **AI inside the app is off until the server's administrator names a provider.** A provider outside the institute learns only about datasets that an outside assistant could read, and never gets rows or values.
@@ -282,7 +282,7 @@ The reviewer sees the draft as a guest would. A layer, chart or photo that guest
 
 On a wide screen, the text scrolls beside the map. On a phone, the map stays at the top, as the [style page](../../app/resources/js/components/DatasetMap.tsx) does it already, and the text scrolls below. A section that comes into view moves the map, switches its layers and sets their time. Buttons lead to the next and the last section, for people who do not scroll. The browser's `IntersectionObserver` is enough for this, without a package.
 
-In the editor, a section is written as text, and “Use this view” and the switches of the layers keep what the map shows. A section can also hold one chart, made with the editor of [#368](https://github.com/antosubash/geotrove/issues/368).
+In the editor, a section is written as text, and “Use this view” and the switches of the layers keep what the map shows. A section can also hold one chart, made with the editor of [#368](https://github.com/antosubash/geotrove/issues/368). Its dataset need not be on the story's map, because a table cannot be.
 
 **Tests**
 

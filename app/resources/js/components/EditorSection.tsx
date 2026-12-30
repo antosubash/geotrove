@@ -4,6 +4,7 @@ import { ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/20/s
 import { Button, Card, Checkbox, Heading, Input, Select, Text, Textarea } from '@/components/ui';
 import { useRef, useState } from 'react';
 
+import AddDataset from '@/components/AddDataset';
 import ChartEditor from '@/components/ChartEditor';
 import PhotoChooser, { type Collection, type PhotoChoices } from '@/components/PhotoChooser';
 import StoryPhoto from '@/components/StoryPhoto';
@@ -26,6 +27,10 @@ type EditorSectionProps = {
     sources: Source[];
     maps: Record<string, MapVersion>;
     tables: Record<string, TableLayer[]>;
+    /** Only after the page asked for them. */
+    tableChoices?: Source[];
+    /** A dataset was chosen for a new chart. */
+    onPick: (source: Source) => void;
     photos: Record<string, PhotoAbout>;
     collections?: Collection[];
     photoChoices?: PhotoChoices | null;
@@ -256,17 +261,19 @@ function SectionPhoto({ section, photos, collections, photoChoices, onChange }: 
     );
 }
 
-/** One chart, from a dataset of the story that has rows. */
-function SectionChart({ section, content, sources, tables, onChange }: EditorSectionProps) {
+/** One chart, from a dataset with rows: one of the map, one that another section charts, or one found by name. */
+function SectionChart({ section, content, sources, tables, tableChoices, onPick, onChange }: EditorSectionProps) {
     const { chart } = section;
-    const versions = [...new Set(content.layers.map((layer) => layer.version_id))].filter(
+    const charted = (content.sections ?? []).flatMap(({ chart }) => (chart ? [chart] : []));
+    const versions = [...new Set([...content.layers, ...charted].map(({ version_id }) => version_id))].filter(
         (version) => (tables[version]?.length ?? 0) > 0,
     );
     const titleOf = (version: string) => sources.find((one) => one.version_id === version)?.title ?? t('Dataset');
     const chartOf = (version: string) => ({
         id: chart?.id ?? newId(),
         version_id: version,
-        question: freshQuestion(tables[version]![0]!.layer),
+        // A dataset that was just chosen has no tables here yet. It has at least a first one.
+        question: freshQuestion(tables[version]?.[0]?.layer ?? 1),
     });
 
     if (chart && !sources.some((source) => source.version_id === chart.version_id)) {
@@ -280,22 +287,30 @@ function SectionChart({ section, content, sources, tables, onChange }: EditorSec
         );
     }
     if (!chart) {
-        if (versions.length === 0) return null;
-
         return (
-            <Button
-                className="self-start"
-                onClick={() => onChange((one) => ({ ...one, chart: chartOf(versions[0]!) }))}
-            >
-                {t('Add a chart')}
-            </Button>
+            <div className="flex flex-col items-start gap-3">
+                {versions.length > 0 && (
+                    <Button onClick={() => onChange((one) => ({ ...one, chart: chartOf(versions[0]!) }))}>
+                        {t('Add a chart')}
+                    </Button>
+                )}
+                <AddDataset
+                    prop="table_choices"
+                    label={versions.length > 0 ? t('Add a chart of another dataset') : t('Add a chart')}
+                    choices={tableChoices}
+                    onAdd={(source) => {
+                        onPick(source);
+                        onChange((one) => ({ ...one, chart: chartOf(source.version_id) }));
+                    }}
+                />
+            </div>
         );
     }
 
     return (
         <fieldset className="flex min-w-0 flex-col gap-4">
             <legend className="mb-2 text-sm font-medium text-zinc-800 dark:text-white">{t('Chart')}</legend>
-            {(versions.length > 1 || !versions.includes(chart.version_id)) && (
+            {tables[chart.version_id] && (versions.length > 1 || !versions.includes(chart.version_id)) ? (
                 <Select
                     label={t('Dataset of the chart')}
                     placeholder={t('Choose a dataset')}
@@ -310,13 +325,21 @@ function SectionChart({ section, content, sources, tables, onChange }: EditorSec
                         </Select.Option>
                     ))}
                 </Select>
+            ) : (
+                <Text className="wrap-anywhere">{titleOf(chart.version_id)}</Text>
             )}
-            <ChartEditor
-                chart={chart}
-                kind={kindOf(chart.question)}
-                layers={tables[chart.version_id] ?? []}
-                onChange={(question) => onChange((one) => ({ ...one, chart: one.chart && { ...one.chart, question } }))}
-            />
+            {tables[chart.version_id] ? (
+                <ChartEditor
+                    chart={chart}
+                    kind={kindOf(chart.question)}
+                    layers={tables[chart.version_id]!}
+                    onChange={(question) =>
+                        onChange((one) => ({ ...one, chart: one.chart && { ...one.chart, question } }))
+                    }
+                />
+            ) : (
+                <Text role="status">{t('Loading…')}</Text>
+            )}
             <Button variant="ghost" className="self-start" onClick={() => onChange((one) => ({ ...one, chart: null }))}>
                 {t('Remove the chart')}
             </Button>
