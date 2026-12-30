@@ -14,7 +14,7 @@ Beside the list, a map shows where each dataset is. **Search this map area** kee
 
 ## Look at a dataset
 
-The page of a dataset shows its map, unless it is a table and, beside or below it, the details.
+The page of a dataset shows its map, unless it is a table, and the details beside or below it.
 
 - The button at the top left of the map changes the basemap. Outlines come with Geotrove. OpenStreetMap, satellite and terrain come from other companies, which then learn which area you look at.
 - For a raster, a tap on the map shows the value of each band there. A slider sets how see-through the layer is.
