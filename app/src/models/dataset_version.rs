@@ -83,6 +83,20 @@ impl DatasetVersion {
         serde_json::from_value(self.points_from.clone()?).ok()
     }
 
+    /// What columns can be chosen now. A conversion that failed for want of them gets them. So does a table that is
+    /// ready, whose columns may be places after all, and a map of columns that were chosen, perhaps wrongly. A ready
+    /// version never changes, so those two make the next one. A withdrawn file is not to be served again that way.
+    pub fn takes_columns(&self) -> Option<PointsFrom> {
+        let from = self.columns_to_choose()?;
+        let again = self.kind == Kind::Table || from.chosen.is_some();
+        let takes = match self.status {
+            Status::Failed => true,
+            Status::Ready => again && self.withdrawn_at.is_none(),
+            _ => false,
+        };
+        takes.then_some(from)
+    }
+
     /// The version that people with access to a dataset get. It may be withdrawn, so check `withdrawal` too.
     pub async fn newest_shown(dataset_id: Uuid) -> laravel::Result<Option<Self>> {
         DatasetVersion::query()

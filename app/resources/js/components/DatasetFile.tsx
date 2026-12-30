@@ -79,17 +79,22 @@ export default function DatasetFile({ file, attachments, latest, isWithdrawn, ca
             {latest?.status === 'failed' && latest.points_from && (
                 <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
             )}
-            {/* Closed, because most tables have no places and need nothing from this. */}
-            {latest?.status === 'ready' && latest.points_from && latest.id === file?.id && (
-                <details className="self-stretch text-sm">
-                    <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
-                        {t('Show this table on a map')}
-                    </summary>
-                    <div className="mt-2">
-                        <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
-                    </div>
-                </details>
-            )}
+            {/* Closed, because most need nothing from this. A table is offered beside its own file only. Columns that
+                were chosen can be wrong before the version is released, while the page still has the file before. */}
+            {latest?.status === 'ready' &&
+                latest.points_from &&
+                (latest.points_from.chosen || latest.id === file?.id) && (
+                    <details className="self-stretch text-sm">
+                        <summary className="cursor-pointer py-1 font-medium text-zinc-800 dark:text-white">
+                            {latest.points_from.chosen
+                                ? t('Change the columns of longitude and latitude')
+                                : t('Show this table on a map')}
+                        </summary>
+                        <div className="mt-2">
+                            <PickColumns key={latest.id} id={latest.id} from={latest.points_from} />
+                        </div>
+                    </details>
+                )}
 
             {file ? (
                 <>

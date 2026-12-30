@@ -509,17 +509,10 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     // The row stays when an import fails, so it tells that from a failed conversion.
     let is_import = ZenodoImport::find(version.id).await?.is_some();
 
-    // Also of a table that is ready, whose columns may be places after all. Not of a withdrawn one, because choosing
-    // would serve the file again.
-    let is_table = version.kind == Kind::Table && version.status == Status::Ready && version.withdrawn_at.is_none();
-    let columns = version
-        .columns_to_choose()
-        .filter(|_| is_table || version.status == Status::Failed);
-
     Ok(Some(json!({
             "id": version.id,
-            // To choose longitude and latitude from, for a table that made no points.
-            "points_from": columns,
+            // To choose longitude and latitude from.
+            "points_from": version.takes_columns(),
             "is_import": is_import,
             "status": version.status,
             "name": version.original_name,

@@ -22,8 +22,8 @@ pub struct Columns {
     latitude_column: String,
 }
 
-/// Converts a file that made no points again, with these columns. A failed version is converted once more. A table
-/// that is ready never changes, so its map is the next version, made from the same file.
+/// Converts a file again, with these columns. A failed version is converted once more. A table that is ready, and a
+/// map of columns chosen before, never change, so the new map is the next version, made from the same file.
 pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Redirect> {
     // Check access before the form, or a wrong form would answer something other than 404.
     let version = DatasetVersion::editable_or_404(&auth, id).await?;
@@ -48,19 +48,19 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             .order_by(DatasetVersion::number.desc())
             .first()
             .await?;
-        let columns = version.columns_to_choose().map(|from| from.columns);
-        // A withdrawn file is not to be served again under another number.
-        let is_table = version.status == Status::Ready && version.kind == Kind::Table && version.withdrawn_at.is_none();
-        let (Some(columns), Some(newest), true) = (
-            columns,
-            newest.filter(|newest| newest.id == version.id),
-            is_table || version.status == Status::Failed,
-        ) else {
+        let newest = newest.filter(|newest| newest.id == version.id);
+        let (Some(from), Some(newest)) = (version.takes_columns(), newest) else {
             return Err(laravel::abort_with(
                 409,
                 lang::get!("This file is not waiting for its columns."),
             ));
         };
+        let PointsFrom {
+            columns,
+            chosen: before,
+        } = from;
+        // A ready version never changes, so its map with other columns is the next one.
+        let is_ready = version.status == Status::Ready;
         if !(columns.contains(&longitude) && columns.contains(&latitude)) {
             invalid!(longitude_column => lang::get!("Choose columns of this file."));
         }
@@ -68,9 +68,13 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             invalid!(latitude_column => lang::get!("Choose two different columns."));
         }
 
-        let chosen = Some([longitude.clone(), latitude.clone()]);
+        let chosen = [longitude.clone(), latitude.clone()];
+        if is_ready && before.as_ref() == Some(&chosen) {
+            invalid!(longitude_column => lang::get!("These columns already make the map."));
+        }
+        let chosen = Some(chosen);
         let points_from = serde_json::to_value(PointsFrom { columns, chosen })?;
-        let id = if is_table {
+        let id = if is_ready {
             create!(DatasetVersion {
                 dataset_id: version.dataset_id,
                 number: newest.number + 1,

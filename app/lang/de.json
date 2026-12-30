@@ -112,6 +112,8 @@
     "Publish it for everyone, in the project “:project”.": "Für alle veröffentlichen, im Projekt „:project“.",
     "Remove condition :number": "Bedingung :number entfernen",
     "Show this table on a map": "Diese Tabelle auf einer Karte zeigen",
+    "Change the columns of longitude and latitude": "Spalten für Längen- und Breitengrad ändern",
+    "These columns already make the map.": "Aus diesen Spalten ist die Karte bereits gemacht.",
     "Tables are left out here, and so are datasets that you have to ask for, because no place of theirs is shown.": "Tabellen fehlen hier, ebenso Datensätze, die man anfragen muss, weil von ihnen kein Ort gezeigt wird.",
     "The owner has taken back this file, so neither its download nor what was shown of it is available.": "Der Eigentümer hat diese Datei zurückgezogen. Weder ihr Download noch was von ihr gezeigt wurde, ist verfügbar.",
     "The title, the description and all other details, and your name.": "Der Titel, die Beschreibung und alle weiteren Angaben sowie Ihr Name.",
