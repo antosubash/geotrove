@@ -1,4 +1,5 @@
 import { Button, Heading } from '@/components/ui';
+import { ChevronDownIcon as SmallDownIcon, ChevronUpIcon as SmallUpIcon } from '@heroicons/react/16/solid';
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
 import { type ComponentProps, useId, useState } from 'react';
 
@@ -58,7 +59,7 @@ export default function Fold({ label, open = false, short = false, children }: P
             {!open && (
                 <Button
                     className="w-full sm:hidden"
-                    iconTrailing={asked ? ChevronUpIcon : ChevronDownIcon}
+                    iconTrailing={asked ? SmallUpIcon : SmallDownIcon}
                     aria-expanded={asked}
                     aria-controls={id}
                     onClick={() => setAsked(!asked)}

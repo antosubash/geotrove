@@ -22,7 +22,7 @@ function Radio({ value, label, description }: Props) {
         return (
             <BaseRadio.Root
                 value={value}
-                className="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
+                className="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 hover:text-zinc-800 dark:hover:text-white data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
             >
                 {label}
             </BaseRadio.Root>

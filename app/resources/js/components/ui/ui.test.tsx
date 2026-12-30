@@ -127,4 +127,12 @@ describe('the components', () => {
         expect(html).toContain('All');
         expect(html).not.toContain('<label');
     });
+
+    it('keep a box the same one when a refusal appears beside it', () => {
+        const without = renderToStaticMarkup(<Checkbox label="I accept" />);
+        const refused = renderToStaticMarkup(<Checkbox label="I accept" error="Accept them" />);
+
+        expect(without).toMatch(/^<div[^>]*><label/);
+        expect(refused).toMatch(/^<div[^>]*><label/);
+    });
 });
