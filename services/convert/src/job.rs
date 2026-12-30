@@ -168,7 +168,7 @@ fn convert(folder: &Path) -> Result<Value, Failure> {
                 && let Some(plan) = plain::plan(&tools, format)?
             {
                 tools.wait_for_space(plan.bytes)?;
-                return plain::convert(&tools, &plan);
+                return plain::convert(&tools, &plan).map_err(|failure| formats::with_columns(&tools, format, failure));
             }
             let made = (|| {
                 let plan = vector::plan(&tools, format)?;

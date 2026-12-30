@@ -376,8 +376,8 @@ fn columns(
     Ok((shapes, columns))
 }
 
-/// Reads all rows without writing them, to know how much room the table needs.
-/// Counts the rows. With `any`, also of a file without places, which becomes a table and no map.
+/// Reads all rows without writing them, to know how much room the table needs. With `any`, also of a file
+/// without places, which becomes a table and no map.
 pub fn measure(source: &str, any: bool) -> Result<Measure, Refusal> {
     let (table, bytes, has_places) = walk(source, None, false, any)?;
     let rows: u64 = table.rows.try_into().map_err(damaged)?;

@@ -47,10 +47,6 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Value, Failure> {
     let source = format!("/source/{}", plan.format.source());
     let output = table::name(0);
     let found: Table = tools.read(plan.format, &[command, &source, &output])?;
-    if !tools.has_output(&output)? {
-        return Err(io::Error::other("the output is not a plain file").into());
-    }
-
     // For the owner to choose from, if these are places after all.
     let names = formats::choosable_columns(tools, plan.format)?;
     let columns: Vec<Value> = found
@@ -62,6 +58,11 @@ pub fn convert(tools: &Tools, plan: &Plan) -> Result<Value, Failure> {
             json!({ "name": name, "type": kind })
         })
         .collect();
+
+    // Last, after every program that can write to the folder.
+    if !tools.has_output(&output)? {
+        return Err(io::Error::other("the output is not a plain file").into());
+    }
 
     Ok(json!({
         "kind": "table",

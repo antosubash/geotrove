@@ -212,3 +212,12 @@ fn a_file_of_binary_columns_alone_has_no_table() {
     let result = or_table(&converter, &written("plain-blob.parquet", columns, None)).result();
     assert_eq!(result["reason"], NO_COORDINATES);
 }
+
+/// Text that is stored as bytes places rows as well, so the owner can still choose it.
+#[test]
+fn binary_columns_alone_still_offer_the_choice() {
+    let converter = Converter::start();
+    let columns: [(&str, ArrayRef); 2] = [("east", bytes(&[b"15.6"])), ("north", bytes(&[b"48.4"]))];
+    let result = or_table(&converter, &written("plain-bytes.parquet", columns, None)).result();
+    assert_eq!(result["columns"], json!(["east", "north"]), "{result}");
+}
