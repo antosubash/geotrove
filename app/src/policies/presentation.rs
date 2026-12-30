@@ -134,6 +134,9 @@ impl Presentation {
         let content = self.draft_content()?;
         let versions: Vec<Uuid> = content.versions().into_iter().collect();
         let photos: Vec<Uuid> = content.images().into_iter().collect();
+        if versions.is_empty() && photos.is_empty() {
+            return Ok(true);
+        }
         let (version_count, photo_count) = (versions.len() as u64, photos.len() as u64);
         let readable = DatasetVersion::id.is_in(versions) & DatasetVersion::visible_to(visitor);
         let seen = Image::id.is_in(photos) & Image::visible_to(visitor);

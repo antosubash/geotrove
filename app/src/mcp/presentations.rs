@@ -2,7 +2,9 @@
 //! publishes, shares or deletes: what others get is for a person to decide.
 
 use laravel::db::{self, Condition};
+use laravel::lang;
 use laravel::str::Uuid;
+use laravel::validation::{InvalidInput, ValidationError};
 use rmcp::ErrorData;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
@@ -17,7 +19,7 @@ use super::tools::finish;
 use crate::models::{Presentation, PresentationKind};
 use crate::services::large_files::LargeFiles;
 use crate::services::tiles::Tiles;
-use crate::services::{presentation_checks, presentations};
+use crate::services::{catalog, presentation_checks, presentations};
 
 const PER_PAGE: u64 = 20;
 
@@ -49,7 +51,7 @@ impl From<Kind> for PresentationKind {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Find {
-    /// Words that are all in the title or the summary.
+    /// Words that are all in the title or the summary, at most 200 characters.
     words: Option<String>,
     /// Only those that are published for everyone in this project.
     project_id: Option<String>,
@@ -136,7 +138,8 @@ impl Geotrove {
         title = "Change a draft",
         description = "Puts `content` in the place of a draft that you may read, shaped as for `create_presentation`. \
             Read the draft first, and keep what should stay with its ids. It is refused if the draft has changed \
-            since `revision`. What is published stays as it is until the person publishes again.",
+            since `revision`. What is published stays as it is until the person publishes again. A change takes a draft \
+            back from reviewers who have it, and the person has to send it again: tell them.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -154,12 +157,19 @@ impl Geotrove {
 
 impl Geotrove {
     async fn found_presentations(&self, asked: Find) -> laravel::Result<CallToolResult> {
+        let words = asked.words.unwrap_or_default();
+        // As in the catalog. Each word is one more thing to do for every row, and PostgreSQL takes no NUL.
+        if words.contains('\0') || words.chars().count() > catalog::WORDS {
+            let mut faults = InvalidInput::new();
+            faults.add("words", lang::get!("Search with at most 200 characters of text."));
+            return Err(with_place(ValidationError::Invalid(faults).into()));
+        }
         let drafts = Presentation::readable_drafts(&self.visitor).await?;
         let ids: Vec<Uuid> = drafts.iter().map(|draft| draft.id).collect();
-        let words = asked.words.unwrap_or_default();
         // Each is searched in what the list shows of it, or a hit would tell of a draft that is closed.
-        let mut published = Presentation::visible_to(&self.visitor) & holding(&words, "published");
-        let mut listed = Presentation::id.is_in(ids.clone()) & holding(&words, "draft");
+        let public_words = || Presentation::visible_to(&self.visitor) & holding(&words, "published");
+        let mut published = public_words();
+        let mut listed = Presentation::id.is_in(ids.clone()) & (holding(&words, "draft") | public_words());
         if let Some(project) = &asked.project_id {
             // Assistants are not told where a draft of something closed is published.
             let project: Uuid = project.parse().unwrap_or_default();
@@ -187,19 +197,24 @@ impl Geotrove {
             .items()
             .iter()
             .map(|presentation| {
-                let is_draft = ids.contains(&presentation.id);
-                let content = match &presentation.published {
-                    Some(published) if !is_draft => published,
-                    _ => &presentation.draft,
-                };
+                // The draft as it was when it was checked, not as it may have become since.
+                let draft = drafts.iter().find(|draft| draft.id == presentation.id);
+                let published = presentation
+                    .published
+                    .as_ref()
+                    .filter(|_| public.contains(&presentation.id));
+                let content = draft.map(|draft| &draft.draft).or(published);
+                let content = content.unwrap_or(&Value::Null);
 
                 json!({
                     "id": presentation.id,
                     "kind": presentation.kind,
                     "title": content["title"],
                     "summary": content["summary"],
-                    "draft": is_draft,
-                    "published": public.contains(&presentation.id),
+                    "draft": draft.is_some(),
+                    "published": published.is_some(),
+                    // What everyone sees it called, which the draft may have changed.
+                    "published_title": published.map(|published| &published["title"]),
                 })
             })
             .collect();

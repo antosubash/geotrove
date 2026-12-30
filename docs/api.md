@@ -260,6 +260,8 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `read_rows` | Gives rows of a vector file that fit some filters. |
 | `summarise_rows` | Counts those rows, and calculates sums, means, lowest and highest values, also for groups. |
 | `read_values` | Gives the values of a raster at a place, of a NetCDF file for one variable and time step. |
+| `find_presentations` | Finds the maps, stories and dashboards that everyone sees, and the drafts that it may read, 20 per page. |
+| `get_presentation` | Gives what is published for everyone, or a draft that it may read. |
 | `create_dataset` | Creates an empty dataset that only you can open, up to 30 an hour. |
 | `prepare_upload` | Gives the page where you upload the file, and the [`geotrove`](cli.md) command that does it. If others could see the file before you release it, it gives only the page: for the first file of a dataset that others can open, and where someone else may edit. No file goes through the MCP server. |
 | `edit_dataset` | Changes the details of a dataset that nobody but you can find or open, and that has no day set on which it becomes public. For any other of yours, it proposes the change. |
@@ -268,10 +270,8 @@ claude mcp add --transport http geotrove "$GEOTROVE/mcp" --header "Authorization
 | `publish_dataset` | Proposes to make a dataset public. You choose another level, a project or a date on the page. |
 | `delete_dataset` | Proposes to delete a dataset. |
 | `check_proposal` | Says whether you have confirmed or declined what it proposed. |
-| `find_presentations` | Finds the maps, stories and dashboards that everyone sees, and the drafts that it may read, 20 per page. |
-| `get_presentation` | Gives what is published for everyone, or a draft that it may read. |
-| `create_presentation` | Starts a draft, up to 30 an hour together with new datasets, and gives the page where you publish it. |
-| `edit_presentation` | Changes a draft that it may read. What is published stays until you publish again. |
+| `create_presentation` | Starts a draft, up to 30 an hour together with new datasets and proposals, and gives the page where you publish it. |
+| `edit_presentation` | Changes a draft that it may read. What is published stays until you publish again. A change ends a waiting review of the draft. |
 
 For maps, stories and dashboards, [the rules above](#maps-stories-and-dashboards) hold. No tool publishes, takes down or deletes one.
 

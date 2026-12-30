@@ -27,6 +27,15 @@ export function parts(text: string): Part[] {
     return found;
 }
 
+/** All texts anywhere in this that hold such characters. */
+export function hiding(value: unknown): string[] {
+    if (typeof value === 'string') {
+        return parts(value).some(({ isHidden }) => isHidden) ? [value] : [];
+    }
+
+    return value !== null && typeof value === 'object' ? Object.values(value).flatMap(hiding) : [];
+}
+
 function name(character: string): string {
     return `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')}`;
 }

@@ -211,6 +211,13 @@ async fn a_change_to_the_draft_of_something_published_changes_nothing_for_reader
     app.get(format!("/presentations/{id}"))
         .await
         .assert_dont_see("Hidden harvest");
+    // Found by both of its titles, and both are told.
+    for words in ["rain", "harvest"] {
+        let found = call(&app, &secret, "find_presentations", json!({ "words": words })).await;
+        let row = &found["structuredContent"]["presentations"][0];
+        assert_eq!(row["title"], "Hidden harvest", "{words}: {found}");
+        assert_eq!(row["published_title"], "Rain", "{words}: {found}");
+    }
 
     Ok(())
 }
@@ -234,6 +241,10 @@ async fn the_list_tells_nothing_of_a_closed_draft(app: Application) -> laravel::
     assert_eq!(listed["structuredContent"]["presentations"][0]["title"], "Rain");
     assert_eq!(listed["structuredContent"]["presentations"][0]["draft"], false);
     assert!(!listed.to_string().contains("harvest"), "{listed}");
+    for words in ["a ".repeat(101), "a\u{0}b".to_owned()] {
+        let refused = find(json!({ "words": words })).await;
+        assert_eq!(refused["isError"], true, "{refused}");
+    }
     let other = find(json!({ "kind": "story" })).await;
     assert_eq!(other["structuredContent"]["total"], 0, "{other}");
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { parts } from './hidden';
+import { hiding, parts } from './hidden';
 
 test('ordinary text of any language stays as it is', () => {
     for (const text of ['Snow depth, 2024\nin “cm”', 'Schneehöhe', '积雪深度', 'עומק השלג', 'Ledů – 5 %', '🗺']) {
@@ -30,4 +30,10 @@ test('characters that nobody would see are named', () => {
     ]) {
         expect(parts(`a${hidden}b`).map(({ isHidden }) => isHidden)).toEqual([false, true, false]);
     }
+});
+
+test('texts with hidden characters are found wherever they are', () => {
+    const content = { title: 'Rain', view: null, sections: [{ text: 'a\u200Bb', shown: ['c'], opacity: 1 }] };
+
+    expect(hiding(content)).toEqual(['a\u200Bb']);
 });
