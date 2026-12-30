@@ -1,5 +1,5 @@
-import { Button, Callout, Input, Text } from '@fluxui-dev/react';
-import { SparklesIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Input, Text } from '@/components/ui';
+import { SparklesIcon } from '@heroicons/react/16/solid';
 import { router, usePage } from '@inertiajs/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 

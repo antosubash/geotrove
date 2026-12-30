@@ -5,6 +5,7 @@ import { isInApp } from './anchor';
 import Button from './Button';
 import Callout from './Callout';
 import Checkbox from './Checkbox';
+import Dropdown from './Dropdown';
 import { ErrorText } from './field';
 import Input from './Input';
 import Link from './Link';
@@ -178,5 +179,27 @@ describe('the components', () => {
         );
 
         expect(html).toMatch(/<option value="" disabled="" hidden="" selected="">/);
+    });
+
+    it('say that a button opens a menu', () => {
+        const html = renderToStaticMarkup(
+            <Dropdown>
+                <Dropdown.Trigger>
+                    <Button>Type</Button>
+                </Dropdown.Trigger>
+                <Dropdown.Menu>
+                    <Dropdown.RadioGroup value="" onValueChange={() => {}}>
+                        <Dropdown.Radio value="">Any</Dropdown.Radio>
+                    </Dropdown.RadioGroup>
+                </Dropdown.Menu>
+            </Dropdown>,
+        );
+
+        expect(html).toContain('aria-haspopup="menu"');
+        expect(html).toContain('aria-expanded="false"');
+    });
+
+    it('draw words within a line as part of it', () => {
+        expect(renderToStaticMarkup(<Text inline>a</Text>)).toMatch(/^<span /);
     });
 });

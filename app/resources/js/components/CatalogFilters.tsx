@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
-import { Button, Dropdown, Input } from '@fluxui-dev/react';
-import { ChevronDownIcon, SparklesIcon } from '@fluxui-dev/react/icons';
+import { Button, Dropdown, Input } from '@/components/ui';
+import { ChevronDownIcon, SparklesIcon } from '@heroicons/react/16/solid';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 
 import CatalogQuestion from '@/components/CatalogQuestion';

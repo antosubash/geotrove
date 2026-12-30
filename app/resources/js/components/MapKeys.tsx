@@ -1,6 +1,6 @@
 /** The legend of a map with several datasets, with a switch for each layer. */
 
-import { Checkbox, Text } from '@fluxui-dev/react';
+import { Checkbox, Text } from '@/components/ui';
 
 import { Scale } from '@/components/DatasetMap';
 import { ClassLegend, LayerLegend } from '@/components/MapLegend';

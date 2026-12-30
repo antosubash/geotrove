@@ -1,4 +1,4 @@
-import { Checkbox, Text } from '@fluxui-dev/react';
+import { Checkbox, Text } from '@/components/ui';
 
 import type { MapVersion } from '@/lib/dataset-map';
 import { msg, t } from '@/lib/i18n';
