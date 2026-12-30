@@ -3,7 +3,8 @@
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/16/solid';
 import { Button, Text } from '@fluxui-dev/react';
 import { router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import Chart from '@/components/Chart';
 import MapKeys from '@/components/MapKeys';
@@ -24,20 +25,25 @@ interface Props {
     sources: Source[];
     /** By the id of the photo. */
     photos: Record<string, PhotoAbout>;
+    /** Where the map goes if it fills the window, and `null` until that is there. */
+    stage?: HTMLElement | null;
 }
 
-export default function Story({ readAt, content, maps, sources, photos }: Props) {
+export default function Story({ readAt, content, maps, sources, photos, stage }: Props) {
     const { sections } = content;
     const [active, setActive] = useState(0);
     const list = useRef<HTMLDivElement>(null);
-    const stage = useRef<HTMLDivElement>(null);
+    const column = useRef<HTMLDivElement>(null);
+    const isStaged = stage !== undefined;
+    /** What holds the map in its place. */
+    const holder = () => (isStaged ? document.querySelector<HTMLElement>('.map-ground') : column.current);
     const items = () => [...(list.current?.children ?? [])] as HTMLElement[];
 
     /** Puts a section where it is read: below the map, or at the top if the map is beside the text. */
     const bring = (index: number) => {
         const item = items()[index];
         if (!item) return;
-        const map = stage.current;
+        const map = holder();
         // On a screen too low for both, the map scrolls away and leaves the whole height to the text.
         const covers = map && !isBeside(map, item) && getComputedStyle(map).position === 'sticky';
         const above = covers ? map.offsetHeight : 0;
@@ -50,7 +56,7 @@ export default function Story({ readAt, content, maps, sources, photos }: Props)
     /** A link or button that is reached with the keyboard must not lie under the map. */
     const uncover = (focused: HTMLElement) => {
         requestAnimationFrame(() => {
-            const map = stage.current;
+            const map = holder();
             // Not after a tap or a click, which was on what can be seen: the page must not jump under the pointer.
             if (!map || isBeside(map, focused) || !focused.matches(':focus-visible')) return;
             const by = focused.getBoundingClientRect().top - map.getBoundingClientRect().bottom - 8;
@@ -64,7 +70,7 @@ export default function Story({ readAt, content, maps, sources, photos }: Props)
             frame = 0;
             const all = items();
             if (all.length === 0) return;
-            const map = stage.current;
+            const map = holder();
             const edge = scrollerOf(all[0])?.getBoundingClientRect().top ?? 0;
             const top = map && !isBeside(map, all[0]) ? Math.max(edge, map.getBoundingClientRect().bottom) : edge;
             const tops = all.map((item) => item.getBoundingClientRect().top);
@@ -126,44 +132,31 @@ export default function Story({ readAt, content, maps, sources, photos }: Props)
 
     const layers = content.layers ?? [];
 
+    const steps = sections.length > 1 && (
+        <Steps active={active} total={sections.length} isFloating={isStaged} onStep={bring} />
+    );
+    const map = layers.length > 0 && (
+        <StoryMap
+            layers={layers}
+            maps={maps}
+            sources={sources}
+            section={sections[active]}
+            opening={content.view ?? null}
+            steps={steps}
+            filling={isStaged}
+        />
+    );
+
     return (
-        <div className="flex flex-col gap-6 lg:flex-row-reverse lg:items-start">
-            {layers.length > 0 && (
+        <div className={isStaged ? '' : 'flex flex-col gap-6 lg:flex-row-reverse lg:items-start'}>
+            {isStaged && stage && map && createPortal(map, stage)}
+            {!isStaged && map && (
                 // Stays on the screen while the text scrolls, unless the screen is too low for both.
                 <div
-                    ref={stage}
+                    ref={column}
                     className="pinned-map z-10 flex flex-col gap-2 bg-zinc-50 py-2 lg:w-3/5 lg:bg-white dark:bg-zinc-900 lg:dark:bg-zinc-800 [@media(height>=36rem)]:sticky [@media(height>=36rem)]:top-0"
                 >
-                    <StoryMap
-                        layers={layers}
-                        maps={maps}
-                        sources={sources}
-                        section={sections[active]}
-                        opening={content.view ?? null}
-                    />
-                    {sections.length > 1 && (
-                        <nav className="flex items-center justify-between gap-3" aria-label={t('Sections')}>
-                            <Button
-                                size="sm"
-                                icon={ChevronUpIcon}
-                                disabled={active === 0}
-                                onClick={() => bring(active - 1)}
-                            >
-                                {t('Previous')}
-                            </Button>
-                            <Text className="tabular-nums">
-                                {t(':number of :total', { number: active + 1, total: sections.length })}
-                            </Text>
-                            <Button
-                                size="sm"
-                                icon={ChevronDownIcon}
-                                disabled={active === sections.length - 1}
-                                onClick={() => bring(active + 1)}
-                            >
-                                {t('Next')}
-                            </Button>
-                        </nav>
-                    )}
+                    {map}
                 </div>
             )}
             <div ref={list} className="flex min-w-0 flex-col gap-10 lg:flex-1" onFocus={(e) => uncover(e.target)}>
@@ -176,7 +169,11 @@ export default function Story({ readAt, content, maps, sources, photos }: Props)
                         aria-current={index === active ? 'step' : undefined}
                         // As high as the space above the reading line, or a short one would give way to the next as soon
                         // as it is brought there. The last has room to be scrolled up to it.
-                        className="flex min-h-[40dvh] flex-col gap-4 last:min-h-[60dvh]"
+                        className={`flex min-h-[40dvh] flex-col gap-4 last:min-h-[60dvh] ${
+                            isStaged
+                                ? `border-s-4 ps-4 ${index === active ? 'border-gold' : 'border-zinc-200 dark:border-zinc-700'}`
+                                : ''
+                        }`}
                     >
                         {section.text && <Markdown text={section.text} />}
                         {section.photo && <StoryPhoto photo={section.photo} about={photos[section.photo.image_id]} />}
@@ -212,9 +209,13 @@ interface StoryMapProps {
     sources: Source[];
     section: ReadSection | undefined;
     opening: MapVersion['bounds'] | null;
+    /** The buttons that lead through the sections. */
+    steps: ReactNode;
+    /** The map fills the window, and what belongs to it lies over it. */
+    filling: boolean;
 }
 
-function StoryMap({ layers, maps, sources, section, opening }: StoryMapProps) {
+function StoryMap({ layers, maps, sources, section, opening, steps, filling }: StoryMapProps) {
     // What the reader switched themselves holds until the story goes on.
     const [changes, setChanges] = useState<{ at?: string; of: Record<string, Partial<MapLayer>> }>({ of: {} });
     // A layer that the reader may not see any more is off the map and out of the list, without a word.
@@ -244,30 +245,101 @@ function StoryMap({ layers, maps, sources, section, opening }: StoryMapProps) {
         );
     }, [section?.id, map]);
 
+    const keys = (
+        <MapKeys
+            layers={shown}
+            zoom={zoom}
+            onChange={(id, change) => setChanges({ at: section?.id, of: { ...own, [id]: { ...own[id], ...change } } })}
+        />
+    );
+    const drawing = (
+        <PresentationMap
+            layers={shown}
+            view={opening}
+            height="h-[38dvh] min-h-52 lg:h-[60dvh]"
+            filling={filling}
+            onZoom={setZoom}
+            onMap={setMap}
+            onLayerEnded={(id) => setEnded((all) => [...all, id])}
+        />
+    );
+
+    if (filling) {
+        return (
+            <>
+                {drawing}
+                {/* The map can be moved between the two. */}
+                <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex items-end justify-between gap-2 *:pointer-events-auto lg:inset-x-4 lg:bottom-4 lg:justify-start">
+                    <details className="min-w-0 rounded-xl bg-white px-4 shadow-lg open:w-72 dark:bg-zinc-800">
+                        <summary className="cursor-pointer py-3 text-sm font-medium text-zinc-800 dark:text-white">
+                            {t('Legend')}
+                        </summary>
+                        <div className="max-h-[22svh] overflow-y-auto pt-1 pb-4 lg:max-h-[50dvh]">{keys}</div>
+                    </details>
+                    {steps}
+                </div>
+            </>
+        );
+    }
+
     return (
         <>
-            <PresentationMap
-                layers={shown}
-                view={opening}
-                height="h-[38dvh] min-h-52 lg:h-[60dvh]"
-                onZoom={setZoom}
-                onMap={setMap}
-                onLayerEnded={(id) => setEnded((all) => [...all, id])}
-            />
+            {drawing}
             <details>
                 <summary className="cursor-pointer py-1 text-sm text-zinc-600 dark:text-zinc-300">
                     {t('Legend')}
                 </summary>
-                <div className="max-h-[25dvh] overflow-y-auto py-2">
-                    <MapKeys
-                        layers={shown}
-                        zoom={zoom}
-                        onChange={(id, change) =>
-                            setChanges({ at: section?.id, of: { ...own, [id]: { ...own[id], ...change } } })
-                        }
-                    />
-                </div>
+                <div className="max-h-[25dvh] overflow-y-auto py-2">{keys}</div>
             </details>
+            {steps}
         </>
+    );
+}
+
+interface StepsProps {
+    active: number;
+    total: number;
+    /** Over the map there is room for the signs only. */
+    isFloating: boolean;
+    onStep: (index: number) => void;
+}
+
+/** Leads to the section before and to the next. */
+function Steps({ active, total, isFloating, onStep }: StepsProps) {
+    const [previous, next] = [t('Previous'), t('Next')];
+
+    return (
+        <nav
+            className={`flex items-center ${
+                isFloating
+                    ? 'shrink-0 gap-1 rounded-xl bg-white p-1 shadow-lg dark:bg-zinc-800'
+                    : 'justify-between gap-3'
+            }`}
+            aria-label={t('Sections')}
+        >
+            <Button
+                size={isFloating ? 'base' : 'sm'}
+                className={isFloating ? 'size-11' : ''}
+                variant={isFloating ? 'ghost' : 'outline'}
+                icon={ChevronUpIcon}
+                disabled={active === 0}
+                aria-label={isFloating ? previous : undefined}
+                onClick={() => onStep(active - 1)}
+            >
+                {!isFloating && previous}
+            </Button>
+            <Text className="tabular-nums">{t(':number of :total', { number: active + 1, total })}</Text>
+            <Button
+                size={isFloating ? 'base' : 'sm'}
+                className={isFloating ? 'size-11' : ''}
+                variant={isFloating ? 'ghost' : 'outline'}
+                icon={ChevronDownIcon}
+                disabled={active === total - 1}
+                aria-label={isFloating ? next : undefined}
+                onClick={() => onStep(active + 1)}
+            >
+                {!isFloating && next}
+            </Button>
+        </nav>
     );
 }
