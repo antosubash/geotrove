@@ -122,6 +122,11 @@ html:not(.dark) [data-flux-callout] [data-flux-text]:not([data-slot]) {
     }
 }
 
+/* What lies on such a map is in sight already: the page must not scroll back when the keyboard gets there. */
+html:has(:is(.pinned-map, .map-pinned):focus-within) {
+    scroll-padding-top: 0;
+}
+
 /* The map that fills the window. Its buttons fit a finger, and follow the theme. */
 .map-ground .maplibregl-ctrl-group {
     overflow: hidden;

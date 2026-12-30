@@ -384,6 +384,10 @@ async function tellsAStory(page: Page, dataset: string) {
         await expect(current).toHaveAccessibleName(`Section ${number}`);
     }
     await expect(layer).not.toBeChecked();
+    // The buttons are in sight, so the page stays where it is when the keyboard gets to one.
+    const before = await page.evaluate(() => window.scrollY);
+    await page.getByRole('button', { name: 'Previous', exact: true }).focus();
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
     // A link opens the story at its section.
     await expect(page).toHaveURL(/#section-/);
     await page.reload();
