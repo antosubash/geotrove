@@ -1,7 +1,7 @@
-import { Button, Heading, Input, type PaginationProps, Radio, Text } from '@fluxui-dev/react';
+import { Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 
-import PagesOfList from '@/components/PagesOfList';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
 import PictureRow from '@/components/PictureRow';
 import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
@@ -10,7 +10,7 @@ import { t } from '@/lib/i18n';
 import { kindNames, type PresentationKind } from '@/lib/presentation';
 
 interface Props {
-    presentations: PaginationProps['paginator'] & {
+    presentations: Paginator & {
         data: {
             id: string;
             kind: PresentationKind;

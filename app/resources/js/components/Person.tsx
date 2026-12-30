@@ -1,4 +1,4 @@
-import { Heading, Text } from '@fluxui-dev/react';
+import { Heading, Text } from '@/components/ui';
 import type { ReactNode } from 'react';
 
 /** A name with its address. `children` goes beside the name, such as a badge. */

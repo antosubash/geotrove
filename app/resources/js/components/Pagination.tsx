@@ -1,4 +1,4 @@
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 
@@ -9,7 +9,6 @@ interface Props {
     className?: string;
 }
 
-/** Ours, because the one of Flux has English words that nobody can change. */
 export default function Pagination({ current, last, onPageChange, className = '' }: Props) {
     return (
         <nav

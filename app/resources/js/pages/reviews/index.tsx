@@ -1,5 +1,5 @@
+import type { Paginator } from '@/components/PagesOfList';
 import { Badge, Button, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
@@ -37,7 +37,7 @@ interface WaitingDraft {
     created_at: string;
 }
 
-type List = PaginationProps['paginator'] & { data: (Waiting | WaitingDraft)[]; last_page: number };
+type List = Paginator & { data: (Waiting | WaitingDraft)[]; last_page: number };
 
 /** What this person looks at before everyone gets it. */
 export default function Reviews({ reviews }: { reviews: List }) {

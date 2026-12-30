@@ -1,7 +1,6 @@
-import { Table, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
+import { Table, Text } from '@/components/ui';
 
-import PagesOfList from '@/components/PagesOfList';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
 import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
@@ -18,7 +17,7 @@ interface Failure {
 }
 
 interface Props {
-    failures: PaginationProps['paginator'] & { data: Failure[] };
+    failures: Paginator & { data: Failure[] };
 }
 
 export default function Conversions({ failures }: Props) {

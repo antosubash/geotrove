@@ -1,4 +1,4 @@
-import { Callout, Card, Heading, Text } from '@fluxui-dev/react';
+import { Callout, Card, Heading, Text } from '@/components/ui';
 import { Link } from '@inertiajs/react';
 
 import { t } from '@/lib/i18n';
@@ -45,11 +45,11 @@ export default function Index({ accounts, stored, failed_this_week, warnings, ch
                 <ul className="mb-6 grid gap-3" aria-label={t('Warnings')}>
                     {!checked_lately && (
                         <li>
-                            <Callout variant="warning" heading={t('The regular checks are not running')}>
-                                <Callout.Text>
-                                    {t('Warnings come from the scheduler. Make sure that it runs.')}
-                                </Callout.Text>
-                            </Callout>
+                            <Callout
+                                variant="warning"
+                                heading={t('The regular checks are not running')}
+                                text={t('Warnings come from the scheduler. Make sure that it runs.')}
+                            />
                         </li>
                     )}
                     {warnings.map((warning) => (
@@ -57,17 +57,15 @@ export default function Index({ accounts, stored, failed_this_week, warnings, ch
                             <Callout
                                 variant={warning.ended_at ? 'success' : 'warning'}
                                 heading={warning.ended_at ? t('Over: :title', { title: warning.title }) : warning.title}
-                            >
-                                <Callout.Text>
-                                    {warning.message}{' '}
-                                    {warning.ended_at
+                                text={`${warning.message} ${
+                                    warning.ended_at
                                         ? t('From :from to :to.', {
                                               from: dayAndTime(warning.since),
                                               to: dayAndTime(warning.ended_at),
                                           })
-                                        : t('Since :date.', { date: dayAndTime(warning.since) })}
-                                </Callout.Text>
-                            </Callout>
+                                        : t('Since :date.', { date: dayAndTime(warning.since) })
+                                }`}
+                            />
                         </li>
                     ))}
                 </ul>

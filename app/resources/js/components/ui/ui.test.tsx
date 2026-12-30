@@ -5,6 +5,8 @@ import { isInApp } from './anchor';
 import Button from './Button';
 import { ErrorText } from './field';
 import Link from './Link';
+import Switch from './Switch';
+import Table from './Table';
 
 describe('the components', () => {
     it('give the address to an element that they are drawn as', () => {
@@ -34,5 +36,31 @@ describe('the components', () => {
         expect(isInApp('https://other.example.org/a', here)).toBe(false);
         expect(isInApp('mailto:a@example.org', here)).toBe(false);
         expect(isInApp('#part', here)).toBe(false);
+    });
+
+    it('name a switch by the name it is given, not by the words beside it', () => {
+        const html = renderToStaticMarkup(<Switch aria-label="Sign-up" label="On" checked />);
+
+        expect(html).toContain('aria-label="Sign-up"');
+        expect(html).not.toContain('aria-labelledby');
+    });
+
+    it('put a table in a box that can scroll, and align its cells', () => {
+        const html = renderToStaticMarkup(
+            <Table containerClassName="mt-6">
+                <Table.Columns>
+                    <Table.Column align="end">Total</Table.Column>
+                </Table.Columns>
+                <Table.Rows>
+                    <Table.Row>
+                        <Table.Cell align="end">1</Table.Cell>
+                    </Table.Row>
+                </Table.Rows>
+            </Table>,
+        );
+
+        expect(html).toMatch(/^<div class="[^"]*overflow-x-auto[^"]*mt-6"><table/);
+        expect(html).toMatch(/<th scope="col" class="[^"]*text-end/);
+        expect(html).toMatch(/<td class="[^"]*text-end/);
     });
 });

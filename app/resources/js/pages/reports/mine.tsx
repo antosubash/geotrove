@@ -1,5 +1,5 @@
+import type { Paginator } from '@/components/PagesOfList';
 import { Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
 import { Head, router } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
@@ -20,7 +20,7 @@ interface Report {
 }
 
 interface Props {
-    reports: PaginationProps['paginator'] & { data: Report[]; last_page: number };
+    reports: Paginator & { data: Report[]; last_page: number };
 }
 
 /** What someone has reported about photos, and what became of it. */

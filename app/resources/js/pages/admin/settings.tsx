@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Field, Heading, Input, Select, Switch, Text, Textarea } from '@fluxui-dev/react';
+import { Badge, Button, Card, Heading, Input, Select, Switch, Text, Textarea } from '@/components/ui';
 import type { VisitOptions } from '@inertiajs/core';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
@@ -143,27 +143,25 @@ function Change({ setting }: { setting: Setting }) {
             <div
                 className={setting.has_many_lines ? 'w-full' : setting.is_size ? 'min-w-28 flex-1' : 'min-w-48 flex-1'}
             >
-                {/* Written out, because `error` on the input would build it anew and take the keyboard focus away. */}
-                <Field error={error}>
-                    {setting.has_many_lines ? (
-                        <Textarea
-                            aria-label={setting.title}
-                            rows={8}
-                            value={typed}
-                            placeholder={t('Not set')}
-                            onChange={(event) => setTyped(event.target.value)}
-                        />
-                    ) : (
-                        <Input
-                            aria-label={setting.title}
-                            inputMode={setting.is_text ? 'text' : setting.is_size ? 'decimal' : 'numeric'}
-                            value={typed}
-                            placeholder={setting.can_be_off ? t('Off') : t('Not set')}
-                            onChange={(event) => setTyped(event.target.value)}
-                        />
-                    )}
-                    <Field.Error />
-                </Field>
+                {setting.has_many_lines ? (
+                    <Textarea
+                        error={error}
+                        aria-label={setting.title}
+                        rows={8}
+                        value={typed}
+                        placeholder={t('Not set')}
+                        onChange={(event) => setTyped(event.target.value)}
+                    />
+                ) : (
+                    <Input
+                        error={error}
+                        aria-label={setting.title}
+                        inputMode={setting.is_text ? 'text' : setting.is_size ? 'decimal' : 'numeric'}
+                        value={typed}
+                        placeholder={setting.can_be_off ? t('Off') : t('Not set')}
+                        onChange={(event) => setTyped(event.target.value)}
+                    />
+                )}
             </div>
             {setting.is_size && (
                 <Select
@@ -221,26 +219,24 @@ function Picture({ setting }: { setting: Setting }) {
     return (
         <div className="flex max-w-xl flex-col items-start gap-3">
             {institute?.logo && <InstituteLogo institute={institute} className="max-h-20 max-w-full" />}
-            <Field error={error} className="w-full">
-                <Input
-                    key={changes}
-                    type="file"
-                    aria-label={setting.title}
-                    accept="image/png,image/jpeg"
-                    onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        // Chosen again after a mistake, the same file must count as a change.
-                        event.target.value = '';
-                        if (sending) return;
-                        if (file && file.size > LARGEST_PICTURE) {
-                            setError(t('This file is larger than 2 MB.'));
-                        } else if (file) {
-                            router.post(address, { value: file }, options);
-                        }
-                    }}
-                />
-                <Field.Error />
-            </Field>
+            <Input
+                error={error}
+                key={changes}
+                type="file"
+                aria-label={setting.title}
+                accept="image/png,image/jpeg"
+                onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    // Chosen again after a mistake, the same file must count as a change.
+                    event.target.value = '';
+                    if (sending) return;
+                    if (file && file.size > LARGEST_PICTURE) {
+                        setError(t('This file is larger than 2 MB.'));
+                    } else if (file) {
+                        router.post(address, { value: file }, options);
+                    }
+                }}
+            />
             {sending && <Text role="status">{t('Uploading…')}</Text>}
             {setting.value !== null && (
                 <Button variant="ghost" onClick={() => !sending && router.delete(address, options)}>

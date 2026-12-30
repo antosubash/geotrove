@@ -26,7 +26,7 @@ export const CONTROL =
 
 export function ErrorText({ children }: { children: ReactNode }) {
     return (
-        <span role="alert" className="text-sm font-medium text-red-500 dark:text-red-400">
+        <span role="alert" className="text-sm font-medium text-red-500 dark:text-red-300">
             <ExclamationTriangleIcon aria-hidden="true" className="mr-1 inline size-4 align-[-3px]" />
             {children}
         </span>

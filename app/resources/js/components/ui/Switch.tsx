@@ -2,24 +2,25 @@ import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
 import { cx } from './cx';
-import { DESCRIPTION, LABEL } from './field';
+import { DESCRIPTION, ErrorText, LABEL } from './field';
 
 type Props = Omit<ComponentProps<typeof BaseSwitch.Root>, 'className'> & {
     label: ReactNode;
     description?: ReactNode;
+    error?: string;
     /** `start` puts the switch before its label, `end` at the far side of the line. */
     align?: 'start' | 'end';
     className?: string;
 };
 
-export default function Switch({ label, description, align = 'end', className, ...props }: Props) {
+export default function Switch({ label, description, error, align = 'end', className, ...props }: Props) {
     const id = useId();
 
     return (
         <div className={cx('flex items-start gap-3', className)}>
             <BaseSwitch.Root
                 id={id}
-                aria-labelledby={`${id}-label`}
+                aria-labelledby={props['aria-label'] ? undefined : `${id}-label`}
                 aria-describedby={description ? `${id}-description` : undefined}
                 className={cx(
                     'relative h-5 w-8 shrink-0 cursor-pointer rounded-full bg-zinc-800/15 transition-colors data-checked:bg-accent dark:bg-white/20 dark:data-checked:bg-accent',
@@ -38,6 +39,7 @@ export default function Switch({ label, description, align = 'end', className, .
                         {description}
                     </p>
                 )}
+                {error && <ErrorText>{error}</ErrorText>}
             </div>
         </div>
     );

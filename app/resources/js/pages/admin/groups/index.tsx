@@ -1,14 +1,13 @@
-import { Button, Input, Link, Heading, Table, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
+import { Button, Input, Link, Heading, Table, Text } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 
-import PagesOfList from '@/components/PagesOfList';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import AdminLayout from '@/layouts/AdminLayout';
 import { t, tc } from '@/lib/i18n';
 
 interface Props {
-    groups: PaginationProps['paginator'] & { data: { id: number; name: string; members: number }[] };
+    groups: Paginator & { data: { id: number; name: string; members: number }[] };
 }
 
 export default function Index({ groups }: Props) {

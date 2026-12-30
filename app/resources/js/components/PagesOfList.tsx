@@ -1,10 +1,15 @@
-import type { PaginationProps } from '@fluxui-dev/react';
 import { router, usePage } from '@inertiajs/react';
 
 import Pagination from '@/components/Pagination';
 
+/** What `paginate` of the server sends. */
+export interface Paginator {
+    current_page?: number;
+    last_page?: number;
+}
+
 interface Props {
-    of: PaginationProps['paginator'];
+    of: Paginator;
     /** The parameter of the address that holds the page, if not `page`. */
     name?: string;
 }
@@ -12,8 +17,7 @@ interface Props {
 /** Moves through a list that the server cut into pages, and keeps what the address already asks for. */
 export default function PagesOfList({ of, name = 'page' }: Props) {
     const { url } = usePage();
-    // What `paginate` of the server sends. Flux's type also allows the form of an API resource.
-    const { current_page: current = 1, last_page: last = 1 } = of as { current_page?: number; last_page?: number };
+    const { current_page: current = 1, last_page: last = 1 } = of;
 
     if (last <= 1) return null;
 

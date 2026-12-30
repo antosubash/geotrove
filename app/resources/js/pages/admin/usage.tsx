@@ -1,4 +1,4 @@
-import { Text } from '@fluxui-dev/react';
+import { Text } from '@/components/ui';
 
 import UsageMonths from '@/components/UsageMonths';
 import AdminLayout from '@/layouts/AdminLayout';
