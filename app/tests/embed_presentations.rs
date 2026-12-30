@@ -181,3 +181,23 @@ async fn each_kind_is_shown_in_the_language_that_is_named(app: Application) -> l
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_page_offers_the_lines_only_for_one_that_is_for_everyone(app: Application) -> laravel::Result<()> {
+    let it = case(&app).await?;
+    let owner = it.people.named("owner");
+    let address = format!("/presentations/{}", it.made.id);
+    let embed = async || {
+        let response = get(&app, &address, Some(owner)).await;
+        response.assert_ok().assert_inertia().prop("embed").cloned()
+    };
+
+    let offered = embed().await.expect("the address of the frame");
+    assert!(offered.as_str().is_some_and(|url| url.ends_with(&page(&it.made))));
+
+    let mut made = Presentation::find_or_fail(it.made.id).await?;
+    update!(made { for_everyone: false }).await?;
+    assert_eq!(embed().await, Some(Value::Null));
+
+    Ok(())
+}

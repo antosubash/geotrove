@@ -72,6 +72,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - The owner of a dataset puts it into a project or makes it public on a page that lists what opens.
 - A link to a public dataset shows its title and description where it is shared.
 - The map of a public dataset can be shown on other websites, in a frame.
+- Published maps, stories and dashboards that everyone may see can be shown in a frame too.
 - Datasets and projects can also be opened to all staff.
 - The owner of a dataset can let everyone find it, with its details but without its files, map or place.
 - People with an account ask the owner of such a dataset for access and accept their terms, and the owner grants or refuses it on a page.

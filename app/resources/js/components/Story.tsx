@@ -15,6 +15,7 @@ import { kindOf } from '@/lib/chart';
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import { mapLayers, type ContentLayer, type Source, type PhotoAbout } from '@/lib/presentation';
+import { isFramed } from '@/lib/reader-requests';
 import { anchorOf, cameraOf, layersAt, sectionAt, sectionOfHash, type ReadSection } from '@/lib/story';
 
 interface Props {
@@ -35,6 +36,7 @@ export default function Story({ readAt, content, maps, sources, photos, stage }:
     const list = useRef<HTMLDivElement>(null);
     const column = useRef<HTMLDivElement>(null);
     const isStaged = stage !== undefined;
+    const framed = isFramed();
     /** What holds the map in its place. */
     const holder = () => (isStaged ? document.querySelector<HTMLElement>('.map-ground') : column.current);
     const items = () => [...(list.current?.children ?? [])] as HTMLElement[];
@@ -124,11 +126,17 @@ export default function Story({ readAt, content, maps, sources, photos, stage }:
     const moved = useRef(false);
     useEffect(() => {
         moved.current ||= active > 0;
-        if (!moved.current) return;
+        // Nobody sees the address of a frame, and it has no pages to keep it for.
+        if (!moved.current || framed) return;
         const { pathname, search } = window.location;
         const hash = active > 0 ? `#${anchorOf(sections[active])}` : '';
         router.replace({ url: pathname + search + hash, preserveState: true, preserveScroll: true });
     }, [active]);
+
+    // A link that the keyboard reaches must not lie under the buttons at the bottom of a frame.
+    useEffect(() => {
+        if (framed) document.documentElement.style.scrollPaddingBottom = '4rem';
+    }, []);
 
     const layers = content.layers ?? [];
 
@@ -142,12 +150,12 @@ export default function Story({ readAt, content, maps, sources, photos, stage }:
             sources={sources}
             section={sections[active]}
             opening={content.view ?? null}
-            steps={steps}
+            steps={!framed && steps}
             filling={isStaged}
         />
     );
 
-    return (
+    const story = (
         <div className={isStaged ? '' : 'flex flex-col gap-6 lg:flex-row-reverse lg:items-start'}>
             {isStaged && stage && map && createPortal(map, stage)}
             {!isStaged && map && (
@@ -182,6 +190,20 @@ export default function Story({ readAt, content, maps, sources, photos, stage }:
                         )}
                     </section>
                 ))}
+            </div>
+        </div>
+    );
+
+    if (!framed || !steps) return story;
+
+    return (
+        <div className="flex flex-col gap-4 pb-16">
+            <Text size="sm">
+                {t('This story scrolls inside its frame. The buttons at the bottom lead through it.')}
+            </Text>
+            {story}
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-900 print:hidden">
+                {steps}
             </div>
         </div>
     );
