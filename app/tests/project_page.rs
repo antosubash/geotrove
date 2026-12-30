@@ -424,11 +424,24 @@ async fn the_lists_of_a_person_have_pictures_of_what_they_can_open(app: Applicat
     })
     .await?;
 
+    // Each project has its own newest one.
+    let mut second = project_of(&owner, ProjectAccess::Shared).await?;
+    update!(second { name: "ZZ, the last" }).await?;
+    let mut hidden = dataset_of(&owner).await?;
+    update!(hidden {
+        project_id: Some(second.id)
+    })
+    .await?;
+    let alone = version_of(&hidden).await?;
+    member(&second, &reader, Role::Viewer, None).await?;
+
     let list = app.get("/projects").acting_as(&owner).await.assert_inertia();
     list.equals("projects.0.picture", picture(&newest));
+    list.equals("projects.1.picture", picture(&alone));
     let list = app.get("/projects").acting_as(&reader).await;
     list.assert_inertia().equals("projects.0.picture", picture(&older));
-    assert!(!list.text().contains(&newest.id.to_string()));
+    list.assert_inertia().equals("projects.1.picture", None::<()>);
+    assert!(!list.text().contains(&newest.id.to_string()) && !list.text().contains(&alone.id.to_string()));
 
     let layers = json!([{ "id": "a", "version_id": older.id }]);
     draft_by(

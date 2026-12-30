@@ -13,7 +13,7 @@ use crate::http::handlers::shared_links;
 use crate::models::grant::named;
 use crate::models::{Dataset, DatasetVersion, Presentation, Project, ProjectAccess, ProjectMember, Role, User};
 use crate::policies::Visitor;
-use crate::services::{accounts, collections, deletions, groups, projects, showcase};
+use crate::services::{accounts, catalog, collections, deletions, groups, projects, showcase};
 use crate::validation::Storable;
 
 /// Datasets on one page of a project.
@@ -73,17 +73,17 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
         .order_by(Project::id.asc())
         .get()
         .await?;
-    let newest: Vec<Dataset> = found
+    let newest: Vec<_> = found
         .iter()
-        .flat_map(|project| project.datasets.iter().cloned())
+        .flat_map(|project| project.datasets.iter().map(|dataset| dataset.id))
         .collect();
-    let shown = shown_for(&visitor, &newest).await?;
+    let shown = catalog::shown(&visitor, &newest).await?;
     let projects: Vec<_> = found
         .iter()
         .map(|project| {
-            let of_it = newest.iter().find(|dataset| dataset.project_id == Some(project.id));
+            let newest = project.datasets.first().and_then(|dataset| shown.get(&dataset.id));
             json!({
-                "picture": of_it.and_then(|dataset| shown.get(&dataset.id)).and_then(picture_of),
+                "picture": newest.and_then(picture_of),
                 "id": project.id,
                 "name": project.name,
                 "access": project.access,
