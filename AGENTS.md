@@ -50,7 +50,7 @@ This file holds the rules for anyone, human or AI, who changes the code. `CLAUDE
 - Uploaded files are converted for the map.
 - A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead of a shapefile.
 - NetCDF files are taken too. Each variable and time step is a map of its own, and tiles and values take `?variable=&step=`.
-- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. The catalog, the start page, projects and the list of datasets show them.
+- Every version has a small picture of its map, and a collection one of its first photo, for whoever may open it. The catalog, the start page, projects and the list of datasets show them, also for maps, stories and dashboards.
 - A page of a NetCDF file has a list of its variables and a time slider that plays; each variable has its own map style.
 - A public record of Zenodo can be imported as a private dataset.
 - A CSV or Parquet file with columns of longitude and latitude becomes points, and the dataset page names the two columns.

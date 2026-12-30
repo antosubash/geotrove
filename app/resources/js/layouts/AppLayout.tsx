@@ -38,9 +38,11 @@ interface Props {
     top?: ReactNode;
     /** On a phone the map then stays in sight, above the page that scrolls beneath it. */
     pinned?: boolean;
+    /** A quiet ground, for a page that is made of white tiles. */
+    quiet?: boolean;
 }
 
-export default function AppLayout({ children, map, top, pinned = false }: Props) {
+export default function AppLayout({ children, map, top, pinned = false, quiet = false }: Props) {
     const { url, props } = usePage();
     const {
         name,
@@ -253,7 +255,11 @@ export default function AppLayout({ children, map, top, pinned = false }: Props)
                     </div>
                 </Main>
             ) : (
-                <Main inset role="main" className="lg:m-0 lg:rounded-none lg:border-0 lg:shadow-none">
+                <Main
+                    inset
+                    role="main"
+                    className={`lg:m-0 lg:rounded-none lg:border-0 lg:shadow-none ${quiet ? 'bg-zinc-50 dark:bg-zinc-900' : ''}`}
+                >
                     {warning}
                     {children}
                 </Main>

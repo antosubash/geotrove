@@ -81,7 +81,7 @@ Public means that people without an account can find and download the data. You 
 
 ## Dashboards
 
-A dashboard shows numbers, charts, texts and a map on one page. Under **Maps**, choose **Dashboard** and create the draft. **Add a number or chart** takes a dataset with rows, such as a GeoPackage, and then asks what to show and how: one number, bars or a line. **Add a text** and **Add a map** put those beside them. Give each tile a heading and half or the full width, and order them with the arrows. On a phone they stand below each other. The draft is saved as you go.
+A dashboard shows numbers, charts, texts and a map on one page. Under **Maps**, choose **Dashboard** and create the draft. **Add a number or chart** takes a dataset with rows, such as a GeoPackage, and then asks what to show and how: one number, bars or a line. **Add a text** and **Add a map** put those beside them. Give each tile a heading and half or the full width, and order them with the arrows. On a phone they stand below each other, except two numbers of half the width, which share a row. The draft is saved as you go.
 
 **Only some rows** narrows one chart, for example to one country or to what was measured after a date. Add a condition: a column, what it has to be, and a value. A row is counted if it fits all conditions. Readers see under the chart which rows it counts. Charts in stories can do the same.
 

@@ -10,6 +10,7 @@ import { chosenIn, columnOf, narrowed, type Choice } from '@/lib/choice';
 import type { MapLayer, MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
 import type { ContentTile } from '@/lib/map-draft';
+import { besideOnPhone } from '@/lib/tiles';
 
 type DashboardProps = {
     /** The page where people read it, such as `/presentations/…`. */
@@ -33,6 +34,7 @@ export default function Dashboard({ readAt, tiles, layers, view, choice }: Dashb
         window.history.replaceState(window.history.state, '', url);
     };
     const title = choice?.title || t('Choice');
+    const beside = besideOnPhone(tiles);
 
     return (
         <>
@@ -57,15 +59,17 @@ export default function Dashboard({ readAt, tiles, layers, view, choice }: Dashb
                     {title}: {value}
                 </Text>
             )}
-            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 {tiles.map((tile) => (
                     <Card
                         key={tile.id}
                         size="sm"
-                        className={`flex min-w-0 flex-col gap-3 print:break-inside-avoid ${tile.width === 'full' ? 'md:col-span-2' : ''}`}
+                        className={`flex min-w-0 flex-col rounded-2xl print:break-inside-avoid ${
+                            tile.type === 'map' ? 'overflow-hidden p-0' : 'gap-3 p-4 sm:p-5'
+                        } ${beside.has(tile.id) ? '' : 'col-span-2'} ${tile.width === 'half' ? 'md:col-span-1' : ''}`}
                     >
                         {tile.title && !tile.chart && (
-                            <Heading level={2} className="wrap-anywhere">
+                            <Heading level={2} className={`wrap-anywhere ${tile.type === 'map' ? 'p-4 sm:px-5' : ''}`}>
                                 {tile.title}
                             </Heading>
                         )}
@@ -89,7 +93,9 @@ export default function Dashboard({ readAt, tiles, layers, view, choice }: Dashb
                             </>
                         )}
                         {tile.type === 'text' && tile.text && <Markdown text={tile.text} />}
-                        {tile.type === 'map' && <ReadersMap layers={narrowed(layers, choice, value)} view={view} />}
+                        {tile.type === 'map' && (
+                            <ReadersMap layers={narrowed(layers, choice, value)} view={view} inTile />
+                        )}
                     </Card>
                 ))}
             </div>

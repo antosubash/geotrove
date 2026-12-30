@@ -1,7 +1,7 @@
 //! The page of a project, and the other pages that show what is published in it.
 mod support;
 
-use app::models::{AgreedAccess, Presentation, PresentationKind, Project, ProjectAccess, Role, User};
+use app::models::{AgreedAccess, DatasetVersion, Presentation, PresentationKind, Project, ProjectAccess, Role, User};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use support::presentation_reviewing::{Case, open_to_everyone};
@@ -44,6 +44,56 @@ async fn the_page_lists_what_the_reader_may_see_and_counts_only_that(app: Applic
         .await
         .assert_inertia()
         .equals("presentations.total", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn what_is_published_has_the_picture_of_a_layer_that_the_reader_gets(app: Application) -> laravel::Result<()> {
+    let owner = user().await?;
+    let project = project_of(&owner, ProjectAccess::Public).await?;
+    let (open, private) = (dataset_of(&owner).await?, dataset_of(&owner).await?);
+    let (below, above) = (vector_of(&open).await?, vector_of(&private).await?);
+    open_to_everyone(&open).await?;
+    let layers = json!([
+        { "id": "a", "version_id": below.id },
+        { "id": "b", "version_id": above.id },
+        { "id": "c", "version_id": below.id, "shown": false },
+    ]);
+    let sections = json!([
+        { "id": "1", "text": "No map here." },
+        { "id": "2", "text": "Both.", "shown": ["a", "b"] },
+        { "id": "3", "text": "Later.", "shown": ["c"] },
+    ]);
+    let mut content = json!({ "title": "Two layers", "layers": layers, "sections": sections });
+    let mut story = published(&owner, &project, content.clone()).await?;
+    let picture = |version: &DatasetVersion| format!("/versions/{}/picture", version.id);
+    let url = format!("/projects/{}", project.id);
+
+    // The top one of those that the first section with a map shows.
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("presentations.data.0.picture", picture(&above));
+    let guest = app.get(&url).await;
+    guest
+        .assert_inertia()
+        .equals("presentations.data.0.picture", picture(&below));
+    assert!(!guest.text().contains(&above.id.to_string()));
+
+    // A map has the top one of those that are on it.
+    content["sections"] = json!([]);
+    update!(story {
+        kind: PresentationKind::Map,
+        published: content,
+    })
+    .await?;
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("presentations.data.0.picture", picture(&above));
 
     Ok(())
 }
