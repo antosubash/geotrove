@@ -1,4 +1,4 @@
-import { Callout, Link, Text } from '@fluxui-dev/react';
+import { Callout, Link, Text } from '@/components/ui';
 
 import ReleaseVersion from '@/components/ReleaseVersion';
 import ReviewState from '@/components/ReviewState';

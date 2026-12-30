@@ -1,5 +1,6 @@
-import { Badge, Button, Heading, Input, Radio, Text } from '@fluxui-dev/react';
-import { MagnifyingGlassIcon, PlusIcon } from '@fluxui-dev/react/icons';
+import { Badge, Button, Heading, Input, Radio, Text } from '@/components/ui';
+import { MagnifyingGlassIcon } from '@heroicons/react/20/solid';
+import { PlusIcon } from '@heroicons/react/16/solid';
 import { Head, usePage, useRemember } from '@inertiajs/react';
 
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';

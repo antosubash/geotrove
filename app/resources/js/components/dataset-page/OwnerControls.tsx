@@ -1,4 +1,4 @@
-import { Separator } from '@fluxui-dev/react';
+import { Separator } from '@/components/ui';
 
 import AssistantAccess from '@/components/AssistantAccess';
 import Fold from '@/components/Fold';

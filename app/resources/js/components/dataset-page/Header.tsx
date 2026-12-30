@@ -1,4 +1,4 @@
-import { Heading, Link, Text } from '@fluxui-dev/react';
+import { Heading, Link, Text } from '@/components/ui';
 
 import DatasetKindBadge, { type DatasetKind } from '@/components/DatasetKindBadge';
 import type { Dataset, Project } from '@/lib/dataset-page';

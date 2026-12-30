@@ -1,5 +1,6 @@
-import { Button } from '@fluxui-dev/react';
-import { StarIcon } from '@fluxui-dev/react/icons';
+import { Button } from '@/components/ui';
+import { StarIcon as UnmarkedIcon } from '@heroicons/react/24/outline';
+import { StarIcon as MarkedIcon } from '@heroicons/react/16/solid';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -11,8 +12,7 @@ export default function Favourite({ datasetId, marked }: { datasetId: string; ma
 
     return (
         <Button
-            icon={StarIcon}
-            iconVariant={marked ? 'solid' : 'outline'}
+            icon={marked ? MarkedIcon : UnmarkedIcon}
             aria-pressed={marked}
             disabled={isSaving}
             onClick={() =>

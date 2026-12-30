@@ -1,6 +1,6 @@
 import { Radio as BaseRadio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, createContext, type ReactNode, useContext, useId } from 'react';
 
 import { cx } from './cx';
 import { DESCRIPTION, ErrorText, LABEL, useError } from './field';
@@ -11,8 +11,23 @@ type Props = {
     description?: ReactNode;
 };
 
+/** `segmented` draws the choices beside each other as one control. */
+const Segmented = createContext(false);
+
 function Radio({ value, label, description }: Props) {
     const id = useId();
+    const segmented = useContext(Segmented);
+
+    if (segmented) {
+        return (
+            <BaseRadio.Root
+                value={value}
+                className="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
+            >
+                {label}
+            </BaseRadio.Root>
+        );
+    }
 
     return (
         <div className="flex gap-3">
@@ -42,11 +57,12 @@ function Radio({ value, label, description }: Props) {
 type GroupProps = Omit<ComponentProps<typeof RadioGroup>, 'className' | 'onValueChange'> & {
     label?: ReactNode;
     error?: string;
+    variant?: 'default' | 'segmented';
     onValueChange?: (value: string) => void;
     className?: string;
 };
 
-function Group({ label, error, onValueChange, className, children, ...props }: GroupProps) {
+function Group({ label, error, variant = 'default', onValueChange, className, children, ...props }: GroupProps) {
     const id = useId();
     const message = useError(props.name, error);
 
@@ -61,10 +77,14 @@ function Group({ label, error, onValueChange, className, children, ...props }: G
                 aria-labelledby={label ? id : undefined}
                 aria-describedby={message ? `${id}-error` : undefined}
                 onValueChange={(value) => onValueChange?.(String(value))}
-                className="flex flex-col gap-3"
+                className={
+                    variant === 'segmented'
+                        ? 'flex rounded-lg bg-zinc-800/5 p-1 dark:bg-white/10'
+                        : 'flex flex-col gap-3'
+                }
                 {...props}
             >
-                {children}
+                <Segmented.Provider value={variant === 'segmented'}>{children}</Segmented.Provider>
             </RadioGroup>
             {message && (
                 <div id={`${id}-error`}>

@@ -1,4 +1,4 @@
-import { Select, Text } from '@fluxui-dev/react';
+import { Select, Text } from '@/components/ui';
 import { useState } from 'react';
 
 import CopyField from '@/components/CopyField';

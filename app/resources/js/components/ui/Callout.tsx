@@ -13,6 +13,8 @@ interface Props {
     heading?: ReactNode;
     text?: ReactNode;
     actions?: ReactNode;
+    /** What stands below the heading, where words alone are not enough. */
+    children?: ReactNode;
     className?: string;
 }
 
@@ -39,7 +41,7 @@ const VARIANTS = {
     },
 };
 
-export default function Callout({ variant = 'default', heading, text, actions, className }: Props) {
+export default function Callout({ variant = 'default', heading, text, actions, className, children }: Props) {
     const { icon: Icon, box, head } = VARIANTS[variant];
 
     return (
@@ -49,6 +51,12 @@ export default function Callout({ variant = 'default', heading, text, actions, c
                 {heading && <div className={cx('text-sm font-medium', head)}>{heading}</div>}
                 {/* Darker than plain text elsewhere, which is too faint on a tinted ground. */}
                 {text && <p className="mt-1 text-sm text-zinc-600 dark:text-white/70">{text}</p>}
+                {children && (
+                    // The same darker words as `text`, unless they are marked as strong.
+                    <div className="mt-2 flex flex-col gap-2 [&_[data-variant=default]]:text-zinc-600 dark:[&_[data-variant=default]]:text-white/70">
+                        {children}
+                    </div>
+                )}
                 {actions && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
             </div>
         </div>

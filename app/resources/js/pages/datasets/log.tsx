@@ -1,4 +1,4 @@
-import { Button, Heading, Table, Text } from '@fluxui-dev/react';
+import { Button, Heading, Table, Text } from '@/components/ui';
 import { Head } from '@inertiajs/react';
 
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';

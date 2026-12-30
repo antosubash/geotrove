@@ -1,4 +1,4 @@
-import { Text } from '@fluxui-dev/react';
+import { Text } from '@/components/ui';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 

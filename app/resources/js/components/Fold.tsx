@@ -1,5 +1,5 @@
-import { Button, Heading } from '@fluxui-dev/react';
-import { ChevronDownIcon, ChevronUpIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading } from '@/components/ui';
+import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
 import { type ComponentProps, useId, useState } from 'react';
 
 import { useInPanel } from '@/lib/beside-map';

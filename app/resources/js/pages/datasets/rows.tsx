@@ -1,4 +1,4 @@
-import { Button, Heading, Select, Table, Text } from '@fluxui-dev/react';
+import { Button, Heading, Select, Table, Text } from '@/components/ui';
 import { Head, router } from '@inertiajs/react';
 
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
@@ -95,7 +95,11 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                                             className="whitespace-normal"
                                         >
                                             {/* A long text gets a few lines, a short one none. */}
-                                            <div className="w-max max-w-64 wrap-anywhere">{shown(value)}</div>
+                                            <div
+                                                className={`w-max max-w-64 wrap-anywhere ${isNumber(table.columns[column].type) ? 'ml-auto' : ''}`}
+                                            >
+                                                {shown(value)}
+                                            </div>
                                         </Table.Cell>
                                     ))}
                                 </Table.Row>
