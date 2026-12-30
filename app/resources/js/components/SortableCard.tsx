@@ -1,7 +1,8 @@
 /** A card in a list that its author puts in order: by dragging with a mouse, or with arrows for fingers and keys. */
 
-import { Bars2Icon, ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/16/solid';
-import { Button, Card, Heading } from '@fluxui-dev/react';
+import { Bars2Icon } from '@heroicons/react/16/solid';
+import { ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/20/solid';
+import { Button, Card, Heading } from '@/components/ui';
 import { type ReactNode, useState } from 'react';
 
 import { t } from '@/lib/i18n';

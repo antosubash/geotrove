@@ -341,7 +341,7 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
         >
             <Button
                 size={isFloating ? 'base' : 'sm'}
-                className={isFloating ? 'size-11 px-0' : ''}
+                className={isFloating ? 'size-11' : ''}
                 variant={isFloating ? 'ghost' : 'outline'}
                 icon={ChevronUpIcon}
                 disabled={active === 0}
@@ -353,7 +353,7 @@ function Steps({ active, total, isFloating, onStep }: StepsProps) {
             <Text className="tabular-nums">{t(':number of :total', { number: active + 1, total })}</Text>
             <Button
                 size={isFloating ? 'base' : 'sm'}
-                className={isFloating ? 'size-11 px-0' : ''}
+                className={isFloating ? 'size-11' : ''}
                 variant={isFloating ? 'ghost' : 'outline'}
                 icon={ChevronDownIcon}
                 disabled={active === total - 1}

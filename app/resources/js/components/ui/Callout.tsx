@@ -4,11 +4,11 @@ import {
     ExclamationTriangleIcon,
     InformationCircleIcon,
 } from '@heroicons/react/16/solid';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from './cx';
 
-interface Props {
+type Props = Omit<ComponentProps<'div'>, 'className' | 'children'> & {
     variant?: 'default' | 'success' | 'warning' | 'danger';
     heading?: ReactNode;
     text?: ReactNode;
@@ -16,7 +16,7 @@ interface Props {
     /** What stands below the heading, where words alone are not enough. */
     children?: ReactNode;
     className?: string;
-}
+};
 
 const VARIANTS = {
     default: {
@@ -41,11 +41,11 @@ const VARIANTS = {
     },
 };
 
-export default function Callout({ variant = 'default', heading, text, actions, className, children }: Props) {
+export default function Callout({ variant = 'default', heading, text, actions, className, children, ...props }: Props) {
     const { icon: Icon, box, head } = VARIANTS[variant];
 
     return (
-        <div className={cx('flex gap-2 rounded-xl border p-4', box, className)}>
+        <div className={cx('flex gap-2 rounded-xl border p-4', box, className)} {...props}>
             <Icon aria-hidden="true" className={cx('mt-0.5 size-4 shrink-0', head)} />
             <div className="min-w-0 grow">
                 {heading && <div className={cx('text-sm font-medium', head)}>{heading}</div>}

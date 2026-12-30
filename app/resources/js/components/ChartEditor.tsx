@@ -1,4 +1,4 @@
-import { Button, Input, Radio, Select, Text } from '@fluxui-dev/react';
+import { Button, Input, Radio, Select, Text } from '@/components/ui';
 import { useState } from 'react';
 
 import Chart from '@/components/Chart';
@@ -91,7 +91,9 @@ export default function ChartEditor({ chart, kind, layers, onChange, hasOrderedB
                 label={t('Show as')}
                 variant="segmented"
                 value={kind}
-                onValueChange={(chosen) => onChange(withKind(question, chosen, columns), chosen)}
+                onValueChange={(chosen) =>
+                    onChange(withKind(question, chosen as ChartKind, columns), chosen as ChartKind)
+                }
             >
                 <Radio value="number" label={t('Number')} />
                 <Radio value="bars" label={t('Bars')} disabled={!canBe('bars', columns)} />

@@ -9,6 +9,7 @@ type Props = {
     value: string;
     label: ReactNode;
     description?: ReactNode;
+    disabled?: boolean;
 };
 
 type Variant = 'default' | 'segmented' | 'cards';
@@ -26,7 +27,7 @@ const GROUPS: Record<Variant, string> = {
     cards: 'flex gap-3 max-sm:flex-col',
 };
 
-function Radio({ value, label, description }: Props) {
+function Radio({ value, label, description, disabled }: Props) {
     const id = useId();
     const look = useContext(Look);
     const labelled = {
@@ -38,8 +39,9 @@ function Radio({ value, label, description }: Props) {
         return (
             <BaseRadio.Root
                 value={value}
+                disabled={disabled}
                 {...labelled}
-                className="group flex flex-1 cursor-pointer items-start justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-4 text-left data-checked:border-accent dark:border-white/10 dark:bg-white/10 dark:data-checked:border-accent"
+                className="group flex flex-1 cursor-pointer data-disabled:cursor-default data-disabled:opacity-50 items-start justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-4 text-left data-checked:border-accent dark:border-white/10 dark:bg-white/10 dark:data-checked:border-accent"
             >
                 <span className="flex flex-col gap-1">
                     <span id={`${id}-label`} className={LABEL}>
@@ -62,7 +64,8 @@ function Radio({ value, label, description }: Props) {
         return (
             <BaseRadio.Root
                 value={value}
-                className="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 hover:text-zinc-800 dark:hover:text-white data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
+                disabled={disabled}
+                className="flex h-8 flex-1 cursor-pointer data-disabled:cursor-default data-disabled:opacity-50 items-center justify-center rounded-md px-4 text-sm font-medium text-zinc-600 hover:text-zinc-800 dark:hover:text-white data-checked:bg-white data-checked:text-zinc-800 data-checked:shadow-xs dark:text-white/70 dark:data-checked:bg-white/20 dark:data-checked:text-white"
             >
                 {label}
             </BaseRadio.Root>
@@ -73,6 +76,7 @@ function Radio({ value, label, description }: Props) {
         <div className="flex gap-3">
             <BaseRadio.Root
                 value={value}
+                disabled={disabled}
                 {...labelled}
                 id={id}
                 className={cx(
@@ -83,7 +87,11 @@ function Radio({ value, label, description }: Props) {
                 <BaseRadio.Indicator className={DOT} />
             </BaseRadio.Root>
             <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
-                <label id={`${id}-label`} htmlFor={id} className={cx(LABEL, 'cursor-pointer')}>
+                <label
+                    id={`${id}-label`}
+                    htmlFor={id}
+                    className={cx(LABEL, disabled ? 'opacity-50' : 'cursor-pointer')}
+                >
                     {label}
                 </label>
                 {description && (

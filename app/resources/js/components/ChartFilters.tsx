@@ -1,4 +1,4 @@
-import { Button, Input, Select, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Input, Select, Text, Textarea } from '@/components/ui';
 import { useRef, useState } from 'react';
 
 import ColumnSelect from '@/components/ColumnSelect';

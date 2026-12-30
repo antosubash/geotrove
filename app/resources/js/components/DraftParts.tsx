@@ -1,6 +1,6 @@
 /** What the editors of maps, stories and dashboards all show around their own parts. */
 
-import { Button, Callout, Input, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Callout, Input, Text, Textarea } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 import type { Saving } from '@/lib/map-draft';

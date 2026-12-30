@@ -1,6 +1,6 @@
 /** The offer of a newer version of a layer's dataset, with what the layer would lose by it. */
 
-import { Button, Text } from '@fluxui-dev/react';
+import { Button, Text } from '@/components/ui';
 
 import { t } from '@/lib/i18n';
 import type { Offer } from '@/lib/map-draft';

@@ -1,6 +1,6 @@
 /** Where the author of a dashboard puts its tiles together. It saves what they do as they go. */
 
-import { Button, Heading, Input, Radio, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Heading, Input, Radio, Text, Textarea } from '@/components/ui';
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 

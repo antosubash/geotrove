@@ -1,7 +1,7 @@
 /** Rows of a value, its colour and its name, for classes of a raster and values of a column. */
 
-import { Button, Input } from '@fluxui-dev/react';
-import { TrashIcon } from '@fluxui-dev/react/icons';
+import { Button, Input } from '@/components/ui';
+import { TrashIcon } from '@heroicons/react/20/solid';
 
 import { layerColour } from '@/lib/layer-colour';
 import { MOST, type ClassDraft } from '@/lib/style';
