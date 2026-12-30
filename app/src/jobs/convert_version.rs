@@ -310,8 +310,10 @@ async fn store(
     }
     // A table has no places. Only a file that our own reader opens can be one.
     let name = version.original_name.to_ascii_lowercase();
-    let is_text_table = name.ends_with(".csv") || name.ends_with(".parquet");
-    if is_text_table && found.as_ref().and_then(Value::as_str) == Some("table") {
+    let may_be_table = [".csv", ".parquet", ".xlsx", ".ods"]
+        .iter()
+        .any(|ending| name.ends_with(ending));
+    if may_be_table && found.as_ref().and_then(Value::as_str) == Some("table") {
         version.kind = Kind::Table;
     }
     let meta = Meta::read(version.kind, &value);

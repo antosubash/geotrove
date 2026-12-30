@@ -48,7 +48,7 @@ pub async fn store(
         invalid!(name => match dataset.kind {
             DatasetKind::Data if photo => lang::get!("This is a photo. To add photos, create a new dataset and choose Photos"),
             DatasetKind::Data => lang::get!(
-                "This kind of file does not work here. Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"
+                "This kind of file does not work here. Upload a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON, CSV, Excel (.xlsx) or OpenDocument (.ods) file"
             ),
             DatasetKind::Images if photo => lang::get!("Put your photos in a zip archive and upload that"),
             DatasetKind::Images => lang::get!("Upload a zip archive of JPEG photos"),

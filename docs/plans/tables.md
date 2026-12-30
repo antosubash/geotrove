@@ -28,6 +28,7 @@ Excel (`.xlsx`) and OpenDocument (`.ods`) files are read by the converter with `
 - Reading is stopped after 20 minutes.
 - A cell with more than 32,767 characters is refused, and a file that stands for more than 100 million cells or 256 MB of text, or a hundred times its own size if that is more.
 - The types come from the cells, so a code that is typed as text stays one. A column that mixes types is text.
+- The app takes both endings. The version becomes a `table` when the converter says so, and offers no columns to choose.
 - A spreadsheet makes no map, also if it has columns of longitude and latitude.
 - At most 100 sheets and 1999 columns. The converter job sends `"format": "xlsx"` or `"ods"` with `"kind": "vector"`, and gets `"kind": "table"` with one layer for each sheet.
 

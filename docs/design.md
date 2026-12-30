@@ -115,7 +115,7 @@ The platform keeps the original file untouched and makes a map-ready copy. The d
 
 |  | Rasters | Vectors |
 | --- | --- | --- |
-| Accepted first | GeoTIFF, NetCDF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV and Parquet. CSV and Parquet without places become [tables](plans/tables.md), with rows and no map |
+| Accepted first | GeoTIFF, NetCDF | GeoPackage, Shapefile, GeoParquet, GeoJSON, CSV, Parquet, Excel and OpenDocument. CSV and Parquet without places, and spreadsheets, become [tables](plans/tables.md), with rows and no map |
 | Map-ready copy | Cloud-Optimized GeoTIFF with overviews, reprojected by GDAL to the web map grid | PMTiles for the map, GeoParquet for the attribute table, FlatGeobuf in longitude and latitude to search shapes by area |
 | Drawn by | Own Rust code on the async-tiff library | The pmtiles Rust library |
 | Styling | Colour ramp, value range, class colours, no-data | Colour by attribute, labels, popups |

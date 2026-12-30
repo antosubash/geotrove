@@ -139,7 +139,7 @@ pub async fn store(
         Some(Use::Map(kind, extension)) => (kind, extension),
         Some(Use::TooLarge) => invalid!(file => lang::get!("Files can be at most :size", size = readable_size(limit))),
         _ => {
-            invalid!(file => lang::get!("Choose a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON or CSV file"))
+            invalid!(file => lang::get!("Choose a GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON, CSV, Excel (.xlsx) or OpenDocument (.ods) file"))
         }
     };
     // The files of a shapefile become one original, which the import makes. It has no checksum on Zenodo.

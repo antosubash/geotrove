@@ -12,6 +12,8 @@ interface Props {
     version_id: string;
     /** The names of the layers. */
     layers: string[];
+    /** The layers are the sheets of a spreadsheet. */
+    sheets: boolean;
     /** Counted from 1. */
     layer: number;
     /** How many rows and columns come before the ones shown. */
@@ -28,7 +30,7 @@ interface Props {
 const ROWS = 50;
 const COLUMNS = 20;
 
-export default function Rows({ dataset, version_id, layers, layer, skip, skip_columns, table }: Props) {
+export default function Rows({ dataset, version_id, layers, sheets, layer, skip, skip_columns, table }: Props) {
     const at = (place: { layer?: number; skip?: number; skip_columns?: number }) =>
         `/versions/${version_id}/rows?${new URLSearchParams(
             Object.entries({ layer, skip, skip_columns, ...place }).map(([name, value]) => [name, String(value)]),
@@ -50,7 +52,7 @@ export default function Rows({ dataset, version_id, layers, layer, skip, skip_co
                 {layers.length > 1 && (
                     <div className="w-full max-w-sm">
                         <Select
-                            label={t('Layer')}
+                            label={sheets ? t('Sheet') : t('Layer')}
                             value={String(layer)}
                             onChange={(event) =>
                                 router.get(

@@ -514,6 +514,8 @@ fn media_type(name: &str) -> &'static str {
         Some("zip") => "application/zip",
         Some("csv") => "text/csv",
         Some("parquet") => "application/vnd.apache.parquet",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("ods") => "application/vnd.oasis.opendocument.spreadsheet",
         Some("kml") => "application/vnd.google-earth.kml+xml",
         _ => "application/octet-stream",
     }
