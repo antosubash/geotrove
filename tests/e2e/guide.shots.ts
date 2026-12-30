@@ -2,6 +2,7 @@
 // (`docker compose down --volumes`, then `up`), because the accounts and datasets have fixed names.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 import { account, root } from './accounts.ts';
 import { archiveOf } from './photos.ts';
@@ -108,6 +109,19 @@ test('the pictures of the user guide', async ({ browser }) => {
         await shot(page, 'table');
         await page.goto(sets.sea!);
         await shot(page, 'netcdf');
+
+        // The stations again, with their places under names that are not recognised: such a file becomes a table.
+        await create(page, 'Weather station list', 'Names and heights of the Austrian weather stations, from NOAA.');
+        const list = readFileSync(`${root}tests/data/weather-stations.csv`, 'utf8');
+        const [header, ...rows] = list.split('\n');
+        await page.getByLabel('Upload a GeoTIFF, NetCDF, GeoPackage,').setInputFiles({
+            name: 'weather-station-list.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from([header!.replace('LAT', 'north').replace('LON', 'east'), ...rows].join('\n')),
+        });
+        await page.getByRole('button', { name: 'Upload', exact: true }).click();
+        await expect(page.getByRole('link', { name: 'Look at the table' })).toBeVisible({ timeout: 5 * 60_000 });
+        await shot(page, 'table-dataset');
     });
 
     await test.step('sharing and publishing', async () => {
@@ -119,6 +133,9 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByRole('button', { name: /Remove access for Sam/ }).scrollIntoViewIfNeeded();
         await shot(page, 'share');
         await page.goto(`${sets.europe}/project`);
+        // Chosen but not saved: the page then lists what everyone would see.
+        await page.getByRole('radio', { name: 'Everyone' }).click();
+        await page.getByRole('checkbox', { name: /everyone may see and download it/ }).scrollIntoViewIfNeeded();
         await shot(page, 'project-and-access');
         await colleague.page.goto(sets.europe!);
         await page.goto(`${sets.europe}/log`);
@@ -141,9 +158,12 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByRole('button', { name: 'Use in a map' }).click();
         await expect(page).toHaveURL(/\/edit$/);
         await page.getByRole('button', { name: 'Add a dataset' }).click();
-        await page.getByLabel('Search for a dataset').fill('Europe');
-        await page.getByRole('button', { name: 'Add Europe: countries and cities' }).first().click();
+        await page.getByLabel('Search for a dataset').fill('Land cover');
+        await page.getByRole('button', { name: 'Add Land cover around Krems' }).first().click();
         await expect(page.getByText('All changes are saved.')).toBeVisible();
+        await page.goto(page.url());
+        // From the view of the map down to its datasets.
+        await page.getByRole('button', { name: 'Open the map with this view' }).evaluate((found) => found.scrollIntoView());
         await shot(page, 'map-editor');
         await publish(page, 'Open maps of Krems');
         const map = page.url().replace(/\/publish.*$/, '');
@@ -166,6 +186,8 @@ test('the pictures of the user guide', async ({ browser }) => {
             await page.getByLabel('Text of the section').last().fill(text);
         }
         await expect(page.getByText('All changes are saved.')).toBeVisible();
+        await page.goto(page.url());
+        await page.getByRole('button', { name: 'Add a section' }).evaluate((found) => found.scrollIntoView({ block: 'center' }));
         await shot(page, 'story-editor');
         await publish(page, 'Open maps of Krems');
         await phone.goto(page.url().replace(/\/publish.*$/, ''));
@@ -183,6 +205,7 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.getByRole('button', { name: 'Add a dataset' }).click();
         await page.getByRole('button', { name: 'Add Europe: countries and cities' }).click();
         await expect(page.getByText('All changes are saved.')).toBeVisible();
+        await page.goto(page.url());
         await shot(page, 'dashboard-editor');
         await publish(page, 'Open maps of Krems');
         await page.goto(page.url().replace(/\/publish.*$/, ''));
@@ -225,6 +248,7 @@ test('the pictures of the user guide', async ({ browser }) => {
         await page.goto(collection);
         await shot(page, 'photos');
         await page.getByRole('link', { name: 'Check the photos' }).click();
+        await expect(page.getByRole('heading', { name: 'Check the photos' })).toBeVisible();
         await shot(page, 'check-photos');
     });
 
@@ -235,6 +259,8 @@ test('the pictures of the user guide', async ({ browser }) => {
         await shot(page, 'tokens');
         await page.goto('/help');
         await shot(page, 'help');
+        // The scheduler has not had its first turn yet, and the page would warn of that.
+        app('health:check');
         await admin.page.goto('/admin');
         await shot(admin.page, 'admin');
         await admin.page.goto('/admin/settings');

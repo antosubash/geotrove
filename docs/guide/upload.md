@@ -9,7 +9,15 @@
 3. On the dataset's page, choose the file and **Upload**. It takes GeoTIFF, NetCDF, GeoPackage, zipped Shapefile, GeoParquet, GeoJSON and CSV. A zip may also hold one GeoTIFF, NetCDF, GeoPackage or GeoJSON file instead, together with the files that belong to it. A zip that holds a shapefile is read as that shapefile. A CSV file, or a Parquet file without shapes, becomes points if it has columns of degrees named `longitude`, `lon`, `long`, `lng`, `centroid_x` or `x`, and `latitude`, `lat`, `centroid_y` or `y`. The dataset page says which two placed the points. Without such columns, or with no degrees in them, the file becomes a **table**: it has columns and rows and no map. You look through it, share it and download it like any other dataset. If its places are under other names, open **Show this table on a map** on the dataset page and choose the two columns. That makes a new version with a map, which you then release. The page says how large a file may be.
 4. Keep the page open until the upload is done. If it stops, choose the same file again, in the same browser, to continue.
 
+![The New dataset page](images/new-dataset.jpg)
+
 The map appears once the file has been converted, unless the file became a table. A new dataset is yours alone until you share it.
+
+![Your datasets](images/datasets.jpg)
+
+![A raster after conversion](images/dataset-raster.jpg)
+
+![A table: a dataset with rows and no map](images/table-dataset.jpg)
 
 A record on Zenodo can be copied instead: choose **Import it from there** on the New dataset page. A record that lists the files of a shapefile one by one offers them as one map, with `.shx` and `.dbf` beside the `.shp`; they are kept as one zip.
 
@@ -24,6 +32,8 @@ For photos, see [Photo collections](photos.md).
 ## Set how the map looks
 
 **Edit map style** sets the colours, classes, labels and what a tap on a shape shows. A raster can be coloured by a range of values or in classes, and one value, such as a background, can be left out. **Save as default view** shows your style to everyone who may open the dataset. **Remove saved style** goes back.
+
+![The map style page](images/style.jpg)
 
 ## Correct a file
 

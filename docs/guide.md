@@ -22,3 +22,5 @@ Geotrove keeps your institute's map data in one place. You decide who sees each 
 3. Share it with people, or publish it for everyone.
 
 The pages use the English words of the screens. Geotrove also speaks German: choose it in the menu. Whom to ask is under **Help** in the menu.
+
+The pictures show sample data. [Their sources](guide/images/README.md).
