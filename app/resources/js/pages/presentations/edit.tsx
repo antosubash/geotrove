@@ -12,7 +12,7 @@ import AppLayout from '@/layouts/AppLayout';
 import type { TableLayer } from '@/lib/chart-editor';
 import type { MapVersion } from '@/lib/dataset-map';
 import { t } from '@/lib/i18n';
-import type { Draft, Offer } from '@/lib/map-draft';
+import type { Draft, Newer } from '@/lib/map-draft';
 import { kindNames, type PresentationKind, type Source, type PhotoAbout } from '@/lib/presentation';
 import type { Review } from '@/lib/reviews';
 
@@ -25,7 +25,7 @@ interface Props {
     /** The tables that a chart can ask about, by version. */
     tables: Record<string, TableLayer[]>;
     /** By layer. */
-    newer: Record<string, Offer>;
+    newer: Record<string, Newer>;
     choices?: Source[];
     /** What is said under each photo of the draft. */
     photos: Record<string, PhotoAbout>;
