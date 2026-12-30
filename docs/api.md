@@ -213,7 +213,7 @@ About all these questions:
 - Texts sort by their character codes, so capital letters come before small ones. A text of more than 200 characters is cut off in the answer and ends in `…`.
 - Infinity and whole numbers beyond 64 bits come as texts, because JSON has no numbers for them.
 - Shapes, lists and other nested values cannot be asked about.
-- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries, or 200 columns in `across`. An answer has up to 100 rows or groups, 20 if you do not say, and with `in_order` up to 500 groups.
+- One question takes up to 20 filters, 20 columns, 3 columns to group by and 10 summaries, or 200 columns in `across`. An answer has up to 100 rows or groups, 20 if you do not say, with `in_order` up to 500 groups, and with `across` up to 200.
 - To read on, give in `skip` how many rows to pass over, and in `skip_columns` how many columns. With `sort`, `skip` can be at most 1,000. For a whole large file, download it.
 - A summary has at most 5,000 groups before the first ones are picked. Texts of more than 1,000 bytes cannot be sorted, grouped or used for the lowest and highest value. Filters work on them.
 - A file uploaded before Geotrove kept attribute tables cannot answer. Upload it again.

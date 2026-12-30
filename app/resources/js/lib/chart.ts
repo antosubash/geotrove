@@ -81,7 +81,12 @@ const acrossMeasures: Record<Calculation, string> = {
 export function measureName(question: Question): string {
     const { across } = question;
     if (across) {
-        return t(acrossMeasures[across.of], { first: across.columns[0]!, last: across.columns.at(-1)! });
+        // Names that are whole numbers are shown from the lowest up, whatever order the question has them in.
+        const names = across.columns.every((name) => /^\d+$/.test(name))
+            ? [...across.columns].sort((a, b) => Number(a) - Number(b))
+            : across.columns;
+
+        return t(acrossMeasures[across.of], { first: names[0]!, last: names.at(-1)! });
     }
     const summary = question.summaries?.[0];
 

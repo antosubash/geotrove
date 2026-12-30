@@ -224,6 +224,9 @@ describe('what a chart shows', () => {
         expect(measureName({ across: { of: 'sum', columns: ['1990', '1991', '1992'] } })).toBe(
             'Sum of each column from “1990” to “1992”',
         );
+        expect(measureName({ across: { of: 'max', columns: ['2024', '2000'] } })).toBe(
+            'Highest value of each column from “2000” to “2024”',
+        );
         expect(measureName({ summaries: [...mean] })).toBe('Mean of “rain”');
     });
 });

@@ -40,6 +40,8 @@ function yearColumns(columns: Column[]): string[] {
         if (before !== undefined) series.set(before, [...(series.get(before) ?? []), column.name]);
     }
     const longest = [...series.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+    // By year, because a file may have the newest first.
+    longest.sort((a, b) => Number(a.slice(-4)) - Number(b.slice(-4)));
 
     return longest.length >= 3 ? longest.slice(-MOST_ACROSS) : [];
 }

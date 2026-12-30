@@ -129,7 +129,9 @@ impl<S: Source> Table<S> {
             .map_err(|error| match error {
                 // What goes wrong in a column is named as the question names it.
                 TableError::Refused { field, message } => {
-                    refused(field.replacen("summaries", "across.columns", 1), message)
+                    let field = field.replacen("summaries", "across.columns", 1);
+                    // A column is named there as it is, without a field of its own.
+                    refused(field.trim_end_matches(".column"), message)
                 }
                 other => other,
             })?;
