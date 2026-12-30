@@ -1,5 +1,5 @@
+import type { Paginator } from '@/components/PagesOfList';
 import { Badge, Callout, Card, Heading, Link, Pagination, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
 import { Head, router, usePage } from '@inertiajs/react';
 import { useRef } from 'react';
 
@@ -43,7 +43,7 @@ interface Sent extends Request {
     dataset: Dataset | null;
 }
 
-type List<Item> = PaginationProps['paginator'] & { data: Item[]; last_page: number };
+type List<Item> = Paginator & { data: Item[]; last_page: number };
 
 type Props = { view: 'waiting' | 'answered'; requests: List<Received> } | { view: 'sent'; requests: List<Sent> };
 

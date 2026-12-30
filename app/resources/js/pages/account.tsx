@@ -300,7 +300,7 @@ function Close({
                     onOpenChange={setIsOpen}
                     trigger={<Button className="self-start">{t('Close account')}</Button>}
                     aria-label={t('Close your account')}
-                    className="w-full max-w-lg"
+                    className="max-w-lg"
                 >
                     <Form
                         action="/account"

@@ -1,10 +1,9 @@
-import { Badge, Button, Input, Modal, Heading, Table, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
-import { MagnifyingGlassIcon } from '@fluxui-dev/react/icons';
+import { Badge, Button, Input, Modal, Heading, Table, Text } from '@/components/ui';
+import { MagnifyingGlassIcon } from '@heroicons/react/20/solid';
 import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import PagesOfList from '@/components/PagesOfList';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
 import { t } from '@/lib/i18n';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
@@ -32,7 +31,7 @@ interface Account {
 interface Props {
     search: string;
     usual_limit: string | null;
-    users: PaginationProps['paginator'] & { data: Account[] };
+    users: Paginator & { data: Account[] };
 }
 
 export default function Accounts({ search, usual_limit, users }: Props) {
@@ -122,6 +121,7 @@ function StorageLimit({ account, usual }: { account: Account; usual: string | nu
         <Modal
             open={open}
             onOpenChange={setOpen}
+            aria-label={t('Storage limit of :name', { name: account.name })}
             className="max-w-md text-start whitespace-normal"
             trigger={
                 <Button size="sm" aria-label={t('Storage limit of :name', { name: account.name })}>
@@ -193,6 +193,7 @@ function Action({ account }: { account: Account }) {
         <Modal
             open={asking}
             onOpenChange={setAsking}
+            aria-label={t('Disable the account of :name?', { name: account.name })}
             className="max-w-md text-start whitespace-normal"
             trigger={<Button size="sm">{t('Disable')}</Button>}
         >

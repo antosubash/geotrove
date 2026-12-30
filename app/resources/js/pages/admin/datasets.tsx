@@ -1,4 +1,4 @@
-import { Button, Heading, Input, Separator, Text, Textarea } from '@fluxui-dev/react';
+import { Button, Heading, Input, Separator, Text, Textarea } from '@/components/ui';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 

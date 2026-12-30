@@ -1,7 +1,7 @@
 import { Button as BaseButton } from '@base-ui/react/button';
 import { useRender } from '@base-ui/react/use-render';
 import { useFormContext } from '@inertiajs/react';
-import type { ComponentProps, ReactElement } from 'react';
+import type { ComponentProps, ComponentType, ReactElement } from 'react';
 
 import Anchor from './anchor';
 import { cx } from './cx';
@@ -14,6 +14,8 @@ type Props = Omit<ComponentProps<'button'>, 'color'> & {
     href?: string;
     render?: ReactElement<Record<string, unknown>>;
     loading?: boolean;
+    /** Drawn before the words. */
+    icon?: ComponentType<{ className?: string }>;
 };
 
 const VARIANTS = {
@@ -39,6 +41,7 @@ export default function Button({
     href,
     render,
     loading,
+    icon: Icon,
     type = 'button',
     disabled,
     className,
@@ -49,14 +52,20 @@ export default function Button({
     // A button that sends a form shows that it is being sent, and cannot send it twice.
     const busy = loading ?? (type === 'submit' && Boolean(form?.processing));
     const styles = cx(
-        'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-75',
+        'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-75 data-disabled:cursor-default data-disabled:opacity-75',
         SIZES[size],
         VARIANTS[variant],
         className,
     );
+    const content = (
+        <>
+            {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+            {children}
+        </>
+    );
     const link = useRender({
         render: render ?? <Anchor href={href ?? ''} />,
-        props: { ...props, ...(href !== undefined && { href }), className: styles, children },
+        props: { ...props, ...(href !== undefined && { href }), className: styles, children: content },
         enabled: href !== undefined || render !== undefined,
     });
 
@@ -65,14 +74,21 @@ export default function Button({
     }
 
     return (
-        <BaseButton type={type} disabled={disabled || busy} className={styles} {...props}>
+        <BaseButton
+            type={type}
+            disabled={disabled || busy}
+            // Stays where the keyboard is while it waits, and still cannot be pressed.
+            focusableWhenDisabled={busy}
+            className={styles}
+            {...props}
+        >
             {busy ? (
                 <>
-                    <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
+                    <span className="inline-flex items-center gap-2 opacity-0">{content}</span>
                     <Spinner className="absolute" />
                 </>
             ) : (
-                children
+                content
             )}
         </BaseButton>
     );

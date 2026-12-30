@@ -1,4 +1,4 @@
-import { Link, Text } from '@fluxui-dev/react';
+import { Link, Text } from '@/components/ui';
 
 import { formats, t } from '@/lib/i18n';
 import type { Totals } from '@/lib/usage';

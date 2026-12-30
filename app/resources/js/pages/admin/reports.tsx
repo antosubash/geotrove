@@ -1,5 +1,5 @@
-import { Badge, Button, Callout, Card, Heading, Text } from '@fluxui-dev/react';
-import { EyeIcon, EyeSlashIcon } from '@fluxui-dev/react/icons';
+import { Badge, Button, Callout, Card, Heading, Text } from '@/components/ui';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/16/solid';
 import { useRef, useState } from 'react';
 
 import Person from '@/components/Person';

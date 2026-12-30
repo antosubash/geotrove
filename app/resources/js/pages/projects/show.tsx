@@ -1,10 +1,10 @@
-import { Button, Heading, Separator, Text, type PaginationProps } from '@fluxui-dev/react';
+import { Button, Heading, Separator, Text } from '@fluxui-dev/react';
 import { Head, usePage } from '@inertiajs/react';
 
 import CopyField from '@/components/CopyField';
 import DatasetList, { type ListedDataset } from '@/components/DatasetList';
 import Markdown from '@/components/Markdown';
-import PagesOfList from '@/components/PagesOfList';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
 import PresentationCards from '@/components/PresentationCards';
 import ProjectAbout from '@/components/ProjectAbout';
 import Status from '@/components/Status';
@@ -21,7 +21,7 @@ interface Props {
     /** The one that the owner put first, if it is published here and this person may see it. */
     leading: PresentationEntry | null;
     /** The others that this person may see. */
-    presentations: NonNullable<PaginationProps['paginator']> & { data: PresentationEntry[] };
+    presentations: Paginator & { data: PresentationEntry[] };
     /** Those of this person that wait for a review before they are published here. */
     waiting: PresentationEntry[];
     /** What the owner can put first. */

@@ -1,8 +1,7 @@
-import { Badge, Button, Heading, Input, Modal, Table, Text } from '@fluxui-dev/react';
-import type { PaginationProps } from '@fluxui-dev/react';
+import { Badge, Button, Heading, Input, Modal, Table, Text } from '@/components/ui';
 import { Form } from '@inertiajs/react';
 
-import PagesOfList from '@/components/PagesOfList';
+import PagesOfList, { type Paginator } from '@/components/PagesOfList';
 import { scrollsByKeyboard } from '@/lib/scrolls-by-keyboard';
 import Person from '@/components/Person';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -18,7 +17,7 @@ interface Member {
 
 interface Props {
     group: { id: number; name: string };
-    members: PaginationProps['paginator'] & { data: Member[]; total: number };
+    members: Paginator & { data: Member[]; total: number };
     /** How many datasets the group can open. */
     reaches: number;
 }
@@ -147,7 +146,7 @@ export default function Show({ group, members, reaches }: Props) {
                         </Button>
                     }
                     aria-label={t('Delete the group')}
-                    className="w-full max-w-lg"
+                    className="max-w-lg"
                 >
                     <Form action={url} method="delete" className="flex flex-col gap-6">
                         <div className="flex flex-col gap-2">
