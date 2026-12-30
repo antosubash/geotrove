@@ -20,8 +20,9 @@ const ON_A_DATASET: u64 = 20;
 /// The most that the owner of a project chooses from, the newest first.
 const TO_CHOOSE: u64 = 50;
 
-/// `content` is what the visitor gets, or a draft for whoever writes it: the address of the picture names a version.
-fn entry(presentation: &Presentation, content: &Content) -> Value {
+/// The address of a small picture of what is on its map. `content` is what the visitor gets, or a draft for whoever
+/// writes it, because the address names a version.
+pub fn picture_of(presentation: &Presentation, content: &Content) -> Option<String> {
     let layers = || content.layers.iter().rev();
     let top = match presentation.kind {
         // Each section says which layers it shows.
@@ -32,12 +33,17 @@ fn entry(presentation: &Presentation, content: &Content) -> Value {
         _ => layers().find(|layer| layer.shown),
     };
 
+    top.map(|layer| format!("/versions/{}/picture", layer.version_id))
+}
+
+/// `content` is the same as for `picture_of`.
+fn entry(presentation: &Presentation, content: &Content) -> Value {
     json!({
         "id": presentation.id,
         "kind": presentation.kind,
         "title": content.title,
         "summary": content.summary,
-        "picture": top.map(|layer| format!("/versions/{}/picture", layer.version_id)),
+        "picture": picture_of(presentation, content),
     })
 }
 

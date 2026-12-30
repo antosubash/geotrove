@@ -394,3 +394,54 @@ async fn a_dataset_that_opens_after_the_review_names_nothing_to_guests(app: Appl
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_lists_of_a_person_have_pictures_of_what_they_can_open(app: Application) -> laravel::Result<()> {
+    let (owner, reader) = (user().await?, user().await?);
+    let project = project_of(&owner, ProjectAccess::Shared).await?;
+    member(&project, &reader, Role::Viewer, None).await?;
+    let picture = |version: &DatasetVersion| format!("/versions/{}/picture", version.id);
+
+    let mut shared = dataset_of(&owner).await?;
+    update!(shared {
+        project_id: Some(project.id),
+        agreed_access: Some(AgreedAccess::Shared),
+    })
+    .await?;
+    let older = version_of(&shared).await?;
+    app.travel(1.minutes());
+    let mut private = dataset_of(&owner).await?;
+    update!(private {
+        project_id: Some(project.id)
+    })
+    .await?;
+    let newest = version_of(&private).await?;
+    app.travel(1.minutes());
+    // One without a file has no picture, so it does not count.
+    let mut empty = dataset_of(&owner).await?;
+    update!(empty {
+        project_id: Some(project.id)
+    })
+    .await?;
+
+    let list = app.get("/projects").acting_as(&owner).await.assert_inertia();
+    list.equals("projects.0.picture", picture(&newest));
+    let list = app.get("/projects").acting_as(&reader).await;
+    list.assert_inertia().equals("projects.0.picture", picture(&older));
+    assert!(!list.text().contains(&newest.id.to_string()));
+
+    let layers = json!([{ "id": "a", "version_id": older.id }]);
+    draft_by(
+        &owner,
+        PresentationKind::Map,
+        &json!({ "title": "A draft", "layers": layers }),
+    )
+    .await?;
+    app.get("/presentations")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("presentations.data.0.picture", picture(&older));
+
+    Ok(())
+}

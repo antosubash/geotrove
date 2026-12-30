@@ -8,10 +8,10 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
-use crate::http::handlers::catalog::{card, shown_for};
+use crate::http::handlers::catalog::{card, picture_of, shown_for};
 use crate::http::handlers::shared_links;
 use crate::models::grant::named;
-use crate::models::{Dataset, Presentation, Project, ProjectAccess, ProjectMember, Role, User};
+use crate::models::{Dataset, DatasetVersion, Presentation, Project, ProjectAccess, ProjectMember, Role, User};
 use crate::policies::Visitor;
 use crate::services::{accounts, collections, deletions, groups, projects, showcase};
 use crate::validation::Storable;
@@ -58,15 +58,32 @@ pub struct NewMember {
 
 /// The projects someone belongs to. Public ones of others are not listed here.
 pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Result<Page> {
-    let projects: Vec<_> = Project::query()
-        .filter(Project::belonging_to(&Visitor::of(&auth).await?))
+    let visitor = Visitor::of(&auth).await?;
+    let found = Project::query()
+        // Only the newest one that this visitor may open, for the picture.
+        .with(Project::datasets.query(|datasets| {
+            datasets
+                .filter(Dataset::visible_to(&visitor) & Dataset::versions.exists_where(DatasetVersion::shown()))
+                .order_by(Dataset::created_at.desc())
+                .order_by(Dataset::id.desc())
+                .limit(1)
+        }))
+        .filter(Project::belonging_to(&visitor))
         .order_by(Project::name.asc())
         .order_by(Project::id.asc())
         .get()
-        .await?
+        .await?;
+    let newest: Vec<Dataset> = found
+        .iter()
+        .flat_map(|project| project.datasets.iter().cloned())
+        .collect();
+    let shown = shown_for(&visitor, &newest).await?;
+    let projects: Vec<_> = found
         .iter()
         .map(|project| {
+            let of_it = newest.iter().find(|dataset| dataset.project_id == Some(project.id));
             json!({
+                "picture": of_it.and_then(|dataset| shown.get(&dataset.id)).and_then(picture_of),
                 "id": project.id,
                 "name": project.name,
                 "access": project.access,

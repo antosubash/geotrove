@@ -1,13 +1,14 @@
-import { Badge, Button, Card, Heading, Input, Text } from '@fluxui-dev/react';
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Button, Heading, Input, Text } from '@fluxui-dev/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 
+import PictureRow from '@/components/PictureRow';
 import Status from '@/components/Status';
 import AppLayout from '@/layouts/AppLayout';
 import { accessNames, type ProjectAccess } from '@/lib/project';
 import { t } from '@/lib/i18n';
 
 interface Props {
-    projects: { id: string; name: string; access: ProjectAccess; is_owner: boolean }[];
+    projects: { id: string; name: string; picture: string | null; access: ProjectAccess; is_owner: boolean }[];
 }
 
 export default function Index({ projects }: Props) {
@@ -34,19 +35,16 @@ export default function Index({ projects }: Props) {
                 {projects.length === 0 ? (
                     <Text>{t('You are not in a project yet.')}</Text>
                 ) : (
-                    <ul className="flex flex-col gap-3">
+                    <ul className="-mx-2 flex flex-col gap-1">
                         {projects.map((project) => (
-                            <li key={project.id}>
-                                <Link href={`/projects/${project.id}`} className="block">
-                                    <Card size="sm" className="hover:bg-zinc-50 dark:hover:bg-zinc-700">
-                                        <div className="flex items-start justify-between gap-4">
-                                            <Heading className="min-w-0 wrap-anywhere">{project.name}</Heading>
-                                            <Badge size="sm">{t(accessNames[project.access])}</Badge>
-                                        </div>
-                                        <Text>{project.is_owner ? t('Yours') : t('You are a member')}</Text>
-                                    </Card>
-                                </Link>
-                            </li>
+                            <PictureRow
+                                key={project.id}
+                                href={`/projects/${project.id}`}
+                                picture={project.picture}
+                                title={project.name}
+                                badge={t(accessNames[project.access])}
+                                text={project.is_owner ? t('Yours') : t('You are a member')}
+                            />
                         ))}
                     </ul>
                 )}
