@@ -157,7 +157,7 @@ ogrinfo -al "OAPIF:$GEOTROVE/api/datasets/$DATASET/features"
 
 ## Questions about the data
 
-A CSV or Parquet file without places is a **table**, and so is an Excel (`.xlsx`) or OpenDocument (`.ods`) file, which has a layer for each sheet. You upload, find, share and download it like a vector file. `GET /api/datasets/{dataset}` gives its `version` with the `kind` `table`. It has no map, so the addresses for map programs answer 404, and STAC lists it with `geometry: null`. Columns of longitude and latitude under other names are chosen on its page.
+A CSV or Parquet file without places is a **table**, and so is an Excel (`.xlsx`) or OpenDocument (`.ods`) file, which has a layer for each sheet. You upload, find, share and download it like a vector file. `GET /api/datasets/{dataset}` gives its `version` with the `kind` `table`. It has no map, so the addresses for map programs answer 404, and STAC lists it with `geometry: null`. Columns of longitude and latitude under other names in a CSV or Parquet file are chosen on its page; a spreadsheet offers no such choice.
 
 Vector files and tables answer questions about their rows. Send the question as JSON. It changes nothing, so a read-only token is enough.
 

@@ -11,7 +11,7 @@
 
 ![The New dataset page](images/new-dataset.jpg)
 
-**Excel and OpenDocument files** become tables, one for each sheet with a value. Choose the sheet at the top of the table page; the dataset page lists their columns and offers each as CSV. The names of the columns are taken from the first row with a value, and a title above them is passed over where it is clearly a title. Formulas show the value that was saved with the file. A spreadsheet makes no map, also if it has columns of longitude and latitude: for a map, save that sheet as CSV and upload that. Hidden sheets are not shown, but they are in the file that others download, as is everything else in it. A file with a password cannot be read, and neither can the older `.xls`: save it as `.xlsx`.
+**Excel and OpenDocument files** become tables, one for each sheet with a value. Choose the sheet at the top of the table page; the dataset page lists the columns of the first 50 and offers each of those as CSV. The names of the columns are taken from the first row with a value, and a title above them is passed over where it is clearly a title. Formulas show the value that was saved with the file. A spreadsheet makes no map, also if it has columns of longitude and latitude: for a map, save that sheet as CSV and upload that. Hidden sheets are not shown, but they are in the file that others download, as is everything else in it. A file with a password cannot be read, and neither can the older `.xls`: save it as `.xlsx`.
 
 The map appears once the file has been converted, unless the file became a table. A new dataset is yours alone until you share it.
 

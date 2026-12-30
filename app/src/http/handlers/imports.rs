@@ -52,7 +52,7 @@ pub async fn create(
 }
 
 /// The page chooses the first file for the map, so those that are surely map data come first. Any archive,
-/// table or JSON file can be something else.
+/// table or JSON file can be something else, and a spreadsheet most of all.
 fn rank(name: &str) -> u8 {
     let ending = name
         .rsplit_once('.')
@@ -60,6 +60,8 @@ fn rank(name: &str) -> u8 {
     match ending.as_str() {
         "tif" | "tiff" | "nc" | "gpkg" | "shp" => 0,
         "geojson" | "parquet" => 1,
+        // More often a description of the data than the data.
+        "xlsx" | "ods" => 3,
         _ => 2,
     }
 }
