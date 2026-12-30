@@ -26,6 +26,8 @@ check 1.3.0 $'v1.2.3\nv0.9.0\n' minor
 check 2.0.0 $'v1.2.3\n' major
 check 0.0.2 $'v0.0.1\nv9.9.9-rc1\nnightly\nv01.0.0\n' patch
 check 2.5.0 $'v1.2.3\n' custom 2.5.0
+check v0.10.0 $'v0.0.9\nv0.10.0\nv01.0.0\n' latest
+check '' '' latest
 # A typed version is a new, higher one, written as three numbers.
 check refused $'v1.2.3\n' custom 1.2.3
 check refused $'v1.2.3\n' custom 1.0.0

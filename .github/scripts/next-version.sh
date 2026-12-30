@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # next-version.sh patch|minor|major|custom [VERSION]: reads the tags of the releases so far, one per
 # line, and prints the version of the next one. The first release has no tag to follow.
+# `next-version.sh latest` prints the tag of the newest release, or nothing.
 set -euo pipefail
 
 bump=${1:-} custom=${2:-}
 number='(0|[1-9][0-9]*)'
 latest=$({ grep -E "^v$number\.$number\.$number\$" || true; } | sed 's/^v//' | sort -V | tail -n1)
+if [ "$bump" = latest ]; then
+  echo "${latest:+v$latest}"
+  exit
+fi
 latest=${latest:-0.0.0}
 IFS=. read -r major minor patch <<< "$latest"
 

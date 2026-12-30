@@ -65,12 +65,12 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.images.yml
 GEOTROVE_VERSION=0.0.1
 ```
 
-Then, in place of the build command above, get the images, move the clone to the commit they were built from, and start them. The clone holds the Compose files and the backup scripts, which must fit the images.
+Then, in place of the build command above, get the images, move the clone to the tag of the release, which is what they were built from, and start them. The clone holds the Compose files and the backup scripts, which must fit the images.
 
 ```sh
 docker compose pull &&
-git fetch &&
-git checkout "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/antosubash/geotrove-app:0.0.1)" &&
+git fetch --tags &&
+git checkout v0.0.1 &&
 docker compose up -d --wait
 ```
 
@@ -164,7 +164,7 @@ Go on only if the backup finished. Make the changes that the difference asks for
 git pull && docker compose up -d --build --wait
 ```
 
-With [ready-made images](#ready-made-images), do not run `git pull`. Change `GEOTROVE_VERSION` in `.env` and run the four commands there, with the new number.
+With [ready-made images](#ready-made-images), do not run `git pull`. Change `GEOTROVE_VERSION` in `.env` and run the four commands there, with the new number in the tag too.
 
 The database is brought up to date on the way, and the data stays. Geotrove is not reachable for a short time while the services restart.
 
